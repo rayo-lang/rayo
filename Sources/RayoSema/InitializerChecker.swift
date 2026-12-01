@@ -54,7 +54,7 @@ struct InitializerChecker {
         let initializer = expressions.file.declarations.primaryInitializer(of: id)
         let type = RayoType.named(.structure(id))
         let call = initializer.target.call(passing: values, to: initializer.parameters,
-                                           among: expressions.file.declarations.types)
+                                           returning: type, among: expressions.file.declarations.types)
         return CheckedExpr(kind: call, type: type, range: range)
     }
 

@@ -170,8 +170,8 @@ extension FunctionLowering {
             .binary(IRBinaryOperator(op), operand(of: left, readBeforeChanges: right.mayChangePlaces),
                     operand(of: right))
         // So are the arguments of a call, from first to last.
-        case .call(let callee, let arguments, _):
-            .call(callee, arguments: passed(arguments))
+        case .call(let callee, let arguments, let pointers):
+            .call(callee, arguments: passed(arguments, keepingAddresses: pointers.mayKeepLentAddresses))
         // An array takes its elements, from first to last.
         case .arrayLiteral(let elements):
             .array(operands(of: elements), of: arrayShape(of: expr).element)
@@ -192,8 +192,11 @@ extension FunctionLowering {
 
     /// Lowers `arguments`, those of a call, to what the call passes, as each parameter's convention takes it: an owned
     /// value as an operand that takes it, a borrowed value as a constant or a read access to the place that holds it,
-    /// and a mutable place as a modify access to it.
-    private mutating func passed(_ arguments: [CheckedArgument]) -> [CallArgument] {
+    /// and a mutable place as a modify access to it. Each access is addressed where the callee `keepsAddresses` of
+    /// the places lent to it.
+    private mutating func passed(
+        _ arguments: [CheckedArgument], keepingAddresses keepsAddresses: Bool,
+    ) -> [CallArgument] {
         // Every argument is evaluated, left to right, before any of the call's accesses begins: they begin together
         // as the call begins, in the order of the arguments.
         let changesFollow = anyFollows(arguments.map(\.mayChangePlaces))
@@ -202,7 +205,7 @@ extension FunctionLowering {
             switch argument {
             case .value(let operand): .operand(operand)
             case .place(let place, let range, let kind):
-                .access(builder.begin(Access(kind, to: place, at: range)))
+                .access(builder.begin(Access(kind, to: place, at: range, isAddressed: keepsAddresses)))
             }
         }
     }

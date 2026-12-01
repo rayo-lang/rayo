@@ -74,6 +74,23 @@ struct FunctionLoweringTests {
         try expectLowering(of: source, toMatch: "computed-arguments")
     }
 
+    @Test func `an access is addressed where its call may keep the address, through a pointer it takes or gives`()
+        throws {
+        let source = """
+            func main() {
+                var x = 1
+                let p = unsafe ptr(to: mutable x)
+                let q = kept(mutable x)
+                give(x, p)
+                show(x)
+            }
+            func kept(_ x: mutable &Int) -> *Int { unsafe ptr(to: x) }
+            func give(_ x: &Int, _ p: *Int) {}
+            func show(_ x: &Int) {}
+            """
+        try expectLowering(of: source, toMatch: "addressed-accesses")
+    }
+
     @Test func `the program's table declares each function, by its ID in source order`() throws {
         try expectLowering(of: "func main() {}\nfunc double(_ n: Int, by: Bool) -> Int { n * 2 }", toMatch: "functions")
     }

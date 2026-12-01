@@ -262,7 +262,7 @@ struct IRTextTests {
               let %1 p: **Int @1:1-1:1
               temp %2: *Int
             bb0:
-              begin a0 modify %0 @2:3-2:4
+              begin a0 modify %0 @2:3-2:4 addressed
               %2 @1:1-1:2 = call builtin ptr(to: mutable &Int)(a0) @1:1-1:2
               end a0
               *%2 @1:1-1:2 = operand 5 @1:1-1:2
@@ -274,10 +274,14 @@ struct IRTextTests {
         let program = try IRParser.program(from: text)
         #expect(IRPrinter.text(of: program) == text)
 
-        // The call takes the address of an Int it may change, and the store and the read step through the pointer.
+        // The call takes the address of an Int it may change, which its access says the call keeps, and the store
+        // and the read step through the pointer.
         let body = try #require(program.bodies[FunctionID(index: 0)])
         #expect(body.locals[1].type == .pointer(.pointer(.int)))
         let statements = body.blocks[0].statements
+        let lent = Place(root: .local(LocalID(index: 0)))
+        #expect(statements[0] == .begin(AccessID(index: 0), Access(.modify, to: lent, at: range(2, 3, 2, 4),
+                                                                   isAddressed: true)))
         let address = Callee.builtin(.address(of: .int, lent: .mutable))
         #expect(statements[1] == .compute(
             destination: Destination(Place(root: .local(LocalID(index: 2))), at: range(1, 1, 1, 2)),

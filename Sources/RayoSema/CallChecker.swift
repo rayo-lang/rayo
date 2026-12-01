@@ -189,7 +189,7 @@ struct CallChecker {
         // A result type that isn't known was reported in the function that gives it, or here as a cycle.
         guard let result = expressions.file.result(of: match.signature, calledAt: range) else { return nil }
         let call = match.signature.target.call(passing: match.arguments, to: match.signature.parameters,
-                                               among: declarations.types)
+                                               returning: result, among: declarations.types)
         return CheckedExpr(kind: call, type: result, range: range)
     }
 

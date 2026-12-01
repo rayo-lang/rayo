@@ -149,6 +149,20 @@ private func passing(_ begin: String, _ argument: String, to parameter: String) 
     return main(body, after: "func \"f(_: \(parameter))\"(_: \(parameter)) -> Void")
 }
 
+/// A program whose `main` assigns its Int local `%0`, runs `begin`, where it isn't empty, and then passes `argument` to
+/// the `ptr(to:)` that is lent an Int by `lent`, `&` or `mutable &`.
+private func addressing(_ begin: String, _ argument: String, lent: String) -> String {
+    let begun = begin.isEmpty ? "" : "\n  \(begin)"
+    return main("""
+          var %0 x: Int @1:1-1:2
+          temp %1: *Int
+        bb0:
+          %0 @1:1-1:2 = operand 1 @1:1-1:2\(begun)
+          %1 @1:1-1:2 = call builtin ptr(to: \(lent)Int)(\(argument)) @1:1-1:2
+          return
+        """)
+}
+
 private let illTypedIR = [
     IllTypedIR(
         testDescription: "an operator given an operand of a type it doesn't take",
@@ -461,6 +475,18 @@ private let illTypedIR = [
         text: passing("", "move %0 @1:1-1:2", to: "&Int"),
         function: "main()",
         message: "the IR passes 'f(_: &Int)' a value, where it takes a constant or a read access",
+    ),
+    IllTypedIR(
+        testDescription: "a 'ptr(to:)' lent its place by an access that doesn't say the call keeps the address",
+        text: addressing("begin a0 modify %0 @1:1-1:2", "a0", lent: "mutable &"),
+        function: "main()",
+        message: "the IR passes 'ptr(to: mutable &Int)' a modify access, where it takes an addressed access",
+    ),
+    IllTypedIR(
+        testDescription: "a 'ptr(to:)' passed a constant, which no place holds",
+        text: addressing("", "1", lent: "&"),
+        function: "main()",
+        message: "the IR passes 'ptr(to: &Int)' a constant, where it takes an addressed access",
     ),
     IllTypedIR(
         testDescription: "a run that starts at a primary initializer",

@@ -15,8 +15,8 @@ extension CheckedExprKind {
             operand.mayChangePlaces
         case .binary(_, let left, let right):
             left.mayChangePlaces || right.mayChangePlaces
-        case .call(_, let arguments, let mayChangePointees):
-            mayChangePointees || arguments.contains(where: \.mayChangePlaces)
+        case .call(_, let arguments, let pointers):
+            pointers.mayChangePointees || arguments.contains(where: \.mayChangePlaces)
         case .if(let condition, let then, let otherwise):
             condition.mayChangePlaces || then.mayChangePlaces || otherwise.mayChangePlaces
         case .block(let statements, let value):

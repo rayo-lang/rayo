@@ -147,4 +147,31 @@ struct PointerTests {
             """
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "218\n21\n21\n", errors: ""))
     }
+
+    // `leak` gives back the address of the place it is lent, so `x` and `a` are reached through pointers after the
+    // calls that lend them: `x` is assigned after its last use, and `a` is in use only through its pointer.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a place lent to a function that may keep its address lives on, and its stores are read`(mode: [String]) {
+        let source = """
+            func leak(_ e: mutable &Int) -> *Int {
+                return unsafe ptr(to: mutable e)
+            }
+            func leakFirst(_ a: mutable &[2 of Int]) -> *[2 of Int] {
+                return unsafe ptr(to: mutable a)
+            }
+            func main() {
+                var x = 1
+                let p = leak(mutable x)
+                x = 7
+                print(unsafe p.pointee)
+                var a = [1, 2]
+                let q = leakFirst(mutable a)
+                unsafe {
+                    q.pointee[0] = 5
+                    print(q.pointee[0] + q.pointee[1])
+                }
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "7\n7\n", errors: ""))
+    }
 }

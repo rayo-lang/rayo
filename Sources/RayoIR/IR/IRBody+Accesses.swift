@@ -19,16 +19,13 @@ extension IRBody {
         return highestID.map { $0.index + 1 } ?? 0
     }
 
-    /// The locals that some call of `ptr(to:)` takes the address of, or of a part inside. Code may reach their memory
-    /// through a pointer at any point after, which the compiler doesn't track.
+    /// The locals that some access lends, whole or a part inside, to a call that may keep its address, as `ptr(to:)`
+    /// does. Code may reach their memory through a pointer at any point after, which the compiler doesn't track.
     package var addressedLocals: Set<LocalID> {
-        let accesses = begunAccesses
         var addressed: Set<LocalID> = []
         for block in blocks {
-            for case .compute(_, .call(.builtin(.address), let arguments), _) in block.statements {
-                for case .access(let id) in arguments {
-                    if let local = accesses[id]?.place.local { addressed.insert(local) }
-                }
+            for case .begin(_, let access) in block.statements where access.isAddressed {
+                if let local = access.place.local { addressed.insert(local) }
             }
         }
         return addressed

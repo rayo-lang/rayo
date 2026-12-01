@@ -102,9 +102,11 @@ public enum IRPrinter {
         }
     }
 
-    /// What an access does, and the place it reaches, such as `read %0.1 @2:3-2:6`.
+    /// What an access does, and the place it reaches, such as `read %0.1 @2:3-2:6`, then `addressed` where its callee
+    /// may keep the place's address.
     private static func text(of access: Access) -> String {
-        "\(access.kind.rawValue) \(text(of: access.place)) \(text(of: access.range))"
+        let text = "\(access.kind.rawValue) \(text(of: access.place)) \(text(of: access.range))"
+        return access.isAddressed ? text + " addressed" : text
     }
 
     /// An access as its number, such as `a2`.

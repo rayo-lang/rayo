@@ -34,9 +34,8 @@ public indirect enum CheckedExprKind: Sendable {
     case arrayCount(CheckedPlace, count: Int)
     case unary(CheckedUnaryOperator, CheckedExpr)
     case binary(CheckedBinaryOperator, CheckedExpr, CheckedExpr)
-    /// A call of the callee with the arguments. The flag says whether the callee may change a place through a pointer
-    /// that an argument holds, whole or in a part, which a function given one may.
-    case call(Callee, arguments: [CheckedArgument], mayChangePointees: Bool)
+    /// A call of the callee with the arguments, and what the callee may do through pointers.
+    case call(Callee, arguments: [CheckedArgument], pointers: CallPointers)
     /// Runs `then` when the Bool `condition` is true, and `otherwise` when it is false, and gives the value of the
     /// branch that runs.
     case `if`(condition: CheckedExpr, then: CheckedBranch, otherwise: CheckedBranch)

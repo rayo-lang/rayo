@@ -117,14 +117,16 @@ extension IRParser {
         return .begin(id, try access())
     }
 
-    /// Reads `kind place @range`: what an access does, and the place it reaches.
+    /// Reads `kind place @range`, what an access does and the place it reaches, then `addressed` where its
+    /// callee may keep the place's address.
     private mutating func access() throws(IRTextError) -> Access {
         let kindToken = current
         guard let kind = AccessKind(rawValue: try word()) else {
             throw IRTextError(at: kindToken, "expected 'read' or 'modify'")
         }
         let place = try place()
-        return Access(kind, to: place, at: try range())
+        let range = try range()
+        return Access(kind, to: place, at: range, isAddressed: consume(word: "addressed"))
     }
 
     /// Reads `end aN`.

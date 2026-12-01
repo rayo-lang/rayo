@@ -8,27 +8,38 @@ enum CallTarget {
     case filledArray
 
     /// The checked call that passes `arguments`, each settled to its parameter's type, to the target, whose
-    /// parameters are `parameters`, among the file's `types`.
+    /// parameters are `parameters` and whose result is a value of `result`, among the file's `types`.
     func call(
-        passing arguments: [CheckedExpr], to parameters: [Parameter], among types: NamedTypes,
+        passing arguments: [CheckedExpr], to parameters: [Parameter], returning result: RayoType,
+        among types: NamedTypes,
     ) -> CheckedExprKind {
         switch self {
         case .callee(let callee):
             let passed = zip(arguments, parameters).map { CheckedArgument(passing: $0, as: $1.convention) }
-            return .call(callee, arguments: passed,
-                         mayChangePointees: Self.mayChangePointees(callee, taking: parameters, among: types))
+            let pointers = Self.pointers(of: callee, taking: parameters, returning: result, among: types)
+            return .call(callee, arguments: passed, pointers: pointers)
         case .filledArray:
             return .filledArray(arguments[0])
         }
     }
 
-    /// Whether `callee`, whose parameters are `parameters`, may change a place through a pointer that an argument
-    /// holds: a function may where a parameter's type holds one. A built-in changes nothing so: `ptr(to:)` gives back
-    /// an address without following it.
-    private static func mayChangePointees(
-        _ callee: Callee, taking parameters: [Parameter], among types: NamedTypes,
-    ) -> Bool {
-        guard case .function = callee else { return false }
-        return parameters.contains { $0.type.map(types.holdsPointer) ?? false }
+    /// What `callee`, whose parameters are `parameters` and whose result is a value of `result`, may do through
+    /// pointers. A function may change a place through a pointer that a parameter's type holds. It may keep the
+    /// address of a place it is lent where a parameter's type or its result's holds a pointer, through which it could
+    /// hand on the address `ptr(to:)` takes. `ptr(to:)` keeps the address it gives back, and no other built-in does
+    /// either.
+    private static func pointers(
+        of callee: Callee, taking parameters: [Parameter], returning result: RayoType, among types: NamedTypes,
+    ) -> CallPointers {
+        switch callee {
+        case .builtin(.address):
+            return CallPointers(mayChangePointees: false, mayKeepLentAddresses: true)
+        case .builtin:
+            return .none
+        case .function:
+            let takesPointer = parameters.contains { $0.type.map(types.holdsPointer) ?? false }
+            return CallPointers(mayChangePointees: takesPointer,
+                                mayKeepLentAddresses: takesPointer || types.holdsPointer(result))
+        }
     }
 }

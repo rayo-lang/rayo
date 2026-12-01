@@ -1,0 +1,46 @@
+main "main()"
+
+func "main()"() -> Void {
+  var %0 x: Int @2:9-2:10
+  let %1 p: *Int @3:9-3:10
+  let %2 q: *Int @4:9-4:10
+bb0:
+  declare %0
+  %0 @2:9-2:10 = operand 1 @2:13-2:14
+  declare %1
+  begin a0 modify %0 @3:36-3:37 addressed
+  %1 @3:9-3:10 = call builtin ptr(to: mutable &Int)(a0) @3:13-3:38
+  declare %2
+  begin a1 modify %0 @4:26-4:27 addressed
+  %2 @4:9-4:10 = call "kept(_: mutable &Int)"(a1) @4:13-4:28
+  begin a2 read %0 @5:10-5:11 addressed
+  _ = call "give(_: &Int, _: *Int)"(a2, read %1 @5:13-5:14) @5:5-5:15
+  begin a3 read %0 @6:10-6:11
+  _ = call "show(_: &Int)"(a3) @6:5-6:12
+  return
+}
+
+func "kept(_: mutable &Int)"(_: mutable &Int) -> *Int {
+  param %0 x: mutable &Int @8:13-8:14
+  temp %1: *Int
+bb0:
+  declare %1
+  begin a0 read %0 @8:55-8:56 addressed
+  %1 @8:40-8:57 = call builtin ptr(to: &Int)(a0) @8:40-8:57
+  return read %1 @8:40-8:57
+bb1:
+  unreachable
+}
+
+func "give(_: &Int, _: *Int)"(_: &Int, _: *Int) -> Void {
+  param %0 x: &Int @9:13-9:14
+  param %1 p: *Int @9:24-9:25
+bb0:
+  return
+}
+
+func "show(_: &Int)"(_: &Int) -> Void {
+  param %0 x: &Int @10:13-10:14
+bb0:
+  return
+}
