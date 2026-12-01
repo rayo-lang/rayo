@@ -132,3 +132,22 @@ private let holders = """
     func change(_ h: &Holder) { unsafe { h.p.pointee = 3 } }
     func grow(_ x: mutable &Int) {}
     """
+
+struct AddressBuiltinNameTests {
+    @Test(arguments: [
+        "func ptr(to x: &Int) -> Int { x }",
+        "func ptr(to x: &Int, by n: Int) -> Int { x + n }",
+    ])
+    func `a function the file names 'ptr' hides the prelude's, and needs no 'unsafe'`(declaration: String) {
+        let call = declaration.contains("by") ? "ptr(to: x, by: 1)" : "ptr(to: x)"
+        #expect(errors(mainSource("let x = 1\nprint(\(call))") + "\n" + declaration) == [])
+    }
+
+    @Test func `'ptr' isn't a value, and takes one argument`() {
+        let (codes, covered) = codesAndCoverage(inMain: "let f = ptr\nlet x = 1\nlet p = unsafe ptr()\nprint(x)")
+        #expect(codes == [
+            .functionAsValue(name: "ptr"), .argumentCount(name: "ptr", takes: ArgumentCount(1), passes: 0),
+        ])
+        #expect(covered == ["ptr", "ptr()"])
+    }
+}
