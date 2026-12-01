@@ -128,11 +128,13 @@ struct ExpressionChecker {
 
         // `unsafe` before an expression is an `unsafe` block around it, which runs no statements.
         case .unsafe(let operand):
-            insideUnsafe.value(of: operand).map { .waiting(BlockValue(statements: [], value: $0, range: expr.range)) }
+            unsafeValue(of: operand, in: expr.range) { $0.value(of: $1) }
 
         // An `unsafe` block used for its value gives the value of the expression it ends in.
         case .unsafeBlock(let unsafeBlock):
-            UnsafeBlockChecker(expressions: insideUnsafe).value(of: unsafeBlock.block, in: expr.range)
+            UnsafeBlockChecker(expressions: insideUnsafe).value(of: unsafeBlock.block, in: expr.range) {
+                $0.value(of: $1)
+            }
 
         // An array literal waits for its position to give it a type, which its elements settle to.
         case .arrayLiteral(let elements):
@@ -141,10 +143,30 @@ struct ExpressionChecker {
     }
 
     /// Checks `expr` on its own as the argument of `ptr(to:)`, as `value(of:)` does any other, but for a `mutable` of a
-    /// temporary, which is refused as an address that would outlive the temporary.
+    /// temporary, bare or inside `unsafe`, which is refused as an address that would outlive the temporary.
     func addressedValue(of expr: Expr) -> CheckedValue? {
-        guard case .mutableReference(let lent) = expr.kind else { return value(of: expr) }
-        return mutablyLentValue(of: lent, in: expr.range, isLentForAddress: true)
+        switch expr.kind {
+        case .mutableReference(let lent):
+            mutablyLentValue(of: lent, in: expr.range, isLentForAddress: true)
+        // `unsafe`, and an `unsafe` block's last expression, give on the place a `mutable` in them lends, so that
+        // place is lent for its address all the same.
+        case .unsafe(let operand):
+            unsafeValue(of: operand, in: expr.range) { $0.addressedValue(of: $1) }
+        case .unsafeBlock(let unsafeBlock):
+            UnsafeBlockChecker(expressions: insideUnsafe).value(of: unsafeBlock.block, in: expr.range) {
+                $0.addressedValue(of: $1)
+            }
+        default:
+            value(of: expr)
+        }
+    }
+
+    /// `unsafe operand`, written at `range`: an `unsafe` block around the operand that runs no statements. `check`
+    /// checks the operand with the checker of the code inside `unsafe`.
+    private func unsafeValue(
+        of operand: Expr, in range: SourceRange, checking check: (ExpressionChecker, Expr) -> CheckedValue?,
+    ) -> CheckedValue? {
+        check(insideUnsafe, operand).map { .waiting(BlockValue(statements: [], value: $0, range: range)) }
     }
 
     /// `mutable lent`, written at `range`, waiting for its position. A `&` as `lent` is reported, since the reference

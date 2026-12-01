@@ -101,6 +101,9 @@ struct TemporaryAddressTests {
         ("unsafe ptr(to: copy x)", "copy x"),
         ("unsafe ptr(to: x + 1)", "x + 1"),
         ("unsafe ptr(to: unsafe { makeEnemy() })", "makeEnemy()"),
+        ("unsafe ptr(to: unsafe mutable makeEnemy())", "makeEnemy()"),
+        ("unsafe ptr(to: unsafe unsafe mutable makeEnemy().hp)", "makeEnemy()"),
+        ("unsafe ptr(to: unsafe { mutable makeEnemy() })", "makeEnemy()"),
     ])
     func `the address of a value that no local holds is refused, since the value is dropped right after`(
         call: String, temporary: String,
@@ -114,6 +117,7 @@ struct TemporaryAddressTests {
     @Test(arguments: [
         "unsafe ptr(to: x)", "unsafe ptr(to: mutable x)", "unsafe ptr(to: &x)", "unsafe ptr(to: unsafe x)",
         "unsafe ptr(to: party[1])", "unsafe ptr(to: mutable party[1].hp)", "unsafe ptr(to: ptr(to: x).pointee)",
+        "unsafe ptr(to: unsafe mutable x)", "unsafe ptr(to: unsafe { mutable party[0] })",
     ])
     func `the address of a place that a local holds, or that lies at an address, is taken`(call: String) {
         let body = "var x = 1\nvar party = [makeEnemy(), makeEnemy()]\nlet p = \(call)\nprint(x)\nshow(party)"
