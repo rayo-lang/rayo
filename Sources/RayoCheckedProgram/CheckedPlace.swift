@@ -12,8 +12,7 @@ public struct CheckedPlace: Sendable {
         self.steps = steps
     }
 
-    /// The local that holds the place, or nil where a temporary holds it, which dies with its statement, or where it
-    /// lies at the address a pointer holds.
+    /// The local that holds the place, or nil where a temporary holds it or it lies at the address a pointer holds.
     public var local: LocalID? {
         if case .local(let local, _) = root { local } else { nil }
     }
