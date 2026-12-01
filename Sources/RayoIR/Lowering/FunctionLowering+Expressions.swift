@@ -207,8 +207,9 @@ extension FunctionLowering {
 
     /// Evaluates `argument`, and returns what the call passes for it, before the call's accesses begin. An owned
     /// value is read at once where a later argument may change places; a lent place is the call's to reach.
-    private mutating func evaluate(_ argument: CheckedArgument,
-                                   readBeforeChanges changesFollow: Bool) -> EvaluatedArgument {
+    private mutating func evaluate(
+        _ argument: CheckedArgument, readBeforeChanges changesFollow: Bool,
+    ) -> EvaluatedArgument {
         switch argument {
         case .borrowed(let value): .borrowing(operand(of: value))
         case .owned(let value): .value(operand(of: value, readBeforeChanges: changesFollow))

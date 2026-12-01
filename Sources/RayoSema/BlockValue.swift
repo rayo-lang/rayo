@@ -19,8 +19,9 @@ struct BlockValue {
     /// The block as `position` takes it, where `settle` settles the value it ends in at a position. A block with no
     /// statements to run first gives its position to the value. Any other is a temporary, which a parameter that
     /// borrows its argument for change refuses, once its value settles as one that is only read.
-    private func given(to position: Position, by expressions: ExpressionChecker,
-                       settling settle: (Position) -> CheckedExpr?) -> CheckedExpr? {
+    private func given(
+        to position: Position, by expressions: ExpressionChecker, settling settle: (Position) -> CheckedExpr?,
+    ) -> CheckedExpr? {
         guard position.borrowsForChange, !statements.isEmpty else { return settle(position).map(block(giving:)) }
         return settle(.operand).flatMap { expressions.taken(block(giving: $0), by: position) }
     }
