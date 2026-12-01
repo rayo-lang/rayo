@@ -65,7 +65,7 @@ extension Parser {
 
         // An `unsafe` takes the unary expression after it, as a `-` does, unless a `{` follows it, which starts an
         // `unsafe` block.
-        if current.isKeyword(.unsafe), !peek().isPunct(.lbrace) {
+        if current.isKeyword(.unsafe), !startsUnsafeBlock {
             advance()
             let operand = try parseNested { parser throws(ParseFailure) in try parser.parseUnary() }
             return try checkedDepth(Expr(kind: .unsafe(operand), range: range(from: start)))

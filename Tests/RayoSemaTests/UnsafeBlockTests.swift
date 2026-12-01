@@ -62,9 +62,26 @@ struct UnsafeBlockTests {
         #expect(errors("func main() {}\nfunc f() -> Int {\nunsafe {\nreturn 1\n}\n}") == [])
     }
 
-    // As with an `if`, the block's value is only read, and a `mutable` in a position that only reads is unsupported.
-    @Test func `a parameter that borrows its argument for change takes no 'unsafe' block`() {
-        let source = mainSource("var a = 1\ngrow(unsafe { mutable a })\nprint(a)") + "\nfunc grow(_ x: mutable &Int) {}"
-        #expect(diagnostics(source).map(\.description) == ["3:15: error[E0289]: 'mutable' isn't supported"])
+    // A block that runs statements gives a temporary. As with an `if`, its value is only read, and a `mutable` in a
+    // position that only reads is unsupported.
+    @Test func `a parameter that borrows its argument for change takes no 'unsafe' block that runs statements`() {
+        let body = "var a = 1\ngrow(unsafe {\nprint(a)\nmutable a\n})\nprint(a)"
+        let source = mainSource(body) + "\nfunc grow(_ x: mutable &Int) {}"
+        #expect(diagnostics(source).map(\.description) == ["5:1: error[E0289]: 'mutable' isn't supported"])
+    }
+
+    @Test(arguments: ["grow(unsafe mutable a)", "grow(unsafe { mutable a })", "show(unsafe &a)", "show(unsafe a)"])
+    func `'unsafe' with nothing to run before its value gives its position to the value`(call: String) {
+        let declarations = "\nfunc grow(_ x: mutable &Int) {}\nfunc show(_ x: &Int) {}"
+        #expect(errors(mainSource("var a = 1\n\(call)\nprint(a)") + declarations) == [])
+    }
+
+    @Test(arguments: [
+        ("var x = 1\nprint(x)\nunsafe x = 5", "unsafe x"),
+        ("var a = 1\ngrow(mutable unsafe a)\nprint(a)", "unsafe a"),
+    ])
+    func `a change through 'unsafe' changes the value it gives, which is a temporary`(body: String, given: String) {
+        let source = mainSource(body) + "\nfunc grow(_ x: mutable &Int) {}"
+        #expect(errors(source) == [.assignToTemporary(temporary: given)])
     }
 }

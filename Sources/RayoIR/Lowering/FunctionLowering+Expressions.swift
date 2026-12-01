@@ -80,7 +80,8 @@ extension FunctionLowering {
         // place leaves the copy as it was, and one that uses the consumed place finds it moved.
         case .copy, .consume, .unary, .binary, .call, .if, .arrayLiteral, .filledArray:
             .read(temporary(holding: expr), at: expr.range)
-        // A block runs its statements, then gives its value's operand.
+        // A block's value is its operand, after its statements, so a place it ends in is read where the operation
+        // that uses the block reads it.
         case .block(let statements, let value):
             operand(of: value, after: statements)
         }
@@ -294,7 +295,6 @@ extension FunctionLowering {
         return follows
     }
 
-    /// Lowers `statements`, then `value` to an operand that holds it.
     private mutating func operand(of value: CheckedExpr, after statements: [CheckedStmt]) -> Operand {
         lower(statements)
         return operand(of: value)

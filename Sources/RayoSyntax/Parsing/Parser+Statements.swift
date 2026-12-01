@@ -90,12 +90,17 @@ extension Parser {
         return true
     }
 
-    /// Consumes an `unsafe` that a `{` follows, which starts an `unsafe` block, when it comes next. An `unsafe` before
-    /// anything else starts an expression.
+    /// Consumes an `unsafe` that starts an `unsafe` block, when it comes next. An `unsafe` before anything else
+    /// starts an expression.
     private mutating func consumeUnsafeBeforeBlock() -> Bool {
-        guard current.isKeyword(.unsafe), peek().isPunct(.lbrace) else { return false }
+        guard startsUnsafeBlock else { return false }
         advance()
         return true
+    }
+
+    /// Whether the current token is an `unsafe` that a `{` follows, which starts an `unsafe` block.
+    var startsUnsafeBlock: Bool {
+        current.isKeyword(.unsafe) && peek().isPunct(.lbrace)
     }
 
     /// An expression, or an assignment to one.

@@ -112,9 +112,9 @@ struct ExpressionChecker {
         case .if(let ifExpr):
             IfChecker(expressions: self).value(of: ifExpr, in: expr.range).map { .waiting($0) }
 
-        // `unsafe` gives its operand's value, as the operand would on its own.
+        // `unsafe` before an expression is an `unsafe` block around it, which runs no statements.
         case .unsafe(let operand):
-            value(of: operand)
+            value(of: operand).map { .waiting(BlockValue(statements: [], value: $0, range: expr.range)) }
 
         // An `unsafe` block used for its value gives the value of the expression it ends in.
         case .unsafeBlock(let unsafeBlock):

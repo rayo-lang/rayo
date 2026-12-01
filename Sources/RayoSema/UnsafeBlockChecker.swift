@@ -2,8 +2,8 @@ import RayoCheckedProgram
 import RayoSource
 import RayoSyntax
 
-/// Checks an `unsafe` block used for its value: its statements, and the expression it ends in, whose value stands in
-/// the block's position and so settles as the block does.
+/// Checks an `unsafe` block used for its value: its statements, and the expression it ends in, whose value settles
+/// where the block stands.
 struct UnsafeBlockChecker {
     let expressions: ExpressionChecker
 
