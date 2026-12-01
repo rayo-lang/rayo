@@ -130,8 +130,10 @@ struct CallChecker {
     }
 
     /// Checks `ptr(to: place)`, a call of the prelude's `ptr(to:)`. Its forms take a place lent shared and one lent
-    /// for change, of the type that the argument's place binds, so the argument is checked on its own first.
+    /// for change, of the type that the argument's place binds, so the argument is checked on its own first. The
+    /// compiler can't check what code does with the address, so only `unsafe` code takes one.
     private func addressCall(passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
+        expressions.requireUnsafe(for: "\(Builtin.addressName)(to:)", at: range)
         guard let checked = prechecked(arguments) else { return nil }
 
         // A call that passes no argument binds no type, and is reported as passing too few. An argument that settles

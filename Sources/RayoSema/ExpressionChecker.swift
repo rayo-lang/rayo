@@ -11,12 +11,26 @@ struct ExpressionChecker {
     let reachability: Reachability
     /// Where a `return`, a `break` and a `continue` in the code being checked leave for.
     let jumps: JumpTargets
+    /// Whether the code being checked lies inside `unsafe`, which an operation the compiler can't check needs.
+    let isInsideUnsafe: Bool
 
     private var errors: ErrorList { file.errors }
 
     /// A checker of the expressions in the body of a loop that the code being checked holds.
     var insideLoop: ExpressionChecker {
-        ExpressionChecker(file: file, names: names, reachability: reachability, jumps: jumps.insideLoop)
+        ExpressionChecker(file: file, names: names, reachability: reachability, jumps: jumps.insideLoop,
+                          isInsideUnsafe: isInsideUnsafe)
+    }
+
+    /// A checker of the expressions inside an `unsafe` block, or after `unsafe`, that the code being checked holds.
+    var insideUnsafe: ExpressionChecker {
+        ExpressionChecker(file: file, names: names, reachability: reachability, jumps: jumps, isInsideUnsafe: true)
+    }
+
+    /// Reports `operation`, which the source writes at `range`, where it lies outside `unsafe`. The code keeps its
+    /// meaning, so the stages after checking still report what they find in it.
+    func requireUnsafe(for operation: String, at range: SourceRange) {
+        if !isInsideUnsafe { errors.reportKeepingMeaning(.needsUnsafe(operation: operation), at: range) }
     }
 
     /// The name an error gives `type`.
@@ -114,11 +128,11 @@ struct ExpressionChecker {
 
         // `unsafe` before an expression is an `unsafe` block around it, which runs no statements.
         case .unsafe(let operand):
-            value(of: operand).map { .waiting(BlockValue(statements: [], value: $0, range: expr.range)) }
+            insideUnsafe.value(of: operand).map { .waiting(BlockValue(statements: [], value: $0, range: expr.range)) }
 
         // An `unsafe` block used for its value gives the value of the expression it ends in.
         case .unsafeBlock(let unsafeBlock):
-            UnsafeBlockChecker(expressions: self).value(of: unsafeBlock.block, in: expr.range)
+            UnsafeBlockChecker(expressions: insideUnsafe).value(of: unsafeBlock.block, in: expr.range)
 
         // An array literal waits for its position to give it a type, which its elements settle to.
         case .arrayLiteral(let elements):
@@ -451,8 +465,9 @@ struct ExpressionChecker {
             return .typed(CheckedExpr(kind: .arrayCount(holder.place, count: count), type: .uint, range: range))
 
         // A pointer's `pointee` is the place at the address the pointer holds, which waits for its position as a
-        // field does.
+        // field does. The compiler can't check that the address holds a value, so only `unsafe` code reaches it.
         case .pointee(let pointee)?:
+            requireUnsafe(for: name, at: range)
             return pointeePlace(at: holder, in: range).map {
                 .waiting(BarePlace(place: $0, placeType: pointee, range: range))
             }

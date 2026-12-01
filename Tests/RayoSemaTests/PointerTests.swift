@@ -28,3 +28,42 @@ struct PointerTypeTests {
         #expect(coveredText(reported, in: source) == [covered])
     }
 }
+
+/// A function that takes two pointers, beside which the bodies below stand as `main`'s.
+private let pointers = "func show(_ a: *Int, _ b: *Int) {}\nstruct Holder(var p: *Int)"
+
+struct UnsafePointerUseTests {
+    @Test(arguments: [
+        ("var x = 1\nlet p = ptr(to: x)\nprint(x)", ["ptr(to: x)"]),
+        ("var x = 1\nlet p = ptr(to: mutable x)\nprint(x)", ["ptr(to: mutable x)"]),
+        ("var x = 1\nlet p = unsafe ptr(to: x)\nprint(p.pointee)", ["p.pointee"]),
+        ("var x = 1\nlet p = unsafe ptr(to: x)\np.pointee = 2", ["p.pointee"]),
+        ("var x = 1\nlet p = unsafe ptr(to: x)\nlet a = unsafe p.pointee + p.pointee", ["p.pointee"]),
+        ("var x = 1\nlet p = unsafe ptr(to: x)\nlet a = (unsafe p).pointee", ["(unsafe p).pointee"]),
+    ])
+    func `'ptr(to:)' and 'pointee' outside 'unsafe' are each reported where they stand`(
+        body: String, covered: [String],
+    ) {
+        let source = mainSource(body) + "\n" + pointers
+        let reported = diagnostics(source)
+        let operations = covered.map { $0.hasPrefix("ptr") ? "ptr(to:)" : "pointee" }
+        #expect(reported.map(\.code) == operations.map { .needsUnsafe(operation: $0) })
+        #expect(coveredText(reported, in: source) == covered)
+    }
+
+    @Test(arguments: [
+        "var x = 1\nunsafe {\nlet p = ptr(to: mutable x)\np.pointee = 5\n}\nprint(x)",
+        "var x = 1\nlet v = unsafe {\nlet p = ptr(to: x)\np.pointee + 1\n}\nprint(v)",
+        "var x = 1\nprint(unsafe ptr(to: x).pointee)",
+        "var x = 1\nunsafe {\nlet p = ptr(to: mutable x)\nif x > 0 {\nwhile x < 3 {\np.pointee += 1\n}\n}\n}",
+        "var x = 1\nlet p = unsafe ptr(to: x)\nunsafe {\nlet q = p\nshow(q, p)\n}",
+    ])
+    func `'ptr(to:)' and 'pointee' inside 'unsafe', however deep, report nothing`(body: String) {
+        #expect(errors(mainSource(body) + "\n" + pointers) == [])
+    }
+
+    @Test func `a pointer is copied, stored and passed outside 'unsafe'`() {
+        let body = "var x = 1\nlet p = unsafe ptr(to: x)\nlet q = p\nvar h = Holder(p: q)\nh.p = p\nshow(h.p, p)"
+        #expect(errors(mainSource(body) + "\n" + pointers) == [])
+    }
+}
