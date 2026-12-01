@@ -437,6 +437,10 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(403, error: "'{operation}' needs 'unsafe'; write 'unsafe' before it, or put it in an 'unsafe' block")
     case needsUnsafe(operation: String)
 
+    @Code(404, error:
+        "can't take the address of '{temporary}', since it's dropped right after; store it in a 'var' first")
+    case addressOfTemporary(temporary: String)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")

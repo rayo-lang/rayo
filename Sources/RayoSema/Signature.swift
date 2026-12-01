@@ -95,9 +95,10 @@ struct Signature: CustomStringConvertible {
 
 extension Signature {
     /// The signature of a built-in function, under the name a call writes to reach it. A borrowing built-in is lent
-    /// bare temporaries.
+    /// bare temporaries, but for `ptr(to:)`, whose result is its argument's address.
     init(of builtin: Builtin) {
-        let parameters = builtin.parameters.map { Parameter($0, of: .function, borrowsTemporaries: true) }
+        let kind: ParameterKind = if case .address = builtin { .address } else { .function }
+        let parameters = builtin.parameters.map { Parameter($0, of: kind, borrowsTemporaries: kind != .address) }
         self.init(name: builtin.name.spelling, target: .callee(.builtin(builtin)), parameters: parameters,
                   result: .type(builtin.result))
     }

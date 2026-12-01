@@ -121,8 +121,8 @@ package struct ArgumentParameter: Sendable {
         case (.mutable, _):
             PlaceTaking(use: nil, error: PlaceError(unmarkedLendForChange(of: place)))
         // An owning parameter takes a place with `consume` or `copy`, which say what the call does with it, and `&`
-        // reaches another function of the name that borrows it.
-        case (.owned, .function):
+        // reaches another function of the name that borrows it. No form of `ptr(to:)` owns its argument.
+        case (.owned, .function), (.owned, .address):
             place.owned(lendable: isBorrowedByOverload) {
                 .unmarkedOwnedArgument(name: callee, type: place.typeName(), marks: $0)
             }
@@ -137,6 +137,8 @@ package struct ArgumentParameter: Sendable {
         switch convention {
         // Changing a temporary would do nothing, since it dies with its statement.
         case .mutable: .refused(.assignToTemporary(temporary: temporary()))
+        // A temporary's address would outlive it.
+        case .borrowed where kind == .address: .refused(.addressOfTemporary(temporary: temporary()))
         // A temporary is lent only to a parameter that borrows temporaries, as a built-in's does.
         case .borrowed: .takes(reporting: borrowsTemporaries ? nil : .unsupportedLentValue)
         case .owned: .takes(reporting: nil)

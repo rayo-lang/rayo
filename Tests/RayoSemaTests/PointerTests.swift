@@ -67,3 +67,38 @@ struct UnsafePointerUseTests {
         #expect(errors(mainSource(body) + "\n" + pointers) == [])
     }
 }
+
+struct TemporaryAddressTests {
+    @Test(arguments: [
+        ("unsafe ptr(to: makeEnemy())", "makeEnemy()"),
+        ("unsafe ptr(to: makeEnemy().hp)", "makeEnemy()"),
+        ("unsafe ptr(to: 1)", "1"),
+        ("unsafe ptr(to: copy x)", "copy x"),
+        ("unsafe ptr(to: x + 1)", "x + 1"),
+        ("unsafe ptr(to: unsafe { makeEnemy() })", "makeEnemy()"),
+    ])
+    func `the address of a value that no local holds is refused, since the value is dropped right after`(
+        call: String, temporary: String,
+    ) {
+        let source = mainSource("var x = 1\nlet p = \(call)\nprint(x)") + "\n" + enemies
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [.addressOfTemporary(temporary: temporary)])
+        #expect(coveredText(reported, in: source) == [temporary])
+    }
+
+    @Test(arguments: [
+        "unsafe ptr(to: x)", "unsafe ptr(to: mutable x)", "unsafe ptr(to: &x)", "unsafe ptr(to: unsafe x)",
+        "unsafe ptr(to: party[1])", "unsafe ptr(to: mutable party[1].hp)", "unsafe ptr(to: ptr(to: x).pointee)",
+    ])
+    func `the address of a place that a local holds, or that lies at an address, is taken`(call: String) {
+        let body = "var x = 1\nvar party = [makeEnemy(), makeEnemy()]\nlet p = \(call)\nprint(x)\nshow(party)"
+        #expect(errors(mainSource(body) + "\n" + enemies) == [])
+    }
+}
+
+/// A struct, and functions that make and show values of it, beside which the bodies above stand as `main`'s.
+private let enemies = """
+    struct Enemy(var hp: Int)
+    func makeEnemy() -> Enemy { Enemy(hp: 1) }
+    func show(_ party: &[2 of Enemy]) {}
+    """

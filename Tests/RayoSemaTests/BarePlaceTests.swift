@@ -249,6 +249,13 @@ private enum PositionCase: CaseIterable {
         #expect(takingValue(by: .argument(builtin)) == .takes(reporting: nil))
     }
 
+    @Test(arguments: [false, true])
+    func `is refused by the parameter of 'ptr(to:)', since its address would outlive it`(borrowsTemporaries: Bool) {
+        let address = ArgumentParameter(callee: "ptr", convention: .borrowed, kind: .address,
+                                        borrowsTemporaries: borrowsTemporaries, isBorrowedByOverload: false)
+        #expect(takingValue(by: .argument(address)) == .refused(.addressOfTemporary(temporary: "makeBoss()")))
+    }
+
     @Test func `is reported by a 'ref let', which has no place to refer to`() {
         #expect(takingValue(by: .referenceDeclaration) == .takes(reporting: .referenceToValue))
     }
