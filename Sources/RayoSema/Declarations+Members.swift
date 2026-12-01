@@ -29,7 +29,8 @@ extension Declarations {
 
     /// The member of the prelude type `type` called `name`: the built-ins that initialize it, where it has any.
     private func preludeMember(named name: String, of type: RayoType) -> Member? {
-        guard name == Member.initializerName, let initializers = preludeInitializers[type] else { return nil }
-        return .initializers(.overloads(initializers))
+        guard name == Member.initializerName else { return nil }
+        let initializers = preludeInitializers.of(type)
+        return initializers.isEmpty ? nil : .initializers(.overloads(initializers))
     }
 }

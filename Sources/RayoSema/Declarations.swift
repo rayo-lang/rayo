@@ -13,10 +13,24 @@ struct Declarations {
     var types = NamedTypes()
     /// The primary initializer of each struct that can be laid out.
     private var primaryInitializers: [StructID: Signature] = [:]
-    /// The initializers of each prelude type that has any, which a call reaches through the type.
-    private(set) var preludeInitializers: [RayoType: [Signature]] = [:]
     /// The names of the functions that failed to parse, whose uses report nothing more.
     private var unparsedFunctions: Set<String> = []
+    /// The initializers of each prelude type a call has reached so far.
+    let preludeInitializers = PreludeInitializers()
+
+    /// The initializers of each prelude type, each type's made the first time a call reaches them and kept for every
+    /// later call. Copies of the declarations share them, since a prelude type's initializers are the same in any file.
+    final class PreludeInitializers {
+        private var made: [RayoType: [Signature]] = [:]
+
+        /// The built-ins that initialize `type`, none where it has none.
+        func of(_ type: RayoType) -> [Signature] {
+            if let initializers = made[type] { return initializers }
+            let initializers = Builtin.allCases.filter { $0.initializedType == type }.map(Signature.init(of:))
+            made[type] = initializers
+            return initializers
+        }
+    }
 
     /// Declarations of a file whose top-level names are `names`, holding none of the file's declarations yet.
     init(names: TopLevelNames) {
@@ -48,21 +62,13 @@ struct Declarations {
         primaryInitializers[id] = initializer
     }
 
-    /// Declares the prelude's functions whose names the file's own types and functions leave free, and each prelude
-    /// type's initializers as members of the type.
+    /// Declares the prelude's functions whose names the file's own types and functions leave free. A prelude type's
+    /// initializers are members of the type, which a call reaches through the type.
     mutating func declarePrelude() {
-        for builtin in Builtin.allCases {
-            let signature = Signature(of: builtin)
-            switch builtin.initializedType {
-            // An initializer is reached through its type, so it is shadowed where the type's name is.
-            case let type?:
-                preludeInitializers[type, default: []].append(signature)
-            // A type or a function of the file shadows every prelude function that a call reaches by its name.
-            case nil where kind(of: signature.name) == nil:
-                _ = declare(signature)
-            case nil:
-                break
-            }
+        // A type or a function of the file shadows every prelude function that a call reaches by its name.
+        let functions = Builtin.allCases.filter { $0.initializedType == nil }.map(Signature.init(of:))
+        for signature in functions where kind(of: signature.name) == nil {
+            _ = declare(signature)
         }
     }
 
