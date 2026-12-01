@@ -109,7 +109,9 @@ struct UIntTests {
     }
 
     @Test func `a literal with no position to type it is an Int`() {
-        #expect(errors(mainSource("let x = 5\nlet u: UInt = x")) == [.typeMismatch(expected: "UInt", found: "Int")])
+        #expect(errors(mainSource("let x = 5\nlet u: UInt = x")) == [
+            .integerDoesntWiden(found: "Int", expected: "UInt"),
+        ])
     }
 
     @Test(arguments: [

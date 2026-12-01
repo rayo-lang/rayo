@@ -29,8 +29,10 @@ extension LentPlace: WaitingValue {
 
     var defaultType: RayoType? { placeType }
 
+    /// Whether a reference to the place fits `type`: only its own, since a reference refers to the place itself, so no
+    /// value widens there.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
-        TypeFit.fits(placeType, type)
+        placeType == type
     }
 
     var lendsPlace: Bool { true }

@@ -24,6 +24,13 @@ extension ExpressionChecker {
         takesValue(at: value.range, inTemporaryAt: value.range, by: position) ? value : nil
     }
 
+    /// Whether `position` takes any value that no local holds as it stands, with nothing to report, as it takes the
+    /// value a place's read makes, widened to the position's type.
+    func takesAnyValue(at position: Position) -> Bool {
+        // Only a position that refuses the value spells its temporary, in an error this check drops.
+        position.takingValue(heldBy: { "" }) == .takes(reporting: nil)
+    }
+
     /// Whether `position` takes a value that no local holds, which the source writes at `range` and which lies in the
     /// temporary the source writes at `temporary`, reporting what the position can't take of it.
     private func takesValue(at range: SourceRange, inTemporaryAt temporary: SourceRange,
@@ -78,11 +85,11 @@ extension ExpressionChecker {
 
         // A `ref var`, which is reported as unsupported, takes any `&`, so it reports nothing more.
         case .mutableReferenceDeclaration:
-            typeFitted(lent.placeExpression(as: .borrow), to: expected)
+            referenceFitted(lent.placeExpression(as: .borrow), to: expected)
 
         // Nor does a declaration of `_`, which is reported, and declares nothing to hold the reference.
         case .unnamedDeclaration:
-            typeFitted(lent.placeExpression(as: .lend), to: expected)
+            referenceFitted(lent.placeExpression(as: .lend), to: expected)
 
         // A `let` or a `var` would hold the reference as a value.
         case .ownerDeclaration(let keyword):
@@ -122,11 +129,11 @@ extension ExpressionChecker {
     func mutablyLent(_ lent: MutablyLentPlace, to expected: Expectation) -> CheckedExpr? {
         switch expected.position {
         case .argument(let parameter) where parameter.convention == .mutable:
-            typeFitted(lent.placeExpression, to: expected)
+            referenceFitted(lent.placeExpression, to: expected)
         // The `ref var` itself is reported as unsupported, and a declaration of `_` for its name, so the place reports
         // nothing more.
         case .mutableReferenceDeclaration, .unnamedDeclaration:
-            typeFitted(lent.placeExpression, to: expected)
+            referenceFitted(lent.placeExpression, to: expected)
         case .argument(let parameter):
             refused(.mutableToNonMutableParameter(name: parameter.callee, type: spelling(of: parameter, expected.type)),
                     at: lent.range)
@@ -141,7 +148,7 @@ extension ExpressionChecker {
     /// local holds it. A `&` of a temporary is reported as unsupported.
     private func heldPlace(of lent: LentPlace, fitting expected: Expectation, as use: PlaceUse) -> CheckedExpr? {
         guard lent.place.local != nil else { return refused(.unsupportedLentValue, at: lent.range) }
-        return typeFitted(lent.placeExpression(as: use), to: expected)
+        return referenceFitted(lent.placeExpression(as: use), to: expected)
     }
 
     /// Reports `code` at `range`, where a position refuses the value the source writes there, and returns nil in its

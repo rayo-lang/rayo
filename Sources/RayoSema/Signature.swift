@@ -74,6 +74,15 @@ struct Signature: CustomStringConvertible {
         }
     }
 
+    /// Whether each typed argument has its parameter's own type, so that none widens to reach it. A parameter whose
+    /// type isn't known takes any argument as it is.
+    func takesUnwidened(_ arguments: [CheckedValue]) -> Bool {
+        zip(parameters, arguments).allSatisfy { parameter, argument in
+            guard let type = argument.type, let parameterType = parameter.type else { return true }
+            return type == parameterType
+        }
+    }
+
     /// Whether `argument` fits a parameter of `type`, where `declarations` gives the members an implicit member
     /// names.
     private func takes(_ argument: CheckedValue, as type: RayoType, in declarations: Declarations) -> Bool {

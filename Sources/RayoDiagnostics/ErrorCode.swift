@@ -424,6 +424,10 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(298, error: "an array literal's element takes {type.withArticle}; write {marks}")
     case unmarkedArrayElement(type: TypeName, marks: PlaceMarks)
 
+    @Code(299, error:
+        "{found.withArticle} doesn't widen to {expected.withArticle}; write '{expected}(…)' to convert it")
+    case integerDoesntWiden(found: TypeName, expected: TypeName)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")
