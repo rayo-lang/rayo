@@ -29,7 +29,7 @@ struct ParameterTests {
         ("func f(a: Int, a: Bool) {}", [ErrorCode.alreadyDeclared(name: "a")]),
         ("func f(x: Int) { let x = 1 }", [.alreadyDeclared(name: "x")]),
         ("func f(_: Int) {}", [.underscoreDeclared]),
-        ("func f(x: Int8) { print(x) }", [.notAType(name: "Int8")]),
+        ("func f(x: Nope) { print(x) }", [.notAType(name: "Nope")]),
     ])
     func names(declaration: String, expected: [ErrorCode]) {
         #expect(errors("func main() {}\n" + declaration) == expected)

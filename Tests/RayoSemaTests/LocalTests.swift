@@ -54,7 +54,7 @@ struct LocalTests {
         ("let x = undefined\nprint(x)", ErrorCode.notDeclared(name: "undefined")),
         ("let f = undefined\nf(1)", .notDeclared(name: "undefined")),
         ("let y: Bool = 1\nif y { }", .typeMismatch(expected: "Bool", found: "Int")),
-        ("let w: Int8 = 3\nw += 1", .notAType(name: "Int8")),
+        ("let w: Nope = 3\nw += 1", .notAType(name: "Nope")),
         ("let x = 1\nif true {\nlet x = true\nif x { }\n}", .alreadyDeclared(name: "x")),
     ])
     func noCascade(body: String, expected: ErrorCode) {
@@ -74,9 +74,9 @@ struct LocalTests {
             + "func sum(_ x: Int) -> Int { copy x }",
          [ErrorCode.notDeclared(name: "nope"), .typeMismatch(expected: "Bool", found: "Int"),
           .typeMismatch(expected: "Int", found: "Bool")], ["nope", "sum(3)", "true"]),
-        ("func main() {}\nfunc f(print: Int8) { print(1, 2) }",
-         [.notAType(name: "Int8"), .noMatchingFunction(name: "print", arguments: "Int, Int")],
-         ["Int8", "print(1, 2)"]),
+        ("func main() {}\nfunc f(print: Nope) { print(1, 2) }",
+         [.notAType(name: "Nope"), .noMatchingFunction(name: "print", arguments: "Int, Int")],
+         ["Nope", "print(1, 2)"]),
         ("func main() {\n    let x = 1\n    let x = 2\n    x(1)\n    x(true)\n}\nfunc x(_ a: Int) {}",
          [.alreadyDeclared(name: "x"), .typeMismatch(expected: "Int", found: "Bool")], ["x", "true"]),
     ])
@@ -92,7 +92,7 @@ struct LocalTests {
         ("print += 1 + true", [.assignToFunction(name: "print"), intAndBool]),
         ("let k = 1\nk(1 + true)", [.notAFunction(name: "k"), intAndBool]),
         ("nope(2 + false)", [.notDeclared(name: "nope"), intAndBool]),
-        ("let w: Int8 = 1 + true", [.notAType(name: "Int8"), intAndBool]),
+        ("let w: Nope = 1 + true", [.notAType(name: "Nope"), intAndBool]),
     ])
     func valueChecked(body: String, expected: [ErrorCode]) {
         #expect(errors("func main() {\n\(body)\n}") == expected)

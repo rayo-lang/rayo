@@ -14,7 +14,7 @@ struct ProgramTests {
 
     @Test("a 'main' returns Void", arguments: [
         ("func main() -> Int { 0 }", ErrorCode.mainReturnsNonVoid(type: "Void")),
-        ("func main() -> Int32 {}", .notAType(name: "Int32")),
+        ("func main() -> Nope {}", .notAType(name: "Nope")),
     ])
     func main(source: String, expected: ErrorCode) {
         #expect(errors(source) == [expected])
@@ -98,11 +98,11 @@ struct ProgramTests {
 
     @Test(arguments: [
         ("let x: Int = 1; let y: Bool = true; print(x); print(y)", []),
-        ("let x: Int8 = 1", [ErrorCode.notAType(name: "Int8")]),
+        ("let x: Int128 = 1", [ErrorCode.notAType(name: "Int128")]),
         ("let x: Vec = 1", [.notAType(name: "Vec")]),
         ("var x: List", []),
     ])
-    func `a type is Int, Bool, Void, '()' or a struct`(body: String, expected: [ErrorCode]) {
+    func `a type is a prelude type, Void, '()' or a struct`(body: String, expected: [ErrorCode]) {
         #expect(errors("func main() { \(body) }\nstruct List") == expected)
     }
 

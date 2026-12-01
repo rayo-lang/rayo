@@ -4,7 +4,7 @@ import RayoCheckedProgram
 /// The type of each runtime function, made once for a program, which the program's module declares the function with:
 /// the program's `main` where the module defines it, and any other the first time the program's code calls it.
 struct RuntimeDeclarations {
-    /// The signature of the print of each of the prelude's scalar types, which a call passes its argument by.
+    /// The signature of the print of each printable scalar type, which a call passes its argument by.
     private let printSignatures: [ScalarType: LoweredSignature]
     /// The signature of the program's `main`, which takes nothing and returns nothing, as the runtime calls it.
     let mainSignature: LoweredSignature
@@ -14,7 +14,7 @@ struct RuntimeDeclarations {
 
     /// Lowers the signature of each runtime function with `lowering`, in `context`.
     init(lowering: SignatureLowering, in context: borrowing Context) {
-        let prints = ScalarType.prelude.map { scalar in
+        let prints = ScalarType.printable.map { scalar in
             let print = Builtin.print(scalar)
             return (scalar, lowering.lower(print.parameters, returning: print.result, in: context))
         }
@@ -43,7 +43,7 @@ struct RuntimeDeclarations {
         declare(.panic, in: module)
     }
 
-    /// The signature of the print of `scalar`, one of the prelude's scalar types.
+    /// The signature of the print of `scalar`, one of the printable scalar types.
     private func printSignature(of scalar: ScalarType) -> LoweredSignature {
         guard let signature = printSignatures[scalar] else {
             preconditionFailure("the runtime prints no \(scalar)")

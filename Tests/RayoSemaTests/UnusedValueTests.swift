@@ -74,7 +74,7 @@ struct UnusedValueTests {
     @Test("the value of a declaration that binds no name is still checked, and '_' declares nothing", arguments: [
         ("let _ = nope", [ErrorCode.underscoreDeclared, .notDeclared(name: "nope")]),
         ("let _: Bool = 1", [.underscoreDeclared, .typeMismatch(expected: "Bool", found: "Int")]),
-        ("var _: Int8 = 1", [.underscoreDeclared, .notAType(name: "Int8")]),
+        ("var _: Nope = 1", [.underscoreDeclared, .notAType(name: "Nope")]),
         ("let _ = 1\nlet _ = 2", [.underscoreDeclared, .underscoreDeclared]),
         ("let _ = 1\nprint(_)", [.underscoreDeclared, .underscoreValue]),
     ])

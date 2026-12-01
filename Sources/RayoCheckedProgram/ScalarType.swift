@@ -14,9 +14,8 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     public let name: String
     public let kind: Kind
 
-    /// The scalar type called `name` whose values are of `kind`. The prelude's types are the statics below; a test
-    /// makes others, such as integers of other widths.
-    package init(name: String, kind: Kind) {
+    /// The scalar type called `name` whose values are of `kind`. The prelude's types are the statics below.
+    private init(name: String, kind: Kind) {
         self.name = name
         self.kind = kind
     }
@@ -27,14 +26,27 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     public static let uint = ScalarType(name: "UInt", kind: .integer(width: 64, isSigned: false))
     public static let bool = ScalarType(name: "Bool", kind: .bool)
 
-    /// The scalar types the prelude declares, in the order it declares their built-ins. The runtime prints a value
-    /// of each with a function named for it, such as `rayo.print_uint` for UInt, which a type added here needs too.
-    public static let prelude: [ScalarType] = [.int, .uint, .bool]
+    // The integer types of a fixed width, which a file format or a C library asks for.
+    public static let int8 = ScalarType(name: "Int8", kind: .integer(width: 8, isSigned: true))
+    public static let int16 = ScalarType(name: "Int16", kind: .integer(width: 16, isSigned: true))
+    public static let int32 = ScalarType(name: "Int32", kind: .integer(width: 32, isSigned: true))
+    public static let int64 = ScalarType(name: "Int64", kind: .integer(width: 64, isSigned: true))
+    public static let uint8 = ScalarType(name: "UInt8", kind: .integer(width: 8, isSigned: false))
+    public static let uint16 = ScalarType(name: "UInt16", kind: .integer(width: 16, isSigned: false))
+    public static let uint32 = ScalarType(name: "UInt32", kind: .integer(width: 32, isSigned: false))
+    public static let uint64 = ScalarType(name: "UInt64", kind: .integer(width: 64, isSigned: false))
 
-    /// The prelude's integer types.
-    public static var integers: [ScalarType] {
-        prelude.filter(\.isInteger)
-    }
+    /// The integer types of a fixed width, signed then unsigned, each from the narrowest to the widest.
+    private static let fixedWidthIntegers: [ScalarType] = [
+        .int8, .int16, .int32, .int64, .uint8, .uint16, .uint32, .uint64,
+    ]
+
+    /// The scalar types the prelude declares, in the order it declares their built-ins.
+    public static let prelude: [ScalarType] = [.int, .uint, .bool] + fixedWidthIntegers
+
+    /// The scalar types that `print` takes. The runtime has a function that prints each one, such as `rayo.print_uint`
+    /// for UInt, so a type added here needs one too.
+    public static let printable: [ScalarType] = [.int, .uint, .bool]
 
     /// The prelude's scalar type called `name`, or nil where it has none.
     public static func named(_ name: String) -> ScalarType? {

@@ -16,11 +16,11 @@ public enum IRUnaryOperator: Hashable, Sendable, CaseIterable, CustomStringConve
         }
     }
 
-    /// The types of the operands the operator takes.
-    public var operandTypes: [RayoType] {
+    /// The types of the operand the operator takes.
+    public var operandKind: OperandKind {
         switch self {
-        case .negate: ScalarType.integers.map(RayoType.scalar)
-        case .not: [.bool]
+        case .negate: .integer
+        case .not: .bool
         }
     }
 

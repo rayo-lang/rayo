@@ -35,16 +35,13 @@ public enum IRBinaryOperator: Hashable, Sendable, CaseIterable, CustomStringConv
         }
     }
 
-    /// The types of the operands the operator takes, both of one of them: an integer type for arithmetic and the
+    /// The types of the operands the operator takes, both of one type: an integer type for arithmetic and the
     /// orderings, and any scalar type for `==` and `!=`.
-    public var operandTypes: [RayoType] {
-        let scalars = switch self {
-        case .add, .subtract, .multiply, .divide, .remainder, .less, .lessEqual, .greater, .greaterEqual:
-            ScalarType.integers
-        case .equal, .notEqual:
-            ScalarType.prelude
+    public var operandKind: OperandKind {
+        switch self {
+        case .add, .subtract, .multiply, .divide, .remainder, .less, .lessEqual, .greater, .greaterEqual: .integer
+        case .equal, .notEqual: .scalar
         }
-        return scalars.map(RayoType.scalar)
     }
 
     /// The type of the value the operator gives on operands of `type`.
