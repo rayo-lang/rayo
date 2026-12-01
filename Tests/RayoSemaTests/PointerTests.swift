@@ -102,3 +102,33 @@ private let enemies = """
     func makeEnemy() -> Enemy { Enemy(hp: 1) }
     func show(_ party: &[2 of Enemy]) {}
     """
+
+struct ChangeThroughPointerTests {
+    @Test(arguments: [
+        "let h = Holder(p: p)\nunsafe {\nh.p.pointee = 2\n}",
+        "let h = Holder(p: p)\nunsafe {\nlet e = ptr(to: h)\ne.pointee.p.pointee += 1\n}",
+        "let h = Holder(p: p)\nunsafe {\ngrow(mutable h.p.pointee)\n}",
+        "let a = [p, p]\nunsafe {\na[1].pointee = 2\n}",
+        "unsafe {\nmakeHolder(p).p.pointee = 2\n}",
+        "let h = Holder(p: p)\nchange(h)",
+    ])
+    func `the place at a pointer's address changes, whatever holds the pointer`(body: String) {
+        let source = mainSource("var x = 1\nlet p = unsafe ptr(to: mutable x)\n\(body)\nprint(x)") + "\n" + holders
+        #expect(errors(source) == [])
+    }
+
+    @Test func `a 'let' field that holds a pointer can't change itself`() {
+        let source = mainSource("var x = 1\nlet p = unsafe ptr(to: mutable x)\nvar h = Holder(p: p)\nh.p = p") + "\n"
+            + holders
+        #expect(errors(source) == [.changeOfLetField(field: "p")])
+    }
+}
+
+/// A struct that holds a pointer in a `let` field, and functions that make one, change one's pointee, and change an
+/// Int, beside which the bodies above stand as `main`'s.
+private let holders = """
+    struct Holder(let p: *Int)
+    func makeHolder(_ p: *Int) -> Holder { Holder(p: p) }
+    func change(_ h: &Holder) { unsafe { h.p.pointee = 3 } }
+    func grow(_ x: mutable &Int) {}
+    """

@@ -7,4 +7,114 @@ struct PointerTests {
         let source = "func main() {\nvar x = 1\nunsafe {\nlet p = ptr(to: mutable x)\np.pointee = 5\n}\nprint(x)\n}"
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "5\n", errors: ""))
     }
+
+    // `x` comes from a parameter, so a release build can't fold the reads away.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `'ptr(to: x)' reads 'x' through its 'pointee', and gives an 'unsafe' block its value`(mode: [String]) {
+        let source = """
+            func main() {
+                show(4)
+            }
+            func show(_ x: Int) {
+                print(unsafe ptr(to: x).pointee)
+                let v = unsafe {
+                    let p = ptr(to: x)
+                    p.pointee + 1
+                }
+                print(v)
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "4\n5\n", errors: ""))
+    }
+
+    // `x` is in use only through its pointer after `ptr(to:)`, and a store to it is read only through one.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a local whose address a call takes lives on for its pointer`(mode: [String]) {
+        let source = """
+            func main() {
+                var x = 1
+                var y = 2
+                unsafe {
+                    let p = ptr(to: mutable x)
+                    p.pointee = 5
+                    print(p.pointee)
+                    let q = ptr(to: y)
+                    y = 3
+                    print(q.pointee)
+                }
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "5\n3\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a pointer is a parameter, a result, a field and an element, and each copies it implicitly`(mode: [String]) {
+        let source = """
+            struct Holder(let p: *Int)
+            func bump(_ p: *Int) -> *Int {
+                unsafe {
+                    p.pointee += 1
+                }
+                return p
+            }
+            func main() {
+                var x = 1
+                let p = unsafe ptr(to: mutable x)
+                let q = bump(p)
+                let h = Holder(p: q)
+                let a = [p, h.p]
+                unsafe {
+                    a[1].pointee += 10
+                    h.p.pointee += 100
+                }
+                print(x)
+                print(unsafe { a[0].pointee + q.pointee })
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "112\n224\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a pointer to an element changes it, and lends it to a parameter, through a 'let'`(mode: [String]) {
+        let source = """
+            struct Enemy(var hp: Int)
+            func heal(_ e: mutable &Enemy) {
+                e.hp += 1
+            }
+            func show(_ e: &Enemy) {
+                print(e.hp)
+            }
+            func main() {
+                var party = [Enemy(hp: 10), Enemy(hp: 20)]
+                unsafe {
+                    let p = ptr(to: mutable party[1])
+                    p.pointee.hp -= 5
+                    heal(mutable p.pointee)
+                    show(p.pointee)
+                    let c = copy p.pointee
+                    show(c)
+                }
+                print(party[1].hp)
+                print(party[0].hp)
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "16\n16\n16\n10\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a pointer to a pointer reaches the value through two 'pointee's`(mode: [String]) {
+        let source = """
+            func main() {
+                var x = 1
+                unsafe {
+                    let p = ptr(to: mutable x)
+                    let pp: **Int = ptr(to: p)
+                    pp.pointee.pointee = 7
+                    print(pp.pointee.pointee + 1)
+                }
+                print(x)
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "8\n7\n", errors: ""))
+    }
 }

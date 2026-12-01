@@ -123,6 +123,7 @@ private enum PositionCase: CaseIterable {
         let taking = PlaceTaking(use: .move, error: error)
         #expect(argument(.owned).taking(boss(enemy, in: .local(.parameter(.borrowed)))) == taking)
         #expect(argument(.owned).taking(boss(enemy, liesInElement: true)) == taking)
+        #expect(argument(.owned).taking(boss(enemy, in: .pointee)) == taking)
     }
 
     @Test func `given to an owning parameter names '&' where another function of its name borrows it`() {

@@ -90,7 +90,7 @@ struct ExpressionChecker {
 
         // A member gives a property of the value its base names: a field's place, or a value such as an array's count.
         case .member(let base, let name, let nameRange):
-            member(named: name, at: nameRange, of: base, in: expr.range, under: self)
+            member(named: name, at: nameRange, of: base, in: expr.range, under: self, holdsParts: false)
 
         // A call reaches one of the functions its callee names, or one of the initializers of the type it names. A
         // call of an implicit member waits for its position to give the type whose member it calls.
@@ -359,7 +359,7 @@ struct ExpressionChecker {
         // A member names a field of the place its base names, or a value property, whose value the rules may let a
         // place hold.
         case .member(let base, let name, let nameRange):
-            memberPlace(named: name, at: nameRange, of: base, in: expr.range, under: rules)
+            memberPlace(named: name, at: nameRange, of: base, in: expr.range, under: rules, holdsParts: holdsParts)
 
         // An element steps into an element of the place its base names.
         case .element(let base, let index):
@@ -390,7 +390,7 @@ struct ExpressionChecker {
 
         // A field of `self` goes on from `self`, so the rules check both, as they would in `self.name`.
         case .instanceField(let selfParameter, let index, let field):
-            instanceFieldPlace(index, field, of: selfParameter, at: range, under: rules)
+            instanceFieldPlace(index, field, of: selfParameter, at: range, under: rules, holdsParts: holdsParts)
 
         // A local, a function or a type whose declaration failed was reported there.
         case .inScope(.failed), .failed:
@@ -417,12 +417,23 @@ struct ExpressionChecker {
     }
 
     /// The field at `index` of the `self` that `selfParameter` holds, which the source names by its bare name at
-    /// `range`, as a place under the given rules, or nil where they refuse `self` or the field.
+    /// `range`, as a place under the given rules, or nil where they refuse `self` or the field. The flag says whether
+    /// the place goes on into a part of the field.
     private func instanceFieldPlace(_ index: Int, _ field: Field, of selfParameter: LocalID, at range: SourceRange,
-                                    under rules: some PlaceRules) -> TypedPlace? {
+                                    under rules: some PlaceRules, holdsParts: Bool) -> TypedPlace? {
         guard let holder = localPlace(selfParameter, at: range, under: rules, holdsParts: true) else { return nil }
-        guard rules.admits(field, at: range) else { return nil }
+        guard admits(field, at: range, under: rules, holdsParts: holdsParts) else { return nil }
         return (holder.place.appending(.field(index, range: range)), field.type)
+    }
+
+    /// Whether a place may go into `field`, whose name the source writes at `nameRange`, under the given rules,
+    /// reporting why where it may not. The flag says whether the place goes on into a part of the field. One that goes
+    /// on past a pointer that the field holds lies at the pointer's address, outside the field, so the field's rules
+    /// don't hold there.
+    private func admits(_ field: Field, at nameRange: SourceRange, under rules: some PlaceRules,
+                        holdsParts: Bool) -> Bool {
+        if holdsParts, case .pointer = field.type { return true }
+        return rules.admits(field, at: nameRange)
     }
 
     /// Reports why a bare name names no place, and returns nil in place of the place.
@@ -432,10 +443,11 @@ struct ExpressionChecker {
     }
 
     /// Checks `base.name`, which the source writes at `range`, as a place under the given rules: the place of a
-    /// field, or, where the rules let a place hold it, of a value property's value.
+    /// field, or, where the rules let a place hold it, of a value property's value. The flag says whether the place
+    /// goes on into a part of the member.
     private func memberPlace(named name: String, at nameRange: SourceRange, of base: Expr, in range: SourceRange,
-                             under rules: some PlaceRules) -> TypedPlace? {
-        switch member(named: name, at: nameRange, of: base, in: range, under: rules) {
+                             under rules: some PlaceRules, holdsParts: Bool) -> TypedPlace? {
+        switch member(named: name, at: nameRange, of: base, in: range, under: rules, holdsParts: holdsParts) {
         case .waiting(let field as BarePlace)?: (field.place, field.placeType)
         case .typed(let property)?: rules.place(holding: property, at: nameRange)
         // A member that failed was reported, and no other value is a member.
@@ -446,9 +458,10 @@ struct ExpressionChecker {
     /// Checks `base.name`, which the source writes at `range`, under the rules of the position it stands in: the
     /// property called `name` of the value its base names, as the value it gives. A field gives the part of the base's
     /// place that holds it, which waits for its position, and a value property, such as an array's count, the value
-    /// it computes. Reports a name that names no property of the base's type.
+    /// it computes. Reports a name that names no property of the base's type. The flag says whether the place goes on
+    /// into a part of the member.
     private func member(named name: String, at nameRange: SourceRange, of base: Expr, in range: SourceRange,
-                        under rules: some PlaceRules) -> CheckedValue? {
+                        under rules: some PlaceRules, holdsParts: Bool) -> CheckedValue? {
         // A base that failed was reported.
         guard let holder = place(base, under: rules, holdsParts: true) else { return nil }
 
@@ -456,7 +469,7 @@ struct ExpressionChecker {
         // A field is the part of its base's place that holds it, where the rules admit it here; one they don't was
         // reported.
         case .field(let index, let field)?:
-            guard rules.admits(field, at: nameRange) else { return nil }
+            guard admits(field, at: nameRange, under: rules, holdsParts: holdsParts) else { return nil }
             let place = holder.place.appending(.field(index, range: range))
             return .waiting(BarePlace(place: place, placeType: field.type, range: range))
 
