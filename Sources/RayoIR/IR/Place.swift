@@ -51,12 +51,14 @@ public struct Place: Hashable, Sendable {
     /// Lends `visit` each read that finding the place makes, where the source names it at `range`: one of the local
     /// that holds the pointer it lies at, where it lies at one, then one of each local that holds an index it finds an
     /// element by, in the order of its steps.
+    ///
+    /// Every analysis walks the effects of each place it meets, and most places make no such read, so the walk is
+    /// inlined where it is lent `visit`, and reads the steps in place, with no array of `indexLocals` made for each.
+    @inline(__always)
     func forEachFindingRead<Failure: Error>(
         at range: SourceRange, _ visit: (Effect) throws(Failure) -> Void,
     ) throws(Failure) {
         if case .pointee(let pointer) = root { try visit(.read(Place(root: .local(pointer)), at: range)) }
-        // Every analysis finds the effects of each place it meets, so the steps are read in place, with no array of
-        // `indexLocals` made for each.
         for case .elementAt(let local) in steps { try visit(.read(Place(root: .local(local)), at: range)) }
     }
 
