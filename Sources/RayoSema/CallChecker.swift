@@ -143,7 +143,8 @@ struct CallChecker {
             return nil
         }
         guard let pointee = argument.value.typeOrDefault else {
-            checkValues(of: checked)
+            _ = expressions.settled(argument.value, toward: nil, at: .operand)
+            checkValues(of: Array(checked.dropFirst()))
             return nil
         }
 

@@ -68,6 +68,24 @@ struct UnsafePointerUseTests {
     }
 }
 
+struct UntypedAddressTests {
+    @Test(arguments: [
+        ("[]", ErrorCode.emptyArrayLiteral, "[]"),
+        (".foo", .implicitMemberWithoutType(name: "foo"), ".foo"),
+        (".init(repeating: 0)", .implicitMemberWithoutType(name: "init"), ".init"),
+    ])
+    func `an argument that settles to no type reports that as it settles, inside 'unsafe' or out`(
+        argument: String, expected: ErrorCode, covered: String,
+    ) {
+        for call in ["unsafe ptr(to: \(argument))", "ptr(to: \(argument))"] {
+            let source = mainSource("let p = \(call)")
+            let reported = diagnostics(source).filter { $0.code != .needsUnsafe(operation: "ptr(to:)") }
+            #expect(reported.map(\.code) == [expected])
+            #expect(coveredText(reported, in: source) == [covered])
+        }
+    }
+}
+
 struct TemporaryAddressTests {
     @Test(arguments: [
         ("unsafe ptr(to: makeEnemy())", "makeEnemy()"),
