@@ -1,0 +1,132 @@
+// At an inn, a party of three heroes saves its game into a buffer of bytes before it goes on to fight a dragon. The
+// save opens with a byte that counts the heroes, and then holds a record of 8 bytes for each: its health in 2, its gold
+// in 2 and its experience in 4. The dragon's breath leaves two heroes fallen, and the party loads its save.
+//
+// The program prints how many bytes the save took, each hero's health after the dragon's breath, whether the load
+// read up to where the save ended, the health, gold and experience each hero loaded with, and the party's health,
+// gold and experience together.
+
+func main() {
+    // Gold runs past what an Int16 holds, and experience past what a UInt16 does.
+    var party = [
+        Hero(hp: 42, gold: 310, xp: 70000),
+        Hero(hp: 18, gold: 64000, xp: 125000),
+        Hero(hp: 25, gold: 2500, xp: 98000),
+    ]
+
+    var save: [25 of UInt8] = .init(repeating: 0)
+    let start = unsafe ptr(to: mutable save[0])
+    let end = write(party, to: start)
+    print(start.distance(to: end))
+
+    // The dragon's breath burns each hero alike, and leaves a hero it fells below 0.
+    let breath: Int8 = -30
+    var hero: UInt = 0
+    while hero < party.count {
+        party[hero].hp += breath
+        print(party[hero].hp)
+        hero += 1
+    }
+
+    // The party loads its save, so each hero stands as it did at the inn.
+    party = load(from: start, upTo: end)
+    hero = 0
+    while hero < party.count {
+        show(party[hero])
+        hero += 1
+    }
+    total(party)
+}
+
+// Writes a byte that counts the heroes of `party` at `save`, and each hero's record after it. Gives the address just
+// past the last record.
+func write(_ party: &[3 of Hero], to save: *UInt8) -> *UInt8 {
+    unsafe {
+        save.pointee = UInt8(party.count)
+    }
+    var record = unsafe save.advanced(by: 1)
+    var hero: UInt = 0
+    while hero < party.count {
+        pack(party[hero], at: record)
+        record = unsafe record.advanced(by: 8)
+        hero += 1
+    }
+    return record
+}
+
+// Copies the bytes of each of `hero`'s stats into its record at `record`.
+func pack(_ hero: &Hero, at record: *UInt8) {
+    unsafe {
+        copyBytes(2, from: ptr(to: hero.hp).cast(to: UInt8.self), to: record)
+        copyBytes(2, from: ptr(to: hero.gold).cast(to: UInt8.self), to: record.advanced(by: 2))
+        copyBytes(4, from: ptr(to: hero.xp).cast(to: UInt8.self), to: record.advanced(by: 4))
+    }
+}
+
+// Reads as many heroes as the save at `save` counts, each from its record, and none past `end`, where the save ended.
+// Prints whether the last record ends at `end`.
+func load(from save: *UInt8, upTo end: *UInt8) -> [3 of Hero] {
+    var party: [3 of Hero] = .init(repeating: Hero(hp: 0, gold: 0, xp: 0))
+    let count = unsafe save.pointee
+    var record = unsafe save.advanced(by: 1)
+    var hero: UInt = 0
+    while hero < count && record != end {
+        party[hero] = unpack(record)
+        record = unsafe record.advanced(by: 8)
+        hero += 1
+    }
+    print(record == end)
+    return consume party
+}
+
+// Gives the hero whose stats the record at `record` holds, each copied into its own place a byte at a time.
+func unpack(_ record: *UInt8) -> Hero {
+    var hp: Int16 = 0
+    var gold: UInt16 = 0
+    var xp: UInt32 = 0
+    unsafe {
+        copyBytes(2, from: record, to: ptr(to: mutable hp).cast(to: UInt8.self))
+        copyBytes(2, from: record.advanced(by: 2), to: ptr(to: mutable gold).cast(to: UInt8.self))
+        copyBytes(4, from: record.advanced(by: 4), to: ptr(to: mutable xp).cast(to: UInt8.self))
+    }
+    return Hero(hp: hp, gold: gold, xp: xp)
+}
+
+// Copies `count` bytes from `source` to `target`. A record's fields lie off their types' alignment, so they go a byte
+// at a time.
+func copyBytes(_ count: UInt, from source: *UInt8, to target: *UInt8) {
+    var byte: UInt = 0
+    while byte < count {
+        unsafe {
+            target[byte] = source[byte]
+        }
+        byte += 1
+    }
+}
+
+// Prints `hero`'s health, gold and experience.
+func show(_ hero: &Hero) {
+    print(hero.hp)
+    // A UInt16 or UInt32 widens to both Int and UInt, so `print` needs it converted to one.
+    print(Int(hero.gold))
+    print(Int(hero.xp))
+}
+
+// Prints the health, gold and experience of all of `party` together, each summed in a type wide enough to hold it.
+func total(_ party: &[3 of Hero]) {
+    var health: Int32 = 0
+    var gold: UInt64 = 0
+    var xp: Int64 = 0
+    var hero: UInt = 0
+    while hero < party.count {
+        health += party[hero].hp
+        gold += party[hero].gold
+        xp += party[hero].xp
+        hero += 1
+    }
+    print(health)
+    print(UInt(gold))
+    print(Int(xp))
+}
+
+struct Hero(var hp: Int16, let gold: UInt16, let xp: UInt32)
