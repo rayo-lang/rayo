@@ -119,6 +119,22 @@ struct PointerComparisonTests {
     }
 }
 
+struct PointerMemberCallTests {
+    @Test(arguments: [
+        ("let r = unsafe ptr(to: missing)\nprint(r.distance(to: p))", ErrorCode.notDeclared(name: "missing"),
+         "missing"),
+        ("print(nope.distance(to: p))", .notDeclared(name: "nope"), "nope"),
+    ])
+    func `a method called through a base that failed reports nothing more`(
+        statements: String, expected: ErrorCode, covered: String,
+    ) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [expected])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+}
+
 struct PointerOffsetTests {
     @Test func `'advanced(by:)' outside 'unsafe' is reported where it stands`() {
         let source = mainSource("\(pointersToLocals)\nlet r = p.advanced(by: 1)\nprint(r == q)\nprint(b != b)")

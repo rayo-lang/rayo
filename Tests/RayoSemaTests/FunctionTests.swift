@@ -138,8 +138,7 @@ struct FunctionTests {
     @Test(arguments: [
         ("e.hit(by: 2)", [ErrorCode.unsupportedMemberCall], ["e.hit"]),
         ("print(e.hp.total())", [.unsupportedMemberCall], ["e.hp.total"]),
-        ("nope.hit(by: missing)", [.notDeclared(name: "nope"), .unsupportedMemberCall, .notDeclared(name: "missing")],
-         ["nope", "nope.hit", "missing"]),
+        ("nope.hit(by: missing)", [.notDeclared(name: "nope"), .notDeclared(name: "missing")], ["nope", "missing"]),
         ("print(.make(1))", [.implicitMemberWithoutType(name: "make")], [".make"]),
         ("print(.make(missing))", [.notDeclared(name: "missing")], ["missing"]),
         ("let x: Int = .zero", [.unsupportedImplicitMember(type: "Int")], [".zero"]),

@@ -113,8 +113,7 @@ struct CallChecker {
                             in range: SourceRange) -> CheckedValue? {
         // A base that failed was reported, and gives no type to find the member in.
         guard let receiver = expressions.check(base, at: .operand) else {
-            return reachingNothing(reporting: .unsupportedMemberCall, at: calleeRange, passing: arguments)
-                .map { .typed($0) }
+            return reachingNothing(reporting: nil, at: calleeRange, passing: arguments).map { .typed($0) }
         }
 
         let call = switch declarations.member(named: name, of: receiver.type) {
