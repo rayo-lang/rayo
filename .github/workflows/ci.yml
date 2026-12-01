@@ -412,9 +412,9 @@ jobs:
       - name: Let git read the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      # A build is reused only by the same Swift compiler and LLVM, as the test jobs' are. Only a push to main saves
-      # one, under its commit, so a pull request whose base is that commit starts from its build, and any other
-      # starts from the latest build main saved.
+      # A build is reused only by the same Swift compiler and LLVM in the same workspace path, as the test jobs' are.
+      # Only a push to main saves one, under its commit, so a pull request whose base is that commit starts from its
+      # build, and any other starts from the latest build main saved.
       - name: Name the build's cache
         id: name
         env:
@@ -422,7 +422,8 @@ jobs:
           COMMIT: ${{ github.event.pull_request.base.sha || github.sha }}
         run: |
           toolchain=$( (swift --version 2>&1; echo "$LLVM_VERSION") | git hash-object --stdin | cut -c 1-16)
-          prefix="benchmark-build-linux-$RUNNER_ARCH-$toolchain-"
+          workspace=$(printf '%s' "$GITHUB_WORKSPACE" | git hash-object --stdin | cut -c 1-16)
+          prefix="benchmark-build-linux-$RUNNER_ARCH-$toolchain-$workspace-"
           echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "key=$prefix$COMMIT" >> "$GITHUB_OUTPUT"
       - name: Restore the build

@@ -6,8 +6,9 @@ description: >-
 runs:
   using: composite
   steps:
-    # A build is reused only by the same Swift compiler, as the test jobs' are. The LLVM the script unpacks is named
-    # for the packages the pin names, so a cache of it is too.
+    # A build is reused only by the same Swift compiler in the same workspace path, as the test jobs' are. The LLVM
+    # the script unpacks is named for the packages the pin names, so a cache of it is too; it holds no path of the
+    # workspace, so any workspace reuses it.
     - name: Name the caches
       id: name
       shell: bash
@@ -16,8 +17,9 @@ runs:
         SOURCES: ${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'llvm-release.json') }}
       run: |
         swift=$(swift --version 2>&1 | git hash-object --stdin | cut -c 1-16)
+        workspace=$(printf '%s' "$GITHUB_WORKSPACE" | git hash-object --stdin | cut -c 1-16)
         echo "llvm=install-llvm-$RUNNER_OS-$RUNNER_ARCH-$PIN" >> "$GITHUB_OUTPUT"
-        prefix="install-build-$RUNNER_OS-$RUNNER_ARCH-$swift-"
+        prefix="install-build-$RUNNER_OS-$RUNNER_ARCH-$swift-$workspace-"
         echo "build-prefix=$prefix" >> "$GITHUB_OUTPUT"
         echo "build=$prefix$SOURCES" >> "$GITHUB_OUTPUT"
         # Windows names its Python `python`.

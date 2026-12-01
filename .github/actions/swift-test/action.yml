@@ -45,6 +45,9 @@ runs:
     # A build is reused only by the same Swift compiler and the same LLVM, down to the patch and the package
     # build, since either one changing can leave modules or links the next build can't use.
     #
+    # It is reused only in the same workspace path, too: a compiled module records the path it was built in, and the
+    # compiler refuses it anywhere else, such as on a runner that checks out on drive D: where the last used C:.
+    #
     # SwiftPM's build system keeps a single record of what it built in a scratch path, which every configuration
     # shares. So a debug build makes the next release build in the same path compile every module again,
     # swift-syntax's too where no prebuilt one exists. The release build therefore has a scratch path of its own. It
@@ -64,7 +67,8 @@ runs:
       run: |
         layout=2
         toolchain=$( (swift --version 2>&1; echo "$LLVM_VERSION") | git hash-object --stdin | cut -c 1-16)
-        prefix="build-layout$layout-$PLATFORM-$RUNNER_ARCH-$toolchain-"
+        workspace=$(printf '%s' "$GITHUB_WORKSPACE" | git hash-object --stdin | cut -c 1-16)
+        prefix="build-layout$layout-$PLATFORM-$RUNNER_ARCH-$toolchain-$workspace-"
         echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
         echo "key=$prefix$SOURCES" >> "$GITHUB_OUTPUT"
         release_scratch_path=.build/release-build
