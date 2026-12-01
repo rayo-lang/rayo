@@ -270,4 +270,97 @@ struct PointerOperationTests {
             """
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "0\n0\n1\n", errors: ""))
     }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `'p[i]' is the element 'i' further on, which is read, written, compound-assigned and lent`(mode: [String]) {
+        let source = """
+            func bump(_ x: mutable &Int32) {
+                x += 1
+            }
+            func show(_ x: &Int32) {
+                print(x)
+            }
+            func main() {
+                var a: [8 of Int32] = .init(repeating: 0)
+                let p = unsafe ptr(to: mutable a[0])
+                let i: UInt = 6
+                unsafe {
+                    p[5] = 7
+                    p[i] = p[5] * 2
+                    p[i] += 1
+                    bump(mutable p[2])
+                    show(p[6])
+                }
+                print(a[5])
+                print(a[2])
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "15\n7\n1\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `an element of a pointer to a struct is a whole struct further on, whose fields change in place`(
+        mode: [String],
+    ) {
+        let source = """
+            struct Enemy(var hp: Int, var alive: Bool)
+            func main() {
+                var party = [Enemy(hp: 10, alive: true), Enemy(hp: 20, alive: true), Enemy(hp: 30, alive: true)]
+                let p = unsafe ptr(to: mutable party[0])
+                unsafe {
+                    p[2].hp -= 5
+                    p[1].alive = false
+                    print(p.advanced(by: 2).pointee.hp)
+                }
+                print(party[2].hp)
+                print(party[1].alive)
+                print(party[0].alive)
+            }
+            """
+        let printed = "25\n25\nfalse\ntrue\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: printed, errors: ""))
+    }
+
+    // `p[i]` is `p.advanced(by: Int(i)).pointee`, so an index past `Int.max` converts as `Int(i)` does: a debug build
+    // panics, and a release build keeps its bits, -1 here.
+    @Test func `an index that no Int holds panics in a debug build, and wraps in a release build`() {
+        let source = """
+            func main() {
+                var a = [1, 2]
+                let p = unsafe ptr(to: mutable a[1])
+                let i: UInt = 18446744073709551615
+                print(unsafe p[i])
+            }
+            """
+        #expect(panic(in: run(source, options: ["--debug"])) == Panic(reason: "integer overflow"))
+        #expect(run(source, options: ["--release"]) == CommandResult(exitCode: 0, output: "1\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `'distance(to:)', '==', '!=' and 'cast(to:)' build outside 'unsafe'`(mode: [String]) {
+        let source = """
+            func main() {
+                var a = [1, 2, 3]
+                let p = unsafe ptr(to: mutable a[0])
+                let q = unsafe ptr(to: a[2])
+                let bytes = p.cast(to: UInt8.self)
+                print(p.distance(to: q))
+                print(p == q)
+                print(p != q)
+                print(bytes.cast(to: Int.self) == p)
+            }
+            """
+        let printed = "2\nfalse\ntrue\ntrue\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: printed, errors: ""))
+    }
+
+    @Test(arguments: [
+        ("print(p[1])", "4:7: error[E0403]: 'p[1]' needs 'unsafe'"),
+        ("let q = p.advanced(by: 1)\nprint(q == p)", "4:9: error[E0403]: 'advanced(by:)' needs 'unsafe'"),
+    ])
+    func `an element of a pointer, or 'advanced(by:)', outside 'unsafe' fails to build`(body: String, error: String) {
+        let source = "func main() {\nvar a = [1, 2]\nlet p = unsafe ptr(to: mutable a[0])\n\(body)\n}"
+        let fix = "; write 'unsafe' before it, or put it in an 'unsafe' block"
+        #expect(run(source) == CommandResult(exitCode: 1, output: "", errors: "main.rayo:\(error)\(fix)\n"))
+    }
 }

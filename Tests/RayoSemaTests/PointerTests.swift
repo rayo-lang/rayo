@@ -160,6 +160,7 @@ struct PointerOffsetTests {
     @Test(arguments: [
         ("print(unsafe p.advanced(by: 1) == p)", "advanced(by:)", "p.advanced(by: 1)"),
         ("print(p.distance(to: p))", "distance(to:)", "p.distance(to: p)"),
+        ("let v = unsafe copy p[1]", "p[1]", "p[1]"),
     ])
     func `stepping over the values of a pointer to a type that takes no memory is reported`(
         statement: String, operation: String, covered: String,
@@ -196,6 +197,50 @@ struct PointerDistanceTests {
         #expect(coveredText(reported, in: source) == [covered])
     }
 }
+
+struct PointerIndexTests {
+    @Test(arguments: [("print(p[1])", "p[1]"), ("p[0] = 3", "p[0]"), ("grow(mutable h.p[2])", "h.p[2]")])
+    func `an element of a pointer outside 'unsafe' is reported where it stands`(statement: String, covered: String) {
+        let source = mainSource("\(pointersToLocals)\nlet h = Holder(p: q)\n\(statement)\nprint(p == q)\nprint(b != b)")
+            + "\n" + indexedPointers
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [.needsUnsafe(operation: covered)])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+
+    @Test(arguments: [
+        "p[1] = 2\np[0] += p[1]\nlet i: UInt = 3\nprint(p[i])",
+        "grow(mutable p[1])\nshow(p[1])\nlet c = copy p[2]\nprint(c)\nprint(ptr(to: p[2]) == q)",
+        "let a = [p, q]\na[1][2] = 5\nprint(a[0][1])",
+        "let h = Holder(p: q)\nh.p[1] = 4\ngrow(mutable h.p[0])\nb[2] = false",
+    ])
+    func `an element of a pointer inside 'unsafe' is a place that is read, written and lent`(statements: String) {
+        let source = mainSource("\(pointersToLocals)\nunsafe {\n\(statements)\n}\nprint(p == q)\nprint(b != b)")
+        #expect(errors(source + "\n" + indexedPointers) == [])
+    }
+
+    @Test(arguments: [
+        ("let n = 1\nprint(unsafe p[n])", ErrorCode.indexNotUInt(found: "Int"), "n"),
+        ("print(unsafe p[true])", .indexNotUInt(found: "Bool"), "true"),
+        ("print(unsafe x[0])", .notIndexable(found: "Int"), "x"),
+    ])
+    func `a pointer is indexed by a UInt, and only a pointer or an array is indexed`(
+        statements: String, expected: ErrorCode, covered: String,
+    ) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [expected])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+}
+
+/// A struct that holds a pointer in a `let` field, and functions that lend an Int, beside which the bodies above
+/// stand as `main`'s.
+private let indexedPointers = """
+    struct Holder(let p: *Int)
+    func grow(_ x: mutable &Int) {}
+    func show(_ x: &Int) {}
+    """
 
 struct PointerCastTests {
     @Test(arguments: [

@@ -230,8 +230,10 @@ struct MoveTests {
     }
 
     // The compiler can't tell whether the memory at an address holds a value, so a move can't leave it holding none.
-    @Test(arguments: ["consume p.pointee", "consume p.pointee.stats"])
-    func `a move out of the place a pointer points to is reported, and a copy of it isn't`(moved: String) {
+    @Test(arguments: ["consume p.pointee", "consume p.pointee.stats", "consume p[0]", "consume p[0].stats"])
+    func `a move out of the place a pointer points to, or an element of it, is reported, and a copy isn't`(
+        moved: String,
+    ) {
         let source = """
             func main() {
                 var e = Enemy(stats: Stats(hp: 1))

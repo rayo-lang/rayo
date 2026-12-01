@@ -340,7 +340,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(270, error: "{type} has no member '{name}'")
     case noSuchMember(type: TypeName, name: String)
 
-    @Code(271, error: "only an array can be indexed, found {found}")
+    @Code(271, error: "only an array or a pointer can be indexed, found {found}")
     case notIndexable(found: TypeName)
 
     @Code(272, error: "an index needs a UInt, found {found}")
