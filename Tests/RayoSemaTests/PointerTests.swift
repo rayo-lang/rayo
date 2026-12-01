@@ -36,10 +36,10 @@ struct UnsafePointerUseTests {
     @Test(arguments: [
         ("var x = 1\nlet p = ptr(to: x)\nprint(x)", ["ptr(to: x)"]),
         ("var x = 1\nlet p = ptr(to: mutable x)\nprint(x)", ["ptr(to: mutable x)"]),
-        ("var x = 1\nlet p = unsafe ptr(to: x)\nprint(p.pointee)", ["p.pointee"]),
-        ("var x = 1\nlet p = unsafe ptr(to: x)\np.pointee = 2", ["p.pointee"]),
-        ("var x = 1\nlet p = unsafe ptr(to: x)\nlet a = unsafe p.pointee + p.pointee", ["p.pointee"]),
-        ("var x = 1\nlet p = unsafe ptr(to: x)\nlet a = (unsafe p).pointee", ["(unsafe p).pointee"]),
+        ("var x = 1\nlet p = unsafe ptr(to: x)\nprint(p.pointee)", ["pointee"]),
+        ("var x = 1\nlet p = unsafe ptr(to: x)\np.pointee = 2", ["pointee"]),
+        ("var x = 1\nlet p = unsafe ptr(to: x)\nlet a = unsafe p.pointee + p.pointee", ["pointee"]),
+        ("var x = 1\nlet p = unsafe ptr(to: x)\nlet a = (unsafe p).pointee", ["pointee"]),
     ])
     func `'ptr(to:)' and 'pointee' outside 'unsafe' are each reported where they stand`(
         body: String, covered: [String],
@@ -49,6 +49,12 @@ struct UnsafePointerUseTests {
         let operations = covered.map { $0.hasPrefix("ptr") ? "ptr(to:)" : "pointee" }
         #expect(reported.map(\.code) == operations.map { .needsUnsafe(operation: $0) })
         #expect(coveredText(reported, in: source) == covered)
+    }
+
+    @Test func `each 'pointee' of a pointer to a pointer outside 'unsafe' is reported at its own name`() {
+        let body = "var x = 1\nlet p = unsafe ptr(to: mutable x)\nlet pp = unsafe ptr(to: p)\npp.pointee.pointee = 3"
+        let message = "error[E0403]: 'pointee' needs 'unsafe'; write 'unsafe' before it, or put it in an 'unsafe' block"
+        #expect(errorLines(inMain: body) == ["5:4: \(message)", "5:12: \(message)"])
     }
 
     @Test(arguments: [

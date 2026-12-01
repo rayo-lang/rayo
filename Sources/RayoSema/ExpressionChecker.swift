@@ -488,7 +488,7 @@ struct ExpressionChecker {
         // A pointer's `pointee` is the place at the address the pointer holds, which waits for its position as a
         // field does. The compiler can't check that the address holds a value, so only `unsafe` code reaches it.
         case .pointee(let pointee)?:
-            requireUnsafe(for: name, at: range)
+            requireUnsafe(for: name, at: nameRange)
             return pointeePlace(at: holder, in: range).map {
                 .waiting(BarePlace(place: $0, placeType: pointee, range: range))
             }
