@@ -342,6 +342,13 @@ struct TemporaryAddressTests {
         #expect(coveredText(reported, in: source) == [temporary])
     }
 
+    @Test func `the address of a temporary names it, says it's dropped right after, and says to store it in a 'var'`() {
+        let body = "let p = unsafe ptr(to: makeEnemy())\nprint(1)"
+        let message = "error[E0404]: can't take the address of 'makeEnemy()', since it's dropped right after; store it "
+            + "in a 'var' first"
+        #expect(errorLines(inMain: body, beside: enemies) == ["2:24: \(message)"])
+    }
+
     @Test(arguments: [
         "unsafe ptr(to: x)", "unsafe ptr(to: mutable x)", "unsafe ptr(to: &x)", "unsafe ptr(to: unsafe x)",
         "unsafe ptr(to: party[1])", "unsafe ptr(to: mutable party[1].hp)", "unsafe ptr(to: ptr(to: x).pointee)",
