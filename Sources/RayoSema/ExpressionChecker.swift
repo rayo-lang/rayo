@@ -668,7 +668,7 @@ struct ExpressionChecker {
         }
 
         // Comparing values of a type that doesn't compare is reported.
-        guard isComparable(left.type) else {
+        guard isEquatable(left.type) else {
             errors.report(.incomparable(op: spelled, type: typeName(of: left.type)), at: range)
             return false
         }
@@ -676,7 +676,7 @@ struct ExpressionChecker {
     }
 
     /// Whether `==` and `!=` compare values of `type`.
-    private func isComparable(_ type: RayoType) -> Bool {
+    private func isEquatable(_ type: RayoType) -> Bool {
         switch type {
         // Every scalar compares: an integer or a Bool. So does a pointer, by its address.
         case .scalar, .pointer: true

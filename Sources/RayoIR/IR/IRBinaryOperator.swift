@@ -40,7 +40,7 @@ public enum IRBinaryOperator: Hashable, Sendable, CaseIterable, CustomStringConv
     public var operandKind: OperandKind {
         switch self {
         case .add, .subtract, .multiply, .divide, .remainder, .less, .lessEqual, .greater, .greaterEqual: .integer
-        case .equal, .notEqual: .comparable
+        case .equal, .notEqual: .equatable
         }
     }
 
