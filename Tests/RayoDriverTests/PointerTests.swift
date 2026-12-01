@@ -101,6 +101,24 @@ struct PointerTests {
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "16\n16\n16\n10\n", errors: ""))
     }
 
+    // A `mutable &` argument is the caller's own place, so the address its callee keeps is the place's own address.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `the address of a place a function keeps from a 'mutable' argument is the place's own`(mode: [String]) {
+        let source = """
+            func addrMut(_ x: mutable &Int) -> *Int {
+                return unsafe { ptr(to: mutable x) }
+            }
+            func main() {
+                var m = 1
+                let pm = addrMut(mutable m)
+                print(pm == unsafe { ptr(to: m) })
+                unsafe { pm.pointee = 9 }
+                print(m)
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "true\n9\n", errors: ""))
+    }
+
     @Test(arguments: [["--debug"], ["--release"]])
     func `a pointer to a pointer reaches the value through two 'pointee's`(mode: [String]) {
         let source = """

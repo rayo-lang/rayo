@@ -81,7 +81,7 @@ public struct TypeTable: Equatable, Sendable {
 
     /// Whether a value of `type` holds a pointer, whole or in a part, through which code given the value may change
     /// a place. No struct holds itself by value, so the recursion ends.
-    package func holdsPointer(_ type: RayoType) -> Bool {
+    func holdsPointer(_ type: RayoType) -> Bool {
         switch type {
         case .pointer: true
         case .scalar, .void: false

@@ -336,7 +336,39 @@ struct SignatureLoweringTests {
         }
     }
 
-    /// A Trio of two Ints and a Bool, which splits into three scalars, and an Empty, which splits into none.
+    // A pointer that a parameter or the result holds may carry the address of a place lent to the function out of
+    // the call, so no copy of the pointer that passes the place is known to end with the call.
+    @Test func `an argument passed as a pointer may be kept where a parameter or the result holds a pointer`() throws {
+        let holder = RayoType.named(.structure(StructID(index: 2, name: "Holder")))
+        let signatures: [(others: [RayoType], result: RayoType, keepsAddress: Bool)] = [
+            (others: [.pointer(.int)], result: .void, keepsAddress: true),
+            (others: [.array(count: 2, element: holder)], result: .int, keepsAddress: true),
+            (others: [], result: .pointer(.int), keepsAddress: true),
+            (others: [], result: holder, keepsAddress: true),
+            (others: [.int, trioType], result: .int, keepsAddress: false),
+            (others: [], result: trioType, keepsAddress: false),
+        ]
+        let lent = [(ParameterConvention.mutable, RayoType.int), (.borrowed, trioType), (.owned, trioType)]
+        try withSignatures { signature in
+            for (others, result, keepsAddress) in signatures {
+                let parameters = (lent + others.map { (.owned, $0) }).map { convention, type in
+                    FunctionParameter(label: nil, convention: convention, type: type)
+                }
+                let captures: [Attribute] = keepsAddress ? [] : [.capturesNone]
+                let int: [Attribute] = captures + [.noUndef, .nonNull, .dereferenceable(8), .align(8)]
+                let trio: [Attribute] = captures + [.noUndef, .nonNull, .dereferenceable(24), .align(8)]
+                let expected: [ParameterPassing] = [
+                    .callerPlace([.noAlias] + int), .callerPlace([.noAlias, .readOnly] + trio),
+                    .filledSlot([.noAlias] + trio),
+                ]
+                let passings = Array(signature(parameters, result).parameters.prefix(3))
+                #expect(passings == expected, "a function that also takes \(others) and returns \(result)")
+            }
+        }
+    }
+
+    /// A Trio of two Ints and a Bool, which splits into three scalars, an Empty, which splits into none, and a Holder,
+    /// which holds a pointer.
     private let table = TypeTable(structs: [
         StructType(name: "Trio", fields: [
             Field(name: "a", kind: .var, type: .int),
@@ -344,19 +376,33 @@ struct SignatureLoweringTests {
             Field(name: "c", kind: .var, type: .bool),
         ]),
         StructType(name: "Empty", fields: []),
+        StructType(name: "Holder", fields: [Field(name: "p", kind: .let, type: .pointer(.int))]),
     ])
 
     private var trioType: RayoType { .named(.structure(StructID(index: 0, name: "Trio"))) }
     private var emptyType: RayoType { .named(.structure(StructID(index: 1, name: "Empty"))) }
 
     /// Runs `body` with a function that says how a parameter of a convention and a type passes, under Rayo's
-    /// convention, in a program whose structs are `table`'s.
+    /// convention, in a function that takes it alone and returns nothing, in a program whose structs are `table`'s.
     private func withModes(_ body: ((ParameterConvention, RayoType) -> ParameterPassing) throws -> Void) throws {
         try withProgramModule(for: .debug) { programModule in
             let lowering = SignatureLowering(types: LLVMTypes(table, in: programModule.emitter.context))
             try body { convention, type in
                 let parameter = FunctionParameter(label: nil, convention: convention, type: type)
                 return lowering.lower([parameter], returning: .void, in: programModule.emitter.context).parameters[0]
+            }
+        }
+    }
+
+    /// Runs `body` with a function that lowers the signature of a function that takes parameters and returns a value
+    /// of a type, under Rayo's convention, in a program whose structs are `table`'s.
+    private func withSignatures(
+        _ body: (([FunctionParameter], RayoType) -> LoweredSignature) throws -> Void,
+    ) throws {
+        try withProgramModule(for: .debug) { programModule in
+            let lowering = SignatureLowering(types: LLVMTypes(table, in: programModule.emitter.context))
+            try body { parameters, result in
+                lowering.lower(parameters, returning: result, in: programModule.emitter.context)
             }
         }
     }

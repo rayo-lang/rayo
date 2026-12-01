@@ -14,7 +14,8 @@ struct SignatureLowering {
     func lower(
         _ parameters: [FunctionParameter], returning resultType: RayoType, in context: borrowing Context,
     ) -> LoweredSignature {
-        let passings = parameters.map(passing(of:))
+        let pointers = CallPointers(ofFunctionTaking: parameters.map(\.type), returning: resultType, among: types.table)
+        let passings = parameters.map { passing(of: $0, keepingAddress: pointers.mayKeepLentAddresses) }
         let result = passing(ofResult: resultType)
         let returnedStruct = returnedStruct(for: result, in: context)
         let type = functionType(passing: passings, returning: result, as: returnedStruct, in: context)
@@ -29,21 +30,25 @@ struct SignatureLowering {
         types.scalarCount(of: type) <= Self.smallValueScalarLimit
     }
 
-    /// How `parameter` is passed.
-    private func passing(of parameter: FunctionParameter) -> ParameterPassing {
+    /// How `parameter` is passed. A pointer that passes it may outlive the call where its function may keep the
+    /// address of a place lent to it.
+    private func passing(of parameter: FunctionParameter, keepingAddress keepsAddress: Bool) -> ParameterPassing {
         let type = parameter.type
         // A mutable argument is changed in the caller's place, whatever its size.
-        if parameter.convention == .mutable { return .callerPlace(pointerAttributes(to: type, access: [.noAlias])) }
+        if parameter.convention == .mutable {
+            return .callerPlace(pointerAttributes(to: type, access: [.noAlias], keepingAddress: keepsAddress))
+        }
         // A small value is passed in its scalars, whatever the parameter's convention.
         if isSmall(type) { return .direct(types.scalars(of: type)) }
 
         return switch parameter.convention {
         // A large borrowed argument is read in the caller's place, which nothing else changes while the call runs,
         // unless the value changes through its own synchronization.
-        case .borrowed: .callerPlace(pointerAttributes(to: type, access: borrowedAccess(to: type)))
+        case .borrowed:
+            .callerPlace(pointerAttributes(to: type, access: borrowedAccess(to: type), keepingAddress: keepsAddress))
         // A large owned argument is copied to a slot that the callee owns, which no other argument of the call
         // reaches.
-        case .owned: .filledSlot(pointerAttributes(to: type, access: [.noAlias]))
+        case .owned: .filledSlot(pointerAttributes(to: type, access: [.noAlias], keepingAddress: keepsAddress))
         // A mutable argument is passed in the caller's place above.
         case .mutable: preconditionFailure("a mutable argument is passed in the caller's place above")
         }
@@ -70,13 +75,17 @@ struct SignatureLowering {
         ])
     }
 
-    /// The attributes of a pointer, passed as an argument, to a value of `type` that no copy of the pointer outlives,
-    /// with `access`, which says who reaches the value while the call runs and whether the callee writes it.
-    private func pointerAttributes(to type: RayoType, access: [Attribute]) -> [Attribute] {
+    /// The attributes of a pointer, passed as an argument, to a value of `type`, with `access`, which says who reaches
+    /// the value while the call runs and whether the callee writes it. A copy of the pointer may outlive the call
+    /// where its function may keep the address of a place lent to it.
+    private func pointerAttributes(
+        to type: RayoType, access: [Attribute], keepingAddress keepsAddress: Bool,
+    ) -> [Attribute] {
         let layout = types.layout(of: type)
+        let captures: [Attribute] = keepsAddress ? [] : [.capturesNone]
         // LLVM takes no `dereferenceable` of no bytes, which a value that takes no memory would give.
         let dereferenceable: [Attribute] = layout.size > 0 ? [.dereferenceable(layout.size)] : []
-        return access + [.capturesNone, .noUndef, .nonNull] + dereferenceable + [.align(layout.alignment)]
+        return access + captures + [.noUndef, .nonNull] + dereferenceable + [.align(layout.alignment)]
     }
 
     /// The struct of no name that a result passed as `result` returns its scalars in, where it has more than one.
