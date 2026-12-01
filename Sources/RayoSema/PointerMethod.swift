@@ -1,0 +1,42 @@
+import RayoCheckedProgram
+
+/// A method of a pointer, which the compiler gives, and which takes the pointer before the call's arguments.
+enum PointerMethod: CaseIterable {
+    /// `advanced(by:)`, the pointer a number of pointee values further on.
+    case advanced
+
+    /// The method of a pointer called `name`, or nil where a pointer has none.
+    init?(named name: String) {
+        guard let method = Self.allCases.first(where: { $0.name == name }) else { return nil }
+        self = method
+    }
+
+    /// The name a call writes to reach the method.
+    var name: String {
+        switch self {
+        case .advanced: Builtin.advancedName
+        }
+    }
+
+    /// The method as an error names it, with its labels, such as `advanced(by:)`.
+    var operation: String {
+        switch self {
+        case .advanced: "\(name)(by:)"
+        }
+    }
+
+    /// Whether only `unsafe` code calls the method. The compiler can't check that a pointer it moves still points into
+    /// the memory it was taken from.
+    var needsUnsafe: Bool {
+        switch self {
+        case .advanced: true
+        }
+    }
+
+    /// The built-in that a call of the method on a pointer to a value of `pointee` calls.
+    func builtin(pointingTo pointee: RayoType) -> Builtin {
+        switch self {
+        case .advanced: .advanced(of: pointee)
+        }
+    }
+}

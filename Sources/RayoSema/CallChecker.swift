@@ -25,10 +25,10 @@ struct CallChecker {
         case .name(let name):
             call(named: name, at: callee.range, arguments, in: range).map { .typed($0) }
 
-        // A member call calls a method of its base's type, and checking rejects every declaration in a struct's body,
-        // so no type has one.
+        // A member call calls a method of its base's type. Checking rejects every declaration in a struct's body, so
+        // only a pointer has methods.
         case .member(let base, let name, let nameRange):
-            memberCall(named: name, at: nameRange, of: base, calledAt: callee.range, passing: arguments)
+            memberCall(named: name, at: nameRange, of: base, calledAt: callee.range, passing: arguments, in: range)
 
         // An implicit member names a member of the type the call's position expects.
         case .implicitMember(let name):
@@ -104,21 +104,46 @@ struct CallChecker {
         }
     }
 
-    /// Checks `base.name(arguments)`, where the source writes `name` at `nameRange` and `base.name` at `calleeRange`.
-    /// No type has a method, so the call reaches nothing: it reports a property of the base's type as no function,
-    /// and any other member as a call that isn't supported, with the errors of `base` and of each argument.
+    /// Checks `base.name(arguments)`, which the source writes at `range`, with `name` at `nameRange` and `base.name`
+    /// at `calleeRange`. A pointer's method is called with the base's value; any other member reaches nothing, and
+    /// the call reports a property of the base's type as no function, and any other member as a call that isn't
+    /// supported, with the errors of `base` and of each argument.
     private func memberCall(named name: String, at nameRange: SourceRange, of base: Expr,
-                            calledAt calleeRange: SourceRange, passing arguments: [Argument]) -> CheckedValue? {
+                            calledAt calleeRange: SourceRange, passing arguments: [Argument],
+                            in range: SourceRange) -> CheckedValue? {
         // A base that failed was reported, and gives no type to find the member in.
-        let member = expressions.check(base, at: .operand).flatMap { declarations.member(named: name, of: $0.type) }
-
-        let (code, range): (ErrorCode, SourceRange) = switch member {
-        // A property gives a value, which can't be called.
-        case .field?, .count?, .pointee?: (.notAFunction(name: name), nameRange)
-        // A type's initializers aren't called through a value of the type, and any other member would be a method.
-        case .initializers?, nil: (.unsupportedMemberCall, calleeRange)
+        guard let receiver = expressions.check(base, at: .operand) else {
+            return reachingNothing(reporting: .unsupportedMemberCall, at: calleeRange, passing: arguments)
+                .map { .typed($0) }
         }
-        return reachingNothing(reporting: code, at: range, passing: arguments).map { .typed($0) }
+
+        let call = switch declarations.member(named: name, of: receiver.type) {
+        // A pointer's method takes the pointer the call is made through.
+        case .pointerMethod(let method, let pointee)?:
+            pointerMethodCall(method, of: receiver, pointingTo: pointee, passing: arguments, in: range)
+        // A property gives a value, which can't be called.
+        case .field?, .count?, .pointee?:
+            reachingNothing(reporting: .notAFunction(name: name), at: nameRange, passing: arguments)
+        // A type's initializers aren't called through a value of the type, and any other member would be a method.
+        case .initializers?, nil:
+            reachingNothing(reporting: .unsupportedMemberCall, at: calleeRange, passing: arguments)
+        }
+        return call.map { .typed($0) }
+    }
+
+    /// Checks `receiver.method(arguments)`, a call that the source writes at `range` of a method of `receiver`, a
+    /// pointer to a value of `pointee`.
+    private func pointerMethodCall(_ method: PointerMethod, of receiver: CheckedExpr, pointingTo pointee: RayoType,
+                                   passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
+        if method.needsUnsafe { expressions.requireUnsafe(for: method.operation, at: range) }
+
+        // A method that steps from one value to the next needs values that take memory, or every step would stay put.
+        guard expressions.takesMemory(pointee, for: method.operation, at: range) else {
+            return reachingNothing(reporting: nil, at: range, passing: arguments)
+        }
+
+        let signature = Signature(of: method.builtin(pointingTo: pointee), calledOn: receiver)
+        return call(among: [signature], named: method.name, passing: arguments, in: range)
     }
 
     /// Checks `.name(arguments)`, where the source writes `.name` at `nameRange`, with each argument checked on its

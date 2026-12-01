@@ -194,4 +194,27 @@ struct PointerOperationTests {
         let printed = "true\nfalse\ntrue\nfalse\n"
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: printed, errors: ""))
     }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `'advanced(by:)' moves a pointer by whole elements, either way, and reaches the element there`(
+        mode: [String],
+    ) {
+        let source = """
+            func main() {
+                var a: [8 of Int32] = .init(repeating: 0)
+                a[3] = 30
+                let p = unsafe ptr(to: mutable a[0])
+                print(unsafe p.advanced(by: 3).pointee)
+                unsafe {
+                    p.advanced(by: 2).pointee = 20
+                    p.advanced(by: 7).pointee += 70
+                    print(p.advanced(by: 4).advanced(by: -1) == p.advanced(by: 3))
+                    print(p.advanced(by: 4) == p.advanced(by: 3))
+                }
+                print(a[2] + a[7])
+            }
+            """
+        let printed = "30\ntrue\nfalse\n90\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: printed, errors: ""))
+    }
 }

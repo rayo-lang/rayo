@@ -297,6 +297,33 @@ struct IRTextTests {
             value: .operand(.read(pointee, at: range(1, 1, 1, 2))), range: range(1, 1, 1, 2),
         ))
     }
+
+    @Test func `a pointer's methods read back the same, each written with its parameters`() throws {
+        let text = """
+            main "main()"
+
+            func "main()"() -> Void {
+              temp %0: *Int
+              temp %1: *Int
+            bb0:
+              %1 @1:1-1:2 = call builtin advanced(_: *Int, by: Int)(read %0 @1:1-1:2, -1) @1:1-1:2
+              return
+            }
+
+            """
+        let program = try IRParser.program(from: text)
+        #expect(IRPrinter.text(of: program) == text)
+
+        // Each call passes the pointer it is made through first.
+        let statements = try #require(program.bodies[FunctionID(index: 0)]).blocks[0].statements
+        let pointer = CallArgument.operand(.read(Place(root: .local(LocalID(index: 0))), at: range(1, 1, 1, 2)))
+        let advanced = Callee.builtin(.advanced(of: .int))
+        #expect(statements[0] == .compute(
+            destination: Destination(Place(root: .local(LocalID(index: 1))), at: range(1, 1, 1, 2)),
+            value: .call(advanced, arguments: [pointer, .operand(.constant(.integer(-1, .int)))]),
+            range: range(1, 1, 1, 2),
+        ))
+    }
 }
 
 /// The range the text writes `@startLine:startColumn-endLine:endColumn`, which names no offsets.
@@ -361,7 +388,13 @@ private let malformedIR = [
     MalformedIR(
         testDescription: "a 'ptr(to:)' that owns its argument, which no form of it does",
         text: "func \"f()\"() -> Void {\nbb0:\n  _ = call builtin ptr(to: Int)() @1:1-1:2\n  return\n}",
-        error: IRTextError(line: 3, column: 28, message: "expected '&' or 'mutable &' before the type, found 'Int'"),
+        error: IRTextError(line: 3, column: 20, message: "no built-in is named 'ptr(to: Int)'"),
+    ),
+    MalformedIR(
+        testDescription: "a call of a pointer's method on a value that isn't a pointer",
+        text: "func \"f()\"() -> Void {\nbb0:\n  _ = call builtin advanced(_: Int, by: Int)(1, 2) @1:1-1:2\n"
+            + "  return\n}",
+        error: IRTextError(line: 3, column: 20, message: "no built-in is named 'advanced(_: Int, by: Int)'"),
     ),
     MalformedIR(
         testDescription: "an operation the IR doesn't have",

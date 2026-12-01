@@ -26,8 +26,9 @@ struct ImplicitMemberChecker {
         case .initializers(let initializers)?:
             return initializerCall(member, of: initializers)
 
-        // A property belongs to a value of the type, so it is no implicit member, nor is a name the type lacks.
-        case .field?, .count?, .pointee?, nil:
+        // A property or a method belongs to a value of the type, so it is no implicit member, nor is a name the type
+        // lacks.
+        case .field?, .count?, .pointee?, .pointerMethod?, nil:
             let code = ErrorCode.noSuchMember(type: expressions.typeName(of: type), name: member.name)
             return failed(member, reporting: code, at: member.nameRange)
         }

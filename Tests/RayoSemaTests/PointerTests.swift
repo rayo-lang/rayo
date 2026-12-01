@@ -119,6 +119,53 @@ struct PointerComparisonTests {
     }
 }
 
+struct PointerOffsetTests {
+    @Test func `'advanced(by:)' outside 'unsafe' is reported where it stands`() {
+        let source = mainSource("\(pointersToLocals)\nlet r = p.advanced(by: 1)\nprint(r == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [.needsUnsafe(operation: "advanced(by:)")])
+        #expect(coveredText(reported, in: source) == ["p.advanced(by: 1)"])
+    }
+
+    @Test(arguments: [
+        "let r = unsafe p.advanced(by: -1)\nprint(r == q)",
+        "let n = 2\nprint(unsafe p.advanced(by: n).advanced(by: 1) == q)",
+        "unsafe {\np.advanced(by: 1).pointee += 1\nprint(p.advanced(by: 0).pointee)\n}",
+        "let h = Holder(p: unsafe b.advanced(by: 1))\nprint(h.p == b)",
+    ])
+    func `'advanced(by:)' inside 'unsafe' gives a pointer to the type its pointer points to`(statements: String) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        #expect(errors(source + "\nstruct Holder(let p: *Bool)") == [])
+    }
+
+    @Test(arguments: [
+        ("let u: UInt = 1\nprint(unsafe p.advanced(by: u) == q)",
+         ErrorCode.integerDoesntWiden(found: "UInt", expected: "Int"), "u"),
+        ("print(unsafe p.advanced(1) == q)", .argumentLabel(expected: .label("by"), found: .none), "1"),
+        ("print(unsafe p.advanced() == q)",
+         .argumentCount(name: "advanced", takes: ArgumentCount(1), passes: 0), "p.advanced()"),
+        ("print(unsafe p.advanced(by: 1) == b)",
+         .operandsDiffer(op: "==", left: "*Int", right: "*Bool"), "unsafe p.advanced(by: 1) == b"),
+        ("let f = p.advanced", .functionAsValue(name: "advanced"), "advanced"),
+    ])
+    func `'advanced(by:)' takes one Int, labeled 'by', gives a pointer of its own type, and must be called`(
+        statements: String, expected: ErrorCode, covered: String,
+    ) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [expected])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+
+    @Test func `'advanced(by:)' of a pointer to a type that takes no memory is reported`() {
+        let body = "var e = Empty()\nlet p = unsafe ptr(to: e)\nlet q = unsafe p.advanced(by: 1)\nprint(p == q)"
+        let source = mainSource(body) + "\nstruct Empty()"
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [.emptyPointee(operation: "advanced(by:)", type: "Empty")])
+        #expect(coveredText(reported, in: source) == ["p.advanced(by: 1)"])
+    }
+}
+
 struct TemporaryAddressTests {
     @Test(arguments: [
         ("unsafe ptr(to: makeEnemy())", "makeEnemy()"),

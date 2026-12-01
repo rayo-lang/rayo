@@ -441,6 +441,9 @@ public enum ErrorCode: Sendable, Hashable {
         "can't take the address of '{temporary}', since it's dropped right after; store it in a 'var' first")
     case addressOfTemporary(temporary: String)
 
+    @Code(405, error: "'{operation}' needs a pointee that takes memory, and {type.typePhrase} takes none")
+    case emptyPointee(operation: String, type: TypeName)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")

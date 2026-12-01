@@ -169,7 +169,7 @@ public struct IRParser: ~Copyable {
 
     /// Reads `label: Type`, with `_` for no label, and the type after `&` or `mutable &` where the parameter borrows
     /// its argument.
-    private mutating func parameter() throws(IRTextError) -> FunctionParameter {
+    mutating func parameter() throws(IRTextError) -> FunctionParameter {
         let label = try word()
         try expect(":")
         let (convention, type) = try conventionAndType()

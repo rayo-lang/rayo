@@ -27,7 +27,24 @@ extension FunctionEmitter {
                 preconditionFailure("lowering passes the place whose address is taken as an access")
             }
             keep(place.pointer.anyValue, in: destination, with: program.builder)
+
+        // Offsetting a pointer steps over whole values of its pointee, which lie end to end, as an array's elements do.
+        case .advanced(let pointee):
+            advance(arguments[0], by: arguments[1], over: pointee, into: destination, with: program.builder)
         }
+    }
+
+    /// Emits the pointer that `pointer` passes, moved on by as many values of `pointee` as `count` passes, and stores
+    /// it in `destination` when there is one.
+    private func advance(
+        _ pointer: CallArgument, by count: CallArgument, over pointee: RayoType, into destination: Place?,
+        with builder: borrowing Builder,
+    ) {
+        guard let start = PointerValue(whole(value(of: pointer, with: builder), with: builder)),
+              let steps = AnyIntValue(whole(value(of: count, with: builder), with: builder))
+        else { preconditionFailure("the verifier passes 'advanced(by:)' a pointer and an Int") }
+        let moved = builder.elementPointer(to: steps, of: types.llvmType(pointee), at: start)
+        keep(moved.anyValue, in: destination, with: builder)
     }
 
     /// Emits the conversion of `argument`, an integer of type `source`, to the integer type `target`, which the source

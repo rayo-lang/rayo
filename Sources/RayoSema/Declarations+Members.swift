@@ -12,10 +12,12 @@ extension Declarations {
         }
     }
 
-    /// The member called `name` of a pointer to a value of `pointee`: its `pointee`, which a pointer to Void lacks,
-    /// since no value of Void lies at an address.
+    /// The member called `name` of a pointer to a value of `pointee`: its `pointee` or one of its methods, which a
+    /// pointer to Void lacks, since no value of Void lies at an address.
     private func pointerMember(named name: String, pointingTo pointee: RayoType) -> Member? {
-        name == "pointee" && pointee != .void ? .pointee(pointee) : nil
+        guard pointee != .void else { return nil }
+        if name == "pointee" { return .pointee(pointee) }
+        return PointerMethod(named: name).map { .pointerMethod($0, pointee: pointee) }
     }
 
     /// The member of the struct `id` called `name`: one of its fields, or its primary initializer.

@@ -33,6 +33,14 @@ struct ExpressionChecker {
         if !isInsideUnsafe { errors.reportKeepingMeaning(.needsUnsafe(operation: operation), at: range) }
     }
 
+    /// Whether a value of `pointee` takes memory, which `operation`, written at `range`, needs to step from one such
+    /// value to the next, reporting it where it takes none.
+    func takesMemory(_ pointee: RayoType, for operation: String, at range: SourceRange) -> Bool {
+        if file.declarations.types.takesMemory(pointee) { return true }
+        errors.report(.emptyPointee(operation: operation, type: typeName(of: pointee)), at: range)
+        return false
+    }
+
     /// The name an error gives `type`.
     func typeName(of type: RayoType) -> TypeName {
         file.declarations.typeName(of: type)
@@ -514,6 +522,11 @@ struct ExpressionChecker {
             return pointeePlace(at: holder, in: range).map {
                 .waiting(BarePlace(place: $0, placeType: pointee, range: range))
             }
+
+        // A method is called, never named as a value or a place.
+        case .pointerMethod?:
+            errors.report(rules.error(naming: .function, name), at: nameRange)
+            return nil
 
         // A type's initializers are no property of a value of it, and nor is a name the type lacks.
         case .initializers?, nil:

@@ -103,4 +103,14 @@ struct UnusedValueTests {
             "4:13: error[E0308]: the value assigned to 'x' is never read",
         ])
     }
+
+    // A pointer to one part of a local reaches the others with 'advanced(by:)', so taking its address reads them all.
+    @Test(arguments: ["ptr(to: a[0])", "ptr(to: mutable a[0])"])
+    func `a value stored in one element before the address of another is taken is read through the pointer`(
+        address: String,
+    ) {
+        let body = "var a = [1, 2]\n    a[1] = 3\n    let p = unsafe \(address)\n"
+            + "    print(unsafe p.advanced(by: 1).pointee)"
+        #expect(errors("func main() {\n    \(body)\n}") == [])
+    }
 }
