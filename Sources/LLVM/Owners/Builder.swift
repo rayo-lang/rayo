@@ -83,6 +83,11 @@ public struct Builder: ~Copyable {
         IntValue(unchecked: LLVMBuildICmp(ref, predicate.llvmPredicate, left.anyValue.ref, right.anyValue.ref, ""))
     }
 
+    /// Builds `icmp` on two pointers, which gives whether `predicate` holds of their addresses.
+    public func compare(_ predicate: IntegerPredicate, _ left: PointerValue, _ right: PointerValue) -> IntValue<I1> {
+        IntValue(unchecked: LLVMBuildICmp(ref, predicate.llvmPredicate, left.ref, right.ref, ""))
+    }
+
     /// Builds `select`, which gives `then` where `condition` holds and `otherwise` where it doesn't.
     public func select<Integer: IntegerHandle>(
         _ condition: IntValue<I1>, _ then: Integer, _ otherwise: Integer,

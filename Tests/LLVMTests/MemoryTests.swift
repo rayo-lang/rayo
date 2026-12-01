@@ -80,6 +80,18 @@ struct MemoryTests {
             """))
     }
 
+    @Test func `two pointers compare by their addresses`() throws {
+        let bench = Workbench()
+        let pointer = bench.context.pointerType
+        let function = bench.function(named: "f", returning: bench.bool, taking: [pointer, pointer])
+        let left = try #require(PointerValue(function.parameter(at: 0)))
+        let right = try #require(PointerValue(function.parameter(at: 1)))
+        bench.builder.return(bench.builder.compare(.notEqual, left, right))
+
+        try bench.module.verify()
+        #expect(function.text.contains("%2 = icmp ne ptr %0, %1\n"))
+    }
+
     @Test func `a pointer converts to a pointer value, and an integer doesn't`() {
         let bench = Workbench()
         let function = bench.function(

@@ -175,3 +175,23 @@ struct PointerTests {
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "7\n7\n", errors: ""))
     }
 }
+
+struct PointerOperationTests {
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `two pointers to one place are equal, and pointers to two elements aren't`(mode: [String]) {
+        let source = """
+            func main() {
+                var a: [8 of Int32] = .init(repeating: 0)
+                let p = unsafe ptr(to: mutable a[0])
+                let q = unsafe ptr(to: a[0])
+                let r = unsafe ptr(to: a[1])
+                print(p == q)
+                print(p != q)
+                print(p != r)
+                print(p == r)
+            }
+            """
+        let printed = "true\nfalse\ntrue\nfalse\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: printed, errors: ""))
+    }
+}

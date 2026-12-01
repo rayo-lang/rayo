@@ -92,6 +92,33 @@ struct UntypedAddressTests {
     }
 }
 
+/// Locals of two types, and pointers to them, beside which each statement below stands in `main`.
+private let pointersToLocals = """
+    var x = 1
+    var y = 2
+    var z = true
+    let p = unsafe ptr(to: x)
+    let q = unsafe ptr(to: y)
+    let b = unsafe ptr(to: z)
+    """
+
+struct PointerComparisonTests {
+    @Test(arguments: ["print(p == q)", "print(p != q)", "print(p == p)"])
+    func `two pointers to one type compare with '==' and '!=' outside 'unsafe'`(comparison: String) {
+        #expect(errors(mainSource("\(pointersToLocals)\n\(comparison)\nprint(b != b)")) == [])
+    }
+
+    @Test(arguments: [
+        ("print(p == b)", ErrorCode.operandsDiffer(op: "==", left: "*Int", right: "*Bool")),
+        ("print(p != b)", .operandsDiffer(op: "!=", left: "*Int", right: "*Bool")),
+        ("print(p < q)", .integerOperands(op: "<", left: "*Int", right: "*Int")),
+        ("print(p >= q)", .integerOperands(op: ">=", left: "*Int", right: "*Int")),
+    ])
+    func `pointers to two types don't compare, and no pointers order`(comparison: String, expected: ErrorCode) {
+        #expect(errors(mainSource("\(pointersToLocals)\n\(comparison)\nprint(b != b)")) == [expected])
+    }
+}
+
 struct TemporaryAddressTests {
     @Test(arguments: [
         ("unsafe ptr(to: makeEnemy())", "makeEnemy()"),

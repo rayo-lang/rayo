@@ -631,10 +631,10 @@ struct ExpressionChecker {
     /// Whether `==` and `!=` compare values of `type`.
     private func isComparable(_ type: RayoType) -> Bool {
         switch type {
-        // Every scalar compares: an integer or a Bool.
-        case .scalar: true
-        // A Void value holds nothing to compare, and a struct, an array and a pointer have no `==`.
-        case .void, .named, .array, .pointer: false
+        // Every scalar compares: an integer or a Bool. So does a pointer, by its address.
+        case .scalar, .pointer: true
+        // A Void value holds nothing to compare, and a struct and an array have no `==`.
+        case .void, .named, .array: false
         }
     }
 

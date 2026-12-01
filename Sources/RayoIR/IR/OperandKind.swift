@@ -4,8 +4,8 @@ import RayoCheckedProgram
 public enum OperandKind: Hashable, Sendable, CustomStringConvertible {
     /// Any integer type.
     case integer
-    /// Any scalar type: an integer type or Bool.
-    case scalar
+    /// Any type whose values compare: an integer type, Bool or a pointer type.
+    case comparable
     /// Bool alone.
     case bool
 
@@ -13,7 +13,11 @@ public enum OperandKind: Hashable, Sendable, CustomStringConvertible {
     public func takes(_ type: RayoType) -> Bool {
         switch self {
         case .integer: type.isInteger
-        case .scalar: if case .scalar = type { true } else { false }
+        case .comparable:
+            switch type {
+            case .scalar, .pointer: true
+            case .void, .named, .array: false
+            }
         case .bool: type == .bool
         }
     }
@@ -22,7 +26,7 @@ public enum OperandKind: Hashable, Sendable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .integer: "an integer"
-        case .scalar: "a scalar"
+        case .comparable: "a scalar or a pointer"
         case .bool: "Bool"
         }
     }
