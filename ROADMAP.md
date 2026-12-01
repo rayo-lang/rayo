@@ -8,7 +8,7 @@ Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` build
 
 **From v0.3 on, a version builds one or two features, each a feature of the spec**, such as fixed-width integers or the prelude. Its list names each part of them that it builds, their compile errors included.
 
-**A version is done when every feature it lists runs end to end, and its proof program shows it.** The proof program is one Rayo program, `examples/v0.N/<name>.rayo`, with its expected output beside it in `<name>.out`. A driver test runs it, in debug and in release builds, on every platform CI tests: macOS arm64, Linux x64, Windows x64 and Windows arm64. The driver tests check each feature in detail, so the proof program only puts the features to work together. The other programs in `examples/` use the whole language, more than `rayoc` compiles, and no test runs them.
+**A version is done when every feature it lists runs end to end, and its proof program shows it.** The proof program is one Rayo program, `examples/v0.N/<name>.rayo`, with its expected output beside it in `<name>.out`. A driver test runs it, in debug and in release builds, on every platform CI tests: macOS arm64, Linux x64, Windows x64 and Windows arm64. A feature's tests check it in detail, each at the lowest level that can see what it checks, as [TOOLCHAIN.md](TOOLCHAIN.md#where-a-test-goes) says, so the proof program only puts the features to work together. The other programs in `examples/` use the whole language, more than `rayoc` compiles, and no test runs them.
 
 **A version that builds part of a spec feature leaves the rest mapped in [Not yet planned](#not-yet-planned)**, so every feature of the spec is in a version or in that list.
 
