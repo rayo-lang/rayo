@@ -151,21 +151,21 @@ struct CallChecker {
                                    passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
         if method.needsUnsafe { expressions.requireUnsafe(for: method.operation, at: range) }
         return switch method {
-        case .advanced:
-            steppingCall(method, of: .advanced(of: pointee), over: pointee, on: receiver, passing: arguments, in: range)
-        case .distance:
-            steppingCall(method, of: .distance(of: pointee), over: pointee, on: receiver, passing: arguments, in: range)
+        case .advanced, .distance:
+            steppingCall(method, over: pointee, on: receiver, passing: arguments, in: range)
         case .cast:
             castCall(on: receiver, pointingTo: pointee, passing: arguments, in: range)
         }
     }
 
-    /// Checks `receiver.method(arguments)`, a call that the source writes at `range` of `method`, which calls
-    /// `builtin` and steps from one value of `pointee`, the receiver's, to the next. Such values must take memory, or
-    /// every step would stay where it is.
-    private func steppingCall(_ method: PointerMethod, of builtin: Builtin, over pointee: RayoType,
-                              on receiver: CheckedExpr, passing arguments: [Argument],
-                              in range: SourceRange) -> CheckedExpr? {
+    /// Checks `receiver.method(arguments)`, a call that the source writes at `range` of `method`, which steps from one
+    /// value of `pointee`, the receiver's, to the next. Such values must take memory, or every step would stay where
+    /// it is.
+    private func steppingCall(_ method: PointerMethod, over pointee: RayoType, on receiver: CheckedExpr,
+                              passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
+        guard let builtin = method.builtin(pointingTo: pointee) else {
+            preconditionFailure("a cast takes a type, and steps over no values")
+        }
         guard expressions.takesMemory(pointee, for: method.operation, at: range) else {
             return reachingNothing(reporting: nil, at: range, passing: arguments)
         }

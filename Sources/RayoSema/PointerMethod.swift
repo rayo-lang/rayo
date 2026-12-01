@@ -40,4 +40,14 @@ enum PointerMethod: CaseIterable {
         case .distance, .cast: false
         }
     }
+
+    /// The built-in the method calls on a pointer to a value of `pointee`, or nil for a cast, whose built-in also
+    /// needs the type its argument names.
+    func builtin(pointingTo pointee: RayoType) -> Builtin? {
+        switch self {
+        case .advanced: .advanced(of: pointee)
+        case .distance: .distance(of: pointee)
+        case .cast: nil
+        }
+    }
 }
