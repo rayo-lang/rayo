@@ -253,8 +253,7 @@ struct CallChecker {
         // Pick the one candidate that the arguments' labels and values fit.
         let labels = arguments.map(\.label)
         let fitting = fitting(candidates, passing: labels, values)
-        let (reachable, takeWrittenReferences) = remaining(of: fitting, passing: values)
-        let remaining = preferringUnwidened(reachable, passing: values)
+        let (remaining, takeWrittenReferences) = remaining(of: fitting, passing: values)
         // No candidate fits, which is reported with the arguments' types.
         guard !remaining.isEmpty else {
             reportNoMatch(of: name, labels: labels, values: values, in: range)
@@ -284,13 +283,6 @@ struct CallChecker {
         // An argument that failed to settle to its parameter's type was reported.
         guard settled.count == values.count else { return nil }
         return (chosen, settled)
-    }
-
-    /// The one of `candidates` that takes each typed argument among `values` with no widening, where only one does,
-    /// and otherwise all of them.
-    private func preferringUnwidened(_ candidates: [Signature], passing values: [CheckedValue]) -> [Signature] {
-        let unwidened = candidates.filter { $0.takesUnwidened(values) }
-        return unwidened.count == 1 ? unwidened : candidates
     }
 
     /// The one of `remaining`, the candidates that the arguments fit, that the call reaches. Reports a call that
@@ -346,9 +338,10 @@ struct CallChecker {
         let takingReferences = mutableFit.filter { $0.takesReferences(in: values) }
         guard !takingReferences.isEmpty else { return (mutableFit, false) }
 
-        // A candidate that needs a bare place lent drops out where another needs no conversion.
+        // A candidate that needs a conversion, a bare place lent or a value widened, drops out where another needs
+        // none.
         let areReferences = countedAsReferences(values, by: takingReferences)
-        let unconverted = takingReferences.filter { $0.takesUnconverted(areReferences) }
+        let unconverted = takingReferences.filter { $0.takesUnconverted(values, areReferences: areReferences) }
         return (unconverted.isEmpty ? takingReferences : unconverted, true)
     }
 

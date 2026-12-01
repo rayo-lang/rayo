@@ -37,9 +37,9 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
     }
 
     /// Whether a value of the type converts implicitly to `target`, as an Int16 widens to an Int32.
-    public func widens(to target: RayoType) -> Bool {
-        guard case .scalar(let source) = self, case .scalar(let wider) = target else { return false }
-        return source.widens(to: wider)
+    package func widens(to target: RayoType) -> Bool {
+        guard case .scalar(let source) = self, case .scalar(let targetScalar) = target else { return false }
+        return source.widens(to: targetScalar)
     }
 
     /// Whether the type is implicitly copyable: a value of it that a position takes from a place is copied, and the

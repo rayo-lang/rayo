@@ -106,9 +106,21 @@ struct WideningTests {
         #expect(errors(source) == [.ambiguousCall(name: "f")])
     }
 
+    // Lending a bare place to a borrowing parameter is a conversion too, so neither overload takes `a` as it is.
+    @Test func `a call that a lend fits in one overload and a widening in another is ambiguous`() {
+        let declarations = "\nfunc f(_ x: &Int16) {}\nfunc f(_ x: Int32) {}"
+        #expect(errors(mainSource("let a: Int16 = 1\nf(a)") + declarations) == [.ambiguousCall(name: "f")])
+        #expect(errors(mainSource("let a: Int16 = 1\nf(&a)") + declarations) == [])
+    }
+
     @Test(arguments: ["let a: Int16 = 1\nlet b = Int32(a)", "let a: UInt8 = 1\nlet b = UInt(a)"])
     func `a conversion that the argument widens to is called as the one from the argument's own type`(body: String) {
         #expect(errors(mainSource(body + "\nprint(Int(b))")) == [])
+    }
+
+    @Test func `a 'ref var' refers to a place of its own type, which doesn't widen`() {
+        let reported = diagnostics(mainSource("let a: Int16 = 1\nref var r: Int32 = a"))
+        #expect(reported.map(\.code) == [.typeMismatch(expected: "Int32", found: "Int16")])
     }
 
     @Test func `a place lent for change keeps its own type, which doesn't widen`() {

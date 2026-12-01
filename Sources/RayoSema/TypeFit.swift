@@ -1,12 +1,17 @@
 import RayoCheckedProgram
 
-/// Whether a typed value can stand where a position expects a type, and the value as it stands there. This is the
-/// one place that decides it: a value fits its own type, where it stands as it is, and an integer fits each type it
-/// widens to, where it stands converted to that type.
+/// Whether a typed value or a place can stand where a position expects a type, and the value as it stands there. A
+/// value fits its own type and each type it widens to, but a place fits only its own type, since it stands there
+/// itself.
 enum TypeFit {
     /// Whether a value of `type` can stand where a position expects `expected`.
     static func fits(_ type: RayoType, _ expected: RayoType) -> Bool {
         type == expected || type.widens(to: expected)
+    }
+
+    /// Whether a place of `type`, which a position refers to or is lent, can stand where it expects `expected`.
+    static func placeFits(_ type: RayoType, _ expected: RayoType) -> Bool {
+        type == expected
     }
 
     /// `value` as it stands where a position expects `expected`, or nil where it can't stand there.

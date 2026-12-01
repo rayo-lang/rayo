@@ -99,6 +99,13 @@ struct WideningTests {
         ))
     }
 
+    @Test func `a call that a lend fits in one overload and a widening in another fails to build`() {
+        let source = "func main() {\nlet a: Int16 = 1\nf(a)\n}\nfunc f(_ x: &Int16) {}\nfunc f(_ x: Int32) { _ = x }"
+        #expect(run(source) == CommandResult(
+            exitCode: 1, output: "", errors: "main.rayo:3:1: error[E0260]: the call fits more than one 'f'\n",
+        ))
+    }
+
     @Test(arguments: [["--debug"], ["--release"]])
     func `'print' of a signed fixed-width integer widens it to an Int`(mode: [String]) {
         let source = "func main() {\nlet i16: Int16 = -32768\nprint(i16)\n}"

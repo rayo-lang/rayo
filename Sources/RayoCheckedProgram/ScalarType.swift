@@ -91,7 +91,7 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
 
     /// Whether a value of this type converts implicitly to `target`, which holds every value of it: both are integer
     /// types, `target` is wider, and it is signed wherever this type is.
-    public func widens(to target: ScalarType) -> Bool {
+    package func widens(to target: ScalarType) -> Bool {
         guard case .integer(let width, let isSigned) = kind,
               case .integer(let targetWidth, let targetIsSigned) = target.kind else { return false }
         return targetWidth > width && (targetIsSigned || !isSigned)

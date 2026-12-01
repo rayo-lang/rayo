@@ -51,6 +51,14 @@ package enum Position: Sendable {
         }
     }
 
+    /// Whether the position takes a value that no local holds with nothing to report, such as a place's value read
+    /// and widened to the position's type. A `ref var` refers to the place itself, so no value stands in for it.
+    package var takesAnyValue: Bool {
+        if case .mutableReferenceDeclaration = self { return false }
+        // Only a position that refuses the value spells its temporary, in an error this question has no use for.
+        return takingValue(heldBy: { "" }) == .takes(reporting: nil)
+    }
+
     /// What the position does with `place`, and the error it reports, as it does where a local holds the place.
     private func takingFromLocal(_ place: GivenPlace) -> PlaceTaking {
         switch self {

@@ -25,10 +25,9 @@ extension MutablyLentPlace: WaitingValue {
 
     var defaultType: RayoType? { placeType }
 
-    /// Whether a reference to the place fits `type`: only its own, since a reference refers to the place itself, so no
-    /// value widens there.
+    /// Whether a reference to the place fits `type`, as a place does.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
-        placeType == type
+        TypeFit.placeFits(placeType, type)
     }
 
     var lendsForChange: Bool { true }

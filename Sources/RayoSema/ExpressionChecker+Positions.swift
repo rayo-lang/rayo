@@ -24,13 +24,6 @@ extension ExpressionChecker {
         takesValue(at: value.range, inTemporaryAt: value.range, by: position) ? value : nil
     }
 
-    /// Whether `position` takes any value that no local holds as it stands, with nothing to report, as it takes the
-    /// value a place's read makes, widened to the position's type.
-    func takesAnyValue(at position: Position) -> Bool {
-        // Only a position that refuses the value spells its temporary, in an error this check drops.
-        position.takingValue(heldBy: { "" }) == .takes(reporting: nil)
-    }
-
     /// Whether `position` takes a value that no local holds, which the source writes at `range` and which lies in the
     /// temporary the source writes at `temporary`, reporting what the position can't take of it.
     private func takesValue(at range: SourceRange, inTemporaryAt temporary: SourceRange,
