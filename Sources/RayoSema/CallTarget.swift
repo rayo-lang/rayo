@@ -24,18 +24,18 @@ enum CallTarget {
     }
 
     /// What `callee`, whose parameters are `parameters` and whose result is a value of `result`, may do through
-    /// pointers. A function may change a place through a pointer that a parameter's type holds. It may keep the
-    /// address of a place it is lent where a parameter's type or its result's holds a pointer, through which it could
-    /// hand on the address `ptr(to:)` takes. `ptr(to:)` keeps the address it gives back, and no other built-in does
-    /// either.
+    /// pointers.
     private static func pointers(
         of callee: Callee, taking parameters: [Parameter], returning result: RayoType, among types: NamedTypes,
     ) -> CallPointers {
         switch callee {
+        // `ptr(to:)` keeps the address it gives back, and follows no pointer.
         case .builtin(.address):
             return CallPointers(mayChangePointees: false, mayKeepLentAddresses: true)
+        // No other built-in takes or gives a pointer.
         case .builtin:
             return .none
+        // A function may follow a pointer its parameters hold, and keep an address in one they or its result hold.
         case .function:
             let takesPointer = parameters.contains { $0.type.map(types.holdsPointer) ?? false }
             return CallPointers(mayChangePointees: takesPointer,
