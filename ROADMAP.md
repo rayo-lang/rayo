@@ -74,9 +74,9 @@ v0.4 adds:
 
 - `Int8`, `Int16`, `Int32` and `Int64`, and `UInt8`, `UInt16`, `UInt32` and `UInt64`, each implicitly copyable as `Int` is, with literals typed by context, and arithmetic and comparisons under the overflow rule ([04](docs/spec/04-types/numbers-and-math.md#numbers));
 - the conversions between any two of these eight types, `Int` and `UInt`, implicit only where they widen, as an `Int16` does to an `Int32`, and written elsewhere, as `Int32(x)`, which checks that the value fits ([04](docs/spec/04-types/numbers-and-math.md#conversions));
-- `unsafe { }` blocks, and `unsafe` before an expression, which reading or writing `p.pointee`, offsetting a pointer as `p + n` or `p[i]`, and `ptr(to:)` need ([10](docs/spec/10-errors-and-safety/unsafe-code.md#what-needs-unsafe));
+- `unsafe { }` blocks, and `unsafe` before an expression, which reading or writing `p.pointee`, offsetting a pointer as `p.advanced(by: n)` or `p[i]`, and `ptr(to:)` need ([10](docs/spec/10-errors-and-safety/unsafe-code.md#what-needs-unsafe));
 - `*T`, a raw pointer, implicitly copyable as `Int` is, and `ptr(to:)`, which gives a place's address, lent with `mutable` or shared ([10](docs/spec/10-errors-and-safety/unsafe-code.md#taking-an-address));
-- reading and writing `p.pointee`, offsetting as `p + n` and `p[i]`, the distance `q - p`, and `p.cast(to: U.self)` ([10](docs/spec/10-errors-and-safety/unsafe-code.md#raw-pointers)).
+- reading and writing `p.pointee`, offsetting by an `Int` as `p.advanced(by: n)` and by a `UInt` index as `p[i]`, the distance `p.distance(to: q)`, `==` and `!=` on two pointers to one type, and `p.cast(to: U.self)` ([10](docs/spec/10-errors-and-safety/unsafe-code.md#raw-pointers)).
 
 ## v0.5: C calls and the prelude
 
@@ -168,7 +168,7 @@ Ownership and borrowing:
 
 Protocols, compile time and modules:
 
-- conformances, protocols and user-declared operators ([05](docs/spec/05-protocols-generics-and-closures/protocols-and-generics.md#protocols-and-generics), [05](docs/spec/05-protocols-generics-and-closures/operators.md#operators)): v0.2's arrays wait on them for `==` and the comparisons;
+- conformances, protocols and user-declared operators ([05](docs/spec/05-protocols-generics-and-closures/protocols-and-generics.md#protocols-and-generics), [05](docs/spec/05-protocols-generics-and-closures/operators.md#operators)): v0.2's arrays wait on them for `==` and the comparisons, and v0.4's pointers for `Hashable`;
 - type values, `T.self` and `Type<T>` ([05](docs/spec/05-protocols-generics-and-closures/protocols-and-generics.md#value-parameters-and-type-values)): v0.4 builds `U.self` only as `cast(to:)`'s argument;
 - `const` and globals ([09](docs/spec/09-compile-time/constants-and-conditions.md#running-code-at-compile-time-const), [07](docs/spec/07-concurrency/global-state.md#global-state)): v0.2's arrays wait on `const` for the compile error on a `const` index out of range;
 - `static if` and conditional compilation ([09](docs/spec/09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation));
