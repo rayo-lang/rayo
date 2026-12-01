@@ -30,7 +30,7 @@ let total = unsafe (a.pointee + b.pointee)  // covers both reads
 
 **These operations need `unsafe`, since the compiler takes their correctness on trust:**
 
-- dereferencing or offsetting a raw pointer, and converting an integer to a pointer ([below](#raw-pointers));
+- dereferencing a raw pointer, offsetting one with `advanced(by:)` or `p[i]`, and converting an integer to a pointer ([below](#raw-pointers));
 - taking an address with `ptr(to:)` ([below](#taking-an-address));
 - the raw-memory operations ([below](#raw-memory)), and resizing or freeing a raw allocation ([below](#raw-allocations));
 - calls into C, since a header can't say that a pointer outlives the call, or that a buffer holds `n` elements ([08](../08-c-interop/imports-and-declarations.md#calling-imported-functions));
@@ -59,21 +59,22 @@ So a call the language makes on the code's behalf is allowed only where the call
 
 - **Untyped pointers.** `*Void` points at memory of no stated type, and `p.cast(to: U.self)` converts between pointer types, to a `U` of a sized type or an `@opaque` one.
 - **Integers.** A pointer and a `CUIntPtr` have the same size, so each converts to the other as a bit cast does ([04](../04-types/data-layout.md#plain-data-pod-and-bit-casts)). `CUIntPtr(bitPattern: p)`, for a `p` of type `*T` or `*T?`, is safe, with `nil` giving 0, though it can't run at compile time ([09](../09-compile-time/constants-and-conditions.md#running-code-at-compile-time-const)). Its result converts on to `UInt` as any `UIntN` does ([04](../04-types/numbers-and-math.md#conversions)). The reverse, `*T?(bitPattern: c)` of a `CUIntPtr`, is `unsafe`. A `UInt` converts to a `CUIntPtr` first, as `CUIntPtr(u)`, which checks that it fits.
-- **Reading and offsetting.** `p.pointee` is the `T` at `p`, `p + n` is `n` times `T`'s size further on, and `p[i]` is `(p + i).pointee`. They need a `T` whose size is known and nonzero. So `*Void` and a pointer to an `@opaque` type have none of them, nor `q - p` (below), and byte offsets go through `p.cast(to: UInt8.self)`.
-- **Runs.** `p[a..<b]` is the run of `T`s from `p + a` up to `p + b`, a `[T]` place with a `borrow` and a `mutate`, under the same condition on `T`. So `&p[0..<n]` makes a `&[T]` of the `n` elements at `p`, and `mutable p[0..<n]` a `mutable &[T]`. A reference made through a raw pointer carries no dependency the compiler can check, so the code that makes one keeps the promises below for as long as it is used ([Values, views and threads](#values-views-and-threads)).
+- **Reading and offsetting.** `p.pointee` is the `T` at `p`, and `p.advanced(by: n)`, for an `Int` `n`, is the pointer `n` times `T`'s size further on, or back for a negative `n`. `p[i]` takes a `UInt`, as an array's index does, and is the place `p.advanced(by: Int(i)).pointee`. They need a `T` whose size is known and nonzero. So `*Void` and a pointer to an `@opaque` type have none of them, nor `p.distance(to: q)` (below), and byte offsets go through `p.cast(to: UInt8.self)`.
+- **Comparison.** `p == q` and `p != q` tell whether two pointers to one type hold the same address. Pointers have no `<`, so code that orders two pointers into one allocation compares `p.distance(to: q)` with 0.
+- **Runs.** `p[a..<b]` is the run of `T`s from `p[a]` up to, not including, `p[b]`, a `[T]` place with a `borrow` and a `mutate`, under the same condition on `T`. So `&p[0..<n]` makes a `&[T]` of the `n` elements at `p`, and `mutable p[0..<n]` a `mutable &[T]`. A reference made through a raw pointer carries no dependency the compiler can check, so the code that makes one keeps the promises below for as long as it is used ([Values, views and threads](#values-views-and-threads)).
 - **Alignment.** Every type's size is a multiple of its alignment, so consecutive values stay aligned.
-- **Alignment and distance queries.** `p.isAligned(to: n)` tells whether `p`'s address is a multiple of `n`, a power of two, and `p.alignedUp(to: n)` is the first pointer at or after `p` whose address is one. `q - p` is how many `T`s lie from `p` to `q`, as an `Int`.
+- **Alignment and distance queries.** `p.isAligned(to: n)` tells whether `p`'s address is a multiple of `n`, a power of two, and `p.alignedUp(to: n)` is the first pointer at or after `p` whose address is one. `p.distance(to: q)` is how many `T`s lie from `p` to `q`, as an `Int`.
 
-**`q - p` is the byte distance from `p` to `q` divided by `T`'s size**, so it follows these rules:
+**`p.distance(to: q)` is the byte distance from `p` to `q` divided by `T`'s size**, so it follows these rules:
 
-- it needs a `T` whose size is known and nonzero, as `p + n` does;
+- it needs a `T` whose size is known and nonzero, as `p.advanced(by: n)` does;
 - a distance that isn't a multiple of that size rounds toward zero;
 - a distance that overflows `Int` panics where overflow checks are on, and wraps where they are off, as integer arithmetic does ([04](../04-types/numbers-and-math.md#integer-overflow-division-and-shifts)).
 
-**None of the queries exposes an address** (below): a pointer rebuilt from `p`'s address plus `q - p` reaches `q`'s allocation only when an earlier conversion exposed that allocation. They run at compile time too, where turning a pointer into an integer can't ([09](../09-compile-time/constants-and-conditions.md#running-code-at-compile-time-const)), in the cases where each gives the same answer at run time:
+**None of the queries exposes an address** (below): a pointer rebuilt from `p`'s address plus `p.distance(to: q)` reaches `q`'s allocation only when an earlier conversion exposed that allocation. They run at compile time too, where turning a pointer into an integer can't ([09](../09-compile-time/constants-and-conditions.md#running-code-at-compile-time-const)), in the cases where each gives the same answer at run time:
 
 - an alignment query, for an `n` up to the alignment of the allocation `p` points into, which freezing keeps ([09](../09-compile-time/constants-and-conditions.md#consts-that-reach-run-time)). That allocation is the compile-time heap allocation, or other lasting storage, that freezing copies or keeps, never a part of it that an allocator hands out;
-- `q - p`, for two pointers into one such allocation, whose offsets freezing keeps.
+- `p.distance(to: q)`, for two pointers into one such allocation, whose offsets freezing keeps.
 
 Any other use of them can't run at compile time. So an allocator aligns with these queries, never with `CUIntPtr(bitPattern:)`, and still runs in the compiler.
 
@@ -101,7 +102,7 @@ The rules say what an allocation is, what each access through a raw pointer must
 
 **An access through a raw pointer must satisfy each of these, and breaking any of them is undefined behavior.** Together they say where the access may land, what it must find there, how much it may write, and how it is ordered against other threads:
 
-- **In bounds.** `p + n` stays inside the allocation `p` was derived from, or one past its end. An access lies wholly inside that allocation while it is live, so nothing it reads or writes has been freed or reused.
+- **In bounds.** `p.advanced(by: n)` stays inside the allocation `p` was derived from, or one past its end. An access lies wholly inside that allocation while it is live, so nothing it reads or writes has been freed or reused.
 - **Aligned.** The address is a multiple of `T`'s alignment, since a misaligned load or store faults on some targets ([04](../04-types/structs.md#packed-structs-and-under-aligned-places)).
 - **Valid.** A read as `T` finds a valid `T` there. What is valid depends on the type:
     - for a padding-free `Pod` type ([04](../04-types/data-layout.md#plain-data-pod-and-bit-casts)), any initialized bytes;
@@ -150,7 +151,7 @@ struct Buffer<T>(unsafe let storage: *T, unsafe var count: UInt, unsafe let capa
         unsafe {
             precondition(count < capacity, "buffer full")
             count += 1                                          // unsound: if make() panics, a counted slot holds no T
-            (storage + count - 1).initialize(to: make())
+            storage.advanced(by: Int(count - 1)).initialize(to: make())
         }
     }
 }
@@ -159,7 +160,7 @@ struct Buffer<T>(unsafe let storage: *T, unsafe var count: UInt, unsafe let capa
 If `make()` panics, the unwind destroys the buffer, or a `recover` closure reads it, and either finds a counted slot with no `T` in it. Updating `count` last fixes it:
 
 ```rayo
-            (storage + count).initialize(to: make())
+            storage.advanced(by: Int(count)).initialize(to: make())
             count += 1                                          // sound: the slot holds a T before it is counted
 ```
 
@@ -167,8 +168,8 @@ If `make()` panics, the unwind destroys the buffer, or a `recover` closure reads
 
 ```rayo
 subscript(i: UInt) -> T {
-    get { unsafe (storage + i).move() }                      // unsound: a read, or a panic before set, leaves slot i empty
-    set { unsafe (storage + i).initialize(to: consume newValue) }
+    get { unsafe storage.advanced(by: Int(i)).move() }       // unsound: a read, or a panic before set, leaves slot i empty
+    set { unsafe storage.advanced(by: Int(i)).initialize(to: consume newValue) }
 }
 subscript(i: UInt) -> T {
     borrow { unsafe &storage[i] }                            // sound: hands out slot i itself, which stays full

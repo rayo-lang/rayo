@@ -98,7 +98,7 @@ let address = CUIntPtr(bitPattern: p)           // safe: a pointer turned into a
 unsafe {
     p.pointee.buttons = 0                       // the plat.pad that 'p' points at
     let bytes = p.cast(to: UInt8.self)          // the same address, as a *UInt8
-    let third = bytes[2]                        // reads (bytes + 2).pointee, which nothing bounds-checks
+    let third = bytes[2]                        // reads bytes.advanced(by: 2).pointee, which nothing bounds-checks
 }
 ```
 
@@ -108,7 +108,9 @@ unsafe {
 
 **`ptr(to:)` gives a place's address, and needs `unsafe`.**
 
-**`p.pointee` is the value `p` points at, and `p[i]` is `(p + i).pointee`.** Each needs `unsafe`, and no run-time check keeps it in bounds.
+**`p.pointee` is the value `p` points at, and `p[i]` is the value `i` places further on.** `p.advanced(by: n)` is the pointer `n` values further on, so `p[i]` is `p.advanced(by: Int(i)).pointee`, and takes a `UInt` as an array's index does. Each needs `unsafe`, and no run-time check keeps it in bounds.
+
+**`p.distance(to: q)` counts the values from `p` to `q`, and `p == q` tells whether two pointers hold one address.** Neither needs `unsafe`.
 
 **`*Void` points at memory of no stated type.** `p.cast(to: U.self)` converts between pointer types, so you can read such memory as bytes.
 

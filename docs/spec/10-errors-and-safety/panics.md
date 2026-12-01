@@ -300,7 +300,7 @@ if let p = consume caught { resumePanic(consume p) }                            
 mutating func push(_ item: Item) {
     precondition(count < capacity, "ring buffer full")    // an API contract: checked in every build
     assert(invariantsHold())                              // an internal invariant, costly to test: debug builds by default
-    unsafe { (storage + tail).initialize(to: consume item) }   // relies on the precondition
+    unsafe { storage.advanced(by: Int(tail)).initialize(to: consume item) }   // relies on the precondition
     ...
 }
 ```
