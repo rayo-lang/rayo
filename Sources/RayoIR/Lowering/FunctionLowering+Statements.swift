@@ -48,10 +48,14 @@ extension FunctionLowering {
     private mutating func lowerCompoundAssign(
         _ target: CheckedPlace, _ op: CheckedBinaryOperator, _ value: CheckedExpr,
     ) {
+        // The target's value is read before the value is evaluated, at once where the value may change places. The
+        // operator keeps its type, so the value's type is the target's.
         let place = place(of: target)
+        let current = Operand.read(place, at: target.range)
+        let left = value.mayChangePlaces ? readNow(current, of: value.type, at: target.range) : current
         let operand = operand(of: value)
         let destination = Destination(place, at: target.range)
-        let value = Rvalue.binary(IRBinaryOperator(op), .read(place, at: target.range), operand)
+        let value = Rvalue.binary(IRBinaryOperator(op), left, operand)
         builder.emit(value, into: destination, range: target.range)
     }
 
