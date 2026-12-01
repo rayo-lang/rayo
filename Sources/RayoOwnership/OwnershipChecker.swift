@@ -54,7 +54,7 @@ public enum OwnershipChecker {
 
         guard conflicts.isEmpty else { return (nil, conflicts) }
 
-        let unread = UnusedValueChecker.errors(in: places, uses: uses)
+        let unread = UnusedValueChecker.errors(in: places, effects: effects, uses: uses)
         guard unread.isEmpty else { return (nil, unread) }
 
         return (retired, [])

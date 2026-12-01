@@ -76,4 +76,31 @@ struct UnusedValueTests {
     ) {
         #expect(errors("func main() {\n    \(statements)\n}\n\(enemy)") == expected)
     }
+
+    // Taking a local's address reads the value it holds then, and code may read any value stored after it through the
+    // pointer.
+    @Test(arguments: [
+        ("x = 2\n    let p = unsafe ptr(to: mutable x)\n    print(unsafe p.pointee)", ["2:9"]),
+        ("let p = unsafe ptr(to: x)\n    x = 2\n    print(unsafe p.pointee)", []),
+        ("x = 2\n    let p = leak(mutable x)\n    x = 3\n    print(unsafe p.pointee)", ["2:9"]),
+        ("let p = leak(mutable x)\n    x = 2\n    x = 3\n    print(unsafe p.pointee)", []),
+    ])
+    func `a value stored before a local's address is taken is read only where the taking reads it`(
+        statements: String, unread: [String],
+    ) {
+        let leak = "func leak(_ e: mutable &Int) -> *Int { unsafe ptr(to: mutable e) }"
+        let source = "func main() {\n    var x = 1\n    \(statements)\n}\n\(leak)"
+        #expect(diagnostics(source).map(\.description) == unread.map {
+            "\($0): error[E0308]: the value assigned to 'x' is never read"
+        })
+    }
+
+    // A declaration starts the local's life again, which no pointer taken in an earlier life reaches.
+    @Test func `a value stored in a loop's body before the address is taken again is unread, as on the first pass`() {
+        let body = "var c = true\n    while c {\n        var x = 1\n        x = 2\n        let p = unsafe ptr(to: x)\n"
+            + "        c = unsafe p.pointee == 1\n    }"
+        #expect(diagnostics("func main() {\n    \(body)\n}").map(\.description) == [
+            "4:13: error[E0308]: the value assigned to 'x' is never read",
+        ])
+    }
 }

@@ -3,12 +3,13 @@ import RayoIR
 
 /// Writes the retirement of each local that a declaration starts the life of into a function's body, after the last
 /// point on each path where later code uses it before a declaration starts its life again. A local that no
-/// declaration starts, such as a parameter, lives as long as the call, and never retires, and so does one whose address
-/// a call takes, since a pointer may reach it after its last use. It holds one body, and which locals later code uses
-/// at each point of it.
+/// declaration starts, such as a parameter, lives as long as the call, and never retires, and so does one lent to a
+/// call that may keep its address, since a pointer may reach it after its last use. It holds one body, and which
+/// locals later code uses at each point of it.
 struct LocalRetirements {
     private let body: IRBody
-    /// The locals that some statement of the body declares, and whose address no call takes.
+    /// The locals that some statement of the body declares, and that no access lends to a call that may keep its
+    /// address.
     private let declared: Set<LocalID>
     private let localUses: LocalUses
     /// Which locals later code uses at each point of the body.
@@ -16,7 +17,7 @@ struct LocalRetirements {
 
     /// `body` with the retirement of each local it declares written into it.
     static func written(into body: IRBody) -> IRBody {
-        // A body that declares no local, or only ones whose address a call takes, has none to retire.
+        // A body that declares no local, or only ones lent to calls that may keep their addresses, has none to retire.
         let declared = declaredLocals(in: body).subtracting(body.addressedLocals)
         guard !declared.isEmpty else { return body }
 
