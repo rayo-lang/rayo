@@ -355,11 +355,12 @@ struct CallChecker {
         }
     }
 
-    /// Whether `value` is a local that holds a shared reference, or an `if` of them.
+    /// Whether `value` is a local that holds a shared reference, or an `if` or a block that ends in them.
     private func holdsSharedReference(_ value: CheckedValue) -> Bool {
         switch value {
         case .waiting(let bare as BarePlace): namesSharedReference(bare.place)
         case .waiting(let ifValue as IfValue): endsInSharedReferences(ifValue)
+        case .waiting(let block as BlockValue): holdsSharedReference(block.value)
         case .typed, .waiting: false
         }
     }

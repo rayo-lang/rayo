@@ -26,6 +26,11 @@ extension FunctionLowering {
         case .if(let condition, let then, let otherwise) where destination == nil || borrowsPlaces:
             lowerIf(condition, then, otherwise, into: destination, borrowsPlaces: borrowsPlaces)
 
+        // A block runs its statements, then computes its value where the block's would go.
+        case .block(let statements, let value):
+            lower(statements)
+            compute(value, into: destination, borrowsPlaces: borrowsPlaces)
+
         // Any other value is one operation, whose operands are computed first.
         default:
             builder.emit(rvalue(of: expr), into: destination, range: expr.range)
@@ -75,6 +80,9 @@ extension FunctionLowering {
         // place leaves the copy as it was, and one that uses the consumed place finds it moved.
         case .copy, .consume, .unary, .binary, .call, .if, .arrayLiteral, .filledArray:
             .read(temporary(holding: expr), at: expr.range)
+        // A block runs its statements, then gives its value's operand.
+        case .block(let statements, let value):
+            operand(of: value, after: statements)
         }
     }
 
@@ -141,8 +149,9 @@ extension FunctionLowering {
     /// Lowers `expr` to the operation that computes its value, computing its operands first.
     private mutating func rvalue(of expr: CheckedExpr) -> Rvalue {
         switch expr.kind {
-        // A constant or a place is an operand as it is, and so is `&&`, `||` or an `if`, which lowers to branches.
-        case .integerLiteral, .boolLiteral, .place, .arrayCount, .binary(.and, _, _), .binary(.or, _, _), .if:
+        // A constant or a place is an operand as it is, and so is `&&`, `||` or an `if`, which lowers to branches, and
+        // a block, which runs its statements first.
+        case .integerLiteral, .boolLiteral, .place, .arrayCount, .binary(.and, _, _), .binary(.or, _, _), .if, .block:
             .operand(operand(of: expr))
         // A copy reads the place it copies, whatever its position does with the value.
         case .copy(let place):
@@ -248,6 +257,12 @@ extension FunctionLowering {
         return temporary
     }
 
+    /// Lowers `statements`, then `value` to an operand that holds it.
+    private mutating func operand(of value: CheckedExpr, after statements: [CheckedStmt]) -> Operand {
+        lower(statements)
+        return operand(of: value)
+    }
+
     /// Lowers `left && right` or `left || right` into branches, and returns an operand that holds the result: `left`
     /// when `left` is `decidingValue`, and otherwise `right`, which is evaluated only then.
     private mutating func shortCircuit(
@@ -276,12 +291,13 @@ extension FunctionLowering {
 }
 
 private extension CheckedExpr {
-    /// Whether the value is a place that its position borrows, or an `if` whose branches give such places, as the
+    /// Whether the value is a place that its position borrows, or an `if` or a block that gives such places, as the
     /// branches of a `ref let`'s value do.
     var borrowsPlaces: Bool {
         switch kind {
         case .place(_, .borrow): true
         case .if(_, let then, let otherwise): [then.value, otherwise.value].contains { $0?.borrowsPlaces == true }
+        case .block(_, let value): value.borrowsPlaces
         default: false
         }
     }

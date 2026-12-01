@@ -112,6 +112,14 @@ struct ExpressionChecker {
         case .if(let ifExpr):
             IfChecker(expressions: self).value(of: ifExpr, in: expr.range).map { .waiting($0) }
 
+        // `unsafe` gives its operand's value, as the operand would on its own.
+        case .unsafe(let operand):
+            value(of: operand)
+
+        // An `unsafe` block used for its value gives the value of the expression it ends in.
+        case .unsafeBlock(let unsafeBlock):
+            UnsafeBlockChecker(expressions: self).value(of: unsafeBlock.block, in: expr.range)
+
         // An array literal waits for its position to give it a type, which its elements settle to.
         case .arrayLiteral(let elements):
             arrayLiteral(of: elements, in: expr.range)

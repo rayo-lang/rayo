@@ -135,7 +135,7 @@ public enum ErrorCode: Sendable, Hashable {
     // MARK: Checking
 
     // A checking error takes a number from 201 to 299, then from 401 onwards, since ownership errors hold 301 to 399.
-    // When a block fills, name the next one here.
+    // When a block fills, name the next one here: 201 to 299 is full, so checking errors go on from 401.
 
     @Code(201, error: "the file has no 'main' function, so it can't be built into an executable or run")
     case noMain
@@ -427,6 +427,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(299, error:
         "{found.withArticle} doesn't widen to {expected.withArticle}; write '{expected}(…)' to convert it")
     case integerDoesntWiden(found: TypeName, expected: TypeName)
+
+    @Code(401, error: "an 'unsafe' block used for its value needs an expression at its end")
+    case valuelessUnsafeBlock
 
     // MARK: Ownership
 

@@ -12,13 +12,16 @@ public struct Block: Sendable {
         return expr
     }
 
-    /// The block's last statement as an expression, when it is an expression or an `if`.
+    /// The block's last statement as an expression, when it is an expression, an `if` or an `unsafe` block.
     public var lastExpression: Expr? {
         switch statements.last?.kind {
         // An expression statement holds the expression itself.
         case .expression(let expr): expr
-        // An `if` that starts the statement is the same `if` as an expression, over the statement's range.
+        // An `if` or an `unsafe` block that starts the statement is the same as an expression, over the statement's
+        // range.
         case .ifStmt(let ifExpr): Expr(kind: .if(ifExpr), range: statements[statements.count - 1].range)
+        case .unsafeBlock(let unsafeBlock):
+            Expr(kind: .unsafeBlock(unsafeBlock), range: statements[statements.count - 1].range)
         // An empty block has no last expression, and nor does one whose last statement is any other.
         default: nil
         }

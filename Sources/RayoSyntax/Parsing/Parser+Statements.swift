@@ -54,6 +54,9 @@ extension Parser {
             return if consume(.if) {
                 // An `if` takes a condition, a block, and maybe an `else`.
                 .ifStmt(try parseIf())
+            } else if consumeUnsafeBeforeBlock() {
+                // `unsafe {` starts an `unsafe` block, whose last value goes unused.
+                .unsafeBlock(try parseUnsafeBlock())
             } else if consume(.while) {
                 // A `while` takes a condition and the loop's body.
                 .whileStmt(condition: try parseExpression(), body: try parseNestedBlock())
@@ -83,6 +86,14 @@ extension Parser {
         // Anything but `_ =` starts some other statement.
         guard current.kind == .identifier("_"), peek().isPunct(.assign) else { return false }
         advance()
+        advance()
+        return true
+    }
+
+    /// Consumes an `unsafe` that a `{` follows, which starts an `unsafe` block, when it comes next. An `unsafe` before
+    /// anything else starts an expression.
+    private mutating func consumeUnsafeBeforeBlock() -> Bool {
+        guard current.isKeyword(.unsafe), peek().isPunct(.lbrace) else { return false }
         advance()
         return true
     }

@@ -15,6 +15,8 @@ public indirect enum StmtKind: Sendable {
     /// An `if` that starts a statement, whose branches' values go unused.
     case ifStmt(IfExpr)
     case whileStmt(condition: Expr, body: Block)
+    /// An `unsafe` block that starts a statement, whose last value goes unused.
+    case unsafeBlock(UnsafeBlock)
     case breakStmt
     case continueStmt
     case returnStmt(Expr?)

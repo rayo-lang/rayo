@@ -34,6 +34,8 @@ public indirect enum CheckedExprKind: Sendable {
     /// Runs `then` when the Bool `condition` is true, and `otherwise` when it is false, and gives the value of the
     /// branch that runs.
     case `if`(condition: CheckedExpr, then: CheckedBranch, otherwise: CheckedBranch)
+    /// Runs the statements, then gives the value, as an `unsafe` block used for its value does.
+    case block(statements: [CheckedStmt], value: CheckedExpr)
     /// An array of the elements' values, each of the array's element type, evaluated from first to last and taken
     /// as the array's own.
     case arrayLiteral([CheckedExpr])

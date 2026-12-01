@@ -26,7 +26,7 @@ private extension ExprKind {
         case .intLiteral, .negativeIntLiteral, .boolLiteral, .name, .implicitMember:
             0
         case .member(let base, _, _), .copy(let base), .consume(let base), .reference(let base),
-             .mutableReference(let base), .unary(_, let base):
+             .mutableReference(let base), .unary(_, let base), .unsafe(let base):
             base.levels + 1
         case .binary(_, let left, let right), .element(let left, index: let right):
             max(left.levels, right.levels) + 1
@@ -36,6 +36,8 @@ private extension ExprKind {
             elements.isEmpty ? 0 : elements.reduce(0) { deepest, element in max(deepest, element.levels) } + 1
         case .if(let ifExpr):
             ifExpr.levels
+        case .unsafeBlock(let unsafeBlock):
+            unsafeBlock.levels
         }
     }
 }
@@ -72,6 +74,10 @@ public indirect enum ExprKind: Sendable {
     case mutableReference(Expr)
     /// An `if` whose value is that of the branch that runs.
     case `if`(IfExpr)
+    /// `unsafe operand`: the operand, whose code the compiler takes on trust.
+    case unsafe(Expr)
+    /// An `unsafe` block whose value is that of the expression it ends in.
+    case unsafeBlock(UnsafeBlock)
     /// `[elements]`: an array literal, whose elements are in the order the source writes them.
     case arrayLiteral([Expr])
 }

@@ -132,6 +132,8 @@ public struct CheckedPrinter: ~Copyable {
             write(then, depth: depth + 1)
             line("else", depth)
             write(otherwise, depth: depth + 1)
+        case .block(let statements, let value):
+            write(CheckedBranch(statements: statements, value: value), depth: depth + 1)
         }
     }
 
@@ -148,6 +150,7 @@ public struct CheckedPrinter: ~Copyable {
         case .binary(let op, _, _): "binary \(op)"
         case .call(let callee, _): "call \(text(of: callee))"
         case .if: "if"
+        case .block: "block"
         case .arrayLiteral: "array"
         case .filledArray: "filled array"
         }
@@ -164,7 +167,8 @@ public struct CheckedPrinter: ~Copyable {
         }
     }
 
-    /// Writes a branch of an `if`: its statements, then `value` and the expression that gives it, where it gives one.
+    /// Writes a branch of an `if`, or a block: its statements, then `value` and the expression that gives it, where it
+    /// gives one.
     private mutating func write(_ branch: CheckedBranch, depth: Int) {
         write(branch.statements, depth: depth)
         if let value = branch.value {
