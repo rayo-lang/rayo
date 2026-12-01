@@ -53,7 +53,8 @@ struct InitializerChecker {
         guard let values, hasEveryField, isInOrder, given.allSatisfy(\.isLabeledRight) else { return nil }
         let initializer = expressions.file.declarations.primaryInitializer(of: id)
         let type = RayoType.named(.structure(id))
-        let call = initializer.target.call(passing: values, to: initializer.parameters)
+        let call = initializer.target.call(passing: values, to: initializer.parameters,
+                                           among: expressions.file.declarations.types)
         return CheckedExpr(kind: call, type: type, range: range)
     }
 

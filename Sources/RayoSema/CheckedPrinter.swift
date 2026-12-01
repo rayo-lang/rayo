@@ -122,7 +122,7 @@ public struct CheckedPrinter: ~Copyable {
         case .binary(_, let left, let right):
             write(left, depth: depth + 1)
             write(right, depth: depth + 1)
-        case .call(_, let arguments):
+        case .call(_, let arguments, _):
             for argument in arguments { write(argument, depth: depth + 1) }
         case .arrayLiteral(let elements):
             for element in elements { write(element, depth: depth + 1) }
@@ -148,7 +148,7 @@ public struct CheckedPrinter: ~Copyable {
         case .arrayCount(_, let count): "count \(count)"
         case .unary(let op, _): "unary \(op)"
         case .binary(let op, _, _): "binary \(op)"
-        case .call(let callee, _): "call \(text(of: callee))"
+        case .call(let callee, _, _): "call \(text(of: callee))"
         case .if: "if"
         case .block: "block"
         case .arrayLiteral: "array"

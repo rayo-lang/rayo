@@ -8,13 +8,27 @@ enum CallTarget {
     case filledArray
 
     /// The checked call that passes `arguments`, each settled to its parameter's type, to the target, whose
-    /// parameters are `parameters`.
-    func call(passing arguments: [CheckedExpr], to parameters: [Parameter]) -> CheckedExprKind {
+    /// parameters are `parameters`, among the file's `types`.
+    func call(
+        passing arguments: [CheckedExpr], to parameters: [Parameter], among types: NamedTypes,
+    ) -> CheckedExprKind {
         switch self {
         case .callee(let callee):
-            .call(callee, arguments: zip(arguments, parameters).map { CheckedArgument(passing: $0, as: $1.convention) })
+            let passed = zip(arguments, parameters).map { CheckedArgument(passing: $0, as: $1.convention) }
+            return .call(callee, arguments: passed,
+                         mayChangePointees: Self.mayChangePointees(callee, taking: parameters, among: types))
         case .filledArray:
-            .filledArray(arguments[0])
+            return .filledArray(arguments[0])
         }
+    }
+
+    /// Whether `callee`, whose parameters are `parameters`, may change a place through a pointer that an argument
+    /// holds: a function may where a parameter's type holds one. A built-in changes nothing so: `ptr(to:)` gives back
+    /// an address without following it.
+    private static func mayChangePointees(
+        _ callee: Callee, taking parameters: [Parameter], among types: NamedTypes,
+    ) -> Bool {
+        guard case .function = callee else { return false }
+        return parameters.contains { $0.type.map(types.holdsPointer) ?? false }
     }
 }

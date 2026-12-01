@@ -170,7 +170,7 @@ extension FunctionLowering {
             .binary(IRBinaryOperator(op), operand(of: left, readBeforeChanges: right.mayChangePlaces),
                     operand(of: right))
         // So are the arguments of a call, from first to last.
-        case .call(let callee, let arguments):
+        case .call(let callee, let arguments, _):
             .call(callee, arguments: passed(arguments))
         // An array takes its elements, from first to last.
         case .arrayLiteral(let elements):

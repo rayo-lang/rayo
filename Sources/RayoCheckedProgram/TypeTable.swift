@@ -76,6 +76,18 @@ public struct TypeTable: Equatable, Sendable {
         type == .void || layout(of: type).size <= Self.largestStackValue
     }
 
+    /// Whether a value of `type` holds a pointer, whole or in a part, through which code given the value may change
+    /// a place. A struct holds none by value of itself, so the question ends.
+    package func holdsPointer(_ type: RayoType) -> Bool {
+        switch type {
+        case .pointer: true
+        case .scalar, .void: false
+        case .array(_, let element): holdsPointer(element)
+        // A struct whose declaration failed holds nothing that a checked body reaches.
+        case .named(.structure(let id)): entries[id.index]?.fields.contains { holdsPointer($0.type) } ?? false
+        }
+    }
+
     /// The structs laid out so far.
     var laidOut: Set<RayoType> {
         layouts.cache.withLock { Set($0.keys) }
