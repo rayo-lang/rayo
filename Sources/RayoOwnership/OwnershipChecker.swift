@@ -39,11 +39,14 @@ public enum OwnershipChecker {
         let effects = BodyEffects(places.body)
         let uses = DataflowSolver.solve(from: AccessUseState(), through: places.body, effects: effects, knowing: places)
         let (ended, conflicts) = ExclusivityChecker.check(places, effects: effects, uses: uses)
+        // The locals that a pointer may reach are found once, for both where locals retire and which values no code
+        // reads.
+        let addressed = places.body.addressedLocals
 
         // The retirements are written into the body that already has the ends of its accesses, because an access's end
         // uses the local it reaches. If they were written in before the ends, a local could retire while an access
         // still reaches it.
-        let retired = LocalRetirements.written(into: ended)
+        let retired = LocalRetirements.written(into: ended, keepingAlive: addressed)
 
         // The initialization check runs on the retired body, where the paths that meet at a join agree on each local no
         // later code uses, so a join costs only the locals still in use, however deep a nest is. Its errors come first,
@@ -54,7 +57,7 @@ public enum OwnershipChecker {
 
         guard conflicts.isEmpty else { return (nil, conflicts) }
 
-        let unread = UnusedValueChecker.errors(in: places, effects: effects, uses: uses)
+        let unread = UnusedValueChecker.errors(in: places, effects: effects, uses: uses, addressed: addressed)
         guard unread.isEmpty else { return (nil, unread) }
 
         return (retired, [])

@@ -10,20 +10,21 @@ enum UnusedValueChecker {
     /// Reports each parameter whose value the entry stores and no code reads, where the source declares it, and each
     /// place that assigns a local, or a field inside one, a value that no code reads, in the body whose places
     /// `places` gives the types of and whose effects `effects` holds, where `uses` says what code after each of its
-    /// points uses.
+    /// points uses, and some access lends each of the `addressed` locals to a call that may keep the address.
     static func errors(
         in places: PlaceTypes, effects: BodyEffects, uses: DataflowResults<AccessUseState>,
+        addressed: Set<LocalID>,
     ) -> [Diagnostic] {
         let body = places.body
-        // Where no access is addressed, no store is ever read through a pointer, so there is nothing to walk for.
-        let addressed = body.addressedLocals.isEmpty ? nil
+        // Where no local is addressed, no store is ever read through a pointer, so there is nothing to walk for.
+        let addressedAt = addressed.isEmpty ? nil
             : DataflowSolver.solve(from: AddressedLocalState(entering: body), through: body, effects: effects,
                                    knowing: ())
         return unreadParameters(of: body, uses: uses) + body.blocks.indices.flatMap { index in
             let block = BlockID(index: index)
             let stores = unreadStores(in: block, of: places, uses: uses)
-            guard let addressed else { return stores.map(\.error) }
-            return errors(of: stores, in: block, addressed: addressed)
+            guard let addressedAt else { return stores.map(\.error) }
+            return errors(of: stores, in: block, addressed: addressedAt)
         }
     }
 

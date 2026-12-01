@@ -15,10 +15,11 @@ struct LocalRetirements {
     /// Which locals later code uses at each point of the body.
     private let useStates: DataflowResults<LocalUseState>
 
-    /// `body` with the retirement of each local it declares written into it.
-    static func written(into body: IRBody) -> IRBody {
-        // A body that declares no local, or only ones lent to calls that may keep their addresses, has none to retire.
-        let declared = declaredLocals(in: body).subtracting(body.addressedLocals)
+    /// `body` with the retirement of each local it declares written into it, but the `addressed` ones, which some
+    /// access lends to a call that may keep the address.
+    static func written(into body: IRBody, keepingAlive addressed: Set<LocalID>) -> IRBody {
+        // A body that declares no local, or only addressed ones, has none to retire.
+        let declared = declaredLocals(in: body).subtracting(addressed)
         guard !declared.isEmpty else { return body }
 
         return LocalRetirements(body: body, declared: declared).written()
