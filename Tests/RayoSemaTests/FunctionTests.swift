@@ -9,7 +9,7 @@ struct FunctionTests {
         ("func f() -> Int { return }", [.missingReturnValue(type: "Int")]),
         ("func f() { return 1 }", [.typeMismatch(expected: "Void", found: "Int")]),
         ("func f() -> Void { return 1 }", [.typeMismatch(expected: "Void", found: "Int")]),
-        ("func f() -> Int8 { return true }", [.notAType(name: "Int8")]),
+        ("func f() -> Nope { return true }", [.notAType(name: "Nope")]),
         ("func main() -> Int { return 1 }", [.mainReturnsNonVoid(type: "Void")]),
     ])
     func returnedValues(declaration: String, expected: [ErrorCode]) {

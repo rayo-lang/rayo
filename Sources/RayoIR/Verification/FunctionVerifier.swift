@@ -173,8 +173,7 @@ struct FunctionVerifier {
     /// The type of `operand`, which `op` must take.
     private func operandType(of op: IRUnaryOperator, _ operand: Operand) throws(IRViolation) -> RayoType {
         let operandType = try type(of: operand)
-        let taken = op.operandTypes
-        guard taken.contains(operandType) else { throw unfit(op, given: operandType, taking: taken) }
+        guard op.operands.takes(operandType) else { throw unfit(op, given: operandType, taking: op.operands) }
         return operandType
     }
 
@@ -183,25 +182,19 @@ struct FunctionVerifier {
         -> RayoType {
         // The left operand must be of a type `op` takes.
         let leftType = try type(of: left)
-        let taken = op.operandTypes
-        guard taken.contains(leftType) else { throw unfit(op, given: leftType, taking: taken) }
+        guard op.operands.takes(leftType) else { throw unfit(op, given: leftType, taking: op.operands) }
 
         // The right one must be of the same type.
         let rightType = try type(of: right)
-        guard rightType == leftType else { throw unfit(op, given: rightType, taking: [leftType]) }
+        guard rightType == leftType else { throw unfit(op, given: rightType, taking: leftType) }
         return leftType
     }
 
-    /// The violation of an operator `op` given an operand of `given`, where it takes one of `taken`.
-    private func unfit(_ op: some CustomStringConvertible, given: RayoType, taking taken: [RayoType]) -> IRViolation {
-        // The types are listed as a sentence lists them, such as `Int, UInt or Bool`.
-        let names = taken.map(\.description)
-        let takes = if names.count > 1, let last = names.last {
-            names.dropLast().joined(separator: ", ") + " or " + last
-        } else {
-            names.joined()
-        }
-        return violation("the IR gives '\(op)' an operand of type \(given), where it takes \(takes)")
+    /// The violation of an operator `op` given an operand of `given`, where it takes what `taken` names, such as `an
+    /// integer` or `Int`.
+    private func unfit(_ op: some CustomStringConvertible, given: RayoType,
+                       taking taken: some CustomStringConvertible) -> IRViolation {
+        violation("the IR gives '\(op)' an operand of type \(given), where it takes \(taken)")
     }
 
     /// The type of what a call of `callee` with `arguments` gives. Throws where the arguments aren't as many as its

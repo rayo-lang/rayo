@@ -6,7 +6,7 @@ struct InitializationTests {
         ("let x", [ErrorCode.missingLocalType(name: "x")], ["x"]),
         ("var a = 1, b", [.missingLocalType(name: "b")], ["b"]),
         ("let x\nprint(x)\nx = 1", [.missingLocalType(name: "x")], ["x"]),
-        ("let x: Int8", [.notAType(name: "Int8")], ["Int8"]),
+        ("let x: Nope", [.notAType(name: "Nope")], ["Nope"]),
         ("var x: ()", [.voidLocal(name: "x", type: "Void")], ["()"]),
         ("let _: Int", [.underscoreDeclared], ["_"]),
     ])
@@ -18,7 +18,7 @@ struct InitializationTests {
           arguments: [
         ("let a = 1, _ = 2", [ErrorCode.underscoreDeclared], ["_"]),
         ("var _: Int, b: Int", [.underscoreDeclared], ["_"]),
-        ("let _: Int8", [.underscoreDeclared, .notAType(name: "Int8")], ["_", "Int8"]),
+        ("let _: Nope", [.underscoreDeclared, .notAType(name: "Nope")], ["_", "Nope"]),
     ])
     func underscoreBinding(body: String, expected: [ErrorCode], covered: [String]) {
         #expect(codesAndCoverage(inMain: body) == (expected, covered))

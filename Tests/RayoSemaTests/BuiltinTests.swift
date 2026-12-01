@@ -34,13 +34,18 @@ struct BuiltinTests {
         var declarations = Declarations(names: TopLevelNames(of: Parser.parse("").file))
         declarations.declarePrelude()
 
-        #expect(initializers(of: .int, in: declarations).map(\.description) == ["Int(_: Int)", "Int(_: UInt)"])
-        #expect(initializers(of: .uint, in: declarations).map(\.description) == ["UInt(_: Int)", "UInt(_: UInt)"])
+        #expect(initializers(of: .scalar(.int8), in: declarations).map(\.description) == [
+            "Int8(_: Int)", "Int8(_: UInt)", "Int8(_: Int8)", "Int8(_: Int16)", "Int8(_: Int32)", "Int8(_: Int64)",
+            "Int8(_: UInt8)", "Int8(_: UInt16)", "Int8(_: UInt32)", "Int8(_: UInt64)",
+        ])
+        #expect(initializers(of: .uint, in: declarations).map(\.description).prefix(3) == [
+            "UInt(_: Int)", "UInt(_: UInt)", "UInt(_: Int8)",
+        ])
         #expect(initializers(of: .bool, in: declarations).isEmpty)
         #expect(declarations.functions(named: "Int").isEmpty)
     }
 
-    @Test func `'print' borrows each scalar type`() {
+    @Test func `'print' borrows an Int, a UInt or a Bool`() {
         var declarations = Declarations(names: TopLevelNames(of: Parser.parse("").file))
         declarations.declarePrelude()
 

@@ -39,6 +39,21 @@ struct LayoutTests {
         #expect(table.layout(of: .bool) == Layout(size: 1, alignment: 1))
     }
 
+    @Test func `a fixed-width integer lies in memory in the bytes its width fills, aligned to their count`() throws {
+        let table = try types("")
+        #expect(table.layout(of: .scalar(.int8)) == Layout(size: 1, alignment: 1))
+        #expect(table.layout(of: .scalar(.uint16)) == Layout(size: 2, alignment: 2))
+        #expect(table.layout(of: .scalar(.int32)) == Layout(size: 4, alignment: 4))
+        #expect(table.layout(of: .scalar(.uint64)) == Layout(size: 8, alignment: 8))
+    }
+
+    @Test func `fixed-width fields lie by decreasing alignment, and the struct pads to its widest`() throws {
+        let layout = try layout(of: "Save", in: types("struct Save(var tag: UInt8, var hp: Int32, var level: Int16)"))
+        #expect(layout.layoutOrder == [1, 2, 0])
+        #expect(layout.fieldOffsets == [6, 0, 4])
+        #expect(layout.layout == Layout(size: 8, alignment: 4))
+    }
+
     @Test func `an array takes its count times its element's size, and is aligned as its element`() throws {
         let table = try types("struct Hit(var crit: Bool, var damage: Int, let team: Bool)")
         let hit = RayoType.named(.structure(StructID(index: 0, name: "Hit")))

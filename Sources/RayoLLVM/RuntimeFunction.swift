@@ -12,9 +12,9 @@ enum RuntimeFunction: CaseIterable {
     /// takes a pointer to the message's bytes and their count as an Int.
     case panic
 
-    /// Every runtime function: the program's `main`, the print of each of the prelude's scalar types, and the panic.
+    /// Every runtime function: the program's `main`, the print of each scalar type the prelude prints, and the panic.
     static var allCases: [RuntimeFunction] {
-        [.main] + ScalarType.prelude.map(RuntimeFunction.print) + [.panic]
+        [.main] + ScalarType.printed.map(RuntimeFunction.print) + [.panic]
     }
 
     /// The symbol the program and the runtime name the function by. No name that a program declares is one of these,
