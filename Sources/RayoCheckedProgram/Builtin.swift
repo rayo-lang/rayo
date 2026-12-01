@@ -14,6 +14,11 @@ public enum Builtin: CaseIterable, Hashable, Sendable {
         ScalarType.printable.map(Builtin.print) + ScalarType.prelude.flatMap(conversions(to:))
     }
 
+    /// The built-ins that initialize `type`: a scalar type's conversions, and none for any other type.
+    package static func initializers(of type: RayoType) -> [Builtin] {
+        if case .scalar(let scalar) = type { conversions(to: scalar) } else { [] }
+    }
+
     /// The conversions to `target`, from each scalar type it converts from.
     private static func conversions(to target: ScalarType) -> [Builtin] {
         ScalarType.prelude.filter(target.converts(from:)).map { .conversion(from: $0, to: target) }

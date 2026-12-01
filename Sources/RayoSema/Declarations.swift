@@ -15,22 +15,6 @@ struct Declarations {
     private var primaryInitializers: [StructID: Signature] = [:]
     /// The names of the functions that failed to parse, whose uses report nothing more.
     private var unparsedFunctions: Set<String> = []
-    /// The initializers of each prelude type a call has reached so far.
-    let preludeInitializers = PreludeInitializers()
-
-    /// The initializers of each prelude type, each type's made the first time a call reaches them and kept for every
-    /// later call. Copies of the declarations share them, since a prelude type's initializers are the same in any file.
-    final class PreludeInitializers {
-        private var made: [RayoType: [Signature]] = [:]
-
-        /// The built-ins that initialize `type`, none where it has none.
-        func of(_ type: RayoType) -> [Signature] {
-            if let initializers = made[type] { return initializers }
-            let initializers = Builtin.allCases.filter { $0.initializedType == type }.map(Signature.init(of:))
-            made[type] = initializers
-            return initializers
-        }
-    }
 
     /// Declarations of a file whose top-level names are `names`, holding none of the file's declarations yet.
     init(names: TopLevelNames) {
