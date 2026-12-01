@@ -345,12 +345,13 @@ struct CallChecker {
         return (unconverted.isEmpty ? takingReferences : unconverted, true)
     }
 
-    /// Whether each value counts as a shared reference when choosing among candidates. A bare place every candidate
-    /// borrows counts, since lending it tells none apart.
+    /// Whether each value counts as a shared reference when choosing among candidates. A value that every candidate
+    /// takes the same way counts as they take it, since how they take it tells none apart.
     private func countedAsReferences(_ values: [CheckedValue], by candidates: [Signature]) -> [Bool] {
         values.indices.map { index in
-            values[index].lendsPlace || holdsSharedReference(values[index])
-                || candidates.allSatisfy { $0.parameters[index].convention == .borrowed }
+            let conventions = Set(candidates.map { $0.parameters[index].convention })
+            if conventions.count == 1 { return conventions.first == .borrowed }
+            return values[index].lendsPlace || holdsSharedReference(values[index])
         }
     }
 

@@ -107,6 +107,12 @@ struct WideningTests {
     }
 
     @Test(arguments: [["--debug"], ["--release"]])
+    func `a conversion of a reference's value calls the one from the value's own type`(mode: [String]) {
+        let source = "func main() {\nlet a: Int16 = -5\nshow(a)\n}\nfunc show(_ x: &Int16) {\nprint(Int(Int32(x)))\n}"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "-5\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
     func `'print' of a signed fixed-width integer widens it to an Int`(mode: [String]) {
         let source = "func main() {\nlet i16: Int16 = -32768\nprint(i16)\n}"
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "-32768\n", errors: ""))

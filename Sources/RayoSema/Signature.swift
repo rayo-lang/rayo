@@ -45,9 +45,9 @@ struct Signature: CustomStringConvertible {
         }
     }
 
-    /// Whether each argument goes to a parameter that takes it with no conversion. A reference, as `areReferences`
-    /// counts it, goes to a borrowing parameter and any other value to an owning one, and a typed value has the
-    /// parameter's own type, so that none widens. A parameter whose type isn't known takes any type as it is.
+    /// Whether each argument goes to a parameter that takes it with no conversion: a reference, as `areReferences`
+    /// counts it, to a borrowing one and any other value to an owning one, each typed value of the parameter's own
+    /// type. A parameter whose type isn't known takes any type.
     func takesUnconverted(_ arguments: [CheckedValue], areReferences: [Bool]) -> Bool {
         let conventionsMatch = zip(parameters, areReferences).allSatisfy { parameter, isReference in
             (parameter.convention == .borrowed) == isReference

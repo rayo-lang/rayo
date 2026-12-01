@@ -113,6 +113,15 @@ struct WideningTests {
         #expect(errors(mainSource("let a: Int16 = 1\nf(&a)") + declarations) == [])
     }
 
+    // Every overload owns the reference's value, so taking it tells none apart, and the one of its own type wins.
+    @Test(arguments: ["print(Int(Int32(x)))", "g(x)", "ref let r = &x\ng(r)"])
+    func `a call that every overload takes a reference's value in picks the one of the value's own type`(
+        body: String,
+    ) {
+        let declarations = "func g(_ x: Int16) { _ = x }\nfunc g(_ x: Int64) { _ = x }"
+        #expect(errors("func main() {}\nfunc f(_ x: &Int16) {\n\(body)\n}\n\(declarations)") == [])
+    }
+
     @Test(arguments: ["let a: Int16 = 1\nlet b = Int32(a)", "let a: UInt8 = 1\nlet b = UInt(a)"])
     func `a conversion that the argument widens to is called as the one from the argument's own type`(body: String) {
         #expect(errors(mainSource(body + "\nprint(Int(b))")) == [])
