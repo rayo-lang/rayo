@@ -136,22 +136,37 @@ struct FunctionTests {
     }
 
     @Test(arguments: [
-        ("e.hit(by: 2)", [ErrorCode.unsupportedMemberCall], ["e.hit"]),
-        ("print(e.hp.total())", [.unsupportedMemberCall], ["e.hp.total"]),
-        ("nope.hit(by: missing)", [.notDeclared(name: "nope"), .notDeclared(name: "missing")], ["nope", "missing"]),
+        ("nope.hit(by: missing)", [ErrorCode.notDeclared(name: "nope"), .notDeclared(name: "missing")],
+         ["nope", "missing"]),
         ("print(.make(1))", [.implicitMemberWithoutType(name: "make")], [".make"]),
         ("print(.make(missing))", [.notDeclared(name: "missing")], ["missing"]),
         ("let x: Int = .zero", [.unsupportedImplicitMember(type: "Int")], [".zero"]),
         ("let f: Enemy = .init(hp: 1)", [.unsupportedImplicitMember(type: "Enemy")], [".init"]),
         ("print(.zero + 1)", [.implicitMemberWithoutType(name: "zero")], [".zero"]),
     ])
-    func `a member call isn't supported, nor an implicit member of a type but an array, and the error covers it`(
+    func `a member call reports only what fails, and an implicit member of a type but an array isn't supported`(
         body: String, expected: [ErrorCode], covered: [String],
     ) {
         let source = "func main() {\nlet e = Enemy(hp: 1)\n\(body)\n}\nstruct Enemy(var hp: Int)"
         let reported = diagnostics(source)
         #expect(reported.map(\.code) == expected)
         #expect(coveredText(reported, in: source) == covered)
+    }
+
+    // Only a pointer has methods.
+    @Test(arguments: [
+        ("e.hit(by: 2)", "Enemy", "e.hit"),
+        ("print(e.hp.total())", "Int", "e.hp.total"),
+        ("let a = [1, 2]\nprint(a.first())", "[2 of Int]", "a.first"),
+    ])
+    func `a member call through a type with no methods says so, and covers the callee`(
+        body: String, type: String, covered: String,
+    ) {
+        let source = "func main() {\nlet e = Enemy(hp: 1)\n\(body)\n}\nstruct Enemy(var hp: Int)"
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [.noMethods(type: .named(type))])
+        #expect(coveredText(reported, in: source) == [covered])
+        #expect(reported.map(\.code.message) == ["\(type) has no methods"])
     }
 
     @Test(arguments: [

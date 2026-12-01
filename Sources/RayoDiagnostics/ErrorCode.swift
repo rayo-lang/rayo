@@ -295,8 +295,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(255, error: "no branch of the 'if' runs to its end, so the 'if' has no value")
     case valueIfLeavesEveryBranch
 
-    @Code(256, error: "member calls aren't supported")
-    case unsupportedMemberCall
+    @Code(256, error: "{type} has no methods")
+    case noMethods(type: TypeName)
 
     @Code(257, error: "implicit members of {type} aren't supported")
     case unsupportedImplicitMember(type: TypeName)

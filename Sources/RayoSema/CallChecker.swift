@@ -135,11 +135,12 @@ struct CallChecker {
     /// with the errors of each argument.
     private func missingMethodCall(named name: String, at nameRange: SourceRange, of type: RayoType,
                                    calledAt calleeRange: SourceRange, passing arguments: [Argument]) -> CheckedExpr? {
+        let typeName = expressions.typeName(of: type)
         let (code, range): (ErrorCode, SourceRange) = switch type {
         // A pointer has methods, so it lacks only this one, as it would lack a property of the name.
-        case .pointer: (.noSuchMember(type: expressions.typeName(of: type), name: name), nameRange)
-        // No other type has a method.
-        case .scalar, .void, .named, .array: (.unsupportedMemberCall, calleeRange)
+        case .pointer: (.noSuchMember(type: typeName, name: name), nameRange)
+        // No other type has a method, so the whole call is in error.
+        case .scalar, .void, .named, .array: (.noMethods(type: typeName), calleeRange)
         }
         return reachingNothing(reporting: code, at: range, passing: arguments)
     }
