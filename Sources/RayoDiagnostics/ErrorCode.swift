@@ -444,6 +444,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(405, error: "'{operation}' needs a pointee that takes memory, and {type.typePhrase} takes none")
     case emptyPointee(operation: String, type: TypeName)
 
+    @Code(406, error: "'{operation}' takes a type, written as its name and '.self', such as 'UInt8.self'")
+    case typeValueExpected(operation: String)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")

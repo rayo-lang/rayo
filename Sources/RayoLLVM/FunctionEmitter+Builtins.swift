@@ -31,6 +31,11 @@ extension FunctionEmitter {
         // Offsetting a pointer steps over whole values of its pointee, which lie end to end, as an array's elements do.
         case .advanced(let pointee):
             advance(arguments[0], by: arguments[1], over: pointee, into: destination, with: program.builder)
+
+        // Every LLVM pointer has one type, whatever it points to, so a cast keeps the pointer as it is.
+        case .cast:
+            let pointer = whole(value(of: arguments[0], with: program.builder), with: program.builder)
+            keep(pointer, in: destination, with: program.builder)
         }
     }
 

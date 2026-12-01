@@ -4,6 +4,8 @@ import RayoCheckedProgram
 enum PointerMethod: CaseIterable {
     /// `advanced(by:)`, the pointer a number of pointee values further on.
     case advanced
+    /// `cast(to:)`, the pointer's address as a pointer to a value of another type.
+    case cast
 
     /// The method of a pointer called `name`, or nil where a pointer has none.
     init?(named name: String) {
@@ -15,6 +17,7 @@ enum PointerMethod: CaseIterable {
     var name: String {
         switch self {
         case .advanced: Builtin.advancedName
+        case .cast: Builtin.castName
         }
     }
 
@@ -22,21 +25,16 @@ enum PointerMethod: CaseIterable {
     var operation: String {
         switch self {
         case .advanced: "\(name)(by:)"
+        case .cast: "\(name)(to:)"
         }
     }
 
     /// Whether only `unsafe` code calls the method. The compiler can't check that a pointer it moves still points into
-    /// the memory it was taken from.
+    /// the memory it was taken from, though a cast keeps the address as it is.
     var needsUnsafe: Bool {
         switch self {
         case .advanced: true
-        }
-    }
-
-    /// The built-in that a call of the method on a pointer to a value of `pointee` calls.
-    func builtin(pointingTo pointee: RayoType) -> Builtin {
-        switch self {
-        case .advanced: .advanced(of: pointee)
+        case .cast: false
         }
     }
 }

@@ -136,14 +136,64 @@ struct CallChecker {
     private func pointerMethodCall(_ method: PointerMethod, of receiver: CheckedExpr, pointingTo pointee: RayoType,
                                    passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
         if method.needsUnsafe { expressions.requireUnsafe(for: method.operation, at: range) }
+        return switch method {
+        case .advanced:
+            steppingCall(method, of: .advanced(of: pointee), over: pointee, on: receiver, passing: arguments, in: range)
+        case .cast:
+            castCall(on: receiver, pointingTo: pointee, passing: arguments, in: range)
+        }
+    }
 
-        // A method that steps from one value to the next needs values that take memory, or every step would stay put.
+    /// Checks `receiver.method(arguments)`, a call that the source writes at `range` of `method`, which calls
+    /// `builtin` and steps from one value of `pointee`, the receiver's, to the next. Such values must take memory, or
+    /// every step would stay where it is.
+    private func steppingCall(_ method: PointerMethod, of builtin: Builtin, over pointee: RayoType,
+                              on receiver: CheckedExpr, passing arguments: [Argument],
+                              in range: SourceRange) -> CheckedExpr? {
         guard expressions.takesMemory(pointee, for: method.operation, at: range) else {
             return reachingNothing(reporting: nil, at: range, passing: arguments)
         }
+        return call(among: [Signature(of: builtin, calledOn: receiver)], named: method.name, passing: arguments,
+                    in: range)
+    }
 
-        let signature = Signature(of: method.builtin(pointingTo: pointee), calledOn: receiver)
-        return call(among: [signature], named: method.name, passing: arguments, in: range)
+    /// Checks `receiver.cast(to: T.self)`, a call that the source writes at `range`, which gives the address of
+    /// `receiver`, a pointer to a value of `pointee`, as a pointer to a value of `T`. Its argument names a type, which
+    /// is no value, so it is checked as a type, and the type picks the call's signature.
+    private func castCall(on receiver: CheckedExpr, pointingTo pointee: RayoType, passing arguments: [Argument],
+                          in range: SourceRange) -> CheckedExpr? {
+        let method = PointerMethod.cast
+        guard arguments.count == 1 else {
+            let code = ErrorCode.argumentCount(name: method.name, takes: ArgumentCount(1), passes: arguments.count)
+            return reachingNothing(reporting: code, at: range, passing: arguments)
+        }
+
+        // A label other than `to` is reported, and fails the call once the type is checked.
+        let argument = arguments[0]
+        let isLabeledRight = argument.label == "to"
+        if !isLabeledRight {
+            let code = ErrorCode.argumentLabel(expected: .label("to"), found: ArgumentLabel(argument.label))
+            errors.report(code, at: argument.range)
+        }
+
+        // A target that names no type a pointer can point to was reported.
+        guard let target = castTarget(argument.value), isLabeledRight else { return nil }
+        let signature = Signature(of: .cast(from: pointee, to: target), calledOn: receiver)
+        return call(among: [signature], named: method.name, passing: [Argument](), in: range)
+    }
+
+    /// The type that `target` names as `T.self`, which a cast's pointer points to a value of, or nil after reporting
+    /// a target that is no type, or is Void, which no pointer points to.
+    private func castTarget(_ target: Expr) -> RayoType? {
+        guard case .member(let base, Keyword.`self`.rawValue, _) = target.kind, case .name(let name) = base.kind else {
+            errors.report(.typeValueExpected(operation: PointerMethod.cast.operation), at: target.range)
+            return nil
+        }
+
+        // The type is resolved as a pointer type's pointee is, which reports Void there too.
+        let pointer = TypeExpr.pointer(.named(name, range: base.range), range: target.range)
+        guard case .pointer(let pointee)? = declarations.resolve(pointer, reporting: errors) else { return nil }
+        return pointee
     }
 
     /// Checks `.name(arguments)`, where the source writes `.name` at `nameRange`, with each argument checked on its

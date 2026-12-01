@@ -217,4 +217,26 @@ struct PointerOperationTests {
         let printed = "30\ntrue\nfalse\n90\n"
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: printed, errors: ""))
     }
+
+    // Every platform the tests run on is little-endian, so an integer's lowest byte lies first.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a pointer cast to bytes reads and writes an integer's bytes, lowest first`(mode: [String]) {
+        let source = """
+            func main() {
+                let n: UInt32 = 0x01020304
+                var m: UInt32 = 0
+                unsafe {
+                    let bytes = ptr(to: n).cast(to: UInt8.self)
+                    print(Int(bytes.pointee))
+                    print(Int(bytes.advanced(by: 1).pointee))
+                    print(Int(bytes.advanced(by: 2).pointee))
+                    print(Int(bytes.advanced(by: 3).pointee))
+                    ptr(to: mutable m).cast(to: UInt8.self).advanced(by: 1).pointee = 2
+                }
+                print(Int(m))
+            }
+            """
+        let printed = "4\n3\n2\n1\n512\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: printed, errors: ""))
+    }
 }

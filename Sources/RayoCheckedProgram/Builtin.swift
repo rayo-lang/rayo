@@ -13,11 +13,16 @@ public enum Builtin: Hashable, Sendable {
     case address(of: RayoType, lent: AddressLend)
     /// `advanced(by:)` of a pointer to a value of type `of`, which gives the pointer `n` such values further on.
     case advanced(of: RayoType)
+    /// `cast(to: T.self)` of a pointer to a value of type `from`, which gives a pointer to a value of type `to`, `T`,
+    /// at the same address.
+    case cast(from: RayoType, to: RayoType)
 
     /// The name a call writes to reach `ptr(to:)`.
     package static let addressName = "ptr"
     /// The name a call writes to reach a pointer's `advanced(by:)`.
     package static let advancedName = "advanced"
+    /// The name a call writes to reach a pointer's `cast(to:)`.
+    package static let castName = "cast"
 
     /// The built-ins that take scalar types: a `print` of each printable scalar type, then each type's conversions,
     /// from each type in turn.
@@ -42,6 +47,7 @@ public enum Builtin: Hashable, Sendable {
         case .conversion(_, let target): .initializer(of: .scalar(target))
         case .address: .function(Self.addressName)
         case .advanced: .method(Self.advancedName)
+        case .cast: .method(Self.castName)
         }
     }
 
@@ -52,7 +58,8 @@ public enum Builtin: Hashable, Sendable {
     }
 
     /// The parameters, in order: a print borrows its unlabeled scalar, a conversion owns it, `ptr(to:)` is lent its
-    /// place, and a method owns the pointer it is called on, then its own arguments.
+    /// place, and a method owns the pointer it is called on, then its own arguments. A cast's type is no value, so
+    /// the cast takes the pointer alone.
     public var parameters: [FunctionParameter] {
         switch self {
         case .print(let scalar):
@@ -66,6 +73,8 @@ public enum Builtin: Hashable, Sendable {
                 FunctionParameter(label: nil, convention: .owned, type: .pointer(pointee)),
                 FunctionParameter(label: "by", convention: .owned, type: .int),
             ]
+        case .cast(let pointee, _):
+            [FunctionParameter(label: nil, convention: .owned, type: .pointer(pointee))]
         }
     }
 
@@ -73,7 +82,7 @@ public enum Builtin: Hashable, Sendable {
         switch self {
         case .print: .void
         case .conversion(_, let target): .scalar(target)
-        case .address(let pointee, _), .advanced(let pointee): .pointer(pointee)
+        case .address(let pointee, _), .advanced(let pointee), .cast(_, let pointee): .pointer(pointee)
         }
     }
 }

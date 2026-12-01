@@ -166,6 +166,42 @@ struct PointerOffsetTests {
     }
 }
 
+struct PointerCastTests {
+    @Test(arguments: [
+        "print(p.cast(to: Bool.self) == b)",
+        "let c: *UInt8 = q.cast(to: UInt8.self)\nprint(c.cast(to: Int.self) == q)",
+        "let h = Holder(p: p.cast(to: Bool.self))\nprint(h.p.cast(to: Holder.self).cast(to: Int.self) == p)",
+        "print(unsafe p.cast(to: Holder.self).pointee.p == b)",
+    ])
+    func `'cast(to:)' gives a pointer to the type it names, outside 'unsafe'`(statements: String) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        #expect(errors(source + "\nstruct Holder(let p: *Bool)") == [])
+    }
+
+    @Test(arguments: [
+        ("print(p.cast(to: Nope.self) == p)", ErrorCode.notAType(name: "Nope"), "Nope"),
+        ("print(p.cast(to: x.self) == p)", .notAType(name: "x"), "x"),
+        ("print(p.cast(to: Void.self) == p)", .voidPointee(type: "Void"), "Void"),
+        ("print(p.cast(to: Int) == p)", .typeValueExpected(operation: "cast(to:)"), "Int"),
+        ("print(p.cast(to: 1) == p)", .typeValueExpected(operation: "cast(to:)"), "1"),
+        ("print(p.cast(to: Int.count) == p)", .typeValueExpected(operation: "cast(to:)"), "Int.count"),
+        ("print(p.cast(by: Int.self) == p)", .argumentLabel(expected: .label("to"), found: .label("by")),
+         "by: Int.self"),
+        ("print(p.cast() == p)", .argumentCount(name: "cast", takes: ArgumentCount(1), passes: 0), "p.cast()"),
+        ("print(p.cast(to: Bool.self) == p)", .operandsDiffer(op: "==", left: "*Bool", right: "*Int"),
+         "p.cast(to: Bool.self) == p"),
+        ("let f = p.cast", .functionAsValue(name: "cast"), "cast"),
+    ])
+    func `'cast(to:)' takes one type, labeled 'to', and must be called`(
+        statements: String, expected: ErrorCode, covered: String,
+    ) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [expected])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+}
+
 struct TemporaryAddressTests {
     @Test(arguments: [
         ("unsafe ptr(to: makeEnemy())", "makeEnemy()"),

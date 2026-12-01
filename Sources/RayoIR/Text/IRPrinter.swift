@@ -141,12 +141,14 @@ public enum IRPrinter {
 
     /// What a call calls: `builtin` and a built-in's name, or a function's name, quoted. A built-in that takes values
     /// of any type, such as `ptr(to:)`, has its parameters written out after its name, unquoted, as a declaration
-    /// writes them, such as `builtin ptr(to: mutable &Int)`.
+    /// writes them, such as `builtin ptr(to: mutable &Int)`, and a cast, whose parameters don't fix its result, has
+    /// its result after them, such as `builtin cast(_: *Int) -> *UInt8`.
     private static func text(of callee: Callee, in program: IRProgram) -> String {
         let name = callee.name(in: program.functions)
         return switch callee {
         case .builtin(.print), .builtin(.conversion): "builtin \(quoted(name))"
         case .builtin(.address), .builtin(.advanced): "builtin \(name)"
+        case .builtin(.cast(_, let target)): "builtin \(name) -> \(RayoType.pointer(target))"
         case .function: quoted(name)
         }
     }
