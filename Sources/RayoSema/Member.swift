@@ -1,6 +1,7 @@
 import RayoCheckedProgram
 
-/// What a name finds among the members of a type: a property of a value of the type, or the type's initializers.
+/// What a name finds among the members of a type: a property or a method of a value of the type, or the type's
+/// initializers.
 enum Member {
     /// The name of a type's initializers among its members, which a call of the type's name reaches too.
     static let initializerName = "init"
@@ -20,6 +21,8 @@ enum Member {
     case count(Int)
     /// A pointer's `pointee`, a place property: the place the pointer points to, which holds a value of the type.
     case pointee(RayoType)
+    /// A method of a pointer to a value of the type, which a call through the pointer reaches.
+    case pointerMethod(PointerMethod, pointee: RayoType)
     /// The type's initializers, under the member name `init`.
     case initializers(Initializers)
 }

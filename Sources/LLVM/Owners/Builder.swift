@@ -83,6 +83,11 @@ public struct Builder: ~Copyable {
         IntValue(unchecked: LLVMBuildICmp(ref, predicate.llvmPredicate, left.anyValue.ref, right.anyValue.ref, ""))
     }
 
+    /// Builds `icmp` on two pointers, which gives whether `predicate` holds of their addresses.
+    public func compare(_ predicate: IntegerPredicate, _ left: PointerValue, _ right: PointerValue) -> IntValue<I1> {
+        IntValue(unchecked: LLVMBuildICmp(ref, predicate.llvmPredicate, left.ref, right.ref, ""))
+    }
+
     /// Builds `select`, which gives `then` where `condition` holds and `otherwise` where it doesn't.
     public func select<Integer: IntegerHandle>(
         _ condition: IntValue<I1>, _ then: Integer, _ otherwise: Integer,
@@ -197,6 +202,11 @@ public struct Builder: ~Copyable {
     ) -> PointerValue {
         var indices: [LLVMValueRef?] = [index.anyValue.ref]
         return PointerValue(LLVMBuildInBoundsGEP2(ref, element.anyType.ref, pointer.ref, &indices, 1, "")!)
+    }
+
+    /// Builds `ptrtoint`, which gives the address that `pointer` holds as an integer of `type`.
+    public func address<To: IntegerTypeHandle>(of pointer: PointerValue, as type: To) -> To.Value {
+        integer(LLVMBuildPtrToInt(ref, pointer.ref, type.anyType.ref, ""))
     }
 
     /// Builds `store`, which stores `value` where `pointer` points, aligned to `alignment` bytes.

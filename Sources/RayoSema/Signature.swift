@@ -103,6 +103,14 @@ extension Signature {
                   result: .type(builtin.result))
     }
 
+    /// The signature of `method`, a built-in method called on `receiver`, as a call through the receiver writes it:
+    /// with the parameters after the first, which takes the receiver.
+    init(of method: Builtin, calledOn receiver: CheckedExpr) {
+        let parameters = method.parameters.dropFirst().map { Parameter($0, of: .function, lentTemporary: .lent) }
+        self.init(name: method.name.spelling, target: .method(method, receiver: receiver), parameters: parameters,
+                  result: .type(method.result))
+    }
+
     /// The signature of `init(repeating:)` of the array of `count` values of `element`, which makes the array with
     /// each element a copy of its one argument, which its parameter owns.
     init(fillingArrayOf count: Int, _ element: RayoType) {

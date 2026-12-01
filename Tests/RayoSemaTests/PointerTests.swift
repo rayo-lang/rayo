@@ -92,6 +92,226 @@ struct UntypedAddressTests {
     }
 }
 
+/// Locals of two types, and pointers to them, beside which each statement below stands in `main`.
+private let pointersToLocals = """
+    var x = 1
+    var y = 2
+    var z = true
+    let p = unsafe ptr(to: x)
+    let q = unsafe ptr(to: y)
+    let b = unsafe ptr(to: z)
+    """
+
+struct PointerComparisonTests {
+    @Test(arguments: ["print(p == q)", "print(p != q)", "print(p == p)"])
+    func `two pointers to one type compare with '==' and '!=' outside 'unsafe'`(comparison: String) {
+        #expect(errors(mainSource("\(pointersToLocals)\n\(comparison)\nprint(b != b)")) == [])
+    }
+
+    @Test(arguments: [
+        ("print(p == b)", ErrorCode.operandsDiffer(op: "==", left: "*Int", right: "*Bool")),
+        ("print(p != b)", .operandsDiffer(op: "!=", left: "*Int", right: "*Bool")),
+        ("print(p < q)", .integerOperands(op: "<", left: "*Int", right: "*Int")),
+        ("print(p >= q)", .integerOperands(op: ">=", left: "*Int", right: "*Int")),
+    ])
+    func `pointers to two types don't compare, and no pointers order`(comparison: String, expected: ErrorCode) {
+        #expect(errors(mainSource("\(pointersToLocals)\n\(comparison)\nprint(b != b)")) == [expected])
+    }
+}
+
+struct PointerMemberCallTests {
+    @Test(arguments: [
+        ("let r = unsafe ptr(to: missing)\nprint(r.distance(to: p))", ErrorCode.notDeclared(name: "missing"),
+         "missing"),
+        ("print(nope.distance(to: p))", .notDeclared(name: "nope"), "nope"),
+    ])
+    func `a method called through a base that failed reports nothing more`(
+        statements: String, expected: ErrorCode, covered: String,
+    ) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [expected])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+
+    // A pointer has methods as well as its `pointee`, so a name it lacks is no member, whether it is called or not.
+    @Test(arguments: ["print(p.foo(1))", "print(p.foo)", "unsafe { p.foo = 1 }", "let r = copy p.foo"])
+    func `a name a pointer lacks is reported as no member of it, at the name`(statement: String) {
+        let source = mainSource("\(pointersToLocals)\n\(statement)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [.noSuchMember(type: "*Int", name: "foo")])
+        #expect(coveredText(reported, in: source) == ["foo"])
+    }
+}
+
+struct PointerOffsetTests {
+    @Test func `'advanced(by:)' outside 'unsafe' is reported where it stands`() {
+        let source = mainSource("\(pointersToLocals)\nlet r = p.advanced(by: 1)\nprint(r == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [.needsUnsafe(operation: "advanced(by:)")])
+        #expect(coveredText(reported, in: source) == ["p.advanced(by: 1)"])
+    }
+
+    @Test(arguments: [
+        "let r = unsafe p.advanced(by: -1)\nprint(r == q)",
+        "let n = 2\nprint(unsafe p.advanced(by: n).advanced(by: 1) == q)",
+        "unsafe {\np.advanced(by: 1).pointee += 1\nprint(p.advanced(by: 0).pointee)\n}",
+        "let h = Holder(p: unsafe b.advanced(by: 1))\nprint(h.p == b)",
+    ])
+    func `'advanced(by:)' inside 'unsafe' gives a pointer to the type its pointer points to`(statements: String) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        #expect(errors(source + "\nstruct Holder(let p: *Bool)") == [])
+    }
+
+    @Test(arguments: [
+        ("let u: UInt = 1\nprint(unsafe p.advanced(by: u) == q)",
+         ErrorCode.integerDoesntWiden(found: "UInt", expected: "Int"), "u"),
+        ("print(unsafe p.advanced(1) == q)", .argumentLabel(expected: .label("by"), found: .none), "1"),
+        ("print(unsafe p.advanced() == q)",
+         .argumentCount(name: "advanced", takes: ArgumentCount(1), passes: 0), "p.advanced()"),
+        ("print(unsafe p.advanced(by: 1) == b)",
+         .operandsDiffer(op: "==", left: "*Int", right: "*Bool"), "unsafe p.advanced(by: 1) == b"),
+        ("let f = p.advanced", .functionAsValue(name: "advanced"), "advanced"),
+    ])
+    func `'advanced(by:)' takes one Int, labeled 'by', gives a pointer of its own type, and must be called`(
+        statements: String, expected: ErrorCode, covered: String,
+    ) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [expected])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+
+    @Test(arguments: [
+        ("print(unsafe p.advanced(by: 1) == p)", "advanced(by:)", "p.advanced(by: 1)"),
+        ("print(p.distance(to: p))", "distance(to:)", "p.distance(to: p)"),
+        ("let v = unsafe copy p[1]", "p[1]", "p[1]"),
+        ("let v = unsafe copy p.pointee", "pointee", "pointee"),
+        ("unsafe { p.pointee = Empty() }", "pointee", "pointee"),
+    ])
+    func `reaching or stepping over the values of a pointer to a type that takes no memory is reported`(
+        statement: String, operation: String, covered: String,
+    ) {
+        let source = mainSource("var e = Empty()\nlet p = unsafe ptr(to: e)\n\(statement)") + "\nstruct Empty()"
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [.emptyPointee(operation: operation, type: "Empty")])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+
+    @Test func `the error names the operation and the type whose size is zero`() {
+        #expect(ErrorCode.emptyPointee(operation: "pointee", type: "Empty").message
+            == "'pointee' needs a pointee type whose size isn't zero, and type Empty has size 0")
+    }
+}
+
+struct PointerDistanceTests {
+    @Test(arguments: [
+        "print(p.distance(to: q))",
+        "let d: Int = q.distance(to: p)\nprint(d + 1)",
+        "print(b.distance(to: unsafe b.advanced(by: 2)) == 2)",
+    ])
+    func `'distance(to:)' gives an Int, outside 'unsafe'`(statements: String) {
+        #expect(errors(mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")) == [])
+    }
+
+    @Test(arguments: [
+        ("print(p.distance(to: b))", ErrorCode.typeMismatch(expected: "*Int", found: "*Bool"), "b"),
+        ("print(p.distance(q))", .argumentLabel(expected: .label("to"), found: .none), "q"),
+        ("print(p.distance(to: 1))", .typeMismatch(expected: "*Int", found: "Int"), "1"),
+        ("let f = p.distance", .functionAsValue(name: "distance"), "distance"),
+    ])
+    func `'distance(to:)' takes a pointer to its own type, labeled 'to', and must be called`(
+        statements: String, expected: ErrorCode, covered: String,
+    ) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [expected])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+}
+
+struct PointerIndexTests {
+    @Test(arguments: [("print(p[1])", "p[1]"), ("p[0] = 3", "p[0]"), ("grow(mutable h.p[2])", "h.p[2]")])
+    func `an element of a pointer outside 'unsafe' is reported where it stands`(statement: String, covered: String) {
+        let source = mainSource("\(pointersToLocals)\nlet h = Holder(p: q)\n\(statement)\nprint(p == q)\nprint(b != b)")
+            + "\n" + indexedPointers
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [.needsUnsafe(operation: covered)])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+
+    @Test(arguments: [
+        "p[1] = 2\np[0] += p[1]\nlet i: UInt = 3\nprint(p[i])",
+        "grow(mutable p[1])\nshow(p[1])\nlet c = copy p[2]\nprint(c)\nprint(ptr(to: p[2]) == q)",
+        "let a = [p, q]\na[1][2] = 5\nprint(a[0][1])",
+        "let h = Holder(p: q)\nh.p[1] = 4\ngrow(mutable h.p[0])\nb[2] = false",
+    ])
+    func `an element of a pointer inside 'unsafe' is a place that is read, written and lent`(statements: String) {
+        let source = mainSource("\(pointersToLocals)\nunsafe {\n\(statements)\n}\nprint(p == q)\nprint(b != b)")
+        #expect(errors(source + "\n" + indexedPointers) == [])
+    }
+
+    @Test(arguments: [
+        ("let n = 1\nprint(unsafe p[n])", ErrorCode.indexNotUInt(found: "Int"), "n"),
+        ("print(unsafe p[true])", .indexNotUInt(found: "Bool"), "true"),
+        ("print(unsafe x[0])", .notIndexable(found: "Int"), "x"),
+    ])
+    func `a pointer is indexed by a UInt, and only a pointer or an array is indexed`(
+        statements: String, expected: ErrorCode, covered: String,
+    ) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [expected])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+}
+
+/// A struct that holds a pointer in a `let` field, and functions that lend an Int, beside which the bodies above
+/// stand as `main`'s.
+private let indexedPointers = """
+    struct Holder(let p: *Int)
+    func grow(_ x: mutable &Int) {}
+    func show(_ x: &Int) {}
+    """
+
+struct PointerCastTests {
+    @Test(arguments: [
+        "print(p.cast(to: Bool.self) == b)",
+        "let c: *UInt8 = q.cast(to: UInt8.self)\nprint(c.cast(to: Int.self) == q)",
+        "let h = Holder(p: p.cast(to: Bool.self))\nprint(h.p.cast(to: Holder.self).cast(to: Int.self) == p)",
+        "print(unsafe p.cast(to: Holder.self).pointee.p == b)",
+    ])
+    func `'cast(to:)' gives a pointer to the type it names, outside 'unsafe'`(statements: String) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        #expect(errors(source + "\nstruct Holder(let p: *Bool)") == [])
+    }
+
+    @Test(arguments: [
+        ("print(p.cast(to: Nope.self) == p)", ErrorCode.notAType(name: "Nope"), "Nope"),
+        ("print(p.cast(to: x.self) == p)", .notAType(name: "x"), "x"),
+        ("print(p.cast(to: Void.self) == p)", .voidPointee(type: "Void"), "Void"),
+        ("print(p.cast(to: Int) == p)", .typeValueExpected(operation: "cast(to:)"), "Int"),
+        ("print(p.cast(to: 1) == p)", .typeValueExpected(operation: "cast(to:)"), "1"),
+        ("print(p.cast(to: Int.count) == p)", .typeValueExpected(operation: "cast(to:)"), "Int.count"),
+        ("print(p.cast(by: Int.self) == p)", .argumentLabel(expected: .label("to"), found: .label("by")),
+         "by: Int.self"),
+        ("print(p.cast() == p)", .argumentCount(name: "cast", takes: ArgumentCount(1), passes: 0), "p.cast()"),
+        ("print(p.cast(to: UInt8.self, 1) == p)", .argumentCount(name: "cast", takes: ArgumentCount(1), passes: 2),
+         "p.cast(to: UInt8.self, 1)"),
+        ("print(p.cast(to: Bool.self) == p)", .operandsDiffer(op: "==", left: "*Bool", right: "*Int"),
+         "p.cast(to: Bool.self) == p"),
+        ("let f = p.cast", .functionAsValue(name: "cast"), "cast"),
+    ])
+    func `'cast(to:)' takes one type, labeled 'to', and must be called`(
+        statements: String, expected: ErrorCode, covered: String,
+    ) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [expected])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+}
+
 struct TemporaryAddressTests {
     @Test(arguments: [
         ("unsafe ptr(to: makeEnemy())", "makeEnemy()"),

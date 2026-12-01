@@ -121,26 +121,14 @@ extension IRParser {
         throw IRTextError(at: token, "no operation is named '\(name)'")
     }
 
-    /// Reads `builtin "name"`, a built-in of the prelude, `builtin ptr(to: Type)`, after `&` or `mutable &`, or
-    /// `"name"`, a function the text declares.
+    /// Reads `builtin "name"`, a built-in of the prelude that takes scalars, `builtin name(label: Type, …)`, one that
+    /// takes values of any type, or `"name"`, a function the text declares.
     private mutating func callee() throws(IRTextError) -> Callee {
         guard current.kind == .word("builtin") else { return .function(try functionReference()) }
         advance()
 
-        // `ptr(to:)` takes a place of any type, so its parameter is written out after its name.
-        if consume(word: Builtin.addressName) {
-            try expect("(")
-            try expect(word: "to")
-            try expect(":")
-            // Each form of `ptr(to:)` is lent its place, shared or for change.
-            let lentAt = current
-            let (convention, pointee) = try conventionAndType()
-            guard let lent = AddressLend.allCases.first(where: { $0.convention == convention }) else {
-                throw IRTextError(at: lentAt, "expected '&' or 'mutable &' before the type, found \(lentAt.kind)")
-            }
-            try expect(")")
-            return .builtin(.address(of: pointee, lent: lent))
-        }
+        // A built-in that takes values of any type has its parameters written out after its name.
+        if case .word = current.kind { return .builtin(try typedBuiltin()) }
 
         // Any other built-in is named as a call names it, such as `print(_: &Int)`.
         let token = current
@@ -149,6 +137,39 @@ extension IRParser {
         guard let builtin else { throw IRTextError(at: token, "no built-in is named \"\(name)\"") }
         advance()
         return .builtin(builtin)
+    }
+
+    /// Reads `name(label: Type, …)`, a built-in that takes values of any type, such as `ptr(to: mutable &Int)`, and
+    /// `-> Type` after it, where its parameters don't fix its result, as a cast's don't.
+    private mutating func typedBuiltin() throws(IRTextError) -> Builtin {
+        let token = current
+        let name = try word()
+        let parameters = try parenthesized { (parser: inout IRParser) throws(IRTextError) in try parser.parameter() }
+        let result = consume("->") ? try type() : nil
+        guard let builtin = Self.builtin(named: name, taking: parameters, giving: result) else {
+            let written = FunctionDeclaration.name(name, parameters: parameters) + (result.map { " -> \($0)" } ?? "")
+            throw IRTextError(at: token, "no built-in is named '\(written)'")
+        }
+        return builtin
+    }
+
+    /// The built-in called `name` that takes `parameters`, of those that take values of any type, or nil where none
+    /// does. Its first parameter's type says which values the others take, and `result` is the result the text
+    /// writes, which only a cast's needs.
+    private static func builtin(
+        named name: String, taking parameters: [FunctionParameter], giving result: RayoType?,
+    ) -> Builtin? {
+        guard let first = parameters.first else { return nil }
+        let candidate: Builtin? = switch (name, first.type, result) {
+        // Each form of `ptr(to:)` is lent its place, shared or for change, and none owns it.
+        case (Builtin.addressName, let type, nil):
+            AddressLend.allCases.first { $0.convention == first.convention }.map { .address(of: type, lent: $0) }
+        case (Builtin.advancedName, .pointer(let pointee), nil): .advanced(of: pointee)
+        case (Builtin.distanceName, .pointer(let pointee), nil): .distance(of: pointee)
+        case (Builtin.castName, .pointer(let pointee), .pointer(let target)?): .cast(from: pointee, to: target)
+        default: nil
+        }
+        return candidate?.parameters == parameters ? candidate : nil
     }
 
     /// Reads a call's arguments between parentheses, each an access, `aN`, or an operand.

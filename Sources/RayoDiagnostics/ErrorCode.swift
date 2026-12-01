@@ -295,8 +295,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(255, error: "no branch of the 'if' runs to its end, so the 'if' has no value")
     case valueIfLeavesEveryBranch
 
-    @Code(256, error: "member calls aren't supported")
-    case unsupportedMemberCall
+    @Code(256, error: "{type} has no methods")
+    case noMethods(type: TypeName)
 
     @Code(257, error: "implicit members of {type} aren't supported")
     case unsupportedImplicitMember(type: TypeName)
@@ -340,7 +340,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(270, error: "{type} has no member '{name}'")
     case noSuchMember(type: TypeName, name: String)
 
-    @Code(271, error: "only an array can be indexed, found {found}")
+    @Code(271, error: "only an array or a pointer can be indexed, found {found}")
     case notIndexable(found: TypeName)
 
     @Code(272, error: "an index needs a UInt, found {found}")
@@ -440,6 +440,12 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(404, error:
         "can't take the address of '{temporary}', since it's dropped right after; store it in a 'var' first")
     case addressOfTemporary(temporary: String)
+
+    @Code(405, error: "'{operation}' needs a pointee type whose size isn't zero, and {type.typePhrase} has size 0")
+    case emptyPointee(operation: String, type: TypeName)
+
+    @Code(406, error: "'{operation}' takes a type, written as its name and '.self', such as 'UInt8.self'")
+    case typeValueExpected(operation: String)
 
     // MARK: Ownership
 

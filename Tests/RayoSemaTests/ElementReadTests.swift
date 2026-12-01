@@ -9,10 +9,11 @@ private let declarations = """
 struct ElementReadTests {
     @Test(arguments: [
         ("let a = [1, 2]\nlet i = 1\ntake(a[i])", "4:8: error[E0272]: an index needs a UInt, found Int"),
-        ("let n = 1\ntake(n[0])", "3:6: error[E0271]: only an array can be indexed, found Int"),
-        ("let s = Stats(hp: 1)\ntake(s[0].hp)", "3:6: error[E0271]: only an array can be indexed, found Stats"),
+        ("let n = 1\ntake(n[0])", "3:6: error[E0271]: only an array or a pointer can be indexed, found Int"),
+        ("let s = Stats(hp: 1)\ntake(s[0].hp)",
+         "3:6: error[E0271]: only an array or a pointer can be indexed, found Stats"),
     ])
-    func `an index is a UInt, and only an array is indexed`(body: String, expected: String) {
+    func `an index is a UInt, and only an array or a pointer is indexed`(body: String, expected: String) {
         #expect(errorLines(inMain: body, beside: declarations) == [expected])
     }
 }

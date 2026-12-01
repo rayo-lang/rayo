@@ -3,9 +3,9 @@ import RayoCheckedProgram
 import RayoIR
 import RayoSource
 
-/// Emits the IR's operators on scalar values into a function, each in its operands' number format, and the
-/// conversions between the integer types. Integer operations panic or wrap where Rayo says they do, and so never reach
-/// LLVM's undefined cases.
+/// Emits the IR's operators on scalar values into a function, each in its operands' number format, its comparisons of
+/// pointers, and the conversions between the integer types. Integer operations panic or wrap where Rayo says they do,
+/// and so never reach LLVM's undefined cases.
 struct OperatorEmitter {
     private let types: LLVMTypes
     /// The function's panics, which an operation emits where it fails.
@@ -38,6 +38,9 @@ struct OperatorEmitter {
     /// can panic leaves the builder in a new block. `op` must take operands of `type`.
     func emit(_ op: IRBinaryOperator, _ left: AnyValue, _ right: AnyValue, of type: RayoType, at range: SourceRange,
               in program: borrowing ProgramEmitter) -> AnyValue {
+        // Two pointers compare by their addresses, and no other operator takes them.
+        if case .pointer = type { return compareAddresses(op, left, right, with: program.builder) }
+
         let format = format(of: type)
         let (left, right) = (format.value(left), format.value(right))
 
@@ -216,6 +219,23 @@ struct OperatorEmitter {
     private func compare(_ predicate: IntegerPredicate, _ left: AnyIntValue, _ right: AnyIntValue,
                          with builder: borrowing Builder) -> AnyValue {
         builder.compare(predicate, left, right).anyValue
+    }
+
+    /// Emits `left op right` on two pointers, which `==` and `!=` compare by their addresses, and returns the Bool it
+    /// gives.
+    private func compareAddresses(_ op: IRBinaryOperator, _ left: AnyValue, _ right: AnyValue,
+                                  with builder: borrowing Builder) -> AnyValue {
+        guard let left = PointerValue(left), let right = PointerValue(right) else {
+            preconditionFailure("a value of a pointer type is an LLVM pointer")
+        }
+        let predicate: IntegerPredicate = switch op {
+        case .equal: .equal
+        case .notEqual: .notEqual
+        // The verifier passes no IR that orders pointers or computes with them.
+        case .add, .subtract, .multiply, .divide, .remainder, .less, .lessEqual, .greater, .greaterEqual:
+            preconditionFailure("the IR gives '\(op)' an operand of a pointer type")
+        }
+        return builder.compare(predicate, left, right).anyValue
     }
 
     /// Branches to a panic for `reason` where `value`, of `format`, is zero, and continues in a new block otherwise.

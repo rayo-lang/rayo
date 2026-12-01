@@ -33,6 +33,14 @@ struct ExpressionChecker {
         if !isInsideUnsafe { errors.reportKeepingMeaning(.needsUnsafe(operation: operation), at: range) }
     }
 
+    /// Whether a value of `pointee` takes memory, which `operation`, written at `range`, needs to reach such a value
+    /// at an address, or to step from one to the next, reporting it where it takes none.
+    func takesMemory(_ pointee: RayoType, for operation: String, at range: SourceRange) -> Bool {
+        if file.declarations.types.takesMemory(pointee) { return true }
+        errors.report(.emptyPointee(operation: operation, type: typeName(of: pointee)), at: range)
+        return false
+    }
+
     /// The name an error gives `type`.
     func typeName(of type: RayoType) -> TypeName {
         file.declarations.typeName(of: type)
@@ -508,12 +516,19 @@ struct ExpressionChecker {
             return .typed(CheckedExpr(kind: .arrayCount(holder.place, count: count), type: .uint, range: range))
 
         // A pointer's `pointee` is the place at the address the pointer holds, which waits for its position as a
-        // field does. The compiler can't check that the address holds a value, so only `unsafe` code reaches it.
+        // field does. The compiler can't check that the address holds a value, so only `unsafe` code reaches it, and
+        // only where the pointee takes memory.
         case .pointee(let pointee)?:
             requireUnsafe(for: name, at: nameRange)
+            guard takesMemory(pointee, for: name, at: nameRange) else { return nil }
             return pointeePlace(at: holder, in: range).map {
                 .waiting(BarePlace(place: $0, placeType: pointee, range: range))
             }
+
+        // A method is called, never named as a value or a place.
+        case .pointerMethod?:
+            errors.report(rules.error(naming: .function, name), at: nameRange)
+            return nil
 
         // A type's initializers are no property of a value of it, and nor is a name the type lacks.
         case .initializers?, nil:
@@ -522,16 +537,19 @@ struct ExpressionChecker {
         }
     }
 
-    /// The place at the address that the pointer at `pointer` holds, which the source names at `range`. Finding the
-    /// place reads the pointer, which is implicitly copyable, so the read reports nothing.
+    /// The place at the address that the pointer at `pointer` holds, which the source names at `range`.
     private func pointeePlace(at pointer: TypedPlace, in range: SourceRange) -> CheckedPlace? {
-        let value = BarePlace(place: pointer.place, placeType: pointer.type, range: pointer.place.range)
-        return given(value, to: .operand).map { CheckedPlace(root: .pointee(of: $0, range: range)) }
+        pointerValue(at: pointer).map { CheckedPlace(root: .pointee(of: $0, range: range)) }
     }
 
-    /// Checks `base[indexExpr]`, the element at a UInt index of the array its base names, which the source writes at
-    /// `range`. Reports a base that isn't an array, an index that isn't a UInt, and an integer literal index past the
-    /// array's end.
+    /// The value of the pointer at `pointer`, read as an operand. A pointer is implicitly copyable, so the read reports
+    /// nothing.
+    private func pointerValue(at pointer: TypedPlace) -> CheckedExpr? {
+        given(BarePlace(place: pointer.place, placeType: pointer.type, range: pointer.place.range), to: .operand)
+    }
+
+    /// Checks `base[indexExpr]`, the element at a UInt index of the array or the pointer its base names, which the
+    /// source writes at `range`. Reports a base that is neither, and an index that isn't a UInt.
     private func element(at indexExpr: Expr, of base: Expr, in range: SourceRange,
                          under rules: some PlaceRules) -> TypedPlace? {
         // The base and the index are both checked, so each one's errors are reported; a literal index is a UInt.
@@ -540,34 +558,65 @@ struct ExpressionChecker {
         let index = check(indexExpr, expecting: indexExpected)
         guard let holder else { return nil }
 
-        // Only an array has elements.
-        guard case .array(let count, let element) = holder.type else {
+        switch holder.type {
+        case .array(let count, let element):
+            return index.map { arrayElement(at: $0, of: holder.place, count: count, element, in: range) }
+        case .pointer(let pointee):
+            return pointerElement(at: index, of: holder, pointingTo: pointee, in: range)
+        // Only an array and a pointer have elements.
+        case .scalar, .void, .named:
             errors.report(.notIndexable(found: typeName(of: holder.type)), at: base.range)
             return nil
         }
+    }
 
-        // An index that failed was reported.
-        guard let index else { return nil }
-
+    /// The element at `index` of the array of `count` values of `element` at `array`, which the source writes at
+    /// `range`. Reports an integer literal index past the array's end.
+    private func arrayElement(at index: CheckedExpr, of array: CheckedPlace, count: Int, _ element: RayoType,
+                              in range: SourceRange) -> TypedPlace {
         // An integer literal is known as the program is checked, so one past the array's end is an error here; any
         // other index is checked as the program runs. The element still has a meaning, the trap that index would
         // reach as the program runs, so the error leaves the body's meaning whole.
         if case .integerLiteral(let value, _) = index.kind, value >= count {
-            let code = ErrorCode.indexOutOfRange(index: UInt64(value), type: typeName(of: holder.type))
-            errors.reportKeepingMeaning(code, at: index.range)
+            let array = typeName(of: .array(count: count, element: element))
+            errors.reportKeepingMeaning(.indexOutOfRange(index: UInt64(value), type: array), at: index.range)
         }
-
-        return (holder.place.appending(.element(index: index, count: count, range: range)), element)
+        return (array.appending(.element(index: index, count: count, range: range)), element)
     }
 
-    /// Reports that a value of `type` has no property called `name`, which the source writes at `nameRange`. An
-    /// array has a property besides fields, its count, so the error names the property a member of it; any other
-    /// type's properties are fields alone.
+    /// The element at `index` of the pointer at `pointer`, to a value of `pointee`, which the source writes at
+    /// `range`: the place `index` values of `pointee` further on, `p.advanced(by: Int(i)).pointee`. Only `unsafe` code
+    /// reaches it, as it does the pointee. Reports a pointee that takes no memory, whose elements would all lie at one
+    /// address.
+    private func pointerElement(at index: CheckedExpr?, of pointer: TypedPlace, pointingTo pointee: RayoType,
+                                in range: SourceRange) -> TypedPlace? {
+        let operation = file.spelling(of: range)
+        requireUnsafe(for: operation, at: range)
+        guard takesMemory(pointee, for: operation, at: range), let index, let start = pointerValue(at: pointer) else {
+            return nil
+        }
+
+        // The index converts to an Int, which panics where it doesn't fit and overflow checks are on.
+        let types = file.declarations.types
+        let toInt = Signature(of: .conversion(from: .uint, to: .int))
+        let conversion = toInt.target.call(passing: [index], to: toInt.parameters, returning: .int, among: types)
+        let offset = CheckedExpr(kind: conversion, type: .int, range: index.range)
+
+        let advanced = Signature(of: .advanced(of: pointee), calledOn: start)
+        let call = advanced.target.call(passing: [offset], to: advanced.parameters, returning: .pointer(pointee),
+                                        among: types)
+        let address = CheckedExpr(kind: call, type: .pointer(pointee), range: range)
+        return (CheckedPlace(root: .pointee(of: address, range: range)), pointee)
+    }
+
+    /// Reports that a value of `type` has no property called `name`, which the source writes at `nameRange`.
     private func reportNoProperty(named name: String, at nameRange: SourceRange, of type: RayoType) {
-        let code: ErrorCode = if case .array = type {
-            .noSuchMember(type: typeName(of: type), name: name)
-        } else {
-            .noSuchField(type: typeName(of: type), field: name)
+        let code: ErrorCode = switch type {
+        // An array has its count besides fields, and a pointer its pointee and its methods, so the error names the
+        // property a member.
+        case .array, .pointer: .noSuchMember(type: typeName(of: type), name: name)
+        // Any other type's properties are fields alone.
+        case .scalar, .void, .named: .noSuchField(type: typeName(of: type), field: name)
         }
         errors.report(code, at: nameRange)
     }
@@ -621,7 +670,7 @@ struct ExpressionChecker {
         }
 
         // Comparing values of a type that doesn't compare is reported.
-        guard isComparable(left.type) else {
+        guard isEquatable(left.type) else {
             errors.report(.incomparable(op: spelled, type: typeName(of: left.type)), at: range)
             return false
         }
@@ -629,12 +678,12 @@ struct ExpressionChecker {
     }
 
     /// Whether `==` and `!=` compare values of `type`.
-    private func isComparable(_ type: RayoType) -> Bool {
+    private func isEquatable(_ type: RayoType) -> Bool {
         switch type {
-        // Every scalar compares: an integer or a Bool.
-        case .scalar: true
-        // A Void value holds nothing to compare, and a struct, an array and a pointer have no `==`.
-        case .void, .named, .array, .pointer: false
+        // Every scalar compares: an integer or a Bool. So does a pointer, by its address.
+        case .scalar, .pointer: true
+        // A Void value holds nothing to compare, and a struct and an array have no `==`.
+        case .void, .named, .array: false
         }
     }
 

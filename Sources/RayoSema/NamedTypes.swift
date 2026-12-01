@@ -64,6 +64,13 @@ struct NamedTypes {
         return table.fitsOnStack(type)
     }
 
+    /// Whether a value of `type`, which fits in memory, takes any, as an empty struct doesn't. Only a body asks, once
+    /// the types are laid out.
+    func takesMemory(_ type: RayoType) -> Bool {
+        guard let table else { preconditionFailure("the types aren't laid out yet, so no body is checked") }
+        return table.layout(of: type).size > 0
+    }
+
     /// The fields of the struct `id`, which must be laid out, in the order it declares them.
     func fields(of id: StructID) -> [Field] {
         // The checker lays out the types before it checks a body, which alone asks for fields.

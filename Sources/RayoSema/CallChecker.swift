@@ -25,10 +25,10 @@ struct CallChecker {
         case .name(let name):
             call(named: name, at: callee.range, arguments, in: range).map { .typed($0) }
 
-        // A member call calls a method of its base's type, and checking rejects every declaration in a struct's body,
-        // so no type has one.
+        // A member call calls a method of its base's type. Checking rejects every declaration in a struct's body, so
+        // only a pointer has methods.
         case .member(let base, let name, let nameRange):
-            memberCall(named: name, at: nameRange, of: base, calledAt: callee.range, passing: arguments)
+            memberCall(named: name, at: nameRange, of: base, calledAt: callee.range, passing: arguments, in: range)
 
         // An implicit member names a member of the type the call's position expects.
         case .implicitMember(let name):
@@ -104,21 +104,121 @@ struct CallChecker {
         }
     }
 
-    /// Checks `base.name(arguments)`, where the source writes `name` at `nameRange` and `base.name` at `calleeRange`.
-    /// No type has a method, so the call reaches nothing: it reports a property of the base's type as no function,
-    /// and any other member as a call that isn't supported, with the errors of `base` and of each argument.
+    /// Checks `base.name(arguments)`, written at `range`, with `name` at `nameRange` and `base.name` at `calleeRange`:
+    /// a pointer's method, or a member that can't be called.
     private func memberCall(named name: String, at nameRange: SourceRange, of base: Expr,
-                            calledAt calleeRange: SourceRange, passing arguments: [Argument]) -> CheckedValue? {
+                            calledAt calleeRange: SourceRange, passing arguments: [Argument],
+                            in range: SourceRange) -> CheckedValue? {
         // A base that failed was reported, and gives no type to find the member in.
-        let member = expressions.check(base, at: .operand).flatMap { declarations.member(named: name, of: $0.type) }
-
-        let (code, range): (ErrorCode, SourceRange) = switch member {
-        // A property gives a value, which can't be called.
-        case .field?, .count?, .pointee?: (.notAFunction(name: name), nameRange)
-        // A type's initializers aren't called through a value of the type, and any other member would be a method.
-        case .initializers?, nil: (.unsupportedMemberCall, calleeRange)
+        guard let receiver = expressions.check(base, at: .operand) else {
+            return reachingNothing(reporting: nil, at: calleeRange, passing: arguments).map { .typed($0) }
         }
-        return reachingNothing(reporting: code, at: range, passing: arguments).map { .typed($0) }
+
+        let call = switch declarations.member(named: name, of: receiver.type) {
+        // A pointer's method takes the pointer the call is made through.
+        case .pointerMethod(let method, let pointee)?:
+            pointerMethodCall(method, of: receiver, pointingTo: pointee, passing: arguments, in: range)
+        // A property gives a value, which can't be called.
+        case .field?, .count?, .pointee?:
+            reachingNothing(reporting: .notAFunction(name: name), at: nameRange, passing: arguments)
+        // A type's initializers aren't called through a value of the type, and any other member would be a method.
+        case .initializers?, nil:
+            missingMethodCall(named: name, at: nameRange, of: receiver.type, calledAt: calleeRange,
+                              passing: arguments)
+        }
+        return call.map { .typed($0) }
+    }
+
+    /// Reports a call of `name`, written at `nameRange`, through a value of `type`, which has no method of that name,
+    /// with the errors of each argument.
+    private func missingMethodCall(named name: String, at nameRange: SourceRange, of type: RayoType,
+                                   calledAt calleeRange: SourceRange, passing arguments: [Argument]) -> CheckedExpr? {
+        let typeName = expressions.typeName(of: type)
+        let (code, range): (ErrorCode, SourceRange) = switch type {
+        // A pointer has methods, so it lacks only this one, as it would lack a property of the name.
+        case .pointer: (.noSuchMember(type: typeName, name: name), nameRange)
+        // No other type has a method, so the whole call is in error.
+        case .scalar, .void, .named, .array: (.noMethods(type: typeName), calleeRange)
+        }
+        return reachingNothing(reporting: code, at: range, passing: arguments)
+    }
+
+    /// Checks `receiver.method(arguments)`, a call that the source writes at `range` of a method of `receiver`, a
+    /// pointer to a value of `pointee`.
+    private func pointerMethodCall(_ method: PointerMethod, of receiver: CheckedExpr, pointingTo pointee: RayoType,
+                                   passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
+        if method.needsUnsafe { expressions.requireUnsafe(for: method.operation, at: range) }
+        return switch method {
+        case .advanced, .distance:
+            steppingCall(method, over: pointee, on: receiver, passing: arguments, in: range)
+        case .cast:
+            castCall(on: receiver, pointingTo: pointee, passing: arguments, in: range)
+        }
+    }
+
+    /// Checks `receiver.method(arguments)`, a call that the source writes at `range` of `method`, which steps from one
+    /// value of `pointee`, the receiver's, to the next. Such values must take memory, or every step would stay where
+    /// it is.
+    private func steppingCall(_ method: PointerMethod, over pointee: RayoType, on receiver: CheckedExpr,
+                              passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
+        guard let builtin = method.builtin(pointingTo: pointee) else {
+            preconditionFailure("a cast takes a type, and steps over no values")
+        }
+        guard expressions.takesMemory(pointee, for: method.operation, at: range) else {
+            return reachingNothing(reporting: nil, at: range, passing: arguments)
+        }
+        return call(among: [Signature(of: builtin, calledOn: receiver)], named: method.name, passing: arguments,
+                    in: range)
+    }
+
+    /// Checks `receiver.cast(to: T.self)`, a call that the source writes at `range`, which gives the address of
+    /// `receiver`, a pointer to a value of `pointee`, as a pointer to a value of `T`. Its argument names a type, which
+    /// is no value, so it is checked as a type, and the type picks the call's signature.
+    private func castCall(on receiver: CheckedExpr, pointingTo pointee: RayoType, passing arguments: [Argument],
+                          in range: SourceRange) -> CheckedExpr? {
+        let method = PointerMethod.cast
+        guard arguments.count == 1 else {
+            let code = ErrorCode.argumentCount(name: method.name, takes: ArgumentCount(1), passes: arguments.count)
+            // Of the arguments of a call that passes too many or too few, those that aren't a type are values, which
+            // are still checked.
+            let values = arguments.filter { Self.typeName(writtenAs: $0.value) == nil }
+            return reachingNothing(reporting: code, at: range, passing: values)
+        }
+
+        // A label other than `to` is reported, and fails the call once the type is checked.
+        let argument = arguments[0]
+        let isLabeledRight = argument.label == "to"
+        if !isLabeledRight {
+            let code = ErrorCode.argumentLabel(expected: .label("to"), found: ArgumentLabel(argument.label))
+            errors.report(code, at: argument.range)
+        }
+
+        // A target that names no type a pointer can point to was reported.
+        guard let target = castTarget(argument.value), isLabeledRight else { return nil }
+        let signature = Signature(of: .cast(from: pointee, to: target), calledOn: receiver)
+        return call(among: [signature], named: method.name, passing: [Argument](), in: range)
+    }
+
+    /// The type that `target` names as `T.self`, which a cast's pointer points to a value of, or nil after reporting
+    /// a target that is no type, or is Void, which no pointer points to.
+    private func castTarget(_ target: Expr) -> RayoType? {
+        guard let (name, nameRange) = Self.typeName(writtenAs: target) else {
+            errors.report(.typeValueExpected(operation: PointerMethod.cast.operation), at: target.range)
+            return nil
+        }
+
+        // The type is resolved as a pointer type's pointee is, which reports Void there too.
+        let pointer = TypeExpr.pointer(.named(name, range: nameRange), range: target.range)
+        guard case .pointer(let pointee)? = declarations.resolve(pointer, reporting: errors) else { return nil }
+        return pointee
+    }
+
+    /// The name that `expr` writes as `Name.self`, and where it writes it, or nil where `expr` is anything else.
+    private static func typeName(writtenAs expr: Expr) -> (name: String, range: SourceRange)? {
+        guard case .member(let base, Keyword.`self`.rawValue, _) = expr.kind, case .name(let name) = base.kind else {
+            return nil
+        }
+        return (name, base.range)
     }
 
     /// Checks `.name(arguments)`, where the source writes `.name` at `nameRange`, with each argument checked on its

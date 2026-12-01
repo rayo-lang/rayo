@@ -35,6 +35,11 @@ struct IllTypedIRTests {
         #expect(IRVerifier.verify(program, from: .lowering) == nil)
     }
 
+    @Test func `a comparison of two pointers to one type has no violation`() throws {
+        let text = computing("notEqual read %0 @1:1-1:2, read %1 @1:1-1:2", on: ["*Int", "*Int"], into: "Bool")
+        #expect(IRVerifier.verify(try IRParser.program(from: text), from: .lowering) == nil)
+    }
+
     // A constant has no place to begin an access to.
     @Test func `a constant passed to a borrowed parameter has no violation`() throws {
         let program = try IRParser.program(from: passing("", "1", to: "&Int"))
@@ -213,10 +218,22 @@ private let illTypedIR = [
         message: "the IR gives '<' an operand of type Bool, where it takes an integer",
     ),
     IllTypedIR(
+        testDescription: "an ordering of two pointers",
+        text: computing("less read %0 @1:1-1:2, read %1 @1:1-1:2", on: ["*Int", "*Int"], into: "Bool"),
+        function: "main()",
+        message: "the IR gives '<' an operand of type *Int, where it takes an integer",
+    ),
+    IllTypedIR(
+        testDescription: "a comparison of pointers to two types",
+        text: computing("equal read %0 @1:1-1:2, read %1 @1:1-1:2", on: ["*Int", "*Bool"], into: "Bool"),
+        function: "main()",
+        message: "the IR gives '==' an operand of type *Bool, where it takes *Int",
+    ),
+    IllTypedIR(
         testDescription: "a comparison of two structs",
         text: computing("equal read %0 @1:1-1:2, read %1 @1:1-1:2", on: ["Pair", "Pair"], into: "Bool"),
         function: "main()",
-        message: "the IR gives '==' an operand of type Pair, where it takes a scalar",
+        message: "the IR gives '==' an operand of type Pair, where it takes a scalar or a pointer",
     ),
     IllTypedIR(
         testDescription: "a branch on an Int",

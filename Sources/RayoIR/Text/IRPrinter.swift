@@ -139,15 +139,17 @@ public enum IRPrinter {
         }
     }
 
-    /// What a call calls: `builtin` and a built-in's name, or a function's name, quoted. `ptr(to:)` takes a place of
-    /// any type, so its parameter is written out after its name, as a declaration writes one, such as
-    /// `builtin ptr(to: mutable &Int)`.
+    /// What a call calls: `builtin` and a built-in's name, or a function's name, quoted. A built-in that takes values
+    /// of any type, such as `ptr(to:)`, has its parameters written out after its name, unquoted, as a declaration
+    /// writes them, such as `builtin ptr(to: mutable &Int)`, and a cast, whose parameters don't fix its result, has
+    /// its result after them, such as `builtin cast(_: *Int) -> *UInt8`.
     private static func text(of callee: Callee, in program: IRProgram) -> String {
-        switch callee {
-        case .builtin(.address(let pointee, let lent)):
-            "builtin \(Builtin.addressName)(to: \(lent.convention.spelling(of: pointee)))"
-        case .builtin: "builtin \(quoted(callee.name(in: program.functions)))"
-        case .function: quoted(callee.name(in: program.functions))
+        let name = callee.name(in: program.functions)
+        return switch callee {
+        case .builtin(.print), .builtin(.conversion): "builtin \(quoted(name))"
+        case .builtin(.address), .builtin(.advanced), .builtin(.distance): "builtin \(name)"
+        case .builtin(.cast(_, let target)): "builtin \(name) -> \(RayoType.pointer(target))"
+        case .function: quoted(name)
         }
     }
 

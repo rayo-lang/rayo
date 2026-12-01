@@ -36,11 +36,11 @@ public enum IRBinaryOperator: Hashable, Sendable, CaseIterable, CustomStringConv
     }
 
     /// The types of the operands the operator takes, both of one type: an integer type for arithmetic and the
-    /// orderings, and any scalar type for `==` and `!=`.
+    /// orderings, and any scalar or pointer type for `==` and `!=`.
     public var operandKind: OperandKind {
         switch self {
         case .add, .subtract, .multiply, .divide, .remainder, .less, .lessEqual, .greater, .greaterEqual: .integer
-        case .equal, .notEqual: .scalar
+        case .equal, .notEqual: .equatable
         }
     }
 
