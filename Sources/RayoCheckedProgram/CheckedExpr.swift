@@ -1,14 +1,18 @@
 import RayoSource
 
 public struct CheckedExpr: Sendable {
-    public var kind: CheckedExprKind
+    public let kind: CheckedExprKind
     public var type: RayoType
     public var range: SourceRange
+    /// Whether evaluating the value may change a place that code around it reads: it runs statements, lends a place
+    /// for change or moves a value out of one. Each expression works it out from its parts, once, so asking is cheap.
+    public let mayChangePlaces: Bool
 
     package init(kind: CheckedExprKind, type: RayoType, range: SourceRange) {
         self.kind = kind
         self.type = type
         self.range = range
+        mayChangePlaces = kind.mayChangePlaces
     }
 }
 
@@ -34,6 +38,8 @@ public indirect enum CheckedExprKind: Sendable {
     /// Runs `then` when the Bool `condition` is true, and `otherwise` when it is false, and gives the value of the
     /// branch that runs.
     case `if`(condition: CheckedExpr, then: CheckedBranch, otherwise: CheckedBranch)
+    /// Runs the statements, then gives the value, as an `unsafe` block used for its value does.
+    case block(statements: [CheckedStmt], value: CheckedExpr)
     /// An array of the elements' values, each of the array's element type, evaluated from first to last and taken
     /// as the array's own.
     case arrayLiteral([CheckedExpr])

@@ -51,6 +51,11 @@ package enum Position: Sendable {
         }
     }
 
+    /// Whether the position is a parameter that borrows its argument for change, which takes only a place.
+    package var borrowsForChange: Bool {
+        if case .argument(let parameter) = self { parameter.convention == .mutable } else { false }
+    }
+
     /// Whether the position takes a value that no local holds with nothing to report, such as a place's value read
     /// and widened to the position's type. A `ref var` refers to the place itself, so no value stands in for it.
     package var takesAnyValue: Bool {

@@ -28,6 +28,7 @@ private func grouped(_ expression: Expr) -> String {
     case .consume(let place): "(consume \(grouped(place)))"
     case .reference(let place): "(& \(grouped(place)))"
     case .mutableReference(let place): "(mutable \(grouped(place)))"
+    case .unsafe(let operand): "(unsafe \(grouped(operand)))"
     // A postfix binds tighter than any operator, so it is written as the source writes it.
     case .member(let base, let name, _): "\(grouped(base)).\(name)"
     case .element(let base, let index): "\(grouped(base))[\(grouped(index))]"
@@ -74,6 +75,17 @@ struct PrecedenceTests {
         ("mutable &a.x + 1", "((mutable (& a.x)) + 1)"),
     ])
     func `prefix operators, 'copy', 'consume', '&' and 'mutable' bind tighter than binary operators`(
+        expression: String, expected: String,
+    ) throws {
+        #expect(try grouping(of: expression) == expected)
+    }
+
+    @Test(arguments: [
+        ("unsafe a + b", "((unsafe a) + b)"), ("unsafe (a + b)", "(unsafe (a + b))"),
+        ("unsafe a.b(1)[0]", "(unsafe a.b(1)[0])"), ("-unsafe a", "(- (unsafe a))"),
+        ("unsafe -a * 2", "((unsafe (- a)) * 2)"), ("unsafe mutable a", "(unsafe (mutable a))"),
+    ])
+    func `'unsafe' before an expression takes the unary expression after it, as a prefix operator does`(
         expression: String, expected: String,
     ) throws {
         #expect(try grouping(of: expression) == expected)

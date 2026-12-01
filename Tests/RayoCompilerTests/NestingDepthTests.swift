@@ -28,14 +28,22 @@ private enum Shape: CaseIterable {
     case loops
     /// `while b { … _ = f(x: f(x: …1…)) … }`: loops, and calls in the innermost body, each about half the levels.
     case callsInLoops
+    /// `unsafe unsafe …true`, an `unsafe` before an `unsafe`.
+    case unsafeOperands
+    /// `unsafe { unsafe { …0… } }`: an `unsafe` block that is the value of the block around it, in turn.
+    case unsafeValues
+    /// `unsafe { unsafe { … } }`, an `unsafe` block statement in the block around it.
+    case unsafeStatements
 
     func code(levels: Int) -> String {
         switch self {
-        case .sum, .parentheses, .negations, .calls, .elements, .callsInIf, .ifValues:
+        case .sum, .parentheses, .negations, .calls, .elements, .callsInIf, .ifValues, .unsafeOperands, .unsafeValues:
             valueBinding + expression(levels: levels) + "\n    print(value)"
         case .elseIfChain: "if b {}" + String(repeating: " else if b {}", count: levels - 1) + " else {}"
         case .ifStatements: String(repeating: "if b { ", count: levels) + String(repeating: "}", count: levels)
         case .loops: String(repeating: "while b { ", count: levels) + String(repeating: "}", count: levels)
+        case .unsafeStatements:
+            String(repeating: "unsafe { ", count: levels) + String(repeating: "}", count: levels)
         case .callsInLoops:
             String(repeating: "while b { ", count: levels / 2) + "_ = "
                 + Shape.calls.expression(levels: levels - levels / 2) + String(repeating: " }", count: levels / 2)
@@ -48,6 +56,7 @@ private enum Shape: CaseIterable {
         case .sum: "0" + String(repeating: " + 1", count: levels)
         case .parentheses: String(repeating: "(", count: levels) + "1" + String(repeating: ")", count: levels)
         case .negations: String(repeating: "!", count: levels) + "true"
+        case .unsafeOperands: String(repeating: "unsafe ", count: levels) + "true"
         case .calls: String(repeating: "f(x: ", count: levels) + "1" + String(repeating: ")", count: levels)
         case .elements: String(repeating: "xs[", count: levels) + "0" + String(repeating: "]", count: levels)
         // The `if` is a level, and so is the block that gives its value.
@@ -59,7 +68,11 @@ private enum Shape: CaseIterable {
         case .ifValues:
             String(repeating: "if b { ", count: levels - 1) + "0"
                 + String(repeating: " } else { 0 }", count: levels - 1)
-        case .elseIfChain, .ifStatements, .loops, .callsInLoops: preconditionFailure("the shape nests as statements")
+        // The outermost `unsafe` is a level, and each block another.
+        case .unsafeValues:
+            String(repeating: "unsafe { ", count: levels - 1) + "0" + String(repeating: " }", count: levels - 1)
+        case .elseIfChain, .ifStatements, .loops, .callsInLoops, .unsafeStatements:
+            preconditionFailure("the shape nests as statements")
         }
     }
 }
@@ -122,6 +135,8 @@ private let codeBeforeTooDeep = [
     (.elseIfChain, "if b {}" + String(repeating: " else if b {}", count: Parser.nestingLevelLimit - 1) + " else if b "),
     (.ifStatements, String(repeating: "if b { ", count: Parser.nestingLevelLimit) + "if b "),
     (.loops, String(repeating: "while b { ", count: Parser.nestingLevelLimit) + "while b "),
+    (.unsafeValues, valueBinding + String(repeating: "unsafe { ", count: Parser.nestingLevelLimit - 1) + "unsafe "),
+    (.unsafeStatements, String(repeating: "unsafe { ", count: Parser.nestingLevelLimit) + "unsafe "),
 ]
 
 struct NestingDepthTests {

@@ -428,6 +428,9 @@ public enum ErrorCode: Sendable, Hashable {
         "{found.withArticle} doesn't widen to {expected.withArticle}; write '{expected}(…)' to convert it")
     case integerDoesntWiden(found: TypeName, expected: TypeName)
 
+    @Code(401, error: "an 'unsafe' block used for its value needs an expression at its end")
+    case valuelessUnsafeBlock
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")

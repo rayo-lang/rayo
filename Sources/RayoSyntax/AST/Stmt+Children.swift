@@ -9,6 +9,7 @@ extension Stmt {
         case .drop(let value), .expression(let value), .returnStmt(let value?): [.expression(value)]
         case .ifStmt(let ifExpr): ifExpr.children
         case .whileStmt(let condition, let body): [.expression(condition), .block(body)]
+        case .unsafeBlock(let unsafeBlock): [.block(unsafeBlock.block)]
         case .breakStmt, .continueStmt, .returnStmt(nil), .error: []
         }
     }

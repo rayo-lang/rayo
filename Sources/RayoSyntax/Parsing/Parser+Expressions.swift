@@ -63,6 +63,14 @@ extension Parser {
             return try checkedDepth(Expr(kind: .mutableReference(operand), range: range(from: start)))
         }
 
+        // An `unsafe` takes the unary expression after it, as a `-` does, unless a `{` follows it, which starts an
+        // `unsafe` block.
+        if current.isKeyword(.unsafe), !startsUnsafeBlock {
+            advance()
+            let operand = try parseNested { parser throws(ParseFailure) in try parser.parseUnary() }
+            return try checkedDepth(Expr(kind: .unsafe(operand), range: range(from: start)))
+        }
+
         // An expression without a `-` or `!` in front is a postfix one.
         guard case .punct(let punct) = current.kind, let op = punct.unaryOperator else {
             return try parsePostfix()
@@ -200,6 +208,10 @@ extension Parser {
         case .keyword(.if):
             try parseIfExpression(from: advance().range)
 
+        // An `unsafe` before a `{` starts an `unsafe` block, which gives the value of the expression it ends in.
+        case .keyword(.unsafe):
+            try parseUnsafeBlockExpression(from: advance().range)
+
         // Any other token starts no expression.
         default:
             throw fail(ErrorCode.missingExpression)
@@ -267,6 +279,23 @@ extension Parser {
         let then = try parseNestedBlock()
         let otherwise = consume(.else) ? try parseElse() : nil
         return IfExpr(condition: condition, then: then, otherwise: otherwise, levels: deepestLevel - depth + 1)
+    }
+
+    /// After the `unsafe` at `start`: the `unsafe` block as an expression.
+    private mutating func parseUnsafeBlockExpression(from start: SourceRange) throws(ParseFailure) -> Expr {
+        let unsafeBlock = try parseNested { parser throws(ParseFailure) in try parser.parseUnsafeBlock() }
+        return try checkedDepth(Expr(kind: .unsafeBlock(unsafeBlock), range: range(from: start)))
+    }
+
+    /// After the `unsafe`: its block.
+    mutating func parseUnsafeBlock() throws(ParseFailure) -> UnsafeBlock {
+        // The block nests a level deeper than the deepest part in it, as an `if` does.
+        let enclosingDeepest = deepestLevel
+        deepestLevel = depth
+        defer { deepestLevel = max(enclosingDeepest, deepestLevel) }
+
+        let block = try parseNestedBlock()
+        return UnsafeBlock(block: block, levels: deepestLevel - depth + 1)
     }
 
     /// After the `else`: a block, or an `if` that is the one statement of the block it stands for.

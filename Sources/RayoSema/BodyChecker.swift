@@ -85,6 +85,9 @@ struct BodyChecker {
             return [checkIf(ifExpr, in: statement.range)]
         case .whileStmt(let condition, let body):
             return [checkWhile(condition, body: body)]
+        // An `unsafe` block's statements run where it stands, in a scope of their own.
+        case .unsafeBlock(let unsafeBlock):
+            return check(unsafeBlock.block).map(Optional.some)
         case .breakStmt:
             return [isInsideLoop("break", at: statement.range) ? .breakStmt : nil]
         case .continueStmt:
