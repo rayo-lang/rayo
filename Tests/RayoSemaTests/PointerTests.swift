@@ -32,13 +32,16 @@ struct PointerTypeTests {
 /// A function that takes two pointers, beside which the bodies below stand as `main`'s.
 private let pointers = "func show(_ a: *Int, _ b: *Int) {}\nstruct Holder(var p: *Int)"
 
+/// The error a `pointee` outside `unsafe` reports.
+private let pointeeNeedsUnsafe =
+    "error[E0403]: 'pointee' needs 'unsafe'; write 'unsafe' before it, or put it in an 'unsafe' block"
+
 struct UnsafePointerUseTests {
     @Test(arguments: [
         ("var x = 1\nlet p = ptr(to: x)\nprint(x)", ["ptr(to: x)"]),
         ("var x = 1\nlet p = ptr(to: mutable x)\nprint(x)", ["ptr(to: mutable x)"]),
         ("var x = 1\nlet p = unsafe ptr(to: x)\nprint(p.pointee)", ["pointee"]),
         ("var x = 1\nlet p = unsafe ptr(to: x)\np.pointee = 2", ["pointee"]),
-        ("var x = 1\nlet p = unsafe ptr(to: x)\nlet a = unsafe p.pointee + p.pointee", ["pointee"]),
         ("var x = 1\nlet p = unsafe ptr(to: x)\nlet a = (unsafe p).pointee", ["pointee"]),
     ])
     func `'ptr(to:)' and 'pointee' outside 'unsafe' are each reported where they stand`(
@@ -51,10 +54,15 @@ struct UnsafePointerUseTests {
         #expect(coveredText(reported, in: source) == covered)
     }
 
+    @Test func `'unsafe' before a sum covers only its first operand, so the second's 'pointee' is reported`() {
+        let body = "var x = 1\nlet a = unsafe ptr(to: x)\nlet b = unsafe ptr(to: x)\n"
+            + "print(unsafe a.pointee + b.pointee)"
+        #expect(errorLines(inMain: body) == ["5:28: \(pointeeNeedsUnsafe)"])
+    }
+
     @Test func `each 'pointee' of a pointer to a pointer outside 'unsafe' is reported at its own name`() {
         let body = "var x = 1\nlet p = unsafe ptr(to: mutable x)\nlet pp = unsafe ptr(to: p)\npp.pointee.pointee = 3"
-        let message = "error[E0403]: 'pointee' needs 'unsafe'; write 'unsafe' before it, or put it in an 'unsafe' block"
-        #expect(errorLines(inMain: body) == ["5:4: \(message)", "5:12: \(message)"])
+        #expect(errorLines(inMain: body) == ["5:4: \(pointeeNeedsUnsafe)", "5:12: \(pointeeNeedsUnsafe)"])
     }
 
     @Test(arguments: [
