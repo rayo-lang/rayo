@@ -104,10 +104,8 @@ struct CallChecker {
         }
     }
 
-    /// Checks `base.name(arguments)`, which the source writes at `range`, with `name` at `nameRange` and `base.name`
-    /// at `calleeRange`. A pointer's method is called with the base's value; any other member reaches nothing, and
-    /// the call reports a property of the base's type as no function, and any other member as a call that isn't
-    /// supported, with the errors of `base` and of each argument.
+    /// Checks `base.name(arguments)`, written at `range`, with `name` at `nameRange` and `base.name` at `calleeRange`:
+    /// a pointer's method, or a member that can't be called.
     private func memberCall(named name: String, at nameRange: SourceRange, of base: Expr,
                             calledAt calleeRange: SourceRange, passing arguments: [Argument],
                             in range: SourceRange) -> CheckedValue? {
