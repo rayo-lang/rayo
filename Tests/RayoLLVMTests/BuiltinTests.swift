@@ -81,6 +81,27 @@ struct ConversionTests {
         #expect(try run(text) == .init(printed: "", panic: "main.rayo:3:9: panic: integer overflow\n"))
     }
 
+    // A debug build declares the panic only where its code may call it.
+    @Test(arguments: [("Int16", "Int32"), ("UInt8", "Int16"), ("UInt32", "UInt")])
+    func `a conversion to a type the source widens to checks nothing, even in a debug build`(
+        source: String, target: String,
+    ) throws {
+        let text = """
+            main "main()"
+            func "main()"() -> Void {
+              var %0 x: \(source) @1:1-1:1
+              temp %1: \(target)
+            bb0:
+              %0 @1:1-1:2 = operand \(source) 7 @1:1-1:2
+              %1 @1:1-1:2 = call builtin "\(target)(_: \(source))"(read %0 @1:1-1:2) @1:1-1:2
+              return
+            }
+            """
+        try withEmitted(executable(text)) { module in
+            #expect(module.function(named: "rayo.panic") == nil)
+        }
+    }
+
     @Test func `a conversion of a value the target can't hold keeps its bits where overflow isn't checked`() throws {
         let text = """
             main "main()"

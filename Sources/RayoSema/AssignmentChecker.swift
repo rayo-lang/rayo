@@ -44,7 +44,11 @@ struct AssignmentChecker {
         guard let current = expressions.given(target, to: .operand),
               expressions.binary(op, current, value, spelled: spelled, in: range) != nil
         else { return nil }
-        return .compoundAssign(place.place, op, value)
+
+        // The operation's value goes back into the target, so the value must widen to the target's type, as an
+        // assigned one does; a wider value is reported.
+        guard let fitted = expressions.fitted(value, to: Expectation(place.type, at: .operand)) else { return nil }
+        return .compoundAssign(place.place, op, fitted)
     }
 }
 

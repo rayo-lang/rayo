@@ -29,8 +29,9 @@ extension LentPlace: WaitingValue {
 
     var defaultType: RayoType? { placeType }
 
+    /// Whether a reference to the place fits `type`, as a place does.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
-        TypeFit.fits(placeType, type)
+        TypeFit.placeFits(placeType, type)
     }
 
     var lendsPlace: Bool { true }

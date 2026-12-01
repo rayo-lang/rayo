@@ -14,7 +14,7 @@ struct ArrayLiteralChecker {
         switch type {
         // An array type gives the literal its count, and its elements their type.
         case .array(let count, let element)?:
-            settled(literal, toArrayOf: count, element, mismatch: ErrorCode.typeMismatch)
+            settled(literal, toArrayOf: count, element, mismatch: nil)
 
         // Any other position leaves the literal the type its elements give.
         default:
@@ -40,10 +40,11 @@ struct ArrayLiteralChecker {
     }
 
     /// Settles `literal` to an array of `count` values of `element`. Reports a literal of another count, and each
-    /// element that doesn't have the type `element`, with the error `mismatch` gives.
+    /// element that doesn't have the type `element`, with the error `mismatch` gives, or the checker's own where it
+    /// is nil.
     private func settled(
         _ literal: ArrayLiteral, toArrayOf count: Int, _ element: RayoType,
-        mismatch: @escaping (TypeName, TypeName) -> ErrorCode,
+        mismatch: ((TypeName, TypeName) -> ErrorCode)?,
     ) -> CheckedExpr? {
         let type = RayoType.array(count: count, element: element)
 

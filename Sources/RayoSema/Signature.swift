@@ -45,12 +45,18 @@ struct Signature: CustomStringConvertible {
         }
     }
 
-    /// Whether each argument, given whether it counts as a reference, goes to a parameter that takes it so with no
-    /// conversion: a reference to a borrowing one, and any other value to an owning one.
-    func takesUnconverted(_ areReferences: [Bool]) -> Bool {
-        parameters.count == areReferences.count && zip(parameters, areReferences).allSatisfy { parameter, isReference in
+    /// Whether each argument goes to a parameter that takes it with no conversion: a reference, as `areReferences`
+    /// counts it, to a borrowing one and any other value to an owning one, each typed value of the parameter's own
+    /// type. A parameter whose type isn't known takes any type.
+    func takesUnconverted(_ arguments: [CheckedValue], areReferences: [Bool]) -> Bool {
+        let conventionsMatch = zip(parameters, areReferences).allSatisfy { parameter, isReference in
             (parameter.convention == .borrowed) == isReference
         }
+        let typesMatch = zip(parameters, arguments).allSatisfy { parameter, argument in
+            guard let type = argument.type, let parameterType = parameter.type else { return true }
+            return type == parameterType
+        }
+        return parameters.count == arguments.count && conventionsMatch && typesMatch
     }
 
     /// Whether the function is one of the prelude's built-ins.

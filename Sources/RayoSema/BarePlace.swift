@@ -32,11 +32,16 @@ extension BarePlace: WaitingValue {
         expressions.given(self, to: position)
     }
 
-    /// The place as the position `expected` names takes it, where it has the expected type. A place of another type is
-    /// reported as a mismatch, and its position takes nothing of it.
+    /// The place as the position `expected` names takes it, where the place fits there. Elsewhere its value is read
+    /// and widened where the position takes a value, and it is reported as a mismatch where it doesn't.
     func settled(expecting expected: Expectation, by expressions: ExpressionChecker) -> CheckedExpr? {
-        guard expressions.fits(placeType, at: range, expected) else { return nil }
-        return expressions.given(self, to: expected.position)
+        if TypeFit.placeFits(placeType, expected.type) { return expressions.given(self, to: expected.position) }
+
+        guard expected.position.takesAnyValue else {
+            expressions.reportMismatch(of: placeType, at: range, expected, isPlace: true)
+            return nil
+        }
+        return expressions.given(self, to: .operand).flatMap { expressions.fitted($0, to: expected) }
     }
 
     /// Reports nothing: the place was checked as the source wrote it.

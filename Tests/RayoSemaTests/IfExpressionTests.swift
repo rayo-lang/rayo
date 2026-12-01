@@ -58,7 +58,8 @@ struct IfExpressionTests {
 
     @Test("branches that all wait for a type and are used where none is expected take one default together",
           arguments: [
-        ("let y = if c { 1 } else { 2 }\ntake(y)", "4:6: error[E0213]: expected UInt, found Int"),
+        ("let y = if c { 1 } else { 2 }\ntake(y)",
+         "4:6: error[E0299]: an Int doesn't widen to a UInt; write 'UInt(…)' to convert it"),
         ("let y = if c { 1 } else { 9223372036854775808 }\nprint(y)",
          "3:27: error[E0217]: the literal doesn't fit in an Int"),
     ])

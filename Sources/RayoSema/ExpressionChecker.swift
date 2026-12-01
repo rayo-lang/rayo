@@ -180,25 +180,45 @@ struct ExpressionChecker {
 
     /// `value` as a value of the type `expected` names, or nil, with its mismatch reported, where it is of another
     /// type.
-    func typeFitted(_ value: CheckedExpr, to expected: Expectation) -> CheckedExpr? {
+    private func typeFitted(_ value: CheckedExpr, to expected: Expectation) -> CheckedExpr? {
         guard let fitted = TypeFit.fitted(value, to: expected.type) else {
-            reportMismatch(of: value.type, at: value.range, expected)
+            reportMismatch(of: value.type, at: value.range, expected, isPlace: false)
             return nil
         }
         return fitted
+    }
+
+    /// `place`, a place that a position refers to or is lent, where it fits the type `expected` names, or nil, with
+    /// its mismatch reported, where it holds another type.
+    func referenceFitted(_ place: CheckedExpr, to expected: Expectation) -> CheckedExpr? {
+        guard TypeFit.placeFits(place.type, expected.type) else {
+            reportMismatch(of: place.type, at: place.range, expected, isPlace: true)
+            return nil
+        }
+        return place
     }
 
     /// Whether a value of `type`, which the source gives at `range` but no expression holds, such as the Void a
     /// branch ends in, fits the type `expected` names, reporting its mismatch when it doesn't.
     func fits(_ type: RayoType, at range: SourceRange, _ expected: Expectation) -> Bool {
         if TypeFit.fits(type, expected.type) { return true }
-        reportMismatch(of: type, at: range, expected)
+        reportMismatch(of: type, at: range, expected, isPlace: false)
         return false
     }
 
-    /// Reports a value of `type` at `range`, where a position expects the type `expected` names, with its error.
-    private func reportMismatch(of type: RayoType, at range: SourceRange, _ expected: Expectation) {
-        errors.report(expected.mismatch(typeName(of: expected.type), typeName(of: type)), at: range)
+    /// Reports a value or a place of `type` at `range` that doesn't fit the type `expected` names: with the position's
+    /// own error, else the conversion to write for an integer value, else a plain mismatch. A place gets no conversion
+    /// to write, since the position takes the place itself.
+    func reportMismatch(of type: RayoType, at range: SourceRange, _ expected: Expectation, isPlace: Bool) {
+        let (expectedName, found) = (typeName(of: expected.type), typeName(of: type))
+        let code: ErrorCode = if let mismatch = expected.mismatch {
+            mismatch(expectedName, found)
+        } else if !isPlace && type.isInteger && expected.type.isInteger {
+            .integerDoesntWiden(found: found, expected: expectedName)
+        } else {
+            .typeMismatch(expected: expectedName, found: found)
+        }
+        errors.report(code, at: range)
     }
 
     /// Checks each of `elements`, those of the array literal at `range`, on its own, so that each settles to the
@@ -476,6 +496,10 @@ struct ExpressionChecker {
     /// compound assignment's `+`.
     func binary(_ op: CheckedBinaryOperator, _ left: CheckedExpr, _ right: CheckedExpr, spelled: String,
                 in range: SourceRange) -> CheckedExpr? {
+        // Integers of two widths meet at the wider: the narrower one widens to the other's type where it can.
+        let left = TypeFit.fitted(left, to: right.type) ?? left
+        let right = TypeFit.fitted(right, to: left.type) ?? right
+
         // Operands the operator doesn't take were reported.
         guard let result = resultType(of: op, left, right, spelled: spelled, in: range) else { return nil }
         return CheckedExpr(kind: .binary(op, left, right), type: result, range: range)
@@ -540,7 +564,7 @@ struct ExpressionChecker {
         // Two integers of one type pass.
         if left.type == right.type && left.type.isInteger { return true }
 
-        // No integer type converts to another, so two integers of different types are reported as such.
+        // Two integers of types neither of which widens to the other are reported as such.
         let (leftName, rightName) = (typeName(of: left.type), typeName(of: right.type))
         let code: ErrorCode = if left.type.isInteger && right.type.isInteger {
             .operandsDiffer(op: spelled, left: leftName, right: rightName)

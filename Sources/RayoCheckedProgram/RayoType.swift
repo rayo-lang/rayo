@@ -36,6 +36,12 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
         if case .scalar(let scalar) = self { scalar.isSigned } else { false }
     }
 
+    /// Whether a value of the type converts implicitly to `target`, as an Int16 widens to an Int32.
+    package func widens(to target: RayoType) -> Bool {
+        guard case .scalar(let source) = self, case .scalar(let targetScalar) = target else { return false }
+        return source.widens(to: targetScalar)
+    }
+
     /// Whether the type is implicitly copyable: a value of it that a position takes from a place is copied, and the
     /// place keeps its value, with no `copy` written. A scalar type is. An array never is, and a struct is only by
     /// listing the conformance, which a struct declaration can't, so no struct is.
