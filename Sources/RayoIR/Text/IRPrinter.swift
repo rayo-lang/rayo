@@ -102,9 +102,11 @@ public enum IRPrinter {
         }
     }
 
-    /// What an access does, and the place it reaches, such as `read %0.1 @2:3-2:6`.
+    /// What an access does, and the place it reaches, such as `read %0.1 @2:3-2:6`, then `addressed` where its callee
+    /// may keep the place's address.
     private static func text(of access: Access) -> String {
-        "\(access.kind.rawValue) \(text(of: access.place)) \(text(of: access.range))"
+        let text = "\(access.kind.rawValue) \(text(of: access.place)) \(text(of: access.range))"
+        return access.isAddressed ? text + " addressed" : text
     }
 
     /// An access as its number, such as `a2`.
@@ -137,9 +139,13 @@ public enum IRPrinter {
         }
     }
 
-    /// What a call calls: `builtin` and a built-in's name, or a function's name, quoted.
+    /// What a call calls: `builtin` and a built-in's name, or a function's name, quoted. `ptr(to:)` takes a place of
+    /// any type, so its parameter is written out after its name, as a declaration writes one, such as
+    /// `builtin ptr(to: mutable &Int)`.
     private static func text(of callee: Callee, in program: IRProgram) -> String {
         switch callee {
+        case .builtin(.address(let pointee, let lent)):
+            "builtin \(Builtin.addressName)(to: \(lent.convention.spelling(of: pointee)))"
         case .builtin: "builtin \(quoted(callee.name(in: program.functions)))"
         case .function: quoted(callee.name(in: program.functions))
         }
@@ -174,8 +180,9 @@ public enum IRPrinter {
         }
     }
 
-    /// A place as its local's number, then the field or the element each step leads into, such as `%2.1[0][%3]`, where
-    /// `[%3]` is the element at the index the local `%3` holds.
+    /// A place as its local's number, after `*` where it lies at the address the local holds, then the field or the
+    /// element each step leads into, such as `%2.1[0][%3]` or `*%4.0`, where `[%3]` is the element at the index the
+    /// local `%3` holds.
     private static func text(of place: Place) -> String {
         let steps = place.steps.map { step in
             switch step {
@@ -184,7 +191,11 @@ public enum IRPrinter {
             case .elementAt(let local): "[%\(local.index)]"
             }
         }
-        return "%\(place.root.index)\(steps.joined())"
+        let root = switch place.root {
+        case .local(let local): "%\(local.index)"
+        case .pointee(let pointer): "*%\(pointer.index)"
+        }
+        return root + steps.joined()
     }
 
     private static func text(of range: SourceRange) -> String {

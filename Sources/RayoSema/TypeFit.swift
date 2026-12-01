@@ -22,6 +22,7 @@ enum TypeFit {
         guard case .scalar(let source) = value.type, case .scalar(let target) = expected,
               source.widens(to: target) else { return nil }
         let conversion = Callee.builtin(.conversion(from: source, to: target))
-        return CheckedExpr(kind: .call(conversion, arguments: [.owned(value)]), type: expected, range: value.range)
+        let call = CheckedExprKind.call(conversion, arguments: [.owned(value)], pointers: .none)
+        return CheckedExpr(kind: call, type: expected, range: value.range)
     }
 }

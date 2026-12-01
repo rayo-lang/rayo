@@ -23,6 +23,47 @@ struct UnusedValueCheckerTests {
         #expect(try checked(function(blocks)).errors == [Diagnostic(.unreadValue(name: "x"), at: at(1))])
     }
 
+    @Test(arguments: [#"builtin ptr(to: mutable &Int)"#, #""kept(_: mutable &Int)""#])
+    func `a value stored in a local lent to a call that may keep its address may be read through a pointer`(
+        callee: String,
+    ) throws {
+        let blocks = """
+            bb0:
+              %0 @1:1-1:1 = operand 1 @1:1-1:1
+              begin a0 modify %0 @1:1-1:1 addressed
+              %9 @1:1-1:1 = call \(callee)(a0) @1:1-1:1
+              %0 @2:1-2:1 = operand 2 @1:1-1:1
+              begin a1 read *%9 @1:1-1:1
+              _ = call builtin "print(_: &Int)"(a1) @1:1-1:1
+              return
+            """
+        #expect(try checked(function(blocks)).errors == [])
+    }
+
+    @Test func `a store is skipped only where some path to it has lent its local to a call that may keep the address`()
+        throws {
+        let blocks = """
+            bb0:
+              %0 @2:1-2:1 = operand 1 @1:1-1:1
+              %0 @1:1-1:1 = operand 2 @1:1-1:1
+              branch true, bb1, bb2
+            bb1:
+              begin a0 modify %0 @1:1-1:1 addressed
+              %9 @1:1-1:1 = call builtin ptr(to: mutable &Int)(a0) @1:1-1:1
+              _ = operand read %9 @1:1-1:1 @1:1-1:1
+              goto bb3
+            bb2:
+              %0 @2:2-2:2 = operand 3 @1:1-1:1
+              goto bb3
+            bb3:
+              %0 @1:1-1:1 = operand 4 @1:1-1:1
+              return
+            """
+        #expect(try checked(function(blocks)).errors == [
+            Diagnostic(.unreadValue(name: "x"), at: at(1)), Diagnostic(.unreadValue(name: "x"), at: at(2)),
+        ])
+    }
+
     @Test func `a value read on one of the paths from its store is used, though another path overwrites it`() throws {
         let blocks = """
             bb0:

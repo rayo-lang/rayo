@@ -8,9 +8,11 @@ private let enemy = RayoType.named(.structure(StructID(index: 0, name: "Enemy"))
 /// An array's type, which isn't implicitly copyable either.
 private let pair = RayoType.array(count: 2, element: .int)
 
-/// The place `boss`, of `type`, in a local of `kind`, or in a temporary where `kind` is nil, as a position is given it.
-private func boss(_ type: RayoType, in kind: LocalKind? = .let, liesInElement: Bool = false) -> GivenPlace {
-    GivenPlace(type: type, source: MoveSource(local: kind, liesInElement: liesInElement),
+/// The place `boss`, of `type`, which `holder` holds, as a position is given it.
+private func boss(
+    _ type: RayoType, in holder: MoveSource.Holder = .local(.let), liesInElement: Bool = false,
+) -> GivenPlace {
+    GivenPlace(type: type, source: MoveSource(holder: holder, liesInElement: liesInElement),
                spelling: { "boss" }, typeName: { TypeName(stringLiteral: "\(type)") })
 }
 
@@ -18,7 +20,7 @@ private func boss(_ type: RayoType, in kind: LocalKind? = .let, liesInElement: B
 /// says whether another function of that name, which the call's arguments fit, borrows the argument.
 private func argument(_ convention: ParameterConvention, of kind: ParameterKind = .function,
                       lendable: Bool = false) -> Position {
-    .argument(ArgumentParameter(callee: "keep", convention: convention, kind: kind, borrowsTemporaries: false,
+    .argument(ArgumentParameter(callee: "keep", convention: convention, kind: kind, lentTemporary: .unsupported,
                                 isBorrowedByOverload: lendable))
 }
 
@@ -74,7 +76,7 @@ private enum PositionCase: CaseIterable {
     ] as [Position])
     func `is copied where a position takes or reads its value`(_ position: Position) {
         #expect(position.taking(boss(.int)) == PlaceTaking(use: .copy))
-        #expect(position.taking(boss(.bool, in: .parameter(.borrowed))) == PlaceTaking(use: .copy))
+        #expect(position.taking(boss(.bool, in: .local(.parameter(.borrowed)))) == PlaceTaking(use: .copy))
     }
 
     @Test func `is lent to a borrowing parameter`() {
@@ -112,15 +114,16 @@ private enum PositionCase: CaseIterable {
     func `given to an owning parameter names 'consume' and 'copy' where code may move out of it`(_ type: RayoType) {
         let marks = PlaceMarks("boss", mayMove: true, mayLend: false)
         let error = PlaceError(.unmarkedOwnedArgument(name: "keep", type: .named("\(type)"), marks: marks))
-        #expect(argument(.owned).taking(boss(type, in: .var)) == PlaceTaking(use: .move, error: error))
+        #expect(argument(.owned).taking(boss(type, in: .local(.var))) == PlaceTaking(use: .move, error: error))
     }
 
     @Test func `given to an owning parameter names 'copy' alone where code can't move out of it`() {
         let marks = PlaceMarks("boss", mayMove: false, mayLend: false)
         let error = PlaceError(.unmarkedOwnedArgument(name: "keep", type: "Enemy", marks: marks))
         let taking = PlaceTaking(use: .move, error: error)
-        #expect(argument(.owned).taking(boss(enemy, in: .parameter(.borrowed))) == taking)
+        #expect(argument(.owned).taking(boss(enemy, in: .local(.parameter(.borrowed)))) == taking)
         #expect(argument(.owned).taking(boss(enemy, liesInElement: true)) == taking)
+        #expect(argument(.owned).taking(boss(enemy, in: .pointee)) == taking)
     }
 
     @Test func `given to an owning parameter names '&' where another function of its name borrows it`() {
@@ -157,21 +160,22 @@ private enum PositionCase: CaseIterable {
         let movable = PlaceError(.assignmentBorrowsPlace(marks: PlaceMarks("boss", mayMove: true, mayLend: false)))
         let unmovable = PlaceError(.assignmentBorrowsPlace(marks: PlaceMarks("boss", mayMove: false, mayLend: false)))
         #expect(position.taking(boss(enemy)) == PlaceTaking(use: .move, error: movable))
-        #expect(position.taking(boss(pair, in: .refLet)) == PlaceTaking(use: .move, error: unmovable))
+        #expect(position.taking(boss(pair, in: .local(.refLet))) == PlaceTaking(use: .move, error: unmovable))
     }
 
     @Test(arguments: [enemy, pair])
     func `given to 'return' names 'consume' and 'copy' where code may move out of it`(_ type: RayoType) {
         let marks = PlaceMarks("boss", mayMove: true, mayLend: false)
         let error = PlaceError(.unmarkedReturnedPlace(type: .named("\(type)"), marks: marks))
-        #expect(Position.returned.taking(boss(type, in: .parameter(.owned))) == PlaceTaking(use: .move, error: error))
+        let taking = Position.returned.taking(boss(type, in: .local(.parameter(.owned))))
+        #expect(taking == PlaceTaking(use: .move, error: error))
     }
 
     @Test func `given to 'return' names 'copy' alone where code can't move out of it`() {
         let marks = PlaceMarks("boss", mayMove: false, mayLend: false)
         let error = PlaceError(.unmarkedReturnedPlace(type: "Enemy", marks: marks))
         let taking = PlaceTaking(use: .move, error: error)
-        #expect(Position.returned.taking(boss(enemy, in: .parameter(.borrowed))) == taking)
+        #expect(Position.returned.taking(boss(enemy, in: .local(.parameter(.borrowed)))) == taking)
     }
 
     @Test(arguments: [enemy, pair])
@@ -180,7 +184,7 @@ private enum PositionCase: CaseIterable {
     ) {
         let marks = PlaceMarks("boss", mayMove: true, mayLend: false)
         let error = PlaceError(.unmarkedArrayElement(type: .named("\(type)"), marks: marks))
-        #expect(Position.arrayElement.taking(boss(type, in: .var)) == PlaceTaking(use: .move, error: error))
+        #expect(Position.arrayElement.taking(boss(type, in: .local(.var))) == PlaceTaking(use: .move, error: error))
     }
 
     @Test func `given to an array literal's element names 'copy' alone where code can't move out of it`() {
@@ -210,20 +214,21 @@ private enum PositionCase: CaseIterable {
 @Suite struct `A place in a temporary` {
     @Test(arguments: everyPosition)
     func `reports no mark, since it is a value that dies with its statement`(_ position: Position) {
-        #expect(position.taking(boss(enemy, in: nil)).error == nil)
-        #expect(position.taking(boss(.int, in: nil)).error == nil)
+        #expect(position.taking(boss(enemy, in: .temporary)).error == nil)
+        #expect(position.taking(boss(.int, in: .temporary)).error == nil)
     }
 
     @Test func `is taken as the position takes a value`() {
-        #expect(argument(.owned).taking(boss(enemy, in: nil)) == PlaceTaking(use: .move))
-        #expect(Position.ownerDeclaration(keyword: "let").taking(boss(enemy, in: nil)) == PlaceTaking(use: .move))
-        #expect(Position.assignment.taking(boss(enemy, in: nil)) == PlaceTaking(use: .move))
-        #expect(argument(.borrowed).taking(boss(enemy, in: nil)) == PlaceTaking(use: .lend))
-        #expect(Position.drop.taking(boss(.int, in: nil)) == PlaceTaking(use: .copy))
+        #expect(argument(.owned).taking(boss(enemy, in: .temporary)) == PlaceTaking(use: .move))
+        let declaration = Position.ownerDeclaration(keyword: "let")
+        #expect(declaration.taking(boss(enemy, in: .temporary)) == PlaceTaking(use: .move))
+        #expect(Position.assignment.taking(boss(enemy, in: .temporary)) == PlaceTaking(use: .move))
+        #expect(argument(.borrowed).taking(boss(enemy, in: .temporary)) == PlaceTaking(use: .lend))
+        #expect(Position.drop.taking(boss(.int, in: .temporary)) == PlaceTaking(use: .copy))
     }
 
     @Test func `is refused where a parameter borrows it for change`() {
-        #expect(argument(.mutable).taking(boss(enemy, in: nil)) == PlaceTaking(use: nil))
+        #expect(argument(.mutable).taking(boss(enemy, in: .temporary)) == PlaceTaking(use: nil))
     }
 }
 
@@ -239,10 +244,19 @@ private enum PositionCase: CaseIterable {
         #expect(takingValue(by: argument(.borrowed)) == .takes(reporting: .unsupportedLentValue))
     }
 
-    @Test func `is lent to a parameter that borrows temporaries, as a built-in's does`() {
-        let builtin = ArgumentParameter(callee: "print", convention: .borrowed, kind: .function,
-                                        borrowsTemporaries: true, isBorrowedByOverload: false)
+    @Test func `is lent to a parameter that is lent temporaries, as a built-in's is`() {
+        let builtin = ArgumentParameter(callee: "print", convention: .borrowed, kind: .function, lentTemporary: .lent,
+                                        isBorrowedByOverload: false)
         #expect(takingValue(by: .argument(builtin)) == .takes(reporting: nil))
+    }
+
+    @Test(arguments: [ParameterConvention.borrowed, .mutable])
+    func `is refused by either form of 'ptr(to:)', since its address would outlive it`(
+        _ convention: ParameterConvention,
+    ) {
+        let address = ArgumentParameter(callee: "ptr", convention: convention, kind: .function,
+                                        lentTemporary: .refused, isBorrowedByOverload: false)
+        #expect(takingValue(by: .argument(address)) == .refused(.addressOfTemporary(temporary: "makeBoss()")))
     }
 
     @Test func `is reported by a 'ref let', which has no place to refer to`() {
@@ -264,22 +278,22 @@ private enum PositionCase: CaseIterable {
 @Suite struct `The mark that drops a place` {
     @Test func `is '_ =' alone for a place of an implicitly copyable type`() {
         #expect(boss(.int).dropMark == .bare)
-        #expect(boss(.uint, in: .parameter(.borrowed)).dropMark == .bare)
+        #expect(boss(.uint, in: .local(.parameter(.borrowed))).dropMark == .bare)
     }
 
     @Test(arguments: [enemy, pair])
     func `is '_ = consume' where code may move out of the place`(_ type: RayoType) {
         #expect(boss(type).dropMark == .consume)
-        #expect(boss(type, in: .parameter(.owned)).dropMark == .consume)
+        #expect(boss(type, in: .local(.parameter(.owned))).dropMark == .consume)
     }
 
     @Test(arguments: [enemy, pair])
     func `is '_ = copy' where code can't move out of the place`(_ type: RayoType) {
-        #expect(boss(type, in: .parameter(.borrowed)).dropMark == .copy)
+        #expect(boss(type, in: .local(.parameter(.borrowed))).dropMark == .copy)
         #expect(boss(type, liesInElement: true).dropMark == .copy)
     }
 
     @Test func `is '_ =' alone for a place in a temporary`() {
-        #expect(boss(enemy, in: nil).dropMark == .bare)
+        #expect(boss(enemy, in: .temporary).dropMark == .bare)
     }
 }

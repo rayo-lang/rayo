@@ -83,10 +83,26 @@ extension FunctionEmitter {
         return slot
     }
 
-    /// Emits the instructions that point at `place`, a local's place or a part inside it, and returns its address.
+    /// Emits the instructions that point at `place`, a local or the place at a pointer's address, or a part inside
+    /// either, and returns its address.
     func address(of place: Place, with builder: borrowing Builder) -> Address {
-        let local = Address(pointer: places[place.root.index], type: body.locals[place.root.index].type)
-        return address(following: place.steps, from: local, with: builder)
+        address(following: place.steps, from: address(of: place.root, with: builder), with: builder)
+    }
+
+    /// Emits the instructions that point at `root`, and returns its address.
+    private func address(of root: PlaceRoot, with builder: borrowing Builder) -> Address {
+        switch root {
+        case .local(let local):
+            return Address(pointer: places[local.index], type: body.locals[local.index].type)
+
+        // The place at a pointer's address lies where the pointer that the local holds points.
+        case .pointee(let local):
+            let holder = Address(pointer: places[local.index], type: body.locals[local.index].type)
+            guard case .pointer(let pointee) = holder.type,
+                  let pointer = PointerValue(whole(.place(holder), with: builder))
+            else { preconditionFailure("the verifier passes no IR that finds the pointee of a non-pointer") }
+            return Address(pointer: pointer, type: pointee)
+        }
     }
 
     /// Emits the instructions that take each of `steps` in turn from the value at `address`, and returns the address

@@ -2,8 +2,8 @@ import RayoCheckedProgram
 import RayoSource
 
 extension IRParser {
-    /// The type at the current token: a scalar type such as `Int` or `Bool`, `Void`, a struct the text declares, or
-    /// `[count of type]`.
+    /// The type at the current token: a scalar type such as `Int` or `Bool`, `Void`, a struct the text declares,
+    /// `[count of type]`, or `*type`.
     mutating func type() throws(IRTextError) -> RayoType {
         // A `[` starts an array type.
         if consume("[") {
@@ -13,6 +13,9 @@ extension IRParser {
             try expect("]")
             return .array(count: count, element: element)
         }
+
+        // A `*` starts a pointer type.
+        if consume("*") { return .pointer(try type()) }
 
         // Any other type is named by a word.
         let token = current
@@ -118,15 +121,31 @@ extension IRParser {
         throw IRTextError(at: token, "no operation is named '\(name)'")
     }
 
-    /// Reads `builtin "name"`, a built-in of the prelude, or `"name"`, a function the text declares.
+    /// Reads `builtin "name"`, a built-in of the prelude, `builtin ptr(to: Type)`, after `&` or `mutable &`, or
+    /// `"name"`, a function the text declares.
     private mutating func callee() throws(IRTextError) -> Callee {
         guard current.kind == .word("builtin") else { return .function(try functionReference()) }
         advance()
 
-        // A built-in is named as a call names it, such as `print(_: &Int)`.
+        // `ptr(to:)` takes a place of any type, so its parameter is written out after its name.
+        if consume(word: Builtin.addressName) {
+            try expect("(")
+            try expect(word: "to")
+            try expect(":")
+            // Each form of `ptr(to:)` is lent its place, shared or for change.
+            let lentAt = current
+            let (convention, pointee) = try conventionAndType()
+            guard let lent = AddressLend.allCases.first(where: { $0.convention == convention }) else {
+                throw IRTextError(at: lentAt, "expected '&' or 'mutable &' before the type, found \(lentAt.kind)")
+            }
+            try expect(")")
+            return .builtin(.address(of: pointee, lent: lent))
+        }
+
+        // Any other built-in is named as a call names it, such as `print(_: &Int)`.
         let token = current
         guard case .string(let name) = token.kind else { throw expected("a built-in's quoted name") }
-        let builtin = Builtin.allCases.first { Callee.builtin($0).name(in: FunctionTable()) == name }
+        let builtin = Builtin.scalarBuiltins.first { Callee.builtin($0).name(in: FunctionTable()) == name }
         guard let builtin else { throw IRTextError(at: token, "no built-in is named \"\(name)\"") }
         advance()
         return .builtin(builtin)
@@ -206,10 +225,10 @@ extension IRParser {
         return make(place, try range())
     }
 
-    /// Reads `%N`, then `.F` for each field a step leads into, `[I]` for each element at an index the text writes, and
-    /// `[%L]` for each element at the index a local holds.
+    /// Reads `%N`, or `*%N` for the place at the address `%N` holds, then `.F` for each field a step leads into, `[I]`
+    /// for each element at an index the text writes, and `[%L]` for each element at the index a local holds.
     mutating func place() throws(IRTextError) -> Place {
-        let root = try localReference()
+        let root: PlaceRoot = consume("*") ? .pointee(of: try localReference()) : .local(try localReference())
         var steps: [PlaceStep] = []
         while true {
             if consume(".") {

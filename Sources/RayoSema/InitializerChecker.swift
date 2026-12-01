@@ -53,7 +53,8 @@ struct InitializerChecker {
         guard let values, hasEveryField, isInOrder, given.allSatisfy(\.isLabeledRight) else { return nil }
         let initializer = expressions.file.declarations.primaryInitializer(of: id)
         let type = RayoType.named(.structure(id))
-        let call = initializer.target.call(passing: values, to: initializer.parameters)
+        let call = initializer.target.call(passing: values, to: initializer.parameters,
+                                           returning: type, among: expressions.file.declarations.types)
         return CheckedExpr(kind: call, type: type, range: range)
     }
 
@@ -113,7 +114,7 @@ struct InitializerChecker {
     ) -> [CheckedExpr]? {
         // Check every argument, so each one's errors are reported, before any failure fails the call.
         var values: [CheckedExpr] = []
-        let owner = ArgumentParameter(callee: id.name, convention: .owned, kind: .function, borrowsTemporaries: false,
+        let owner = ArgumentParameter(callee: id.name, convention: .owned, kind: .function, lentTemporary: .unsupported,
                                       isBorrowedByOverload: false)
         for (argument, given) in zip(arguments, given) {
             // An argument that gives no field was reported, and its value is checked on its own for its own errors.

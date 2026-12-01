@@ -4,31 +4,11 @@ import RayoSource
 /// An implicit member, such as `.init(repeating: 0)`: its name, and the arguments of the call where it is called, each
 /// checked on its own.
 struct ImplicitMember {
-    /// An argument of the call: its label, its value checked on its own, and where the source writes both.
-    struct Argument: CallArgument {
-        var label: String?
-        var value: CheckedValue
-        var range: SourceRange
-
-        func checked(expecting expected: Expectation, by expressions: ExpressionChecker) -> CheckedExpr? {
-            expressions.settled(value, expecting: expected)
-        }
-
-        /// The value, which was checked on its own already, as the member's arguments are.
-        func uncheckedValue(by _: ExpressionChecker) -> CheckedValue? {
-            value
-        }
-
-        func reportErrors(by expressions: ExpressionChecker) {
-            expressions.reportSettlingErrors(of: [value])
-        }
-    }
-
     var name: String
     /// Where the source writes the `.` and the name.
     var nameRange: SourceRange
     /// The call's arguments, or nil where the member isn't called.
-    var arguments: [Argument]?
+    var arguments: [PrecheckedArgument]?
     /// Where the source writes the member, with the call's arguments where it is called.
     var range: SourceRange
 

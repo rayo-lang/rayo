@@ -12,11 +12,11 @@ struct PlaceTypes {
     }
 
     /// The name of `place` as the source writes it, such as `e.stats.hp` or `e.slots[0]`, or nil where its local is a
-    /// temporary. A place inside an element at an index a local holds is named by the array, since the IR keeps no
-    /// source for the index.
+    /// temporary or it lies at a pointer's address. A place inside an element at an index a local holds is named by the
+    /// array, since the IR keeps no source for the index.
     func sourceName(of place: Place) -> String? {
-        // A temporary has no name in the source.
-        guard case .source(let name, _, _, _) = body.locals[place.root.index] else { return nil }
+        // A temporary has no name in the source, and the IR keeps none for the pointer a place lies at.
+        guard let local = place.local, case .source(let name, _, _, _) = body.locals[local.index] else { return nil }
         return name + writtenSteps(of: place, from: 0).text
     }
 
@@ -56,7 +56,7 @@ struct PlaceTypes {
             return try place.type(in: body, types: types)
         } catch {
             // Lowering steps only into parts its values have.
-            preconditionFailure("the IR names \(error.step) of a value of type \(error.holder)")
+            preconditionFailure("the IR names \(error.part) of a value of type \(error.holder)")
         }
     }
 }

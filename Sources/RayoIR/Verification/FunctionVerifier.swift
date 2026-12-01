@@ -218,8 +218,17 @@ struct FunctionVerifier {
                 throw violation("the IR passes '\(name)' \(passed), where it takes \(parameter.type)")
             }
             try verify(argument, passedTo: parameter.convention, of: name)
+            if case .builtin(.address) = callee { try verifyAddressed(argument, of: name) }
         }
         return callee.result(in: functions)
+    }
+
+    /// Throws where `argument`, passed to the `ptr(to:)` called `name`, isn't an addressed access: `ptr(to:)` keeps
+    /// the address of the place it is lent, which the ownership stage must know of the access that lends it.
+    private func verifyAddressed(_ argument: CallArgument, of name: String) throws(IRViolation) {
+        if case .access(let id) = argument, try access(id).isAddressed { return }
+        throw violation("the IR passes '\(name)' \(try passing(of: argument).description), where it takes an addressed "
+            + "access")
     }
 
     /// Throws where `argument` isn't passed as a parameter of `convention` of the function `name` takes it.
@@ -272,7 +281,7 @@ struct FunctionVerifier {
         do {
             return try place.type(in: body, types: types)
         } catch {
-            throw violation("the IR names \(error.step) of a value of type \(error.holder)")
+            throw violation("the IR names \(error.part) of a value of type \(error.holder)")
         }
     }
 

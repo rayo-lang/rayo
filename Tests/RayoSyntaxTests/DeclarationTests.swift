@@ -43,6 +43,21 @@ struct DeclarationTests {
         #expect(function.parameters.map(\.spelledType) == ["&Int", "mutable &[2 of Int]", "Bool"])
     }
 
+    @Test func `a pointer type is '*' and the pointee's type, which may be a pointer type too`() throws {
+        let file = Parser.parse("func f(_ a: *Int, b: **Int, c: [2 of *Enemy]) -> *[2 of Int] { g() }").file
+        guard case .function(let function)? = file.declarations.first else {
+            Issue.record("expected a function, found \(file.declarations)")
+            return
+        }
+        #expect(function.parameters.map(\.type.spelling) == ["*Int", "**Int", "[2 of *Enemy]"])
+        guard case .pointer(.pointer(.named("Int", _), _), let range) = function.parameters[1].type else {
+            Issue.record("expected a pointer to a pointer, found \(function.parameters[1].type)")
+            return
+        }
+        #expect((range.start.column, range.end.column) == (22, 27))
+        #expect(function.result?.spelling == "*[2 of Int]")
+    }
+
     @Test(arguments: [
         ("struct S", true), ("struct S(var x)", true), ("struct", true), ("func f() {}", false), ("func (", false),
     ])

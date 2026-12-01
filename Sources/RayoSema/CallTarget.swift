@@ -8,13 +8,38 @@ enum CallTarget {
     case filledArray
 
     /// The checked call that passes `arguments`, each settled to its parameter's type, to the target, whose
-    /// parameters are `parameters`.
-    func call(passing arguments: [CheckedExpr], to parameters: [Parameter]) -> CheckedExprKind {
+    /// parameters are `parameters` and whose result is a value of `result`, among the file's `types`.
+    func call(
+        passing arguments: [CheckedExpr], to parameters: [Parameter], returning result: RayoType,
+        among types: NamedTypes,
+    ) -> CheckedExprKind {
         switch self {
         case .callee(let callee):
-            .call(callee, arguments: zip(arguments, parameters).map { CheckedArgument(passing: $0, as: $1.convention) })
+            let passed = zip(arguments, parameters).map { CheckedArgument(passing: $0, as: $1.convention) }
+            let pointers = Self.pointers(of: callee, taking: parameters, returning: result, among: types)
+            return .call(callee, arguments: passed, pointers: pointers)
         case .filledArray:
-            .filledArray(arguments[0])
+            return .filledArray(arguments[0])
+        }
+    }
+
+    /// What `callee`, whose parameters are `parameters` and whose result is a value of `result`, may do through
+    /// pointers.
+    private static func pointers(
+        of callee: Callee, taking parameters: [Parameter], returning result: RayoType, among types: NamedTypes,
+    ) -> CallPointers {
+        switch callee {
+        // `ptr(to:)` keeps the address it gives back, and follows no pointer.
+        case .builtin(.address):
+            return CallPointers(mayChangePointees: false, mayKeepLentAddresses: true)
+        // No other built-in takes or gives a pointer.
+        case .builtin:
+            return .none
+        // A function may follow a pointer its parameters hold, and keep an address in one they or its result hold.
+        case .function:
+            let takesPointer = parameters.contains { $0.type.map(types.holdsPointer) ?? false }
+            return CallPointers(mayChangePointees: takesPointer,
+                                mayKeepLentAddresses: takesPointer || types.holdsPointer(result))
         }
     }
 }

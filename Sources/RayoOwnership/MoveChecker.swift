@@ -3,12 +3,12 @@ import RayoDiagnostics
 import RayoIR
 
 /// Checks that a program moves no value out of a place that can't give it up: a parameter whose value is its caller's,
-/// a `ref let`, whose value is the place's it refers to, or an array's element, which its array holds for as long
-/// as the array holds a value.
+/// a `ref let`, whose value is the place's it refers to, an array's element, which its array holds for as long as the
+/// array holds a value, or the place at a pointer's address, whose value the compiler doesn't track.
 enum MoveChecker {
     /// Reports each move out of a parameter whose value is its caller's, out of a `ref let`, out of an array's
-    /// element, or out of a part inside any of them, in every block of the body whose places `places` gives the types
-    /// of, whether or not a path reaches it.
+    /// element, out of a place at a pointer's address, or out of a part inside any of them, in every block of the body
+    /// whose places `places` gives the types of, whether or not a path reaches it.
     static func errors(in places: PlaceTypes) -> [Diagnostic] {
         var errors: [Diagnostic] = []
         for block in places.body.blocks {
@@ -23,8 +23,10 @@ enum MoveChecker {
     private static func error(at effect: Effect, in places: PlaceTypes) -> Diagnostic? {
         // Only a move takes a value out of its place, and one out of a place that can give its value up is allowed.
         guard case .move(let place, let range) = effect else { return nil }
-        let root = places.body.locals[place.root.index]
-        let source = MoveSource(local: root.sourceKind, liesInElement: place.steps.contains(where: \.isElement))
+        // Nothing moves out of the memory at a pointer's address, whatever the place inside it.
+        guard let local = place.local else { return Diagnostic(.moveFromPointee, at: range) }
+        let root = places.body.locals[local.index]
+        let source = MoveSource(holder: root.holder, liesInElement: place.steps.contains(where: \.isElement))
         guard !source.allowsMove else { return nil }
 
         // The error names an element by the array it lies in.
@@ -78,11 +80,12 @@ enum MoveChecker {
 }
 
 private extension IRLocal {
-    /// The kind the source declares the local with, or nil where lowering adds it as a temporary.
-    var sourceKind: LocalKind? {
+    /// What the local holds a place as: a local of the kind the source declares it with, or a temporary that lowering
+    /// adds.
+    var holder: MoveSource.Holder {
         switch self {
-        case .source(_, let kind, _, _): kind
-        case .temporary: nil
+        case .source(_, let kind, _, _): .local(kind)
+        case .temporary: .temporary
         }
     }
 }

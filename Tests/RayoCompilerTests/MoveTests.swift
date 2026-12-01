@@ -228,4 +228,27 @@ struct MoveTests {
             "2:29: error[E0315]: can't move an element out of an array; write 'copy' before it to take a copy",
         ])
     }
+
+    // The compiler can't tell whether the memory at an address holds a value, so a move can't leave it holding none.
+    @Test(arguments: ["consume p.pointee", "consume p.pointee.stats"])
+    func `a move out of the place a pointer points to is reported, and a copy of it isn't`(moved: String) {
+        let source = """
+            func main() {
+                var e = Enemy(stats: Stats(hp: 1))
+                unsafe {
+                    let p = ptr(to: mutable e)
+                    let taken = \(moved)
+                    let copied = copy p.pointee
+                    show(taken)
+                    show(copied)
+                }
+            }
+            func show(_ x: &Enemy) {}
+            func show(_ x: &Stats) {}
+            struct Enemy(var stats: Stats)
+            struct Stats(var hp: Int)
+            """
+        #expect(diagnostics(source).map(\.description) == ["5:21: error[E0319]: can't move a value out of the place a "
+            + "pointer points to; write 'copy' before it to take a copy"])
+    }
 }

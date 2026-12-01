@@ -25,10 +25,10 @@ public enum Operand: Equatable, Sendable {
         case .constant:
             break
         case .read(let place, let range):
-            try place.forEachIndexRead(at: range, visit)
+            try place.forEachFindingRead(at: range, visit)
             try visit(.read(place, at: range))
         case .move(let place, let range):
-            try place.forEachIndexRead(at: range, visit)
+            try place.forEachFindingRead(at: range, visit)
             try visit(.move(place, at: range))
         }
     }
@@ -49,7 +49,7 @@ public enum Operand: Equatable, Sendable {
             return try place.type(in: body, types: types)
         } catch {
             // IR that keeps its types steps only into fields its values have.
-            preconditionFailure("the IR names \(error.step) of a value of type \(error.holder)")
+            preconditionFailure("the IR names \(error.part) of a value of type \(error.holder)")
         }
     }
 }

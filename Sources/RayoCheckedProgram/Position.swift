@@ -29,10 +29,10 @@ package enum Position: Sendable {
     /// What the position does with `place`, written bare there, and the error it reports where the source must write
     /// a mark before the place.
     package func taking(_ place: GivenPlace) -> PlaceTaking {
-        let taking = takingFromLocal(place)
+        let taking = takingFromPlace(place)
         // A part of a temporary, such as `makeEnemy().pos`, is a value that dies with its statement, so no mark is
         // written before it, and the position reports what `takingValue` says of a value no local holds.
-        guard place.source.local != nil else { return PlaceTaking(use: taking.use) }
+        guard place.source.holder != .temporary else { return PlaceTaking(use: taking.use) }
         return taking
     }
 
@@ -64,8 +64,8 @@ package enum Position: Sendable {
         return takingValue(heldBy: { "" }) == .takes(reporting: nil)
     }
 
-    /// What the position does with `place`, and the error it reports, as it does where a local holds the place.
-    private func takingFromLocal(_ place: GivenPlace) -> PlaceTaking {
+    /// What the position does with `place`, and the error it reports, as it does where no temporary holds the place.
+    private func takingFromPlace(_ place: GivenPlace) -> PlaceTaking {
         switch self {
         case .argument(let parameter):
             parameter.taking(place)
@@ -96,18 +96,18 @@ package struct ArgumentParameter: Sendable {
     package var callee: String
     package var convention: ParameterConvention
     package var kind: ParameterKind
-    /// Whether a bare value that no local holds may be lent to the parameter as a temporary.
-    package var borrowsTemporaries: Bool
+    /// What the parameter does with a value that no local holds, where it is lent its argument.
+    package var lentTemporary: LentTemporary
     /// Whether a function of the callee's name, among those whose labels and types the call's arguments fit, borrows
     /// the argument, so that a `&` of it reaches that function.
     package var isBorrowedByOverload: Bool
 
-    package init(callee: String, convention: ParameterConvention, kind: ParameterKind, borrowsTemporaries: Bool,
+    package init(callee: String, convention: ParameterConvention, kind: ParameterKind, lentTemporary: LentTemporary,
                  isBorrowedByOverload: Bool) {
         self.callee = callee
         self.convention = convention
         self.kind = kind
-        self.borrowsTemporaries = borrowsTemporaries
+        self.lentTemporary = lentTemporary
         self.isBorrowedByOverload = isBorrowedByOverload
     }
 
@@ -134,12 +134,16 @@ package struct ArgumentParameter: Sendable {
 
     /// What the parameter does with a value that no local holds, which lies in the temporary `temporary` spells.
     fileprivate func takingValue(heldBy temporary: () -> String) -> ValueTaking {
-        switch convention {
+        switch (convention, lentTemporary) {
+        // An owning parameter takes the value itself, and is lent no temporary.
+        case (.owned, _): .takes(reporting: nil)
+        // The temporary's address would outlive it, whether the parameter is lent it shared or for change.
+        case (_, .refused): .refused(.addressOfTemporary(temporary: temporary()))
         // Changing a temporary would do nothing, since it dies with its statement.
-        case .mutable: .refused(.assignToTemporary(temporary: temporary()))
-        // A temporary is lent only to a parameter that borrows temporaries, as a built-in's does.
-        case .borrowed: .takes(reporting: borrowsTemporaries ? nil : .unsupportedLentValue)
-        case .owned: .takes(reporting: nil)
+        case (.mutable, _): .refused(.assignToTemporary(temporary: temporary()))
+        // A temporary is lent only to a parameter that is lent temporaries, as a built-in's is.
+        case (.borrowed, .lent): .takes(reporting: nil)
+        case (.borrowed, .unsupported): .takes(reporting: .unsupportedLentValue)
         }
     }
 

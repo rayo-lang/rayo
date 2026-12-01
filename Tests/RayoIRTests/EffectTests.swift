@@ -247,8 +247,12 @@ private func effectText(_ effect: Effect) -> String {
     }
 }
 
-/// `place` as the IR's text writes it, such as `%1.0[%4]`.
+/// `place` as the IR's text writes it, such as `%1.0[%4]`, or `*%2.1` at the address `%2` holds.
 private func placeText(_ place: Place) -> String {
+    let root = switch place.root {
+    case .local(let local): "%\(local.index)"
+    case .pointee(let pointer): "*%\(pointer.index)"
+    }
     let steps = place.steps.map { step in
         switch step {
         case .field(let index): ".\(index)"
@@ -256,7 +260,7 @@ private func placeText(_ place: Place) -> String {
         case .elementAt(let local): "[%\(local.index)]"
         }
     }
-    return "%\(place.root.index)" + steps.joined()
+    return root + steps.joined()
 }
 
 /// `range` as the IR's text writes it, such as `@1:3-1:8`.

@@ -41,7 +41,8 @@ func program(of functions: [(name: String, text: String)], from stage: IRStage) 
 
 /// The function `name`, made of `blocks`, whose locals are the `var`s `x` (`%0`) and `y` (`%1`), the `let` `k` (`%2`)
 /// and a temporary (`%3`), all Ints, then the `var`s `h` (`%4`), a `Hit`, `s` (`%5`), a `Shot`, `b` (`%6`), a Bool,
-/// and `a` (`%7`), two `Hit`s, and a UInt temporary (`%8`). It takes no parameters, and returns `result`.
+/// `a` (`%7`), two `Hit`s, a UInt temporary (`%8`), and the `var` `p` (`%9`), a pointer to an Int. It takes no
+/// parameters, and returns `result`.
 func function(
     _ blocks: String, named name: String = "f()", result: String = "Void",
 ) -> (name: String, text: String) {
@@ -56,6 +57,7 @@ func function(
           var %6 b: Bool @1:1-1:1
           var %7 a: [2 of Hit] @1:1-1:1
           temp %8: UInt
+          var %9 p: *Int @1:1-1:1
         \(blocks)
         }
         """
@@ -73,7 +75,7 @@ func storeShot(at column: Int? = nil) -> String {
 }
 
 /// The functions that the tests' blocks call, which have no bodies. Each `change` may change its first argument, and
-/// the others borrow theirs.
+/// the others borrow theirs. `kept` gives back a pointer, which may hold the address of the place it is lent.
 let callees = [
     (name: "g(_: &Int, _: &Int)", text: #"func "g(_: &Int, _: &Int)"(_: &Int, _: &Int) -> Void"#),
     (name: "take(_: &Int, _: &Hit)", text: #"func "take(_: &Int, _: &Hit)"(_: &Int, _: &Hit) -> Void"#),
@@ -86,4 +88,5 @@ let callees = [
         name: "change(_: mutable &Int, _: &Hit)",
         text: #"func "change(_: mutable &Int, _: &Hit)"(_: mutable &Int, _: &Hit) -> Void"#,
     ),
+    (name: "kept(_: mutable &Int)", text: #"func "kept(_: mutable &Int)"(_: mutable &Int) -> *Int"#),
 ]

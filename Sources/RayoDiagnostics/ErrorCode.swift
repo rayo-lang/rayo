@@ -431,6 +431,16 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(401, error: "an 'unsafe' block used for its value needs an expression at its end")
     case valuelessUnsafeBlock
 
+    @Code(402, error: "a pointer can't point to a value of {type.typePhrase}")
+    case voidPointee(type: TypeName)
+
+    @Code(403, error: "'{operation}' needs 'unsafe'; write 'unsafe' before it, or put it in an 'unsafe' block")
+    case needsUnsafe(operation: String)
+
+    @Code(404, error:
+        "can't take the address of '{temporary}', since it's dropped right after; store it in a 'var' first")
+    case addressOfTemporary(temporary: String)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")
@@ -491,6 +501,9 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(318, error: "the parameter '{drop.place}' is never read; write {drop} to drop it")
     case unreadParameter(drop: DropStatement)
+
+    @Code(319, error: "can't move a value out of the place a pointer points to; write 'copy' before it to take a copy")
+    case moveFromPointee
 }
 
 extension ErrorCode {

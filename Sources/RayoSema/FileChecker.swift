@@ -84,7 +84,7 @@ final class FileChecker {
             let initializer = FunctionID(index: functions.count)
             let parameters = types[id].fields.map { field in
                 Parameter(FunctionParameter(label: field.name, convention: .owned, type: field.type), of: .function,
-                          borrowsTemporaries: false)
+                          lentTemporary: .unsupported)
             }
             let signature = Signature(name: id.name, target: .callee(.function(initializer)), parameters: parameters,
                                       result: .type(.named(.structure(id))))
@@ -164,7 +164,7 @@ final class FileChecker {
         }
         // Only a built-in is lent a temporary.
         return Parameter(label: parameter.label, convention: convention, type: type,
-                         spelledType: parameter.spelledType, borrowsTemporaries: false, kind: .function)
+                         spelledType: parameter.spelledType, lentTemporary: .unsupported, kind: .function)
     }
 
     /// The result type that `function`, which is `id`, declares, or `.givenByBody` where its body gives it.

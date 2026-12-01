@@ -42,7 +42,8 @@ struct InitializationState: DataflowState {
         // A move uses the place and takes its value.
         case .move(let place, let range):
             visitUse(of: place, at: range, use: use)
-            locals[place.root.index].move(place, at: range)
+            guard let local = place.local else { break }
+            locals[local.index].move(place, at: range)
 
         case .store(let destination):
             assign(destination, use: use, store: store)
@@ -63,10 +64,12 @@ struct InitializationState: DataflowState {
     }
 
     /// Hands `store` the state of `destination` where it is a whole local, or `use` what the part's store may miss
-    /// around it, then gives the place a value.
+    /// around it, then gives the place a value. The compiler doesn't track what a pointer's address holds, so a store
+    /// there hands on nothing.
     private mutating func assign(_ destination: Destination, use: UseVisitor, store: StoreVisitor) {
         let place = destination.place
-        let local = locals[place.root.index]
+        guard let id = place.local else { return }
+        let local = locals[id.index]
         if place.steps.isEmpty {
             // A store to a whole local gives it a value, whatever it held.
             store(destination, local.whole)
@@ -74,13 +77,14 @@ struct InitializationState: DataflowState {
             // A store to a part changes part of a value that the local must already hold around it.
             use(place, destination.range, missing)
         }
-        locals[place.root.index].assign(place)
+        locals[id.index].assign(place)
     }
 
-    /// Hands `use` the place that an effect uses, which the source names at `range`, where it may hold no value.
+    /// Hands `use` the place that an effect uses, which the source names at `range`, where it may hold no value. The
+    /// compiler doesn't track what a pointer's address holds, so a use there hands on nothing.
     private func visitUse(of place: Place, at range: SourceRange, use: UseVisitor) {
         // A place that holds its whole value on every path leaves nothing to hand on.
-        guard let missing = locals[place.root.index].missingValue(forUseOf: place) else { return }
+        guard let local = place.local, let missing = locals[local.index].missingValue(forUseOf: place) else { return }
         use(place, range, missing)
     }
 }

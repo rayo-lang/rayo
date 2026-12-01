@@ -40,7 +40,11 @@ struct ElementIndexVerifier {
 
     /// Throws where a step of `place` into an element at an index a local holds needs a check of its own.
     private func verifyIndices(in place: Place) throws(IRViolation) {
-        var type = body.locals[place.root.index].type
+        // Only a step into an element at a local's index needs the type it steps from, and most places take none.
+        guard place.steps.contains(where: { if case .elementAt = $0 { true } else { false } }) else { return }
+        guard var type = try? place.root.type(in: body) else {
+            preconditionFailure("the IR's types are verified before its indices")
+        }
         for step in place.steps {
             if case .elementAt(let local) = step, case .array(let count, _) = type {
                 try verifyIndex(local, below: count)
@@ -71,13 +75,16 @@ struct ElementIndexVerifier {
         var changes: [LocalID: [Change]] = [:]
         for block in body.blocks {
             for statement in block.statements {
+                // A change at a pointer's address changes no local: lowering takes no temporary's address.
                 switch statement {
                 case .compute(let destination?, let value, _):
-                    changes[destination.place.root, default: []].append(change(storing: value))
+                    guard let local = destination.place.local else { continue }
+                    changes[local, default: []].append(change(storing: value))
 
                 // A modify access lets a call store any value there.
                 case .begin(_, let access) where access.kind == .modify:
-                    changes[access.place.root, default: []].append(.unchecked)
+                    guard let local = access.place.local else { continue }
+                    changes[local, default: []].append(.unchecked)
 
                 default:
                     break

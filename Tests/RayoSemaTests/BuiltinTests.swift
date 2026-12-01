@@ -4,7 +4,7 @@ import RayoSyntax
 import Testing
 
 struct BuiltinTests {
-    @Test(arguments: Builtin.allCases)
+    @Test(arguments: Builtin.scalarBuiltins)
     func `the prelude gives each built-in where a call finds it, a function by its name and an initializer in its type`(
         builtin: Builtin,
     ) {
@@ -21,7 +21,7 @@ struct BuiltinTests {
         #expect(found.map(\.description).contains(Signature(of: builtin).description))
     }
 
-    @Test(arguments: Builtin.allCases)
+    @Test(arguments: Builtin.scalarBuiltins)
     func `a call of a built-in names it as its signature does`(builtin: Builtin) {
         #expect(Callee.builtin(builtin).name(in: FunctionTable()) == Signature(of: builtin).description)
     }

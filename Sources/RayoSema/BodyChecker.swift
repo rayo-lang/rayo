@@ -12,7 +12,7 @@ struct BodyChecker {
     init(file: FileChecker, parameters: [Param], declaredAs signature: [Parameter], result: RayoType?) {
         // Give the body names and a reachability of its own, which every checker it builds shares.
         let expressions = ExpressionChecker(file: file, names: NameScopes(file: file), reachability: Reachability(),
-                                            jumps: JumpTargets(result: result))
+                                            jumps: JumpTargets(result: result), isInsideUnsafe: false)
         self.init(expressions: expressions)
 
         // Declare the parameters in the scope around the body's blocks.
@@ -85,9 +85,9 @@ struct BodyChecker {
             return [checkIf(ifExpr, in: statement.range)]
         case .whileStmt(let condition, let body):
             return [checkWhile(condition, body: body)]
-        // An `unsafe` block's statements run where it stands, in a scope of their own.
+        // An `unsafe` block's statements run where it stands, in a scope of their own, as `unsafe` code.
         case .unsafeBlock(let unsafeBlock):
-            return check(unsafeBlock.block).map(Optional.some)
+            return BodyChecker(expressions: expressions.insideUnsafe).check(unsafeBlock.block).map(Optional.some)
         case .breakStmt:
             return [isInsideLoop("break", at: statement.range) ? .breakStmt : nil]
         case .continueStmt:

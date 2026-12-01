@@ -30,6 +30,39 @@ struct LocalRetirementTests {
             """))
     }
 
+    @Test(arguments: [#"builtin ptr(to: mutable &Int)"#, #""kept(_: mutable &Int)""#])
+    func `a local lent to a call that may keep its address never retires, since a pointer may reach it later`(
+        callee: String,
+    ) throws {
+        let blocks = """
+            bb0:
+              declare %0
+              %0 @1:1-1:1 = operand 1 @1:1-1:1
+              declare %9
+              begin a0 modify %0 @1:1-1:1 addressed
+              %9 @1:1-1:1 = call \(callee)(a0) @1:1-1:1
+              *%9 @1:1-1:1 = operand 5 @1:1-1:1
+              begin a1 read *%9 @1:1-1:1
+              _ = call builtin "print(_: &Int)"(a1) @1:1-1:1
+              return
+            """
+        #expect(try ended(blocks) == body(of: """
+            bb0:
+              declare %0
+              %0 @1:1-1:1 = operand 1 @1:1-1:1
+              declare %9
+              begin a0 modify %0 @1:1-1:1 addressed
+              %9 @1:1-1:1 = call \(callee)(a0) @1:1-1:1
+              end a0
+              *%9 @1:1-1:1 = operand 5 @1:1-1:1
+              begin a1 read *%9 @1:1-1:1
+              retire %9
+              _ = call builtin "print(_: &Int)"(a1) @1:1-1:1
+              end a1
+              return
+            """))
+    }
+
     @Test func `a local that no code uses retires just after its declaration`() throws {
         let blocks = """
             bb0:

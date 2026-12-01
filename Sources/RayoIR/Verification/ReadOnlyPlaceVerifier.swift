@@ -35,8 +35,10 @@ struct ReadOnlyPlaceVerifier {
 
     /// Throws where code may not make `change` to `place`, by the kind of the local it starts from.
     private func verify(_ change: PlaceChange, of place: Place) throws(IRViolation) {
+        // The place at a pointer's address may change, whatever holds the pointer.
+        guard let root = place.local else { return }
         // A temporary is lowering's own, and holds whatever lowering stores in it.
-        guard case .source(let name, let kind, let type, _) = body.locals[place.root.index] else { return }
+        guard case .source(let name, let kind, let type, _) = body.locals[root.index] else { return }
         let changed = ChangedPlace(local: kind, isPart: !place.steps.isEmpty)
         guard let readOnly = changed.refusal(of: change) else { return }
 
@@ -45,17 +47,17 @@ struct ReadOnlyPlaceVerifier {
         case .let: "let '\(name)'"
         case .refLet: "ref let '\(name)'"
         }
-        throw violation(of: local, by: change, to: place)
+        throw violation(of: local, root, by: change, to: place)
     }
 
-    /// The violation of a `change` to `place`, which starts from the read-only local that `local` describes.
-    private func violation(of local: String, by change: PlaceChange, to place: Place) -> IRViolation {
+    /// The violation of a `change` to `place`, which starts from `root`, the read-only local that `local` describes.
+    private func violation(of local: String, _ root: LocalID, by change: PlaceChange, to place: Place) -> IRViolation {
         let action = switch change {
         case .store: "stores to"
         case .modify: "begins a modify access to"
         }
         let part = place.steps.isEmpty ? "" : "part of "
-        let message = "the IR \(action) \(part)%\(place.root.index), the \(local), which may not change so"
+        let message = "the IR \(action) \(part)%\(root.index), the \(local), which may not change so"
         return IRViolation(function: function, message: message)
     }
 }

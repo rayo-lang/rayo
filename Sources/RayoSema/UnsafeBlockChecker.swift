@@ -10,8 +10,10 @@ struct UnsafeBlockChecker {
     private var bodyChecker: BodyChecker { BodyChecker(expressions: expressions) }
 
     /// Checks `block`, which the source gives at `range`, on its own, leaving the value it ends in to wait for the
-    /// block's position.
-    func value(of block: Block, in range: SourceRange) -> CheckedValue? {
+    /// block's position. `check` checks the expression it ends in, with the checker of the block's code.
+    func value(
+        of block: Block, in range: SourceRange, checkingLast check: (ExpressionChecker, Expr) -> CheckedValue?,
+    ) -> CheckedValue? {
         // A block that ends in no expression has no value to give, which is reported after the errors in it. One that
         // ends in a statement that failed to parse may have ended in an expression, so only the syntax error stands.
         guard let last = block.lastExpression else {
@@ -25,6 +27,6 @@ struct UnsafeBlockChecker {
         expressions.names.enterBlock()
         defer { expressions.names.leaveBlock() }
         let statements = bodyChecker.check(block.statements.dropLast())
-        return expressions.value(of: last).map { .waiting(BlockValue(statements: statements, value: $0, range: range)) }
+        return check(expressions, last).map { .waiting(BlockValue(statements: statements, value: $0, range: range)) }
     }
 }

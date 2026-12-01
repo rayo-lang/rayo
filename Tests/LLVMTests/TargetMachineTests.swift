@@ -81,4 +81,17 @@ struct TargetMachineTests {
         #expect(try !machine.objectCode(of: bench.module).isEmpty)
     }
     #endif
+
+    @Test func `the host's machine has 8-byte pointers, and one for an ILP32 triple of its processor 4-byte ones`()
+        throws {
+        #expect(try TargetMachine(optimizes: false).pointerSize == 8)
+        #expect(try TargetMachine(optimizes: false, triple: ilp32Triple).pointerSize == 4)
+    }
 }
+
+/// A triple of the host's processor whose pointers take 4 bytes, which the host's own LLVM target compiles for.
+#if arch(arm64)
+private let ilp32Triple = "arm64_32-apple-watchos"
+#else
+private let ilp32Triple = "x86_64-unknown-linux-gnux32"
+#endif

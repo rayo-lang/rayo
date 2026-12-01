@@ -9,17 +9,17 @@ struct Parameter {
     var type: RayoType?
     /// The type as the declaration writes it, with any `&`.
     var spelledType: String
-    /// Whether a bare value that no local holds may be lent to the parameter as a temporary.
-    var borrowsTemporaries: Bool
+    /// What the parameter does with a value that no local holds, where it is lent its argument.
+    var lentTemporary: LentTemporary
     var kind: ParameterKind
 }
 
 extension Parameter {
     /// The parameter that the checked program declares as `parameter`, which `kind` declares.
-    init(_ parameter: FunctionParameter, of kind: ParameterKind, borrowsTemporaries: Bool) {
+    init(_ parameter: FunctionParameter, of kind: ParameterKind, lentTemporary: LentTemporary) {
         self.init(label: parameter.label, convention: parameter.convention, type: parameter.type,
                   spelledType: parameter.convention.spelling(of: parameter.type),
-                  borrowsTemporaries: borrowsTemporaries, kind: kind)
+                  lentTemporary: lentTemporary, kind: kind)
     }
 
     /// The parameter as the checked program declares it, or nil where its type isn't known.
@@ -32,7 +32,7 @@ extension Parameter {
     /// fit borrows the argument.
     func expectation(calledAs callee: String, isBorrowedByOverload: Bool) -> Expectation? {
         let parameter = ArgumentParameter(callee: callee, convention: convention, kind: kind,
-                                          borrowsTemporaries: borrowsTemporaries,
+                                          lentTemporary: lentTemporary,
                                           isBorrowedByOverload: isBorrowedByOverload)
         return type.map { Expectation($0, at: .argument(parameter)) }
     }

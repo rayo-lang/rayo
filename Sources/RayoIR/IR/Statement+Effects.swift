@@ -13,7 +13,7 @@ extension Statement {
             try Self.forEachEffect(computing: value, storingIn: destination, visit)
         // An access finds its place where it begins.
         case .begin(let id, let access):
-            try access.place.forEachIndexRead(at: access.range, visit)
+            try access.place.forEachFindingRead(at: access.range, visit)
             try visit(.begin(id, access))
         case .end(let id): try visit(.end(id))
         case .depend(let place, let id): try visit(.depend(place, on: id))
@@ -32,7 +32,7 @@ extension Statement {
         try value.forEachAccess { access throws(Failure) in try visit(.use(access)) }
 
         guard let destination else { return }
-        try destination.place.forEachIndexRead(at: destination.range, visit)
+        try destination.place.forEachFindingRead(at: destination.range, visit)
         try visit(.store(destination))
     }
 }

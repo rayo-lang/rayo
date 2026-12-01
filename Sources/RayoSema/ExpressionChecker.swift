@@ -11,12 +11,26 @@ struct ExpressionChecker {
     let reachability: Reachability
     /// Where a `return`, a `break` and a `continue` in the code being checked leave for.
     let jumps: JumpTargets
+    /// Whether the code being checked lies inside `unsafe`, which an operation the compiler can't check needs.
+    let isInsideUnsafe: Bool
 
     private var errors: ErrorList { file.errors }
 
     /// A checker of the expressions in the body of a loop that the code being checked holds.
     var insideLoop: ExpressionChecker {
-        ExpressionChecker(file: file, names: names, reachability: reachability, jumps: jumps.insideLoop)
+        ExpressionChecker(file: file, names: names, reachability: reachability, jumps: jumps.insideLoop,
+                          isInsideUnsafe: isInsideUnsafe)
+    }
+
+    /// A checker of the expressions inside an `unsafe` block, or after `unsafe`, that the code being checked holds.
+    var insideUnsafe: ExpressionChecker {
+        ExpressionChecker(file: file, names: names, reachability: reachability, jumps: jumps, isInsideUnsafe: true)
+    }
+
+    /// Reports `operation`, which the source writes at `range`, where it lies outside `unsafe`. The code keeps its
+    /// meaning, so the stages after checking still report what they find in it.
+    func requireUnsafe(for operation: String, at range: SourceRange) {
+        if !isInsideUnsafe { errors.reportKeepingMeaning(.needsUnsafe(operation: operation), at: range) }
     }
 
     /// The name an error gives `type`.
@@ -76,7 +90,7 @@ struct ExpressionChecker {
 
         // A member gives a property of the value its base names: a field's place, or a value such as an array's count.
         case .member(let base, let name, let nameRange):
-            member(named: name, at: nameRange, of: base, in: expr.range, under: self)
+            member(named: name, at: nameRange, of: base, in: expr.range, under: self, holdsParts: false)
 
         // A call reaches one of the functions its callee names, or one of the initializers of the type it names. A
         // call of an implicit member waits for its position to give the type whose member it calls.
@@ -105,7 +119,7 @@ struct ExpressionChecker {
 
         // So does a `mutable`, which lends the place for change.
         case .mutableReference(let lent):
-            mutablyLentValue(of: lent, in: expr.range)
+            mutablyLentValue(of: lent, in: expr.range, isLentForAddress: false)
 
         // An `if` read for its value gives the value of the branch that runs, so its branches' values wait for its
         // position as the `if` does.
@@ -114,11 +128,13 @@ struct ExpressionChecker {
 
         // `unsafe` before an expression is an `unsafe` block around it, which runs no statements.
         case .unsafe(let operand):
-            value(of: operand).map { .waiting(BlockValue(statements: [], value: $0, range: expr.range)) }
+            unsafeValue(of: operand, in: expr.range) { $0.value(of: $1) }
 
         // An `unsafe` block used for its value gives the value of the expression it ends in.
         case .unsafeBlock(let unsafeBlock):
-            UnsafeBlockChecker(expressions: self).value(of: unsafeBlock.block, in: expr.range)
+            UnsafeBlockChecker(expressions: insideUnsafe).value(of: unsafeBlock.block, in: expr.range) {
+                $0.value(of: $1)
+            }
 
         // An array literal waits for its position to give it a type, which its elements settle to.
         case .arrayLiteral(let elements):
@@ -126,14 +142,42 @@ struct ExpressionChecker {
         }
     }
 
+    /// Checks `expr` on its own as the argument of `ptr(to:)`, as `value(of:)` does any other, but for a `mutable` of a
+    /// temporary, bare or inside `unsafe`, which is refused as an address that would outlive the temporary.
+    func addressedValue(of expr: Expr) -> CheckedValue? {
+        switch expr.kind {
+        case .mutableReference(let lent):
+            mutablyLentValue(of: lent, in: expr.range, isLentForAddress: true)
+        // `unsafe`, and an `unsafe` block's last expression, give on the place a `mutable` in them lends, so that
+        // place is lent for its address all the same.
+        case .unsafe(let operand):
+            unsafeValue(of: operand, in: expr.range) { $0.addressedValue(of: $1) }
+        case .unsafeBlock(let unsafeBlock):
+            UnsafeBlockChecker(expressions: insideUnsafe).value(of: unsafeBlock.block, in: expr.range) {
+                $0.addressedValue(of: $1)
+            }
+        default:
+            value(of: expr)
+        }
+    }
+
+    /// `unsafe operand`, written at `range`: an `unsafe` block around the operand that runs no statements. `check`
+    /// checks the operand with the checker of the code inside `unsafe`.
+    private func unsafeValue(
+        of operand: Expr, in range: SourceRange, checking check: (ExpressionChecker, Expr) -> CheckedValue?,
+    ) -> CheckedValue? {
+        check(insideUnsafe, operand).map { .waiting(BlockValue(statements: [], value: $0, range: range)) }
+    }
+
     /// `mutable lent`, written at `range`, waiting for its position. A `&` as `lent` is reported, since the reference
-    /// it makes is a temporary, and so is a place that isn't changeable, wherever the `mutable` stands.
-    private func mutablyLentValue(of lent: Expr, in range: SourceRange) -> CheckedValue? {
+    /// it makes is a temporary, and so is a place that isn't changeable, wherever the `mutable` stands. The flag says
+    /// whether the place is lent to `ptr(to:)`, which gives its address.
+    private func mutablyLentValue(of lent: Expr, in range: SourceRange, isLentForAddress: Bool) -> CheckedValue? {
         switch lent.kind {
         case .reference(let operand):
             mutableOfReference(operand, referenceRange: lent.range, in: range)
         default:
-            MutablyLentPlaceRules(expressions: self).changedPlace(lent).map {
+            MutablyLentPlaceRules(expressions: self, isLentForAddress: isLentForAddress).changedPlace(lent).map {
                 .waiting(MutablyLentPlace(place: $0.place, placeType: $0.type, range: range))
             }
         }
@@ -145,7 +189,7 @@ struct ExpressionChecker {
                                     in range: SourceRange) -> CheckedValue? {
         // A place that failed was reported.
         guard let lentPlace = place(operand, under: self) else { return nil }
-        guard lentPlace.place.local != nil else {
+        guard !lentPlace.place.liesInTemporary else {
             file.errors.report(.unsupportedLentValue, at: referenceRange)
             return nil
         }
@@ -345,7 +389,7 @@ struct ExpressionChecker {
         // A member names a field of the place its base names, or a value property, whose value the rules may let a
         // place hold.
         case .member(let base, let name, let nameRange):
-            memberPlace(named: name, at: nameRange, of: base, in: expr.range, under: rules)
+            memberPlace(named: name, at: nameRange, of: base, in: expr.range, under: rules, holdsParts: holdsParts)
 
         // An element steps into an element of the place its base names.
         case .element(let base, let index):
@@ -376,14 +420,14 @@ struct ExpressionChecker {
 
         // A field of `self` goes on from `self`, so the rules check both, as they would in `self.name`.
         case .instanceField(let selfParameter, let index, let field):
-            instanceFieldPlace(index, field, of: selfParameter, at: range, under: rules)
+            instanceFieldPlace(index, field, of: selfParameter, at: range, under: rules, holdsParts: holdsParts)
 
         // A local, a function or a type whose declaration failed was reported there.
         case .inScope(.failed), .failed:
             nil
 
         // A function or a type is no place.
-        case .functions:
+        case .functions, .addressBuiltin:
             noPlace(reporting: rules.error(naming: .function, name), at: range)
         case .type:
             noPlace(reporting: rules.error(naming: .type, name), at: range)
@@ -403,12 +447,23 @@ struct ExpressionChecker {
     }
 
     /// The field at `index` of the `self` that `selfParameter` holds, which the source names by its bare name at
-    /// `range`, as a place under the given rules, or nil where they refuse `self` or the field.
+    /// `range`, as a place under the given rules, or nil where they refuse `self` or the field. The flag says whether
+    /// the place goes on into a part of the field.
     private func instanceFieldPlace(_ index: Int, _ field: Field, of selfParameter: LocalID, at range: SourceRange,
-                                    under rules: some PlaceRules) -> TypedPlace? {
+                                    under rules: some PlaceRules, holdsParts: Bool) -> TypedPlace? {
         guard let holder = localPlace(selfParameter, at: range, under: rules, holdsParts: true) else { return nil }
-        guard rules.admits(field, at: range) else { return nil }
+        guard admits(field, at: range, under: rules, holdsParts: holdsParts) else { return nil }
         return (holder.place.appending(.field(index, range: range)), field.type)
+    }
+
+    /// Whether a place may go into `field`, whose name the source writes at `nameRange`, under the given rules,
+    /// reporting why where it may not. The flag says whether the place goes on into a part of the field. One that goes
+    /// on past a pointer that the field holds lies at the pointer's address, outside the field, so the field's rules
+    /// don't hold there.
+    private func admits(_ field: Field, at nameRange: SourceRange, under rules: some PlaceRules,
+                        holdsParts: Bool) -> Bool {
+        if holdsParts, case .pointer = field.type { return true }
+        return rules.admits(field, at: nameRange)
     }
 
     /// Reports why a bare name names no place, and returns nil in place of the place.
@@ -418,10 +473,11 @@ struct ExpressionChecker {
     }
 
     /// Checks `base.name`, which the source writes at `range`, as a place under the given rules: the place of a
-    /// field, or, where the rules let a place hold it, of a value property's value.
+    /// field, or, where the rules let a place hold it, of a value property's value. The flag says whether the place
+    /// goes on into a part of the member.
     private func memberPlace(named name: String, at nameRange: SourceRange, of base: Expr, in range: SourceRange,
-                             under rules: some PlaceRules) -> TypedPlace? {
-        switch member(named: name, at: nameRange, of: base, in: range, under: rules) {
+                             under rules: some PlaceRules, holdsParts: Bool) -> TypedPlace? {
+        switch member(named: name, at: nameRange, of: base, in: range, under: rules, holdsParts: holdsParts) {
         case .waiting(let field as BarePlace)?: (field.place, field.placeType)
         case .typed(let property)?: rules.place(holding: property, at: nameRange)
         // A member that failed was reported, and no other value is a member.
@@ -432,9 +488,10 @@ struct ExpressionChecker {
     /// Checks `base.name`, which the source writes at `range`, under the rules of the position it stands in: the
     /// property called `name` of the value its base names, as the value it gives. A field gives the part of the base's
     /// place that holds it, which waits for its position, and a value property, such as an array's count, the value
-    /// it computes. Reports a name that names no property of the base's type.
+    /// it computes. Reports a name that names no property of the base's type. The flag says whether the place goes on
+    /// into a part of the member.
     private func member(named name: String, at nameRange: SourceRange, of base: Expr, in range: SourceRange,
-                        under rules: some PlaceRules) -> CheckedValue? {
+                        under rules: some PlaceRules, holdsParts: Bool) -> CheckedValue? {
         // A base that failed was reported.
         guard let holder = place(base, under: rules, holdsParts: true) else { return nil }
 
@@ -442,7 +499,7 @@ struct ExpressionChecker {
         // A field is the part of its base's place that holds it, where the rules admit it here; one they don't was
         // reported.
         case .field(let index, let field)?:
-            guard rules.admits(field, at: nameRange) else { return nil }
+            guard admits(field, at: nameRange, under: rules, holdsParts: holdsParts) else { return nil }
             let place = holder.place.appending(.field(index, range: range))
             return .waiting(BarePlace(place: place, placeType: field.type, range: range))
 
@@ -450,11 +507,26 @@ struct ExpressionChecker {
         case .count(let count)?:
             return .typed(CheckedExpr(kind: .arrayCount(holder.place, count: count), type: .uint, range: range))
 
+        // A pointer's `pointee` is the place at the address the pointer holds, which waits for its position as a
+        // field does. The compiler can't check that the address holds a value, so only `unsafe` code reaches it.
+        case .pointee(let pointee)?:
+            requireUnsafe(for: name, at: nameRange)
+            return pointeePlace(at: holder, in: range).map {
+                .waiting(BarePlace(place: $0, placeType: pointee, range: range))
+            }
+
         // A type's initializers are no property of a value of it, and nor is a name the type lacks.
         case .initializers?, nil:
             reportNoProperty(named: name, at: nameRange, of: holder.type)
             return nil
         }
+    }
+
+    /// The place at the address that the pointer at `pointer` holds, which the source names at `range`. Finding the
+    /// place reads the pointer, which is implicitly copyable, so the read reports nothing.
+    private func pointeePlace(at pointer: TypedPlace, in range: SourceRange) -> CheckedPlace? {
+        let value = BarePlace(place: pointer.place, placeType: pointer.type, range: pointer.place.range)
+        return given(value, to: .operand).map { CheckedPlace(root: .pointee(of: $0, range: range)) }
     }
 
     /// Checks `base[indexExpr]`, the element at a UInt index of the array its base names, which the source writes at
@@ -561,8 +633,8 @@ struct ExpressionChecker {
         switch type {
         // Every scalar compares: an integer or a Bool.
         case .scalar: true
-        // A Void value holds nothing to compare, and a struct and an array have no `==`.
-        case .void, .named, .array: false
+        // A Void value holds nothing to compare, and a struct, an array and a pointer have no `==`.
+        case .void, .named, .array, .pointer: false
         }
     }
 

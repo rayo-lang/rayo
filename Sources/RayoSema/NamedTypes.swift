@@ -70,4 +70,10 @@ struct NamedTypes {
         guard let table else { preconditionFailure("the types aren't laid out yet, so '\(id.name)' has no fields") }
         return table[id].fields
     }
+
+    /// Whether a value of `type` holds a pointer, whole or in a part. Only a body asks, once the types are laid out.
+    func holdsPointer(_ type: RayoType) -> Bool {
+        guard let table else { preconditionFailure("the types aren't laid out yet, so no body is checked") }
+        return table.holdsPointer(type)
+    }
 }

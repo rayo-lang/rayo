@@ -19,9 +19,11 @@ struct LivenessState: DataflowState {
     }
 
     /// Whether some code reads the value that a store to `place` just before this state leaves there: a later read
-    /// of the place, of a part that may lie inside it, or of a value that may hold it.
+    /// of the place, of a part that may lie inside it, or of a value that may hold it. The compiler doesn't track what
+    /// reads the memory at a pointer's address, so any code may read what a store there leaves.
     func reads(_ place: Place) -> Bool {
-        live[place.root]?.values.contains { $0.mayReach(place) } ?? false
+        guard let local = place.local else { return true }
+        return live[local]?.values.contains { $0.mayReach(place) } ?? false
     }
 
     /// The locals holding a value, in whole or in part, that some code reads later.
@@ -63,31 +65,33 @@ struct LivenessState: DataflowState {
     /// Reads each parameter of `body` whose value its caller reads once the function returns.
     private mutating func readReturnedParameters(of body: IRBody) {
         for (index, local) in body.locals.enumerated() where local.parameterConvention?.isReadAtReturn == true {
-            add(LiveRead(place: Place(root: LocalID(index: index))))
+            add(LiveRead(place: Place(root: .local(LocalID(index: index)))))
         }
     }
 
     /// Leaves what `stored` held before a store to it unread by any code after the store.
     private mutating func assign(_ stored: Place, in places: PlaceTypes) {
+        // A store at a pointer's address leaves the locals' values as they are.
+        guard let local = stored.local else { return }
         // A store to an element at an index a local holds doesn't say which element it replaces, and a loop may store
         // a new index in that local before the next read through it, so the store leaves every value live.
         guard stored.indexLocals.isEmpty else { return }
 
         // The store replaces the place's value, and the values of the parts inside it.
-        removeReads(in: stored.root) { stored.mustContain($0.place) }
-        narrowHolders(of: stored, in: places)
+        removeReads(in: local) { stored.mustContain($0.place) }
+        narrowHolders(of: stored, in: local, of: places)
     }
 
     /// Narrows each live read of a place that holds `stored` inside it to the parts beside the path down to `stored`,
-    /// at each level, since a store to `stored` leaves only their values for that read.
-    private mutating func narrowHolders(of stored: Place, in places: PlaceTypes) {
+    /// at each level, since a store to `stored`, a place in `local`, leaves only their values for that read.
+    private mutating func narrowHolders(of stored: Place, in local: LocalID, of places: PlaceTypes) {
         // A read that already skips the element `stored` lies in leaves it to a later store, and stays as it is.
         let isHolder = { (read: LiveRead) in read.place.mustContain(stored) && read.mayReach(stored) }
-        let holders = live[stored.root]?.values.filter(isHolder) ?? []
+        let holders = live[local]?.values.filter(isHolder) ?? []
 
         // Every holder leaves before any narrowed read joins the read live at its place, since a holder still live
         // there would cover the elements the narrowed read skips.
-        removeReads(in: stored.root, where: isHolder)
+        removeReads(in: local, where: isHolder)
 
         for holder in holders {
             // The holder keeps what it reads beside the path, and so does each level below it, read whole until now.
@@ -118,9 +122,11 @@ struct LivenessState: DataflowState {
         }
     }
 
-    /// Adds `read` to the read live at its place, which then stands for both.
+    /// Adds `read` to the read live at its place, which then stands for both. A read at a pointer's address reads no
+    /// local's value.
     private mutating func add(_ read: LiveRead) {
-        live[read.place.root, default: [:]][read.place, default: read].cover(read)
+        guard let local = read.place.local else { return }
+        live[local, default: [:]][read.place, default: read].cover(read)
     }
 
     /// Removes the reads of places in `local` that `isRemoved` picks, and leaves the local out once none is left.

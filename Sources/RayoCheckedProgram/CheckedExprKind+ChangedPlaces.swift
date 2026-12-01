@@ -15,8 +15,8 @@ extension CheckedExprKind {
             operand.mayChangePlaces
         case .binary(_, let left, let right):
             left.mayChangePlaces || right.mayChangePlaces
-        case .call(_, let arguments):
-            arguments.contains(where: \.mayChangePlaces)
+        case .call(_, let arguments, let pointers):
+            pointers.mayChangePointees || arguments.contains(where: \.mayChangePlaces)
         case .if(let condition, let then, let otherwise):
             condition.mayChangePlaces || then.mayChangePlaces || otherwise.mayChangePlaces
         case .block(let statements, let value):
@@ -35,9 +35,12 @@ extension CheckedBranch {
 }
 
 extension CheckedPlace {
-    /// Whether naming the place may change a place: its root's value or an index in it may.
+    /// Whether naming the place may change a place: its root's value, the pointer it lies at, or an index in it may.
     var mayChangePlaces: Bool {
-        if case .temporary(let value) = root, value.mayChangePlaces { return true }
+        switch root {
+        case .temporary(let value), .pointee(let value, _): if value.mayChangePlaces { return true }
+        case .local: break
+        }
         return steps.contains { step in
             if case .element(let index, _, _) = step { index.mayChangePlaces } else { false }
         }
