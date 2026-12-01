@@ -607,14 +607,14 @@ struct ExpressionChecker {
         return (CheckedPlace(root: .pointee(of: address, range: range)), pointee)
     }
 
-    /// Reports that a value of `type` has no property called `name`, which the source writes at `nameRange`. An
-    /// array has a property besides fields, its count, so the error names the property a member of it; any other
-    /// type's properties are fields alone.
+    /// Reports that a value of `type` has no property called `name`, which the source writes at `nameRange`.
     private func reportNoProperty(named name: String, at nameRange: SourceRange, of type: RayoType) {
-        let code: ErrorCode = if case .array = type {
-            .noSuchMember(type: typeName(of: type), name: name)
-        } else {
-            .noSuchField(type: typeName(of: type), field: name)
+        let code: ErrorCode = switch type {
+        // An array has its count besides fields, and a pointer its pointee and its methods, so the error names the
+        // property a member.
+        case .array, .pointer: .noSuchMember(type: typeName(of: type), name: name)
+        // Any other type's properties are fields alone.
+        case .scalar, .void, .named: .noSuchField(type: typeName(of: type), field: name)
         }
         errors.report(code, at: nameRange)
     }

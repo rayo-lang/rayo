@@ -125,9 +125,23 @@ struct CallChecker {
             reachingNothing(reporting: .notAFunction(name: name), at: nameRange, passing: arguments)
         // A type's initializers aren't called through a value of the type, and any other member would be a method.
         case .initializers?, nil:
-            reachingNothing(reporting: .unsupportedMemberCall, at: calleeRange, passing: arguments)
+            missingMethodCall(named: name, at: nameRange, of: receiver.type, calledAt: calleeRange,
+                              passing: arguments)
         }
         return call.map { .typed($0) }
+    }
+
+    /// Reports a call of `name`, written at `nameRange`, through a value of `type`, which has no method of that name,
+    /// with the errors of each argument.
+    private func missingMethodCall(named name: String, at nameRange: SourceRange, of type: RayoType,
+                                   calledAt calleeRange: SourceRange, passing arguments: [Argument]) -> CheckedExpr? {
+        let (code, range): (ErrorCode, SourceRange) = switch type {
+        // A pointer has methods, so it lacks only this one, as it would lack a property of the name.
+        case .pointer: (.noSuchMember(type: expressions.typeName(of: type), name: name), nameRange)
+        // No other type has a method.
+        case .scalar, .void, .named, .array: (.unsupportedMemberCall, calleeRange)
+        }
+        return reachingNothing(reporting: code, at: range, passing: arguments)
     }
 
     /// Checks `receiver.method(arguments)`, a call that the source writes at `range` of a method of `receiver`, a

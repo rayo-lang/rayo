@@ -133,6 +133,15 @@ struct PointerMemberCallTests {
         #expect(reported.map(\.code) == [expected])
         #expect(coveredText(reported, in: source) == [covered])
     }
+
+    // A pointer has methods as well as its `pointee`, so a name it lacks is no member, whether it is called or not.
+    @Test(arguments: ["print(p.foo(1))", "print(p.foo)", "unsafe { p.foo = 1 }", "let r = copy p.foo"])
+    func `a name a pointer lacks is reported as no member of it, at the name`(statement: String) {
+        let source = mainSource("\(pointersToLocals)\n\(statement)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [.noSuchMember(type: "*Int", name: "foo")])
+        #expect(coveredText(reported, in: source) == ["foo"])
+    }
 }
 
 struct PointerOffsetTests {
