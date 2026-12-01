@@ -3,11 +3,12 @@ import RayoSource
 /// What an access does, to which place, and where the source names the place.
 public struct Access: Equatable, Sendable {
     public var kind: AccessKind
+    /// Whether the call the access is lent to may keep the place's address once it returns, as `ptr(to:)` does, so
+    /// code may reach the place through a pointer at any point after. It is stored beside `kind`, in the word that
+    /// already holds it, so an access, and each effect that begins one, takes no more memory for it.
+    public var isAddressed: Bool
     public var place: Place
     public var range: SourceRange
-    /// Whether the call the access is lent to may keep the place's address once it returns, as `ptr(to:)` does, so
-    /// code may reach the place through a pointer at any point after.
-    public var isAddressed: Bool
 
     public init(_ kind: AccessKind, to place: Place, at range: SourceRange, isAddressed: Bool = false) {
         self.kind = kind

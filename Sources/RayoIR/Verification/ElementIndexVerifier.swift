@@ -40,6 +40,8 @@ struct ElementIndexVerifier {
 
     /// Throws where a step of `place` into an element at an index a local holds needs a check of its own.
     private func verifyIndices(in place: Place) throws(IRViolation) {
+        // Only a step into an element at a local's index needs the type it steps from, and most places take none.
+        guard place.steps.contains(where: { if case .elementAt = $0 { true } else { false } }) else { return }
         guard var type = try? place.root.type(in: body) else {
             preconditionFailure("the IR's types are verified before its indices")
         }

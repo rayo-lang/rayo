@@ -4,19 +4,29 @@ import RayoSource
 /// A local, or the place at the address a local holds, or a part of either that steps from it lead to. Two places are
 /// equal where they take the same steps from the same root, wherever the source names each.
 public struct Place: Hashable, Sendable {
-    public var root: PlaceRoot
+    /// The root in one word: the index of its local where it is a local, and the complement of the pointer's index,
+    /// which is negative, where it is the place at a pointer's address. Places fill the IR and the states its analyses
+    /// copy, so a place keeps to the two words a local and its steps take, where an enum of the root would add a third.
+    private let packedRoot: Int
     /// The steps from the root to the place, outermost first; none where the place is the root itself.
-    public var steps: [PlaceStep]
+    public let steps: [PlaceStep]
 
     public init(root: PlaceRoot, steps: [PlaceStep] = []) {
-        self.root = root
+        packedRoot = switch root {
+        case .local(let local): local.index
+        case .pointee(let pointer): ~pointer.index
+        }
         self.steps = steps
+    }
+
+    public var root: PlaceRoot {
+        packedRoot >= 0 ? .local(LocalID(index: packedRoot)) : .pointee(of: LocalID(index: ~packedRoot))
     }
 
     /// The local the place lies in, or nil where it lies at the address a pointer holds, which the compiler doesn't
     /// track.
     public var local: LocalID? {
-        if case .local(let local) = root { local } else { nil }
+        packedRoot >= 0 ? LocalID(index: packedRoot) : nil
     }
 
     /// The place that `step` leads to from this one.
@@ -45,7 +55,9 @@ public struct Place: Hashable, Sendable {
         at range: SourceRange, _ visit: (Effect) throws(Failure) -> Void,
     ) throws(Failure) {
         if case .pointee(let pointer) = root { try visit(.read(Place(root: .local(pointer)), at: range)) }
-        for local in indexLocals { try visit(.read(Place(root: .local(local)), at: range)) }
+        // Every analysis finds the effects of each place it meets, so the steps are read in place, with no array of
+        // `indexLocals` made for each.
+        for case .elementAt(let local) in steps { try visit(.read(Place(root: .local(local)), at: range)) }
     }
 
     /// The type of the value at the place in `body`, a body of a program whose structs `types` holds, and which holds
@@ -64,7 +76,7 @@ public struct Place: Hashable, Sendable {
     /// steps first. A store asks this to find which values it replaces. So `a[%8]` certainly contains neither `a[%9]`
     /// nor `a[0]`, though it may overlap both.
     public func mustContain(_ other: Place) -> Bool {
-        root == other.root && other.steps.starts(with: steps)
+        packedRoot == other.packedRoot && other.steps.starts(with: steps)
     }
 
     /// Whether this place and `other` may overlap: whether one may lie inside the other when the code runs. A rule
@@ -73,7 +85,7 @@ public struct Place: Hashable, Sendable {
     /// inside each. An element at an index a local holds may be any element of its array. A pointer may point
     /// anywhere, so a place at a pointer's address may overlap any place but those beside it at the same address.
     public func mayOverlap(_ other: Place) -> Bool {
-        guard root == other.root else { return local == nil || other.local == nil }
+        guard packedRoot == other.packedRoot else { return local == nil || other.local == nil }
         return zip(steps, other.steps).allSatisfy { $0.mayLeadToSamePart(as: $1) }
     }
 }
