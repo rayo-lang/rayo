@@ -176,11 +176,11 @@ struct CallChecker {
     /// is no value, so it is checked as a type, and the type picks the call's signature.
     private func castCall(on receiver: CheckedExpr, pointingTo pointee: RayoType, passing arguments: [Argument],
                           in range: SourceRange) -> CheckedExpr? {
-        // Of the arguments of a call that passes too many or too few, those that aren't a type are values, which are
-        // still checked.
         let method = PointerMethod.cast
         guard arguments.count == 1 else {
             let code = ErrorCode.argumentCount(name: method.name, takes: ArgumentCount(1), passes: arguments.count)
+            // Of the arguments of a call that passes too many or too few, those that aren't a type are values, which
+            // are still checked.
             let values = arguments.filter { Self.typeName(writtenAs: $0.value) == nil }
             return reachingNothing(reporting: code, at: range, passing: values)
         }
