@@ -70,6 +70,9 @@ public struct TypeTable: Equatable, Sendable {
     /// program whose values fit on one target's stack fits on every target's.
     static let largestStackValue = Int(Int32.max)
 
+    /// How a pointer lies in memory: one 64-bit address. The emitter refuses a target whose pointers differ.
+    public static let pointerLayout = Layout(size: 8, alignment: 8)
+
     /// Whether a value of `type`, which fits in memory, may lie on the stack: it is Void, or its size is at most
     /// `largestStackValue`.
     package func fitsOnStack(_ type: RayoType) -> Bool {
@@ -105,8 +108,8 @@ public struct TypeTable: Equatable, Sendable {
         case .scalar(let scalar): scalar.layout
         case .named(.structure): structLayout(of: type, inside: enclosing)?.layout
         case .array(let count, let element): layout(of: element, inside: enclosing)?.array(of: count)
-        // A pointer is one address, whatever it points to. Every target rayoc builds for has 64-bit addresses.
-        case .pointer: Layout(size: 8, alignment: 8)
+        // A pointer is one address, whatever it points to.
+        case .pointer: Self.pointerLayout
         case .void: preconditionFailure("no value of type Void lies in memory")
         }
     }

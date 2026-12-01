@@ -51,6 +51,13 @@ public struct TargetMachine: ~Copyable {
         LLVMDisposeTargetData(layout)
     }
 
+    /// How many bytes a pointer takes on the target.
+    public var pointerSize: Int {
+        let layout = LLVMCreateTargetDataLayout(ref)
+        defer { LLVMDisposeTargetData(layout) }
+        return Int(LLVMPointerSize(layout))
+    }
+
     /// Runs over `module` the optimisations a C compiler runs at -O2.
     public func optimize(_ module: borrowing Module) throws(LLVMError) {
         // Run clang's -O2 pipeline, which reads the host's details from this machine.

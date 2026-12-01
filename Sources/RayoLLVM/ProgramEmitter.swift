@@ -20,11 +20,19 @@ struct ProgramEmitter: ~Copyable {
     private let runtime: Runtime
 
     /// Makes an empty module named `sourcePath`, configured to compile as `target` does, with the runtime parsed
-    /// beside it.
+    /// beside it. Throws where `target`'s pointers aren't the size that every pointer's layout takes.
     init(sourcePath: String, for target: borrowing TargetMachine, build: Build) throws(LLVMError) {
         module = context.makeModule(named: sourcePath)
         builder = context.makeBuilder()
         target.configure(module)
+
+        // Every type is laid out with pointers of one size, which the target's must be.
+        let pointerSize = TypeTable.pointerLayout.size
+        guard target.pointerSize == pointerSize else {
+            throw LLVMError(message: "rayoc lays out a pointer in \(pointerSize) bytes, but '\(target.triple)' has "
+                + "\(target.pointerSize)-byte ones")
+        }
+
         let functionAttributes = Self.functionAttributes(for: target)
         runtime = try Runtime(in: context, for: module, functionAttributes: functionAttributes)
         self.functionAttributes = functionAttributes
