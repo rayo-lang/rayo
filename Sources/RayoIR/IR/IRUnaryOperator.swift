@@ -17,7 +17,7 @@ public enum IRUnaryOperator: Hashable, Sendable, CaseIterable, CustomStringConve
     }
 
     /// The types of the operand the operator takes.
-    public var operands: OperandKind {
+    public var operandKind: OperandKind {
         switch self {
         case .negate: .integer
         case .not: .bool

@@ -173,7 +173,8 @@ struct FunctionVerifier {
     /// The type of `operand`, which `op` must take.
     private func operandType(of op: IRUnaryOperator, _ operand: Operand) throws(IRViolation) -> RayoType {
         let operandType = try type(of: operand)
-        guard op.operands.takes(operandType) else { throw unfit(op, given: operandType, taking: op.operands) }
+        let kind = op.operandKind
+        guard kind.takes(operandType) else { throw unfit(op, given: operandType, taking: kind.description) }
         return operandType
     }
 
@@ -182,18 +183,18 @@ struct FunctionVerifier {
         -> RayoType {
         // The left operand must be of a type `op` takes.
         let leftType = try type(of: left)
-        guard op.operands.takes(leftType) else { throw unfit(op, given: leftType, taking: op.operands) }
+        let kind = op.operandKind
+        guard kind.takes(leftType) else { throw unfit(op, given: leftType, taking: kind.description) }
 
         // The right one must be of the same type.
         let rightType = try type(of: right)
-        guard rightType == leftType else { throw unfit(op, given: rightType, taking: leftType) }
+        guard rightType == leftType else { throw unfit(op, given: rightType, taking: leftType.description) }
         return leftType
     }
 
-    /// The violation of an operator `op` given an operand of `given`, where it takes what `taken` names, such as `an
-    /// integer` or `Int`.
-    private func unfit(_ op: some CustomStringConvertible, given: RayoType,
-                       taking taken: some CustomStringConvertible) -> IRViolation {
+    /// The violation of an operator `op` given an operand of `given`, where it takes what `taken` says, such as
+    /// `an integer` or `Int`.
+    private func unfit(_ op: some CustomStringConvertible, given: RayoType, taking taken: String) -> IRViolation {
         violation("the IR gives '\(op)' an operand of type \(given), where it takes \(taken)")
     }
 

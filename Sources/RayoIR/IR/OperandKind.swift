@@ -6,6 +6,7 @@ public enum OperandKind: Hashable, Sendable, CustomStringConvertible {
     case integer
     /// Any scalar type: an integer type or Bool.
     case scalar
+    /// Bool alone.
     case bool
 
     /// Whether an operator of this kind takes an operand of `type`.

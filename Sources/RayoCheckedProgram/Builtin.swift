@@ -8,10 +8,10 @@ public enum Builtin: CaseIterable, Hashable, Sendable {
     /// can't hold panics where overflow checks are on, and keeps the low bits that fit where they are off.
     case conversion(from: ScalarType, to: ScalarType)
 
-    /// Every built-in the prelude declares: a `print` of each scalar type it prints, then each type's conversions,
+    /// Every built-in the prelude declares: a `print` of each printable scalar type, then each type's conversions,
     /// from each type in turn.
     public static var allCases: [Builtin] {
-        ScalarType.printed.map(Builtin.print) + ScalarType.prelude.flatMap(conversions(to:))
+        ScalarType.printable.map(Builtin.print) + ScalarType.prelude.flatMap(conversions(to:))
     }
 
     /// The conversions to `target`, from each scalar type it converts from.

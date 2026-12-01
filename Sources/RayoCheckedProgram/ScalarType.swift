@@ -44,9 +44,9 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     /// The scalar types the prelude declares, in the order it declares their built-ins.
     public static let prelude: [ScalarType] = [.int, .uint, .bool] + fixedWidthIntegers
 
-    /// The scalar types the prelude's `print` takes. The runtime prints a value of each with a function named for it,
-    /// such as `rayo.print_uint` for UInt, which a type added here needs too.
-    public static let printed: [ScalarType] = [.int, .uint, .bool]
+    /// The scalar types that `print` takes. The runtime has a function that prints each one, such as `rayo.print_uint`
+    /// for UInt, so a type added here needs one too.
+    public static let printable: [ScalarType] = [.int, .uint, .bool]
 
     /// The prelude's scalar type called `name`, or nil where it has none.
     public static func named(_ name: String) -> ScalarType? {
