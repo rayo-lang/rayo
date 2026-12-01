@@ -54,7 +54,7 @@ public struct Place: Hashable, Sendable {
     ///
     /// Every analysis walks the effects of each place it meets, and most places make no such read, so the walk is
     /// inlined where it is lent `visit`, and reads the steps in place, with no array of `indexLocals` made for each.
-    @inline(__always)
+    @inline(always)
     func forEachFindingRead<Failure: Error>(
         at range: SourceRange, _ visit: (Effect) throws(Failure) -> Void,
     ) throws(Failure) {
