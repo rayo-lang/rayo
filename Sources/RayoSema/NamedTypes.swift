@@ -78,10 +78,10 @@ struct NamedTypes {
         return table[id].fields
     }
 
-    /// What a function whose parameters are of `parameters` and whose result is a value of `result` may do through
+    /// What `callee`, whose parameters are of `parameters` and whose result is a value of `result`, may do through
     /// pointers. Only a body asks, once the types are laid out.
-    func pointers(ofFunctionTaking parameters: [RayoType], returning result: RayoType) -> CallPointers {
+    func pointers(of callee: Callee, taking parameters: [RayoType], returning result: RayoType) -> CallPointers {
         guard let table else { preconditionFailure("the types aren't laid out yet, so no body is checked") }
-        return CallPointers(ofFunctionTaking: parameters, returning: result, among: table)
+        return callee.pointers(taking: parameters, returning: result, among: table)
     }
 }

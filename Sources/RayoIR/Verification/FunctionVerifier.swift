@@ -223,20 +223,22 @@ struct FunctionVerifier {
         return callee.result(in: functions)
     }
 
-    /// Throws where `argument`, passed to `callee`, called `name`, is an access that is addressed where the callee
-    /// keeps no lent address, or unaddressed where it may keep one, or is no access where `callee` is `ptr(to:)`.
+    /// Throws where `argument`, passed to `callee`, called `name`, isn't addressed as the callee's keeping of lent
+    /// addresses needs.
     private func verifyAddressing(
         of argument: CallArgument, to callee: Callee, named name: String,
     ) throws(IRViolation) {
         switch argument {
-        // The ownership stage keeps a place alive past the call only where the access that lends it is addressed.
+        // An access is addressed exactly where the callee may keep the address of the place it lends: the ownership
+        // stage keeps a place alive past the call only by that mark.
         case .access(let id):
             let access = try access(id)
             let keepsAddresses = callee.pointers(in: functions, among: types).mayKeepLentAddresses
             guard access.isAddressed != keepsAddresses else { return }
             let unaddressed = ArgumentPassing.access(access.kind).description
-            let given = access.isAddressed ? "an addressed \(access.kind.rawValue) access" : unaddressed
-            let taken = keepsAddresses ? "an addressed access" : unaddressed
+            let addressed = "an addressed \(access.kind.rawValue) access"
+            let given = access.isAddressed ? addressed : unaddressed
+            let taken = keepsAddresses ? addressed : unaddressed
             throw violation("the IR passes '\(name)' \(given), where it takes \(taken)")
         // `ptr(to:)` gives back the address of a place, so it takes nothing but an access to one.
         case .operand:

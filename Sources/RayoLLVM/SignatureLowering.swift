@@ -30,8 +30,8 @@ struct SignatureLowering {
         types.scalarCount(of: type) <= Self.smallValueScalarLimit
     }
 
-    /// How `parameter` is passed, where a pointer that passes it may outlive the call if its function `keepsAddress`
-    /// of a place lent to it.
+    /// How `parameter` is passed. A pointer that passes it may outlive the call where its function may keep the
+    /// address of a place lent to it.
     private func passing(of parameter: FunctionParameter, keepingAddress keepsAddress: Bool) -> ParameterPassing {
         let type = parameter.type
         // A mutable argument is changed in the caller's place, whatever its size.
@@ -77,7 +77,7 @@ struct SignatureLowering {
 
     /// The attributes of a pointer, passed as an argument, to a value of `type`, with `access`, which says who reaches
     /// the value while the call runs and whether the callee writes it. A copy of the pointer may outlive the call
-    /// where its function `keepsAddress` of a place lent to it.
+    /// where its function may keep the address of a place lent to it.
     private func pointerAttributes(
         to type: RayoType, access: [Attribute], keepingAddress keepsAddress: Bool,
     ) -> [Attribute] {

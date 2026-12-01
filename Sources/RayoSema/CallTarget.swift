@@ -17,29 +17,15 @@ enum CallTarget {
     ) -> CheckedExprKind {
         let passed = zip(arguments, parameters).map { CheckedArgument(passing: $0, as: $1.convention) }
         switch self {
+        // A parameter with no type was reported, and holds no pointer.
         case .callee(let callee):
-            let pointers = Self.pointers(of: callee, taking: parameters, returning: result, among: types)
+            let pointers = types.pointers(of: callee, taking: parameters.compactMap(\.type), returning: result)
             return .call(callee, arguments: passed, pointers: pointers)
         case .method(let method, let receiver):
             let passedReceiver = CheckedArgument(passing: receiver, as: method.parameters[0].convention)
-            let pointers = Self.pointers(of: .builtin(method), taking: parameters, returning: result, among: types)
-            return .call(.builtin(method), arguments: [passedReceiver] + passed, pointers: pointers)
+            return .call(.builtin(method), arguments: [passedReceiver] + passed, pointers: method.pointers)
         case .filledArray:
             return .filledArray(arguments[0])
-        }
-    }
-
-    /// What `callee`, whose parameters are `parameters` and whose result is a value of `result`, may do through
-    /// pointers.
-    private static func pointers(
-        of callee: Callee, taking parameters: [Parameter], returning result: RayoType, among types: NamedTypes,
-    ) -> CallPointers {
-        switch callee {
-        case .builtin(let builtin):
-            builtin.pointers
-        // A parameter whose type isn't known was reported, and holds no pointer.
-        case .function:
-            types.pointers(ofFunctionTaking: parameters.compactMap(\.type), returning: result)
         }
     }
 }

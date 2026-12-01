@@ -141,8 +141,9 @@ private func computing(_ value: String, on operands: [String], into result: Stri
 }
 
 /// A program whose `main` assigns its Int local `%0`, runs `begin`, where it isn't empty, and then passes `argument` to
-/// `f`, whose one parameter is `parameter`, its convention and type.
-private func passing(_ begin: String, _ argument: String, to parameter: String) -> String {
+/// `f`, whose one parameter is `parameter`, its convention and type, and which returns a value of `result`.
+private func passing(_ begin: String, _ argument: String, to parameter: String, returning result: String = "Void")
+    -> String {
     let begun = begin.isEmpty ? "" : "\n  \(begin)"
     let body = """
           var %0 x: Int @1:1-1:2
@@ -151,7 +152,7 @@ private func passing(_ begin: String, _ argument: String, to parameter: String) 
           _ = call "f(_: \(parameter))"(\(argument)) @1:1-1:2
           return
         """
-    return main(body, after: "func \"f(_: \(parameter))\"(_: \(parameter)) -> Void")
+    return main(body, after: "func \"f(_: \(parameter))\"(_: \(parameter)) -> \(result)")
 }
 
 /// A program whose `main` assigns its Int local `%0`, runs `begin`, where it isn't empty, and then passes `argument` to
@@ -166,22 +167,6 @@ private func addressing(_ begin: String, _ argument: String, lent: String) -> St
           %1 @1:1-1:2 = call builtin ptr(to: \(lent)Int)(\(argument)) @1:1-1:2
           return
         """)
-}
-
-/// A program whose `main` lends its Int local `%0` for change, through the access that `access` says, to `f`, which
-/// returns a value of `result`.
-private func lending(by access: String, returning result: String) -> String {
-    let function = "f(_: mutable &Int)"
-    let body = """
-          var %0 x: Int @1:1-1:2
-          temp %1: \(result)
-        bb0:
-          %0 @1:1-1:2 = operand 1 @1:1-1:2
-          begin a0 \(access)
-          %1 @1:1-1:2 = call "\(function)"(a0) @1:1-1:2
-          return
-        """
-    return main(body, after: "func \"\(function)\"(_: mutable &Int) -> \(result)")
 }
 
 private let illTypedIR = [
@@ -513,7 +498,7 @@ private let illTypedIR = [
         testDescription: "a 'ptr(to:)' lent its place by an access that doesn't say the call keeps the address",
         text: addressing("begin a0 modify %0 @1:1-1:2", "a0", lent: "mutable &"),
         function: "main()",
-        message: "the IR passes 'ptr(to: mutable &Int)' a modify access, where it takes an addressed access",
+        message: "the IR passes 'ptr(to: mutable &Int)' a modify access, where it takes an addressed modify access",
     ),
     IllTypedIR(
         testDescription: "a 'ptr(to:)' passed a constant, which no place holds",
@@ -524,15 +509,28 @@ private let illTypedIR = [
     IllTypedIR(
         testDescription: "a function that may keep an address, in the pointer it returns, lent a place by an access "
             + "that doesn't say so",
-        text: lending(by: "modify %0 @1:1-1:2", returning: "*Int"),
+        text: passing("begin a0 modify %0 @1:1-1:2", "a0", to: "mutable &Int", returning: "*Int"),
         function: "main()",
-        message: "the IR passes 'f(_: mutable &Int)' a modify access, where it takes an addressed access",
+        message: "the IR passes 'f(_: mutable &Int)' a modify access, where it takes an addressed modify access",
     ),
     IllTypedIR(
         testDescription: "a function that keeps no address lent a place by an access that says it may",
-        text: lending(by: "modify %0 @1:1-1:2 addressed", returning: "Int"),
+        text: passing("begin a0 modify %0 @1:1-1:2 addressed", "a0", to: "mutable &Int", returning: "Int"),
         function: "main()",
         message: "the IR passes 'f(_: mutable &Int)' an addressed modify access, where it takes a modify access",
+    ),
+    IllTypedIR(
+        testDescription: "a function that may keep an address, in the pointer it returns, lent a place to read by an "
+            + "access that doesn't say so",
+        text: passing("begin a0 read %0 @1:1-1:2", "a0", to: "&Int", returning: "*Int"),
+        function: "main()",
+        message: "the IR passes 'f(_: &Int)' a read access, where it takes an addressed read access",
+    ),
+    IllTypedIR(
+        testDescription: "a function that keeps no address lent a place to read by an access that says it may",
+        text: passing("begin a0 read %0 @1:1-1:2 addressed", "a0", to: "&Int", returning: "Int"),
+        function: "main()",
+        message: "the IR passes 'f(_: &Int)' an addressed read access, where it takes a read access",
     ),
     IllTypedIR(
         testDescription: "a run that starts at a primary initializer",

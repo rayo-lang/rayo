@@ -338,7 +338,7 @@ struct SignatureLoweringTests {
 
     // A pointer that a parameter or the result holds may carry the address of a place lent to the function out of
     // the call, so no copy of the pointer that passes the place is known to end with the call.
-    @Test func `a pointer parameter is uncaptured unless a parameter or the result holds a pointer`() throws {
+    @Test func `an argument passed as a pointer may be kept where a parameter or the result holds a pointer`() throws {
         let holder = RayoType.named(.structure(StructID(index: 2, name: "Holder")))
         let signatures: [(others: [RayoType], result: RayoType, keepsAddress: Bool)] = [
             (others: [.pointer(.int)], result: .void, keepsAddress: true),
@@ -361,7 +361,8 @@ struct SignatureLoweringTests {
                     .callerPlace([.noAlias] + int), .callerPlace([.noAlias, .readOnly] + trio),
                     .filledSlot([.noAlias] + trio),
                 ]
-                #expect(Array(signature(parameters, result).parameters.prefix(3)) == expected)
+                let passings = Array(signature(parameters, result).parameters.prefix(3))
+                #expect(passings == expected, "a function that also takes \(others) and returns \(result)")
             }
         }
     }
