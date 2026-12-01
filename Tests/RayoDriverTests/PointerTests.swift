@@ -117,4 +117,34 @@ struct PointerTests {
             """
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "8\n7\n", errors: ""))
     }
+
+    // Each value is built from reads through a pointer to the place it then goes to, so the reads come before any part
+    // of it is written there.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a value read through a pointer to the place it goes to is read whole before it is written`(mode: [String]) {
+        let source = """
+            struct Pair(var a: Int, var b: Int)
+            func swapped(_ p: *[8 of Int]) -> [8 of Int] {
+                return unsafe [
+                    p.pointee[1], p.pointee[0], p.pointee[3], p.pointee[2],
+                    p.pointee[5], p.pointee[4], p.pointee[7], p.pointee[6],
+                ]
+            }
+            func main() {
+                var x = [1, 2, 3, 4, 5, 6, 7, 8]
+                let p = unsafe ptr(to: mutable x)
+                x = swapped(p)
+                print(x[0] * 100 + x[1] * 10 + x[6])
+                var s = Pair(a: 1, b: 2)
+                let q = unsafe ptr(to: mutable s)
+                s = unsafe Pair(a: q.pointee.b, b: q.pointee.a)
+                print(s.a * 10 + s.b)
+                var y = [1, 2]
+                let r = unsafe ptr(to: mutable y)
+                y = unsafe [r.pointee[1], r.pointee[0]]
+                print(y[0] * 10 + y[1])
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "218\n21\n21\n", errors: ""))
+    }
 }
