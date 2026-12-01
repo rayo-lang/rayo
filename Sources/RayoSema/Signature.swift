@@ -97,8 +97,8 @@ extension Signature {
     /// The signature of a built-in function, under the name a call writes to reach it. A borrowing built-in is lent
     /// bare temporaries, but for `ptr(to:)`, whose result is its argument's address.
     init(of builtin: Builtin) {
-        let kind: ParameterKind = if case .address = builtin { .address } else { .function }
-        let parameters = builtin.parameters.map { Parameter($0, of: kind, borrowsTemporaries: kind != .address) }
+        let lentTemporary: LentTemporary = if case .address = builtin { .refused } else { .lent }
+        let parameters = builtin.parameters.map { Parameter($0, of: .function, lentTemporary: lentTemporary) }
         self.init(name: builtin.name.spelling, target: .callee(.builtin(builtin)), parameters: parameters,
                   result: .type(builtin.result))
     }
@@ -107,7 +107,7 @@ extension Signature {
     /// each element a copy of its one argument, which its parameter owns.
     init(fillingArrayOf count: Int, _ element: RayoType) {
         let parameter = Parameter(FunctionParameter(label: "repeating", convention: .owned, type: element),
-                                  of: .repeatedElement, borrowsTemporaries: false)
+                                  of: .repeatedElement, lentTemporary: .unsupported)
         self.init(name: Member.initializerName, target: .filledArray, parameters: [parameter],
                   result: .type(.array(count: count, element: element)))
     }

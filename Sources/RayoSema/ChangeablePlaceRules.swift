@@ -5,7 +5,7 @@ import RayoSyntax
 
 /// The rules for a place that changes, whether an assignment changes it or `mutable` lends it for change, so the two
 /// decide alike which places can change. A temporary never changes, since it ends with its statement. Each conformer
-/// says how it changes its place, and what it reports for a `let` or a `ref let` that may not change so.
+/// says how it changes its place, and what it reports for a `let`, a `ref let` or a temporary that may not change so.
 protocol ChangeablePlaceRules: PlaceRules {
     var expressions: ExpressionChecker { get }
 
@@ -18,6 +18,9 @@ protocol ChangeablePlaceRules: PlaceRules {
     /// The error for a place that starts from the `ref let` called `name`, whole or part by part, and may not change
     /// so.
     func refusal(toChangeReferenceLet name: String, holdsParts: Bool) -> ErrorCode
+
+    /// The error for a place that starts from `temporary`, which ends with its statement.
+    func refusal(toChange temporary: CheckedExpr) -> ErrorCode
 }
 
 extension ChangeablePlaceRules {

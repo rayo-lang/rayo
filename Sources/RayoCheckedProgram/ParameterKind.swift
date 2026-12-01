@@ -4,6 +4,4 @@ package enum ParameterKind: Hashable, Sendable, CaseIterable {
     case function
     /// The parameter of an array's `init(repeating:)`, whose argument each element of the array copies.
     case repeatedElement
-    /// The parameter of `ptr(to:)`, whose argument's address the call gives, so the argument must outlive the call.
-    case address
 }

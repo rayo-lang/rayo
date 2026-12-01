@@ -119,7 +119,7 @@ struct ExpressionChecker {
 
         // So does a `mutable`, which lends the place for change.
         case .mutableReference(let lent):
-            mutablyLentValue(of: lent, in: expr.range)
+            mutablyLentValue(of: lent, in: expr.range, isLentForAddress: false)
 
         // An `if` read for its value gives the value of the branch that runs, so its branches' values wait for its
         // position as the `if` does.
@@ -140,14 +140,22 @@ struct ExpressionChecker {
         }
     }
 
+    /// Checks `expr` on its own as the argument of `ptr(to:)`, as `value(of:)` does any other, but for a `mutable` of a
+    /// temporary, which is refused as an address that would outlive the temporary.
+    func addressedValue(of expr: Expr) -> CheckedValue? {
+        guard case .mutableReference(let lent) = expr.kind else { return value(of: expr) }
+        return mutablyLentValue(of: lent, in: expr.range, isLentForAddress: true)
+    }
+
     /// `mutable lent`, written at `range`, waiting for its position. A `&` as `lent` is reported, since the reference
-    /// it makes is a temporary, and so is a place that isn't changeable, wherever the `mutable` stands.
-    private func mutablyLentValue(of lent: Expr, in range: SourceRange) -> CheckedValue? {
+    /// it makes is a temporary, and so is a place that isn't changeable, wherever the `mutable` stands. The flag says
+    /// whether the place is lent to `ptr(to:)`, which gives its address.
+    private func mutablyLentValue(of lent: Expr, in range: SourceRange, isLentForAddress: Bool) -> CheckedValue? {
         switch lent.kind {
         case .reference(let operand):
             mutableOfReference(operand, referenceRange: lent.range, in: range)
         default:
-            MutablyLentPlaceRules(expressions: self).changedPlace(lent).map {
+            MutablyLentPlaceRules(expressions: self, isLentForAddress: isLentForAddress).changedPlace(lent).map {
                 .waiting(MutablyLentPlace(place: $0.place, placeType: $0.type, range: range))
             }
         }

@@ -10,7 +10,7 @@ public enum Builtin: Hashable, Sendable {
     case conversion(from: ScalarType, to: ScalarType)
     /// `ptr(to:)`, which gives the address of the place of type `of` that its argument lends as `lent` says: shared,
     /// or for change.
-    case address(of: RayoType, lent: ParameterConvention)
+    case address(of: RayoType, lent: AddressLend)
 
     /// The name a call writes to reach `ptr(to:)`.
     package static let addressName = "ptr"
@@ -55,7 +55,7 @@ public enum Builtin: Hashable, Sendable {
         case .conversion(let scalar, _):
             [FunctionParameter(label: nil, convention: .owned, type: .scalar(scalar))]
         case .address(let pointee, let lent):
-            [FunctionParameter(label: "to", convention: lent, type: pointee)]
+            [FunctionParameter(label: "to", convention: lent.convention, type: pointee)]
         }
     }
 

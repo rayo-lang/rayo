@@ -89,6 +89,7 @@ struct UntypedAddressTests {
 struct TemporaryAddressTests {
     @Test(arguments: [
         ("unsafe ptr(to: makeEnemy())", "makeEnemy()"),
+        ("unsafe ptr(to: mutable makeEnemy())", "makeEnemy()"),
         ("unsafe ptr(to: makeEnemy().hp)", "makeEnemy()"),
         ("unsafe ptr(to: 1)", "1"),
         ("unsafe ptr(to: copy x)", "copy x"),

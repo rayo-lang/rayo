@@ -132,7 +132,12 @@ extension IRParser {
             try expect("(")
             try expect(word: "to")
             try expect(":")
-            let (lent, pointee) = try conventionAndType()
+            // Each form of `ptr(to:)` is lent its place, shared or for change.
+            let lentAt = current
+            let (convention, pointee) = try conventionAndType()
+            guard let lent = AddressLend.allCases.first(where: { $0.convention == convention }) else {
+                throw IRTextError(at: lentAt, "expected '&' or 'mutable &' before the type, found \(lentAt.kind)")
+            }
             try expect(")")
             return .builtin(.address(of: pointee, lent: lent))
         }

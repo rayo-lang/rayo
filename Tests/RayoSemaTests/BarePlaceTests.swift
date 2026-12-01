@@ -20,7 +20,7 @@ private func boss(
 /// says whether another function of that name, which the call's arguments fit, borrows the argument.
 private func argument(_ convention: ParameterConvention, of kind: ParameterKind = .function,
                       lendable: Bool = false) -> Position {
-    .argument(ArgumentParameter(callee: "keep", convention: convention, kind: kind, borrowsTemporaries: false,
+    .argument(ArgumentParameter(callee: "keep", convention: convention, kind: kind, lentTemporary: .unsupported,
                                 isBorrowedByOverload: lendable))
 }
 
@@ -244,16 +244,18 @@ private enum PositionCase: CaseIterable {
         #expect(takingValue(by: argument(.borrowed)) == .takes(reporting: .unsupportedLentValue))
     }
 
-    @Test func `is lent to a parameter that borrows temporaries, as a built-in's does`() {
-        let builtin = ArgumentParameter(callee: "print", convention: .borrowed, kind: .function,
-                                        borrowsTemporaries: true, isBorrowedByOverload: false)
+    @Test func `is lent to a parameter that is lent temporaries, as a built-in's is`() {
+        let builtin = ArgumentParameter(callee: "print", convention: .borrowed, kind: .function, lentTemporary: .lent,
+                                        isBorrowedByOverload: false)
         #expect(takingValue(by: .argument(builtin)) == .takes(reporting: nil))
     }
 
-    @Test(arguments: [false, true])
-    func `is refused by the parameter of 'ptr(to:)', since its address would outlive it`(borrowsTemporaries: Bool) {
-        let address = ArgumentParameter(callee: "ptr", convention: .borrowed, kind: .address,
-                                        borrowsTemporaries: borrowsTemporaries, isBorrowedByOverload: false)
+    @Test(arguments: [ParameterConvention.borrowed, .mutable])
+    func `is refused by either form of 'ptr(to:)', since its address would outlive it`(
+        _ convention: ParameterConvention,
+    ) {
+        let address = ArgumentParameter(callee: "ptr", convention: convention, kind: .function,
+                                        lentTemporary: .refused, isBorrowedByOverload: false)
         #expect(takingValue(by: .argument(address)) == .refused(.addressOfTemporary(temporary: "makeBoss()")))
     }
 

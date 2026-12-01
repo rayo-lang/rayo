@@ -143,7 +143,7 @@ public enum IRPrinter {
     private static func text(of callee: Callee, in program: IRProgram) -> String {
         switch callee {
         case .builtin(.address(let pointee, let lent)):
-            "builtin \(Builtin.addressName)(to: \(lent.spelling(of: pointee)))"
+            "builtin \(Builtin.addressName)(to: \(lent.convention.spelling(of: pointee)))"
         case .builtin: "builtin \(quoted(callee.name(in: program.functions)))"
         case .function: quoted(callee.name(in: program.functions))
         }

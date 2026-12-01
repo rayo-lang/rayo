@@ -355,6 +355,11 @@ private let malformedIR = [
         error: IRTextError(line: 3, column: 20, message: "no built-in is named \"print()\""),
     ),
     MalformedIR(
+        testDescription: "a 'ptr(to:)' that owns its argument, which no form of it does",
+        text: "func \"f()\"() -> Void {\nbb0:\n  _ = call builtin ptr(to: Int)() @1:1-1:2\n  return\n}",
+        error: IRTextError(line: 3, column: 28, message: "expected '&' or 'mutable &' before the type, found 'Int'"),
+    ),
+    MalformedIR(
         testDescription: "an operation the IR doesn't have",
         text: "func \"f()\"() -> Void {\nbb0:\n  _ = shift 1, 2 @1:1-1:2\n  return\n}",
         error: IRTextError(line: 3, column: 7, message: "no operation is named 'shift'"),

@@ -125,7 +125,7 @@ struct CallChecker {
     /// own, since the member that takes them is known only once the call's position gives its type.
     private func implicitMemberCall(named name: String, at nameRange: SourceRange, passing arguments: [Argument],
                                     in range: SourceRange) -> CheckedValue? {
-        guard let checked = prechecked(arguments) else { return nil }
+        guard let checked = prechecked(arguments, checkingEach: expressions.value(of:)) else { return nil }
         return .waiting(ImplicitMember(name: name, nameRange: nameRange, arguments: checked, range: range))
     }
 
@@ -134,7 +134,7 @@ struct CallChecker {
     /// compiler can't check what code does with the address, so only `unsafe` code takes one.
     private func addressCall(passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
         expressions.requireUnsafe(for: "\(Builtin.addressName)(to:)", at: range)
-        guard let checked = prechecked(arguments) else { return nil }
+        guard let checked = prechecked(arguments, checkingEach: expressions.addressedValue(of:)) else { return nil }
 
         // A call that passes no argument binds no type, and is reported as passing too few. An argument that settles
         // to no type, such as `[]`, reports that as it settles.
@@ -148,14 +148,16 @@ struct CallChecker {
             return nil
         }
 
-        let forms = [ParameterConvention.borrowed, .mutable].map { Signature(of: .address(of: pointee, lent: $0)) }
+        let forms = AddressLend.allCases.map { Signature(of: .address(of: pointee, lent: $0)) }
         return call(among: forms, named: Builtin.addressName, passing: checked, in: range)
     }
 
     /// `arguments`, each with its value checked on its own, or nil where one fails. Every argument is checked, so each
-    /// one's errors are reported, before any failure fails the call.
-    private func prechecked(_ arguments: [Argument]) -> [PrecheckedArgument]? {
-        let values = arguments.map { expressions.value(of: $0.value) }
+    /// one's errors are reported, before any failure fails the call. `check` checks each value on its own.
+    private func prechecked(
+        _ arguments: [Argument], checkingEach check: (Expr) -> CheckedValue?,
+    ) -> [PrecheckedArgument]? {
+        let values = arguments.map { check($0.value) }
         let checked = values.compactMap { $0 }
         // An argument that failed was reported, and the others' literals are settled for their own errors.
         guard checked.count == values.count else {
