@@ -44,7 +44,7 @@ struct AccessExtents {
         var holds = Array(repeating: false, count: body.locals.count)
         for block in body.blocks {
             for case .depend(let place, _) in block.statements {
-                holds[place.root.index] = true
+                if let local = place.local { holds[local.index] = true }
             }
         }
         return holds

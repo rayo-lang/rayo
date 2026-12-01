@@ -29,10 +29,10 @@ package enum Position: Sendable {
     /// What the position does with `place`, written bare there, and the error it reports where the source must write
     /// a mark before the place.
     package func taking(_ place: GivenPlace) -> PlaceTaking {
-        let taking = takingFromLocal(place)
+        let taking = takingFromPlace(place)
         // A part of a temporary, such as `makeEnemy().pos`, is a value that dies with its statement, so no mark is
         // written before it, and the position reports what `takingValue` says of a value no local holds.
-        guard place.source.local != nil else { return PlaceTaking(use: taking.use) }
+        guard place.source.holder != .temporary else { return PlaceTaking(use: taking.use) }
         return taking
     }
 
@@ -64,8 +64,8 @@ package enum Position: Sendable {
         return takingValue(heldBy: { "" }) == .takes(reporting: nil)
     }
 
-    /// What the position does with `place`, and the error it reports, as it does where a local holds the place.
-    private func takingFromLocal(_ place: GivenPlace) -> PlaceTaking {
+    /// What the position does with `place`, and the error it reports, as it does where no temporary holds the place.
+    private func takingFromPlace(_ place: GivenPlace) -> PlaceTaking {
         switch self {
         case .argument(let parameter):
             parameter.taking(place)

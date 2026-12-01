@@ -41,7 +41,8 @@ func program(of functions: [(name: String, text: String)], from stage: IRStage) 
 
 /// The function `name`, made of `blocks`, whose locals are the `var`s `x` (`%0`) and `y` (`%1`), the `let` `k` (`%2`)
 /// and a temporary (`%3`), all Ints, then the `var`s `h` (`%4`), a `Hit`, `s` (`%5`), a `Shot`, `b` (`%6`), a Bool,
-/// and `a` (`%7`), two `Hit`s, and a UInt temporary (`%8`). It takes no parameters, and returns `result`.
+/// `a` (`%7`), two `Hit`s, a UInt temporary (`%8`), and the `var` `p` (`%9`), a pointer to an Int. It takes no
+/// parameters, and returns `result`.
 func function(
     _ blocks: String, named name: String = "f()", result: String = "Void",
 ) -> (name: String, text: String) {
@@ -56,6 +57,7 @@ func function(
           var %6 b: Bool @1:1-1:1
           var %7 a: [2 of Hit] @1:1-1:1
           temp %8: UInt
+          var %9 p: *Int @1:1-1:1
         \(blocks)
         }
         """

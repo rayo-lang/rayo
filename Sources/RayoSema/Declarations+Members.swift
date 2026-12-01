@@ -7,8 +7,15 @@ extension Declarations {
         switch type {
         case .named(.structure(let id)): structMember(named: name, of: id)
         case .array(let count, let element): arrayMember(named: name, count: count, element)
+        case .pointer(let pointee): pointerMember(named: name, pointingTo: pointee)
         case .scalar, .void: preludeMember(named: name, of: type)
         }
+    }
+
+    /// The member called `name` of a pointer to a value of `pointee`: its `pointee`, which a pointer to Void lacks,
+    /// since no value of Void lies at an address.
+    private func pointerMember(named name: String, pointingTo pointee: RayoType) -> Member? {
+        name == "pointee" && pointee != .void ? .pointee(pointee) : nil
     }
 
     /// The member of the struct `id` called `name`: one of its fields, or its primary initializer.

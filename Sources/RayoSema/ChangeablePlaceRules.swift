@@ -84,6 +84,8 @@ extension ChangeablePlaceRules {
         switch root {
         case .local(let local, _): refusal(toChange: local, holdsParts: true)
         case .temporary(let value): refusal(toChange: value)
+        // The place at a pointer's address may change, whatever holds the pointer.
+        case .pointee: nil
         }
     }
 

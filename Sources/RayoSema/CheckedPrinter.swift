@@ -208,6 +208,9 @@ public struct CheckedPrinter: ~Copyable {
         case .temporary(let value):
             line("place temporary\(steps)", depth)
             write(value, depth: depth + 1)
+        case .pointee(let pointer, let range):
+            line("place pointee \(text(of: range))\(steps)", depth)
+            write(pointer, depth: depth + 1)
         }
 
         // Each index, in the order of its step.

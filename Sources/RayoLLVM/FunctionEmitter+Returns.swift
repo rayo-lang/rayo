@@ -74,10 +74,11 @@ extension FunctionEmitter {
         return local.index >= declaration.parameters.count && isResult ? local : nil
     }
 
-    /// The local `operand` reads or moves the whole of, or nil where it is a constant or a field.
+    /// The local `operand` reads or moves the whole of, or nil where it is a constant, a part of a local or a place at
+    /// a pointer's address.
     private static func wholeLocal(of operand: Operand) -> LocalID? {
         switch operand {
-        case .read(let place, _), .move(let place, _): place.steps.isEmpty ? place.root : nil
+        case .read(let place, _), .move(let place, _): place.steps.isEmpty ? place.local : nil
         case .constant: nil
         }
     }

@@ -23,6 +23,20 @@ struct UnusedValueCheckerTests {
         #expect(try checked(function(blocks)).errors == [Diagnostic(.unreadValue(name: "x"), at: at(1))])
     }
 
+    @Test func `a value stored in a local whose address a call takes may be read through a pointer`() throws {
+        let blocks = """
+            bb0:
+              %0 @1:1-1:1 = operand 1 @1:1-1:1
+              begin a0 modify %0 @1:1-1:1
+              %9 @1:1-1:1 = call builtin ptr(to: mutable &Int)(a0) @1:1-1:1
+              %0 @2:1-2:1 = operand 2 @1:1-1:1
+              begin a1 read *%9 @1:1-1:1
+              _ = call builtin "print(_: &Int)"(a1) @1:1-1:1
+              return
+            """
+        #expect(try checked(function(blocks)).errors == [])
+    }
+
     @Test func `a value read on one of the paths from its store is used, though another path overwrites it`() throws {
         let blocks = """
             bb0:

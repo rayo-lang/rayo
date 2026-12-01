@@ -20,6 +20,13 @@ extension FunctionEmitter {
         case .print(let scalar):
             call(runtimeDeclarations.print(scalar, in: program.module), passing: arguments, into: destination,
                  with: program.builder)
+
+        // Taking an address calls nothing: the access the call passes found the place, and its address is the result.
+        case .address:
+            guard case .place(let place) = value(of: arguments[0], with: program.builder) else {
+                preconditionFailure("lowering passes the place whose address is taken as an access")
+            }
+            keep(place.pointer.anyValue, in: destination, with: program.builder)
         }
     }
 

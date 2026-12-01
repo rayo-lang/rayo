@@ -491,6 +491,9 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(318, error: "the parameter '{drop.place}' is never read; write {drop} to drop it")
     case unreadParameter(drop: DropStatement)
+
+    @Code(319, error: "can't move a value out of the place a pointer points to; write 'copy' before it to take a copy")
+    case moveFromPointee
 }
 
 extension ErrorCode {

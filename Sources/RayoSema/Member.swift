@@ -18,6 +18,8 @@ enum Member {
     case field(index: Int, Field)
     /// An array's count, a value property: a UInt that the array's type fixes, which names no place.
     case count(Int)
+    /// A pointer's `pointee`, a place property: it names the place of the type it holds that the pointer points to.
+    case pointee(RayoType)
     /// The type's initializers, under the member name `init`.
     case initializers(Initializers)
 }

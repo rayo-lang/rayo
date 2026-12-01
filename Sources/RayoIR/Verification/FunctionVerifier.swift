@@ -272,7 +272,7 @@ struct FunctionVerifier {
         do {
             return try place.type(in: body, types: types)
         } catch {
-            throw violation("the IR names \(error.step) of a value of type \(error.holder)")
+            throw violation("the IR names \(error.part) of a value of type \(error.holder)")
         }
     }
 

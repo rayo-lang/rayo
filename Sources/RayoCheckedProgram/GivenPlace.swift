@@ -4,8 +4,7 @@ import RayoDiagnostics
 /// the type of the value it holds, where it lies, and how an error names it.
 package struct GivenPlace {
     package var type: RayoType
-    /// Where the place lies, which decides whether code may move the value out of it. Its local is nil where the place
-    /// lies in a temporary, a value that no local holds.
+    /// Where the place lies, which decides whether code may move the value out of it.
     package var source: MoveSource
     /// The place as the source writes it, such as `boss` or `e.stats`, for an error that names it.
     package var spelling: () -> String

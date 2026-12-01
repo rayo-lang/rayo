@@ -115,9 +115,9 @@ final class NameScopes {
         return .instanceField(selfParameter: selfParameter, index: index, field)
     }
 
-    /// The module's functions or type called `name` that `use` finds, or the prelude's type of the name where the
-    /// module has neither, nil when there is none. Where both have the name, a call finds the functions, and any
-    /// other use the kind the name belongs to.
+    /// The module's functions or type called `name` that `use` finds, or the prelude's type or `ptr(to:)` of the name
+    /// where the module has neither, nil when there is none. Where both have the name, a call finds the functions, and
+    /// any other use the kind the name belongs to.
     private func moduleMatch(for name: String, use: NameUse) -> NameMatch? {
         let declarations = file.declarations
         let functions = declarations.functions(named: name)
@@ -131,6 +131,7 @@ final class NameScopes {
         let findsTypeFirst = use == .ordinary && file.declarations.kind(of: name) == .type
         let moduleMatch = findsTypeFirst ? typeMatch ?? functionMatch : functionMatch ?? typeMatch
         return moduleMatch ?? declarations.preludeType(named: name).map(NameMatch.type)
+            ?? (declarations.reachesAddressBuiltin(named: name) ? .addressBuiltin : nil)
     }
 
     /// What a name finds among the module's declarations of one kind: `declared`, what it names of that kind, or

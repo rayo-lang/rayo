@@ -93,6 +93,8 @@ public struct TypeTable: Equatable, Sendable {
         case .scalar(let scalar): scalar.layout
         case .named(.structure): structLayout(of: type, inside: enclosing)?.layout
         case .array(let count, let element): layout(of: element, inside: enclosing)?.array(of: count)
+        // A pointer is one address, whatever it points to. Every target rayoc builds for has 64-bit addresses.
+        case .pointer: Layout(size: 8, alignment: 8)
         case .void: preconditionFailure("no value of type Void lies in memory")
         }
     }

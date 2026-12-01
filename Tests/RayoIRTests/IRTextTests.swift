@@ -105,7 +105,7 @@ struct IRTextTests {
 
         // The statements hold the accesses as they are written.
         let statements = try #require(program.bodies[FunctionID(index: 0)]).blocks[0].statements
-        let access = Access(.read, to: Place(root: LocalID(index: 0)), at: range(2, 3, 2, 4))
+        let access = Access(.read, to: Place(root: .local(LocalID(index: 0))), at: range(2, 3, 2, 4))
         #expect(statements[1] == .begin(AccessID(index: 0), access))
         let arguments: [CallArgument] = [.access(AccessID(index: 0)), .operand(.constant(.integer(2, .int)))]
         #expect(statements[3] == .compute(
@@ -186,10 +186,10 @@ struct IRTextTests {
         let statements = try #require(program.bodies[FunctionID(index: 0)]).blocks[0].statements
         let elements: [Operand] = [
             .constant(.integer(1, .int)),
-            .move(Place(root: LocalID(index: 0)), at: range(2, 3, 2, 4)),
+            .move(Place(root: .local(LocalID(index: 0))), at: range(2, 3, 2, 4)),
         ]
         #expect(statements[0] == .compute(
-            destination: Destination(Place(root: LocalID(index: 0)), at: range(1, 1, 1, 2)),
+            destination: Destination(Place(root: .local(LocalID(index: 0))), at: range(1, 1, 1, 2)),
             value: .array(elements, of: .int), range: range(1, 1, 1, 2),
         ))
     }
@@ -215,8 +215,8 @@ struct IRTextTests {
         // The array holds as many copies as it says, of the value its operand reads.
         let statements = try #require(program.bodies[FunctionID(index: 0)]).blocks[0].statements
         #expect(statements[0] == .compute(
-            destination: Destination(Place(root: LocalID(index: 1)), at: range(1, 1, 1, 2)),
-            value: .filledArray(.read(Place(root: LocalID(index: 0)), at: range(2, 3, 2, 4)), count: 3),
+            destination: Destination(Place(root: .local(LocalID(index: 1))), at: range(1, 1, 1, 2)),
+            value: .filledArray(.read(Place(root: .local(LocalID(index: 0))), at: range(2, 3, 2, 4)), count: 3),
             range: range(1, 1, 1, 2),
         ))
     }
@@ -242,13 +242,55 @@ struct IRTextTests {
         // The index names the array's count, and the read steps into the element at `1`, then the one at `%1`.
         let statements = try #require(program.bodies[FunctionID(index: 0)]).blocks[0].statements
         #expect(statements[0] == .compute(
-            destination: Destination(Place(root: LocalID(index: 1)), at: range(1, 1, 1, 2)),
+            destination: Destination(Place(root: .local(LocalID(index: 1))), at: range(1, 1, 1, 2)),
             value: .index(.constant(.integer(4, .uint)), below: 3), range: range(2, 3, 2, 4),
         ))
-        let element = Place(root: LocalID(index: 0), steps: [.element(1), .elementAt(LocalID(index: 1))])
+        let element = Place(root: .local(LocalID(index: 0)), steps: [.element(1), .elementAt(LocalID(index: 1))])
         #expect(statements[1] == .compute(
-            destination: Destination(Place(root: LocalID(index: 2)), at: range(1, 1, 1, 2)),
+            destination: Destination(Place(root: .local(LocalID(index: 2))), at: range(1, 1, 1, 2)),
             value: .operand(.read(element, at: range(1, 1, 1, 2))), range: range(1, 1, 1, 2),
+        ))
+    }
+
+    @Test func `a pointer type, the address 'ptr(to:)' takes, and places at a pointer's address read back the same`()
+        throws {
+        let text = """
+            main "main()"
+
+            func "main()"() -> Void {
+              var %0 x: Int @1:1-1:1
+              let %1 p: **Int @1:1-1:1
+              temp %2: *Int
+            bb0:
+              begin a0 modify %0 @2:3-2:4
+              %2 @1:1-1:2 = call builtin ptr(to: mutable &Int)(a0) @1:1-1:2
+              end a0
+              *%2 @1:1-1:2 = operand 5 @1:1-1:2
+              %0 @1:1-1:2 = operand read *%2 @1:1-1:2 @1:1-1:2
+              return
+            }
+
+            """
+        let program = try IRParser.program(from: text)
+        #expect(IRPrinter.text(of: program) == text)
+
+        // The call takes the address of an Int it may change, and the store and the read step through the pointer.
+        let body = try #require(program.bodies[FunctionID(index: 0)])
+        #expect(body.locals[1].type == .pointer(.pointer(.int)))
+        let statements = body.blocks[0].statements
+        let address = Callee.builtin(.address(of: .int, lent: .mutable))
+        #expect(statements[1] == .compute(
+            destination: Destination(Place(root: .local(LocalID(index: 2))), at: range(1, 1, 1, 2)),
+            value: .call(address, arguments: [.access(AccessID(index: 0))]), range: range(1, 1, 1, 2),
+        ))
+        let pointee = Place(root: .pointee(of: LocalID(index: 2)))
+        #expect(statements[3] == .compute(
+            destination: Destination(pointee, at: range(1, 1, 1, 2)),
+            value: .operand(.constant(.integer(5, .int))), range: range(1, 1, 1, 2),
+        ))
+        #expect(statements[4] == .compute(
+            destination: Destination(Place(root: .local(LocalID(index: 0))), at: range(1, 1, 1, 2)),
+            value: .operand(.read(pointee, at: range(1, 1, 1, 2))), range: range(1, 1, 1, 2),
         ))
     }
 }

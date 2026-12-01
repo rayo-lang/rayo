@@ -145,7 +145,7 @@ struct ExpressionChecker {
                                     in range: SourceRange) -> CheckedValue? {
         // A place that failed was reported.
         guard let lentPlace = place(operand, under: self) else { return nil }
-        guard lentPlace.place.local != nil else {
+        guard !lentPlace.place.liesInTemporary else {
             file.errors.report(.unsupportedLentValue, at: referenceRange)
             return nil
         }
@@ -383,7 +383,7 @@ struct ExpressionChecker {
             nil
 
         // A function or a type is no place.
-        case .functions:
+        case .functions, .addressBuiltin:
             noPlace(reporting: rules.error(naming: .function, name), at: range)
         case .type:
             noPlace(reporting: rules.error(naming: .type, name), at: range)
@@ -450,11 +450,25 @@ struct ExpressionChecker {
         case .count(let count)?:
             return .typed(CheckedExpr(kind: .arrayCount(holder.place, count: count), type: .uint, range: range))
 
+        // A pointer's `pointee` is the place at the address the pointer holds, which waits for its position as a
+        // field does.
+        case .pointee(let pointee)?:
+            return pointeePlace(at: holder, in: range).map {
+                .waiting(BarePlace(place: $0, placeType: pointee, range: range))
+            }
+
         // A type's initializers are no property of a value of it, and nor is a name the type lacks.
         case .initializers?, nil:
             reportNoProperty(named: name, at: nameRange, of: holder.type)
             return nil
         }
+    }
+
+    /// The place at the address that the pointer at `pointer` holds, which the source names at `range`. Finding the
+    /// place reads the pointer, which is implicitly copyable, so the read reports nothing.
+    private func pointeePlace(at pointer: TypedPlace, in range: SourceRange) -> CheckedPlace? {
+        let value = BarePlace(place: pointer.place, placeType: pointer.type, range: pointer.place.range)
+        return given(value, to: .operand).map { CheckedPlace(root: .pointee(of: $0, range: range)) }
     }
 
     /// Checks `base[indexExpr]`, the element at a UInt index of the array its base names, which the source writes at
@@ -561,8 +575,8 @@ struct ExpressionChecker {
         switch type {
         // Every scalar compares: an integer or a Bool.
         case .scalar: true
-        // A Void value holds nothing to compare, and a struct and an array have no `==`.
-        case .void, .named, .array: false
+        // A Void value holds nothing to compare, and a struct, an array and a pointer have no `==`.
+        case .void, .named, .array, .pointer: false
         }
     }
 

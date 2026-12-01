@@ -38,6 +38,8 @@ struct LLVMTypes {
         case .named(.structure): llvmStruct(type).anyType
         // An LLVM array's elements lie end to end, as each element type's size apart, which is its layout's size.
         case .array(let count, let element): maker.arrayType(of: llvmType(element), count: count)
+        // A pointer is one address, whatever it points to.
+        case .pointer: maker.pointerType
         }
     }
 
@@ -67,8 +69,8 @@ struct LLVMTypes {
     /// splits into many scalars, so a caller that only needs to know how many asks `scalarCount(of:)`.
     func scalars(of type: RayoType) -> [Scalar] {
         switch type {
-        // An integer or a Bool is a scalar of its own.
-        case .scalar:
+        // An integer, a Bool or a pointer is a scalar of its own.
+        case .scalar, .pointer:
             [Scalar(steps: [], type: type)]
 
         // Void holds nothing.
@@ -102,7 +104,7 @@ struct LLVMTypes {
     /// array of any count, since it counts an element's scalars once.
     func scalarCount(of type: RayoType) -> Int {
         switch type {
-        case .scalar: 1
+        case .scalar, .pointer: 1
         case .void: 0
         case .named(.structure): table.fields(of: type).reduce(0) { $0.addingSaturated(scalarCount(of: $1.type)) }
         case .array(let count, let element): count.multipliedSaturated(by: scalarCount(of: element))

@@ -52,6 +52,10 @@ struct CallChecker {
         case .functions(let functions):
             call(among: functions, named: name, passing: arguments, in: range)
 
+        // `ptr(to:)` takes the address of the place its argument names, whose type picks its signatures.
+        case .addressBuiltin:
+            addressCall(passing: arguments, in: range)
+
         // A local or a field of `self` can't be called.
         case .inScope(.local), .instanceField:
             reachingNothing(reporting: .notAFunction(name: name), at: nameRange, passing: arguments)
@@ -110,7 +114,7 @@ struct CallChecker {
 
         let (code, range): (ErrorCode, SourceRange) = switch member {
         // A property gives a value, which can't be called.
-        case .field?, .count?: (.notAFunction(name: name), nameRange)
+        case .field?, .count?, .pointee?: (.notAFunction(name: name), nameRange)
         // A type's initializers aren't called through a value of the type, and any other member would be a method.
         case .initializers?, nil: (.unsupportedMemberCall, calleeRange)
         }
@@ -121,7 +125,33 @@ struct CallChecker {
     /// own, since the member that takes them is known only once the call's position gives its type.
     private func implicitMemberCall(named name: String, at nameRange: SourceRange, passing arguments: [Argument],
                                     in range: SourceRange) -> CheckedValue? {
-        // Every argument is checked, so each one's errors are reported, before any failure fails the call.
+        guard let checked = prechecked(arguments) else { return nil }
+        return .waiting(ImplicitMember(name: name, nameRange: nameRange, arguments: checked, range: range))
+    }
+
+    /// Checks `ptr(to: place)`, a call of the prelude's `ptr(to:)`. Its forms take a place lent shared and one lent
+    /// for change, of the type that the argument's place binds, so the argument is checked on its own first.
+    private func addressCall(passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
+        guard let checked = prechecked(arguments) else { return nil }
+
+        // A call that passes no argument binds no type, and is reported as passing too few. An argument that settles
+        // to no type, such as `[]`, reports that as it settles.
+        guard let argument = checked.first else {
+            errors.report(.argumentCount(name: Builtin.addressName, takes: ArgumentCount(1), passes: 0), at: range)
+            return nil
+        }
+        guard let pointee = argument.value.typeOrDefault else {
+            checkValues(of: checked)
+            return nil
+        }
+
+        let forms = [ParameterConvention.borrowed, .mutable].map { Signature(of: .address(of: pointee, lent: $0)) }
+        return call(among: forms, named: Builtin.addressName, passing: checked, in: range)
+    }
+
+    /// `arguments`, each with its value checked on its own, or nil where one fails. Every argument is checked, so each
+    /// one's errors are reported, before any failure fails the call.
+    private func prechecked(_ arguments: [Argument]) -> [PrecheckedArgument]? {
         let values = arguments.map { expressions.value(of: $0.value) }
         let checked = values.compactMap { $0 }
         // An argument that failed was reported, and the others' literals are settled for their own errors.
@@ -129,12 +159,7 @@ struct CallChecker {
             expressions.reportSettlingErrors(of: values)
             return nil
         }
-
-        let memberArguments = zip(arguments, checked).map {
-            ImplicitMember.Argument(label: $0.label, value: $1, range: $0.range)
-        }
-        let member = ImplicitMember(name: name, nameRange: nameRange, arguments: memberArguments, range: range)
-        return .waiting(member)
+        return zip(arguments, checked).map { PrecheckedArgument(label: $0.label, value: $1, range: $0.range) }
     }
 
     /// Checks a call that reaches no function or struct: reports `error`, where there is one, at `range`, and the

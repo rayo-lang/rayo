@@ -44,16 +44,19 @@ struct DependencyState: DataflowState {
         switch effect {
         // The value at the place now depends on the access too, and on what the access depends on.
         case .depend(let place, let id):
-            localDependencies[place.root.index].formUnion(dependencies(of: id).union([id]))
+            guard let local = place.local else { preconditionFailure("only a 'ref let's local depends on an access") }
+            localDependencies[local.index].formUnion(dependencies(of: id).union([id]))
 
-        // An access depends on what its place's value depends on, since the code reaches that value through it.
+        // An access depends on what its place's value depends on, since the code reaches that value through it. The
+        // compiler tracks no dependence of a value at a pointer's address.
         case .begin(let id, let access):
-            accessDependencies[id.index] = dependencies(of: access.place.root)
+            accessDependencies[id.index] = access.place.local.map(dependencies(of:)) ?? []
 
-        // A value stored in a whole local replaces the old one and what it depended on; one stored in a part of it
-        // leaves what the rest of the local's value depends on.
+        // A value stored in a whole local replaces the old one and what it depended on; one stored in a part of it,
+        // or at a pointer's address, leaves what the rest of the local's value depends on.
         case .store(let destination) where destination.place.steps.isEmpty:
-            localDependencies[destination.place.root.index] = []
+            guard let local = destination.place.local else { break }
+            localDependencies[local.index] = []
 
         // A declaration starts a local's life without a value, and a retirement ends it, so the local depends on
         // nothing.

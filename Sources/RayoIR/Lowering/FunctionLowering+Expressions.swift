@@ -41,8 +41,8 @@ extension FunctionLowering {
     /// that borrows it. The place is read through a read access, which the local's value then depends on, so the
     /// access lasts for as long as the local is used.
     private mutating func borrow(_ place: CheckedPlace, at range: SourceRange, into destination: Destination) {
-        // Checking reports a place that no local holds given to a `ref let`, which has no place to refer to.
-        guard place.local != nil else { preconditionFailure("only a place that a local holds is borrowed") }
+        // Checking reports a place in a temporary given to a `ref let`, which has no place to refer to.
+        guard !place.liesInTemporary else { preconditionFailure("only a place that no temporary holds is borrowed") }
 
         let borrowed = self.place(of: place)
         let access = builder.begin(Access(.read, to: borrowed, at: range))
@@ -79,7 +79,7 @@ extension FunctionLowering {
         // So a copy is made, and a move made, where the source writes it: a later operand that changes the copied
         // place leaves the copy as it was, and one that uses the consumed place finds it moved.
         case .copy, .consume, .unary, .binary, .call, .if, .arrayLiteral, .filledArray:
-            .read(temporary(holding: expr), at: expr.range)
+            .read(Place(root: .local(temporary(holding: expr))), at: expr.range)
         // A block's value is its operand, after its statements, so a place it ends in is read where the operation
         // that uses the block reads it.
         case .block(let statements, let value):
@@ -88,12 +88,13 @@ extension FunctionLowering {
     }
 
     /// Lowers `place` to the IR place it names, computing its root into a new temporary where it is a value that no
-    /// local holds, then each index of an element it steps into, in the order of its steps. The root's value is read,
-    /// so a place that an `if`'s branch gives keeps its value.
+    /// local holds, or the pointer it lies at where it lies at one, then each index of an element it steps into, in the
+    /// order of its steps. The root's value is read, so a place that an `if`'s branch gives keeps its value.
     mutating func place(of place: CheckedPlace) -> Place {
-        let root = switch place.root {
-        case .local(let local, _): local
-        case .temporary(let value): temporary(holding: value).root
+        let root: PlaceRoot = switch place.root {
+        case .local(let local, _): .local(local)
+        case .temporary(let value): .local(temporary(holding: value))
+        case .pointee(let pointer, _): .pointee(of: temporary(holding: pointer))
         }
 
         var lowered = Place(root: root)
@@ -123,8 +124,9 @@ extension FunctionLowering {
 
         let checked = builder.newTemporary(.uint)
         let value = operand(of: index)
-        builder.emit(.index(value, below: count), into: Destination(checked, at: index.range), range: index.range)
-        return .elementAt(checked.root)
+        let destination = Destination(Place(root: .local(checked)), at: index.range)
+        builder.emit(.index(value, below: count), into: destination, range: index.range)
+        return .elementAt(checked)
     }
 
     /// Lowers the count of the array that `place` holds, which the source writes at `range`, to the constant
@@ -138,8 +140,8 @@ extension FunctionLowering {
     }
 
     /// Computes `expr` into a new temporary, or, for an `if`, has the branch that runs compute its value there, and
-    /// returns the temporary's place.
-    private mutating func temporary(holding expr: CheckedExpr) -> Place {
+    /// returns the temporary.
+    private mutating func temporary(holding expr: CheckedExpr) -> LocalID {
         // An `if` computes its value on the path of the branch that runs.
         if case .if(let condition, let then, let otherwise) = expr.kind {
             return lowerIf(condition, then, otherwise, intoTemporaryOf: expr.type, at: expr.range)
@@ -218,12 +220,13 @@ extension FunctionLowering {
     }
 
     /// Lowers `condition` and the branches it chooses between, computing the value of the branch that runs into a
-    /// new temporary of `type` at `range`, and returns the temporary's place.
+    /// new temporary of `type` at `range`, and returns the temporary.
     private mutating func lowerIf(_ condition: CheckedExpr, _ then: CheckedBranch, _ otherwise: CheckedBranch,
-                                  intoTemporaryOf type: RayoType, at range: SourceRange) -> Place {
+                                  intoTemporaryOf type: RayoType, at range: SourceRange) -> LocalID {
         let temporary = builder.newTemporary(type)
         // Only a `ref let` borrows places, into its own local, so no branch whose value a temporary holds borrows one.
-        lowerIf(condition, then, otherwise, into: Destination(temporary, at: range), borrowsPlaces: false)
+        let destination = Destination(Place(root: .local(temporary)), at: range)
+        lowerIf(condition, then, otherwise, into: destination, borrowsPlaces: false)
         return temporary
     }
 
@@ -256,10 +259,10 @@ extension FunctionLowering {
     }
 
     /// Computes `expr`, an operation that is neither a place nor an `if`, into a new temporary that an operand reads,
-    /// and returns the temporary's place.
-    private mutating func lowerIntoTemporary(_ expr: CheckedExpr) -> Place {
+    /// and returns the temporary.
+    private mutating func lowerIntoTemporary(_ expr: CheckedExpr) -> LocalID {
         let temporary = builder.newTemporary(expr.type)
-        compute(expr, into: Destination(temporary, at: expr.range))
+        compute(expr, into: Destination(Place(root: .local(temporary)), at: expr.range))
         return temporary
     }
 
@@ -280,7 +283,7 @@ extension FunctionLowering {
     /// `operand` where it is a constant, and otherwise its value, read into a new temporary of `type` at `range`.
     mutating func readNow(_ operand: Operand, of type: RayoType, at range: SourceRange) -> Operand {
         guard operand.place != nil else { return operand }
-        let temporary = builder.newTemporary(type)
+        let temporary = Place(root: .local(builder.newTemporary(type)))
         builder.emit(.operand(operand), into: Destination(temporary, at: range), range: range)
         return .read(temporary, at: range)
     }
@@ -307,7 +310,7 @@ extension FunctionLowering {
         _ left: CheckedExpr, _ right: CheckedExpr, decidedWhenLeftIs decidingValue: Bool, range: SourceRange,
     ) -> Operand {
         // The result starts as `left`'s value, which is the result when it is `decidingValue`.
-        let result = Destination(builder.newTemporary(.bool), at: range)
+        let result = Destination(Place(root: .local(builder.newTemporary(.bool))), at: range)
         let resultValue = Operand.read(result.place, at: range)
         let leftValue = operand(of: left)
         builder.emit(.operand(leftValue), into: result, range: range)

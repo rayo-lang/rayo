@@ -90,7 +90,7 @@ extension IRParser {
         case .word("end"): try accessEnd()
         case .word("depend"): try dependence()
         // A computation stores its value in a place, or drops it where the text writes `_`.
-        case .word("_"), .symbol("%"): try computation()
+        case .word("_"), .symbol("%"), .symbol("*"): try computation()
         default: nil
         }
     }

@@ -7,6 +7,8 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
     case named(TypeID)
     /// `[count of element]`: `count` values of the element's type, which lie end to end.
     case array(count: Int, element: RayoType)
+    /// `*pointee`: the address of a value of the pointee's type, which the compiler doesn't track.
+    case pointer(RayoType)
 
     public static let int = RayoType.scalar(.int)
     public static let uint = RayoType.scalar(.uint)
@@ -23,6 +25,7 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
         case .void: "Void"
         case .named(let id): id.name
         case .array(let count, let element): "[\(count) of \(element)]"
+        case .pointer(let pointee): "*\(pointee)"
         }
     }
 
@@ -43,9 +46,13 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
     }
 
     /// Whether the type is implicitly copyable: a value of it that a position takes from a place is copied, and the
-    /// place keeps its value, with no `copy` written. A scalar type is. An array never is, and a struct is only by
-    /// listing the conformance, which a struct declaration can't, so no struct is.
+    /// place keeps its value, with no `copy` written. A scalar type is, and so is a pointer, one machine value. An
+    /// array never is, and a struct is only by listing the conformance, which a struct declaration can't, so no struct
+    /// is.
     public var isImplicitlyCopyable: Bool {
-        if case .scalar = self { true } else { false }
+        switch self {
+        case .scalar, .pointer: true
+        case .void, .named, .array: false
+        }
     }
 }

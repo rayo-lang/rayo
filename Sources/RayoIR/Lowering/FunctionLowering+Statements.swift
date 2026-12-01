@@ -65,7 +65,7 @@ extension FunctionLowering {
 
         // A local declared without a value holds none until it is assigned.
         guard let value else { return }
-        compute(value, into: Destination(Place(root: local), at: range))
+        compute(value, into: Destination(Place(root: .local(local)), at: range))
     }
 
     /// Leaves the function with `value`.

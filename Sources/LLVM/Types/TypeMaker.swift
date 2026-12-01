@@ -22,4 +22,9 @@ public struct TypeMaker {
     public func arrayType(of element: some TypeHandle, count: Int) -> AnyType {
         AnyType(LLVMArrayType2(element.anyType.ref, UInt64(count)))
     }
+
+    /// The type of every pointer, whatever it points to.
+    public var pointerType: AnyType {
+        AnyType(LLVMPointerTypeInContext(context.ref, 0))
+    }
 }

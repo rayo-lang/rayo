@@ -27,7 +27,7 @@ struct IRTypeTests {
 
         // A read of a field is of the field's type.
         let somewhere = SourceLocation(line: 1, column: 1, offset: 0)
-        let flagPlace = Place(root: LocalID(index: 0), steps: [.field(1)])
+        let flagPlace = Place(root: .local(LocalID(index: 0)), steps: [.field(1)])
         let flag = Operand.read(flagPlace, at: SourceRange(somewhere, somewhere))
         #expect(flag.type(in: main, types: program.types) == .bool)
     }

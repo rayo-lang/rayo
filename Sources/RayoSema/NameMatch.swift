@@ -11,6 +11,9 @@ enum NameMatch {
     case functions([Signature])
     /// The module's type of that name, or the prelude's that no type or function of the module shadows.
     case type(RayoType)
+    /// The prelude's `ptr(to:)`, which no type or function of the module shadows. The place its argument names binds
+    /// the type it points to, so it has no one signature.
+    case addressBuiltin
     /// A function or a type of the module whose declaration failed, which was reported there, so its uses report
     /// nothing more.
     case failed
@@ -23,7 +26,7 @@ enum NameMatch {
         case .failed, .inScope(.failed): true
         // A call might have meant any of the functions, so one that failed is reached among them.
         case .functions(let functions): functions.contains(where: \.hasFailed)
-        case .inScope(.local), .instanceField, .type: false
+        case .inScope(.local), .instanceField, .type, .addressBuiltin: false
         }
     }
 }

@@ -65,10 +65,15 @@ struct AccessConflicts {
     /// `range`: each that overlaps `place`, where it or the use may change its place. Accesses that the use conflicts
     /// with in the same way, such as the borrows of one place on two paths, are one error, with a note for each.
     private mutating func check(_ reach: Reach, of place: Place, at range: SourceRange, against live: Set<AccessID>) {
+        // The law holds of the places the compiler tracks, and the memory at a pointer's address is none of them, so a
+        // use there, or an access there, conflicts with nothing.
+        guard place.local != nil else { return }
+
         var conflicts: [(code: ErrorCode, borrows: [SourceRange])] = []
         for id in live.sorted() {
             guard let held = accesses[id] else { preconditionFailure("a\(id.index) is live, but nothing begins it") }
-            guard held.place.mayOverlap(place), reach.kind == .modify || held.kind == .modify else { continue }
+            guard held.place.local != nil, held.place.mayOverlap(place), reach.kind == .modify || held.kind == .modify
+            else { continue }
 
             // A live modify access forbids any other access, and a live read access forbids a change or a move.
             let (name, borrowed) = (name(of: place), name(of: held.place))

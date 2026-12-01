@@ -50,7 +50,7 @@ struct Declarations {
     /// initializers are members of the type, which a call reaches through the type.
     mutating func declarePrelude() {
         // A type or a function of the file shadows every prelude function that a call reaches by its name.
-        let functions = Builtin.allCases.filter { $0.initializedType == nil }.map(Signature.init(of:))
+        let functions = Builtin.scalarBuiltins.filter { $0.initializedType == nil }.map(Signature.init(of:))
         for signature in functions where kind(of: signature.name) == nil {
             _ = declare(signature)
         }
@@ -92,7 +92,15 @@ struct Declarations {
         case .scalar, .void: kind(of: name) == nil ? .named(name) : .shadowedPrelude(name)
         // An array is named by its count and its element's name.
         case .array(let count, let element): .named("[\(count) of \(typeName(of: element))]")
+        // A pointer is named by its pointee's name.
+        case .pointer(let pointee): .named("*\(typeName(of: pointee))")
         }
+    }
+
+    /// Whether `name` reaches the prelude's `ptr(to:)`: it is its name, and no type or function of the file shadows
+    /// it.
+    func reachesAddressBuiltin(named name: String) -> Bool {
+        name == Builtin.addressName && kind(of: name) == nil
     }
 
     /// The type that `type` names, or nil after reporting a name that names no type, or an array that can't be.

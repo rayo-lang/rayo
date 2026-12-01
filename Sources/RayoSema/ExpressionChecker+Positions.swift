@@ -8,7 +8,8 @@ extension ExpressionChecker {
     func given(_ bare: BarePlace, to position: Position) -> CheckedExpr? {
         // A place in a temporary, such as `makeEnemy().pos`, is a value, which the position takes or refuses as it
         // does any other.
-        if bare.place.local == nil, !takesValue(at: bare.range, inTemporaryAt: bare.place.root.range, by: position) {
+        if bare.place.liesInTemporary,
+           !takesValue(at: bare.range, inTemporaryAt: bare.place.root.range, by: position) {
             return nil
         }
 
@@ -43,9 +44,18 @@ extension ExpressionChecker {
         let liesInElement = place.steps.contains {
             if case .element = $0 { true } else { false }
         }
-        let source = MoveSource(local: place.local.map { names[$0].kind }, liesInElement: liesInElement)
+        let source = MoveSource(holder: holder(of: place), liesInElement: liesInElement)
         return GivenPlace(type: type, source: source, spelling: { file.spelling(of: place.range) },
                           typeName: { typeName(of: type) })
+    }
+
+    /// What holds `place`, which decides, with whether it lies in an element, whether code may move its value out.
+    private func holder(of place: CheckedPlace) -> MoveSource.Holder {
+        switch place.root {
+        case .local(let local, _): .local(names[local].kind)
+        case .temporary: .temporary
+        case .pointee: .pointee
+        }
     }
 
     /// Reports `error` at `range`, keeping the body's meaning where the error says it does.
@@ -137,10 +147,10 @@ extension ExpressionChecker {
         }
     }
 
-    /// The place that `lent` lends, as a value of the type `expected` names that its position makes `use` of, where a
-    /// local holds it. A `&` of a temporary is reported as unsupported.
+    /// The place that `lent` lends, as a value of the type `expected` names that its position makes `use` of, where no
+    /// temporary holds it. A `&` of a temporary is reported as unsupported.
     private func heldPlace(of lent: LentPlace, fitting expected: Expectation, as use: PlaceUse) -> CheckedExpr? {
-        guard lent.place.local != nil else { return refused(.unsupportedLentValue, at: lent.range) }
+        guard !lent.place.liesInTemporary else { return refused(.unsupportedLentValue, at: lent.range) }
         return referenceFitted(lent.placeExpression(as: use), to: expected)
     }
 
