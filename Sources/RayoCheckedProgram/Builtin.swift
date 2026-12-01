@@ -98,4 +98,15 @@ public enum Builtin: Hashable, Sendable {
         case .distance: .int
         }
     }
+
+    /// What a call of the built-in may do through pointers.
+    package var pointers: CallPointers {
+        switch self {
+        // `ptr(to:)` keeps the address it gives back, and follows no pointer.
+        case .address: CallPointers(mayChangePointees: false, mayKeepLentAddresses: true)
+        // No other built-in follows a pointer or keeps an address: a pointer's method only computes with the address
+        // it is given.
+        case .print, .conversion, .advanced, .distance, .cast: .none
+        }
+    }
 }

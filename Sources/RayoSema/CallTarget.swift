@@ -35,18 +35,11 @@ enum CallTarget {
         of callee: Callee, taking parameters: [Parameter], returning result: RayoType, among types: NamedTypes,
     ) -> CallPointers {
         switch callee {
-        // `ptr(to:)` keeps the address it gives back, and follows no pointer.
-        case .builtin(.address):
-            return CallPointers(mayChangePointees: false, mayKeepLentAddresses: true)
-        // No other built-in follows a pointer or keeps an address: a pointer's method only computes with the address
-        // it is given.
-        case .builtin:
-            return .none
-        // A function may follow a pointer its parameters hold, and keep an address in one they or its result hold.
+        case .builtin(let builtin):
+            builtin.pointers
+        // A parameter whose type isn't known was reported, and holds no pointer.
         case .function:
-            let takesPointer = parameters.contains { $0.type.map(types.holdsPointer) ?? false }
-            return CallPointers(mayChangePointees: takesPointer,
-                                mayKeepLentAddresses: takesPointer || types.holdsPointer(result))
+            types.pointers(ofFunctionTaking: parameters.compactMap(\.type), returning: result)
         }
     }
 }

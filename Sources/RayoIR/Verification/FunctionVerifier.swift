@@ -218,17 +218,32 @@ struct FunctionVerifier {
                 throw violation("the IR passes '\(name)' \(passed), where it takes \(parameter.type)")
             }
             try verify(argument, passedTo: parameter.convention, of: name)
-            if case .builtin(.address) = callee { try verifyAddressed(argument, of: name) }
+            try verifyAddressing(of: argument, to: callee, named: name)
         }
         return callee.result(in: functions)
     }
 
-    /// Throws where `argument`, passed to the `ptr(to:)` called `name`, isn't an addressed access: `ptr(to:)` keeps
-    /// the address of the place it is lent, which the ownership stage must know of the access that lends it.
-    private func verifyAddressed(_ argument: CallArgument, of name: String) throws(IRViolation) {
-        if case .access(let id) = argument, try access(id).isAddressed { return }
-        throw violation("the IR passes '\(name)' \(try passing(of: argument).description), where it takes an addressed "
-            + "access")
+    /// Throws where `argument`, passed to `callee`, called `name`, is an access that is addressed where the callee
+    /// keeps no lent address, or unaddressed where it may keep one, or is no access where `callee` is `ptr(to:)`.
+    private func verifyAddressing(
+        of argument: CallArgument, to callee: Callee, named name: String,
+    ) throws(IRViolation) {
+        switch argument {
+        // The ownership stage keeps a place alive past the call only where the access that lends it is addressed.
+        case .access(let id):
+            let access = try access(id)
+            let keepsAddresses = callee.pointers(in: functions, among: types).mayKeepLentAddresses
+            guard access.isAddressed != keepsAddresses else { return }
+            let unaddressed = ArgumentPassing.access(access.kind).description
+            let given = access.isAddressed ? "an addressed \(access.kind.rawValue) access" : unaddressed
+            let taken = keepsAddresses ? "an addressed access" : unaddressed
+            throw violation("the IR passes '\(name)' \(given), where it takes \(taken)")
+        // `ptr(to:)` gives back the address of a place, so it takes nothing but an access to one.
+        case .operand:
+            guard case .builtin(.address) = callee else { return }
+            let passed = try passing(of: argument).description
+            throw violation("the IR passes '\(name)' \(passed), where it takes an addressed access")
+        }
     }
 
     /// Throws where `argument` isn't passed as a parameter of `convention` of the function `name` takes it.
