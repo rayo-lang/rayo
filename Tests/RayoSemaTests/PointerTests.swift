@@ -186,14 +186,21 @@ struct PointerOffsetTests {
         ("print(unsafe p.advanced(by: 1) == p)", "advanced(by:)", "p.advanced(by: 1)"),
         ("print(p.distance(to: p))", "distance(to:)", "p.distance(to: p)"),
         ("let v = unsafe copy p[1]", "p[1]", "p[1]"),
+        ("let v = unsafe copy p.pointee", "pointee", "pointee"),
+        ("unsafe { p.pointee = Empty() }", "pointee", "pointee"),
     ])
-    func `stepping over the values of a pointer to a type that takes no memory is reported`(
+    func `reaching or stepping over the values of a pointer to a type that takes no memory is reported`(
         statement: String, operation: String, covered: String,
     ) {
         let source = mainSource("var e = Empty()\nlet p = unsafe ptr(to: e)\n\(statement)") + "\nstruct Empty()"
         let reported = diagnostics(source)
         #expect(reported.map(\.code) == [.emptyPointee(operation: operation, type: "Empty")])
         #expect(coveredText(reported, in: source) == [covered])
+    }
+
+    @Test func `the error names the operation and the type whose size is zero`() {
+        #expect(ErrorCode.emptyPointee(operation: "pointee", type: "Empty").message
+            == "'pointee' needs a pointee type whose size isn't zero, and type Empty has size 0")
     }
 }
 

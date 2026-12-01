@@ -441,7 +441,7 @@ public enum ErrorCode: Sendable, Hashable {
         "can't take the address of '{temporary}', since it's dropped right after; store it in a 'var' first")
     case addressOfTemporary(temporary: String)
 
-    @Code(405, error: "'{operation}' needs a pointee that takes memory, and {type.typePhrase} takes none")
+    @Code(405, error: "'{operation}' needs a pointee type whose size isn't zero, and {type.typePhrase} has size 0")
     case emptyPointee(operation: String, type: TypeName)
 
     @Code(406, error: "'{operation}' takes a type, written as its name and '.self', such as 'UInt8.self'")

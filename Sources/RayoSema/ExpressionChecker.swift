@@ -33,8 +33,8 @@ struct ExpressionChecker {
         if !isInsideUnsafe { errors.reportKeepingMeaning(.needsUnsafe(operation: operation), at: range) }
     }
 
-    /// Whether a value of `pointee` takes memory, which `operation`, written at `range`, needs to step from one such
-    /// value to the next, reporting it where it takes none.
+    /// Whether a value of `pointee` takes memory, which `operation`, written at `range`, needs to reach such a value
+    /// at an address, or to step from one to the next, reporting it where it takes none.
     func takesMemory(_ pointee: RayoType, for operation: String, at range: SourceRange) -> Bool {
         if file.declarations.types.takesMemory(pointee) { return true }
         errors.report(.emptyPointee(operation: operation, type: typeName(of: pointee)), at: range)
@@ -516,9 +516,11 @@ struct ExpressionChecker {
             return .typed(CheckedExpr(kind: .arrayCount(holder.place, count: count), type: .uint, range: range))
 
         // A pointer's `pointee` is the place at the address the pointer holds, which waits for its position as a
-        // field does. The compiler can't check that the address holds a value, so only `unsafe` code reaches it.
+        // field does. The compiler can't check that the address holds a value, so only `unsafe` code reaches it, and
+        // only where the pointee takes memory.
         case .pointee(let pointee)?:
             requireUnsafe(for: name, at: nameRange)
+            guard takesMemory(pointee, for: name, at: nameRange) else { return nil }
             return pointeePlace(at: holder, in: range).map {
                 .waiting(BarePlace(place: $0, placeType: pointee, range: range))
             }
