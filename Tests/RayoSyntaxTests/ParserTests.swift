@@ -371,6 +371,15 @@ struct ParserErrorTests {
     }
 
     @Test(arguments: [
+        ("func f(_ a: *) {}", ErrorCode.missingType(found: .token(")"))),
+        ("func f(_ a: * ) {}", .missingType(found: .token(")"))),
+        ("func f(_ a: *&Int) {}", .missingType(found: .token("&"))),
+    ])
+    func `a '*' with no type after it is reported at what it found`(source: String, expected: ErrorCode) {
+        #expect(errors(source) == [expected])
+    }
+
+    @Test(arguments: [
         ("func f(_ a: [of Int]) {}", ErrorCode.missingArrayCount(found: .token("of"))),
         ("func f(_ a: [-1 of Int]) {}", .missingArrayCount(found: .token("-"))),
         ("func f(_ a: [2 Int]) {}", .missingArrayOf(found: .token("Int"))),

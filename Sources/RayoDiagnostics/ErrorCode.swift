@@ -431,6 +431,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(401, error: "an 'unsafe' block used for its value needs an expression at its end")
     case valuelessUnsafeBlock
 
+    @Code(402, error: "a pointer can't point to a value of {type.typePhrase}")
+    case voidPointee(type: TypeName)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")

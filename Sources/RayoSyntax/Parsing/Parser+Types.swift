@@ -3,10 +3,15 @@ internal import RayoSource
 
 /// Parses a type, wherever a declaration or a statement writes one.
 extension Parser {
-    /// `identifier`, `'(' ')'` or `'[' int-literal 'of' type ']'`.
+    /// `identifier`, `'(' ')'`, `'[' int-literal 'of' type ']'` or `'*' type`.
     mutating func parseType() throws(ParseFailure) -> TypeExpr {
         let start = current.range
 
+        // `*` makes a pointer to the type after it.
+        if consume(.star) {
+            let pointee = try parseType()
+            return .pointer(pointee, range: range(from: start))
+        }
         // `()` is the Void type.
         if consume(.lparen) {
             try expect(.rparen, else: ErrorCode.unclosedEmptyParentheses)

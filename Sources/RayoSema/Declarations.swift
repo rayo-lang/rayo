@@ -103,7 +103,8 @@ struct Declarations {
         name == Builtin.addressName && kind(of: name) == nil
     }
 
-    /// The type that `type` names, or nil after reporting a name that names no type, or an array that can't be.
+    /// The type that `type` names, or nil after reporting a name that names no type, or an array or a pointer that
+    /// can't be.
     func resolve(_ type: TypeExpr, reporting errors: ErrorList) -> RayoType? {
         switch type {
         // `()` is Void.
@@ -113,6 +114,9 @@ struct Declarations {
         // An array holds values of its element's type.
         case .array(let count, let element, let range):
             resolveArray(of: count, element, at: range, reporting: errors)
+        // A pointer holds the address of a value of its pointee's type.
+        case .pointer(let pointee, _):
+            resolvePointer(to: pointee, reporting: errors)
         }
     }
 
@@ -152,6 +156,19 @@ struct Declarations {
             return nil
         }
         return array
+    }
+
+    /// The pointer to a value of the type `pointee` names, or nil after reporting a pointee type that names no type or
+    /// names Void.
+    private func resolvePointer(to pointee: TypeExpr, reporting errors: ErrorList) -> RayoType? {
+        // A pointee type that names no type was reported.
+        guard let pointeeType = resolve(pointee, reporting: errors) else { return nil }
+        // No value of Void lies at an address.
+        guard pointeeType != .void else {
+            errors.report(.voidPointee(type: typeName(of: .void)), at: pointee.range)
+            return nil
+        }
+        return .pointer(pointeeType)
     }
 
     /// Resolves `name` to one of the file's types or one of the prelude's types that no function shadows, or
