@@ -19,7 +19,7 @@ func main() {
     let end = write(party, to: start)
     print(start.distance(to: end))
 
-    // The dragon's breath burns each hero alike, and leaves a hero who falls below 0.
+    // The dragon's breath burns each hero alike, and leaves a hero it fells below 0.
     let breath: Int8 = -30
     var hero: UInt = 0
     while hero < party.count {
@@ -63,14 +63,14 @@ func pack(_ hero: &Hero, at record: *UInt8) {
     }
 }
 
-// Reads as many heroes as the save at `save` counts, each from its record. Prints whether the last record ends at
-// `end`, where the save ended.
+// Reads as many heroes as the save at `save` counts, each from its record, and none past `end`, where the save ended.
+// Prints whether the last record ends at `end`.
 func load(from save: *UInt8, upTo end: *UInt8) -> [3 of Hero] {
     var party: [3 of Hero] = .init(repeating: Hero(hp: 0, gold: 0, xp: 0))
     let count = unsafe save.pointee
     var record = unsafe save.advanced(by: 1)
     var hero: UInt = 0
-    while hero < count {
+    while hero < count && record != end {
         party[hero] = unpack(record)
         record = unsafe record.advanced(by: 8)
         hero += 1
@@ -92,7 +92,8 @@ func unpack(_ record: *UInt8) -> Hero {
     return Hero(hp: hp, gold: gold, xp: xp)
 }
 
-// Copies `count` bytes from `source` to `target`. A record's fields lie at odd addresses, so they go a byte at a time.
+// Copies `count` bytes from `source` to `target`. A record's fields lie off their types' alignment, so they go a byte
+// at a time.
 func copyBytes(_ count: UInt, from source: *UInt8, to target: *UInt8) {
     var byte: UInt = 0
     while byte < count {
@@ -106,6 +107,7 @@ func copyBytes(_ count: UInt, from source: *UInt8, to target: *UInt8) {
 // Prints `hero`'s health, gold and experience.
 func show(_ hero: &Hero) {
     print(hero.hp)
+    // A UInt16 or UInt32 widens to both Int and UInt, so `print` needs it converted to one.
     print(Int(hero.gold))
     print(Int(hero.xp))
 }
