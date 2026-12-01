@@ -4,6 +4,8 @@ import RayoCheckedProgram
 enum PointerMethod: CaseIterable {
     /// `advanced(by:)`, the pointer a number of pointee values further on.
     case advanced
+    /// `distance(to:)`, how many pointee values lie from the pointer to another.
+    case distance
     /// `cast(to:)`, the pointer's address as a pointer to a value of another type.
     case cast
 
@@ -17,6 +19,7 @@ enum PointerMethod: CaseIterable {
     var name: String {
         switch self {
         case .advanced: Builtin.advancedName
+        case .distance: Builtin.distanceName
         case .cast: Builtin.castName
         }
     }
@@ -25,16 +28,16 @@ enum PointerMethod: CaseIterable {
     var operation: String {
         switch self {
         case .advanced: "\(name)(by:)"
-        case .cast: "\(name)(to:)"
+        case .distance, .cast: "\(name)(to:)"
         }
     }
 
     /// Whether only `unsafe` code calls the method. The compiler can't check that a pointer it moves still points into
-    /// the memory it was taken from, though a cast keeps the address as it is.
+    /// the memory it was taken from, though a distance or a cast only reads addresses.
     var needsUnsafe: Bool {
         switch self {
         case .advanced: true
-        case .cast: false
+        case .distance, .cast: false
         }
     }
 }

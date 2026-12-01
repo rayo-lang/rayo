@@ -147,7 +147,7 @@ public enum IRPrinter {
         let name = callee.name(in: program.functions)
         return switch callee {
         case .builtin(.print), .builtin(.conversion): "builtin \(quoted(name))"
-        case .builtin(.address), .builtin(.advanced): "builtin \(name)"
+        case .builtin(.address), .builtin(.advanced), .builtin(.distance): "builtin \(name)"
         case .builtin(.cast(_, let target)): "builtin \(name) -> \(RayoType.pointer(target))"
         case .function: quoted(name)
         }

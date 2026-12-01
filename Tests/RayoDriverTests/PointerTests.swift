@@ -239,4 +239,35 @@ struct PointerOperationTests {
         let printed = "4\n3\n2\n1\n512\n"
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: printed, errors: ""))
     }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `'distance(to:)' counts the elements from one pointer to another, either way`(mode: [String]) {
+        let source = """
+            func main() {
+                var a: [8 of Int32] = .init(repeating: 0)
+                let p = unsafe ptr(to: mutable a[0])
+                let q = unsafe p.advanced(by: 6)
+                print(p.distance(to: q))
+                print(q.distance(to: p))
+                print(p.distance(to: p))
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "6\n-6\n0\n", errors: ""))
+    }
+
+    // `q` lies 3 bytes past `a[1]`, short of a whole Int32 either way.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a distance that isn't a whole number of elements rounds toward zero`(mode: [String]) {
+        let source = """
+            func main() {
+                var a: [4 of Int32] = .init(repeating: 0)
+                let p = unsafe ptr(to: mutable a[1])
+                let q = unsafe p.cast(to: UInt8.self).advanced(by: 3).cast(to: Int32.self)
+                print(p.distance(to: q))
+                print(q.distance(to: p))
+                print(unsafe p.advanced(by: -1).distance(to: q))
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "0\n0\n1\n", errors: ""))
+    }
 }

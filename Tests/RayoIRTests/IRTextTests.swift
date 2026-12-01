@@ -307,9 +307,11 @@ struct IRTextTests {
               temp %0: *Int
               temp %1: *Int
               temp %2: *UInt8
+              temp %3: Int
             bb0:
               %1 @1:1-1:2 = call builtin advanced(_: *Int, by: Int)(read %0 @1:1-1:2, -1) @1:1-1:2
               %2 @1:1-1:2 = call builtin cast(_: *Int) -> *UInt8(read %0 @1:1-1:2) @1:1-1:2
+              %3 @1:1-1:2 = call builtin distance(_: *Int, to: *Int)(read %0 @1:1-1:2, read %1 @1:1-1:2) @1:1-1:2
               return
             }
 
@@ -330,6 +332,11 @@ struct IRTextTests {
             destination: Destination(Place(root: .local(LocalID(index: 2))), at: range(1, 1, 1, 2)),
             value: .call(.builtin(.cast(from: .int, to: .scalar(.uint8))), arguments: [pointer]),
             range: range(1, 1, 1, 2),
+        ))
+        let other = CallArgument.operand(.read(Place(root: .local(LocalID(index: 1))), at: range(1, 1, 1, 2)))
+        #expect(statements[2] == .compute(
+            destination: Destination(Place(root: .local(LocalID(index: 3))), at: range(1, 1, 1, 2)),
+            value: .call(.builtin(.distance(of: .int)), arguments: [pointer, other]), range: range(1, 1, 1, 2),
         ))
     }
 }

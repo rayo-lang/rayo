@@ -139,6 +139,8 @@ struct CallChecker {
         return switch method {
         case .advanced:
             steppingCall(method, of: .advanced(of: pointee), over: pointee, on: receiver, passing: arguments, in: range)
+        case .distance:
+            steppingCall(method, of: .distance(of: pointee), over: pointee, on: receiver, passing: arguments, in: range)
         case .cast:
             castCall(on: receiver, pointingTo: pointee, passing: arguments, in: range)
         }

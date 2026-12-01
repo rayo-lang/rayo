@@ -165,6 +165,7 @@ extension IRParser {
         case (Builtin.addressName, let type, nil):
             AddressLend.allCases.first { $0.convention == first.convention }.map { .address(of: type, lent: $0) }
         case (Builtin.advancedName, .pointer(let pointee), nil): .advanced(of: pointee)
+        case (Builtin.distanceName, .pointer(let pointee), nil): .distance(of: pointee)
         case (Builtin.castName, .pointer(let pointee), .pointer(let target)?): .cast(from: pointee, to: target)
         default: nil
         }

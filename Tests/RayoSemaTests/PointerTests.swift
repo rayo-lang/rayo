@@ -157,12 +157,43 @@ struct PointerOffsetTests {
         #expect(coveredText(reported, in: source) == [covered])
     }
 
-    @Test func `'advanced(by:)' of a pointer to a type that takes no memory is reported`() {
-        let body = "var e = Empty()\nlet p = unsafe ptr(to: e)\nlet q = unsafe p.advanced(by: 1)\nprint(p == q)"
-        let source = mainSource(body) + "\nstruct Empty()"
+    @Test(arguments: [
+        ("print(unsafe p.advanced(by: 1) == p)", "advanced(by:)", "p.advanced(by: 1)"),
+        ("print(p.distance(to: p))", "distance(to:)", "p.distance(to: p)"),
+    ])
+    func `stepping over the values of a pointer to a type that takes no memory is reported`(
+        statement: String, operation: String, covered: String,
+    ) {
+        let source = mainSource("var e = Empty()\nlet p = unsafe ptr(to: e)\n\(statement)") + "\nstruct Empty()"
         let reported = diagnostics(source)
-        #expect(reported.map(\.code) == [.emptyPointee(operation: "advanced(by:)", type: "Empty")])
-        #expect(coveredText(reported, in: source) == ["p.advanced(by: 1)"])
+        #expect(reported.map(\.code) == [.emptyPointee(operation: operation, type: "Empty")])
+        #expect(coveredText(reported, in: source) == [covered])
+    }
+}
+
+struct PointerDistanceTests {
+    @Test(arguments: [
+        "print(p.distance(to: q))",
+        "let d: Int = q.distance(to: p)\nprint(d + 1)",
+        "print(b.distance(to: unsafe b.advanced(by: 2)) == 2)",
+    ])
+    func `'distance(to:)' gives an Int, outside 'unsafe'`(statements: String) {
+        #expect(errors(mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")) == [])
+    }
+
+    @Test(arguments: [
+        ("print(p.distance(to: b))", ErrorCode.typeMismatch(expected: "*Int", found: "*Bool"), "b"),
+        ("print(p.distance(q))", .argumentLabel(expected: .label("to"), found: .none), "q"),
+        ("print(p.distance(to: 1))", .typeMismatch(expected: "*Int", found: "Int"), "1"),
+        ("let f = p.distance", .functionAsValue(name: "distance"), "distance"),
+    ])
+    func `'distance(to:)' takes a pointer to its own type, labeled 'to', and must be called`(
+        statements: String, expected: ErrorCode, covered: String,
+    ) {
+        let source = mainSource("\(pointersToLocals)\n\(statements)\nprint(p == q)\nprint(b != b)")
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [expected])
+        #expect(coveredText(reported, in: source) == [covered])
     }
 }
 

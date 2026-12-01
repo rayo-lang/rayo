@@ -204,6 +204,11 @@ public struct Builder: ~Copyable {
         return PointerValue(LLVMBuildInBoundsGEP2(ref, element.anyType.ref, pointer.ref, &indices, 1, "")!)
     }
 
+    /// Builds `ptrtoint`, which gives the address that `pointer` holds as an integer of `type`.
+    public func address<To: IntegerTypeHandle>(of pointer: PointerValue, as type: To) -> To.Value {
+        integer(LLVMBuildPtrToInt(ref, pointer.ref, type.anyType.ref, ""))
+    }
+
     /// Builds `store`, which stores `value` where `pointer` points, aligned to `alignment` bytes.
     public func store(_ value: some ValueHandle, to pointer: PointerValue, alignment: Int) {
         let store = LLVMBuildStore(ref, value.anyValue.ref, pointer.ref)!
