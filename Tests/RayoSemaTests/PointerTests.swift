@@ -289,6 +289,8 @@ struct PointerCastTests {
         ("print(p.cast(by: Int.self) == p)", .argumentLabel(expected: .label("to"), found: .label("by")),
          "by: Int.self"),
         ("print(p.cast() == p)", .argumentCount(name: "cast", takes: ArgumentCount(1), passes: 0), "p.cast()"),
+        ("print(p.cast(to: UInt8.self, 1) == p)", .argumentCount(name: "cast", takes: ArgumentCount(1), passes: 2),
+         "p.cast(to: UInt8.self, 1)"),
         ("print(p.cast(to: Bool.self) == p)", .operandsDiffer(op: "==", left: "*Bool", right: "*Int"),
          "p.cast(to: Bool.self) == p"),
         ("let f = p.cast", .functionAsValue(name: "cast"), "cast"),

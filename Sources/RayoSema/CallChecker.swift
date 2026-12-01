@@ -178,10 +178,13 @@ struct CallChecker {
     /// is no value, so it is checked as a type, and the type picks the call's signature.
     private func castCall(on receiver: CheckedExpr, pointingTo pointee: RayoType, passing arguments: [Argument],
                           in range: SourceRange) -> CheckedExpr? {
+        // Of the arguments of a call that passes too many or too few, those that aren't a type are values, which are
+        // still checked.
         let method = PointerMethod.cast
         guard arguments.count == 1 else {
             let code = ErrorCode.argumentCount(name: method.name, takes: ArgumentCount(1), passes: arguments.count)
-            return reachingNothing(reporting: code, at: range, passing: arguments)
+            let values = arguments.filter { Self.typeName(writtenAs: $0.value) == nil }
+            return reachingNothing(reporting: code, at: range, passing: values)
         }
 
         // A label other than `to` is reported, and fails the call once the type is checked.
@@ -201,15 +204,23 @@ struct CallChecker {
     /// The type that `target` names as `T.self`, which a cast's pointer points to a value of, or nil after reporting
     /// a target that is no type, or is Void, which no pointer points to.
     private func castTarget(_ target: Expr) -> RayoType? {
-        guard case .member(let base, Keyword.`self`.rawValue, _) = target.kind, case .name(let name) = base.kind else {
+        guard let (name, nameRange) = Self.typeName(writtenAs: target) else {
             errors.report(.typeValueExpected(operation: PointerMethod.cast.operation), at: target.range)
             return nil
         }
 
         // The type is resolved as a pointer type's pointee is, which reports Void there too.
-        let pointer = TypeExpr.pointer(.named(name, range: base.range), range: target.range)
+        let pointer = TypeExpr.pointer(.named(name, range: nameRange), range: target.range)
         guard case .pointer(let pointee)? = declarations.resolve(pointer, reporting: errors) else { return nil }
         return pointee
+    }
+
+    /// The name that `expr` writes as `Name.self`, and where it writes it, or nil where `expr` is anything else.
+    private static func typeName(writtenAs expr: Expr) -> (name: String, range: SourceRange)? {
+        guard case .member(let base, Keyword.`self`.rawValue, _) = expr.kind, case .name(let name) = base.kind else {
+            return nil
+        }
+        return (name, base.range)
     }
 
     /// Checks `.name(arguments)`, where the source writes `.name` at `nameRange`, with each argument checked on its
