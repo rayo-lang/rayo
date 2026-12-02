@@ -1,0 +1,28 @@
+name: Make a build folder on NTFS
+description: >-
+  Makes the folder a Windows job builds in, on the system drive, and stops the job where that folder's volume isn't
+  NTFS.
+
+outputs:
+  path:
+    description: The folder to build in, which is the same on every run, so a cached build can be used again there.
+    value: ${{ steps.folder.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    # LLVM renames a file over another as POSIX does, which Windows refuses on the ReFS drive some runners check out
+    # on. The build goes on the system drive, which is NTFS, and any other volume stops the job here.
+    - name: Make a build folder on NTFS
+      id: folder
+      shell: pwsh
+      run: |
+        $path = Join-Path $env:SystemDrive 'rayo-build'
+        New-Item -ItemType Directory -Force -Path $path | Out-Null
+        $fileSystem = (Get-Volume -FilePath $path).FileSystem
+        Write-Output "The build folder $path is on a volume formatted $fileSystem."
+        if ($fileSystem -ne 'NTFS') {
+          Write-Output "::error::the build folder $path is on a $fileSystem volume, and the build needs NTFS"
+          exit 1
+        }
+        "path=$path" >> $env:GITHUB_OUTPUT

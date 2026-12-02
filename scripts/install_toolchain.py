@@ -3,6 +3,8 @@ LLD and library as one toolchain, which then runs on a machine with no LLVM of i
 
     python3 scripts/install_toolchain.py                  # installs into $RAYO_HOME, or else ~/.rayo
     python3 scripts/install_toolchain.py --prefix <dir>   # installs into <dir>
+
+It unpacks LLVM and builds in the clone's `.build`, or in the folder `--build-folder <dir>` names.
 """
 
 import argparse
@@ -40,10 +42,11 @@ class InstallError(Exception):
 def main(arguments):
     parser = argparse.ArgumentParser(description='Installs the Rayo toolchain that this clone builds.')
     parser.add_argument('--prefix', help='the folder to install into, in place of $RAYO_HOME or ~/.rayo')
+    parser.add_argument('--build-folder', help="the folder to unpack LLVM and build in, in place of the clone's .build")
     options = parser.parse_args(arguments)
     try:
         home = os.path.abspath(toolchain_home(options.prefix, os.environ, os.path.expanduser('~')))
-        version, system = install(home)
+        version, system = install(home, os.path.abspath(build_folder(options.build_folder, REPOSITORY)))
     # A file the install can't read or write stops it as plainly as a step that fails does.
     except (InstallError, OSError) as error:
         print(f'install_toolchain.py: {error}', file=sys.stderr)
@@ -56,9 +59,9 @@ def main(arguments):
     return 0
 
 
-def install(home):
-    """Fetches the pinned LLVM, builds against it, and installs the toolchain into `home`. Returns the version it
-    installed and the system it installed it for."""
+def install(home, build_root):
+    """Fetches the pinned LLVM into the folder `build_root`, builds against it there, and installs the toolchain into
+    `home`. Returns the version it installed and the system it installed it for."""
     with open(os.path.join(REPOSITORY, 'llvm-release.json'), encoding='utf-8') as f:
         pin = json.load(f)
     with open(os.path.join(REPOSITORY, 'VERSION'), encoding='utf-8') as f:
@@ -66,8 +69,8 @@ def install(home):
 
     triple = host_triple()
     system = host_of(triple).partition('-')[0]
-    llvm = fetch_llvm(pinned_packages(pin, triple), os.path.join(REPOSITORY, '.build', 'llvm'))
-    products = build_products(llvm, system)
+    llvm = fetch_llvm(pinned_packages(pin, triple), os.path.join(build_root, 'llvm'))
+    products = build_products(llvm, system, os.path.join(build_root, 'install'))
     install_toolchain(llvm, products, home, version, system, clang_config(system))
     return version, system
 
@@ -105,13 +108,12 @@ def fetch_llvm(packages, folder):
     return llvm
 
 
-def build_products(llvm, system):
-    """Builds `rayo` and `rayoc` in release against the LLVM installed at `llvm`, and returns the folder that holds
-    them."""
+def build_products(llvm, system, scratch_path):
+    """Builds `rayo` and `rayoc` in release against the LLVM installed at `llvm`, in `scratch_path`, and returns the
+    folder that holds them."""
     # The build has a scratch path of its own, so it leaves the clone's own build, against its own LLVM, as it was.
     # SwiftPM caches what the manifest finds, which it mustn't take from a build against another LLVM.
-    arguments = ['swift', 'build', '-c', 'release', '--scratch-path', os.path.join(REPOSITORY, '.build', 'install'),
-                 '--manifest-cache', 'none']
+    arguments = ['swift', 'build', '-c', 'release', '--scratch-path', scratch_path, '--manifest-cache', 'none']
     # The Swift runtime is part of macOS, and elsewhere part of the Swift install, which the toolchain mustn't need.
     if system != 'macos':
         arguments.append('--static-swift-stdlib')
@@ -310,6 +312,12 @@ def toolchain_home(prefix, environment, user_home):
     """The folder a toolchain installs into: `prefix` when it's given, then `RAYO_HOME`, then `.rayo` in the user's
     home."""
     return prefix or environment.get('RAYO_HOME') or os.path.join(user_home, '.rayo')
+
+
+def build_folder(option, repository):
+    """The folder the install unpacks LLVM and builds in: `option` when it's given, or else the `.build` of the clone
+    at `repository`."""
+    return option or os.path.join(repository, '.build')
 
 
 if __name__ == '__main__':

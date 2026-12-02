@@ -26,15 +26,15 @@ PACKAGE = {'targets': [
     target('ToolTests', 'test', []),
 ]}
 
-# A stand-in for `swift`: it prints the package for `swift package dump-package`, and otherwise writes the
-# arguments it was run with to the log, one run a line, and exits with the status the test asks for.
+# A stand-in for `swift`: it writes the arguments it was run with to the log, one run a line. It then prints the
+# package for `swift package dump-package`, and otherwise exits with the status the test asks for.
 SWIFT = '''#!{python}
 import json, os, sys
-if sys.argv[1:] == ['package', 'dump-package']:
-    print(open(os.environ['STAND_IN_PACKAGE']).read())
-    sys.exit(0)
 with open(os.environ['STAND_IN_LOG'], 'a') as log:
     log.write(json.dumps({{'arguments': sys.argv[1:], 'directory': os.getcwd()}}) + '\\n')
+if sys.argv[1] == 'package' and sys.argv[-1] == 'dump-package':
+    print(open(os.environ['STAND_IN_PACKAGE']).read())
+    sys.exit(0)
 sys.exit(int(os.environ.get('STAND_IN_STATUS', '0')))
 '''
 
@@ -99,11 +99,19 @@ class RunAffectedTestsTests(unittest.TestCase):
             status = main(self.repository, list(arguments))
         return status, output.getvalue(), errors.getvalue()
 
-    def swift_runs(self):
+    def logged_runs(self):
         if not os.path.exists(self.log):
             return []
         with open(self.log, encoding='utf-8') as log:
-            return [json.loads(line)['arguments'] for line in log]
+            return [json.loads(line) for line in log]
+
+    def swift_runs(self):
+        """The arguments of each run of `swift` but those that read the manifest."""
+        return [run['arguments'] for run in self.logged_runs() if not reads_manifest(run['arguments'])]
+
+    def manifest_reads(self):
+        """The arguments of each run of `swift` that read the manifest."""
+        return [run['arguments'] for run in self.logged_runs() if reads_manifest(run['arguments'])]
 
     def test_a_committed_change_to_one_module_tests_only_the_test_targets_that_depend_on_it(self):
         self.write('Sources/Sema/Checker.swift')
@@ -169,6 +177,24 @@ class RunAffectedTestsTests(unittest.TestCase):
 
         self.assertEqual(self.swift_runs(), [['test', '--parallel', '--skip', 'Slow', '--filter', r'^(SemaTests)\.']])
 
+    def test_a_scratch_path_is_where_swift_reads_the_manifest_and_tests(self):
+        self.write('Sources/Sema/Checker.swift')
+        scratch = os.path.join(self.directory, 'build')
+
+        self.run_script('--scratch-path', scratch, '--', '--parallel')
+
+        self.assertEqual(self.manifest_reads(), [['package', '--scratch-path', scratch, 'dump-package']])
+        self.assertEqual(self.swift_runs(),
+                         [['test', '--scratch-path', scratch, '--parallel', '--filter', r'^(SemaTests)\.']])
+
+    def test_a_scratch_path_is_where_swift_builds_tests_that_no_change_reaches(self):
+        self.write('README.md')
+        scratch = os.path.join(self.directory, 'build')
+
+        self.run_script('--scratch-path', scratch)
+
+        self.assertEqual(self.swift_runs(), [['build', '--scratch-path', scratch, '--build-tests']])
+
     def test_a_base_other_than_origins_main_can_be_named(self):
         self.write('Sources/Sema/Checker.swift')
         self.commit('change the checker, in a branch below')
@@ -196,8 +222,7 @@ class RunAffectedTestsTests(unittest.TestCase):
 
         self.run_script()
 
-        with open(self.log, encoding='utf-8') as log:
-            self.assertEqual([json.loads(line)['directory'] for line in log], [self.repository])
+        self.assertEqual({run['directory'] for run in self.logged_runs()}, {self.repository})
 
     def test_it_exits_with_the_status_swift_exits_with(self):
         self.write('Sources/Sema/Checker.swift')
@@ -220,6 +245,11 @@ class RunAffectedTestsTests(unittest.TestCase):
         self.assertEqual((status, output), (2, ''))
         self.assertIn('not a git repository', errors)
         self.assertEqual(self.swift_runs(), [])
+
+
+def reads_manifest(arguments):
+    """Whether a run of `swift` with `arguments` is `swift package dump-package`, with any options between."""
+    return arguments[0] == 'package' and arguments[-1] == 'dump-package'
 
 
 if __name__ == '__main__':
