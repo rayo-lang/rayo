@@ -107,11 +107,11 @@ class RunAffectedTestsTests(unittest.TestCase):
 
     def swift_runs(self):
         """The arguments of each run of `swift` but those that read the manifest."""
-        return [run['arguments'] for run in self.logged_runs() if run['arguments'][-1] != 'dump-package']
+        return [run['arguments'] for run in self.logged_runs() if not reads_manifest(run['arguments'])]
 
     def manifest_reads(self):
         """The arguments of each run of `swift` that read the manifest."""
-        return [run['arguments'] for run in self.logged_runs() if run['arguments'][-1] == 'dump-package']
+        return [run['arguments'] for run in self.logged_runs() if reads_manifest(run['arguments'])]
 
     def test_a_committed_change_to_one_module_tests_only_the_test_targets_that_depend_on_it(self):
         self.write('Sources/Sema/Checker.swift')
@@ -245,6 +245,11 @@ class RunAffectedTestsTests(unittest.TestCase):
         self.assertEqual((status, output), (2, ''))
         self.assertIn('not a git repository', errors)
         self.assertEqual(self.swift_runs(), [])
+
+
+def reads_manifest(arguments):
+    """Whether a run of `swift` with `arguments` is `swift package dump-package`, with any options between."""
+    return arguments[0] == 'package' and arguments[-1] == 'dump-package'
 
 
 if __name__ == '__main__':

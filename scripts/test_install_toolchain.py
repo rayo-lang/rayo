@@ -63,7 +63,7 @@ class BuildFolderTests(unittest.TestCase):
     def test_the_build_folder_is_the_clones_build_folder_when_nothing_names_another(self):
         self.assertEqual(build_folder(None, os.path.join('src', 'rayo')), os.path.join('src', 'rayo', '.build'))
 
-    def test_the_build_folder_option_moves_it(self):
+    def test_the_build_folder_option_names_another_folder(self):
         folder = build_folder(os.path.join('c', 'build'), os.path.join('src', 'rayo'))
         self.assertEqual(folder, os.path.join('c', 'build'))
 

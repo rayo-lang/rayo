@@ -59,8 +59,8 @@ def main(arguments):
     return 0
 
 
-def install(home, build):
-    """Fetches the pinned LLVM into the folder `build`, builds against it there, and installs the toolchain into
+def install(home, build_root):
+    """Fetches the pinned LLVM into the folder `build_root`, builds against it there, and installs the toolchain into
     `home`. Returns the version it installed and the system it installed it for."""
     with open(os.path.join(REPOSITORY, 'llvm-release.json'), encoding='utf-8') as f:
         pin = json.load(f)
@@ -69,8 +69,8 @@ def install(home, build):
 
     triple = host_triple()
     system = host_of(triple).partition('-')[0]
-    llvm = fetch_llvm(pinned_packages(pin, triple), os.path.join(build, 'llvm'))
-    products = build_products(llvm, system, os.path.join(build, 'install'))
+    llvm = fetch_llvm(pinned_packages(pin, triple), os.path.join(build_root, 'llvm'))
+    products = build_products(llvm, system, os.path.join(build_root, 'install'))
     install_toolchain(llvm, products, home, version, system, clang_config(system))
     return version, system
 
@@ -315,8 +315,8 @@ def toolchain_home(prefix, environment, user_home):
 
 
 def build_folder(option, repository):
-    """The folder the install unpacks LLVM and builds in: `option` when it's given, then the `.build` of the clone at
-    `repository`."""
+    """The folder the install unpacks LLVM and builds in: `option` when it's given, or else the `.build` of the clone
+    at `repository`."""
     return option or os.path.join(repository, '.build')
 
 

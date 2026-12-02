@@ -4,7 +4,7 @@ description: >-
   has the toolchain alone build and run a proof program, with nothing but the toolchain's bin on the search path.
 
 inputs:
-  build-path:
+  build-folder:
     description: The folder the install script unpacks LLVM and builds in, which the caches save.
     required: false
     default: .build
@@ -12,19 +12,19 @@ inputs:
 runs:
   using: composite
   steps:
-    # A build is reused only by the same Swift compiler in the same workspace path and build path, as the test jobs'
+    # A build is reused only by the same Swift compiler in the same workspace path and build folder, as the test jobs'
     # are. The LLVM the script unpacks is named for the packages the pin names, so a cache of it is too; it holds no
     # path of the workspace, so any workspace reuses it.
     - name: Name the caches
       id: name
       shell: bash
       env:
-        BUILD_PATH: ${{ inputs.build-path }}
+        BUILD_FOLDER: ${{ inputs.build-folder }}
         PIN: ${{ hashFiles('llvm-release.json') }}
         SOURCES: ${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'llvm-release.json') }}
       run: |
         swift=$(swift --version 2>&1 | git hash-object --stdin | cut -c 1-16)
-        paths=$(printf '%s\n%s' "$GITHUB_WORKSPACE" "$BUILD_PATH" | git hash-object --stdin | cut -c 1-16)
+        paths=$(printf '%s\n%s' "$GITHUB_WORKSPACE" "$BUILD_FOLDER" | git hash-object --stdin | cut -c 1-16)
         echo "llvm=install-llvm-$RUNNER_OS-$RUNNER_ARCH-$PIN" >> "$GITHUB_OUTPUT"
         prefix="install-build-$RUNNER_OS-$RUNNER_ARCH-$swift-$paths-"
         echo "build-prefix=$prefix" >> "$GITHUB_OUTPUT"
@@ -36,13 +36,13 @@ runs:
       id: llvm
       uses: actions/cache/restore@v6
       with:
-        path: ${{ inputs.build-path }}/llvm
+        path: ${{ inputs.build-folder }}/llvm
         key: ${{ steps.name.outputs.llvm }}
     - name: Restore the build
       id: build
       uses: actions/cache/restore@v6
       with:
-        path: ${{ inputs.build-path }}/install
+        path: ${{ inputs.build-folder }}/install
         key: ${{ steps.name.outputs.build }}
         restore-keys: ${{ steps.name.outputs.build-prefix }}
 
@@ -53,32 +53,32 @@ runs:
     - name: Install the toolchain
       shell: bash
       env:
-        BUILD_PATH: ${{ inputs.build-path }}
+        BUILD_FOLDER: ${{ inputs.build-folder }}
       run: |
         ${{ steps.name.outputs.python }} scripts/install_toolchain.py --prefix "$RUNNER_TEMP/rayo" \
-          --build-folder "$BUILD_PATH"
+          --build-folder "$BUILD_FOLDER"
 
     # Only a push to main saves LLVM and the build, as the test jobs' builds are, so pull requests share main's copy.
     - name: Save LLVM
       if: github.event_name == 'push' && steps.llvm.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
-        path: ${{ inputs.build-path }}/llvm
+        path: ${{ inputs.build-folder }}/llvm
         key: ${{ steps.name.outputs.llvm }}
     - name: Save the build
       if: github.event_name == 'push' && steps.build.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
-        path: ${{ inputs.build-path }}/install
+        path: ${{ inputs.build-folder }}/install
         key: ${{ steps.name.outputs.build }}
 
     # The toolchain's rayoc would load the LLVM it was built against where its own were missing, so that LLVM is
-    # moved where nothing looks for it. It stays in the build path, since a move to another volume copies it.
+    # moved where nothing looks for it. It stays in the build folder, since a move to another volume copies it.
     - name: Hide the LLVM the toolchain was built against
       shell: bash
       env:
-        BUILD_PATH: ${{ inputs.build-path }}
-      run: mv "$BUILD_PATH/llvm" "$BUILD_PATH/hidden-llvm"
+        BUILD_FOLDER: ${{ inputs.build-folder }}
+      run: mv "$BUILD_FOLDER/llvm" "$BUILD_FOLDER/hidden-llvm"
     - name: Run a program with the toolchain alone
       if: runner.os != 'Windows'
       shell: bash

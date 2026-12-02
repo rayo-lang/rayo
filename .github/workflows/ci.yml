@@ -332,7 +332,7 @@ jobs:
         with:
           platform: windows
           llvm-version: ${{ steps.llvm.outputs.release }}
-          build-path: ${{ steps.build-folder.outputs.path }}
+          build-folder: ${{ steps.build-folder.outputs.path }}
           changed-paths: ${{ needs.changes.outputs.test-paths }}
 
   # The install script builds a toolchain and installs it as a user installs one, on each platform, and the toolchain
@@ -394,7 +394,7 @@ jobs:
           build_arch: ${{ matrix.swift-arch }}
       - uses: ./.github/actions/install-toolchain
         with:
-          build-path: ${{ steps.build-folder.outputs.path }}
+          build-folder: ${{ steps.build-folder.outputs.path }}
 
   # Counts both sides' instructions under Valgrind, since GitHub's runners count none, and fails past the threshold.
   # The CI check leaves it out, since a change may cost more on purpose.
