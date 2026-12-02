@@ -25,7 +25,7 @@ python scripts/install_toolchain.py
 $env:Path = "$env:USERPROFILE\.rayo\bin;$env:Path"
 ```
 
-The script fetches the LLVM that `llvm-release.json` pins, checks each download against its pinned SHA-256, and builds against it. It installs into `toolchains/<version>` of its home, `~/.rayo`, where `<version>` is what `VERSION` says. `$RAYO_HOME` moves the home, and `--prefix <dir>` moves it to `<dir>`, ahead of `$RAYO_HOME`. Installing a version again replaces its folder.
+The script fetches the LLVM that `llvm-release.json` pins, checks each download against its pinned SHA-256, and builds against it. It installs into `toolchains/<version>` of its home, `~/.rayo`, where `<version>` is what `VERSION` says. `$RAYO_HOME` moves the home, and `--prefix <dir>` moves it to `<dir>`, ahead of `$RAYO_HOME`. Installing a version again replaces its folder. The script unpacks LLVM and builds in the clone's `.build`, and `--build-folder <dir>` moves both to `<dir>`.
 
 - **The toolchain's `bin`** holds `rayo`, `rayoc`, LLVM's `clang` and the host's LLD. On macOS it also holds a `clang.cfg` that names the SDK `xcrun --show-sdk-path` names, since LLVM's clang links against an SDK only when it's told one.
 - **LLVM's library** is in the `lib` beside that `bin`, with its other names and the libraries it needs. On Windows, `LLVM-C.dll` is in the `bin`.

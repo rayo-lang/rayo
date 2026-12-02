@@ -12,7 +12,8 @@ import urllib.parse
 import urllib.request
 
 from install_toolchain import (
-    InstallError, fetch_llvm, install_toolchain, make_default, pinned_packages, replace_folder, toolchain_home,
+    InstallError, build_folder, fetch_llvm, install_toolchain, make_default, pinned_packages, replace_folder,
+    toolchain_home,
 )
 
 # A pin with a package for each of three hosts.
@@ -56,6 +57,15 @@ class ToolchainHomeTests(unittest.TestCase):
         environment = {'RAYO_HOME': os.path.join('opt', 'rayo')}
         home = toolchain_home(os.path.join('tmp', 'toolchain'), environment, os.path.join('users', 'ada'))
         self.assertEqual(home, os.path.join('tmp', 'toolchain'))
+
+
+class BuildFolderTests(unittest.TestCase):
+    def test_the_build_folder_is_the_clones_build_folder_when_nothing_names_another(self):
+        self.assertEqual(build_folder(None, os.path.join('src', 'rayo')), os.path.join('src', 'rayo', '.build'))
+
+    def test_the_build_folder_option_moves_it(self):
+        folder = build_folder(os.path.join('c', 'build'), os.path.join('src', 'rayo'))
+        self.assertEqual(folder, os.path.join('c', 'build'))
 
 
 class FetchLLVMTests(unittest.TestCase):

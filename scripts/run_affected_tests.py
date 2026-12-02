@@ -1,7 +1,7 @@
 """Runs the tests of the test targets that a change reaches through the package manifest's dependencies, and skips
 the rest:
 
-    python3 scripts/run_affected_tests.py [--base <branch>] [-- <swift test arguments>]
+    python3 scripts/run_affected_tests.py [--base <branch>] [--scratch-path <folder>] [-- <swift test arguments>]
 
 The change is every commit since the branch left its base, `origin/main` unless `--base` names another, with every
 change not yet committed, staged or not, and every untracked file. A change to a file the tests read outside every
@@ -9,7 +9,7 @@ target, such as the manifest, CI's workflow or a proof program, tests every test
 reaches only builds the tests. The arguments after `--` go to `swift test`, beside the filter that picks the tests.
 
 CI names the paths a pull request changes in a JSON array instead, which `--changed-paths <file>` reads in place of
-asking git.
+asking git. `--scratch-path <folder>` has SwiftPM build in `<folder>` in place of the package's `.build`.
 """
 
 import argparse
@@ -23,10 +23,11 @@ from select_tests import selection, test_targets
 
 def arguments_parser():
     parser = argparse.ArgumentParser(prog='run_affected_tests.py', usage='%(prog)s [--base <branch> | '
-                                     '--changed-paths <file>] [-- <swift test arguments>]')
+                                     '--changed-paths <file>] [--scratch-path <folder>] [-- <swift test arguments>]')
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--base', default='origin/main', help='the branch the change is made on')
     source.add_argument('--changed-paths', help='a JSON array of the changed paths, to test in place of the change')
+    parser.add_argument('--scratch-path', help="the folder SwiftPM builds in, in place of the package's .build")
     return parser
 
 
@@ -85,37 +86,41 @@ def read_changed_paths(file):
         return json.load(paths)
 
 
-def dump_package(root):
+def dump_package(root, scratch_arguments):
     """The package's manifest, as `swift package dump-package` prints it."""
-    package = subprocess.run(['swift', 'package', 'dump-package'], cwd=root, stdout=subprocess.PIPE)
+    package = subprocess.run(['swift', 'package', *scratch_arguments, 'dump-package'], cwd=root,
+                             stdout=subprocess.PIPE)
     # SwiftPM says itself what stops it reading the manifest.
     if package.returncode != 0:
         raise Failure(None, package.returncode)
     return json.loads(package.stdout)
 
 
-def plan(selected, every, swift_arguments):
+def plan(selected, every, scratch_arguments, swift_arguments):
     """What to tell the user, and the `swift` command that tests the selected test targets, of every one the package
     has."""
     if not selected:
-        return 'No test target depends on the change, so the tests are only built', ['swift', 'build', '--build-tests']
+        return ('No test target depends on the change, so the tests are only built',
+                ['swift', 'build', *scratch_arguments, '--build-tests'])
     if selected == every:
-        return 'Testing every test target', ['swift', 'test', *swift_arguments]
+        return 'Testing every test target', ['swift', 'test', *scratch_arguments, *swift_arguments]
     test_filter = '^(' + '|'.join(selected) + r')\.'
-    return 'Testing ' + ', '.join(selected), ['swift', 'test', *swift_arguments, '--filter', test_filter]
+    return ('Testing ' + ', '.join(selected),
+            ['swift', 'test', *scratch_arguments, *swift_arguments, '--filter', test_filter])
 
 
 def run(root, arguments):
     own_arguments, swift_arguments = split_at_double_dash(arguments)
     options = arguments_parser().parse_args(own_arguments)
+    scratch_arguments = ['--scratch-path', options.scratch_path] if options.scratch_path else []
 
     if options.changed_paths:
         changed = read_changed_paths(options.changed_paths)
     else:
         changed = changed_since(root, options.base)
-    manifest = dump_package(root)
+    manifest = dump_package(root, scratch_arguments)
 
-    message, command = plan(selection(manifest, changed), test_targets(manifest), swift_arguments)
+    message, command = plan(selection(manifest, changed), test_targets(manifest), scratch_arguments, swift_arguments)
     print(message, flush=True)
     return subprocess.run(command, cwd=root).returncode
 

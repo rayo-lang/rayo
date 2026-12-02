@@ -89,7 +89,8 @@ jobs:
           # set up, and runs a proof program with them. It also runs the script's tests, some of them Windows' alone.
           install_paths='^(Sources|examples/v0\.1)/|^Package\.(swift|resolved)$|^scripts/(test_)?install_toolchain\.py$'
           install_paths+='|^(llvm-release\.json|VERSION)$'
-          install_paths+='|^\.github/(workflows/ci\.yml$|actions/(install-toolchain|select-xcode)/)'
+          install_paths+='|^\.github/workflows/ci\.yml$'
+          install_paths+='|^\.github/actions/(install-toolchain|select-xcode|windows-build-folder)/'
           if grep -q -E "$install_paths" <<< "$changed"; then install=true; else install=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
@@ -249,6 +250,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/windows-build-folder
+        id: build-folder
 
       - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
         with:
@@ -329,6 +332,7 @@ jobs:
         with:
           platform: windows
           llvm-version: ${{ steps.llvm.outputs.release }}
+          build-path: ${{ steps.build-folder.outputs.path }}
           changed-paths: ${{ needs.changes.outputs.test-paths }}
 
   # The install script builds a toolchain and installs it as a user installs one, on each platform, and the toolchain
@@ -381,12 +385,16 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/windows-build-folder
+        id: build-folder
       - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
         with:
           swift-version: swift-${{ env.SWIFT_BUILD }}-release
           swift-build: ${{ env.SWIFT_BUILD }}-RELEASE
           build_arch: ${{ matrix.swift-arch }}
       - uses: ./.github/actions/install-toolchain
+        with:
+          build-path: ${{ steps.build-folder.outputs.path }}
 
   # Counts both sides' instructions under Valgrind, since GitHub's runners count none, and fails past the threshold.
   # The CI check leaves it out, since a change may cost more on purpose.
