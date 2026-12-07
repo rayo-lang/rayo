@@ -1,6 +1,6 @@
 // std's prelude, whose declarations every program sees without an import. Its bodies see its own declarations alone,
-// so a program's declaration of one of its names changes nothing here. No code here panics, for any argument, since a
-// panic would name the program's file: each checked operation's operands keep it in range.
+// so a program's declaration of one of its names changes nothing here. A panic in code here names std's module, `std`,
+// with no file and no position, since a program's author doesn't see this source.
 
 // Writes `x` in decimal, after a '-' where it is negative, and a newline, to standard output.
 func print(_ x: Int) {

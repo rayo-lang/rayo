@@ -2,7 +2,7 @@ import LLVM
 @testable import RayoLLVM
 
 /// Emits the program that `text` writes as Rayo IR, as `build` does, and runs it in this process: what it printed, and
-/// the panic that ended it, if one did. A panic names the file `main.rayo`.
+/// the panic that ended it, if one did. A panic in the program's own code names the file `main.rayo`.
 func run(_ text: String, in build: Build = .debug) throws -> InProcessJIT.Run {
     try jit(text, in: build).runMain()
 }

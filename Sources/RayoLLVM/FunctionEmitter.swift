@@ -96,7 +96,10 @@ struct FunctionEmitter {
         returned = Self.returnedLocal(of: body, declaredAs: declaration, passing: declared.signature.result)
         self.callTargets = callTargets
         self.lowering = lowering
-        panics = PanicEmitter(into: declared.function, runtimeDeclarations: runtimeDeclarations, types: lowering.types)
+        panics = PanicEmitter(
+            into: declared.function, declaredIn: declaration.module, runtimeDeclarations: runtimeDeclarations,
+            types: lowering.types,
+        )
         operators = OperatorEmitter(types: lowering.types, panics: panics)
         entry = program.context.appendBlock(named: "entry", to: declared.function)
         fixedFrame = FixedFrame(room: program.fixedFrameRoom)

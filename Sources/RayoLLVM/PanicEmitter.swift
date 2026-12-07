@@ -1,16 +1,23 @@
 import LLVM
+import RayoCheckedProgram
 import RayoSource
 
 /// Emits a function's panics: each a branch, on a condition, to a block that calls the runtime's panic with a message
-/// naming the reason and the place in the source.
+/// naming the reason and where the panic happens.
 struct PanicEmitter {
     /// The function that a panic's blocks are appended to.
     private let llvmFunction: Function
+    /// The module that declares the function, which decides how a panic says where it happens.
+    private let module: ModuleName
     private let runtimeDeclarations: RuntimeDeclarations
     private let types: LLVMTypes
 
-    init(into llvmFunction: Function, runtimeDeclarations: RuntimeDeclarations, types: LLVMTypes) {
+    init(
+        into llvmFunction: Function, declaredIn module: ModuleName, runtimeDeclarations: RuntimeDeclarations,
+        types: LLVMTypes,
+    ) {
         self.llvmFunction = llvmFunction
+        self.module = module
         self.runtimeDeclarations = runtimeDeclarations
         self.types = types
     }
@@ -27,7 +34,8 @@ struct PanicEmitter {
 
         // The panic block reports the reason and the place, and never returns.
         program.builder.position(atEndOf: panicBlock)
-        let message = Array("\(program.sourcePath):\(range.start): panic: \(reason.rawValue)\n".utf8)
+        let place = place(of: range, inSourceAt: program.sourcePath)
+        let message = Array("\(place): panic: \(reason.rawValue)\n".utf8)
         let bytes = program.context.constant(bytes: message)
         // A name with a dot is none that the runtime or the C library defines.
         let text = program.module.addGlobal(named: "panic.message", initializer: bytes)
@@ -38,5 +46,11 @@ struct PanicEmitter {
         program.builder.unreachable()
 
         program.builder.position(atEndOf: continueBlock)
+    }
+
+    /// Where a panic at `range` happens, as its message says: the source path and position for the program's own
+    /// code, and the module's name alone for another module's, whose source the user doesn't see.
+    private func place(of range: SourceRange, inSourceAt sourcePath: String) -> String {
+        module == .program ? "\(sourcePath):\(range.start)" : module.description
     }
 }
