@@ -95,6 +95,43 @@ struct PipelineTests {
         #expect(errors.isEmpty)
     }
 
+    @Test(arguments: [
+        ("let flag: Bool = 1", "doesn't check"),
+        ("var x = 1\n        x = 2", "fails the ownership checks"),
+    ])
+    func `a fault in a branch of the prelude that only another target takes stops that target's compile alone`(
+        fault: String, failure: String,
+    ) throws {
+        let host = Target.host
+        let otherPlatform = try #require(Target.Platform.allCases.first { $0 != host.platform })
+        let prelude = """
+            static if target.platform == .\(otherPlatform.rawValue) {
+                func f() {
+                    \(fault)
+                }
+            } else {
+                func f() {}
+            }
+            """
+        let preludeSource = Array(prelude.utf8)
+        let callsF: (String) -> [UInt8]? = { _ in Array("func main() {\n    f()\n}".utf8) }
+
+        var errors: [Diagnostic] = []
+        _ = try Compiler.frontEnd("a.rayo", readFile: callsF, prelude: preludeSource, for: host, errors: &errors)
+        #expect(errors.isEmpty)
+
+        let other = Target(platform: otherPlatform, architecture: host.architecture)
+        let error = #expect(throws: CompilationError.self) {
+            try Compiler.frontEnd("a.rayo", readFile: callsF, prelude: preludeSource, for: other, errors: &errors)
+        }
+        guard case .failed(let message) = try #require(error) else {
+            Issue.record("the compile was rejected for the program's errors: \(String(describing: error))")
+            return
+        }
+        #expect(message.hasPrefix("internal error: std's prelude \(failure): "))
+        #expect(errors.isEmpty)
+    }
+
     @Test func `a file that can't be read stops the compile with why`() {
         var errors: [Diagnostic] = []
         #expect(throws: CompilationError.failed("can't read 'a.rayo'")) {
