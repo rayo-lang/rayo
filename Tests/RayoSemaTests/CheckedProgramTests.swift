@@ -33,6 +33,16 @@ struct CheckedProgramTests {
             """, toMatch: "functions")
     }
 
+    @Test func `a function whose parameters the source writes with C aliases is named by the types they name`() throws {
+        try expectChecking(of: """
+            func main() {
+                let x: Int32 = 1
+                print(Int(f(3, unsafe ptr(to: x))))
+            }
+            func f(_ n: CInt, _ p: *CInt) -> CInt { n }
+            """, toMatch: "c-aliases")
+    }
+
     @Test func `a call resolves to the function of its name whose labels and types its arguments fit`() throws {
         try expectChecking(of: """
             func main() {

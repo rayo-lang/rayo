@@ -15,7 +15,7 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     public let kind: Kind
     /// The other name the program wrote for the type, such as `CInt` for Int32, which errors call it by. It is no
     /// part of the type, so a type and its alias are equal.
-    public let alias: String?
+    package let alias: String?
 
     /// The scalar type called `name` whose values are of `kind`. The prelude's types are the statics below.
     private init(name: String, kind: Kind, alias: String? = nil) {

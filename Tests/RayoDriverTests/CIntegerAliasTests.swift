@@ -19,4 +19,16 @@ struct CIntegerAliasTests {
             exitCode: 0, output: "-5\n18446744073709551615\n", errors: "",
         ))
     }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a function whose parameters and result are C aliases builds and runs`(mode: [String]) {
+        let source = """
+            func main() {
+                let x: Int32 = 4
+                print(Int(sum(3, unsafe ptr(to: x))))
+            }
+            func sum(_ n: CInt, _ p: *CInt) -> CLongLong { CLongLong(n + unsafe p.pointee) }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "7\n", errors: ""))
+    }
 }

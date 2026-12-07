@@ -228,8 +228,11 @@ final class FileChecker {
     private func declaration(of id: FunctionID) -> FunctionDeclaration? {
         let function = functions[id.index]
         guard !function.signature.hasFailed, let result = body(of: id).result else { return nil }
+        // The function is named by the types its parameters resolve to, so a C alias written there names the type it
+        // stands for, as every later stage does.
         let parameters = function.signature.parameters.compactMap(\.declared)
-        return FunctionDeclaration(name: "\(function.signature)", parameters: parameters, result: result,
+        let name = FunctionDeclaration.name(function.signature.name, parameters: parameters)
+        return FunctionDeclaration(name: name, parameters: parameters, result: result,
                                    kind: function.kind.functionKind)
     }
 

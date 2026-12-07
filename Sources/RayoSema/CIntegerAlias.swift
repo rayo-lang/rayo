@@ -21,12 +21,12 @@ enum CIntegerAlias: String, CaseIterable {
 
     /// The type the alias names on `target`, which errors call by the alias.
     func type(on target: Target) -> ScalarType {
-        aliased(on: target).aliased(as: rawValue)
+        namedType(on: target).aliased(as: rawValue)
     }
 
     /// The fixed-width integer type of the alias's C type on `target`. Every target `rayoc` compiles for has 64-bit
     /// pointers, so the size types are 64 bits wide.
-    private func aliased(on target: Target) -> ScalarType {
+    private func namedType(on target: Target) -> ScalarType {
         switch self {
         case .cChar: target.hasSignedChar ? .int8 : .uint8
         case .cSignedChar: .int8

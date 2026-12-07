@@ -88,13 +88,13 @@ struct Declarations {
 
     /// The name an error gives `type`, which tells a prelude type apart from the file's declaration of its name.
     func typeName(of type: RayoType) -> TypeName {
+        // A C alias is the program's own spelling, and resolves only where nothing of the file shadows it.
+        if case .scalar(let scalar) = type, let alias = scalar.alias { return .named(alias) }
         let name = type.description
 
         return switch type {
         // A named type is the file's own, so its name alone tells it apart.
         case .named: .named(name)
-        // A C alias is the program's own spelling, and resolves only where nothing of the file shadows it.
-        case .scalar(let scalar) where scalar.alias != nil: .named(scalar.alias ?? name)
         // A prelude type is shadowed where a type or a function of the file has its name.
         case .scalar, .void: kind(of: name) == nil ? .named(name) : .shadowedPrelude(name)
         // An array is named by its count and its element's name.

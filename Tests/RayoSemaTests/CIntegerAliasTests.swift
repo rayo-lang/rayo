@@ -25,9 +25,11 @@ struct CIntegerAliasTests {
 
     @Test(arguments: [
         (Target(platform: .macOS, architecture: .arm64), "Int64", "UInt64", "Int8"),
+        (Target(platform: .macOS, architecture: .x86_64), "Int64", "UInt64", "Int8"),
         (Target(platform: .linux, architecture: .x86_64), "Int64", "UInt64", "Int8"),
         (Target(platform: .linux, architecture: .arm64), "Int64", "UInt64", "UInt8"),
         (Target(platform: .windows, architecture: .x86_64), "Int32", "UInt32", "Int8"),
+        (Target(platform: .windows, architecture: .arm64), "Int32", "UInt32", "Int8"),
     ])
     func `'CLong', 'CULong' and 'CChar' are the integer types of C's 'long', 'unsigned long' and 'char' on the target`(
         target: Target, long: String, unsignedLong: String, char: String,
@@ -39,8 +41,11 @@ struct CIntegerAliasTests {
 
     @Test(arguments: [
         (Target(platform: .macOS, architecture: .arm64), false),
+        (Target(platform: .macOS, architecture: .x86_64), false),
         (Target(platform: .linux, architecture: .x86_64), false),
+        (Target(platform: .linux, architecture: .arm64), false),
         (Target(platform: .windows, architecture: .x86_64), true),
+        (Target(platform: .windows, architecture: .arm64), true),
     ])
     func `a CLong is an Int32 only where C's 'long' is 32 bits`(target: Target, isInt32: Bool) {
         let source = mainSource("let long: CLong = 1\nlet y: Int32 = long\nprint(Int(y))")
