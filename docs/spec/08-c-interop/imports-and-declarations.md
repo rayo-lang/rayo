@@ -74,7 +74,7 @@ import(c) "mylib.h" unsafe { struct sockaddr in "sys/socket.h" }   // take struc
 | --- | --- |
 | `int8_t` … `int64_t`, `uint8_t` … `uint64_t` | `Int8` … `Int64`, `UInt8` … `UInt64` |
 | `size_t`, `ptrdiff_t`, `intptr_t`, `uintptr_t` | `CSize`, `CPtrDiff`, `CIntPtr`, `CUIntPtr` (below) |
-| `rayo_int_t`, `rayo_uint_t`, which every header Rayo generates declares ([Calling Rayo from C](calling-rayo-from-c.md#calling-rayo-from-c)) | `Int`, `UInt`, when they are typedefs of `int64_t` and `uint64_t`; otherwise as any typedef |
+| `rayo_int_t`, `rayo_uint_t`, which every header Rayo generates declares ([Calling Rayo from C](calling-rayo-from-c.md#calling-rayo-from-c)) | `Int`, `UInt`, when they are typedefs of `intptr_t` and `uintptr_t`; otherwise as any typedef |
 | `float`, `double`, `bool` | `Float`, `Double`, `Bool` |
 | `void` as a function's result | `Void` |
 | `_Float16`, where the target's C ABI has it | `Half` |
@@ -107,16 +107,13 @@ import(c) "mylib.h" unsafe { struct sockaddr in "sys/socket.h" }   // take struc
 **Several rows of the table have rules of their own:**
 
 - **C's standard integer types.** `CInt`, `CLong`, `CChar` and the like, such as `CUInt` for `unsigned` and `CShort` for `short`, are type aliases. Each is the `IntN` or `UIntN` with its C type's size and signedness on the target. So `CChar` is `Int8` or `UInt8` as the target's `char` is signed or not.
-- **C's size types.** `CSize`, `CPtrDiff`, `CIntPtr` and `CUIntPtr` are type aliases in the same way. Each is the `IntN` or `UIntN` of the target's pointer width ([11](../11-compilation-model.md#what-a-target-must-provide)), unsigned for `size_t` and `uintptr_t`. So `CSize` is `UInt32` on a 32-bit target and `UInt64` on a 64-bit one. They never alias `Int` or `UInt`, which are 64 bits on every target ([04](../04-types/numbers-and-math.md#numbers)).
-
-  Each converts to and from `Int` and `UInt` as the integer type it aliases does ([04](../04-types/numbers-and-math.md#conversions)). So the conversion is implicit only where it widens, as from a 32-bit `CSize` to `UInt`. Code built for both widths writes the explicit form, which is valid on each:
+- **C's size types.** `CSize` and `CUIntPtr` are type aliases of `UInt`, and `CPtrDiff` and `CIntPtr` of `Int`. C's `size_t`, `ptrdiff_t`, `intptr_t` and `uintptr_t` are as wide as the target's pointers ([11](../11-compilation-model.md#what-a-target-must-provide)), and so are `Int` and `UInt` ([04](../04-types/numbers-and-math.md#numbers)). So a size or a count passes between Rayo and C with no conversion written, on every target:
 
     ```rayo
     // C: void platform_upload(const float* data, size_t count);
     //    size_t platform_queued(void);
-    unsafe { platform_upload(samples.baseAddress, CSize(samples.count)) }   // checks that the count fits a size_t
-    let n: UInt = platform_queued()                                         // error on a 64-bit target: a UInt64 never converts implicitly to UInt
-    let queued = UInt(platform_queued())                                    // fine on every target
+    unsafe { platform_upload(samples.baseAddress, samples.count) }   // a count is a UInt, as a size_t is
+    let queued: UInt = platform_queued()                             // fine on every target
     ```
 - **Flexible array members.** A struct `S` with a flexible array member `T data[]` imports without the member, as a `TrailingArray` header. Its `unsafe` static function `trailing(at:count:)`, called with a `p: *S` and a count `n`, gives a `mutable &[T]` at the member's offset from `p`, without lending the struct:
 

@@ -16,19 +16,21 @@ let dir: Vec3 = [0, 0, 1]
 let move = dir * 0.25      // 0.25 is a Float, from the other operand
 let bad = dir * elapsed    // error: 'elapsed' is a Double, and a Double never narrows implicitly
 let small: UInt8 = 200
-let wide: Int = small      // widening: every UInt8 fits in an Int
+let wide: Int16 = small    // widening: every UInt8 fits in an Int16
 ```
 
 | Type | Size | Notes |
 | --- | --- | --- |
-| `Int`, `UInt` | 64-bit, on every target | `Int` is the default integer type |
+| `Int`, `UInt` | the target's pointer width, such as 16, 32 or 64 bits | `Int` is the default integer type |
 | `Int8` … `Int64`, `UInt8` … `UInt64` | as named | |
 | `Float` | 32-bit | |
 | `Double` | 64-bit | The default floating-point type |
 | `Half` | 16-bit | |
 | `Bool` | 1 byte | |
 
-**`Int` and `UInt` are 64 bits on every target, whatever its pointer width** ([11](../11-compilation-model.md#what-a-target-must-provide)). So an integer's range, and the point where its arithmetic overflows, never differ between a 32-bit target and a 64-bit one. Every size fits in an `Int`, and every count and index in a `UInt`, since no target's pointers are wider than 64 bits. C's size types, whose width does follow the target, import as aliases of their own, such as `CSize` ([08](../08-c-interop/imports-and-declarations.md#what-imports-as-what)).
+**`Int` and `UInt` are as wide as the target's pointers**: 16 bits on a microcontroller such as an AVR, 32 bits on a 32-bit target and 64 bits on a 64-bit one ([11](../11-compilation-model.md#what-a-target-must-provide)). Sizes, counts and indexes are `Int`s and `UInt`s, so each spans exactly the memory the target can address, and no target pays for an index wider than its pointers. C's size types have the same width, so `size_t` imports as `UInt` and `ptrdiff_t` as `Int` ([08](../08-c-interop/imports-and-declarations.md#what-imports-as-what)).
+
+**An `Int`'s range, and the point where its arithmetic overflows, follow the target.** A computation that fits in 64 bits but not in 32 overflows on a 32-bit target only. Where overflow checks are on, that is a panic there, never a different value ([Integer overflow, division and shifts](#integer-overflow-division-and-shifts)). A value that must have one width on every target, such as a field of a file format, takes a type of that width, such as `Int64`.
 
 **Every number type and `Bool` is implicitly copyable**, since each is one machine value. So taking one from a place copies it with no `copy` written, as `let n = e.hp` does ([01](../01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)).
 
@@ -40,10 +42,11 @@ let wide: Int = small      // widening: every UInt8 fits in an Int
 let a: Int16 = 300
 let b: Int32 = a                 // Int16 to Int32 loses nothing, so it is implicit
 let c: Float = a                 // every Int16 is exact in a Float
-let d: Int = b                   // Int32 widens to Int
-let e = Int32(truncating: d)     // may drop bits: explicit
-let f = Float(d)                 // may round: explicit
-let g: Int64 = d                 // error: Int and Int64 never convert implicitly
+let d: Int = a                   // error: Int's width follows the target, so nothing widens to it
+let e = Int(b)                   // Int32 to Int: explicit, and checks that the value fits
+let f = Int32(truncating: e)     // may drop bits: explicit
+let g = Float(e)                 // may round: explicit
+let h: Int64 = e                 // error: Int widens to no type, though Int64 is as wide on a 64-bit target
 ```
 
 **The only implicit numeric conversion is lossless widening along a fixed order.** Lossless means that the target type holds every value of the source exactly, so the conversion loses nothing. The order is fixed, so the conversion never makes the type checker search. It runs:
@@ -53,7 +56,7 @@ let g: Int64 = d                 // error: Int and Int64 never convert implicitl
 - from a floating-point type to a wider one, along `Half → Float → Double`;
 - from an integer type of at most 16 bits to `Float`, and of 32 bits to `Double`, each of which holds its every value exactly: `Int8`, `Int16`, `UInt8` and `UInt16` to `Float`, and `Int32` and `UInt32` to `Double`.
 
-**`Int` and `UInt` are distinct 64-bit types that sit in that order where `Int64` and `UInt64` do**: `Int32` widens to `Int`, and `UInt32` to `UInt` and `Int`. `Int` and `Int64` never convert implicitly into each other, since neither is wider.
+**`Int` and `UInt` take no part in the order: no type widens to them, and they widen to none.** Their width follows the target, and one program builds for targets of every pointer width, so whether a widening to or from them is lossless would change with the target. Each conversion between them and another number type is explicit, as `Int(b)` and `Int64(e)` are, and so is one between `Int` and `UInt`. Only the fixed-width types widen, since only their widths are the same on every target.
 
 **Every other conversion between number types is explicit.** Each explicit form says what it does with a value the target type can't hold exactly. Together they have a defined result for every input but one (below):
 
@@ -346,7 +349,7 @@ A **reduction** combines a vector's lanes into one value. A mask has `any`, `all
 let total = v.sum()    // for 8 lanes: ((v[0] + v[4]) + (v[2] + v[6])) + ((v[1] + v[5]) + (v[3] + v[7]))
 ```
 
-**An integer sum checks each of its additions as `+` does** ([above](#integer-overflow-division-and-shifts)): it panics on overflow where overflow checks are on, and wraps where they are off. The order is fixed, so whether a sum panics is the same on every target:
+**An integer sum checks each of its additions as `+` does** ([above](#integer-overflow-division-and-shifts)): it panics on overflow where overflow checks are on, and wraps where they are off. The order is fixed, so whether a sum of lanes of one width on every target, such as `Int8`, panics is the same on every target:
 
 ```rayo
 let d: Simd<Int8, 4> = [100, 100, -100, -100]

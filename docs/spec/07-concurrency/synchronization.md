@@ -13,11 +13,11 @@ Some values must be shared even while their state changes. Atomics, locks and qu
 **An 8-byte `Atomic<T>` exists only on a target with lock-free 64-bit atomics**, where `target.has64BitAtomics` is `true` ([09](../09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation)). Elsewhere it is a compile error, since no lock-free operation on 8 bytes can be built there, and an atomic never takes a lock. So is an `AtomicArray<T>` of 8-byte elements. Every target with 64-bit pointers has these atomics ([11](../11-compilation-model.md#what-a-target-must-provide)), so the error comes only on some 32-bit targets:
 
 ```rayo
-let spawned = Atomic<Int>(0)          // error without 64-bit atomics: an Int is 8 bytes on every target
+let spawned = Atomic<Int64>(0)        // error without 64-bit atomics
 let kills = Atomic<UInt32>(0)         // 4 bytes: fine on every target
 
 static if target.has64BitAtomics {
-    typealias SpawnCount = Atomic<Int>
+    typealias SpawnCount = Atomic<Int64>
 } else {
     typealias SpawnCount = Atomic<UInt32>
 }
