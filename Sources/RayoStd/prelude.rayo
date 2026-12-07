@@ -19,12 +19,21 @@ func print(_ x: UInt) {
 
 // Writes `true` or `false`, and a newline, to standard output.
 func print(_ x: Bool) {
+    // The word and its newline end a line as long as a number's, since one function writes both.
+    var line: [22 of UInt8] = .init(repeating: 10)
     if x {
-        let line: [5 of UInt8] = [116, 114, 117, 101, 10]
-        writeStandardOutput(unsafe ptr(to: line[0]), line.count)
+        line[17] = 116
+        line[18] = 114
+        line[19] = 117
+        line[20] = 101
+        writeStandardOutput(line, from: 17)
     } else {
-        let line: [6 of UInt8] = [102, 97, 108, 115, 101, 10]
-        writeStandardOutput(unsafe ptr(to: line[0]), line.count)
+        line[16] = 102
+        line[17] = 97
+        line[18] = 108
+        line[19] = 115
+        line[20] = 101
+        writeStandardOutput(line, from: 16)
     }
 }
 
@@ -47,14 +56,15 @@ func printDecimal(_ magnitude: UInt, negative: Bool) {
         start -= 1
         line[start] = 45
     }
-    writeStandardOutput(unsafe ptr(to: line[start]), line.count - start)
+    writeStandardOutput(line, from: start)
 }
 
-// Writes the `count` bytes at `bytes` to standard output. A write may take fewer bytes than it is given, so the rest
-// are written again, until a write fails.
-func writeStandardOutput(_ bytes: *UInt8, _ count: UInt) {
-    var rest = bytes
-    var left = count
+// Writes the bytes of `line` from the one at `start` to its last to standard output, and panics where `start` is past
+// the last. A write may take fewer bytes than it is given, so the rest are written again, until a write fails.
+func writeStandardOutput(_ line: &[22 of UInt8], from start: UInt) {
+    // Indexing checks `start`, so the pointer and the count name bytes of the line alone.
+    var rest = unsafe ptr(to: line[start])
+    var left = line.count - start
     while left > 0 {
         // A write gives back no more than it is given, so every conversion below is in range.
         var wrote: Int
