@@ -8,7 +8,7 @@ struct PanicEmitter {
     /// The function that a panic's blocks are appended to.
     private let llvmFunction: Function
     /// The module that declares the function, which decides how a panic says where it happens.
-    private let module: ModuleName
+    private let declaringModule: ModuleName
     private let runtimeDeclarations: RuntimeDeclarations
     private let types: LLVMTypes
 
@@ -17,7 +17,7 @@ struct PanicEmitter {
         types: LLVMTypes,
     ) {
         self.llvmFunction = llvmFunction
-        self.module = module
+        declaringModule = module
         self.runtimeDeclarations = runtimeDeclarations
         self.types = types
     }
@@ -32,10 +32,10 @@ struct PanicEmitter {
         let continueBlock = program.context.appendBlock(named: "continue", to: llvmFunction)
         program.builder.branch(if: condition, then: panicBlock, else: continueBlock)
 
-        // The panic block reports the reason and the place, and never returns.
+        // The panic block reports the reason and where it happens, and never returns.
         program.builder.position(atEndOf: panicBlock)
-        let place = place(of: range, inSourceAt: program.sourcePath)
-        let message = Array("\(place): panic: \(reason.rawValue)\n".utf8)
+        let location = location(of: range, inSourceAt: program.sourcePath)
+        let message = Array("\(location): panic: \(reason.rawValue)\n".utf8)
         let bytes = program.context.constant(bytes: message)
         // A name with a dot is none that the runtime or the C library defines.
         let text = program.module.addGlobal(named: "panic.message", initializer: bytes)
@@ -48,9 +48,9 @@ struct PanicEmitter {
         program.builder.position(atEndOf: continueBlock)
     }
 
-    /// Where a panic at `range` happens, as its message says: the source path and position for the program's own
-    /// code, and the module's name alone for another module's, whose source the user doesn't see.
-    private func place(of range: SourceRange, inSourceAt sourcePath: String) -> String {
-        module == .program ? "\(sourcePath):\(range.start)" : module.description
+    /// Where a panic at `range` happens, as its message says. The program's own code gives its path and position;
+    /// another module's gives its name alone, since the program's author doesn't see its source.
+    private func location(of range: SourceRange, inSourceAt sourcePath: String) -> String {
+        declaringModule == .program ? "\(sourcePath):\(range.start)" : declaringModule.description
     }
 }
