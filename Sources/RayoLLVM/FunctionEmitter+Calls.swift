@@ -15,7 +15,6 @@ extension FunctionEmitter {
         case .builtin(let builtin):
             call(builtin, passing: arguments, into: destination, at: range, in: program)
         case .function(let id):
-            // A call reaches only a function the program keeps, and the module declares each of those.
             guard let target = callTargets[id] else {
                 preconditionFailure("a call reaches only a function the program keeps")
             }

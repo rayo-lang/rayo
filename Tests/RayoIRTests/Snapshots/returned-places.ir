@@ -13,31 +13,43 @@ init "main.Stats(hp: Int)"(hp: Int) -> Stats
 init "main.Enemy(stats: Stats)"(stats: Stats) -> Enemy
 
 func "main.main()"() -> Void {
+  let %0 e: Enemy @3:9-3:10
+  temp %1: Stats
+  temp %2: Stats
 bb0:
+  declare %1
+  %1 @2:15-2:27 = call "main.Stats(hp: Int)"(1) @2:15-2:27
+  _ = call "main.given(_: Stats)"(read %1 @2:15-2:27) @2:9-2:28
+  declare %0
+  declare %2
+  %2 @3:26-3:38 = call "main.Stats(hp: Int)"(2) @3:26-3:38
+  %0 @3:9-3:10 = call "main.Enemy(stats: Stats)"(read %2 @3:26-3:38) @3:13-3:39
+  begin a0 read %0 @4:15-4:17
+  _ = call "main.stats(_: &Enemy)"(a0) @4:9-4:18
   return
 }
 
 func "main.given(_: Stats)"(_: Stats) -> Stats {
-  param %0 s: Stats @2:14-2:15
+  param %0 s: Stats @6:14-6:15
   temp %1: Stats
 bb0:
   declare %1
-  %1 @2:35-2:44 = operand move %0 @2:35-2:44 @2:35-2:44
-  return read %1 @2:35-2:44
+  %1 @6:35-6:44 = operand move %0 @6:35-6:44 @6:35-6:44
+  return read %1 @6:35-6:44
 bb1:
   unreachable
 }
 
 func "main.stats(_: &Enemy)"(_: &Enemy) -> Stats {
-  param %0 e: &Enemy @3:14-3:15
-  let %1 f: Enemy @4:9-4:10
+  param %0 e: &Enemy @7:14-7:15
+  let %1 f: Enemy @8:9-8:10
   temp %2: Stats
 bb0:
   declare %1
-  %1 @4:9-4:10 = operand read %0 @4:13-4:19 @4:13-4:19
+  %1 @8:9-8:10 = operand read %0 @8:13-8:19 @8:13-8:19
   declare %2
-  %2 @5:12-5:27 = operand move %1.0 @5:12-5:27 @5:12-5:27
-  return read %2 @5:12-5:27
+  %2 @9:12-9:27 = operand move %1.0 @9:12-9:27 @9:12-9:27
+  return read %2 @9:12-9:27
 bb1:
   unreachable
 }

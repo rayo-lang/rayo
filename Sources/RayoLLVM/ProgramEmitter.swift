@@ -71,8 +71,11 @@ struct ProgramEmitter: ~Copyable {
 
         // Emit the bodies once every function is declared, so a body can call a function that comes after it.
         for (id, body) in program.definedFunctions {
+            guard let target = callTargets[id] else {
+                preconditionFailure("a function with a body is one the program keeps")
+            }
             // Only a function the source writes has a body, and the module declares each such function.
-            guard case .function(let declared) = callTargets[id] else {
+            guard case .function(let declared) = target else {
                 preconditionFailure("a primary initializer has no body")
             }
             var emitter = FunctionEmitter(body: body, of: program.functions[id], into: declared,

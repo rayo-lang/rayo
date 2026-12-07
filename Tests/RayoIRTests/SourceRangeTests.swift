@@ -128,7 +128,7 @@ struct SourceRangeTests {
         ],
     )
     func returnedValueRange(body: String, value: String) throws(RejectedSource) {
-        let source = "func main() {}\nfunc result(_ n: Int) -> Int {\n    \(body)\n}"
+        let source = "func main() {\n    _ = result(1)\n}\nfunc result(_ n: Int) -> Int {\n    \(body)\n}"
         let result = try lowered(source).body(at: 1)
 
         // The first block returns the value, which it reads from a temporary or moves out of the local.

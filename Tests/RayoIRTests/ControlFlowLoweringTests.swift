@@ -31,6 +31,7 @@ struct ControlFlowLoweringTests {
                     11
                 }
                 print(y + z + p.x)
+                print(sign(y))
             }
             func sign(_ n: Int) -> Int { return if n < 0 { -1 } else { 1 } }
             struct Point(let x: Int)
@@ -69,6 +70,7 @@ struct ControlFlowLoweringTests {
                     ref let next = if odd > 7 { break } else { &odd }
                     print(next)
                 }
+                print(half(i) + pick(true))
             }
             func half(_ n: Int) -> Int {
                 let even = if n % 2 == 0 { copy n } else { return -1 }

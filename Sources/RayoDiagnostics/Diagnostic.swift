@@ -38,16 +38,20 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
 
     /// Each labeled place, as its position and its label's text, in order.
     public var notes: [String] {
-        // The initializer checked that the code declares each label.
-        let labels = code.labels
-        return labeledRanges.map { "\($0.range.start): note: \(labels[$0.label]!)" }
+        labeledRanges.map(note(of:))
     }
 
     /// The diagnostic, then each labeled place, as a line that starts with the path of the file it lies in, which
     /// `paths` gives.
     public func lines(in paths: SourcePaths) -> [String] {
-        let files = [range.file] + labeledRanges.map(\.range.file)
-        return zip(files, [description] + notes).map { file, line in "\(paths[file]):\(line)" }
+        let notes = labeledRanges.map { "\(paths[$0.range.file]):\(note(of: $0))" }
+        return ["\(paths[range.file]):\(description)"] + notes
+    }
+
+    /// The note of `labeled`, as its position and its label's text.
+    private func note(of labeled: LabeledRange) -> String {
+        // The initializer checked that the code declares each label.
+        "\(labeled.range.start): note: \(code.labels[labeled.label]!)"
     }
 }
 

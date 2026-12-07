@@ -19,10 +19,9 @@ extension CheckedProgram {
     }
 }
 
-// Each part adds the functions its calls call, and those of its own parts, to a list, leaving out built-ins. A list
-// that each part adds to, in place of one each part returns, keeps the walk linear in the depth that code nests to.
-
 private extension CheckedStmt {
+    /// Adds to `called` each function that a call in the statement reaches, leaving out built-ins. Each part of the
+    /// code adds to one list, in place of returning its own, which keeps the walk linear in how deep code nests.
     func addCalledFunctions(to called: inout [FunctionID]) {
         switch self {
         case .expression(let value), .returnStmt(let value?), .binding(_, _, let value?):
@@ -52,7 +51,10 @@ private extension CheckedExpr {
             left.addCalledFunctions(to: &called)
             right.addCalledFunctions(to: &called)
         case .call(let callee, let arguments, _):
-            if case .function(let id) = callee { called.append(id) }
+            switch callee {
+            case .function(let id): called.append(id)
+            case .builtin: break
+            }
             arguments.forEach { $0.addCalledFunctions(to: &called) }
         case .if(let condition, let then, let otherwise):
             condition.addCalledFunctions(to: &called)

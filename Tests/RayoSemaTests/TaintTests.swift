@@ -22,6 +22,13 @@ private func ownFunctions(of program: CheckedProgram) -> [FunctionID] {
 struct TaintTests {
     @Test func `a file with errors checks to a program that holds a body for each untainted function alone`() {
         let program = checked("""
+            func main() {
+                clean()
+                parses()
+                types()
+                callsBroken()
+                callsTainted()
+            }
             func clean() {}
             func parses() {
                 let = 1
@@ -40,12 +47,21 @@ struct TaintTests {
             func broken( {
             }
             """)
-        #expect(program.declared == ["clean()", "parses()", "types()", "callsBroken()", "callsTainted()"])
-        #expect(program.withBodies == ["clean()", "callsTainted()"])
+        #expect(program.declared == ["main()", "clean()", "parses()", "types()", "callsBroken()", "callsTainted()"])
+        #expect(program.withBodies == ["main()", "clean()", "callsTainted()"])
     }
 
     @Test func `an error that leaves a body's meaning whole taints nothing, unless what it is in fails`() {
         let program = checked("""
+            func main() {
+                unusedValue()
+                literal()
+                index()
+                noMatch()
+                overloaded(true)
+                let flag = Flag(on: true)
+                overloaded(flag)
+            }
             func unused() -> Int { 1 }
             func unusedValue() {
                 unused()
@@ -68,15 +84,16 @@ struct TaintTests {
             func overloaded(_ f: &Flag) {}
             """)
         #expect(program.withBodies == [
-            "unused()", "unusedValue()", "literal()", "index()", "overloaded(_: Bool)", "overloaded(_: &Flag)",
+            "main()", "unused()", "unusedValue()", "literal()", "index()",
+            "overloaded(_: Bool)", "overloaded(_: &Flag)",
         ])
     }
 
     @Test func `a function whose declaration fails to check keeps its ID, with no declaration`() {
-        let file = Parser.parse("func a(_ n: Nope) {}\nfunc b() {}").file
+        let file = Parser.parse("func a(_ n: Nope) {}\nfunc main() {\n    b()\n}\nfunc b() {}").file
         let program = Checker.check(file, seeing: standInPrelude, for: .host).program
-        #expect(ownFunctions(of: program).map(\.index) == [1])
-        #expect(ownFunctions(of: program).filter { program.bodies[$0] != nil }.map(\.index) == [1])
+        #expect(ownFunctions(of: program).map(\.index) == [1, 2])
+        #expect(ownFunctions(of: program).filter { program.bodies[$0] != nil }.map(\.index) == [1, 2])
     }
 
     @Test func `a use of a parameter whose type failed taints the body`() {

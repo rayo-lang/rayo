@@ -108,7 +108,7 @@ struct DiagnosticTests {
         let other = SourceFileID(index: 1)
         let moves = [Diagnostic.LabeledRange(.moved, at: range(2, 9, in: other))]
         let diagnostic = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5), labeling: moves)
-        #expect(diagnostic.lines(in: SourcePaths(["main.rayo", "std/prelude.rayo"])) == [
+        #expect(diagnostic.lines(in: SourcePaths([.compiled: "main.rayo", other: "std/prelude.rayo"])) == [
             "main.rayo:3:5: error[E0302]: 'x' was moved", "std/prelude.rayo:2:9: note: moved here",
         ])
     }

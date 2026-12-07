@@ -2,17 +2,18 @@ main "main.main()"
 
 func "main.main()"() -> Void {
 bb0:
+  _ = call "main.double(_: Int, by: Bool)"(1, true) @2:9-2:28
   return
 }
 
 func "main.double(_: Int, by: Bool)"(_: Int, by: Bool) -> Int {
-  param %0 n: Int @2:15-2:16
-  param %1 by: Bool @2:23-2:25
+  param %0 n: Int @4:15-4:16
+  param %1 by: Bool @4:23-4:25
   temp %2: Int
 bb0:
   declare %2
-  %2 @2:42-2:47 = multiply checked read %0 @2:42-2:43, 2 @2:42-2:47
-  return read %2 @2:42-2:47
+  %2 @4:42-4:47 = multiply checked read %0 @4:42-4:43, 2 @4:42-4:47
+  return read %2 @4:42-4:47
 bb1:
   unreachable
 }

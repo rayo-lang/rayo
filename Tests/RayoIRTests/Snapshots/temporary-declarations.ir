@@ -27,15 +27,3 @@ func "std.print(_: Int)"(_: Int) -> Void {
 bb0:
   return
 }
-
-func "std.print(_: UInt)"(_: UInt) -> Void {
-  param %0 x: UInt @2:14-2:15
-bb0:
-  return
-}
-
-func "std.print(_: Bool)"(_: Bool) -> Void {
-  param %0 x: Bool @3:14-3:15
-bb0:
-  return
-}

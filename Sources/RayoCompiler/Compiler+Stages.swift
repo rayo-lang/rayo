@@ -26,9 +26,9 @@ extension Compiler {
     /// The file std's prelude is read as, which comes after the compiled file.
     static let preludeFile = SourceFileID(index: 1)
 
-    /// The paths of the files a compile of the file at `path` reads, by their IDs: that file's, then std's prelude's.
+    /// The paths of the files a compile of the file at `path` reads, by their IDs: that file's, and std's prelude's.
     static func sourcePaths(compiling path: String) -> SourcePaths {
-        SourcePaths([path, Std.preludePath])
+        SourcePaths([.compiled: path, preludeFile: Std.preludePath])
     }
 
     /// Parses the file at `path` and checks it for `target`, beside std's `prelude`, adding the errors of both to
@@ -81,7 +81,7 @@ extension Compiler {
     ) -> (program: CheckedProgram, mainMayHaveFailed: Bool) {
         let checked = Checker.check(file, seeing: prelude, for: target)
         errors += checked.diagnostics
-        return (checked.program.withoutUnreachedFunctions(), checked.mainMayHaveFailed)
+        return (checked.program, checked.mainMayHaveFailed)
     }
 
     /// Runs the ownership checks on `program`, adding their errors to `errors`, and gives the program with the end of

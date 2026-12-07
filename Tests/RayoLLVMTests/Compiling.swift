@@ -8,7 +8,7 @@ import Testing
 
 /// Compiles `executable` the way `build` does.
 func compile(_ executable: IRExecutable, for build: Build) throws(LLVMError) -> [UInt8] {
-    try LLVMEmitter.objectCode(for: executable, sourcePaths: SourcePaths(["main.rayo"]), build: build)
+    try LLVMEmitter.objectCode(for: executable, sourcePaths: SourcePaths([.compiled: "main.rayo"]), build: build)
 }
 
 /// What `tool`, from the LLVM install `rayoc` builds against, writes to its standard output when it reads

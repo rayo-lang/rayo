@@ -19,7 +19,7 @@ struct ProgramModule: ~Copyable {
         } else {
             try TargetMachine(optimizes: build.optimizes)
         }
-        let sourcePaths = SourcePaths(["main.rayo", "other.rayo"])
+        let sourcePaths = SourcePaths([.compiled: "main.rayo", SourceFileID(index: 1): "other.rayo"])
         let emitter = try ProgramEmitter(sourcePaths: sourcePaths, for: target, build: build)
 
         self.emitter = emitter

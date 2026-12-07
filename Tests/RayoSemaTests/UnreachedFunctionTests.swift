@@ -3,17 +3,16 @@ import RayoSema
 import RayoSyntax
 import Testing
 
-/// The qualified names of the functions that `source`, checked beside `prelude`, keeps once the functions its `main`
-/// doesn't reach are dropped, and of those it keeps a body for.
+/// The qualified names of the functions that the checked program of `source`, checked beside `prelude`, keeps, and of
+/// those it keeps a body for.
 private func reached(
     _ source: String, prelude: String = "",
 ) -> (declared: [String], withBodies: [String]) {
-    let checked = Checker.check(Parser.parse(source).file, seeing: Parser.parse(prelude).file, for: .host).program
-    let program = checked.withoutUnreachedFunctions()
+    let program = Checker.check(Parser.parse(source).file, seeing: Parser.parse(prelude).file, for: .host).program
     let ids = program.functions.ids
-    return (ids.map { program.functions[$0].qualifiedName }, ids.filter { program.bodies[$0] != nil }.map {
-        program.functions[$0].qualifiedName
-    })
+    let declared = ids.map { program.functions[$0].qualifiedName }
+    let withBodies = ids.filter { program.bodies[$0] != nil }.map { program.functions[$0].qualifiedName }
+    return (declared, withBodies)
 }
 
 struct UnreachedFunctionTests {
