@@ -37,7 +37,7 @@ enum Tree {
 struct Chain(var next: Chain?)    // error: a Chain would hold a Chain inline, in its optional
 ```
 
-**A struct's fields lie in memory in its layout order.** A struct's **layout order** sorts its fields by decreasing alignment, and keeps declaration order among fields of equal alignment. Every alignment is a power of two and every size a multiple of its alignment, so no padding falls between fields, only after the last. The rule alone fixes the order, so a struct has one layout in every build. It has the same layout on every target too, unless it holds, at any depth, a value whose layout follows the target's pointer width, such as an `Int`, a `UInt`, a raw pointer, a reference or a `Name` ([11](../11-compilation-model.md#what-a-target-must-provide)).
+**A struct's fields lie in memory in its layout order.** A struct's **layout order** sorts its fields by decreasing alignment, and keeps declaration order among fields of equal alignment. Every alignment is a power of two and every size a multiple of its alignment, so no padding falls between fields, only after the last. The rule alone fixes the order, so a struct has one layout in every build. It has the same layout on every target that aligns each number to its size. The exception is a struct that holds, at any depth, a value whose layout follows the target's pointer width, such as an `Int`, a `UInt`, a raw pointer, a reference or a `Name` ([11](../11-compilation-model.md#what-a-target-must-provide)).
 
 **A `@c` or `@layout` struct's layout order is its declaration order** ([below](#layout-attributes)). That serves a layout something outside the program fixes, such as a C header, a file format or a network packet.
 
@@ -47,7 +47,7 @@ struct Chain(var next: Chain?)    // error: a Chain would hold a Chain inline, i
 
 - **Offsets.** Each field goes at the first multiple of its alignment at or after the end of the field before it, the first at offset 0.
 - **The struct's size and alignment.** A struct is aligned to its most-aligned field, and its size is the end of its last field rounded up to the struct's alignment. A struct with no fields has size 0 and alignment 1.
-- **Each type's alignment.** A number, `Bool` or raw pointer is aligned to its size, and every other type's alignment follows from its own layout.
+- **Each type's alignment.** A number, `Bool` or raw pointer is aligned as the target's C ABI aligns it, to a power of two no larger than its size. Every other type's alignment follows from its own layout. Most targets align each to its size, and a microcontroller such as an AVR aligns each to 1 ([11](../11-compilation-model.md#what-a-target-must-provide)).
 
 **Every Rayo target's C ABI places a struct's fields by these rules too** ([11](../11-compilation-model.md#what-a-target-must-provide)). So a struct whose fields all have C representations crosses to C as the C struct that declares its fields in layout order ([08](../08-c-interop/calling-rayo-from-c.md#c-representations)). For a `@c` or `@layout(.declared)` struct, that is the C struct that declares them as it does. A packed struct crosses as that C struct packed the same way, since every target's C ABI packs a record as `@layout(.packed(N))` does.
 

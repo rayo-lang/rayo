@@ -80,14 +80,14 @@ struct Allocation(                                     // two pointers, 16 bytes
     let block: *BlockHeader?,                          // the arena block, which records its stamp, and so its arena; else nil
 ): ImplicitlyCopyable
 
-struct Allocator(…): ImplicitlyCopyable, Hashable      // an opaque id of a registered allocator; 8 bytes, 8-aligned
+struct Allocator(…): ImplicitlyCopyable, Hashable      // an opaque id of a registered allocator; a UInt64's size and alignment
 extension Allocator {                                  // forwarding: call the registered implementation's own methods
     unsafe func allocate(bytes: Int, align: Int, site: CallSite) -> Allocation?
     unsafe func reallocate(_ p: *Void, old: Int, new: Int, align: Int, site: CallSite) -> Allocation?
     unsafe func free(_ p: *Void, bytes: Int, align: Int)
 }
 
-struct Stamp(…): ImplicitlyCopyable, Comparable        // an opaque, ordered token; only the runtime makes one; 8 bytes, 8-aligned
+struct Stamp(…): ImplicitlyCopyable, Comparable        // an opaque, ordered token; only the runtime makes one; a UInt64's size and alignment
 struct CallSite(let id: UInt32): ImplicitlyCopyable    // the allocating call site, which a build may pass so a tracking allocator
                                                        //   can attribute memory, or 0 where it passes none
 struct BlockHeader(…)                                  // runtime-defined; starts every arena block.

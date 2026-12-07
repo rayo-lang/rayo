@@ -74,7 +74,8 @@ import(c) "mylib.h" unsafe { struct sockaddr in "sys/socket.h" }   // take struc
 | --- | --- |
 | `int8_t` … `int64_t`, `uint8_t` … `uint64_t` | `Int8` … `Int64`, `UInt8` … `UInt64` |
 | `size_t`, `ptrdiff_t`, `intptr_t`, `uintptr_t` | `CSize`, `CPtrDiff`, `CIntPtr`, `CUIntPtr` (below) |
-| `float`, `double`, `bool` | `Float`, `Double`, `Bool` |
+| `float`, `bool` | `Float`, `Bool` |
+| `double` | `Double`, or `Float` where the target's C ABI makes it binary32, as on an AVR |
 | `void` as a function's result | `Void` |
 | `_Float16`, where the target's C ABI has it | `Half` |
 | `int`, `long`, `char` and C's other standard integer types | `CInt`, `CLong`, `CChar` and the like (below) |
