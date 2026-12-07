@@ -16,10 +16,14 @@ private func error(_ error: CodeTableError, _ line: Int, _ column: Int,
 }
 
 /// Expands `source`, which must report `errors` and expand to `expanded`.
-private func expect(_ source: String, expandsTo expanded: String, reporting errors: [DiagnosticSpec],
-                    sourceLocation: SourceLocation = #_sourceLocation) {
-    assertMacroExpansion(source, expandedSource: expanded, diagnostics: errors, macroSpecs: macros,
-                         failureHandler: { Issue.record(Comment(rawValue: $0.message), sourceLocation: sourceLocation) })
+private func expect(
+    _ source: String, expandsTo expanded: String, reporting errors: [DiagnosticSpec],
+    sourceLocation: SourceLocation = #_sourceLocation,
+) {
+    assertMacroExpansion(
+        source, expandedSource: expanded, diagnostics: errors, macroSpecs: macros,
+        failureHandler: { Issue.record(Comment(rawValue: $0.message), sourceLocation: sourceLocation) },
+    )
 }
 
 /// The members a table written wrong still gets, so that only the table's own errors are reported.
@@ -98,7 +102,7 @@ struct DiagnosticsMacroTests {
             """, reporting: [error(.unknownPlaceholder("nmae"), 3, 21)])
     }
 
-    @Test("every case has one code, and every value a label for its message to name it, before its placeholders are checked")
+    @Test("each case has one code, and each value a label for its message to name it, before placeholders are checked")
     func caseShape() {
         expect("""
             @Diagnostics
@@ -133,7 +137,7 @@ struct DiagnosticsMacroTests {
             ])
     }
 
-    @Test("a code's number is a positive integer literal, and its message a one-line string literal without interpolation")
+    @Test("a code's number is a positive integer literal, its message a one-line string literal without interpolation")
     func literals() {
         expect(#"""
             @Diagnostics

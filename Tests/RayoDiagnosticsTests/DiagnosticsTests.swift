@@ -59,7 +59,8 @@ struct DiagnosticsTests {
 
     @Test("a brace that doesn't enclose a name, and an escape, are written as they are")
     func literalText() {
-        #expect(SampleCode.braces(name: "if").message == "expected '{' after 'if', then '}' A and \"\\\" on\nanother line")
+        #expect(SampleCode.braces(name: "if").message
+            == "expected '{' after 'if', then '}' A and \"\\\" on\nanother line")
     }
 
     @Test("each code has its number", arguments: [

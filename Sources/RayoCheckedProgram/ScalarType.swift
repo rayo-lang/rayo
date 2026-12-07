@@ -39,8 +39,8 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
         hasher.combine(kind)
     }
 
-    /// `Int`, the default integer type, which is as wide as the target's pointers: 64 bits on every target `rayoc` builds
-    /// for.
+    /// `Int`, the default integer type, which is as wide as the target's pointers: 64 bits on every target `rayoc`
+    /// builds for.
     public static let int = ScalarType(name: "Int", kind: .integer(width: 64, isSigned: true))
     /// `UInt`, which is as wide as the target's pointers: 64 bits on every target `rayoc` builds for.
     public static let uint = ScalarType(name: "UInt", kind: .integer(width: 64, isSigned: false))

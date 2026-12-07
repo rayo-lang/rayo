@@ -86,7 +86,10 @@ struct AccessExtentTests {
 
     @Test(arguments: [
         // An assignment to a value that holds the place, or to a field inside it, changes what the access reads.
-        ("%5 @2:6-2:6 = operand read %5 @1:1-1:1 @1:1-1:1", ErrorCode.changedWhileBorrowed(name: "s", borrowed: "s.hit")),
+        (
+            "%5 @2:6-2:6 = operand read %5 @1:1-1:1 @1:1-1:1",
+            ErrorCode.changedWhileBorrowed(name: "s", borrowed: "s.hit"),
+        ),
         ("%5.1.0 @2:6-2:6 = operand 3 @1:1-1:1", .changedWhileBorrowed(name: "s.hit.damage", borrowed: "s.hit")),
         // So does a move out of the place.
         ("%4 @1:1-1:1 = operand move %5.1 @2:6-2:6 @1:1-1:1", .movedWhileBorrowed(name: "s.hit", borrowed: "s.hit")),

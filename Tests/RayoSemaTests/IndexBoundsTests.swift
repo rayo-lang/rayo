@@ -16,7 +16,10 @@ private func errorLines(_ body: String) -> [String] {
 struct IndexBoundsTests {
     @Test(arguments: [
         ("let a = [1, 2, 3]\ntake(a[3])", "3:8: error[E0274]: index 3 is out of range for a [3 of Int]"),
-        ("let a = [1, 2, 3]\nlet x = copy a[5]\ntake(x)", "3:16: error[E0274]: index 5 is out of range for a [3 of Int]"),
+        (
+            "let a = [1, 2, 3]\nlet x = copy a[5]\ntake(x)",
+            "3:16: error[E0274]: index 5 is out of range for a [3 of Int]",
+        ),
         ("var a = [1, 2, 3]\na[3] = 4\ntake(a[0])", "3:3: error[E0274]: index 3 is out of range for a [3 of Int]"),
         ("var a = [1, 2, 3]\na[7] += 4\ntake(a[0])", "3:3: error[E0274]: index 7 is out of range for a [3 of Int]"),
         (
