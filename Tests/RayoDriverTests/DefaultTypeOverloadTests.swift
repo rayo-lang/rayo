@@ -5,7 +5,9 @@ struct DefaultTypeOverloadTests {
     // Each overload prints what tells it apart: the Int one its argument, the UInt one half of it, so a
     // call's output names the overload it ran.
     @Test(arguments: [["--debug"], ["--release"]])
-    func `a call runs the overload of its number's default type where both overloads hold the number`(mode: [String]) {
+    func `a call runs the overload its argument picks, an untyped number's default type where both hold it`(
+        mode: [String],
+    ) {
         let source = """
             func main() {
                 f(7)

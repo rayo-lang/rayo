@@ -70,5 +70,4 @@ struct DefaultTypeOverloadTests {
         let source = mainSource("f(1)") + "\nfunc f(_ x: Nope) {}\nfunc f(_ x: Int) {}"
         #expect(errors(source) == [.notAType(name: "Nope")])
     }
-
 }
