@@ -24,6 +24,18 @@ struct AttributeTests {
         #expect(function.text.contains(declared))
     }
 
+    @Test func `a parameter that the caller extends carries 'signext' or 'zeroext'`() throws {
+        let bench = Workbench()
+        let int8 = bench.context.typeMaker.integerType(bitWidth: 8)
+        let type = bench.context.functionType(returning: bench.context.voidType, taking: [int8, bench.bool])
+        let function = bench.module.addFunction(named: "f", type: type, parameterAttributes: [
+            [.signExtend], [.zeroExtend],
+        ])
+
+        try bench.module.verify()
+        #expect(function.text == "declare void @f(i8 signext, i1 zeroext)\n")
+    }
+
     @Test func `a function carries the function attributes it is declared with, each as LLVM IR writes it`() throws {
         let bench = Workbench()
         let type = bench.context.functionType(returning: bench.context.voidType, taking: [])

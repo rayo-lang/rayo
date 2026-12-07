@@ -22,6 +22,10 @@ public enum Attribute: Equatable {
     case writable
     /// `dead_on_unwind`: the memory the pointer points to is never read once the call unwinds.
     case deadOnUnwind
+    /// `signext`: the caller extends the integer, by its sign, to the width the target's calling convention passes.
+    case signExtend
+    /// `zeroext`: the caller extends the integer, with zeros, to the width the target's calling convention passes.
+    case zeroExtend
 
     /// The attribute, made in `context`.
     func ref(in context: LLVMContextRef) -> LLVMAttributeRef {
@@ -38,6 +42,8 @@ public enum Attribute: Equatable {
             LLVMCreateTypeAttribute(context, Self.kind(named: "sret"), type.ref)
         case .writable: Self.enumAttribute("writable", in: context)
         case .deadOnUnwind: Self.enumAttribute("dead_on_unwind", in: context)
+        case .signExtend: Self.enumAttribute("signext", in: context)
+        case .zeroExtend: Self.enumAttribute("zeroext", in: context)
         }
     }
 
