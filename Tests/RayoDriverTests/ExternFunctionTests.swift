@@ -77,8 +77,8 @@ struct ExternFunctionTests {
     }
     #endif
 
-    // The C library holds back what `putchar` writes to a file until its buffer fills or the program exits, while
-    // the panic's report is written at once, so only one file that takes both streams shows which came first.
+    // The C library holds back what `putchar` writes to a file, while the panic's report is written at once. Only
+    // one file that takes both streams shows which came first.
     @Test(arguments: [["--debug"], ["--release"]])
     func `what a program wrote through C's buffered output comes before a panic's report`(mode: [String]) throws {
         let source = """

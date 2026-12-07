@@ -29,7 +29,7 @@ func rayo(_ arguments: [String], in directory: URL, running executable: URL = bu
         // Run `rayo` there, and give what it wrote.
         let output = try FileHandle(forWritingTo: outputFile)
         let errors = try FileHandle(forWritingTo: errorFile)
-        let exitCode = try exitCode(ofRunning: executable, arguments, in: directory, output: output, errors: errors)
+        let exitCode = try runProcess(executable, arguments, in: directory, output: output, errors: errors)
 
         // The files are read once this process holds them open no longer.
         try output.close()
@@ -43,16 +43,14 @@ func rayo(_ arguments: [String], in directory: URL, running executable: URL = bu
     }
 }
 
-/// Runs the built `rayo` with `arguments` in `directory`, with its standard output and error going to one file, as
-/// both go to one terminal, and gives what it exits with and all it wrote, in the order it wrote it. A run that can't
-/// start is recorded as an issue, and gives exit code -1.
+/// Runs the built `rayo` with both output streams going to one file, and gives its exit code and all it wrote, in
+/// order. A run that can't start is recorded as an issue, and gives exit code -1.
 func rayoWritingToOneFile(_ arguments: [String], in directory: URL) -> (exitCode: Int32, written: String) {
     do {
         // One handle takes both streams, so that each writes where the other stopped.
         let file = try emptyFile(for: "stdout-and-stderr", in: directory)
         let written = try FileHandle(forWritingTo: file)
-        let exitCode = try exitCode(ofRunning: builtProduct("rayo"), arguments, in: directory,
-                                    output: written, errors: written)
+        let exitCode = try runProcess(builtProduct("rayo"), arguments, in: directory, output: written, errors: written)
 
         // The file is read once this process holds it open no longer.
         try written.close()
@@ -76,8 +74,8 @@ private func emptyFile(for stream: String, in directory: URL) throws -> URL {
 
 /// Runs `executable` with `arguments` in `directory`, writing its standard output to `output` and its standard error
 /// to `errors`, and gives the code it exits with.
-private func exitCode(
-    ofRunning executable: URL, _ arguments: [String], in directory: URL, output: FileHandle, errors: FileHandle,
+private func runProcess(
+    _ executable: URL, _ arguments: [String], in directory: URL, output: FileHandle, errors: FileHandle,
 ) throws -> Int32 {
     let process = Process()
     process.executableURL = executable
