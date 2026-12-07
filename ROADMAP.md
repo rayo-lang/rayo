@@ -80,15 +80,18 @@ v0.4 adds:
 
 ## v0.5: C calls and the prelude
 
-A program calls the C functions it declares, and prints through std's prelude, which is written in Rayo and which every program sees ([11](docs/spec/11-compilation-model.md#the-prelude)).
+A program calls the C functions it declares, and prints through std's prelude, which is written in Rayo and which every program sees ([11](docs/spec/11-compilation-model.md#the-prelude)). The prelude brings two rules it needs: a `static if` chooses the host's code, and a number picks the overload of its default type.
 
 v0.5 adds:
 
-- `extern(c) func` declarations of C functions, called only inside `unsafe` ([08](docs/spec/08-c-interop.md#08--c-interop));
+- `extern(c) func` declarations of the C library's functions, called only inside `unsafe`, which take and return integers, `Bool`s and raw pointers, or return nothing ([08](docs/spec/08-c-interop/imports-and-declarations.md#declaring-c-functions));
 - C's integer aliases, `CInt`, `CSize`, `CPtrDiff` and the rest, which the compiler provides for each target as the `IntN` or `UIntN` of its C type's size and signedness ([08](docs/spec/08-c-interop/imports-and-declarations.md#what-imports-as-what));
 - the prelude: std's Rayo source, which ships inside `rayoc` and is compiled with every program, and which every program sees without an import ([11](docs/spec/11-compilation-model.md#the-prelude));
 - a program's own declarations, which shadow the prelude's names;
-- `print(Int)`, `print(UInt)` and `print(Bool)`, moved from the runtime's LLVM IR into the prelude, and written in Rayo over the host's write function, declared with `extern(c) func`: POSIX's `write`, and Windows' `_write`.
+- `static if` on `target.platform`, at the top level and in a function's body, whose untaken branch is parsed but not checked ([09](docs/spec/09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation));
+- a number that fits several overloads, which takes the one of its default type, so `print(1)` calls `print(Int)` ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#functions-and-closures));
+- `print(Int)`, `print(UInt)` and `print(Bool)`, moved from the runtime's LLVM IR into the prelude as three overloads, each of which owns a copy of its argument, and written in Rayo over the host's write function;
+- the host's write function, declared with `extern(c) func` under a `static if`: POSIX's `write`, and Windows' `_write`.
 
 A panic stays in the runtime's LLVM IR.
 
@@ -112,6 +115,31 @@ v0.6 adds:
 - the compile error for a `mutating` call on a temporary, which names the temporary, says that changing it does nothing since it is dropped at the end of its statement, and says to store it in a `var` ([01](docs/spec/01-values-and-ownership/bindings.md#temporaries-are-read-only));
 - the compile error for two methods that differ only in how they take `self`, and the ones for an instance member reached through the type and a static member reached through a value ([04](docs/spec/04-types/collections.md#mutating-and-consuming-methods), [05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members)).
 
+## v0.7: enums and `when`
+
+An enum is one of several cases, each of which may carry a payload, and a `when` takes it apart, one arm for each case it may hold ([04](docs/spec/04-types/enums.md#enums)).
+
+v0.7 adds:
+
+- enum declarations, whose cases carry no payload or a payload of labeled or unlabeled parts, and whose names are the types of locals, parameters, results, struct fields, array elements and other enums' payloads ([04](docs/spec/04-types/enums.md#enums));
+- making an enum's value by naming its case, as `Shape.circle(radius: 2)` or `State.idle`, and as `.idle` where the position expects the enum, with a payload's arguments taken owned, as a struct's initializer takes its own;
+- an enum stored as a tag numbering its cases from 0, in the smallest unsigned integer type that fits, followed by a union of its payloads;
+- implicit copies of an enum without payloads, which leave the place usable wherever v0.2 copies an `Int`, and as a `when`'s subject ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types));
+- moves and `copy` of an enum with payloads, as of a struct;
+- the compile error for an enum that holds a value of its own type inline, through its payloads, a struct's fields or an inline array ([04](docs/spec/04-types/structs.md#structs));
+- `when` with an enum as its subject, written `when &e`, `when mutable e`, `when consume e` or as a value, such as a call's result, which runs the first arm that matches ([04](docs/spec/04-types/enums.md#matching-with-when-and-choosing-with-if));
+- case patterns, as `.idle` and `.chase(t)`, where a bare name in a payload binds its part, `_` matches it without binding it, an integer or `Bool` literal compares with it, and a nested case pattern matches it further ([12](docs/spec/12-grammar/constructs.md#patterns));
+- a payload name as a `ref let` of its part under `when &e`, a `ref var` of it under `when mutable e`, and its owner under `when consume e` or a value ([01](docs/spec/01-values-and-ownership/bindings.md#for-and-when-names));
+- a part that a name owns, taken out of its subject only once its arm is chosen, since patterns and guards run under a borrow of the subject;
+- several patterns in one arm, which bind the same names with the same types, a `where` guard, which may use what the patterns bind, and an `else` arm;
+- `when` as a statement and as an expression, whose value is its arm's last expression, as an `if`'s is its branch's, and whose arm may end in `return`, `break` or `continue` instead ([01](docs/spec/01-values-and-ownership/bindings.md#if-and-when-as-values));
+- `==` and `!=` between an enum and one of its cases that carries no payload, as `state == .idle`, and between two values of an enum without payloads ([05](docs/spec/05-protocols-generics-and-closures/operators.md#equality-and-ordering));
+- methods and static functions in an enum's body, as in a struct's, where `when &self` takes `self` apart;
+- the compile error for a `when` that doesn't cover every case and has no `else`, which names the cases left, where an arm with a `where` guard covers nothing;
+- the compile error for a subject that is a bare place of an enum with payloads, which names the marks that fit;
+- the compile errors for a name in a payload that is already declared, and for patterns of one arm that bind different names;
+- the compile errors for `when mutable` of a place that isn't changeable, and for `when consume` of a place that can't be moved from ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from)).
+
 ## Not yet planned
 
 This list maps every feature of the spec that no version has finished, in no decided order. Where a version builds part of a feature, its line names the version and the part of the feature it leaves out.
@@ -128,7 +156,10 @@ Declarations and types:
 - nested types, a program's own `typealias` declarations, and extensions ([04](docs/spec/04-types/structs.md#structs), [12](docs/spec/12-grammar/declarations.md#files-and-declarations)): v0.5 builds C's integer aliases alone, which the compiler declares;
 - tuples ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays));
 - `.init(each:)` and `[_ of T]` ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays)): v0.2 builds `[N of T]`, made by a literal or by `.init(repeating:)`;
-- enums and optionals, and `when` with a subject ([04](docs/spec/04-types/enums.md#enums));
+- optionals, `T?`, which the prelude declares as the generic enum `Optional<T>` ([04](docs/spec/04-types/enums.md#optionals)): v0.7 builds enums that take no type parameters;
+- an enum's raw type and raw values, with `E(rawValue:)`, which returns an optional ([04](docs/spec/04-types/enums.md#enums)): v0.7 numbers an enum's cases from 0 itself;
+- an enum's own `init`, an enum with no cases, and `@nonexhaustive` ([04](docs/spec/04-types/enums.md#enums)): v0.7 makes an enum's value only by naming a case;
+- expression patterns, as `0..<10` or `maxHp`, on a subject of any type, and type patterns, as `e as ParseError` ([04](docs/spec/04-types/enums.md#matching-with-when-and-choosing-with-if)): v0.7's `when` takes an enum as its subject and matches it with case patterns alone;
 - untagged unions ([04](docs/spec/04-types/enums.md#untagged-unions));
 - `Float` and `Double`, with their literals, the arithmetic operators `+`, `-`, `*` and `/`, unary `-`, and the comparisons, each one IEEE 754 operation ([04](docs/spec/04-types/numbers-and-math.md#floating-point));
 - a float literal that nothing gives another type, such as `0.5` in `let x = 0.5`, as a `Double` ([04](docs/spec/04-types/numbers-and-math.md#numbers));
@@ -154,11 +185,11 @@ Statements and control flow:
 
 Ownership and borrowing:
 
-- `ref var` bindings, as `ref var m = mutable p`, and the errors for a `ref var` given `&p` and a `ref let` given `mutable p` ([01](docs/spec/01-values-and-ownership/bindings.md#bindings-that-refer-to-a-place)): v0.2 builds `ref let` alone;
-- `&` of a temporary, as `&makeEnemy()`, and a value lent to a `&T`, as `show(makeEnemy())` ([01](docs/spec/01-values-and-ownership/references.md#making-a-reference)): v0.1 to v0.5 lend only a local, a parameter, a field or an element of one, or a value given to `print`. From v0.6, a plain method borrows a temporary receiver too;
+- `ref var` bindings, as `ref var m = mutable p`, and the errors for a `ref var` given `&p` and a `ref let` given `mutable p` ([01](docs/spec/01-values-and-ownership/bindings.md#bindings-that-refer-to-a-place)): v0.2 builds `ref let` alone, and v0.7 a `ref var` only as a payload name under `when mutable e`;
+- `&` of a temporary, as `&makeEnemy()`, and a value lent to a `&T`, as `show(makeEnemy())` ([01](docs/spec/01-values-and-ownership/references.md#making-a-reference)): v0.1 to v0.5 lend only a local, a parameter, or a field or an element of one. Before v0.5, a value given to `print` is lent too. From v0.6, a plain method borrows a temporary receiver too;
 - `consume` of any other place, such as a temporary ([01](docs/spec/01-values-and-ownership/moving-values-out.md#moving-values-out)): v0.2 builds `consume` of a local or a field of one, and v0.3 of an owning parameter or a field of one;
-- `ImplicitlyCopyable`, its conformances declared by a struct or an enum, and the other implicitly copyable types, such as tuples, `Handle` and `T?` ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)): v0.2 copies `Int`, `UInt` and `Bool` implicitly, and v0.4 the fixed-width integers and `*T`;
-- implicit copies in the positions v0.2 doesn't build, such as a condition's binding, a `for` or `when` name and a tuple literal's element ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#implicit-copies));
+- `ImplicitlyCopyable` listed by a struct or an enum with payloads, and implicit copies of tuples, `Handle` and `T?` ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)): v0.2 copies `Int`, `UInt` and `Bool` implicitly, v0.4 the fixed-width integers and `*T`, and v0.7 enums without payloads;
+- implicit copies in the positions v0.2 doesn't build, such as a condition's binding, a `for` or `when` name and a tuple literal's element ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#implicit-copies)): v0.7 copies a `when`'s subject alone;
 - a field of a temporary as a method's receiver, as `makeWorld().boss.describe()` ([01](docs/spec/01-values-and-ownership/references.md#unmarked-places)): v0.6 takes a whole temporary as a receiver alone;
 - `copy` of a field of a temporary, as `copy makeEnemy().stats`, and a `let` of one, which owns it ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#copies)): v0.1 copies a field of a local or a `&T` parameter, and v0.2 borrows one with a `ref let`;
 - references held as values, as `let best = &enemies[0]` holds a `&Enemy`, and the other views, which are [scoped values](docs/spec/02-views-and-dependencies/scoped-values.md), with the dependencies that check them ([01](docs/spec/01-values-and-ownership/references.md#references), [02](docs/spec/02-views-and-dependencies.md#dependencies)): v0.1 to v0.5 build references only as `&T` and `mutable &T` parameters and `ref let` bindings. From v0.6, a plain or `mutating` method's `self` is one too;
@@ -168,13 +199,13 @@ Ownership and borrowing:
 
 Protocols, compile time and modules:
 
-- conformances, protocols and user-declared operators ([05](docs/spec/05-protocols-generics-and-closures/protocols-and-generics.md#protocols-and-generics), [05](docs/spec/05-protocols-generics-and-closures/operators.md#operators)): v0.2's arrays wait on them for `==` and the comparisons, and v0.4's pointers for `Hashable`;
+- conformances, protocols and user-declared operators ([05](docs/spec/05-protocols-generics-and-closures/protocols-and-generics.md#protocols-and-generics), [05](docs/spec/05-protocols-generics-and-closures/operators.md#operators)): v0.2's arrays wait on them for `==` and the comparisons, v0.4's pointers and v0.7's enums for `Hashable`, and v0.7's enums with payloads for a derived `==`;
 - type values, `T.self` and `Type<T>` ([05](docs/spec/05-protocols-generics-and-closures/protocols-and-generics.md#value-parameters-and-type-values)): v0.4 builds `U.self` only as `cast(to:)`'s argument;
 - `const` and globals ([09](docs/spec/09-compile-time/constants-and-conditions.md#running-code-at-compile-time-const), [07](docs/spec/07-concurrency/global-state.md#global-state)): v0.2's arrays wait on `const` for the compile error on a `const` index out of range;
-- `static if` and conditional compilation ([09](docs/spec/09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation));
+- the rest of `static if`, and `static error` ([09](docs/spec/09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation)): v0.5 builds `static if` on `target.platform` alone, where the compiler provides `target`, and no condition reads a `const`, a flag or a type;
 - reflection, generated declarations and the other compile-time features ([09](docs/spec/09-compile-time.md#09--compile-time));
 - attributes, among them `@inline` ([09](docs/spec/09-compile-time/attributes-and-runtime-data.md#attributes), [11](docs/spec/11-compilation-model.md#functions-that-are-never-calls-inline));
-- access control and modules ([11](docs/spec/11-compilation-model.md#modules-and-names)).
+- access control and modules ([11](docs/spec/11-compilation-model.md#modules-and-names)): from v0.5, a program sees every declaration of std's source, the host's write function included.
 
 Safety, memory and the platform:
 
@@ -189,6 +220,7 @@ Safety, memory and the platform:
 - the rest of `unsafe` code: `unsafe func`, `*Void`, the conversions between a pointer and an integer, the alignment queries, the other raw-memory operations, raw allocations and hardware access ([10](docs/spec/10-errors-and-safety/unsafe-code.md#unsafe-code));
 - `@safe` modules ([10](docs/spec/10-errors-and-safety/unsafe-code.md#safe-modules));
 - `import(c)` of C headers ([08](docs/spec/08-c-interop.md#08--c-interop)): v0.5 reaches C through `extern(c) func` declarations alone;
+- an `extern(c) func` that takes or returns any other type with a C representation, such as a struct or a `Float`, and linking a program's own C code ([08](docs/spec/08-c-interop/imports-and-declarations.md#declaring-c-functions)): v0.5 passes integers, `Bool`s and raw pointers to the C library alone;
 - `@c` function pointers ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#c-function-pointers));
 - calling Rayo from C, through exported functions and callbacks ([08](docs/spec/08-c-interop/calling-rayo-from-c.md#calling-rayo-from-c));
 - embedding Rayo in a C program ([08](docs/spec/08-c-interop/c-contract-and-embedding.md#embedding-rayo-in-a-c-program)).
