@@ -109,14 +109,31 @@ struct CompilerTests {
 
     @Test func `'--emit=ir' prints std's functions after the program's, in text that reads back as the same IR`()
         throws {
-        let source = "func main() {\n    print(1)\n}\nfunc write(_ x: Int) {\n    print(x)\n}"
+        // std's `print` calls std's `printDecimal`, which the program's own takes no call of.
+        let source = """
+            func main() {
+                print(1)
+            }
+            func printDecimal(_ magnitude: UInt, negative: Bool) {
+                print(magnitude)
+                print(negative)
+            }
+            """
         let text = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source]).result.standardOutput
         #expect(IRPrinter.text(of: try IRParser.program(from: text)) == text)
 
-        // The program's `write` and std's are two functions, each named by its module.
-        let program = try #require(text.firstRange(of: #"func "main.write(_: Int)"(_: Int) -> Void {"#))
-        let std = try #require(text.firstRange(of: #"extern(c, "\#(hostWrite)") func "std.\#(hostWrite)("#))
+        // The program's `printDecimal` and std's are two functions of one name, each named by its module.
+        let signature = "printDecimal(_: UInt, negative: Bool)\"(_: UInt, negative: Bool) -> Void {"
+        let program = try #require(text.firstRange(of: "func \"main.\(signature)"))
+        let std = try #require(text.firstRange(of: "func \"std.\(signature)"))
         #expect(program.upperBound < std.lowerBound)
+    }
+
+    @Test func `'--emit=ir' gives a body to std's functions the program calls, and to none it doesn't`() throws {
+        let source = "func main() {\n    print(1)\n}"
+        let text = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source]).result.standardOutput
+        #expect(text.contains(#"func "std.print(_: Int)"(_: Int) -> Void {"#))
+        #expect(text.contains(#"func "std.print(_: Bool)"(_: Bool) -> Void\#n"#))
     }
 
     @Test func `'--emit=checked' prints the checked program of a file that checks, and writes nothing`() {
@@ -191,6 +208,33 @@ struct CompilerTests {
         #else
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
         #endif
+    }
+
+    // Each C function a check rejects for its symbol fails, so the IR declares each symbol once, as its rules ask.
+    @Test(arguments: [
+        """
+        extern(c) func \(hostWrite)(_ fd: CInt, _ bytes: *UInt8, _ count: UInt16) -> Int
+        func main() {
+            print(1)
+            let b: UInt8 = 33
+            _ = unsafe \(hostWrite)(1, ptr(to: b), 1)
+        }
+        """,
+        """
+        extern(c) func abs(_ x: CInt) -> CInt
+        extern(c) func abs(_ x: CLong) -> CLong
+        func main() {
+            print(Int(unsafe abs(-1)))
+        }
+        """,
+    ], [["--check", "a.rayo"], ["--emit=checked", "a.rayo"], ["--emit=ir", "a.rayo"], ["-o", "a.o", "a.rayo"]])
+    func `a C function of a C symbol another declares with other types fails the run with its one error`(
+        source: String, arguments: [String],
+    ) {
+        let compiled = compile(arguments, files: ["a.rayo": source])
+        #expect(compiled.result.exitCode == 1)
+        #expect(compiled.result.diagnostics.count == 1)
+        #expect(compiled.result.errors.split(separator: "\n").count == 1)
     }
 
     @Test func `a program's type error names its own path and position, though std's prelude is checked beside it`() {

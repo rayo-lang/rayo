@@ -1,5 +1,6 @@
 import RayoDiagnostics
 import RayoSema
+import RayoSemaTestSupport
 import RayoSyntax
 
 /// The codes of the errors and warnings that checking `source` for `target` reports.

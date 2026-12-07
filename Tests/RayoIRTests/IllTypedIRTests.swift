@@ -1,5 +1,6 @@
 import RayoCheckedProgram
 import RayoIR
+import RayoSemaTestSupport
 import Testing
 
 /// IR that no lowering of a checked program makes, and what the verifier says is wrong with it.
@@ -31,7 +32,7 @@ struct IllTypedIRTests {
                 while pair.count >= 0 { pair.count -= 1 }
                 print(pair.flag)
             }
-            """)
+            """, seeing: standInPrelude)
         #expect(IRVerifier.verify(program, from: .lowering) == nil)
     }
 
@@ -85,7 +86,7 @@ struct IllTypedIRTests {
         var functions = FunctionTable()
         _ = functions.declare(program.functions[FunctionID(index: 0)])
         let parameters = program.functions[initializer].parameters
-        _ = functions.declare(FunctionDeclaration(name: "Pair(count: Int)", module: "main", parameters: parameters,
+        _ = functions.declare(FunctionDeclaration(name: "Pair(count: Int)", module: .program, parameters: parameters,
                                                   result: .bool, kind: .primaryInitializer(pair)))
         var makingBool = program
         makingBool.functions = functions

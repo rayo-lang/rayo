@@ -1,15 +1,18 @@
 import RayoSema
+import RayoSemaTestSupport
 import RayoSyntax
 import SnapshotTesting
 import Testing
 
-/// Parses and checks `source`, and expects the checked program's text to be the snapshot `name.checked`.
+/// Parses `source` and checks it where it sees `prelude` in place of std's, and expects the checked program's text to
+/// be the snapshot `name.checked`.
 private func expectChecking(
-    of source: String, toMatch name: String, sourceLocation: Testing.SourceLocation = #_sourceLocation,
+    of source: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
+    sourceLocation: Testing.SourceLocation = #_sourceLocation,
 ) throws {
     let (file, syntaxErrors) = Parser.parse(source)
     try #require(syntaxErrors.isEmpty, "\(syntaxErrors)", sourceLocation: sourceLocation)
-    let (program, checkErrors, _) = Checker.check(file, seeing: standInPrelude, for: .host)
+    let (program, checkErrors, _, _) = Checker.check(file, seeing: prelude, for: .host)
     try #require(checkErrors.isEmpty, "\(checkErrors)", sourceLocation: sourceLocation)
     Snapshot("\(name).checked").expect(CheckedPrinter.text(of: program), sourceLocation: sourceLocation)
 }
@@ -30,7 +33,7 @@ struct CheckedProgramTests {
             func greet() {
                 return
             }
-            """, toMatch: "functions")
+            """, toMatch: "functions", seeing: standInPrelude)
     }
 
     @Test func `a function whose parameters the source writes with C aliases is named by the types they name`() throws {
@@ -40,7 +43,7 @@ struct CheckedProgramTests {
                 print(Int(f(3, unsafe ptr(to: x))))
             }
             func f(_ n: CInt, _ p: *CInt) -> CInt { n }
-            """, toMatch: "c-aliases")
+            """, toMatch: "c-aliases", seeing: standInPrelude)
     }
 
     @Test func `a C function is declared with no body, and a call reaches it as it reaches any function`() throws {
@@ -51,7 +54,7 @@ struct CheckedProgramTests {
                 unsafe srand(seed: 1)
                 print(Int(unsafe abs(-7)))
             }
-            """, toMatch: "c-functions")
+            """, toMatch: "c-functions", seeing: standInPrelude)
     }
 
     @Test func `a function the file declares takes the calls of the prelude function of its parameters`() throws {
@@ -62,7 +65,7 @@ struct CheckedProgramTests {
                 print(true)
             }
             func print(_ x: Int) {}
-            """, toMatch: "shadowed-prelude-function")
+            """, toMatch: "shadowed-prelude-function", seeing: standInPrelude)
     }
 
     @Test func `a number given to 'print' goes to the one of its default type, and an Int place is copied`() throws {
@@ -76,7 +79,7 @@ struct CheckedProgramTests {
                 print(x)
             }
             func f() -> Int { 4 }
-            """, toMatch: "prints")
+            """, toMatch: "prints", seeing: standInPrelude)
     }
 
     @Test func `a call resolves to the function of its name whose labels and types its arguments fit`() throws {
@@ -91,7 +94,7 @@ struct CheckedProgramTests {
             func kind(_ b: Bool) -> Int { 2 }
             func kind(of x: Int) -> Int { 3 }
             func kind() -> Int { 4 }
-            """, toMatch: "overloads")
+            """, toMatch: "overloads", seeing: standInPrelude)
     }
 
     @Test func `a call reaches the functions of its name past a local, a parameter or a struct of that name`() throws {
@@ -116,7 +119,7 @@ struct CheckedProgramTests {
             }
             func show(print: Int) { print(print) }
             struct S(var a: Int)
-            """, toMatch: "shared-names")
+            """, toMatch: "shared-names", seeing: standInPrelude)
     }
 
     @Test func `each operator on Ints and Bools has the type of its value`() throws {
@@ -131,7 +134,7 @@ struct CheckedProgramTests {
                 let t = true
                 print(!t)
             }
-            """, toMatch: "operators")
+            """, toMatch: "operators", seeing: standInPrelude)
     }
 
     @Test func `a local is a 'let' or a 'var', and an assignment names the place it stores in`() throws {
@@ -145,7 +148,7 @@ struct CheckedProgramTests {
                 y *= 3
                 print(y)
             }
-            """, toMatch: "locals")
+            """, toMatch: "locals", seeing: standInPrelude)
     }
 
     @Test func `an 'if' is a statement or a value, and a loop's 'break' and 'continue' are statements`() throws {
@@ -161,7 +164,7 @@ struct CheckedProgramTests {
                     break
                 }
             }
-            """, toMatch: "control-flow")
+            """, toMatch: "control-flow", seeing: standInPrelude)
     }
 
     @Test func `only a loop whose condition is 'true' says that its condition always holds`() throws {
@@ -185,7 +188,7 @@ struct CheckedProgramTests {
             func heal(_ e: &Enemy) { print(e.hp) }
             func bump(_ n: mutable &Int) { n += 1 }
             struct Enemy(var hp: Int)
-            """, toMatch: "mutable-arguments")
+            """, toMatch: "mutable-arguments", seeing: standInPrelude)
     }
 
     @Test func `checking leaves a local written bare as its value, and a 'copy' of it as a copy`() throws {
@@ -196,7 +199,7 @@ struct CheckedProgramTests {
                 ref let c = &a
                 print(b + c)
             }
-            """, toMatch: "places")
+            """, toMatch: "places", seeing: standInPrelude)
     }
 
     @Test func `a struct is made by its primary initializer, and a field is a place in a local or temporary`() throws {
@@ -212,7 +215,7 @@ struct CheckedProgramTests {
                 print(h.damage)
                 print(Hit(damage: 3).damage)
             }
-            """, toMatch: "structs")
+            """, toMatch: "structs", seeing: standInPrelude)
     }
 
     @Test func `an element is a place that names its array's count, and holds its index, a literal as a UInt`() throws {
@@ -225,7 +228,7 @@ struct CheckedProgramTests {
                 let h = copy hits[0][i - 1]
                 print(h.damage)
             }
-            """, toMatch: "elements")
+            """, toMatch: "elements", seeing: standInPrelude)
     }
 
     @Test func `a count holds the place of the array it counts, and roots a place that goes on from it`() throws {
@@ -238,7 +241,7 @@ struct CheckedProgramTests {
                 let n = copy grid.count
                 print(n)
             }
-            """, toMatch: "counts")
+            """, toMatch: "counts", seeing: standInPrelude)
     }
 
     @Test func `a 'static if' gives the statements of the taken branch, after marking what the others read`() throws {
@@ -252,6 +255,6 @@ struct CheckedProgramTests {
                     print(2)
                 }
             }
-            """, toMatch: "static-if")
+            """, toMatch: "static-if", seeing: standInPrelude)
     }
 }

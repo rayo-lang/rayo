@@ -4,14 +4,14 @@ public struct FunctionDeclaration: Equatable, Sendable {
     /// function of its module has.
     public var name: String
     /// The module that declares the function: `main` for a program's own functions, and `std` for std's.
-    public var module: String
+    public var module: ModuleName
     /// The parameters, in order.
     public var parameters: [FunctionParameter]
     public var result: RayoType
     public var kind: FunctionKind
 
     public init(
-        name: String, module: String, parameters: [FunctionParameter], result: RayoType, kind: FunctionKind,
+        name: String, module: ModuleName, parameters: [FunctionParameter], result: RayoType, kind: FunctionKind,
     ) {
         self.name = name
         self.module = module
@@ -22,7 +22,7 @@ public struct FunctionDeclaration: Equatable, Sendable {
 
     /// The name qualified by the module, such as `main.f(_: Int)`, which no other function of the program has.
     public var qualifiedName: String {
-        "\(module).\(name)"
+        module.qualifying(name)
     }
 
     /// The symbol the program's object code knows the function by: a C function's C name, and any other function's

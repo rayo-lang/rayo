@@ -1,5 +1,6 @@
 @testable import RayoCheckedProgram
 import RayoSema
+import RayoSemaTestSupport
 import RayoSyntax
 import Testing
 
