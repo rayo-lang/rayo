@@ -58,9 +58,6 @@ func main() {
     }
 }
 
-// One step of the hero's path: how many spots it goes right, and how many down.
-struct Move(let across: Int, let down: Int)
-
 // Restores `room` from `clean`, so the hero's last spot is floor again, and puts an '@' for the hero at `hero`.
 func place(_ hero: &[2 of UInt8], in room: mutable &[5 of [8 of UInt8]], from clean: &[5 of [8 of UInt8]]) {
     // The rows lie one after another in memory, so one copy takes them all.
@@ -97,9 +94,8 @@ func standsOn(_ hero: &[2 of UInt8], _ exit: &[2 of UInt8]) -> Bool {
 }
 
 // The C library's function that writes `count` bytes from `bytes` to the open file `descriptor` names, and gives how
-// many it wrote, or -1 where it fails. POSIX names it `write`, and Windows' C runtime `_write`, which counts in an
-// `unsigned int` and gives an `int`. std's prelude declares the same, with the same types, since a C function is one
-// symbol.
+// many it wrote, or -1 where it fails. POSIX names it `write` and Windows' C runtime `_write`, each with the types
+// std's prelude gives it, since a C function is one symbol.
 static if target.platform == .windows {
     extern(c) func _write(_ descriptor: CInt, _ bytes: *UInt8, _ count: CUInt) -> CInt
 } else {
@@ -111,3 +107,6 @@ extern(c) func memcpy(_ to: *UInt8, _ from: *UInt8, _ count: UInt) -> *UInt8
 
 // The C library's function that compares `count` bytes at `a` with those at `b`, and gives 0 where they are the same.
 extern(c) func memcmp(_ a: *UInt8, _ b: *UInt8, _ count: UInt) -> CInt
+
+// One step of the hero's path: how many spots it goes right, and how many down.
+struct Move(let across: Int, let down: Int)
