@@ -65,8 +65,6 @@ struct FunctionEmitter {
     let callTargets: [CallTarget]
     /// The rules that say how values are passed, and which are small.
     let lowering: SignatureLowering
-    /// The runtime's functions, which the body declares in the module as it calls them.
-    let runtimeDeclarations: RuntimeDeclarations
     /// The panics the body emits, each a call of the runtime's panic.
     let panics: PanicEmitter
     let operators: OperatorEmitter
@@ -98,7 +96,6 @@ struct FunctionEmitter {
         returned = Self.returnedLocal(of: body, declaredAs: declaration, passing: declared.signature.result)
         self.callTargets = callTargets
         self.lowering = lowering
-        self.runtimeDeclarations = runtimeDeclarations
         panics = PanicEmitter(into: declared.function, runtimeDeclarations: runtimeDeclarations, types: lowering.types)
         operators = OperatorEmitter(types: lowering.types, panics: panics)
         entry = program.context.appendBlock(named: "entry", to: declared.function)

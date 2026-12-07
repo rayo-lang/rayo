@@ -1,5 +1,6 @@
 import Testing
 import RayoDriver
+import RayoRuntime
 
 struct ExternFunctionTests {
     // `abs` returns a CInt, which `print` takes once it is converted to an Int.
@@ -75,6 +76,27 @@ struct ExternFunctionTests {
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "1\n2\n2\n", errors: ""))
     }
     #endif
+
+    // The C library holds back what `putchar` writes to a file, while the panic's report is written at once. Only
+    // one file that takes both streams shows which came first.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `what a program wrote through C's buffered output comes before a panic's report`(mode: [String]) throws {
+        let source = """
+            extern(c) func putchar(_ character: CInt) -> CInt
+            func main() {
+                _ = unsafe putchar(65)
+                _ = unsafe putchar(10)
+                let zero = 0
+                print(1 / zero)
+            }
+            """
+        let result = try withTemporaryDirectory { directory in
+            _ = try save(source, as: "main.rayo", in: directory)
+            return rayoWritingToOneFile(["run"] + mode + ["main.rayo"], in: directory)
+        }
+        #expect(result.exitCode == ProgramRuntime.panicExitCode)
+        #expect(result.written == "A\nmain.rayo:6:11: panic: division by zero\n")
+    }
 
     @Test func `a C function that no library the program links defines fails the link, which 'rayo' reports`() {
         let source = """
