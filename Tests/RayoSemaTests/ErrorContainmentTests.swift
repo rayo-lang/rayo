@@ -8,7 +8,7 @@ import RayoSyntax
 /// for its `main`, which the stages after checking would go on to check, or nil where it declares no `main`.
 private func checked(_ source: String) -> (errors: [ErrorCode], mainHasBody: Bool?) {
     let (file, syntaxErrors) = Parser.parse(source)
-    let (program, checkErrors, _, _) = Checker.check(file, seeing: standInPrelude, for: .host)
+    let (program, checkErrors, _) = Checker.check(file, seeing: standInPrelude, for: .host)
     let main = program.functions.ids.first { program.functions[$0].name == "main()" }
     return ((syntaxErrors + checkErrors).inSourceOrder.map(\.code), main.map { program.bodies[$0] != nil })
 }

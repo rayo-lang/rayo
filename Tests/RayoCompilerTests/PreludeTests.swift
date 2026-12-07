@@ -30,7 +30,8 @@ struct PreludeTests {
         let compiled = try Compiler.frontEnd("main.rayo", readFile: callsEachPrint, for: target, errors: &errors)
         #expect(errors.isEmpty)
 
-        // The stages after checking skip a body of the prelude that no call reaches, so the program reaches each one.
+        // Checking drops each function `main` doesn't reach, so the program reaches each body of the prelude, and no
+        // stage after checking finds one failed.
         let checkedBodies = Set(try #require(checked).program.bodies.keys)
         #expect(Set(try #require(compiled).program.bodies.keys) == checkedBodies)
     }

@@ -1,5 +1,5 @@
 package import RayoDiagnostics
-internal import RayoSource
+package import RayoSource
 
 /// A recursive-descent parser. It reports what it can't parse and recovers at the next statement, parameter or field,
 /// so one run lists every syntax error, after the lexer's.
@@ -43,10 +43,12 @@ package struct Parser: ~Copyable {
         return (file, diagnostics)
     }
 
-    /// Parses `bytes`, with the lexer's and the parser's diagnostics in source order. Bytes that aren't UTF-8 can't
-    /// be read as text at all, and parse to no file.
-    package static func parse(_ bytes: [UInt8]) -> (file: SourceFile?, diagnostics: [Diagnostic]) {
-        let (tokens, lexerErrors) = Lexer.tokenize(bytes)
+    /// Parses `bytes`, read from `file`, with the lexer's and the parser's diagnostics in source order. Bytes that
+    /// aren't UTF-8 can't be read as text at all, and parse to no file.
+    package static func parse(
+        _ bytes: [UInt8], in file: SourceFileID = .compiled,
+    ) -> (file: SourceFile?, diagnostics: [Diagnostic]) {
+        let (tokens, lexerErrors) = Lexer.tokenize(bytes, in: file)
         guard let tokens else { return (nil, lexerErrors) }
 
         var parser = Parser(bytes, tokens: tokens, lexerErrors: lexerErrors)
@@ -67,7 +69,7 @@ package struct Parser: ~Copyable {
     }
 
     /// The range from the start of `start` to the end of the token before the current one.
-    func range(from start: SourceRange) -> SourceRange { SourceRange(start.start, previousRange.end) }
+    func range(from start: SourceRange) -> SourceRange { start.to(previousRange) }
 
     /// How many brackets the tokens from the one at `start` up to the current one open and leave unclosed.
     func bracketsLeftOpen(since start: Int) -> Int {

@@ -43,13 +43,24 @@ private func objectCodeErrors(_ source: String) -> (errors: [ErrorCode], wrote: 
     return (result.diagnostics.map(\.code), wrote)
 }
 
+/// A `main` that calls each of `failingFunctions`, so every stage checks them.
+private let mainCallingFailingFunctions = """
+    func main() {
+        parses()
+        types()
+        initializes()
+        reads()
+    }
+
+    """
+
 struct ErrorContainmentTests {
     @Test func `an error in one function stops no stage from checking the others`() {
-        #expect(errors("func main() {}\n" + failingFunctions) == failingFunctionsErrors)
+        #expect(errors(mainCallingFailingFunctions + failingFunctions) == failingFunctionsErrors)
     }
 
     @Test func `a compile with any error writes nothing, and reports every stage's errors in source order`() {
-        let compiled = objectCodeErrors("func main() {}\n" + failingFunctions)
+        let compiled = objectCodeErrors(mainCallingFailingFunctions + failingFunctions)
         #expect(compiled.errors == failingFunctionsErrors)
         #expect(!compiled.wrote)
     }

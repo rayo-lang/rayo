@@ -146,11 +146,9 @@ struct OperatorModule: ~Copyable {
         IntValue<I1>(value) == nil ? .scalar(integerType) : .bool
     }
 
-    /// The operators of `function`. Their panics report as those in the program's own code do.
+    /// The operators of `function`.
     private func makeOperators(into function: Function) -> OperatorEmitter {
-        let panics = PanicEmitter(
-            into: function, declaredIn: .program, runtimeDeclarations: runtimeDeclarations, types: types,
-        )
+        let panics = PanicEmitter(into: function, runtimeDeclarations: runtimeDeclarations, types: types)
         return OperatorEmitter(types: types, panics: panics)
     }
 

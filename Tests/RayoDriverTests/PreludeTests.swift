@@ -91,7 +91,8 @@ struct PreludeTests {
             }
             """
         #expect(run(source, options: mode) == CommandResult(
-            exitCode: ProgramRuntime.panicExitCode, output: "", errors: "std: panic: index out of range\n",
+            exitCode: ProgramRuntime.panicExitCode, output: "",
+            errors: "std/prelude.rayo:66:36: panic: index out of range\n",
         ))
     }
 }

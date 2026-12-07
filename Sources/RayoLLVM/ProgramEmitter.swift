@@ -1,6 +1,7 @@
 import LLVM
 import RayoCheckedProgram
 import RayoIR
+import RayoSource
 
 /// Emits a program into an LLVM module of its own, which it owns with the context the module is made in, the builder
 /// that adds to it, and the runtime its code calls.
@@ -8,8 +9,8 @@ struct ProgramEmitter: ~Copyable {
     let context = Context()
     let module: Module
     let builder: Builder
-    /// The path of the program's source, which a panic in the program's own code names as the file it happens in.
-    let sourcePath: String
+    /// The path of each source file the program is compiled from, which a panic names the file it happens in by.
+    let sourcePaths: SourcePaths
     /// The build the program's code is emitted for.
     let build: Build
     /// The most bytes of stack slots one function's fixed frame may hold on the target, or nil where it may hold any
@@ -21,10 +22,11 @@ struct ProgramEmitter: ~Copyable {
     private let cArgumentExtension: CArgumentExtension
     private let runtime: Runtime
 
-    /// Makes an empty module named `sourcePath`, configured to compile as `target` does, with the runtime parsed
-    /// beside it. Throws where `target`'s pointers aren't the size that every pointer's layout takes.
-    init(sourcePath: String, for target: borrowing TargetMachine, build: Build) throws(LLVMError) {
-        module = context.makeModule(named: sourcePath)
+    /// Makes an empty module named after the compiled file of `sourcePaths`, configured to compile as `target` does,
+    /// with the runtime parsed beside it. Throws where `target`'s pointers aren't the size that every pointer's layout
+    /// takes.
+    init(sourcePaths: SourcePaths, for target: borrowing TargetMachine, build: Build) throws(LLVMError) {
+        module = context.makeModule(named: sourcePaths[.compiled])
         builder = context.makeBuilder()
         target.configure(module)
 
@@ -42,7 +44,7 @@ struct ProgramEmitter: ~Copyable {
         // Beside its slots, a fixed frame holds the registers a function saves and the values it spills, which take
         // far less than the mebibyte left for them here.
         fixedFrameRoom = target.largestFrame.map { $0 - (1 << 20) }
-        self.sourcePath = sourcePath
+        self.sourcePaths = sourcePaths
         self.build = build
     }
 
@@ -63,14 +65,14 @@ struct ProgramEmitter: ~Copyable {
         let program = executable.program
         let lowering = SignatureLowering(types: LLVMTypes(program.types, in: context))
         let runtimeDeclarations = RuntimeDeclarations(lowering: lowering, in: context)
-        let callTargets = program.functions.ids.map {
-            target(of: $0, in: executable, using: lowering, runtimeDeclarations: runtimeDeclarations)
-        }
+        let callTargets = Dictionary(uniqueKeysWithValues: program.functions.ids.map {
+            ($0, target(of: $0, in: executable, using: lowering, runtimeDeclarations: runtimeDeclarations))
+        })
 
         // Emit the bodies once every function is declared, so a body can call a function that comes after it.
         for (id, body) in program.definedFunctions {
             // Only a function the source writes has a body, and the module declares each such function.
-            guard case .function(let declared) = callTargets[id.index] else {
+            guard case .function(let declared) = callTargets[id] else {
                 preconditionFailure("a primary initializer has no body")
             }
             var emitter = FunctionEmitter(body: body, of: program.functions[id], into: declared,

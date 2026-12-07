@@ -14,14 +14,15 @@ struct UnusedValueTests {
 
     // `_ =` drops a copy of an implicitly copyable value bare, and any other value only once `consume` moves it out.
     @Test(arguments: [
-        ("func f(_ n: Int) {}", "'n'", "'_ = n'"), ("func f(_ u: UInt) {}", "'u'", "'_ = u'"),
-        ("func f(_ b: Bool) {}", "'b'", "'_ = b'"), ("func f(_ e: Enemy) {}", "'e'", "'_ = consume e'"),
-        ("func f(_ a: [2 of Int]) {}", "'a'", "'_ = consume a'"),
+        ("func f(_ n: Int) {}", "1", "'n'", "'_ = n'"), ("func f(_ u: UInt) {}", "1", "'u'", "'_ = u'"),
+        ("func f(_ b: Bool) {}", "true", "'b'", "'_ = b'"),
+        ("func f(_ e: Enemy) {}", "Enemy(hp: 1, slots: [2, 3])", "'e'", "'_ = consume e'"),
+        ("func f(_ a: [2 of Int]) {}", "[2, 3]", "'a'", "'_ = consume a'"),
     ])
     func `an unread parameter that owns its argument names the drop that fits its type`(
-        function: String, name: String, drop: String,
+        function: String, argument: String, name: String, drop: String,
     ) {
-        let source = "func main() {}\n\(function)\n\(enemy)"
+        let source = "func main() { f(\(argument)) }\n\(function)\n\(enemy)"
         #expect(diagnostics(source).map(\.description) == [
             "2:10: error[E0318]: the parameter \(name) is never read; write \(drop) to drop it",
         ])
@@ -34,7 +35,8 @@ struct UnusedValueTests {
         "func f(_ e: Enemy, _ c: Bool) {\n    while c {\n        _ = consume e.slots\n        return\n    }\n}",
     ])
     func `a parameter that one path reads and another doesn't is used`(function: String) {
-        #expect(errors("func main() {}\n\(function)\n\(enemy)") == [])
+        let argument = function.contains("Enemy") ? "Enemy(hp: 1, slots: [2, 3])" : "1"
+        #expect(errors("func main() { f(\(argument), true) }\n\(function)\n\(enemy)") == [])
     }
 
     @Test(arguments: [
@@ -45,7 +47,8 @@ struct UnusedValueTests {
     func `an owning parameter dropped with '_ = consume', whole or in part, is moved out as a local is`(
         statements: String, expected: [ErrorCode],
     ) {
-        #expect(errors("func main() {}\nfunc adopt(_ item: Enemy) {\n    \(statements)\n}\n\(enemy)") == expected)
+        let adopt = "func adopt(_ item: Enemy) {\n    \(statements)\n}"
+        #expect(errors("func main() { adopt(Enemy(hp: 1, slots: [2, 3])) }\n\(adopt)\n\(enemy)") == expected)
     }
 
     // A parameter that borrows its argument holds a value its caller owns, so nothing is lost when no code reads it.

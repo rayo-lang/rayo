@@ -251,11 +251,11 @@ public enum Compiler {
         }
     }
 
-    /// `diagnostics` as `rayoc` shows them: a line for each, at its place in the file at `path`, and after it a line
-    /// for each place it labels.
+    /// `diagnostics` of a compile of the file at `path`, as `rayoc` shows them: a line for each, at its place in its
+    /// own file, that file or std's prelude, and after it a line for each place it labels.
     private static func shown(_ diagnostics: [Diagnostic], in path: String) -> String {
-        let lines = diagnostics.flatMap { [$0.description] + $0.notes }
-        return lines.map { "\(path):\($0)\n" }.joined()
+        let paths = sourcePaths(compiling: path)
+        return diagnostics.flatMap { $0.lines(in: paths) }.map { "\($0)\n" }.joined()
     }
 }
 

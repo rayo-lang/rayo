@@ -113,6 +113,7 @@ struct CompilerTests {
         let source = """
             func main() {
                 print(1)
+                printDecimal(2, negative: false)
             }
             func printDecimal(_ magnitude: UInt, negative: Bool) {
                 print(magnitude)
@@ -129,11 +130,11 @@ struct CompilerTests {
         #expect(program.upperBound < std.lowerBound)
     }
 
-    @Test func `'--emit=ir' gives a body to std's functions the program calls, and to none it doesn't`() throws {
+    @Test func `'--emit=ir' prints the std functions the program calls, and none it doesn't`() throws {
         let source = "func main() {\n    print(1)\n}"
         let text = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source]).result.standardOutput
         #expect(text.contains(#"func "std.print(_: Int)"(_: Int) -> Void {"#))
-        #expect(text.contains(#"func "std.print(_: Bool)"(_: Bool) -> Void\#n"#))
+        #expect(!text.contains(#"std.print(_: Bool)"#))
     }
 
     @Test func `'--emit=checked' prints the checked program of a file that checks, and writes nothing`() {
@@ -261,7 +262,7 @@ struct CompilerTests {
     }
 
     @Test func `each place an error labels is shown after it, as the file's path, the position and the label`() {
-        let source = "func f() {\n    let x = 1\n    let y = consume x\n    print(x)\n}"
+        let source = "func main() {\n    let x = 1\n    let y = consume x\n    print(x)\n}"
         let compiled = compile(["--check", "a.rayo"], files: ["a.rayo": source])
         #expect(compiled.result.exitCode == 1)
         #expect(compiled.result.errors == """

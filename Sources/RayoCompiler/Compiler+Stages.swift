@@ -23,40 +23,32 @@ extension Compiler {
         return (try ir(of: checked.program, errors: &errors), checked.mainMayHaveFailed)
     }
 
-    /// Parses the file at `path` and checks it for `target`, beside std's `prelude`, adding its errors to `errors`. It
-    /// gives the checked program, without the tainted bodies, or nil when the file isn't UTF-8 text.
+    /// The file std's prelude is read as, which comes after the compiled file.
+    static let preludeFile = SourceFileID(index: 1)
+
+    /// The paths of the files a compile of the file at `path` reads, by their IDs: that file's, then std's prelude's.
+    static func sourcePaths(compiling path: String) -> SourcePaths {
+        SourcePaths([path, Std.preludePath])
+    }
+
+    /// Parses the file at `path` and checks it for `target`, beside std's `prelude`, adding the errors of both to
+    /// `errors`. It gives the checked program, with only the functions `main` reaches and without the tainted bodies,
+    /// or nil when either file isn't UTF-8 text.
     static func checkedProgram(
         _ path: String, readFile: (String) -> [UInt8]?, prelude: [UInt8] = Std.prelude, for target: Target = .host,
         errors: inout [Diagnostic],
     ) throws(CompilationError) -> (program: CheckedProgram, mainMayHaveFailed: Bool)? {
         let source = try source(at: path, readFile: readFile)
-        guard let file = syntaxTree(of: source, errors: &errors) else { return nil }
-        return try checked(file, seeing: try preludeSyntaxTree(of: prelude), for: target, errors: &errors)
-    }
-
-    /// The syntax tree of `prelude`, the source of std's prelude.
-    private static func preludeSyntaxTree(of prelude: [UInt8]) throws(CompilationError) -> SourceFile {
-        let (file, diagnostics) = Parser.parse(prelude)
-        try acceptPrelude(failing: "doesn't parse", with: diagnostics)
-        guard let file else { throw .failed("internal error: std's prelude isn't UTF-8 text") }
-        return file
-    }
-
-    /// Stops the compile where std's prelude, which `rayoc` embeds, has `diagnostics`: a fault in `rayoc`, never in
-    /// the program, so they never show as the program's. `failure` says which stage found them.
-    private static func acceptPrelude(
-        failing failure: String, with diagnostics: some Collection<Diagnostic>,
-    ) throws(CompilationError) {
-        guard diagnostics.isEmpty else {
-            throw .failed("internal error: std's prelude \(failure): \(Array(diagnostics).inSourceOrder)")
-        }
+        let tree = syntaxTree(of: source, in: .compiled, errors: &errors)
+        let preludeTree = syntaxTree(of: prelude, in: preludeFile, errors: &errors)
+        guard let tree, let preludeTree else { return nil }
+        return checked(tree, seeing: preludeTree, for: target, errors: &errors)
     }
 
     /// Lowers `checked` to Rayo IR, and runs the ownership checks on it, adding their errors to `errors`. It gives the
-    /// IR the emitter receives, without the bodies of the functions a check found failed, nor those of std's that the
-    /// program never calls.
+    /// IR the emitter receives, without the bodies of the functions a check found failed.
     static func ir(of checked: CheckedProgram, errors: inout [Diagnostic]) throws(CompilationError) -> IRProgram {
-        let lowered = try verified(Lowering.lower(checked).withoutUnreachedBodies(of: .std), from: .lowering)
+        let lowered = try verified(Lowering.lower(checked), from: .lowering)
         // The ownership stage writes the end of each access and the retirement of each local into the IR, which is
         // verified again, since it is no longer lowering's.
         return try verified(owned(lowered, errors: &errors), from: .ownership)
@@ -71,32 +63,32 @@ extension Compiler {
         return source
     }
 
-    /// Parses `source` into its syntax tree, and adds its syntax errors to `errors`. The tree keeps what failed to
-    /// parse, so the stages after this one check the rest; a source that isn't UTF-8 makes no tree.
-    private static func syntaxTree(of source: [UInt8], errors: inout [Diagnostic]) -> SourceFile? {
-        let (file, diagnostics) = Parser.parse(source)
+    /// Parses `source`, read as `file`, into its syntax tree, and adds its syntax errors to `errors`. The tree keeps
+    /// what failed to parse, so the stages after this one check the rest; a source that isn't UTF-8 makes no tree.
+    private static func syntaxTree(
+        of source: [UInt8], in file: SourceFileID, errors: inout [Diagnostic],
+    ) -> SourceFile? {
+        let (tree, diagnostics) = Parser.parse(source, in: file)
         errors += diagnostics
-        return file
+        return tree
     }
 
-    /// Checks `file` for `target`, where it sees `prelude`, adding the file's errors to `errors`. The program it gives
-    /// holds no body for a function whose body is tainted, so the stages after this one skip it.
+    /// Checks `file` for `target`, where it sees `prelude`, adding the errors of both to `errors`. The program it gives
+    /// holds only the functions `main` reaches, and no body for a function whose body is tainted, so the stages after
+    /// this one skip both.
     private static func checked(
         _ file: SourceFile, seeing prelude: SourceFile, for target: Target, errors: inout [Diagnostic],
-    ) throws(CompilationError) -> (program: CheckedProgram, mainMayHaveFailed: Bool) {
+    ) -> (program: CheckedProgram, mainMayHaveFailed: Bool) {
         let checked = Checker.check(file, seeing: prelude, for: target)
-        try acceptPrelude(failing: "doesn't check", with: checked.preludeDiagnostics)
         errors += checked.diagnostics
-        return (checked.program, checked.mainMayHaveFailed)
+        return (checked.program.withoutUnreachedFunctions(), checked.mainMayHaveFailed)
     }
 
     /// Runs the ownership checks on `program`, adding their errors to `errors`, and gives the program with the end of
     /// each access and the retirement of each local written in, without the bodies of the functions a check found
     /// failed.
-    private static func owned(_ program: IRProgram, errors: inout [Diagnostic]) throws(CompilationError) -> IRProgram {
+    private static func owned(_ program: IRProgram, errors: inout [Diagnostic]) -> IRProgram {
         let (owned, found) = OwnershipChecker.check(program)
-        let foundInPrelude = found.filter { program.functions[$0.key].module == .std }
-        try acceptPrelude(failing: "fails the ownership checks", with: foundInPrelude.values.joined())
         errors += found.values.joined()
         return owned
     }
@@ -158,12 +150,14 @@ extension Compiler {
         return value
     }
 
-    /// The object code for the host that `executable` compiles to, as a build of the source at `sourcePath`.
+    /// The object code for the host that `executable` compiles to, as a build of the source at `sourcePath`, beside
+    /// std's prelude.
     static func objectCode(
         of executable: IRExecutable, build: Build, sourcePath: String,
     ) throws(CompilationError) -> [UInt8] {
         do {
-            return try LLVMEmitter.objectCode(for: executable, sourcePath: sourcePath, build: build)
+            return try LLVMEmitter.objectCode(for: executable, sourcePaths: sourcePaths(compiling: sourcePath),
+                                              build: build)
         } catch {
             // LLVM fails only through a fault in rayoc or in LLVM, never one in the program.
             throw .failed("internal error: \(error.message)")

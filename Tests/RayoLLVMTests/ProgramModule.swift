@@ -1,9 +1,11 @@
 import LLVM
 import RayoIR
+import RayoSource
 @testable import RayoLLVM
 
 /// A program's emitter for the host, which declares in its module the runtime's functions that its code calls, made
-/// as a debug or a release build makes them. The runtime itself is never linked in.
+/// as a debug or a release build makes them. The runtime itself is never linked in. Its program is compiled from
+/// `main.rayo`, and code in a second file is written in `other.rayo`.
 struct ProgramModule: ~Copyable {
     let target: TargetMachine
     let emitter: ProgramEmitter
@@ -17,7 +19,8 @@ struct ProgramModule: ~Copyable {
         } else {
             try TargetMachine(optimizes: build.optimizes)
         }
-        let emitter = try ProgramEmitter(sourcePath: "main.rayo", for: target, build: build)
+        let sourcePaths = SourcePaths(["main.rayo", "other.rayo"])
+        let emitter = try ProgramEmitter(sourcePaths: sourcePaths, for: target, build: build)
 
         self.emitter = emitter
         self.target = target

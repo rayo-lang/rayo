@@ -61,8 +61,8 @@ struct FunctionEmitter {
     let llvmFunction: Function
     /// How the function's parameters and result are passed.
     let signature: LoweredSignature
-    /// What a call of each of the program's functions reaches, indexed by `FunctionID`.
-    let callTargets: [CallTarget]
+    /// What a call of each of the program's functions reaches.
+    let callTargets: [FunctionID: CallTarget]
     /// The rules that say how values are passed, and which are small.
     let lowering: SignatureLowering
     /// The panics the body emits, each a call of the runtime's panic.
@@ -86,7 +86,7 @@ struct FunctionEmitter {
 
     init(
         body: IRBody, of declaration: FunctionDeclaration, into declared: DeclaredFunction,
-        callTargets: [CallTarget], lowering: SignatureLowering, runtimeDeclarations: RuntimeDeclarations,
+        callTargets: [FunctionID: CallTarget], lowering: SignatureLowering, runtimeDeclarations: RuntimeDeclarations,
         in program: borrowing ProgramEmitter,
     ) {
         self.body = body
@@ -96,10 +96,7 @@ struct FunctionEmitter {
         returned = Self.returnedLocal(of: body, declaredAs: declaration, passing: declared.signature.result)
         self.callTargets = callTargets
         self.lowering = lowering
-        panics = PanicEmitter(
-            into: declared.function, declaredIn: declaration.module, runtimeDeclarations: runtimeDeclarations,
-            types: lowering.types,
-        )
+        panics = PanicEmitter(into: declared.function, runtimeDeclarations: runtimeDeclarations, types: lowering.types)
         operators = OperatorEmitter(types: lowering.types, panics: panics)
         entry = program.context.appendBlock(named: "entry", to: declared.function)
         fixedFrame = FixedFrame(room: program.fixedFrameRoom)

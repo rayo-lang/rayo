@@ -42,13 +42,22 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
         let labels = code.labels
         return labeledRanges.map { "\($0.range.start): note: \(labels[$0.label]!)" }
     }
+
+    /// The diagnostic, then each labeled place, as a line that starts with the path of the file it lies in, which
+    /// `paths` gives.
+    public func lines(in paths: SourcePaths) -> [String] {
+        let files = [range.file] + labeledRanges.map(\.range.file)
+        return zip(files, [description] + notes).map { file, line in "\(paths[file]):\(line)" }
+    }
 }
 
 extension Array where Element == Diagnostic {
-    /// The diagnostics by where they start in the source, those that start at one place in the order they come in.
+    /// The diagnostics by where they start in the source, file by file, the compiled file's first, and those that
+    /// start at one place in the order they come in.
     public var inSourceOrder: [Diagnostic] {
         enumerated().sorted { a, b in
-            (a.element.range.start, a.offset) < (b.element.range.start, b.offset)
+            let (rangeA, rangeB) = (a.element.range, b.element.range)
+            return (rangeA.file, rangeA.start, a.offset) < (rangeB.file, rangeB.start, b.offset)
         }.map(\.element)
     }
 }

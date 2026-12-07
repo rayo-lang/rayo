@@ -84,10 +84,10 @@ struct DiagnosticsTests {
     }
 }
 
-/// The range from `line`, `column` to the end of that line.
-private func range(_ line: Int, _ column: Int) -> SourceRange {
+/// The range from `line`, `column` to the end of that line, in `file`.
+private func range(_ line: Int, _ column: Int, in file: SourceFileID = .compiled) -> SourceRange {
     SourceRange(SourceLocation(line: line, column: column, offset: line * 100 + column),
-                SourceLocation(line: line, column: 99, offset: line * 100 + 99))
+                SourceLocation(line: line, column: 99, offset: line * 100 + 99), in: file)
 }
 
 struct DiagnosticTests {
@@ -102,6 +102,21 @@ struct DiagnosticTests {
         let moves = [range(2, 9), range(1, 7)].map { Diagnostic.LabeledRange(.moved, at: $0) }
         let diagnostic = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5), labeling: moves)
         #expect(diagnostic.notes == ["2:9: note: moved here", "1:7: note: moved here"])
+    }
+
+    @Test func `a diagnostic and each place it labels are shown after the path of the file each lies in`() {
+        let other = SourceFileID(index: 1)
+        let moves = [Diagnostic.LabeledRange(.moved, at: range(2, 9, in: other))]
+        let diagnostic = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5), labeling: moves)
+        #expect(diagnostic.lines(in: SourcePaths(["main.rayo", "std/prelude.rayo"])) == [
+            "main.rayo:3:5: error[E0302]: 'x' was moved", "std/prelude.rayo:2:9: note: moved here",
+        ])
+    }
+
+    @Test func `diagnostics in source order come file by file, the compiled file's first`() {
+        let other = SourceFileID(index: 1)
+        let diagnostics = [range(1, 1, in: other), range(3, 5), range(2, 1)].map { Diagnostic(.noMain, at: $0) }
+        #expect(diagnostics.inSourceOrder.map(\.range) == [range(2, 1), range(3, 5), range(1, 1, in: other)])
     }
 }
 

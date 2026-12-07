@@ -39,8 +39,9 @@ import RayoSource
 /// ```
 ///
 /// Each local, access and block is numbered by its ID, and a source range is written `line:column-line:column` after
-/// an `@`. A local the source declares ends in where it declares its name. A statement's own range comes last on its
-/// line, after its destination's and its operands'.
+/// an `@`, and after `#` and its file's index where it lies in a file other than the compiled one. A local the source
+/// declares ends in where it declares its name. A statement's own range comes last on its line, after its
+/// destination's and its operands'.
 public enum IRPrinter {
     /// `program` as text.
     public static func text(of program: IRProgram) -> String {
@@ -204,7 +205,8 @@ public enum IRPrinter {
     }
 
     private static func text(of range: SourceRange) -> String {
-        "@\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
+        let file = range.file == .compiled ? "" : "#\(range.file.index) "
+        return "@\(file)\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
     }
 
     private static func list(_ operands: [Operand]) -> String {

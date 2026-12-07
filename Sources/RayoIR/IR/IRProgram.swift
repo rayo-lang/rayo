@@ -6,8 +6,7 @@ public struct IRProgram: Equatable, Sendable {
     /// The program's structs, laid out.
     public var types: TypeTable
     public var functions: FunctionTable
-    /// The body of each function that has one, that no stage has found an error in, and that the program compiles:
-    /// a library's function that no call reaches keeps none.
+    /// The body of each function that has one, and that no stage has found an error in.
     public var bodies: [FunctionID: IRBody]
     /// The function a run of the program starts at, or nil for a library, which has none.
     public var main: FunctionID?
