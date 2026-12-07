@@ -73,7 +73,8 @@ import(c) "mylib.h" unsafe { struct sockaddr in "sys/socket.h" }   // take struc
 | C | Rayo |
 | --- | --- |
 | `int8_t` … `int64_t`, `uint8_t` … `uint64_t` | `Int8` … `Int64`, `UInt8` … `UInt64` |
-| `size_t`, `uintptr_t` / `ptrdiff_t`, `intptr_t` | `UInt` / `Int` (below) |
+| `uintptr_t`, `size_t` | `UInt` (below) |
+| `intptr_t`, `ptrdiff_t` | `Int` (below) |
 | `float`, `bool` | `Float`, `Bool` |
 | `double` | `Double`, or `Float` where the target's C ABI makes it binary32, as on an AVR |
 | `void` as a function's result | `Void` |
