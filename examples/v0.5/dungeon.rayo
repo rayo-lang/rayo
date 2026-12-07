@@ -1,0 +1,112 @@
+// A hero walks a fixed path through a small room, picking up the gold it steps on, until it stands on the exit.
+//
+// The program draws the room as the hero enters it, and again after each step, a row to a line. After each drawing it
+// prints the step's number and the hero's gold. It writes the rows itself, through the host's write function, and its
+// numbers through std's `print`.
+
+func main() {
+    // The room as it stands with the hero out of it: '#' a wall, '.' the floor, '$' a pile of gold and '>' the exit.
+    // Each row ends in a newline, so a row is written as a line.
+    var clean: [5 of [8 of UInt8]] = [
+        [35, 35, 35, 35, 35, 35, 35, 10], // #######
+        [35, 46, 46, 36, 46, 46, 35, 10], // #..$..#
+        [35, 46, 35, 46, 35, 36, 35, 10], // #.#.#$#
+        [35, 36, 46, 46, 35, 62, 35, 10], // #$..#>#
+        [35, 35, 35, 35, 35, 35, 35, 10], // #######
+    ]
+    var room: [5 of [8 of UInt8]] = .init(repeating: .init(repeating: 0))
+
+    // A spot is a column and a row, a byte each, counted from the room's top left corner.
+    var hero: [2 of UInt8] = [1, 1]
+    let exit: [2 of UInt8] = [5, 3]
+    let path = [
+        Move(across: 1, down: 0),
+        Move(across: 1, down: 0),
+        Move(across: 1, down: 0),
+        Move(across: 1, down: 0),
+        Move(across: 0, down: 1),
+        Move(across: 0, down: 1),
+    ]
+
+    // The hero enters the room at step 0, with no gold. A bare number fits each of `print`'s integer overloads, and
+    // takes the Int one.
+    place(hero, in: mutable room, from: clean)
+    draw(room)
+    print(0)
+    print(0)
+
+    var step: UInt = 0
+    var gold = 0
+    while !standsOn(hero, exit) {
+        // A spot's bytes are converted to an Int to take a move that may go back, and the sum back to a byte.
+        hero[0] = UInt8(Int(hero[0]) + path[step].across)
+        hero[1] = UInt8(Int(hero[1]) + path[step].down)
+        step += 1
+
+        // The hero picks up a pile of gold it steps on, and the pile is gone from the room for good.
+        let column = UInt(hero[0])
+        let row = UInt(hero[1])
+        if clean[row][column] == 36 {
+            gold += 10
+            clean[row][column] = 46
+        }
+
+        place(hero, in: mutable room, from: clean)
+        draw(room)
+        print(step)
+        print(gold)
+    }
+}
+
+// Restores `room` from `clean`, so the hero's last spot is floor again, and puts an '@' for the hero at `hero`.
+func place(_ hero: &[2 of UInt8], in room: mutable &[5 of [8 of UInt8]], from clean: &[5 of [8 of UInt8]]) {
+    // The rows lie one after another in memory, so one copy takes them all.
+    let size = room.count * room[0].count
+    unsafe {
+        _ = memcpy(ptr(to: mutable room).cast(to: UInt8.self), ptr(to: clean).cast(to: UInt8.self), size)
+    }
+    room[UInt(hero[1])][UInt(hero[0])] = 64
+}
+
+// Writes each of `room`'s rows to standard output.
+func draw(_ room: &[5 of [8 of UInt8]]) {
+    var row: UInt = 0
+    while row < room.count {
+        writeLine(room[row])
+        row += 1
+    }
+}
+
+// Writes the bytes of `line` to standard output, through the host's write function. A line this short goes out in one
+// write.
+func writeLine(_ line: &[8 of UInt8]) {
+    let bytes = unsafe ptr(to: line[0])
+    static if target.platform == .windows {
+        _ = unsafe _write(1, bytes, CUInt(line.count))
+    } else {
+        _ = unsafe write(1, bytes, line.count)
+    }
+}
+
+// Whether the hero stands on the exit: whether the bytes of its spot are the exit's.
+func standsOn(_ hero: &[2 of UInt8], _ exit: &[2 of UInt8]) -> Bool {
+    return unsafe memcmp(ptr(to: hero[0]), ptr(to: exit[0]), hero.count) == 0
+}
+
+// The C library's function that writes `count` bytes from `bytes` to the open file `descriptor` names, and gives how
+// many it wrote, or -1 where it fails. POSIX names it `write` and Windows' C runtime `_write`, each with the types
+// std's prelude gives it, since a C function is one symbol.
+static if target.platform == .windows {
+    extern(c) func _write(_ descriptor: CInt, _ bytes: *UInt8, _ count: CUInt) -> CInt
+} else {
+    extern(c) func write(_ descriptor: CInt, _ bytes: *UInt8, _ count: UInt) -> Int
+}
+
+// The C library's function that copies `count` bytes from `from` to `to`, and gives `to`.
+extern(c) func memcpy(_ to: *UInt8, _ from: *UInt8, _ count: UInt) -> *UInt8
+
+// The C library's function that compares `count` bytes at `a` with those at `b`, and gives 0 where they are the same.
+extern(c) func memcmp(_ a: *UInt8, _ b: *UInt8, _ count: UInt) -> CInt
+
+// One step of the hero's path: how many spots it goes right, and how many down.
+struct Move(let across: Int, let down: Int)
