@@ -509,6 +509,12 @@ private let illTypedIR = [
         message: "the IR declares the parameter %0 in its function's body",
     ),
     IllTypedIR(
+        testDescription: "a read on another target of a temporary, which no source code names",
+        text: main("  temp %0: Int\nbb0:\n  declare %0\n  other_target_read %0\n  return"),
+        function: "main()",
+        message: "the IR reads the temporary %0 on another target",
+    ),
+    IllTypedIR(
         testDescription: "a call that passes an access to an owned parameter",
         text: passing("begin a0 read %0 @1:1-1:2", "a0", to: "Int"),
         function: "main()",

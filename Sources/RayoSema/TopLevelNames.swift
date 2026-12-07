@@ -12,11 +12,11 @@ struct TopLevelNames {
 
     private let kinds: [String: Kind]
 
-    /// The names of `file`'s declarations, those that failed to parse with a name among them.
-    init(of file: SourceFile) {
+    /// The names of `declarations`, a file's top-level ones, those that failed to parse with a name among them.
+    init(of declarations: [Declaration]) {
         var kinds: [String: Kind] = [:]
-        // The file's declarations are in source order, so the first to declare a name gives it its kind.
-        for declaration in file.declarations {
+        // The first of the declarations to declare a name gives it its kind.
+        for declaration in declarations {
             guard let name = declaration.name, kinds[name] == nil else { continue }
             kinds[name] = declaration.declaresType ? .type : .functions
         }

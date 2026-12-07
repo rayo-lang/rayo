@@ -69,7 +69,7 @@ struct AccessScopeVerifier {
                     throw violation("the IR uses a\(id.index) at \(label), where it isn't held")
                 }
 
-            case .read, .move, .store, .declare, .retire, .exit:
+            case .read, .move, .store, .declare, .retire, .exit, .otherTargetRead:
                 break
             }
         }

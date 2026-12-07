@@ -40,6 +40,10 @@ struct LivenessState: DataflowState {
         case .read(let place, _), .move(let place, _):
             add(LiveRead(place: place))
 
+        // Code on another target may read any part of the local.
+        case .otherTargetRead(let local):
+            add(LiveRead(place: Place(root: .local(local))))
+
         // An access reaches the value its place holds, whether it reads it or changes it. A pointer to the place, which
         // a call may keep, reaches every other part of its root too, a step at a time with `advanced(by:)`.
         case .begin(_, let access):

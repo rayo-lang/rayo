@@ -57,6 +57,9 @@ extension Parser {
             } else if consumeUnsafeBeforeBlock() {
                 // `unsafe {` starts an `unsafe` block, whose last value goes unused.
                 .unsafeBlock(try parseUnsafeBlock())
+            } else if consume(.static) {
+                // A `static` starts a `static if`, whose branches are blocks.
+                .staticIf(try parseStaticIfStatement())
             } else if consume(.while) {
                 // A `while` takes a condition and the loop's body.
                 .whileStmt(condition: try parseExpression(), body: try parseNestedBlock())
@@ -79,6 +82,11 @@ extension Parser {
         } catch {
             throw StatementFailure()
         }
+    }
+
+    /// After the `static`: a `static if` whose branches are blocks of statements.
+    private mutating func parseStaticIfStatement() throws(ParseFailure) -> StaticIf<Block> {
+        try parseStaticIf { parser throws(ParseFailure) in try parser.parseNestedBlock() }
     }
 
     /// Consumes `_ =`, which starts a statement that drops a value, when it comes next.

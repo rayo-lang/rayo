@@ -123,10 +123,10 @@ let fixedIds: Map<Name, Int, FixedHashing> = alloc ["grunt": 0, "brute": 1]  // 
 `static if` keeps or drops code at compile time, by the target platform, a build flag or what a type argument supports:
 
 ```rayo
-static if target.platform == .ps5 || target.platform == .xboxSeries {
-    typealias GpuResourceId = UInt64
+static if target.platform == .macOS || target.platform == .linux {
+    typealias FileHandle = Int32                                // a POSIX file descriptor
 } else {
-    typealias GpuResourceId = UInt32
+    typealias FileHandle = UInt                                 // a Windows HANDLE, as wide as a pointer
 }
 
 static if !target.flag("sse4") {
@@ -158,7 +158,8 @@ No `import` goes inside a `static for`, at any depth.
 
 **`target` is a `const` the prelude declares, which describes the build** ([11](../11-compilation-model.md#the-prelude)). It exposes:
 
-- `platform`, `arch` and `endian`;
+- `platform`, the operating system the build is for. `rayoc` builds for `.macOS`, `.linux` and `.windows`, and comparing `platform` with any other name is a compile error, since a misspelled platform such as `.macos` would otherwise drop its branch from every build;
+- `arch` and `endian`;
 - `pointerBitWidth`, the target's pointer width, an `Int` of 16, 32 or 64 ([11](../11-compilation-model.md#what-a-target-must-provide));
 - `has64BitAtomics`, a `Bool` that says whether the target has lock-free 8-byte atomics, without which an 8-byte `Atomic` is a compile error ([07](../07-concurrency/synchronization.md#atomics-and-locks));
 - `mode`, the build mode: `.debug` or `.release` ([10](../10-errors-and-safety/checks-and-build-modes.md#build-modes));

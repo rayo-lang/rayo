@@ -2,6 +2,12 @@
 import RayoSyntax
 import Testing
 
+/// The names of the declarations that `source` keeps when compiled for the host.
+private func names(of source: String) -> TopLevelNames {
+    let topLevel = TopLevelDeclarations(of: Parser.parse(source).file.items, for: .host, reporting: ErrorList())
+    return TopLevelNames(of: topLevel.kept)
+}
+
 struct TopLevelNamesTests {
     @Test(arguments: [
         ("struct S", TopLevelNames.Kind.type),
@@ -14,10 +20,10 @@ struct TopLevelNamesTests {
     func `a name belongs to the kind, type or function, that declares it first`(
         source: String, kind: TopLevelNames.Kind,
     ) {
-        #expect(TopLevelNames(of: Parser.parse(source).file).kind(of: "S") == kind)
+        #expect(names(of: source).kind(of: "S") == kind)
     }
 
     @Test func `a name that no type or function declares belongs to neither`() {
-        #expect(TopLevelNames(of: Parser.parse("func f() {}\nstruct T").file).kind(of: "S") == nil)
+        #expect(names(of: "func f() {}\nstruct T").kind(of: "S") == nil)
     }
 }

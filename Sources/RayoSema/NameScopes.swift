@@ -77,6 +77,12 @@ final class NameScopes {
         return match
     }
 
+    /// The local or parameter in scope that `name` names, or nil where none does, without reporting or tainting.
+    func local(named name: String) -> LocalID? {
+        guard case .local(let local)? = entries[name] else { return nil }
+        return local
+    }
+
     /// Declares `name` in the innermost block as a new local of `type`, or, when `type` is nil or the name is
     /// declared already, as a failed declaration, whose uses report nothing more.
     func declare(_ name: String, type: RayoType?, kind: LocalKind, at range: SourceRange) -> LocalID? {

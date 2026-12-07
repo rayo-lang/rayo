@@ -57,8 +57,9 @@ struct InitializationState: DataflowState {
             locals[local.index] = .declared
 
         // Reaching a place through an access and ending one use only the value that the access's beginning used, a
-        // dependence leaves its place's value as it is, and leaving the function uses none.
-        case .use, .end, .depend, .exit:
+        // dependence leaves its place's value as it is, and leaving the function uses none. Nor does a read on another
+        // target, whose code may assign the local before it reads it.
+        case .use, .end, .depend, .exit, .otherTargetRead:
             break
         }
     }

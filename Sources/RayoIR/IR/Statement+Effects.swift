@@ -19,6 +19,7 @@ extension Statement {
         case .depend(let place, let id): try visit(.depend(place, on: id))
         case .declare(let local): try visit(.declare(local))
         case .retire(let local): try visit(.retire(local))
+        case .otherTargetRead(let local): try visit(.otherTargetRead(local))
         }
     }
 

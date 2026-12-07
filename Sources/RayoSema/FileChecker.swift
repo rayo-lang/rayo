@@ -9,6 +9,10 @@ final class FileChecker {
     let errors = ErrorList()
     private(set) var declarations: Declarations
     private let file: SourceFile
+    /// The machine the file is compiled for, which decides the branch each `static if` takes.
+    let target: Target
+    /// The file's declarations that the target keeps, and those of each `static if` whose condition failed.
+    private let topLevel: TopLevelDeclarations
     /// The functions the checker declares, indexed by `FunctionID`.
     private var functions: [DeclaredFunction] = []
     private var bodies: [FunctionID: BodyCheck] = [:]
@@ -26,14 +30,22 @@ final class FileChecker {
 
     init(_ file: SourceFile, for target: Target) {
         self.file = file
-        declarations = Declarations(names: TopLevelNames(of: file), for: target)
-        // A function that failed to parse is declared before any other, so every use of its name finds it. A type that
-        // failed to parse is declared with the other types' names.
-        for declaration in file.declarations {
+        self.target = target
+        topLevel = TopLevelDeclarations(of: file.items, for: target, reporting: errors)
+        // Kept declarations come first, so they give a name its kind before a declaration in a failed `static if` does.
+        declarations = Declarations(names: TopLevelNames(of: topLevel.kept + topLevel.unresolved), for: target)
+
+        // A function that failed is declared before any other, so every use of its name finds it: one that failed to
+        // parse, and any function of a `static if` whose condition failed. A type that failed is declared with the
+        // other types' names.
+        for declaration in topLevel.kept {
             guard case .failed(let failed) = declaration, !declaration.declaresType, let name = failed.name else {
                 continue
             }
             declarations.declareFailedFunction(named: name)
+        }
+        for declaration in topLevel.unresolved where !declaration.declaresType {
+            if let name = declaration.name { declarations.declareFailedFunction(named: name) }
         }
     }
 
@@ -43,8 +55,9 @@ final class FileChecker {
         // Check every struct and function; a file without a `main` is a library, checked the same. Every type's name
         // is declared before any struct's fields are checked, since a field's type may name a struct declared further
         // down the file.
-        let typeIDs = TypeNameChecker(errors: errors).declare(file, in: &declarations)
-        let types = StructChecker(errors: errors).declare(file, withIDs: typeIDs, in: &declarations)
+        let typeIDs = TypeNameChecker(errors: errors).declare(topLevel.kept, in: &declarations)
+        declareUnresolvedTypes()
+        let types = StructChecker(errors: errors).declare(topLevel.kept, withIDs: typeIDs, in: &declarations)
         declarePrimaryInitializers(of: typeIDs, in: types)
         let main = declareFunctions()
         for index in functions.indices { _ = body(of: FunctionID(index: index)) }
@@ -80,6 +93,15 @@ final class FileChecker {
         }
     }
 
+    /// Declares the name of each type of a `static if` whose condition failed as a type that failed, so its uses report
+    /// nothing more, unless a type the target keeps has the name already.
+    private func declareUnresolvedTypes() {
+        for declaration in topLevel.unresolved where declaration.declaresType {
+            guard let name = declaration.name, !declarations.types.isDeclared(name) else { continue }
+            declarations.types.declareUnparsed(name)
+        }
+    }
+
     /// Declares the primary initializer of each struct among `ids` that can be laid out, whose fields `types` gives.
     /// A struct that can't be laid out has none, since no call reaches it.
     private func declarePrimaryInitializers(of ids: [TypeID?], in types: TypeTable) {
@@ -103,7 +125,7 @@ final class FileChecker {
         // Declare each function in source order, and note the first `main` declared, which is where the program
         // starts.
         var main: FunctionID?
-        for declaration in file.declarations {
+        for declaration in topLevel.kept {
             switch declaration {
             case .function(let function):
                 guard let id = declareWritten(function), function.name == "main" else { continue }
@@ -284,12 +306,24 @@ final class FileChecker {
         file.spelling(of: range)
     }
 
-    /// Whether a function that failed to parse may have been the file's `main`: one that failed before its name, or
-    /// named `main`.
+    /// Whether a function that failed may have been the file's `main`: one that failed to parse before its name, or
+    /// named `main`, or a `main` of a `static if` whose condition failed.
     var mainMayHaveFailed: Bool {
-        file.declarations.contains { declaration in
-            guard case .failed(let failed) = declaration, case .function = failed.parts else { return false }
-            return failed.name == nil || failed.name == "main"
+        let failedToParse = topLevel.kept.contains { declaration in
+            guard case .failed = declaration else { return false }
+            return Self.mayDeclareMain(declaration)
+        }
+        return failedToParse || topLevel.unresolved.contains(where: Self.mayDeclareMain)
+    }
+
+    /// Whether `declaration` may declare a `main`: a function named `main`, or one that failed to parse before its
+    /// name.
+    private static func mayDeclareMain(_ declaration: Declaration) -> Bool {
+        switch declaration {
+        case .function(let function): function.name == "main"
+        case .failed(let failed):
+            if case .function = failed.parts { failed.name == nil || failed.name == "main" } else { false }
+        case .externFunction, .structure: false
         }
     }
 
@@ -374,7 +408,8 @@ final class FileChecker {
     private func reportMissingReturn(from function: FuncDecl, as signature: Signature) {
         // A function that returns Void, or whose result type failed and was reported, needs no `return`; nor does a
         // body that can't run to its end.
-        guard let result = signature.result.type, result != .void, Reachability().canComplete(function.body) else {
+        guard let result = signature.result.type, result != .void,
+              Reachability(target: target).canComplete(function.body) else {
             return
         }
         errors.report(.missingReturn(signature: "\(signature)"), at: function.body.closingBrace)

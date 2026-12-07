@@ -77,12 +77,16 @@ struct ErrorContainmentTests {
         // A function that failed before its name, or that is named `main`, may have been `main`.
         ("func (", true),
         ("func main( {\n}", true),
+        // So may a `main`, or a function that failed before its name, in a `static if` whose condition failed.
+        ("static if true {\n    func main() {}\n}", true),
+        ("static if true {} else {\n    func () {}\n}", true),
         // Any other declaration that failed can't have been, and nor can a `main` that parsed.
         ("func helper( {\n}", false),
         ("struct main(", false),
         ("func main() {\n    let = 1\n}", false),
+        ("static if true {\n    func helper() {}\n    struct main\n}", false),
     ])
-    func `checking says whether a function that failed to parse may have been 'main'`(
+    func `checking says whether a function that failed may have been 'main'`(
         source: String, mayHaveBeenMain: Bool,
     ) {
         #expect(Checker.check(Parser.parse(source).file, for: .host).mainMayHaveFailed == mayHaveBeenMain)

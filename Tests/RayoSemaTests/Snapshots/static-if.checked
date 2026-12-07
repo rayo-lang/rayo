@@ -1,0 +1,12 @@
+main "main()"
+
+func "main()"() -> Void {
+  let %0 x: Int @2:9-2:10
+  bind %0 @2:9-2:10
+    integer 1: Int @2:13-2:14
+  other-target-reads %0
+  expression
+    call builtin "print(_: &Int)": Void @6:9-6:17
+      &
+        integer 2: Int @6:15-6:16
+}

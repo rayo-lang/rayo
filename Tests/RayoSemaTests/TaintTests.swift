@@ -85,7 +85,7 @@ struct UntaintedFailureTests {
         let exit = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
             // A `break` outside a loop fails, and is left out.
             let file = Parser.parse("func main() {\n    break\n}").file
-            guard case .function(let main) = file.declarations.first else { return }
+            guard case .declaration(.function(let main)) = file.items.first else { return }
             let body = BodyChecker(file: FileChecker(file, for: .host), parameters: [], declaredAs: [], result: .void)
             _ = body.check(main.body)
         }

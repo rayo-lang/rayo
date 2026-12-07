@@ -23,6 +23,22 @@ struct StatementLoweringTests {
         try expectLowering(ofMain: body, toMatch: "several-bindings")
     }
 
+    @Test func `a 'static if' marks each local its untaken branches read, before the statements of the taken one`()
+        throws {
+        // No target meets the condition, so the snapshot is the same on every host.
+        let body = """
+            let x = 1
+            let y = 2
+            static if target.platform == .macOS && target.platform == .linux {
+                print(y)
+                print(x)
+            } else {
+                print(x)
+            }
+            """
+        try expectLowering(ofMain: body, toMatch: "other-target-reads")
+    }
+
     @Test func `an assignment stores its value in the local`() throws {
         try expectLowering(ofMain: "var x = 1\nx = 2", toMatch: "assignment")
     }
