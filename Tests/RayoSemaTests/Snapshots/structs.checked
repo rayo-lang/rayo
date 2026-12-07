@@ -7,45 +7,54 @@ struct Hit {
   var damage: Int
 }
 
-main "main()"
+main "main.main()"
 
-init "Shot(range: Int, hit: Hit)"(range: Int, hit: Hit) -> Shot
+init "main.Shot(range: Int, hit: Hit)"(range: Int, hit: Hit) -> Shot
 
-init "Hit(damage: Int)"(damage: Int) -> Hit
+init "main.Hit(damage: Int)"(damage: Int) -> Hit
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 damage: Int @4:9-4:15
   var %1 s: Shot @5:9-5:10
   ref %2 h: Hit @8:13-8:14
   bind %0 @4:9-4:15
     integer 7: Int @4:18-4:19
   bind %1 @5:9-5:10
-    call "Shot(range: Int, hit: Hit)": Shot @5:13-5:53
+    call "main.Shot(range: Int, hit: Hit)": Shot @5:13-5:53
       integer 4: Int @5:25-5:26
-      call "Hit(damage: Int)": Hit @5:33-5:52
+      call "main.Hit(damage: Int)": Hit @5:33-5:52
         value copied: Int @5:45-5:51
           place %0 @5:45-5:51
   assign
     place %1 @6:5-6:6 .1 @6:5-6:10 .0 @6:5-6:17
     integer 9: Int @6:20-6:21
   expression
-    call builtin "print(_: &Int)": Void @7:5-7:19
-      &
-        value lent: Int @7:11-7:18
-          place %1 @7:11-7:12 .0 @7:11-7:18
+    call "std.print(_: Int)": Void @7:5-7:19
+      value copied: Int @7:11-7:18
+        place %1 @7:11-7:12 .0 @7:11-7:18
   bind %2 @8:13-8:14
     value borrowed: Hit @8:17-8:23
       place %1 @8:18-8:19 .1 @8:18-8:23
   expression
-    call builtin "print(_: &Int)": Void @9:5-9:20
-      &
-        value lent: Int @9:11-9:19
-          place %2 @9:11-9:12 .0 @9:11-9:19
+    call "std.print(_: Int)": Void @9:5-9:20
+      value copied: Int @9:11-9:19
+        place %2 @9:11-9:12 .0 @9:11-9:19
   expression
-    call builtin "print(_: &Int)": Void @10:5-10:33
-      &
-        value lent: Int @10:11-10:32
-          place temporary .0 @10:11-10:32
-            call "Hit(damage: Int)": Hit @10:11-10:25
-              integer 3: Int @10:23-10:24
+    call "std.print(_: Int)": Void @10:5-10:33
+      value copied: Int @10:11-10:32
+        place temporary .0 @10:11-10:32
+          call "main.Hit(damage: Int)": Hit @10:11-10:25
+            integer 3: Int @10:23-10:24
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
 }

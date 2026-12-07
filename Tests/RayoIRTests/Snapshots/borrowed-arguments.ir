@@ -1,6 +1,6 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 x: Int @2:9-2:10
   let %1 y: Int @3:9-3:10
   temp %2: Int
@@ -13,11 +13,11 @@ bb0:
   %2 @4:13-4:18 = add checked read %0 @4:13-4:14, 1 @4:13-4:18
   begin a0 read %0 @4:9-4:11
   begin a1 read %1 @4:20-4:22
-  _ = call "add(_: &Int, _: Int, _: &Int)"(a0, read %2 @4:13-4:18, a1) @4:5-4:23
+  _ = call "main.add(_: &Int, _: Int, _: &Int)"(a0, read %2 @4:13-4:18, a1) @4:5-4:23
   return
 }
 
-func "add(_: &Int, _: Int, _: &Int)"(_: &Int, _: Int, _: &Int) -> Void {
+func "main.add(_: &Int, _: Int, _: &Int)"(_: &Int, _: Int, _: &Int) -> Void {
   param %0 a: &Int @6:12-6:13
   param %1 b: Int @6:23-6:24
   param %2 c: &Int @6:33-6:34

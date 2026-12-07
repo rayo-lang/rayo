@@ -5,14 +5,14 @@ import Testing
 struct ComputeTests {
     @Test func `a value computed into a local is what a later read of the local gives`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
             bb0:
               %0 @1:1-1:2 = operand 5 @1:1-1:2
-              \(printInt("%0", through: 0))
+              \(printInt("%0"))
               %0 @1:1-1:2 = operand 6 @1:1-1:2
-              \(printInt("%0", through: 1))
+              \(printInt("%0"))
               return
             }
             """
@@ -21,14 +21,14 @@ struct ComputeTests {
 
     @Test func `a value computed into a field changes that field and leaves the other`() throws {
         let text = programStructs + """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 p: Pair @1:1-1:1
             bb0:
-              %0 @1:1-1:2 = call "Pair(a: Int, b: Int)"(1, 2) @1:1-1:2
+              %0 @1:1-1:2 = call "main.Pair(a: Int, b: Int)"(1, 2) @1:1-1:2
               %0.1 @1:1-1:2 = operand 7 @1:1-1:2
-              \(printInt("%0.0", through: 0))
-              \(printInt("%0.1", through: 1))
+              \(printInt("%0.0"))
+              \(printInt("%0.1"))
               return
             }
             """
@@ -37,15 +37,15 @@ struct ComputeTests {
 
     @Test func `a value computed into an element at a constant index changes that element alone`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [3 of Int] @1:1-1:1
             bb0:
               %0 @1:1-1:2 = array of Int(1, 2, 3) @1:1-1:2
               %0[1] @1:1-1:2 = operand 9 @1:1-1:2
-              \(printInt("%0[0]", through: 0))
-              \(printInt("%0[1]", through: 1))
-              \(printInt("%0[2]", through: 2))
+              \(printInt("%0[0]"))
+              \(printInt("%0[1]"))
+              \(printInt("%0[2]"))
               return
             }
             """
@@ -54,17 +54,17 @@ struct ComputeTests {
 
     @Test func `a value computed into an element at an index a local holds changes that element alone`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [3 of Int] @1:1-1:1
               temp %1: UInt
             bb0:
               %0 @1:1-1:2 = array of Int(1, 2, 3) @1:1-1:2
               %1 @1:1-1:2 = index UInt 2 below 3 @1:1-1:2
               %0[%1] @1:1-1:2 = operand 9 @1:1-1:2
-              \(printInt("%0[0]", through: 0))
-              \(printInt("%0[1]", through: 1))
-              \(printInt("%0[2]", through: 2))
+              \(printInt("%0[0]"))
+              \(printInt("%0[1]"))
+              \(printInt("%0[2]"))
               return
             }
             """
@@ -74,18 +74,18 @@ struct ComputeTests {
     @Test func `a value computed into a place of several steps reaches the field or element they lead to`() throws {
         // A Box's Pair's second Int, and the last of its Ints.
         let text = programStructs + """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 box: Box @1:1-1:1
             bb0:
-              %0.0 @1:1-1:2 = call "Pair(a: Int, b: Int)"(1, 2) @1:1-1:2
+              %0.0 @1:1-1:2 = call "main.Pair(a: Int, b: Int)"(1, 2) @1:1-1:2
               %0.1 @1:1-1:2 = array of Int(3, 4, 5) @1:1-1:2
               %0.0.1 @1:1-1:2 = operand 7 @1:1-1:2
               %0.1[2] @1:1-1:2 = operand 8 @1:1-1:2
-              \(printInt("%0.0.0", through: 0))
-              \(printInt("%0.0.1", through: 1))
-              \(printInt("%0.1[1]", through: 2))
-              \(printInt("%0.1[2]", through: 3))
+              \(printInt("%0.0.0"))
+              \(printInt("%0.0.1"))
+              \(printInt("%0.1[1]"))
+              \(printInt("%0.1[2]"))
               return
             }
             """
@@ -97,16 +97,16 @@ struct ComputeTests {
 struct DroppedValueTests {
     @Test func `a dropped operand, array or struct changes nothing, and the program goes on`() throws {
         let text = programStructs + """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
             bb0:
               %0 @1:1-1:2 = operand 5 @1:1-1:2
               _ = operand read %0 @1:1-1:2 @1:1-1:2
               _ = array of Int(read %0 @1:1-1:2, 6) @1:1-1:2
               _ = fill 2 of read %0 @1:1-1:2 @1:1-1:2
-              _ = call "Pair(a: Int, b: Int)"(read %0 @1:1-1:2, 6) @1:1-1:2
-              \(printInt("%0", through: 0))
+              _ = call "main.Pair(a: Int, b: Int)"(read %0 @1:1-1:2, 6) @1:1-1:2
+              \(printInt("%0"))
               return
             }
             """
@@ -116,13 +116,13 @@ struct DroppedValueTests {
     @Test(arguments: [Build.debug, .release])
     func `a dropped index is still checked, so one outside the array panics, in every build`(build: Build) throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 i: UInt @1:1-1:1
             bb0:
               %0 @1:1-1:2 = operand UInt 5 @1:1-1:2
               _ = index read %0 @1:1-1:2 below 3 @2:3-2:4
-              _ = call builtin "print(_: &Int)"(1) @1:1-1:2
+              _ = call "std.print(_: Int)"(1) @1:1-1:2
               return
             }
             """
@@ -134,13 +134,13 @@ struct DroppedValueTests {
         build: Build,
     ) throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
             bb0:
               %0 @1:1-1:2 = operand -1 @1:1-1:2
               _ = call builtin "UInt(_: Int)"(read %0 @1:1-1:2) @2:3-2:4
-              _ = call builtin "print(_: &Int)"(1) @1:1-1:2
+              _ = call "std.print(_: Int)"(1) @1:1-1:2
               return
             }
             """
@@ -161,13 +161,13 @@ struct DroppedValueTests {
     ) throws {
         // The right operand is a local's, so the operator is computed when the program runs.
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
             bb0:
               %0 @1:1-1:2 = operand \(operand) @1:1-1:2
               _ = \(operation), read %0 @1:1-1:2 @3:7-3:12
-              _ = call builtin "print(_: &Int)"(1) @1:1-1:2
+              _ = call "std.print(_: Int)"(1) @1:1-1:2
               return
             }
             """
@@ -179,13 +179,13 @@ struct DroppedValueTests {
 struct OwnershipStatementTests {
     @Test func `a declared local holds the value a later statement stores in it`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               let %0 x: Int @1:1-1:1
             bb0:
               declare %0
               %0 @1:1-1:2 = operand 4 @1:1-1:2
-              \(printInt("%0", through: 0))
+              \(printInt("%0"))
               return
             }
             """
@@ -194,30 +194,30 @@ struct OwnershipStatementTests {
 
     @Test func `a static read or modify access passed to a call passes the value of the place it reaches`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
             bb0:
               %0 @1:1-1:2 = operand 4 @1:1-1:2
               begin a0 read %0 @1:1-1:2
-              _ = call "show(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
               end a0
               %0 @1:1-1:2 = operand 5 @1:1-1:2
               begin a1 modify %0 @1:1-1:2
-              _ = call "change(_: mutable &Int)"(a1) @1:1-1:2
+              _ = call "main.change(_: mutable &Int)"(a1) @1:1-1:2
               end a1
               return
             }
-            func "show(_: &Int)"(_: &Int) -> Void {
+            func "main.show(_: &Int)"(_: &Int) -> Void {
               param %0 n: &Int @1:1-1:1
             bb0:
-              \(printInt("%0", through: 2))
+              \(printInt("%0"))
               return
             }
-            func "change(_: mutable &Int)"(_: mutable &Int) -> Void {
+            func "main.change(_: mutable &Int)"(_: mutable &Int) -> Void {
               param %0 n: mutable &Int @1:1-1:1
             bb0:
-              \(printInt("%0", through: 3))
+              \(printInt("%0"))
               return
             }
             """

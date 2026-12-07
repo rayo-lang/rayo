@@ -1,16 +1,15 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   temp %0: Int
 bb0:
   declare %0
-  %0 @2:11-2:23 = call "firstOver(_: Int)"(2) @2:11-2:23
-  begin a0 read %0 @2:11-2:23
-  _ = call builtin "print(_: &Int)"(a0) @2:5-2:24
+  %0 @2:11-2:23 = call "main.firstOver(_: Int)"(2) @2:11-2:23
+  _ = call "std.print(_: Int)"(read %0 @2:11-2:23) @2:5-2:24
   return
 }
 
-func "firstOver(_: Int)"(_: Int) -> Int {
+func "main.firstOver(_: Int)"(_: Int) -> Int {
   param %0 n: Int @4:18-4:19
   var %1 i: Int @5:9-5:10
   temp %2: Bool
@@ -35,4 +34,22 @@ bb6:
   goto bb1
 bb7:
   goto bb6
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+bb0:
+  return
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+bb0:
+  return
 }

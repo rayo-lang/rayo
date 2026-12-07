@@ -4,13 +4,13 @@ import RayoSource
 /// Writes a checked program as text, for a reader to see what checking made of the source.
 ///
 /// The text gives the program's structs, then the function a run starts at, then each function, in the order of
-/// their IDs, with its locals and then its statements. A struct's primary initializer is declared with `init`, and has
-/// no body. Each statement and expression starts a line, and the expressions and places it holds follow, indented
-/// under it. An expression's line ends in its type and its source range, written `line:column-line:column` after an
-/// `@`:
+/// their IDs, each named by its module and its name, with its locals and then its statements. A struct's primary
+/// initializer is declared with `init`, and has no body. Each statement and expression starts a line, and the
+/// expressions and places it holds follow, indented under it. An expression's line ends in its type and its source
+/// range, written `line:column-line:column` after an `@`:
 ///
 /// ```
-/// func "main()"() -> Void {
+/// func "main.main()"() -> Void {
 ///   let %0 x: Int
 ///   bind %0 @2:9-2:10
 ///     binary add: Int @2:13-2:18
@@ -41,7 +41,7 @@ public struct CheckedPrinter: ~Copyable {
             lines += ["}", ""]
         }
         if let main = program.main {
-            lines += ["main \(quoted(program.functions[main].name))", ""]
+            lines += ["main \(quoted(program.functions[main].qualifiedName))", ""]
         }
         for id in program.functions.ids {
             writeFunction(id)
@@ -55,7 +55,7 @@ public struct CheckedPrinter: ~Copyable {
     private mutating func writeFunction(_ id: FunctionID) {
         let function = program.functions[id]
         let parameters = function.parameters.map(\.description).joined(separator: ", ")
-        let header = "\(function.kind.keyword) \(quoted(function.name))(\(parameters)) -> \(function.result)"
+        let header = "\(function.kind.keyword) \(quoted(function.qualifiedName))(\(parameters)) -> \(function.result)"
         guard let body = program.bodies[id] else {
             lines += [header, ""]
             return
@@ -230,11 +230,11 @@ public struct CheckedPrinter: ~Copyable {
         "@\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
     }
 
-    /// What a call calls: `builtin` and a built-in's name, or a function's name, quoted.
+    /// What a call calls: `builtin` and a built-in's name, or a function's qualified name, quoted.
     private func text(of callee: Callee) -> String {
         switch callee {
         case .builtin: "builtin \(quoted(callee.name(in: program.functions)))"
-        case .function: quoted(callee.name(in: program.functions))
+        case .function(let id): quoted(program.functions[id].qualifiedName)
         }
     }
 

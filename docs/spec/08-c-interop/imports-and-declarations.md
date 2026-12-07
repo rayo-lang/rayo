@@ -262,4 +262,11 @@ extern(c) func pad_deadzone(_ v: Float) -> Float   // declared to Rayo; unsafe t
 
 **The declaration is an unverified promise that a library or object file the build links defines a C function of that name and signature** ([10](../10-errors-and-safety/unsafe-code.md#unverified-promises)). The compiler can't check it, since it never sees that function's source.
 
+**A C name is one C symbol, so its declarations agree on its types.** Two `extern(c) func`s of one name in one module are a compile error, since the second adds nothing. A module may declare a C function that another module, such as std's prelude ([11](../11-compilation-model.md#the-prelude)), declares too, with the same parameter and result types. The two are one C function, which each module calls under its own declaration's name and labels. A declaration with other types is a compile error, since one C function takes one set of types.
+
+```rayo
+// std's prelude declares POSIX's write as 'write(_: CInt, _: *UInt8, _: UInt) -> Int'
+extern(c) func write(_ fd: CInt, _ bytes: *UInt8, _ count: UInt32) -> Int   // error: its count is a UInt to std
+```
+
 **A C function's code comes from what the build links, except the `static` definitions that an import compiles itself ([above](#what-imports-as-what)).** A program's own C code is compiled apart from its Rayo modules, by a C compiler such as `cc`, and the compiler links the object files and libraries the build gives it ([09](../09-compile-time/attributes-and-runtime-data.md#what-a-build-declares)). That holds for an `extern(c) func` and for the functions an imported header declares alike.

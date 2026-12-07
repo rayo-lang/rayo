@@ -1,17 +1,28 @@
-main "main()"
+main "main.main()"
 
-extern(c, "abs") func "abs(_: Int32)"(_: Int32) -> Int32
+extern(c, "abs") func "main.abs(_: Int32)"(_: Int32) -> Int32
 
-extern(c, "srand") func "srand(seed: UInt32)"(seed: UInt32) -> Void
+extern(c, "srand") func "main.srand(seed: UInt32)"(seed: UInt32) -> Void
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   expression
-    call "srand(seed: UInt32)": Void @4:5-4:26
+    call "main.srand(seed: UInt32)": Void @4:5-4:26
       integer 1: UInt32 @4:24-4:25
   expression
-    call builtin "print(_: &Int)": Void @5:5-5:31
-      &
-        call builtin "Int(_: Int32)": Int @5:11-5:30
-          call "abs(_: Int32)": Int32 @5:15-5:29
-            integer -7: Int32 @5:26-5:28
+    call "std.print(_: Int)": Void @5:5-5:31
+      call builtin "Int(_: Int32)": Int @5:11-5:30
+        call "main.abs(_: Int32)": Int32 @5:15-5:29
+          integer -7: Int32 @5:26-5:28
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
 }

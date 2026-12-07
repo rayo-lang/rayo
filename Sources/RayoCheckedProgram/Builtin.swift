@@ -2,9 +2,6 @@
 /// pointer's methods take values of any type, and every other built-in takes scalar types, so a new scalar type gets
 /// its built-ins from `scalarBuiltins` with no new case.
 public enum Builtin: Hashable, Sendable {
-    /// `print(_: &T)`, which writes the value and a newline to standard output: an integer in decimal, and a Bool as
-    /// `true` or `false`.
-    case print(ScalarType)
     /// `T(_: U)`, which gives a value of the type `from`, `U`, as a value of the type `to`, `T`. A value that `to`
     /// can't hold panics where overflow checks are on, and keeps the low bits that fit where they are off.
     case conversion(from: ScalarType, to: ScalarType)
@@ -30,10 +27,9 @@ public enum Builtin: Hashable, Sendable {
     /// The name a call writes to reach a pointer's `cast(to:)`.
     package static let castName = "cast"
 
-    /// The built-ins that take scalar types: a `print` of each printable scalar type, then each type's conversions,
-    /// from each type in turn.
+    /// The built-ins that take scalar types: each type's conversions, from each type in turn.
     public static var scalarBuiltins: [Builtin] {
-        ScalarType.printable.map(Builtin.print) + ScalarType.prelude.flatMap(conversions(to:))
+        ScalarType.prelude.flatMap(conversions(to:))
     }
 
     /// The built-ins that initialize `type`: a scalar type's conversions, and none for any other type.
@@ -49,7 +45,6 @@ public enum Builtin: Hashable, Sendable {
     /// Where the built-in's name lives in the prelude.
     package var name: BuiltinName {
         switch self {
-        case .print: .function("print")
         case .conversion(_, let target): .initializer(of: .scalar(target))
         case .address: .function(Self.addressName)
         case .advanced: .method(Self.advancedName)
@@ -64,13 +59,11 @@ public enum Builtin: Hashable, Sendable {
         return type
     }
 
-    /// The parameters, in order: a print borrows its unlabeled scalar, a conversion owns it, `ptr(to:)` is lent its
-    /// place, and a method owns the pointer it is called on, then its own arguments. A cast's type is no value, so
-    /// the cast takes the pointer alone.
+    /// The parameters, in order: a conversion owns its unlabeled scalar, `ptr(to:)` is lent its place, and a method
+    /// owns the pointer it is called on, then its own arguments. A cast's type is no value, so the cast takes the
+    /// pointer alone.
     public var parameters: [FunctionParameter] {
         switch self {
-        case .print(let scalar):
-            [FunctionParameter(label: nil, convention: .borrowed, type: .scalar(scalar))]
         case .conversion(let scalar, _):
             [FunctionParameter(label: nil, convention: .owned, type: .scalar(scalar))]
         case .address(let pointee, let lent):
@@ -92,7 +85,6 @@ public enum Builtin: Hashable, Sendable {
 
     public var result: RayoType {
         switch self {
-        case .print: .void
         case .conversion(_, let target): .scalar(target)
         case .address(let pointee, _), .advanced(let pointee), .cast(_, let pointee): .pointer(pointee)
         case .distance: .int
@@ -106,7 +98,7 @@ public enum Builtin: Hashable, Sendable {
         case .address: CallPointers(mayChangePointees: false, mayKeepLentAddresses: true)
         // No other built-in follows a pointer or keeps an address: a pointer's method only computes with the address
         // it is given.
-        case .print, .conversion, .advanced, .distance, .cast: .none
+        case .conversion, .advanced, .distance, .cast: .none
         }
     }
 }

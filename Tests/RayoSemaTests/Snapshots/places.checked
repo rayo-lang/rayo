@@ -1,6 +1,6 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 a: Int @2:9-2:10
   let %1 b: Int @3:9-3:10
   ref %2 c: Int @4:13-4:14
@@ -13,11 +13,22 @@ func "main()"() -> Void {
     value borrowed: Int @4:17-4:19
       place %0 @4:18-4:19
   expression
-    call builtin "print(_: &Int)": Void @5:5-5:17
-      &
-        binary add: Int @5:11-5:16
-          value copied: Int @5:11-5:12
-            place %1 @5:11-5:12
-          value copied: Int @5:15-5:16
-            place %2 @5:15-5:16
+    call "std.print(_: Int)": Void @5:5-5:17
+      binary add: Int @5:11-5:16
+        value copied: Int @5:11-5:12
+          place %1 @5:11-5:12
+        value copied: Int @5:15-5:16
+          place %2 @5:15-5:16
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
 }

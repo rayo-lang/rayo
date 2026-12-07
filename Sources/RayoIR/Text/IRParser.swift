@@ -123,37 +123,38 @@ public struct IRParser: ~Copyable {
         throw expected("'var' or 'let'")
     }
 
-    /// Reads `main "name"`, the function a run starts at.
+    /// Reads `main "module.name"`, the function a run starts at.
     private mutating func mainDeclaration() throws(IRTextError) -> FunctionID {
         try expect(word: "main")
         return try functionReference()
     }
 
-    /// Reads `func "name"(Types) -> Type`, followed by the function's body where it has one.
+    /// Reads `func "module.name"(Types) -> Type`, followed by the function's body where it has one.
     private mutating func function() throws(IRTextError) -> (FunctionDeclaration, IRBody?) {
         try expect(word: "func")
         let (name, parameters) = try nameAndParameters()
         try expect("->")
         let result = try type()
-        let declaration = FunctionDeclaration(name: name, parameters: parameters, result: result, kind: .written)
+        let declaration = FunctionDeclaration(name: name.name, module: name.module, parameters: parameters,
+                                              result: result, kind: .written)
 
         // A function without a body ends at its result.
         guard current.kind == .symbol("{") else { return (declaration, nil) }
         return (declaration, try body())
     }
 
-    /// Reads `init "name"(Types) -> Struct`, the primary initializer of the struct it makes, which has no body.
+    /// Reads `init "module.name"(Types) -> Struct`, the primary initializer of the struct it makes, which has no body.
     private mutating func primaryInitializer() throws(IRTextError) -> FunctionDeclaration {
         try expect(word: "init")
         let (name, parameters) = try nameAndParameters()
         try expect("->")
         let id = try madeStruct()
-        return FunctionDeclaration(name: name, parameters: parameters, result: .named(.structure(id)),
-                                   kind: .primaryInitializer(id))
+        return FunctionDeclaration(name: name.name, module: name.module, parameters: parameters,
+                                   result: .named(.structure(id)), kind: .primaryInitializer(id))
     }
 
-    /// Reads `extern(c, "symbol") func "name"(Types) -> Type`, a C function, which has no body, and which calls reach
-    /// by its C name, `symbol`.
+    /// Reads `extern(c, "symbol") func "module.name"(Types) -> Type`, a C function, which has no body, and which calls
+    /// reach by its C name, `symbol`.
     private mutating func cFunction() throws(IRTextError) -> FunctionDeclaration {
         try expect(word: "extern")
         try expect("(")
@@ -165,7 +166,7 @@ public struct IRParser: ~Copyable {
         let (name, parameters) = try nameAndParameters()
         try expect("->")
         let result = try type()
-        return FunctionDeclaration(name: name, parameters: parameters, result: result,
+        return FunctionDeclaration(name: name.name, module: name.module, parameters: parameters, result: result,
                                    kind: .external(symbol: symbol))
     }
 
@@ -186,9 +187,14 @@ public struct IRParser: ~Copyable {
         return id
     }
 
-    /// Reads a function's quoted name, then its parameters between parentheses.
-    private mutating func nameAndParameters() throws(IRTextError) -> (name: String, parameters: [FunctionParameter]) {
-        guard case .string(let name) = current.kind else { throw expected("a function's quoted name") }
+    /// Reads a function's quoted name, qualified by its module, then its parameters between parentheses.
+    private mutating func nameAndParameters() throws(IRTextError) -> (
+        name: (module: ModuleName, name: String), parameters: [FunctionParameter],
+    ) {
+        guard case .string(let qualified) = current.kind else { throw expected("a function's quoted name") }
+        guard let name = ModuleName.split(qualified) else {
+            throw expected("a function's name qualified by its module, such as \"main.f()\"")
+        }
         advance()
         let parameters = try parenthesized { (parser: inout IRParser) throws(IRTextError) in try parser.parameter() }
         return (name, parameters)

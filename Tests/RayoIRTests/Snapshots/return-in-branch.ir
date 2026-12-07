@@ -1,6 +1,6 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 c: Bool @2:5-2:6
 bb0:
   declare %0
@@ -11,8 +11,26 @@ bb1:
 bb2:
   goto bb3
 bb3:
-  _ = call builtin "print(_: &Int)"(1) @4:1-4:9
+  _ = call "std.print(_: Int)"(1) @4:1-4:9
   return
 bb4:
   goto bb3
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+bb0:
+  return
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+bb0:
+  return
 }

@@ -339,8 +339,8 @@ private func solve(
 /// The body of a function made of `blocks`, whose one local is the Int `x` (`%0`), and which returns `result`.
 private func body(of blocks: String, result: String = "Void") throws -> IRBody {
     let program = try IRParser.program(from: """
-        main "f()"
-        func "f()"() -> \(result) {
+        main "main.f()"
+        func "main.f()"() -> \(result) {
           var %0 x: Int @1:1-1:1
         \(blocks)
         }

@@ -1,22 +1,20 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   expression
-    call builtin "print(_: &Int)": Void @2:5-2:25
-      &
-        call "add(_: Int, to: Int)": Int @2:11-2:24
-          integer 1: Int @2:15-2:16
-          integer 2: Int @2:22-2:23
+    call "std.print(_: Int)": Void @2:5-2:25
+      call "main.add(_: Int, to: Int)": Int @2:11-2:24
+        integer 1: Int @2:15-2:16
+        integer 2: Int @2:22-2:23
   expression
-    call builtin "print(_: &Bool)": Void @3:5-3:21
-      &
-        call "isZero(_: Int)": Bool @3:11-3:20
-          integer 0: Int @3:18-3:19
+    call "std.print(_: Bool)": Void @3:5-3:21
+      call "main.isZero(_: Int)": Bool @3:11-3:20
+        integer 0: Int @3:18-3:19
   expression
-    call "greet()": Void @4:5-4:12
+    call "main.greet()": Void @4:5-4:12
 }
 
-func "add(_: Int, to: Int)"(_: Int, to: Int) -> Int {
+func "main.add(_: Int, to: Int)"(_: Int, to: Int) -> Int {
   param %0 a: Int @6:12-6:13
   param %1 b: Int @6:23-6:24
   return
@@ -27,7 +25,7 @@ func "add(_: Int, to: Int)"(_: Int, to: Int) -> Int {
         place %1 @6:44-6:45
 }
 
-func "isZero(_: Int)"(_: Int) -> Bool {
+func "main.isZero(_: Int)"(_: Int) -> Bool {
   param %0 n: Int @7:15-7:16
   return
     binary equal: Bool @8:12-8:18
@@ -36,6 +34,18 @@ func "isZero(_: Int)"(_: Int) -> Bool {
       integer 0: Int @8:17-8:18
 }
 
-func "greet()"() -> Void {
+func "main.greet()"() -> Void {
   return
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
 }

@@ -1,5 +1,6 @@
 import RayoCheckedProgram
 import RayoIR
+import RayoSemaTestSupport
 import Testing
 
 @Suite("Lowering functions")
@@ -31,7 +32,7 @@ struct FunctionLoweringTests {
             }
             func bump(_ n: mutable &Int) {}
             """
-        try expectLowering(of: source, toMatch: "mutable-argument")
+        try expectLowering(of: source, toMatch: "mutable-argument", seeing: standInPrelude)
     }
 
     @Test func `a copied argument is made in a temporary where the source writes it, and the call takes that`()
@@ -62,7 +63,7 @@ struct FunctionLoweringTests {
             func show(_ a: Int, _ b: Int) {}
             struct P(var hp: Int)
             """
-        try expectLowering(of: source, toMatch: "copy-before-change")
+        try expectLowering(of: source, toMatch: "copy-before-change", seeing: standInPrelude)
     }
 
     @Test func `a call's arguments are computed left to right, each into its temporary, before the call`() throws {
@@ -98,9 +99,11 @@ struct FunctionLoweringTests {
     @Test func `a function without a body keeps its ID, and leaves no gap among the bodies`() throws {
         // Declare a function that has no body, and a `main` after it that has one.
         var functions = FunctionTable()
-        let declaration = FunctionDeclaration(name: "f()", parameters: [], result: .void, kind: .written)
+        let declaration = FunctionDeclaration(name: "f()", module: .program, parameters: [], result: .void,
+                                              kind: .written)
         let bodiless = functions.declare(declaration)
-        let main = functions.declare(FunctionDeclaration(name: "main()", parameters: [], result: .void, kind: .written))
+        let main = functions.declare(FunctionDeclaration(name: "main()", module: .program, parameters: [],
+                                                         result: .void, kind: .written))
         let checked = CheckedProgram(types: .empty, functions: functions,
                                      bodies: [main: CheckedBody(locals: [], statements: [])], main: main)
 
@@ -108,9 +111,9 @@ struct FunctionLoweringTests {
         let program = Lowering.lower(checked)
         #expect([bodiless, main] == [FunctionID(index: 0), FunctionID(index: 1)])
         #expect(program == (try IRParser.program(from: """
-            main "main()"
-            func "f()"() -> Void
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.f()"() -> Void
+            func "main.main()"() -> Void {
             bb0:
               return
             }
@@ -153,6 +156,6 @@ struct FunctionLoweringTests {
     }
 
     @Test func `a 'return' of a Void value computes it, and returns nothing`() throws {
-        try expectLowering(ofMain: "return print(1)", toMatch: "return-void-value")
+        try expectLowering(ofMain: "return print(1)", toMatch: "return-void-value", seeing: standInPrelude)
     }
 }

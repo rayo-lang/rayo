@@ -8,7 +8,7 @@ struct PassModeTests {
     @Test func `a value of at most two scalars passes split into them, and returns in a struct of them`() throws {
         // A Pair's Bool and Int are two LLVM parameters, in the order the Pair declares them.
         try withEmitted(executable(structs + emptyMain + relaying("Pair"))) { module in
-            let type = try function(named: "relay(_: &Pair)", in: module).type
+            let type = try function(named: "main.relay(_: &Pair)", in: module).type
             #expect(type.parameters.map(\.text) == ["i1", "i64"])
             #expect(type.result.text == "{ i1, i64 }")
         }
@@ -17,7 +17,7 @@ struct PassModeTests {
     @Test func `a struct splits into the scalars of its fields, those of a struct inside it too`() throws {
         // A Nested holds a Bool, then a Flags of two Bools, which is more than two scalars in all.
         try withEmitted(executable(structs + emptyMain + relaying("Nested"))) { module in
-            let type = try function(named: "relay(_: &Nested)", in: module).type
+            let type = try function(named: "main.relay(_: &Nested)", in: module).type
             #expect(type.parameters.map(\.text) == ["ptr", "ptr"])
             #expect(type.result.text == "void")
         }
@@ -26,7 +26,7 @@ struct PassModeTests {
     @Test func `a large borrowed argument passes as the caller's place, and a large result in its slot`() throws {
         // The result's slot comes first, and the argument's place after it, each marked with what holds of it.
         try withEmitted(executable(structs + emptyMain + relaying("Trio"))) { module in
-            let text = try function(named: "relay(_: &Trio)", in: module).text
+            let text = try function(named: "main.relay(_: &Trio)", in: module).text
             #expect(text.contains("(\(resultSlot) %0, \(borrowedPlace) %1)"))
         }
     }
@@ -34,17 +34,17 @@ struct PassModeTests {
     @Test func `a large borrowed argument passes a pointer to the place its access reaches, with no copy`() throws {
         // `main` passes its Trio to `first` through an access, and `first` reads the Trio's first Int.
         let functions = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Trio
               temp %1: Int
             bb0:
               begin a0 read %0 @1:1-1:2
-              %1 @1:1-1:2 = call "first(_: &Trio)"(a0) @1:1-1:2
+              %1 @1:1-1:2 = call "main.first(_: &Trio)"(a0) @1:1-1:2
               end a0
               return
             }
-            func "first(_: &Trio)"(_: &Trio) -> Int {
+            func "main.first(_: &Trio)"(_: &Trio) -> Int {
               param %0 t: &Trio @1:1-1:1
               temp %1: Int
             bb0:
@@ -56,8 +56,8 @@ struct PassModeTests {
         // `main` passes the Trio's slot itself, and `first` reads the Int through the pointer, copying nothing.
         try withEmitted(executable(structs + functions)) { module in
             let llvmMain = try function(named: RuntimeFunction.main.symbol, in: module)
-            #expect(llvmMain.text.contains("call i64 @\"first(_: &Trio)\"(\(borrowedPlace) %0)"))
-            let llvmFirst = try function(named: "first(_: &Trio)", in: module)
+            #expect(llvmMain.text.contains("call i64 @\"main.first(_: &Trio)\"(\(borrowedPlace) %0)"))
+            let llvmFirst = try function(named: "main.first(_: &Trio)", in: module)
             #expect(instructions(.allocate, in: llvmFirst).map(\.allocatedType?.text) == ["i64"])
             #expect(llvmFirst.text.contains("getelementptr inbounds nuw %Trio, ptr %0, i32 0, i32 0"))
             #expect(!llvmFirst.text.contains("memcpy"))
@@ -67,11 +67,11 @@ struct PassModeTests {
     @Test func `a large result that starts a new local is written straight into the local's place`() throws {
         // `main` takes what `make` returns as its Trio.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Trio
             bb0:
-              %0 @1:1-1:2 = call "make()"() @1:1-1:2
+              %0 @1:1-1:2 = call "main.make()"() @1:1-1:2
               return
             }
             """
@@ -79,7 +79,7 @@ struct PassModeTests {
         // The call is passed the Trio's slot, and nothing is copied after it.
         try withEmitted(executable(structs + main + making)) { module in
             let llvmMain = try function(named: RuntimeFunction.main.symbol, in: module)
-            #expect(llvmMain.text.contains("call void @\"make()\"(\(resultSlot) %0)"))
+            #expect(llvmMain.text.contains("call void @\"main.make()\"(\(resultSlot) %0)"))
             #expect(!llvmMain.text.contains("memcpy"))
         }
     }
@@ -87,7 +87,7 @@ struct PassModeTests {
     @Test func `a function that returns the local it builds its result in builds it in the caller's slot`() throws {
         // `make` builds its Trio through the slot's pointer, holding nothing of its own.
         try withEmitted(executable(structs + emptyMain + making)) { module in
-            let llvmMake = try function(named: "make()", in: module)
+            let llvmMake = try function(named: "main.make()", in: module)
             #expect(instructions(.allocate, in: llvmMake).isEmpty)
             #expect(llvmMake.text.contains("getelementptr inbounds nuw %Trio, ptr %0, i32 0, i32 0"))
             #expect(!llvmMake.text.contains("memcpy"))
@@ -97,14 +97,14 @@ struct PassModeTests {
     @Test func `a large value moves between places with memcpy, and is never loaded or stored whole`() throws {
         // `main` copies one Trio into another, then builds a Holder of the second, and `relay` returns its argument.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Trio
               temp %1: Trio
               temp %2: Holder
             bb0:
               %1 @1:1-1:2 = operand read %0 @1:1-1:2 @1:1-1:2
-              %2 @1:1-1:2 = call "Holder(trio: Trio, flag: Bool)"(move %1 @1:1-1:2, true) @1:1-1:2
+              %2 @1:1-1:2 = call "main.Holder(trio: Trio, flag: Bool)"(move %1 @1:1-1:2, true) @1:1-1:2
               return
             }
             """
@@ -113,7 +113,7 @@ struct PassModeTests {
         try withEmitted(executable(structs + main + relaying("Trio"))) { module in
             let functions = try [
                 function(named: RuntimeFunction.main.symbol, in: module),
-                function(named: "relay(_: &Trio)", in: module),
+                function(named: "main.relay(_: &Trio)", in: module),
             ]
             let copy = "call void @llvm.memcpy.p0.p0.i64(ptr align 8 %0, ptr align 8 %1, i64 24, i1 false)"
             #expect(functions[1].text.contains(copy))
@@ -127,12 +127,12 @@ struct PassModeTests {
     @Test func `a call whose argument reads its destination writes its result to a new slot, copied in after`() throws {
         // `main` passes its Trio to `relay`, and keeps what it returns in the same Trio.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Trio
             bb0:
               begin a0 read %0 @1:1-1:2
-              %0 @1:1-1:2 = call "relay(_: &Trio)"(a0) @1:1-1:2
+              %0 @1:1-1:2 = call "main.relay(_: &Trio)"(a0) @1:1-1:2
               end a0
               return
             }
@@ -143,7 +143,7 @@ struct PassModeTests {
             let llvmMain = try function(named: RuntimeFunction.main.symbol, in: module)
             #expect(instructions(.allocate, in: llvmMain).count == 2)
             #expect(llvmMain.text.contains("""
-                  call void @"relay(_: &Trio)"(\(resultSlot) %1, \(borrowedPlace) %0)
+                  call void @"main.relay(_: &Trio)"(\(resultSlot) %1, \(borrowedPlace) %0)
                   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %0, ptr align 8 %1, i64 24, i1 false)
                 """))
         }
@@ -152,11 +152,11 @@ struct PassModeTests {
     @Test func `a struct whose field reads its destination is built in a new slot, copied in after`() throws {
         // `main` swaps its Ints' two fields, building the new Ints from the old one's fields.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Ints
             bb0:
-              %0 @1:1-1:2 = call "Ints(a: Int, b: Int)"(read %0.1 @1:1-1:2, read %0.0 @1:1-1:2) @1:1-1:2
+              %0 @1:1-1:2 = call "main.Ints(a: Int, b: Int)"(read %0.1 @1:1-1:2, read %0.0 @1:1-1:2) @1:1-1:2
               return
             }
             """
@@ -183,23 +183,23 @@ struct PassModeTests {
         let program = try executable("""
             struct E {
             }
-            main "main()"
-            init "E()"() -> E
-            func "main()"() -> Void {
+            main "main.main()"
+            init "main.E()"() -> E
+            func "main.main()"() -> Void {
               let %0 a: [4000000000 of E] @1:1-1:1
               temp %1: E
               temp %2: UInt
             bb0:
               declare %0
-              %1 @1:1-1:2 = call "E()"() @1:1-1:2
+              %1 @1:1-1:2 = call "main.E()"() @1:1-1:2
               %0 @1:1-1:2 = fill 4000000000 of read %1 @1:1-1:2 @1:1-1:2
               begin a0 read %0 @1:1-1:2
-              %2 @1:1-1:2 = call "f(_: &[4000000000 of E])"(a0) @1:1-1:2
+              %2 @1:1-1:2 = call "main.f(_: &[4000000000 of E])"(a0) @1:1-1:2
               end a0
-              \(printUInt("%2", through: 1))
+              \(printUInt("%2"))
               return
             }
-            func "f(_: &[4000000000 of E])"(_: &[4000000000 of E]) -> UInt {
+            func "main.f(_: &[4000000000 of E])"(_: &[4000000000 of E]) -> UInt {
               param %0 a: &[4000000000 of E] @1:1-1:1
             bb0:
               return UInt 4000000000
@@ -207,7 +207,7 @@ struct PassModeTests {
             """)
 
         try withEmitted(program) { module in
-            let type = try function(named: "f(_: &[4000000000 of E])", in: module).type
+            let type = try function(named: "main.f(_: &[4000000000 of E])", in: module).type
             #expect(type.parameters.isEmpty)
         }
         #expect(try !compile(program, for: build).isEmpty)
@@ -241,9 +241,9 @@ struct PassModeTests {
           var a: Int
           var b: Int
         }
-        init "Trio(a: Int, b: Int, c: Bool)"(a: Int, b: Int, c: Bool) -> Trio
-        init "Holder(trio: Trio, flag: Bool)"(trio: Trio, flag: Bool) -> Holder
-        init "Ints(a: Int, b: Int)"(a: Int, b: Int) -> Ints
+        init "main.Trio(a: Int, b: Int, c: Bool)"(a: Int, b: Int, c: Bool) -> Trio
+        init "main.Holder(trio: Trio, flag: Bool)"(trio: Trio, flag: Bool) -> Holder
+        init "main.Ints(a: Int, b: Int)"(a: Int, b: Int) -> Ints
 
         """
 
@@ -255,7 +255,7 @@ struct PassModeTests {
     private func relaying(_ type: String) -> String {
         """
 
-        func "relay(_: &\(type))"(_: &\(type)) -> \(type) {
+        func "main.relay(_: &\(type))"(_: &\(type)) -> \(type) {
           param %0 value: &\(type) @1:1-1:2
         bb0:
           return read %0 @1:1-1:2
@@ -266,10 +266,10 @@ struct PassModeTests {
     /// `make()`, which builds a Trio in a local and returns it.
     private let making = """
 
-        func "make()"() -> Trio {
+        func "main.make()"() -> Trio {
           temp %0: Trio
         bb0:
-          %0 @1:1-1:2 = call "Trio(a: Int, b: Int, c: Bool)"(1, 2, true) @1:1-1:2
+          %0 @1:1-1:2 = call "main.Trio(a: Int, b: Int, c: Bool)"(1, 2, true) @1:1-1:2
           return move %0 @1:1-1:2
         }
         """

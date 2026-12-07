@@ -73,6 +73,28 @@ struct PipelineTests {
         #expect(result.errors.hasSuffix("\nrayoc: can't write 'a.o'\n"))
     }
 
+    @Test(arguments: [
+        ("func f() {", "doesn't parse"),
+        ("func f() {\n    let flag: Bool = 1\n}", "doesn't check"),
+        ("func f() {\n    var x = 1\n    x = 2\n}", "fails the ownership checks"),
+    ])
+    func `a prelude that a stage finds wrong stops the compile as a fault in rayoc, never one in the program`(
+        prelude: String, failure: String,
+    ) throws {
+        // The program calls the prelude's `f`, since the stages after checking skip a prelude function no call reaches.
+        let callsF: (String) -> [UInt8]? = { _ in Array("func main() {\n    f()\n}".utf8) }
+        var errors: [Diagnostic] = []
+        let error = #expect(throws: CompilationError.self) {
+            try Compiler.frontEnd("a.rayo", readFile: callsF, prelude: Array(prelude.utf8), errors: &errors)
+        }
+        guard case .failed(let message) = try #require(error) else {
+            Issue.record("the compile was rejected for the program's errors: \(String(describing: error))")
+            return
+        }
+        #expect(message.hasPrefix("internal error: std's prelude \(failure): "))
+        #expect(errors.isEmpty)
+    }
+
     @Test func `a file that can't be read stops the compile with why`() {
         var errors: [Diagnostic] = []
         #expect(throws: CompilationError.failed("can't read 'a.rayo'")) {

@@ -35,7 +35,7 @@ extension FunctionEmitter {
 
     /// Emits a call of `function` with `arguments`, of the types it takes, and stores its result in `destination`, a
     /// place of the result's type, when there is one.
-    func call(
+    private func call(
         _ function: DeclaredFunction, passing arguments: [CallArgument], into destination: Place?,
         with builder: borrowing Builder,
     ) {

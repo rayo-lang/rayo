@@ -5,17 +5,11 @@ import Testing
 
 struct BuiltinTests {
     @Test(arguments: Builtin.scalarBuiltins)
-    func `the prelude gives each built-in where a call finds it, a function by its name and an initializer in its type`(
+    func `the prelude gives each built-in that takes scalars as an initializer of the type it converts to`(
         builtin: Builtin,
-    ) {
-        var declarations = Declarations(names: TopLevelNames(of: []), for: .host)
-        declarations.declarePrelude()
-
-        let found = if let type = builtin.initializedType {
-            initializers(of: type, in: declarations)
-        } else {
-            declarations.functions(named: builtin.name.spelling)
-        }
+    ) throws {
+        let declarations = Declarations(names: TopLevelNames(of: []), for: .host)
+        let found = initializers(of: try #require(builtin.initializedType), in: declarations)
         let isEachBuiltin = found.allSatisfy(\.isBuiltin)
         #expect(isEachBuiltin)
         #expect(found.map(\.description).contains(Signature(of: builtin).description))
@@ -32,7 +26,7 @@ struct BuiltinTests {
 
     @Test func `an initializer of a prelude type is a member of the type, and no function`() {
         var declarations = Declarations(names: TopLevelNames(of: []), for: .host)
-        declarations.declarePrelude()
+        declarations.declarePrelude([])
 
         #expect(initializers(of: .scalar(.int8), in: declarations).map(\.description) == [
             "Int8(_: Int)", "Int8(_: UInt)", "Int8(_: Int8)", "Int8(_: Int16)", "Int8(_: Int32)", "Int8(_: Int64)",
@@ -43,14 +37,6 @@ struct BuiltinTests {
         ])
         #expect(initializers(of: .bool, in: declarations).isEmpty)
         #expect(declarations.functions(named: "Int").isEmpty)
-    }
-
-    @Test func `'print' borrows an Int, a UInt or a Bool`() {
-        var declarations = Declarations(names: TopLevelNames(of: []), for: .host)
-        declarations.declarePrelude()
-
-        let prints = declarations.functions(named: "print").map(\.description)
-        #expect(prints == ["print(_: &Int)", "print(_: &UInt)", "print(_: &Bool)"])
     }
 
     @Test(arguments: ["func Int() {}", "struct Int"])

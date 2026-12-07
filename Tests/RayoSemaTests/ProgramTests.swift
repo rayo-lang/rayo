@@ -45,13 +45,13 @@ struct ProgramTests {
     }
 
     @Test("an integer literal must fit in an Int, and the error covers the literal", arguments: [
-        ("print(9223372036854775808)", "9223372036854775808"),
-        ("print(-9223372036854775809)", "-9223372036854775809"),
-        ("print(-(9223372036854775809))", "-(9223372036854775809)"),
-        ("print(0xFFFFFFFFFFFFFFFF)", "0xFFFFFFFFFFFFFFFF"),
+        ("show(9223372036854775808)", "9223372036854775808"),
+        ("show(-9223372036854775809)", "-9223372036854775809"),
+        ("show(-(9223372036854775809))", "-(9223372036854775809)"),
+        ("show(0xFFFFFFFFFFFFFFFF)", "0xFFFFFFFFFFFFFFFF"),
     ])
     func literals(body: String, literal: String) {
-        let source = "func main() { \(body) }"
+        let source = "func main() { \(body) }\nfunc show(_ n: Int) {}"
         let reported = diagnostics(source)
         #expect(reported.map(\.code) == [.literalDoesntFit(type: "Int")])
         #expect(coveredText(reported, in: source) == [literal])

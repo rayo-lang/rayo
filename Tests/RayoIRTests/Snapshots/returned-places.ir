@@ -6,18 +6,18 @@ struct Enemy {
   let stats: Stats
 }
 
-main "main()"
+main "main.main()"
 
-init "Stats(hp: Int)"(hp: Int) -> Stats
+init "main.Stats(hp: Int)"(hp: Int) -> Stats
 
-init "Enemy(stats: Stats)"(stats: Stats) -> Enemy
+init "main.Enemy(stats: Stats)"(stats: Stats) -> Enemy
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
 bb0:
   return
 }
 
-func "given(_: Stats)"(_: Stats) -> Stats {
+func "main.given(_: Stats)"(_: Stats) -> Stats {
   param %0 s: Stats @2:14-2:15
   temp %1: Stats
 bb0:
@@ -28,7 +28,7 @@ bb1:
   unreachable
 }
 
-func "stats(_: &Enemy)"(_: &Enemy) -> Stats {
+func "main.stats(_: &Enemy)"(_: &Enemy) -> Stats {
   param %0 e: &Enemy @3:14-3:15
   let %1 f: Enemy @4:9-4:10
   temp %2: Stats

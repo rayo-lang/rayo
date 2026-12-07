@@ -37,14 +37,14 @@ struct StackSlotTests {
         // built from parts of the places they replace are each built in a slot of their own, then copied in, and the
         // loop that fills an array counts in a slot of its own.
         let program = try executable(programStructs + """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 p: Pair @1:1-1:2
               var %1 a: [2 of Int] @1:1-1:2
             bb0:
               declare %0
-              %0 @1:1-1:2 = call "Pair(a: Int, b: Int)"(1, 2) @1:1-1:2
-              %0 @1:1-1:2 = call "Pair(a: Int, b: Int)"(read %0.1 @1:1-1:2, read %0.0 @1:1-1:2) @1:1-1:2
+              %0 @1:1-1:2 = call "main.Pair(a: Int, b: Int)"(1, 2) @1:1-1:2
+              %0 @1:1-1:2 = call "main.Pair(a: Int, b: Int)"(read %0.1 @1:1-1:2, read %0.0 @1:1-1:2) @1:1-1:2
               retire %0
               declare %1
               %1 @1:1-1:2 = fill 2 of 0 @1:1-1:2
@@ -98,9 +98,9 @@ struct StackSlotTests {
 /// `bump` reads `a`, so each result goes to a slot of its own before it is copied into `a`. The loop goes on while
 /// `a[1]` is under 2, which only running the passes works out, so optimising leaves them in the code. It prints 2.
 private let replacingOneArray = """
-    main "main()"
+    main "main.main()"
 
-    func "bump(_: &[100000 of Int], _: UInt)"(_: &[100000 of Int], _: UInt) -> [100000 of Int] {
+    func "main.bump(_: &[100000 of Int], _: UInt)"(_: &[100000 of Int], _: UInt) -> [100000 of Int] {
       param %0 a: &[100000 of Int] @1:13-1:14
       param %1 i: UInt @1:36-1:37
       var %2 b: [100000 of Int] @2:9-2:10
@@ -117,7 +117,7 @@ private let replacingOneArray = """
       unreachable
     }
 
-    func "main()"() -> Void {
+    func "main.main()"() -> Void {
       var %0 a: [100000 of Int] @7:9-7:10
       var %1 i: UInt @8:9-8:10
       temp %2: Bool
@@ -137,24 +137,24 @@ private let replacingOneArray = """
     bb2:
       retire %2
       begin a0 read %0 @10:18-10:20
-      %0 @10:9-10:10 = call "bump(_: &[100000 of Int], _: UInt)"(a0, read %1 @10:22-10:23) @10:13-10:24
+      %0 @10:9-10:10 = call "main.bump(_: &[100000 of Int], _: UInt)"(a0, read %1 @10:22-10:23) @10:13-10:24
       end a0
       declare %3
       %3 @11:22-11:27 = add checked read %1 @11:22-11:23, UInt 1 @11:22-11:27
       begin a1 read %0 @11:18-11:20
-      %0 @11:9-11:10 = call "bump(_: &[100000 of Int], _: UInt)"(a1, read %3 @11:22-11:27) @11:13-11:28
+      %0 @11:9-11:10 = call "main.bump(_: &[100000 of Int], _: UInt)"(a1, read %3 @11:22-11:27) @11:13-11:28
       retire %3
       end a1
       declare %4
       %4 @12:22-12:27 = add checked read %1 @12:22-12:23, UInt 2 @12:22-12:27
       begin a2 read %0 @12:18-12:20
-      %0 @12:9-12:10 = call "bump(_: &[100000 of Int], _: UInt)"(a2, read %4 @12:22-12:27) @12:13-12:28
+      %0 @12:9-12:10 = call "main.bump(_: &[100000 of Int], _: UInt)"(a2, read %4 @12:22-12:27) @12:13-12:28
       retire %4
       end a2
       declare %5
       %5 @13:22-13:27 = add checked read %1 @13:22-13:23, UInt 3 @13:22-13:27
       begin a3 read %0 @13:18-13:20
-      %0 @13:9-13:10 = call "bump(_: &[100000 of Int], _: UInt)"(a3, read %5 @13:22-13:27) @13:13-13:28
+      %0 @13:9-13:10 = call "main.bump(_: &[100000 of Int], _: UInt)"(a3, read %5 @13:22-13:27) @13:13-13:28
       retire %5
       end a3
       %1 @14:9-14:10 = add checked read %1 @14:9-14:10, UInt 1 @14:9-14:10
@@ -162,9 +162,7 @@ private let replacingOneArray = """
     bb3:
       retire %1
       retire %2
-      begin a4 read %0[2] @16:11-16:15
-      _ = call builtin "print(_: &Int)"(a4) @16:5-16:16
-      end a4
+      _ = call "std.print(_: Int)"(read %0[2] @16:11-16:15) @16:5-16:16
       retire %0
       return
     }
@@ -175,8 +173,8 @@ private let replacingOneArray = """
 /// 100001 twice, then 1. Checking rejects a parameter that the source writes to own an array, so the IR is written
 /// here, with each local declared and retired where lowering and the ownership stage would put them.
 private let passingOwnedCopies = """
-    main "main()"
-    func "bumpedSum(_: [100000 of Int], _: &UInt)"(_: [100000 of Int], _: &UInt) -> Int {
+    main "main.main()"
+    func "main.bumpedSum(_: [100000 of Int], _: &UInt)"(_: [100000 of Int], _: &UInt) -> Int {
       param %0 a: [100000 of Int] @1:1-1:2
       param %1 i: &UInt @1:1-1:2
       temp %2: UInt
@@ -211,7 +209,7 @@ private let passingOwnedCopies = """
       retire %5
       return move %3 @1:1-1:2
     }
-    func "main()"() -> Void {
+    func "main.main()"() -> Void {
       let %0 a: [100000 of Int] @1:1-1:2
       temp %1: Int
       temp %2: Int
@@ -219,14 +217,14 @@ private let passingOwnedCopies = """
       declare %0
       %0 @1:1-1:2 = fill 100000 of 1 @1:1-1:2
       declare %1
-      %1 @1:1-1:2 = call "bumpedSum(_: [100000 of Int], _: &UInt)"(read %0 @1:1-1:2, UInt 3) @1:1-1:2
-      \(printInt("%1", through: 0))
+      %1 @1:1-1:2 = call "main.bumpedSum(_: [100000 of Int], _: &UInt)"(read %0 @1:1-1:2, UInt 3) @1:1-1:2
+      \(printInt("%1"))
       retire %1
       declare %2
-      %2 @1:1-1:2 = call "bumpedSum(_: [100000 of Int], _: &UInt)"(read %0 @1:1-1:2, UInt 5) @1:1-1:2
-      \(printInt("%2", through: 1))
+      %2 @1:1-1:2 = call "main.bumpedSum(_: [100000 of Int], _: &UInt)"(read %0 @1:1-1:2, UInt 5) @1:1-1:2
+      \(printInt("%2"))
       retire %2
-      \(printInt("%0[3]", through: 2))
+      \(printInt("%0[3]"))
       retire %0
       return
     }
@@ -255,9 +253,9 @@ private let passingOwnedCopies = """
 /// Each temporary retires once `sum` has read it, and each sum reads the whole array, so optimising keeps each array
 /// in memory. It prints 100001 twice.
 private let summingTwoTemporaries = """
-    main "main()"
+    main "main.main()"
 
-    func "filled(_: UInt)"(_: UInt) -> [100000 of Int] {
+    func "main.filled(_: UInt)"(_: UInt) -> [100000 of Int] {
       param %0 i: UInt @1:15-1:16
       var %1 a: [100000 of Int] @2:9-2:10
       temp %2: UInt
@@ -273,7 +271,7 @@ private let summingTwoTemporaries = """
       unreachable
     }
 
-    func "sum(_: &[100000 of Int])"(_: &[100000 of Int]) -> Int {
+    func "main.sum(_: &[100000 of Int])"(_: &[100000 of Int]) -> Int {
       param %0 a: &[100000 of Int] @6:12-6:13
       var %1 total: Int @7:9-7:14
       var %2 j: UInt @8:9-8:10
@@ -305,7 +303,7 @@ private let summingTwoTemporaries = """
       unreachable
     }
 
-    func "main()"() -> Void {
+    func "main.main()"() -> Void {
       temp %0: Int
       temp %1: [100000 of Int]
       temp %2: Int
@@ -313,25 +311,21 @@ private let summingTwoTemporaries = """
     bb0:
       declare %0
       declare %1
-      %1 @16:15-16:24 = call "filled(_: UInt)"(UInt 3) @16:15-16:24
+      %1 @16:15-16:24 = call "main.filled(_: UInt)"(UInt 3) @16:15-16:24
       begin a0 read %1 @16:15-16:24
-      %0 @16:11-16:25 = call "sum(_: &[100000 of Int])"(a0) @16:11-16:25
+      %0 @16:11-16:25 = call "main.sum(_: &[100000 of Int])"(a0) @16:11-16:25
       end a0
       retire %1
-      begin a1 read %0 @16:11-16:25
-      _ = call builtin "print(_: &Int)"(a1) @16:5-16:26
-      end a1
+      _ = call "std.print(_: Int)"(read %0 @16:11-16:25) @16:5-16:26
       retire %0
       declare %2
       declare %3
-      %3 @17:15-17:24 = call "filled(_: UInt)"(UInt 5) @17:15-17:24
+      %3 @17:15-17:24 = call "main.filled(_: UInt)"(UInt 5) @17:15-17:24
       begin a2 read %3 @17:15-17:24
-      %2 @17:11-17:25 = call "sum(_: &[100000 of Int])"(a2) @17:11-17:25
+      %2 @17:11-17:25 = call "main.sum(_: &[100000 of Int])"(a2) @17:11-17:25
       end a2
       retire %3
-      begin a3 read %2 @17:11-17:25
-      _ = call builtin "print(_: &Int)"(a3) @17:5-17:26
-      end a3
+      _ = call "std.print(_: Int)"(read %2 @17:11-17:25) @17:5-17:26
       retire %2
       return
     }

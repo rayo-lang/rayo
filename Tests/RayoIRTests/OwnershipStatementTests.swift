@@ -17,7 +17,7 @@ struct OwnershipStatementTests {
         statement: OwnershipStatement,
     ) throws {
         let program = try IRParser.program(from: assigningALocal(statement.blocks))
-        let violation = IRViolation(function: "main()", message: statement.message)
+        let violation = IRViolation(function: "main.main()", message: statement.message)
         #expect(IRVerifier.verify(program, from: .lowering) == violation)
     }
 
@@ -35,7 +35,7 @@ private let ownershipStatements = [
               goto bb1
             bb1:
               begin a0 read %0 @1:1-1:2
-              _ = call "show(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
               end a0
               return
             """,
@@ -58,9 +58,9 @@ private let ownershipStatements = [
 /// function that borrows an Int.
 private func assigningALocal(_ blocks: String) -> String {
     """
-    main "main()"
-    func "show(_: &Int)"(_: &Int) -> Void
-    func "main()"() -> Void {
+    main "main.main()"
+    func "main.show(_: &Int)"(_: &Int) -> Void
+    func "main.main()"() -> Void {
       temp %0: Int
     bb0:
       declare %0

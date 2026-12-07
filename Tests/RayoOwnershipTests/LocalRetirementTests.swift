@@ -12,7 +12,7 @@ struct LocalRetirementTests {
               declare %1
               %1 @1:1-1:1 = add checked read %0 @1:1-1:1, 2 @1:1-1:1
               begin a0 read %1 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               return
             """
         #expect(try ended(blocks) == body(of: """
@@ -23,14 +23,14 @@ struct LocalRetirementTests {
               %1 @1:1-1:1 = add checked read %0 @1:1-1:1, 2 @1:1-1:1
               retire %0
               begin a0 read %1 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               end a0
               retire %1
               return
             """))
     }
 
-    @Test(arguments: [#"builtin ptr(to: mutable &Int)"#, #""kept(_: mutable &Int)""#])
+    @Test(arguments: [#"builtin ptr(to: mutable &Int)"#, #""main.kept(_: mutable &Int)""#])
     func `a local lent to a call that may keep its address never retires, since a pointer may reach it later`(
         callee: String,
     ) throws {
@@ -43,7 +43,7 @@ struct LocalRetirementTests {
               %9 @1:1-1:1 = call \(callee)(a0) @1:1-1:1
               *%9 @1:1-1:1 = operand 5 @1:1-1:1
               begin a1 read *%9 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a1) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a1) @1:1-1:1
               return
             """
         #expect(try ended(blocks) == body(of: """
@@ -57,7 +57,7 @@ struct LocalRetirementTests {
               *%9 @1:1-1:1 = operand 5 @1:1-1:1
               begin a1 read *%9 @1:1-1:1
               retire %9
-              _ = call builtin "print(_: &Int)"(a1) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a1) @1:1-1:1
               end a1
               return
             """))
@@ -70,7 +70,7 @@ struct LocalRetirementTests {
               declare %1
               %1 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %1 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               return
             """
         #expect(try ended(blocks) == body(of: """
@@ -80,7 +80,7 @@ struct LocalRetirementTests {
               declare %1
               %1 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %1 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               end a0
               retire %1
               return
@@ -103,7 +103,7 @@ struct LocalRetirementTests {
               goto bb1
             bb3:
               begin a0 read %0 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               return
             """
         #expect(try ended(blocks) == body(of: """
@@ -122,7 +122,7 @@ struct LocalRetirementTests {
             bb3:
               retire %6
               begin a0 read %0 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               end a0
               retire %0
               return
@@ -140,7 +140,7 @@ struct LocalRetirementTests {
               branch read %6 @1:1-1:1, bb1, bb2
             bb1:
               begin a0 read %0 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               goto bb2
             bb2:
               return
@@ -155,7 +155,7 @@ struct LocalRetirementTests {
             bb1:
               retire %6
               begin a0 read %0 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               end a0
               retire %0
               goto bb2
@@ -174,7 +174,7 @@ struct LocalRetirementTests {
               declare %0
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @1:1-1:1
-              _ = call "g(_: &Int, _: &Int)"(a0, 2) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 2) @1:1-1:1
               return
             """
         #expect(try ended(blocks) == body(of: """
@@ -182,7 +182,7 @@ struct LocalRetirementTests {
               declare %0
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @1:1-1:1
-              _ = call "g(_: &Int, _: &Int)"(a0, 2) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 2) @1:1-1:1
               end a0
               retire %0
               return
@@ -195,14 +195,14 @@ struct LocalRetirementTests {
             bb0:
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               return
             """
         #expect(try ended(blocks) == body(of: """
             bb0:
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               end a0
               return
             """))

@@ -1,12 +1,9 @@
 ; What the runtime needs from Windows: to ready a run, and to write to standard error.
 
-; The C runtime's headers define printf inline, so its library exports none. legacy_stdio_definitions.lib holds the
-; printf that a program calling it links against, so the object names that library itself. The object names
-; kernel32.lib too, which holds `SetThreadStackGuarantee`, so that a program links it whatever libraries its linker
-; adds.
-!llvm.linker.options = !{!0, !1}
-!0 = !{!"/DEFAULTLIB:legacy_stdio_definitions.lib"}
-!1 = !{!"/DEFAULTLIB:kernel32.lib"}
+; The object names kernel32.lib, which holds `SetThreadStackGuarantee`, so that a program links it whatever libraries
+; its linker adds.
+!llvm.linker.options = !{!0}
+!0 = !{!"/DEFAULTLIB:kernel32.lib"}
 
 declare i32 @_setmode(i32, i32)
 ; The C runtime's `_write` takes its count as an `unsigned int`, and returns an `int`.

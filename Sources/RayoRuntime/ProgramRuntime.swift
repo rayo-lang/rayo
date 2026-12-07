@@ -1,6 +1,5 @@
-/// The runtime that every program links: the C entry point, and the functions a program calls to print and to
-/// report a panic. It is written in LLVM IR by hand, and `rayoc` embeds it, so `rayoc` needs no files beside it
-/// to compile a program.
+/// The runtime that every program links: the C entry point, and the function a program calls to report a panic. It
+/// is written in LLVM IR by hand, and `rayoc` embeds it, so `rayoc` needs no files beside it to compile a program.
 public enum ProgramRuntime {
     /// The exit code of a program that panics. `rayoc` defines it in each program as `rayo.panic_exit_code`, which
     /// `panic.ll` reads, so the runtime can't exit with one code while `rayoc` reports another.
@@ -9,7 +8,6 @@ public enum ProgramRuntime {
     /// The runtime's LLVM IR files for the host, in the syntax of the LLVM release `rayoc` builds against.
     public static let files: [File] = [
         File(name: "entry.ll", llvmIR: PackageResources.entry_ll),
-        File(name: "print.ll", llvmIR: PackageResources.print_ll),
         File(name: "panic.ll", llvmIR: PackageResources.panic_ll),
         host,
     ]

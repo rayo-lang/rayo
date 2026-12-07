@@ -2,6 +2,7 @@ import RayoCheckedProgram
 import RayoDiagnostics
 import RayoIR
 import RayoSema
+import RayoSemaTestSupport
 import RayoSource
 import RayoSyntax
 import SnapshotTesting
@@ -12,35 +13,38 @@ struct RejectedSource: Error {
     let diagnostics: [Diagnostic]
 }
 
-/// Parses, checks and lowers `source`, throwing a `RejectedSource` where the parser or the checker rejects it.
-func lowered(_ source: String) throws(RejectedSource) -> IRProgram {
+/// Parses `source`, checks it where it sees `prelude` in place of std's, and lowers it, throwing a `RejectedSource`
+/// where the parser or the checker rejects it.
+func lowered(_ source: String, seeing prelude: SourceFile = emptyPrelude) throws(RejectedSource) -> IRProgram {
     let (file, syntaxErrors) = Parser.parse(source)
     guard syntaxErrors.isEmpty else { throw RejectedSource(diagnostics: syntaxErrors) }
 
-    let (program, checkErrors, _) = Checker.check(file, for: .host)
+    let (program, checkErrors, _, _) = Checker.check(file, seeing: prelude, for: .host)
     guard checkErrors.isEmpty else { throw RejectedSource(diagnostics: checkErrors) }
 
     return Lowering.lower(program)
 }
 
-/// Lowers `source`, and expects the IR's text to be the snapshot `name.ir`, to read back as the same IR, and to keep
-/// the rules of the IR that lowering gives.
+/// Lowers `source`, which sees `prelude` in place of std's, and expects the IR's text to be the snapshot `name.ir`, to
+/// read back as the same IR, and to keep the rules of the IR that lowering gives.
 func expectLowering(
-    of source: String, toMatch name: String, sourceLocation: Testing.SourceLocation = #_sourceLocation,
+    of source: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
+    sourceLocation: Testing.SourceLocation = #_sourceLocation,
 ) throws {
-    let program = try lowered(source)
+    let program = try lowered(source, seeing: prelude)
     let text = IRPrinter.text(of: program)
     Snapshot("\(name).ir").expect(text, sourceLocation: sourceLocation)
     #expect(try IRParser.program(from: text) == program, sourceLocation: sourceLocation)
     #expect(IRVerifier.verify(program, from: .lowering) == nil, sourceLocation: sourceLocation)
 }
 
-/// Lowers a `main` whose body is `body`, and expects the IR's text to be the snapshot `name.ir`, to read back as the
-/// same IR, and to keep the rules of the IR that lowering gives.
+/// Lowers a `main` whose body is `body`, which sees `prelude` in place of std's, and expects the IR's text to be the
+/// snapshot `name.ir`, to read back as the same IR, and to keep the rules of the IR that lowering gives.
 func expectLowering(
-    ofMain body: String, toMatch name: String, sourceLocation: Testing.SourceLocation = #_sourceLocation,
+    ofMain body: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
+    sourceLocation: Testing.SourceLocation = #_sourceLocation,
 ) throws {
-    try expectLowering(of: "func main() {\n\(body)\n}", toMatch: name, sourceLocation: sourceLocation)
+    try expectLowering(of: "func main() {\n\(body)\n}", toMatch: name, seeing: prelude, sourceLocation: sourceLocation)
 }
 
 extension IRProgram {

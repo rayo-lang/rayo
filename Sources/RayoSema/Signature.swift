@@ -38,6 +38,21 @@ struct Signature: CustomStringConvertible {
         }
     }
 
+    /// Whether the signature, of a C function, and `other`'s give each parameter and the result the same C type,
+    /// whatever their names. A type that isn't known matches any, and so does a reference, since C takes none and
+    /// both were reported where they are written.
+    func agreesOnCTypes(with other: Signature) -> Bool {
+        let parametersMatch = parameters.count == other.parameters.count
+            && zip(parameters, other.parameters).allSatisfy { mine, theirs in
+                mine.type == nil || theirs.type == nil || mine.type == theirs.type
+            }
+        let resultsMatch = switch (result, other.result) {
+        case (.type(let mine), .type(let theirs)): mine == theirs
+        default: true
+        }
+        return parametersMatch && resultsMatch
+    }
+
     /// Whether a borrowing parameter takes each argument written as a `&`, or with a branch written so.
     func takesReferences(in arguments: [CheckedValue]) -> Bool {
         parameters.count == arguments.count && zip(parameters, arguments).allSatisfy { parameter, argument in
@@ -102,8 +117,8 @@ struct Signature: CustomStringConvertible {
     /// names.
     private func takes(_ argument: CheckedValue, as type: RayoType, in declarations: Declarations) -> Bool {
         // The prelude's built-ins of one name stand in for one generic function, which binds an argument that waits
-        // for a type to its default type, whatever its value. So only that type's built-in takes it, and `print(1)`
-        // prints an Int.
+        // for a type to its default type, whatever its value. So only that type's built-in takes it, and `UInt8(1)`
+        // converts an Int.
         if isBuiltin, argument.type == nil, let defaultType = argument.typeOrDefault {
             return TypeFit.fits(defaultType, type)
         }

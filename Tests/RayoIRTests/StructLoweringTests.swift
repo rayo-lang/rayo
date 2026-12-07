@@ -1,16 +1,24 @@
+import RayoSemaTestSupport
+import RayoSyntax
 import Testing
 
-/// Lowers a `main` that runs `body`, in a program that declares `Enemy`, of a `hp` and then an `armor`, after it, and
-/// expects the IR's text to be the snapshot `name.ir`.
-private func expectLowering(withEnemy body: String, toMatch name: String) throws {
-    try expectLowering(of: "func main() {\n\(body)\n}\nstruct Enemy(var hp: Int, let armor: Int)", toMatch: name)
+/// Lowers a `main` that runs `body`, in a program that declares `Enemy`, of a `hp` and then an `armor`, after it,
+/// which sees `prelude` in place of std's, and expects the IR's text to be the snapshot `name.ir`.
+private func expectLowering(
+    withEnemy body: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
+) throws {
+    let source = "func main() {\n\(body)\n}\nstruct Enemy(var hp: Int, let armor: Int)"
+    try expectLowering(of: source, toMatch: name, seeing: prelude)
 }
 
 /// Lowers a `main` that runs `body`, in a program that declares a `Shot` of a `range` and a `Hit`, and the `Hit` of a
-/// `damage`, after it, and expects the IR's text to be the snapshot `name.ir`.
-private func expectLowering(withShot body: String, toMatch name: String) throws {
+/// `damage`, after it, which sees `prelude` in place of std's, and expects the IR's text to be the snapshot
+/// `name.ir`.
+private func expectLowering(
+    withShot body: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
+) throws {
     let structs = "struct Shot(let range: Int, var hit: Hit)\nstruct Hit(var damage: Int)"
-    try expectLowering(of: "func main() {\n\(body)\n}\n\(structs)", toMatch: name)
+    try expectLowering(of: "func main() {\n\(body)\n}\n\(structs)", toMatch: name, seeing: prelude)
 }
 
 @Suite("Lowering structs")
@@ -23,12 +31,12 @@ struct StructLoweringTests {
 
     @Test func `a field used as an operand is read where it lies in its local`() throws {
         let body = "let e = Enemy(hp: 1, armor: 2)\nprint(-e.armor)\nprint(e.hp)"
-        try expectLowering(withEnemy: body, toMatch: "field-read")
+        try expectLowering(withEnemy: body, toMatch: "field-read", seeing: standInPrelude)
     }
 
     @Test func `a copy of a field reads it where it lies, and leaves its struct whole`() throws {
         let body = "let e = Enemy(hp: 1, armor: 2)\nlet a = copy e.armor\nprint(a + e.hp)"
-        try expectLowering(withEnemy: body, toMatch: "field-copy")
+        try expectLowering(withEnemy: body, toMatch: "field-copy", seeing: standInPrelude)
     }
 
     @Test func `a field that a statement takes is moved out of where it lies, in its local or in a temporary`() throws {
@@ -48,18 +56,19 @@ struct StructLoweringTests {
     }
 
     @Test func `a field of a value that no local holds is read from a temporary that holds the value`() throws {
-        try expectLowering(withEnemy: "print(Enemy(hp: 1, armor: 2).hp)", toMatch: "field-of-temporary")
+        try expectLowering(withEnemy: "print(Enemy(hp: 1, armor: 2).hp)", toMatch: "field-of-temporary",
+                           seeing: standInPrelude)
     }
 
     @Test func `an assignment to a field computes its value into the field's place, and a compound one reads it there`()
         throws {
         let body = "var e = Enemy(hp: 1, armor: 2)\ne.hp = 3\ne.hp -= e.armor\nprint(e.hp)"
-        try expectLowering(withEnemy: body, toMatch: "field-assignment")
+        try expectLowering(withEnemy: body, toMatch: "field-assignment", seeing: standInPrelude)
     }
 
     @Test func `an assignment to a field inside a field computes its value into the place its fields lead to`() throws {
         let body = "var s = Shot(range: 4, hit: Hit(damage: 7))\ns.hit.damage = 9\nprint(s.range)\nprint(s.hit.damage)"
-        try expectLowering(withShot: body, toMatch: "nested-field-assignment")
+        try expectLowering(withShot: body, toMatch: "nested-field-assignment", seeing: standInPrelude)
     }
 
     @Test func `an array literal makes an array of its elements, in order, moving a local written with 'consume'`()
@@ -79,6 +88,6 @@ struct StructLoweringTests {
     @Test func `a struct made inside another is computed into a temporary, and a field is read through its fields`()
         throws {
         try expectLowering(withShot: "let s = Shot(range: 4, hit: Hit(damage: 7))\nprint(s.hit.damage)",
-                           toMatch: "nested-struct")
+                           toMatch: "nested-struct", seeing: standInPrelude)
     }
 }

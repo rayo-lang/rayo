@@ -10,7 +10,7 @@ struct EmittedTypeTests {
     ) throws {
         // The emitted signature takes an i64 and an i1, and returns the LLVM type of `result`.
         try withEmitted(executable(emptyMain + pick(returning: result))) { module in
-            let signature = try signature(of: "pick(_: &Int, _: &Bool)", in: module)
+            let signature = try signature(of: "main.pick(_: &Int, _: &Bool)", in: module)
             #expect(signature.parameters.map(\.text) == ["i64", "i1"])
             #expect(signature.result.text == resultText)
         }
@@ -29,7 +29,7 @@ struct EmittedTypeTests {
 
         // The emitted function allocates a slot of each local's LLVM type, its parameters' first.
         try withEmitted(executable(emptyMain + pick)) { module in
-            let llvmFunction = try function(named: "pick(_: &Int, _: &Bool)", in: module)
+            let llvmFunction = try function(named: "main.pick(_: &Int, _: &Bool)", in: module)
             let slotTypes = instructions(.allocate, in: llvmFunction).map(\.allocatedType?.text)
             #expect(slotTypes == ["i64", "i1", "i1", "i64"])
         }
@@ -37,8 +37,8 @@ struct EmittedTypeTests {
 
     @Test func `each local's slot is aligned as its type is, a struct's as its most-aligned field`() throws {
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Bool
               temp %1: Pair
               temp %2: Int
@@ -57,8 +57,8 @@ struct EmittedTypeTests {
     @Test func `a load and a store of a struct are aligned as the struct is`() throws {
         // `main` copies one Pair into another, so it loads the first and stores the second.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Pair
               temp %1: Pair
             bb0:
@@ -78,13 +78,13 @@ struct EmittedTypeTests {
     @Test func `a struct is built in its place, each field stored in the element its layout puts it in`() throws {
         // `main` makes a Pair of its Bool and its Int, which the Pair declares in that order.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Bool
               temp %1: Int
               temp %2: Pair
             bb0:
-              %2 @1:1-1:2 = call "Pair(flag: Bool, count: Int)"(read %0 @1:1-1:2, read %1 @1:1-1:2) @1:1-1:2
+              %2 @1:1-1:2 = call "main.Pair(flag: Bool, count: Int)"(read %0 @1:1-1:2, read %1 @1:1-1:2) @1:1-1:2
               return
             }
             """
@@ -106,8 +106,8 @@ struct EmittedTypeTests {
     @Test func `an array is built in its place, each element stored at its index`() throws {
         // `main` makes an array of its Int and a 7.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Int
               temp %1: [2 of Int]
             bb0:
@@ -132,8 +132,8 @@ struct EmittedTypeTests {
     @Test func `a filled array is built by a loop that copies its value into each element in turn`() throws {
         // `main` fills an array of a hundred thousand elements with its Int.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Int
               temp %1: [100000 of Int]
             bb0:
@@ -174,8 +174,8 @@ struct EmittedTypeTests {
     @Test func `a field is read from the element that its struct's layout puts it in, aligned as its type is`() throws {
         // `main` reads the Pair's Bool, which it declares first.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Pair
               temp %1: Bool
             bb0:
@@ -197,8 +197,8 @@ struct EmittedTypeTests {
     @Test func `a field inside a field is read by stepping into each struct's element that holds the next`() throws {
         // `main` reads the Bool of the Pair that a Holder declares second.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Holder
               temp %1: Bool
             bb0:
@@ -222,8 +222,8 @@ struct EmittedTypeTests {
     @Test func `a field is stored in the element that its struct's layout puts it in, aligned as its type is`() throws {
         // `main` stores its Bool in the Pair's Bool, which the Pair declares first.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Pair
               temp %1: Bool
             bb0:
@@ -246,8 +246,8 @@ struct EmittedTypeTests {
     @Test func `a field inside a field is stored by stepping into each struct's element that holds the next`() throws {
         // `main` stores its Int in the Int of the Pair that a Holder declares second.
         let main = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Holder
               temp %1: Int
             bb0:
@@ -276,7 +276,7 @@ struct EmittedTypeTests {
           var flag: Bool
           var count: Int
         }
-        init "Pair(flag: Bool, count: Int)"(flag: Bool, count: Int) -> Pair
+        init "main.Pair(flag: Bool, count: Int)"(flag: Bool, count: Int) -> Pair
 
         """
 
@@ -295,7 +295,7 @@ struct EmittedTypeTests {
         let locals = temporaries.enumerated().map { "  temp %\($0 + 2): \($1)\n" }.joined()
         return """
 
-            func "pick(_: &Int, _: &Bool)"(_: &Int, _: &Bool) -> \(result) {
+            func "main.pick(_: &Int, _: &Bool)"(_: &Int, _: &Bool) -> \(result) {
               param %0 n: &Int @1:1-1:1
               param %1 b: &Bool @1:1-1:1
             \(locals)bb0:

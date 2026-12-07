@@ -94,30 +94,32 @@ struct ProgramEmitter: ~Copyable {
     }
 
     /// Declares `function`, a C function that a library the program links defines, by its C name, `symbol`, with the
-    /// signature that the target's C calling convention gives it.
+    /// signature that the target's C calling convention gives it. Where another module declared a C function of that
+    /// symbol already, with the same types, as the IR's rules make it, the two are one LLVM function.
     private func declareC(
         _ function: FunctionDeclaration, as symbol: String, using lowering: SignatureLowering,
     ) -> DeclaredFunction {
         let signature = lowering.lowerC(function.parameters, returning: function.result, on: cArgumentExtension,
                                         in: context)
-        let llvmFunction = module.addFunction(named: symbol, type: signature.type,
-                                              parameterAttributes: signature.parameterAttributes)
+        let llvmFunction = module.function(named: symbol) ?? module.addFunction(
+            named: symbol, type: signature.type, parameterAttributes: signature.parameterAttributes,
+        )
         return DeclaredFunction(function: llvmFunction, signature: signature)
     }
 
     /// Declares the function `id`: the program's `main` as the runtime function that the runtime's C entry point runs,
-    /// with the signature it runs it by, and any other function by its name and parameters, such as `f(_: Int)`.
+    /// with the signature it runs it by, and any other function by its symbol, such as `main.f(_: Int)`.
     private func declare(
         _ id: FunctionID, of executable: IRExecutable, using lowering: SignatureLowering,
         runtimeDeclarations: RuntimeDeclarations,
     ) -> DeclaredFunction {
         let function = executable.program.functions[id]
         // Checking passes only a `main` that takes nothing and returns nothing, the signature the runtime runs it by.
-        // A name with parentheses is none that the runtime or the C library defines or calls.
+        // A symbol with parentheses is none that the runtime or the C library defines or calls.
         let (name, signature) = if id == executable.main {
             (RuntimeFunction.main.symbol, runtimeDeclarations.mainSignature)
         } else {
-            (function.name, lowering.lower(function.parameters, returning: function.result, in: context))
+            (function.symbol, lowering.lower(function.parameters, returning: function.result, in: context))
         }
         let llvmFunction = module.addFunction(named: name, type: signature.type, attributes: functionAttributes,
                                               parameterAttributes: signature.parameterAttributes)

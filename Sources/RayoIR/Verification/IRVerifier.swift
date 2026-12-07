@@ -25,8 +25,8 @@ public enum IRVerifier {
     private static func verifyOwnershipRulesTheEmitterTrusts(
         in body: IRBody, of declaration: FunctionDeclaration,
     ) throws(IRViolation) {
-        try BegunAccessVerifier(body: body, of: declaration.name).verify()
-        try LocalLifeVerifier(body: body, of: declaration.name).verify()
+        try BegunAccessVerifier(body: body, of: declaration.qualifiedName).verify()
+        try LocalLifeVerifier(body: body, of: declaration.qualifiedName).verify()
     }
 
     /// The first violation in `program`: of a function's declaration, in the order of its ID, then of the C functions'
@@ -57,9 +57,9 @@ public enum IRVerifier {
     ) throws(IRViolation) {
         // The index check takes each place's type as given, so the types are checked first.
         try FunctionVerifier(body: body, of: declaration, in: program).verify()
-        try ReadOnlyPlaceVerifier(body: body, of: declaration.name).verify()
-        try UnreachableBlockVerifier(body: body, of: declaration.name).verify()
-        try ElementIndexVerifier(body: body, of: declaration.name, types: program.types).verify()
+        try ReadOnlyPlaceVerifier(body: body, of: declaration.qualifiedName).verify()
+        try UnreachableBlockVerifier(body: body, of: declaration.qualifiedName).verify()
+        try ElementIndexVerifier(body: body, of: declaration.qualifiedName, types: program.types).verify()
     }
 
     /// Throws the first violation in `body`, the body of `declaration`, of the rules of `stage`'s IR alone: for
@@ -70,10 +70,10 @@ public enum IRVerifier {
     ) throws(IRViolation) {
         switch stage {
         case .lowering:
-            try OwnershipStatementVerifier(body: body, of: declaration.name).verify()
+            try OwnershipStatementVerifier(body: body, of: declaration.qualifiedName).verify()
         // A local's life lasts through each access to it, so the accesses are checked first.
         case .ownership:
-            try AccessScopeVerifier(body: body, of: declaration.name).verify()
+            try AccessScopeVerifier(body: body, of: declaration.qualifiedName).verify()
             try verifyOwnershipRulesTheEmitterTrusts(in: body, of: declaration)
         }
     }
@@ -85,7 +85,7 @@ public enum IRVerifier {
 
         guard declaration.name != spelled else { return nil }
         let message = "the IR names the function '\(declaration.name)', where its parameters name it '\(spelled)'"
-        return IRViolation(function: declaration.name, message: message)
+        return IRViolation(function: declaration.qualifiedName, message: message)
     }
 
     /// The violation of the function `id` of `program`, where it is a primary initializer that a call can't build its
@@ -110,7 +110,7 @@ public enum IRVerifier {
         } else {
             nil
         }
-        return message.map { IRViolation(function: declaration.name, message: $0) }
+        return message.map { IRViolation(function: declaration.qualifiedName, message: $0) }
     }
 
     /// The violation of the function `id` of `program`, where it is a C function that a call can't reach as C's
@@ -134,23 +134,26 @@ public enum IRVerifier {
         } else {
             nil
         }
-        return message.map { IRViolation(function: declaration.name, message: $0) }
+        return message.map { IRViolation(function: declaration.qualifiedName, message: $0) }
     }
 
-    /// The violation of the first C function of `program`, in the order of its ID, whose symbol an earlier one has, or
-    /// nil where each has a symbol of its own. The module declares one function by each symbol, so a second would
-    /// reach another function than the program means.
+    /// The violation of the first C function of `program`, in the order of its ID, whose symbol an earlier one has with
+    /// other parameter or result types, or nil where none has. C functions of one symbol are one function to C, which
+    /// the module declares once, so each must take and return what the others do.
     private static func cSymbolViolation(in program: IRProgram) -> IRViolation? {
-        var declaring: [String: String] = [:]
+        var declaring: [String: FunctionDeclaration] = [:]
         for id in program.functions.ids {
             let declaration = program.functions[id]
             guard case .external(let symbol) = declaration.kind else { continue }
-            if let earlier = declaring[symbol] {
-                let message = "the IR declares the C function '\(declaration.name)' by the symbol '\(symbol)', "
-                    + "which the C function '\(earlier)' has"
-                return IRViolation(function: declaration.name, message: message)
+            guard let earlier = declaring[symbol] else {
+                declaring[symbol] = declaration
+                continue
             }
-            declaring[symbol] = declaration.name
+            if !declaration.takesAndReturnsTypes(of: earlier) {
+                let message = "the IR declares the C function '\(declaration.qualifiedName)' by the symbol "
+                    + "'\(symbol)', which the C function '\(earlier.qualifiedName)' declares with other types"
+                return IRViolation(function: declaration.qualifiedName, message: message)
+            }
         }
         return nil
     }

@@ -172,7 +172,7 @@ struct MutableParameterTests {
 
     @Test(arguments: [
         ("show(mutable e)", 10, "show", "&Enemy"), ("keep(mutable a)", 10, "keep", "Int"),
-        ("print(mutable a)", 11, "print", "&Int"), ("_ = Stats(hp: mutable a)", 19, "Stats", "Int"),
+        ("print(mutable a)", 11, "print", "Int"), ("_ = Stats(hp: mutable a)", 19, "Stats", "Int"),
         ("let s: [2 of Int] = .init(repeating: mutable a)", 42, ".init", "Int"),
     ])
     func `'mutable' given to a parameter that takes no mutable reference names its type`(

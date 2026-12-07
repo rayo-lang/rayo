@@ -12,7 +12,7 @@ struct OwnershipCheckTests {
             bb0:
               _ = operand move %0 @2:1-2:1 @1:1-1:1
               begin a0 read %0 @2:2-2:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               return
             """
         #expect(try checked(takingInt(blocks)).errors == [Diagnostic(.moveFromParameter(name: "n"), at: at(1))])
@@ -25,7 +25,7 @@ struct OwnershipCheckTests {
               %2 @2:1-2:1 = operand 1 @1:1-1:1
               %2 @2:2-2:2 = operand 2 @1:1-1:1
               begin a0 read %2 @2:3-2:3
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
               return
             """
         #expect(try checked(function(blocks)).errors == [Diagnostic(.letAssignedTwice(name: "k"), at: at(2))])
@@ -37,7 +37,7 @@ struct OwnershipCheckTests {
             bb0:
               begin a0 modify %0 @2:3-2:3
               begin a1 read %0 @2:6-2:6
-              _ = call "change(_: mutable &Int, _: &Int)"(a0, a1) @1:1-1:1
+              _ = call "main.change(_: mutable &Int, _: &Int)"(a0, a1) @1:1-1:1
               return
             """
         // Both accesses use `x` with the same cause, so only the first is reported.
@@ -51,7 +51,7 @@ struct OwnershipCheckTests {
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 modify %0 @2:3-2:3
               begin a1 read %0 @2:6-2:6
-              _ = call "change(_: mutable &Int, _: &Int)"(a0, a1) @1:1-1:1
+              _ = call "main.change(_: mutable &Int, _: &Int)"(a0, a1) @1:1-1:1
               %1 @2:9-2:9 = operand 1 @1:1-1:1
               return
             """
@@ -67,14 +67,14 @@ struct OwnershipCheckTests {
             bb0:
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @1:1-1:1
-              _ = call "double(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.double(_: &Int)"(a0) @1:1-1:1
               return
             """, named: "passing()")
         let ended = function("""
             bb0:
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @1:1-1:1
-              _ = call "double(_: &Int)"(a0) @1:1-1:1
+              _ = call "main.double(_: &Int)"(a0) @1:1-1:1
               end a0
               return
             """, named: "passing()")
@@ -120,20 +120,20 @@ private func longFunction(rounds: Int) -> (name: String, text: String) {
         let (value, temporary) = (2 * round + 1, 2 * round + 2)
         return """
               begin a\(round) read %0 @1:1-1:1
-              %\(temporary) @1:1-1:1 = call "double(_: &Int)"(a\(round)) @1:1-1:1
+              %\(temporary) @1:1-1:1 = call "main.double(_: &Int)"(a\(round)) @1:1-1:1
               %\(value) @1:1-1:1 = add checked move %\(temporary) @1:1-1:1, \(round) @1:1-1:1
               %0 @1:1-1:1 = operand move %\(value) @1:1-1:1 @1:1-1:1
             """
     }
     let text = """
-        func "long()"() -> Void {
+        func "main.long()"() -> Void {
           var %0 s: Int @1:1-1:1
         \(locals.joined(separator: "\n"))
         bb0:
           %0 @1:1-1:1 = operand 0 @1:1-1:1
         \(statements.joined(separator: "\n"))
           begin a\(rounds) read %0 @1:1-1:1
-          _ = call builtin "print(_: &Int)"(a\(rounds)) @1:1-1:1
+          _ = call "main.show(_: &Int)"(a\(rounds)) @1:1-1:1
           return
         }
         """
@@ -143,7 +143,7 @@ private func longFunction(rounds: Int) -> (name: String, text: String) {
 /// The function `f(_: &Int)`, made of `blocks`, whose one local is `n` (`%0`), a borrowed Int parameter.
 private func takingInt(_ blocks: String) -> (name: String, text: String) {
     let text = """
-        func "f(_: &Int)"(_: &Int) -> Void {
+        func "main.f(_: &Int)"(_: &Int) -> Void {
           param %0 n: &Int @1:1-1:1
         \(blocks)
         }

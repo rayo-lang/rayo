@@ -2,21 +2,21 @@ struct Stats {
   let hp: Int
 }
 
-main "main()"
+main "main.main()"
 
-init "Stats(hp: Int)"(hp: Int) -> Stats
+init "main.Stats(hp: Int)"(hp: Int) -> Stats
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
 bb0:
   return
 }
 
-func "made()"() -> Stats {
+func "main.made()"() -> Stats {
   let %0 s: Stats @3:9-3:10
   temp %1: Stats
 bb0:
   declare %0
-  %0 @3:9-3:10 = call "Stats(hp: Int)"(7) @3:13-3:25
+  %0 @3:9-3:10 = call "main.Stats(hp: Int)"(7) @3:13-3:25
   declare %1
   %1 @4:12-4:21 = operand move %0 @4:12-4:21 @4:12-4:21
   return read %1 @4:12-4:21

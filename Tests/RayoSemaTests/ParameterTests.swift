@@ -102,10 +102,8 @@ struct ParameterTests {
         #expect(kind.holdsSharedReference == holdsSharedReference)
     }
 
-    @Test("a function the file declares hides every prelude function of its name")
-    func shadowsPrint() {
-        #expect(errors("func main() { print(1) }\nfunc print(_ b: Bool) {}") ==
-            [.typeMismatch(expected: "Bool", found: "Int")])
+    @Test func `a function the file declares with a prelude function's parameters takes the place of it`() {
+        #expect(errors("func main() {\n    print(1)\n    print(true)\n}\nfunc print(_ b: Bool) {}") == [])
     }
 
     @Test func `default values aren't supported, and the error covers the value`() {

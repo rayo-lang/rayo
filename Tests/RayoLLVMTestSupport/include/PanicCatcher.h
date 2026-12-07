@@ -9,7 +9,7 @@
 #define RAYO_TEST_OUTPUT_CAPACITY 4096
 
 /// What a call of a function under test came to: its value, or the message of the panic that ended it, and the text
-/// it printed through the stand-ins for the runtime's print functions before it returned or panicked.
+/// it printed through the stand-ins for std's prints before it returned or panicked.
 typedef struct {
     bool panicked;
     int64_t value;
@@ -41,9 +41,8 @@ RayoCaughtCall rayo_run_measuring_stack(void (*main)(void), size_t *stackBytes);
 /// panicked.
 const void *rayo_test_panic_address(void);
 
-/// The addresses of the functions that stand in for the runtime's `rayo.print_int`, `rayo.print_uint` and
-/// `rayo.print_bool`: each adds the line the runtime's function would print to the output of the call that
-/// `rayo_call_catching_panic` made.
+/// The addresses of the functions that stand in for std's `print(_: Int)`, `print(_: UInt)` and `print(_: Bool)`:
+/// each adds the line std's function would print to the output of the call that `rayo_call_catching_panic` made.
 const void *rayo_test_print_int_address(void);
 const void *rayo_test_print_uint_address(void);
 const void *rayo_test_print_bool_address(void);

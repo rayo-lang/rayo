@@ -18,8 +18,8 @@ struct BrokenIR: CustomTestStringConvertible, Sendable {
 /// Int.
 private func program(running blocks: String) throws -> IRProgram {
     try IRParser.program(from: """
-        main "main()"
-        func "main()"() -> Void {
+        main "main.main()"
+        func "main.main()"() -> Void {
           temp %0: Int
           temp %1: [2 of Int]
           temp %2: UInt
@@ -27,7 +27,7 @@ private func program(running blocks: String) throws -> IRProgram {
         bb0:
         \(blocks)
         }
-        func "f(_: &Int)"(_: &Int) -> Void
+        func "main.f(_: &Int)"(_: &Int) -> Void
         """)
 }
 
@@ -38,7 +38,7 @@ struct IRVerificationTests {
         broken: BrokenIR,
     ) throws {
         let program = try program(running: broken.blocks)
-        #expect(throws: CompilationError.failed("internal error: in 'main()': \(broken.message)")) {
+        #expect(throws: CompilationError.failed("internal error: in 'main.main()': \(broken.message)")) {
             try Compiler.verified(program, from: broken.stage, in: .debug)
         }
     }
@@ -48,7 +48,7 @@ struct IRVerificationTests {
         broken: BrokenIR,
     ) throws {
         let program = try program(running: broken.blocks)
-        #expect(throws: CompilationError.failed("internal error: in 'main()': \(broken.message)")) {
+        #expect(throws: CompilationError.failed("internal error: in 'main.main()': \(broken.message)")) {
             try Compiler.verified(program, from: broken.stage, in: .release)
         }
     }
@@ -118,13 +118,13 @@ private let uncheckedIndexMessage =
     "the IR indexes an array of 2 elements at %2, which it changes without checking it is below 2"
 private let typeMessage = "the IR returns a value of type Bool from a function that returns Void"
 
-/// The blocks of a `main` that prints `%0` after it retires it.
+/// The blocks of a `main` that lends `%0` to `f` after it retires it.
 private let retiredUse = """
       declare %0
       %0 @1:1-1:2 = operand 1 @1:1-1:2
       retire %0
       begin a0 read %0 @1:1-1:2
-      _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
+      _ = call "main.f(_: &Int)"(a0) @1:1-1:2
       end a0
     """
 private let retiredUseMessage = "the IR uses %0 at bb0, where it is retired"
@@ -182,7 +182,7 @@ private let brokenInTheIREveryBuildChecks = [
               %0 @1:1-1:2 = operand 1 @1:1-1:2
               goto bb2
             bb1:
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               end a0
               return
             bb2:
@@ -232,7 +232,7 @@ private let brokenWhereOnlyADebugBuildChecks = [
         blocks: """
               %0 @1:1-1:2 = operand 1 @1:1-1:2
               begin a0 read %0 @1:1-1:2
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               return
             """,
         message: "the IR leaves the function at bb0 without ending a0",

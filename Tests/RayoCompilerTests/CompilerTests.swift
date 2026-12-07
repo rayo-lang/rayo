@@ -1,6 +1,7 @@
 import Testing
 import RayoCompiler
 import RayoDiagnostics
+import RayoIR
 
 /// What a run of the compiler gave, and the files it wrote.
 private struct Compiled {
@@ -22,6 +23,13 @@ private func compile(
     }
     return Compiled(result: result, written: written)
 }
+
+/// The name of the C library's function that std's prelude writes to a file through on the host.
+#if os(Windows)
+private let hostWrite = "_write"
+#else
+private let hostWrite = "write"
+#endif
 
 /// Whether `bytes` start as an object file for the host does: a 64-bit Mach-O file, an ELF one, or a COFF one for
 /// the host's architecture.
@@ -58,12 +66,13 @@ struct CompilerTests {
 
     @Test func `'--emit=ir' prints the Rayo IR of a file that checks, and writes nothing`() {
         let compiled = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": "func main() {\n    print(1)\n}"])
-        #expect(compiled.result == CompilerResult(exitCode: 0, errors: "", standardOutput: """
-            main "main()"
+        #expect(compiled.result.exitCode == 0 && compiled.result.errors.isEmpty)
+        #expect(compiled.result.standardOutput.hasPrefix("""
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
             bb0:
-              _ = call builtin "print(_: &Int)"(1) @2:5-2:13
+              _ = call "std.print(_: Int)"(1) @2:5-2:13
               return
             }
 
@@ -74,40 +83,69 @@ struct CompilerTests {
     @Test func `'--emit=ir' prints the IR the emitter receives, with each access and local ended after its last use`() {
         let source = "func main() {\n    let x = 1\n    show(&x)\n}\nfunc show(_ n: &Int) {}"
         let compiled = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source])
-        #expect(compiled.result.standardOutput == """
-            main "main()"
+        #expect(compiled.result.standardOutput.hasPrefix("""
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               let %0 x: Int @2:9-2:10
             bb0:
               declare %0
               %0 @2:9-2:10 = operand 1 @2:13-2:14
               begin a0 read %0 @3:10-3:12
-              _ = call "show(_: &Int)"(a0) @3:5-3:13
+              _ = call "main.show(_: &Int)"(a0) @3:5-3:13
               end a0
               retire %0
               return
             }
 
-            func "show(_: &Int)"(_: &Int) -> Void {
+            func "main.show(_: &Int)"(_: &Int) -> Void {
               param %0 n: &Int @5:13-5:14
             bb0:
               return
             }
 
-            """)
+            """))
+    }
+
+    @Test func `'--emit=ir' prints std's functions after the program's, in text that reads back as the same IR`()
+        throws {
+        // std's `print` calls std's `printDecimal`, which the program's own takes no call of.
+        let source = """
+            func main() {
+                print(1)
+            }
+            func printDecimal(_ magnitude: UInt, negative: Bool) {
+                print(magnitude)
+                print(negative)
+            }
+            """
+        let text = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source]).result.standardOutput
+        #expect(IRPrinter.text(of: try IRParser.program(from: text)) == text)
+
+        // The program's `printDecimal` and std's are two functions of one name, each named by its module.
+        let signature = "printDecimal(_: UInt, negative: Bool)\"(_: UInt, negative: Bool) -> Void {"
+        let program = try #require(text.firstRange(of: "func \"main.\(signature)"))
+        let std = try #require(text.firstRange(of: "func \"std.\(signature)"))
+        #expect(program.upperBound < std.lowerBound)
+    }
+
+    @Test func `'--emit=ir' gives a body to std's functions the program calls, and to none it doesn't`() throws {
+        let source = "func main() {\n    print(1)\n}"
+        let text = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source]).result.standardOutput
+        #expect(text.contains(#"func "std.print(_: Int)"(_: Int) -> Void {"#))
+        #expect(text.contains(#"func "std.print(_: Bool)"(_: Bool) -> Void\#n"#))
     }
 
     @Test func `'--emit=checked' prints the checked program of a file that checks, and writes nothing`() {
         let compiled = compile(["--emit=checked", "a.rayo"], files: ["a.rayo": "func main() {\n    print(1)\n}"])
-        #expect(compiled.result == CompilerResult(exitCode: 0, errors: "", standardOutput: """
-            main "main()"
+        #expect(compiled.result.exitCode == 0 && compiled.result.errors.isEmpty)
+        #expect(compiled.result.standardOutput.hasPrefix("""
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               expression
-                call builtin "print(_: &Int)": Void @2:5-2:13
-                  &
-                    integer 1: Int @2:11-2:12
+                call "std.print(_: Int)": Void @2:5-2:13
+                  integer 1: Int @2:11-2:12
             }
 
             """))
@@ -150,6 +188,59 @@ struct CompilerTests {
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
         #expect(Array(compiled.written.keys) == ["a.o"])
         #expect(isObjectFile(try #require(compiled.written["a.o"])))
+    }
+
+    @Test func `a program that prints compiles from its own file alone, since std's prelude is inside rayoc`() {
+        var read: [String] = []
+        let result = Compiler.run(["-o", "a.o", "a.rayo"], readFile: { path in
+            read.append(path)
+            return path == "a.rayo" ? Array("func main() {\n    print(1)\n}".utf8) : nil
+        }) { _, _ in true }
+        #expect(result == CompilerResult(exitCode: 0, errors: ""))
+        #expect(read == ["a.rayo"])
+    }
+
+    @Test func `a program sees every declaration of std's prelude, so 'write' is declared on POSIX alone`() {
+        let source = "func main() {\n    let b: UInt8 = 33\n    _ = unsafe write(1, ptr(to: b), 1)\n}"
+        let compiled = compile(["-o", "a.o", "a.rayo"], files: ["a.rayo": source])
+        #if os(Windows)
+        #expect(compiled.result.diagnostics.map(\.code) == [.notDeclared(name: "write")])
+        #else
+        #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
+        #endif
+    }
+
+    // Each C function a check rejects for its symbol fails, so the IR declares each symbol once, as its rules ask.
+    @Test(arguments: [
+        """
+        extern(c) func \(hostWrite)(_ fd: CInt, _ bytes: *UInt8, _ count: UInt16) -> Int
+        func main() {
+            print(1)
+            let b: UInt8 = 33
+            _ = unsafe \(hostWrite)(1, ptr(to: b), 1)
+        }
+        """,
+        """
+        extern(c) func abs(_ x: CInt) -> CInt
+        extern(c) func abs(_ x: CLongLong) -> CLongLong
+        func main() {
+            print(Int(unsafe abs(-1)))
+        }
+        """,
+    ], [["--check", "a.rayo"], ["--emit=checked", "a.rayo"], ["--emit=ir", "a.rayo"], ["-o", "a.o", "a.rayo"]])
+    func `a C function of a C symbol another declares with other types fails the run with its one error`(
+        source: String, arguments: [String],
+    ) {
+        let compiled = compile(arguments, files: ["a.rayo": source])
+        #expect(compiled.result.exitCode == 1)
+        #expect(compiled.result.diagnostics.count == 1)
+        #expect(compiled.result.errors.split(separator: "\n").count == 1)
+    }
+
+    @Test func `a program's type error names its own path and position, though std's prelude is checked beside it`() {
+        let compiled = compile(["--check", "a.rayo"], files: ["a.rayo": "func main() {\n    print(nope)\n}"])
+        #expect(compiled.result.exitCode == 1)
+        #expect(compiled.result.errors == "a.rayo:2:11: error[E0206]: 'nope' isn't declared\n")
     }
 
     @Test(arguments: [["--check", "a.rayo"], ["-o", "a.o", "a.rayo"]])

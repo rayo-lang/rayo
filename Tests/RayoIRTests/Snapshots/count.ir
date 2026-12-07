@@ -1,6 +1,6 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 a: [2 of Int] @2:9-2:10
   temp %1: [2 of [3 of Int]]
   temp %2: UInt
@@ -9,19 +9,19 @@ bb0:
   declare %0
   %0 @2:9-2:10 = array of Int(1, 2) @2:13-2:19
   _ = operand read %0 @3:11-3:18 @3:11-3:18
-  _ = call builtin "print(_: &UInt)"(UInt 2) @3:5-3:19
+  _ = call "std.print(_: UInt)"(UInt 2) @3:5-3:19
   declare %1
-  %1 @4:11-4:17 = call "made()"() @4:11-4:17
+  %1 @4:11-4:17 = call "main.made()"() @4:11-4:17
   declare %2
   declare %3
-  %3 @4:18-4:25 = call "index()"() @4:18-4:25
+  %3 @4:18-4:25 = call "main.index()"() @4:18-4:25
   %2 @4:18-4:25 = index read %3 @4:18-4:25 below 2 @4:18-4:25
   _ = operand read %1[%2] @4:11-4:32 @4:11-4:32
-  _ = call builtin "print(_: &UInt)"(UInt 3) @4:5-4:33
+  _ = call "std.print(_: UInt)"(UInt 3) @4:5-4:33
   return
 }
 
-func "made()"() -> [2 of [3 of Int]] {
+func "main.made()"() -> [2 of [3 of Int]] {
   temp %0: [2 of [3 of Int]]
   temp %1: [3 of Int]
   temp %2: [3 of Int]
@@ -37,9 +37,27 @@ bb1:
   unreachable
 }
 
-func "index()"() -> UInt {
+func "main.index()"() -> UInt {
 bb0:
   return UInt 1
 bb1:
   unreachable
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+bb0:
+  return
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+bb0:
+  return
 }

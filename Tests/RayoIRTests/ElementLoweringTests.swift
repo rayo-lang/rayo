@@ -1,3 +1,4 @@
+import RayoSemaTestSupport
 import Testing
 
 @Suite("Lowering elements")
@@ -13,7 +14,7 @@ struct ElementLoweringTests {
             let row = copy grid[i]
             print(row[0])
             """
-        try expectLowering(ofMain: body, toMatch: "element-read")
+        try expectLowering(ofMain: body, toMatch: "element-read", seeing: standInPrelude)
     }
 
     @Test func `an element of a value that no local holds is found after the value, then each index in turn`() throws {
@@ -24,7 +25,7 @@ struct ElementLoweringTests {
             func made() -> [2 of [2 of Int]] { [[1, 2], [3, 4]] }
             func index() -> UInt { 1 }
             """
-        try expectLowering(of: source, toMatch: "element-of-temporary")
+        try expectLowering(of: source, toMatch: "element-of-temporary", seeing: standInPrelude)
     }
 
     @Test func `an element is assigned where it lies, each index found and checked before the value it takes`() throws {
@@ -43,7 +44,7 @@ struct ElementLoweringTests {
             func index() -> UInt { 1 }
             func value() -> Int { 6 }
             """
-        try expectLowering(of: source, toMatch: "element-assignment")
+        try expectLowering(of: source, toMatch: "element-assignment", seeing: standInPrelude)
     }
 
     @Test func `an element that 'consume' takes is moved out of its array, as a local is`() throws {
@@ -82,11 +83,11 @@ struct ElementLoweringTests {
             func index() -> UInt { 1 }
             func value() -> Int { 6 }
             """
-        try expectLowering(of: source, toMatch: "compound-element-assignment")
+        try expectLowering(of: source, toMatch: "compound-element-assignment", seeing: standInPrelude)
     }
 
     @Test func `an element of an element is assigned where it lies`() throws {
         let body = "var grid = [[1, 2], [3, 4]]\ngrid[0][1] = 5\nprint(grid[0][1])"
-        try expectLowering(ofMain: body, toMatch: "nested-element-assignment")
+        try expectLowering(ofMain: body, toMatch: "nested-element-assignment", seeing: standInPrelude)
     }
 }

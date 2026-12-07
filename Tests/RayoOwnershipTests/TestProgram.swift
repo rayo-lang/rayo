@@ -32,10 +32,10 @@ func program(of functions: [(name: String, text: String)], from stage: IRStage) 
         struct Hit {
           var damage: Int
         }
-        main "\(functions[0].name)"
+        main "main.\(functions[0].name)"
         \(functions.map(\.text).joined(separator: "\n"))
-        init "Shot(range: Int, hit: Hit)"(range: Int, hit: Hit) -> Shot
-        init "Hit(damage: Int)"(damage: Int) -> Hit
+        init "main.Shot(range: Int, hit: Hit)"(range: Int, hit: Hit) -> Shot
+        init "main.Hit(damage: Int)"(damage: Int) -> Hit
         """, from: stage)
 }
 
@@ -47,7 +47,7 @@ func function(
     _ blocks: String, named name: String = "f()", result: String = "Void",
 ) -> (name: String, text: String) {
     let text = """
-        func "\(name)"() -> \(result) {
+        func "main.\(name)"() -> \(result) {
           var %0 x: Int @1:1-1:1
           var %1 y: Int @1:1-1:1
           let %2 k: Int @1:1-1:1
@@ -69,24 +69,25 @@ func function(
 func storeShot(at column: Int? = nil) -> String {
     let range = column.map { "@2:\($0)-2:\($0)" } ?? "@1:1-1:1"
     return """
-          %4 @1:1-1:1 = call "Hit(damage: Int)"(7) @1:1-1:1
-          %5 \(range) = call "Shot(range: Int, hit: Hit)"(4, move %4 \(range)) @1:1-1:1
+          %4 @1:1-1:1 = call "main.Hit(damage: Int)"(7) @1:1-1:1
+          %5 \(range) = call "main.Shot(range: Int, hit: Hit)"(4, move %4 \(range)) @1:1-1:1
         """
 }
 
 /// The functions that the tests' blocks call, which have no bodies. Each `change` may change its first argument, and
 /// the others borrow theirs. `kept` gives back a pointer, which may hold the address of the place it is lent.
 let callees = [
-    (name: "g(_: &Int, _: &Int)", text: #"func "g(_: &Int, _: &Int)"(_: &Int, _: &Int) -> Void"#),
-    (name: "take(_: &Int, _: &Hit)", text: #"func "take(_: &Int, _: &Hit)"(_: &Int, _: &Hit) -> Void"#),
-    (name: "double(_: &Int)", text: #"func "double(_: &Int)"(_: &Int) -> Int"#),
+    (name: "show(_: &Int)", text: #"func "main.show(_: &Int)"(_: &Int) -> Void"#),
+    (name: "g(_: &Int, _: &Int)", text: #"func "main.g(_: &Int, _: &Int)"(_: &Int, _: &Int) -> Void"#),
+    (name: "take(_: &Int, _: &Hit)", text: #"func "main.take(_: &Int, _: &Hit)"(_: &Int, _: &Hit) -> Void"#),
+    (name: "double(_: &Int)", text: #"func "main.double(_: &Int)"(_: &Int) -> Int"#),
     (
         name: "change(_: mutable &Int, _: &Int)",
-        text: #"func "change(_: mutable &Int, _: &Int)"(_: mutable &Int, _: &Int) -> Void"#,
+        text: #"func "main.change(_: mutable &Int, _: &Int)"(_: mutable &Int, _: &Int) -> Void"#,
     ),
     (
         name: "change(_: mutable &Int, _: &Hit)",
-        text: #"func "change(_: mutable &Int, _: &Hit)"(_: mutable &Int, _: &Hit) -> Void"#,
+        text: #"func "main.change(_: mutable &Int, _: &Hit)"(_: mutable &Int, _: &Hit) -> Void"#,
     ),
-    (name: "kept(_: mutable &Int)", text: #"func "kept(_: mutable &Int)"(_: mutable &Int) -> *Int"#),
+    (name: "kept(_: mutable &Int)", text: #"func "main.kept(_: mutable &Int)"(_: mutable &Int) -> *Int"#),
 ]

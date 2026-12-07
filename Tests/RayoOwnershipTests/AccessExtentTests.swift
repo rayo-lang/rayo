@@ -13,7 +13,7 @@ struct AccessExtentTests {
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 modify %0 @2:3-2:3
               begin a1 read %0 @2:6-2:6
-              _ = call "change(_: mutable &Int, _: &Int)"(a0, a1) @1:1-1:1
+              _ = call "main.change(_: mutable &Int, _: &Int)"(a0, a1) @1:1-1:1
               return
             """
         let expected = Diagnostic(
@@ -29,7 +29,7 @@ struct AccessExtentTests {
             \(storeShot())
               begin a0 modify %5.0 @2:3-2:3
               begin a1 read %5.1 @2:6-2:6
-              _ = call "change(_: mutable &Int, _: &Hit)"(a0, a1) @1:1-1:1
+              _ = call "main.change(_: mutable &Int, _: &Hit)"(a0, a1) @1:1-1:1
               return
             """
         #expect(try checked(function(blocks)).errors == [])
@@ -39,11 +39,11 @@ struct AccessExtentTests {
         // As `take(&a[0].damage, a[1])` lowers.
         let blocks = """
             bb0:
-              %4 @1:1-1:1 = call "Hit(damage: Int)"(7) @1:1-1:1
+              %4 @1:1-1:1 = call "main.Hit(damage: Int)"(7) @1:1-1:1
               %7 @1:1-1:1 = fill 2 of read %4 @1:1-1:1 @1:1-1:1
               begin a0 modify %7[0].0 @2:3-2:3
               begin a1 read %7[1] @2:6-2:6
-              _ = call "change(_: mutable &Int, _: &Hit)"(a0, a1) @1:1-1:1
+              _ = call "main.change(_: mutable &Int, _: &Hit)"(a0, a1) @1:1-1:1
               return
             """
         #expect(try checked(function(blocks)).errors == [])
@@ -60,12 +60,12 @@ struct AccessExtentTests {
         // As `take(&a[i].damage, a[1])` lowers, where the local `%8` holds `i`'s value.
         let blocks = """
             bb0:
-              %4 @1:1-1:1 = call "Hit(damage: Int)"(7) @1:1-1:1
+              %4 @1:1-1:1 = call "main.Hit(damage: Int)"(7) @1:1-1:1
               %7 @1:1-1:1 = fill 2 of read %4 @1:1-1:1 @1:1-1:1
               %8 @1:1-1:1 = index UInt 1 below 2 @1:1-1:1
               begin a0 modify \(modified) @2:3-2:3
               begin a1 read \(read) @2:6-2:6
-              _ = call "change(_: mutable &Int, _: &Hit)"(a0, a1) @1:1-1:1
+              _ = call "main.change(_: mutable &Int, _: &Hit)"(a0, a1) @1:1-1:1
               return
             """
         let expected = Diagnostic(code, at: at(6), labeling: [.init(.borrowed, at: at(3))])
@@ -78,7 +78,7 @@ struct AccessExtentTests {
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @2:3-2:3
               begin a1 read %0 @2:6-2:6
-              _ = call "g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
               return
             """
         #expect(try checked(function(blocks)).errors == [])
@@ -99,7 +99,7 @@ struct AccessExtentTests {
             \(storeShot())
               begin a0 read %5.1 @2:3-2:3
               \(change)
-              _ = call "take(_: &Int, _: &Hit)"(1, a0) @1:1-1:1
+              _ = call "main.take(_: &Int, _: &Hit)"(1, a0) @1:1-1:1
               return
             """
         #expect(try checked(function(blocks)).errors == [
@@ -111,7 +111,7 @@ struct AccessExtentTests {
         // `r` borrows `h`, so the access to `r.damage` that the call passes keeps the borrow live at the call's move.
         let blocks = """
               begin a1 read %1.0 @2:6-2:6
-              _ = call "pair(_: &Int, _: Int)"(a1, move %0.0 @2:9-2:9) @1:1-1:1
+              _ = call "main.pair(_: &Int, _: Int)"(a1, move %0.0 @2:9-2:9) @1:1-1:1
             """
         #expect(try checked(borrowingHit(then: blocks), beside: [pair]).errors == [damageMovedWhileBorrowed])
     }
@@ -119,9 +119,9 @@ struct AccessExtentTests {
     @Test func `a move inside a call conflicts with a borrow that a value the call reads next depends on`() throws {
         // The call moves `h.damage` out, and then reads `r.damage`, whose value depends on the borrow of `h`.
         let blocks = """
-              _ = call "sum(_: Int, _: Int)"(move %0.0 @2:9-2:9, read %1.0 @1:1-1:1) @1:1-1:1
+              _ = call "main.sum(_: Int, _: Int)"(move %0.0 @2:9-2:9, read %1.0 @1:1-1:1) @1:1-1:1
             """
-        let sum = (name: "sum(_: Int, _: Int)", text: #"func "sum(_: Int, _: Int)"(_: Int, _: Int) -> Void"#)
+        let sum = (name: "sum(_: Int, _: Int)", text: #"func "main.sum(_: Int, _: Int)"(_: Int, _: Int) -> Void"#)
         #expect(try checked(borrowingHit(then: blocks), beside: [sum]).errors == [damageMovedWhileBorrowed])
     }
 
@@ -130,7 +130,7 @@ struct AccessExtentTests {
         let blocks = """
               %2 @1:1-1:1 = operand move %0.0 @2:9-2:9 @1:1-1:1
               begin a1 read %1.0 @2:6-2:6
-              _ = call "pair(_: &Int, _: Int)"(a1, move %2 @1:1-1:1) @1:1-1:1
+              _ = call "main.pair(_: &Int, _: Int)"(a1, move %2 @1:1-1:1) @1:1-1:1
             """
         #expect(try checked(borrowingHit(then: blocks), beside: [pair]).errors == [damageMovedWhileBorrowed])
     }
@@ -163,7 +163,7 @@ struct AccessExtentTests {
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 modify %0 @2:3-2:3
               %1 @1:1-1:1 = operand read %0 @2:6-2:6 @1:1-1:1
-              _ = call "change(_: mutable &Int, _: &Int)"(a0, 1) @1:1-1:1
+              _ = call "main.change(_: mutable &Int, _: &Int)"(a0, 1) @1:1-1:1
               return
             """
         let expected = Diagnostic(
@@ -190,7 +190,7 @@ struct AccessExtentTests {
             bb3:
               begin a0 read %0 @2:3-2:3
               begin a1 read %3 @1:1-1:1
-              _ = call "g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
               return
             """
         #expect(try checked(function(blocks)).errors == [])
@@ -202,12 +202,12 @@ struct AccessExtentTests {
             bb0:
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @2:3-2:3
-              %0 @2:5-2:5 = call "double(_: &Int)"(a0) @1:1-1:1
+              %0 @2:5-2:5 = call "main.double(_: &Int)"(a0) @1:1-1:1
               begin a1 read %0 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a1) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a1) @1:1-1:1
               %0 @2:6-2:6 = operand 2 @1:1-1:1
               begin a2 read %0 @1:1-1:1
-              _ = call "g(_: &Int, _: &Int)"(a2, 2) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a2, 2) @1:1-1:1
               return
             """
         #expect(try checked(function(blocks)).errors == [])
@@ -219,8 +219,8 @@ struct AccessExtentTests {
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @1:1-1:1
               begin a1 read %0 @1:1-1:1
-              _ = call "g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
-              _ = call "g(_: &Int, _: &Int)"(1, 2) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(1, 2) @1:1-1:1
               return
             """
         #expect(try ended(blocks) == body(of: """
@@ -228,10 +228,10 @@ struct AccessExtentTests {
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @1:1-1:1
               begin a1 read %0 @1:1-1:1
-              _ = call "g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
               end a1
               end a0
-              _ = call "g(_: &Int, _: &Int)"(1, 2) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(1, 2) @1:1-1:1
               return
             """))
     }
@@ -259,7 +259,7 @@ struct AccessExtentTests {
               begin a0 read %0 @1:1-1:1
               branch true, bb1, bb2
             bb1:
-              _ = call "g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
               goto bb3
             bb2:
               goto bb3
@@ -272,7 +272,7 @@ struct AccessExtentTests {
               begin a0 read %0 @1:1-1:1
               branch true, bb1, bb2
             bb1:
-              _ = call "g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
               end a0
               goto bb3
             bb2:
@@ -291,7 +291,7 @@ struct AccessExtentTests {
               begin a0 read %0 @1:1-1:1
               branch true, bb1, bb2
             bb1:
-              _ = call "g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
               goto bb2
             bb2:
               return
@@ -302,7 +302,7 @@ struct AccessExtentTests {
               begin a0 read %0 @1:1-1:1
               branch true, bb1, bb3
             bb1:
-              _ = call "g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
               end a0
               goto bb2
             bb2:
@@ -323,7 +323,7 @@ struct AccessExtentTests {
               begin a0 read %0 @1:1-1:1
               branch true, bb0, bb2
             bb2:
-              _ = call "g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
               return
             """
         #expect(try ended(blocks) == body(of: """
@@ -334,7 +334,7 @@ struct AccessExtentTests {
               begin a0 read %0 @1:1-1:1
               branch true, bb3, bb2
             bb2:
-              _ = call "g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
               end a0
               return
             bb3:
@@ -352,7 +352,7 @@ struct AccessExtentTests {
               branch true, bb2, bb3
             bb2:
               begin a0 read %0 @1:1-1:1
-              _ = call "g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
               goto bb1
             bb3:
               return
@@ -365,7 +365,7 @@ struct AccessExtentTests {
               branch true, bb2, bb3
             bb2:
               begin a0 read %0 @1:1-1:1
-              _ = call "g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
               end a0
               goto bb1
             bb3:
@@ -381,12 +381,12 @@ private func borrowingHit(
     into keyword: String = "ref", then statements: String,
 ) -> (name: String, text: String) {
     let text = """
-        func "f()"() -> Void {
+        func "main.f()"() -> Void {
           var %0 h: Hit @1:1-1:1
           \(keyword) %1 r: Hit @1:1-1:1
           temp %2: Int
         bb0:
-          %0 @1:1-1:1 = call "Hit(damage: Int)"(1) @1:1-1:1
+          %0 @1:1-1:1 = call "main.Hit(damage: Int)"(1) @1:1-1:1
           begin a0 read %0 @2:3-2:3
           %1 @2:1-2:1 = operand read %0 @1:1-1:1 @1:1-1:1
           depend %1 on a0
@@ -403,4 +403,4 @@ private let damageMovedWhileBorrowed = Diagnostic(
 )
 
 /// A function without a body that borrows its first argument and takes its second.
-private let pair = (name: "pair(_: &Int, _: Int)", text: #"func "pair(_: &Int, _: Int)"(_: &Int, _: Int) -> Void"#)
+private let pair = (name: "pair(_: &Int, _: Int)", text: #"func "main.pair(_: &Int, _: Int)"(_: &Int, _: Int) -> Void"#)

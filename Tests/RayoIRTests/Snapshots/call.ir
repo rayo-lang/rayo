@@ -1,14 +1,14 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 x: Int @2:5-2:6
 bb0:
   declare %0
-  %0 @2:5-2:6 = call "double(_: Int)"(3) @2:9-2:18
+  %0 @2:5-2:6 = call "main.double(_: Int)"(3) @2:9-2:18
   return
 }
 
-func "double(_: Int)"(_: Int) -> Int {
+func "main.double(_: Int)"(_: Int) -> Int {
   param %0 n: Int @4:15-4:16
   temp %1: Int
 bb0:

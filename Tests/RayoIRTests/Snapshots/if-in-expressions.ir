@@ -2,11 +2,11 @@ struct Point {
   let x: Int
 }
 
-main "main()"
+main "main.main()"
 
-init "Point(x: Int)"(x: Int) -> Point
+init "main.Point(x: Int)"(x: Int) -> Point
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 c: Bool @2:9-2:10
   var %1 x: Int @3:9-3:10
   let %2 y: Int @5:9-5:10
@@ -65,7 +65,7 @@ bb11:
   %8 @6:22-6:43 = operand 8 @6:40-6:41
   goto bb12
 bb12:
-  %3 @6:9-6:10 = call "Point(x: Int)"(read %8 @6:22-6:43) @6:13-6:44
+  %3 @6:9-6:10 = call "main.Point(x: Int)"(read %8 @6:22-6:43) @6:13-6:44
   declare %4
   declare %9
   branch read %0 @7:16-7:17, bb13, bb14
@@ -73,7 +73,7 @@ bb13:
   declare %10
   branch read %0 @7:23-7:24, bb16, bb17
 bb14:
-  _ = call builtin "print(_: &Int)"(1) @8:9-8:17
+  _ = call "std.print(_: Int)"(1) @8:9-8:17
   %9 @7:13-10:6 = operand 11 @9:9-9:11
   goto bb15
 bb15:
@@ -82,8 +82,7 @@ bb15:
   declare %12
   %12 @11:11-11:16 = add checked read %2 @11:11-11:12, read %4 @11:15-11:16 @11:11-11:16
   %11 @11:11-11:22 = add checked read %12 @11:11-11:16, read %3.0 @11:19-11:22 @11:11-11:22
-  begin a0 read %11 @11:11-11:22
-  _ = call builtin "print(_: &Int)"(a0) @11:5-11:23
+  _ = call "std.print(_: Int)"(read %11 @11:11-11:22) @11:5-11:23
   return
 bb16:
   %10 @7:20-7:42 = operand 9 @7:27-7:28
@@ -96,7 +95,7 @@ bb18:
   goto bb15
 }
 
-func "sign(_: Int)"(_: Int) -> Int {
+func "main.sign(_: Int)"(_: Int) -> Int {
   param %0 n: Int @13:13-13:14
   temp %1: Int
   temp %2: Bool
@@ -115,4 +114,22 @@ bb3:
   return read %1 @13:37-13:63
 bb4:
   unreachable
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+bb0:
+  return
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+bb0:
+  return
 }

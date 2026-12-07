@@ -1,6 +1,6 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 a: Bool @2:5-2:6
   let %1 b: Bool @3:5-3:6
   temp %2: Bool
@@ -18,10 +18,28 @@ bb1:
 bb2:
   branch read %2 @4:4-4:10, bb3, bb4
 bb3:
-  _ = call builtin "print(_: &Int)"(1) @4:13-4:21
+  _ = call "std.print(_: Int)"(1) @4:13-4:21
   goto bb5
 bb4:
   goto bb5
 bb5:
+  return
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+bb0:
+  return
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+bb0:
   return
 }

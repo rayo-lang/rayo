@@ -28,17 +28,15 @@ struct RuntimeTests {
     @Test func `a program's own functions are defined in its object, and none is exported`() throws {
         // `main` prints what `answer()` returns, so the object needs `answer()`.
         let program = try executable("""
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Int
             bb0:
-              %0 @1:1-1:2 = call "answer()"() @1:1-1:2
-              begin a0 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
-              end a0
+              %0 @1:1-1:2 = call "main.answer()"() @1:1-1:2
+              _ = call "std.print(_: Int)"(read %0 @1:1-1:2) @1:1-1:2
               return
             }
-            func "answer()"() -> Int {
+            func "main.answer()"() -> Int {
             bb0:
               return 42
             }
@@ -50,26 +48,38 @@ struct RuntimeTests {
         #expect(try symbols(["--extern-only", "--defined-only"], in: objectCode).map(\.cSymbol) == ["main"])
     }
 
-    @Test func `a module declares each runtime function its code calls once, and none that it doesn't call`() throws {
-        let printsTwice = try executable("""
-            main "main()"
-            func "main()"() -> Void {
+    @Test func `the runtime prints nothing: it defines no print and declares no printf`() throws {
+        // A program prints through std's prelude, so the runtime it links has no function of its own that prints.
+        let linked = try ProgramModule(for: .debug).linkedModule()
+        let runtimeFunctions = linked.functions.map(\.name).filter { $0.hasPrefix("rayo.") }
+        #expect(runtimeFunctions.allSatisfy { !$0.contains("print") })
+        #expect(linked.function(named: "printf") == nil)
+    }
+
+    @Test func `a module whose code can't panic declares no runtime function, though it calls a function`() throws {
+        let callsFunction = try executable("""
+            main "main.main()"
+            func "main.main()"() -> Void {
             bb0:
-              _ = call builtin "print(_: &Int)"(1) @1:1-1:2
-              _ = call builtin "print(_: &Int)"(2) @1:1-1:2
+              _ = call "main.f()"() @1:1-1:2
+              return
+            }
+
+            func "main.f()"() -> Void {
+            bb0:
               return
             }
             """)
 
-        try withEmitted(printsTwice) { module in
-            #expect(calledRuntimeFunctions(in: module) == [RuntimeFunction.print(.int).symbol])
+        try withEmitted(callsFunction) { module in
+            #expect(calledRuntimeFunctions(in: module) == [])
         }
     }
 
     @Test func `a module declares the runtime's panic once, however many operators can panic`() throws {
         let dividesTwice = try executable("""
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Int
             bb0:
               %0 @1:1-1:2 = divide checked 1, 0 @1:1-1:2

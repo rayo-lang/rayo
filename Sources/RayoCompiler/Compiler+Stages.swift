@@ -5,6 +5,7 @@ import RayoLLVM
 import RayoOwnership
 import RayoSema
 import RayoSource
+import RayoStd
 import RayoSyntax
 
 /// The stages a compile runs, and the checks between them, each a function that takes what the stage before it
@@ -14,29 +15,51 @@ extension Compiler {
     /// Reads the source file at `path` through `readFile`, checks it, lowers it to Rayo IR, and runs the ownership
     /// checks on the IR, adding the program's errors and warnings to `errors`. It gives the IR the emitter receives,
     /// without the bodies of the functions a stage found failed, and whether a function that failed to parse may have
-    /// been the file's `main`; or nil when the file isn't UTF-8 text.
+    /// been the file's `main`; or nil when the file isn't UTF-8 text. The program sees `prelude`, the source of std's
+    /// prelude, which `rayoc` embeds.
     static func frontEnd(
-        _ path: String, readFile: (String) -> [UInt8]?, errors: inout [Diagnostic],
+        _ path: String, readFile: (String) -> [UInt8]?, prelude: [UInt8] = Std.prelude, errors: inout [Diagnostic],
     ) throws(CompilationError) -> (program: IRProgram, mainMayHaveFailed: Bool)? {
-        guard let checked = try checkedProgram(path, readFile: readFile, errors: &errors) else { return nil }
+        let checked = try checkedProgram(path, readFile: readFile, prelude: prelude, errors: &errors)
+        guard let checked else { return nil }
         return (try ir(of: checked.program, errors: &errors), checked.mainMayHaveFailed)
     }
 
-    /// Reads the source file at `path` through `readFile`, parses it and checks it, adding its errors and warnings to
-    /// `errors`. It gives the checked program, without the bodies of the functions that are tainted, and whether a
-    /// function that failed to parse may have been the file's `main`; or nil when the file isn't UTF-8 text.
+    /// Reads the source file at `path` through `readFile`, parses it and checks it beside `prelude`, the source of
+    /// std's prelude, adding its errors and warnings to `errors`. It gives the checked program, without the bodies of
+    /// the functions that are tainted, and whether a function that failed to parse may have been the file's `main`;
+    /// or nil when the file isn't UTF-8 text.
     static func checkedProgram(
-        _ path: String, readFile: (String) -> [UInt8]?, errors: inout [Diagnostic],
+        _ path: String, readFile: (String) -> [UInt8]?, prelude: [UInt8] = Std.prelude, errors: inout [Diagnostic],
     ) throws(CompilationError) -> (program: CheckedProgram, mainMayHaveFailed: Bool)? {
         let source = try source(at: path, readFile: readFile)
         guard let file = syntaxTree(of: source, errors: &errors) else { return nil }
-        return checked(file, errors: &errors)
+        return try checked(file, seeing: try preludeSyntaxTree(of: prelude), errors: &errors)
+    }
+
+    /// The syntax tree of `prelude`, the source of std's prelude.
+    private static func preludeSyntaxTree(of prelude: [UInt8]) throws(CompilationError) -> SourceFile {
+        let (file, diagnostics) = Parser.parse(prelude)
+        try acceptPrelude(failing: "doesn't parse", with: diagnostics)
+        guard let file else { throw .failed("internal error: std's prelude isn't UTF-8 text") }
+        return file
+    }
+
+    /// Stops the compile where std's prelude, which `rayoc` embeds, has `diagnostics`: a fault in `rayoc`, never in
+    /// the program, so they never show as the program's. `failure` says which stage found them.
+    private static func acceptPrelude(
+        failing failure: String, with diagnostics: some Collection<Diagnostic>,
+    ) throws(CompilationError) {
+        guard diagnostics.isEmpty else {
+            throw .failed("internal error: std's prelude \(failure): \(Array(diagnostics).inSourceOrder)")
+        }
     }
 
     /// Lowers `checked` to Rayo IR, and runs the ownership checks on it, adding their errors to `errors`. It gives the
-    /// IR the emitter receives, without the bodies of the functions a check found failed.
+    /// IR the emitter receives, without the bodies of the functions a check found failed, nor those of std's that the
+    /// program never calls.
     static func ir(of checked: CheckedProgram, errors: inout [Diagnostic]) throws(CompilationError) -> IRProgram {
-        let lowered = try verified(Lowering.lower(checked), from: .lowering)
+        let lowered = try verified(Lowering.lower(checked).withoutUnreachedBodies(of: .std), from: .lowering)
         // The ownership stage writes the end of each access and the retirement of each local into the IR, which is
         // verified again, since it is no longer lowering's.
         return try verified(owned(lowered, errors: &errors), from: .ownership)
@@ -59,13 +82,14 @@ extension Compiler {
         return file
     }
 
-    /// Checks `file`, and gives the program it makes, and whether a function that failed to parse may have been its
-    /// `main`, adding its errors and warnings to `errors`. The program holds no body for a function whose body is
-    /// tainted, so the stages after this one skip it.
+    /// Checks `file`, where it sees `prelude`, and gives the program they make, and whether a function that failed to
+    /// parse may have been the file's `main`, adding the file's errors and warnings to `errors`. The program holds no
+    /// body for a function whose body is tainted, so the stages after this one skip it.
     private static func checked(
-        _ file: SourceFile, errors: inout [Diagnostic],
-    ) -> (program: CheckedProgram, mainMayHaveFailed: Bool) {
-        let checked = Checker.check(file, for: .host)
+        _ file: SourceFile, seeing prelude: SourceFile, errors: inout [Diagnostic],
+    ) throws(CompilationError) -> (program: CheckedProgram, mainMayHaveFailed: Bool) {
+        let checked = Checker.check(file, seeing: prelude, for: .host)
+        try acceptPrelude(failing: "doesn't check", with: checked.preludeDiagnostics)
         errors += checked.diagnostics
         return (checked.program, checked.mainMayHaveFailed)
     }
@@ -73,8 +97,10 @@ extension Compiler {
     /// Runs the ownership checks on `program`, adding their errors to `errors`, and gives the program with the end of
     /// each access and the retirement of each local written in, without the bodies of the functions a check found
     /// failed.
-    private static func owned(_ program: IRProgram, errors: inout [Diagnostic]) -> IRProgram {
+    private static func owned(_ program: IRProgram, errors: inout [Diagnostic]) throws(CompilationError) -> IRProgram {
         let (owned, found) = OwnershipChecker.check(program)
+        let foundInPrelude = found.filter { program.functions[$0.key].module == .std }
+        try acceptPrelude(failing: "fails the ownership checks", with: foundInPrelude.values.joined())
         errors += found.values.joined()
         return owned
     }

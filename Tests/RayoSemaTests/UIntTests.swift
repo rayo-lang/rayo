@@ -27,9 +27,8 @@ struct UIntTests {
         #expect(errors(source) == [])
     }
 
-    @Test func `a literal that 'print' takes is an Int, as a generic function's literal argument defaults to one`() {
-        let source = mainSource("print(18446744073709551615)")
-        #expect(errors(source) == [.literalDoesntFit(type: "Int")])
+    @Test func `a literal that only a UInt holds goes to the 'print' that takes a UInt`() {
+        #expect(errors(mainSource("print(18446744073709551615)")) == [])
     }
 
     @Test(arguments: [

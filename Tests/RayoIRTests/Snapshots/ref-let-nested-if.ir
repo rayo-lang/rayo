@@ -1,6 +1,6 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 c: Bool @2:5-2:6
   let %1 d: Bool @3:5-3:6
   let %2 a: Int @4:5-4:6
@@ -25,8 +25,7 @@ bb2:
   depend %4 on a2
   goto bb3
 bb3:
-  begin a3 read %4 @7:7-7:8
-  _ = call builtin "print(_: &Int)"(a3) @7:1-7:9
+  _ = call "std.print(_: Int)"(read %4 @7:7-7:8) @7:1-7:9
   return
 bb4:
   begin a0 read %2 @6:27-6:29
@@ -40,4 +39,22 @@ bb5:
   goto bb6
 bb6:
   goto bb3
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+bb0:
+  return
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+bb0:
+  return
 }

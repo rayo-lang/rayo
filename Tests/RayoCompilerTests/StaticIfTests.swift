@@ -3,6 +3,7 @@ import RayoDiagnostics
 import RayoIR
 import RayoOwnership
 import RayoSema
+import RayoStd
 import RayoSyntax
 
 /// A target of each platform `rayoc` builds for.
@@ -11,11 +12,14 @@ private let targets = [
     Target(platform: .windows, architecture: .x86_64),
 ]
 
+/// std's prelude, which each program is checked beside, so its own `static if` takes each target's branch too.
+private let prelude = Parser.parse(String(decoding: Std.prelude, as: UTF8.self)).file
+
 /// The errors that parsing `source`, checking it for `target`, and running the ownership checks on its IR report, in
 /// source order.
 private func errors(_ source: String, for target: Target) -> [ErrorCode] {
     let (file, syntaxErrors) = Parser.parse(source)
-    let checked = Checker.check(file, for: target)
+    let checked = Checker.check(file, seeing: prelude, for: target)
     let ownershipErrors = OwnershipChecker.check(Lowering.lower(checked.program)).errors.values.joined()
     return (syntaxErrors + checked.diagnostics + ownershipErrors).inSourceOrder.map(\.code)
 }
