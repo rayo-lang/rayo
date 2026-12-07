@@ -141,6 +141,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(141, error: "an 'extern' function can't have a body, since code in its language defines it")
     case externFunctionBody
 
+    @Code(142, error: "expected 'if' after 'static', found {found}")
+    case missingStaticIf(found: FoundToken)
+
     // MARK: Checking
 
     // A checking error takes a number from 201 to 299, then from 401 onwards, since ownership errors hold 301 to 399.
@@ -464,6 +467,12 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(409, error: "'{name}' is already declared as an 'extern(c)' function, and two would be one C symbol")
     case cSymbolDeclaredTwice(name: String)
+
+    @Code(410, error: "a 'static if' condition compares 'target.platform' with '==' or '!=', joined by '!', '&&', '||'")
+    case unsupportedStaticCondition
+
+    @Code(411, error: "'.{name}' isn't a platform; rayoc builds for '.macOS', '.linux' and '.windows'")
+    case unknownPlatform(name: String)
 
     // MARK: Ownership
 

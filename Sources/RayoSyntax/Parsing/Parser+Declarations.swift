@@ -4,16 +4,25 @@ internal import RayoSource
 /// Parses declarations: functions with their parameters, and structs with their fields and members.
 extension Parser {
     mutating func parseFile() -> SourceFile {
-        var declarations: [Declaration] = []
+        var items: [FileItem] = []
         while true {
-            // Parse declarations up to the end of the file or a `}` that closes no block.
-            declarations += parseDeclarations()
-            // The declarations run to the end of the file.
-            if atEnd { return SourceFile(declarations: declarations, source: bytes, tokens: tokens) }
+            // Parse items up to the end of the file or a `}` that closes no block.
+            items += parseFileItems()
+            // The items run to the end of the file.
+            if atEnd { return SourceFile(items: items, source: bytes, tokens: tokens) }
 
-            // A `}` that closes no block ends the sequence early; it is reported, and the declarations go on after it.
+            // A `}` that closes no block ends the sequence early; it is reported, and the items go on after it.
             report(.unmatchedBrace)
             advance()
+        }
+    }
+
+    /// Parses a file's items, one to a line, up to the end of the file or a `}`.
+    private mutating func parseFileItems() -> [FileItem] {
+        parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(DeclarationFailure) in
+            try parser.parseFileItem()
+        } ifFailed: { failure, range in
+            Self.failedDeclaration(failure, covering: range).map(FileItem.declaration)
         }
     }
 
@@ -22,10 +31,40 @@ extension Parser {
         parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(DeclarationFailure) in
             try parser.parseDeclaration()
         } ifFailed: { failure, range in
-            // A declaration that failed is kept with what the parser read of it; text that began none keeps nothing.
-            failure.parts.map {
-                .failed(FailedDecl(name: failure.name, nameRange: failure.nameRange, parts: $0, range: range))
-            }
+            Self.failedDeclaration(failure, covering: range)
+        }
+    }
+
+    /// The declaration kept in place of one that failed as `failure`, covering `range`: what the parser read of it, or
+    /// nil where text that began no declaration keeps nothing.
+    private static func failedDeclaration(_ failure: DeclarationFailure, covering range: SourceRange) -> Declaration? {
+        failure.parts.map {
+            .failed(FailedDecl(name: failure.name, nameRange: failure.nameRange, parts: $0, range: range))
+        }
+    }
+
+    /// `'static' 'if' …`, whose branches hold a file's items, or a declaration.
+    private mutating func parseFileItem() throws(DeclarationFailure) -> FileItem {
+        guard consume(.static) else { return .declaration(try parseDeclaration()) }
+        do throws(ParseFailure) {
+            return .staticIf(try parseStaticIf { parser throws(ParseFailure) in
+                try parser.parseFileBranch()
+            } nesting: { _, nested, _ in
+                [.staticIf(nested)]
+            })
+        } catch {
+            // A `static if` that fails keeps none of its items.
+            throw DeclarationFailure()
+        }
+    }
+
+    /// `'{' item* '}'`: a branch of a `static if` at a file's top level, a level deeper than the items around it.
+    private mutating func parseFileBranch() throws(ParseFailure) -> [FileItem] {
+        try parseNested { parser throws(ParseFailure) in
+            try parser.expect(.lbrace, else: ErrorCode.missingBlock)
+            let items = parser.parseFileItems()
+            try parser.expect(.rbrace, else: ErrorCode.unclosedBlock)
+            return items
         }
     }
 

@@ -1,16 +1,17 @@
 public import RayoSource
 
-/// A parsed file: its declarations, and the source and tokens they were parsed from.
+/// A parsed file: its top-level items, and the source and tokens they were parsed from.
 public struct SourceFile: Sendable {
-    /// The file's top-level declarations, in source order, those that failed to parse among them.
-    public var declarations: [Declaration]
+    /// The file's top-level declarations and `static if`s, in source order, the declarations that failed to parse
+    /// among them.
+    public var items: [FileItem]
     /// The source, as UTF-8.
     private let source: [UInt8]
     /// The source's tokens, in order, which leave out its spaces and comments.
     private let tokens: [Token]
 
-    init(declarations: [Declaration], source: [UInt8], tokens: [Token]) {
-        self.declarations = declarations
+    init(items: [FileItem], source: [UInt8], tokens: [Token]) {
+        self.items = items
         self.source = source
         self.tokens = tokens
     }

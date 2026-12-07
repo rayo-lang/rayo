@@ -273,10 +273,10 @@ let dropRates: Map<Int, Float> = alloc [1: 0.6, 2: 0.3, 3: 0.1]                 
 ## `static if` and `target`
 
 ```rayo
-static if target.platform == .ps5 {
-    import(c) "platform_ps5.h" as plat where prefix: "platform_"
+static if target.platform == .windows {
+    import(c) "platform_windows.h" as plat where prefix: "platform_"
 } else {
-    import(c) "platform.h" as plat where prefix: "platform_"
+    import(c) "platform_posix.h" as plat where prefix: "platform_"
 }
 
 static if !target.hasFlag("sse4") {

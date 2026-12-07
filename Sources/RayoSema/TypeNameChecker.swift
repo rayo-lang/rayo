@@ -7,15 +7,15 @@ import RayoSyntax
 struct TypeNameChecker {
     let errors: ErrorList
 
-    /// Declares the name of each of `file`'s types in `declarations`, in source order, and returns the ID of the type
-    /// each of the file's declarations declares, nil for one that declares no type or gets no ID. A type whose name
-    /// is `_` or another type's is reported, and gets no ID. A type whose name belongs to the file's functions is
-    /// reported, and still declared. A type whose declaration failed to parse after its name takes the name, so its
-    /// uses find it, and gets no ID.
-    func declare(_ file: SourceFile, in declarations: inout Declarations) -> [TypeID?] {
+    /// Declares the name of each type among `topLevel`, the file's top-level declarations, in `declarations`, in
+    /// source order, and returns the ID of the type each of them declares, nil for one that declares no type or gets
+    /// no ID. A type whose name is `_` or another type's is reported, and gets no ID. A type whose name belongs to the
+    /// file's functions is reported, and still declared. A type whose declaration failed to parse after its name
+    /// takes the name, so its uses find it, and gets no ID.
+    func declare(_ topLevel: [Declaration], in declarations: inout Declarations) -> [TypeID?] {
         var ids: [TypeID?] = []
         var numbering = TypeID.Numbering()
-        for declaration in file.declarations {
+        for declaration in topLevel {
             // A function and a type that failed before its name get no ID.
             guard declaration.declaresType, let name = declaration.name, let nameRange = declaration.nameRange else {
                 ids.append(nil)

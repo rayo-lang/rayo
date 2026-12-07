@@ -11,7 +11,8 @@ struct BodyChecker {
     /// declares, as its first locals, reporting what in them can't be declared.
     init(file: FileChecker, parameters: [Param], declaredAs signature: [Parameter], result: RayoType?) {
         // Give the body names and a reachability of its own, which every checker it builds shares.
-        let expressions = ExpressionChecker(file: file, names: NameScopes(file: file), reachability: Reachability(),
+        let expressions = ExpressionChecker(file: file, names: NameScopes(file: file),
+                                            reachability: Reachability(target: file.target),
                                             jumps: JumpTargets(result: result), isInsideUnsafe: false)
         self.init(expressions: expressions)
 
@@ -88,6 +89,8 @@ struct BodyChecker {
         // An `unsafe` block's statements run where it stands, in a scope of their own, as `unsafe` code.
         case .unsafeBlock(let unsafeBlock):
             return BodyChecker(expressions: expressions.insideUnsafe).check(unsafeBlock.block).map(Optional.some)
+        case .staticIf(let staticIf):
+            return checkStaticIf(staticIf)
         case .breakStmt:
             return [isInsideLoop("break", at: statement.range) ? .breakStmt : nil]
         case .continueStmt:
@@ -116,6 +119,18 @@ struct BodyChecker {
         guard let condition else { return nil }
         let kind = CheckedExprKind.if(condition: condition, then: then, otherwise: otherwise)
         return .expression(CheckedExpr(kind: kind, type: .void, range: range))
+    }
+
+    /// Checks the branch of `staticIf` that the target takes, whose statements run where it stands, in a scope of their
+    /// own. The other branch isn't checked, so it may name what only another target declares.
+    private func checkStaticIf(_ staticIf: StaticIf<Block>) -> [CheckedStmt?] {
+        // A condition that failed leaves the body without a meaning, since either branch may have been the one to run.
+        guard let holds = expressions.file.target.meets(staticIf.condition, reporting: errors) else {
+            errors.taints.taint()
+            return [nil]
+        }
+        guard let taken = holds ? staticIf.then : staticIf.otherwise else { return [] }
+        return check(taken).map(Optional.some)
     }
 
     private func checkWhile(_ condition: Expr, body: Block) -> CheckedStmt? {

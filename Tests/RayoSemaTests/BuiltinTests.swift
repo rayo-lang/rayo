@@ -8,7 +8,7 @@ struct BuiltinTests {
     func `the prelude gives each built-in where a call finds it, a function by its name and an initializer in its type`(
         builtin: Builtin,
     ) {
-        var declarations = Declarations(names: TopLevelNames(of: Parser.parse("").file), for: .host)
+        var declarations = Declarations(names: TopLevelNames(of: []), for: .host)
         declarations.declarePrelude()
 
         let found = if let type = builtin.initializedType {
@@ -31,7 +31,7 @@ struct BuiltinTests {
     }
 
     @Test func `an initializer of a prelude type is a member of the type, and no function`() {
-        var declarations = Declarations(names: TopLevelNames(of: Parser.parse("").file), for: .host)
+        var declarations = Declarations(names: TopLevelNames(of: []), for: .host)
         declarations.declarePrelude()
 
         #expect(initializers(of: .scalar(.int8), in: declarations).map(\.description) == [
@@ -46,7 +46,7 @@ struct BuiltinTests {
     }
 
     @Test func `'print' borrows an Int, a UInt or a Bool`() {
-        var declarations = Declarations(names: TopLevelNames(of: Parser.parse("").file), for: .host)
+        var declarations = Declarations(names: TopLevelNames(of: []), for: .host)
         declarations.declarePrelude()
 
         let prints = declarations.functions(named: "print").map(\.description)
@@ -55,7 +55,8 @@ struct BuiltinTests {
 
     @Test(arguments: ["func Int() {}", "struct Int"])
     func `a struct or a function of the file shadows a prelude type`(source: String) {
-        let declarations = Declarations(names: TopLevelNames(of: Parser.parse(source).file), for: .host)
+        let topLevel = TopLevelDeclarations(of: Parser.parse(source).file.items, for: .host, reporting: ErrorList())
+        let declarations = Declarations(names: TopLevelNames(of: topLevel.kept), for: .host)
 
         #expect(declarations.preludeType(named: "Int") == nil)
         #expect(declarations.preludeType(named: "UInt") == .uint)

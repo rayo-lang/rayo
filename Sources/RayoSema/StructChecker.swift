@@ -23,11 +23,11 @@ struct StructChecker {
 
     let errors: ErrorList
 
-    /// Checks the fields and members of each of `file`'s structs, declares the table of the types they make, and
-    /// returns it. `ids` gives the ID of the type each of the file's declarations declares, nil for a struct whose
-    /// name couldn't be declared. A struct that can't be laid out is declared as such, and makes no type.
-    func declare(_ file: SourceFile, withIDs ids: [TypeID?], in declarations: inout Declarations) -> TypeTable {
-        let declared = checkStructs(of: file, withIDs: ids, in: declarations)
+    /// Checks the fields and members of each struct among `topLevel`, the file's top-level declarations, declares the
+    /// table of the types they make, and returns it. `ids` gives the ID of the type each of them declares, nil for a
+    /// struct whose name couldn't be declared. A struct that can't be laid out is declared as such, and makes no type.
+    func declare(_ topLevel: [Declaration], withIDs ids: [TypeID?], in declarations: inout Declarations) -> TypeTable {
+        let declared = checkStructs(of: topLevel, withIDs: ids, in: declarations)
 
         // Only once every struct's fields are known can the structs that fail be told, and only once those are left
         // out can the others be laid out, to tell those too large to lie in memory.
@@ -41,12 +41,12 @@ struct StructChecker {
     }
 
     /// Checks every struct's fields and members, and returns each struct that has an ID, with what checking its
-    /// fields found. `ids` follows the order of the file's declarations.
+    /// fields found. `ids` follows the order of `topLevel`.
     private func checkStructs(
-        of file: SourceFile, withIDs ids: [TypeID?], in declarations: Declarations,
+        of topLevel: [Declaration], withIDs ids: [TypeID?], in declarations: Declarations,
     ) -> [DeclaredStruct] {
         var declared: [DeclaredStruct] = []
-        for (declaration, id) in zip(file.declarations, ids) {
+        for (declaration, id) in zip(topLevel, ids) {
             guard case .structure(let declaration) = declaration else { continue }
             let fields = checkFields(of: declaration, in: declarations)
             reportMembers(of: declaration)
