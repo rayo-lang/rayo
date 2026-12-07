@@ -130,7 +130,8 @@ extension FunctionEmitter {
         _ argument: OperandValue, as passing: ParameterPassing, with builder: borrowing Builder,
     ) -> (arguments: [AnyValue], filledSlot: PointerValue?) {
         switch passing {
-        case .direct:
+        // An extended scalar is passed as it is, and the call's attribute has LLVM extend it.
+        case .direct, .extended:
             (scalars(of: argument, with: builder), nil)
         case .callerPlace:
             ([placePointer(of: argument)], nil)

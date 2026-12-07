@@ -1,8 +1,9 @@
 import LLVM
 import RayoCheckedProgram
 
-/// Decides how a function's parameters and result are passed in Rayo's calling convention, which nothing outside the
-/// program sees, and the LLVM signature that follows, and which values are small.
+/// Decides how a function's parameters and result are passed, in Rayo's calling convention, which nothing outside the
+/// program sees, or for a C function in the target's C one, and the LLVM signature that follows, and which values are
+/// small.
 struct SignatureLowering {
     /// The most scalars a small value splits into.
     static let smallValueScalarLimit = 2
@@ -22,6 +23,34 @@ struct SignatureLowering {
         return LoweredSignature(
             parameters: passings, resultType: resultType, result: result, type: type, returnedStruct: returnedStruct,
         )
+    }
+
+    /// How a C function that takes `parameters` and returns a value of `resultType`, each an integer, a Bool or a
+    /// pointer, passes them in the target's C calling convention, and its LLVM type, made in `context`. LLVM passes
+    /// each scalar as that convention says, given its type and the module's target.
+    func lowerC(
+        _ parameters: [FunctionParameter], returning resultType: RayoType, in context: borrowing Context,
+    ) -> LoweredSignature {
+        let passings = parameters.map { cPassing(of: $0.type) }
+        // A result is returned as itself, and taken with no extension, which not every target's C guarantees.
+        let result = ResultPassing.direct(types.scalars(of: resultType))
+        let type = functionType(passing: passings, returning: result, as: nil, in: context)
+        return LoweredSignature(
+            parameters: passings, resultType: resultType, result: result, type: type, returnedStruct: nil,
+        )
+    }
+
+    /// How a C function takes an argument of `type`, an integer, a Bool or a pointer: as itself, extended to C's
+    /// 32-bit `int` where it is narrower. Some targets' C needs the extension, and every target's allows it.
+    private func cPassing(of type: RayoType) -> ParameterPassing {
+        let scalar = Scalar(steps: [], type: type)
+        guard case .scalar(let scalarType) = type else { return .direct([scalar]) }
+        return switch scalarType.kind {
+        case .bool: .extended(scalar, .zeroExtend)
+        case .integer(let width, isSigned: true) where width < 32: .extended(scalar, .signExtend)
+        case .integer(let width, isSigned: false) where width < 32: .extended(scalar, .zeroExtend)
+        case .integer: .direct([scalar])
+        }
     }
 
     /// Whether a value of `type` is small: whether it splits into at most `smallValueScalarLimit` scalars. A small
@@ -128,6 +157,7 @@ struct SignatureLowering {
     private func llvmTypes(passing parameter: ParameterPassing, in context: borrowing Context) -> [AnyType] {
         switch parameter {
         case .direct(let scalars): scalars.map { types.llvmType($0.type) }
+        case .extended(let scalar, _): [types.llvmType(scalar.type)]
         case .callerPlace, .filledSlot: [context.pointerType]
         }
     }

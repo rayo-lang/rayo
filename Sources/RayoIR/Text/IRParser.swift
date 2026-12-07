@@ -57,7 +57,8 @@ public struct IRParser: ~Copyable {
             case (.word("struct"), .word(let name)) where depth == 0:
                 guard !structs.contains(name) else { throw IRTextError(at: next, "struct '\(name)' is declared twice") }
                 structs.append(name)
-            // A function's declaration names it after `func`, or after `init` for a struct's primary initializer.
+            // A function's declaration names it after `func`, a C function's included, or after `init` for a struct's
+            // primary initializer.
             case (.word("func"), .string(let name)) where depth == 0,
                  (.word("init"), .string(let name)) where depth == 0:
                 guard !functions.contains(name) else {
@@ -89,10 +90,12 @@ public struct IRParser: ~Copyable {
                 bodies[functions.declare(declaration)] = body
             case .word("init"):
                 _ = functions.declare(try primaryInitializer())
+            case .word("extern"):
+                _ = functions.declare(try cFunction())
             case .word("main"):
                 throw IRTextError(at: token, "the function a run starts at is named twice")
             default:
-                throw expected("'struct', 'main', 'func' or 'init'")
+                throw expected("'struct', 'main', 'func', 'init' or 'extern'")
             }
         }
         return IRProgram(types: TypeTable(structs: structs), functions: functions, bodies: bodies, main: main)
@@ -147,6 +150,22 @@ public struct IRParser: ~Copyable {
         let id = try madeStruct()
         return FunctionDeclaration(name: name, parameters: parameters, result: .named(.structure(id)),
                                    kind: .primaryInitializer(id))
+    }
+
+    /// Reads `extern(c) func "name"(Types) -> Type`, a C function, which has no body. Its symbol is its C name, the
+    /// name's part before the parameters.
+    private mutating func cFunction() throws(IRTextError) -> FunctionDeclaration {
+        try expect(word: "extern")
+        try expect("(")
+        try expect(word: "c")
+        try expect(")")
+        try expect(word: "func")
+        let (name, parameters) = try nameAndParameters()
+        try expect("->")
+        let result = try type()
+        let symbol = String(name.prefix { $0 != "(" })
+        return FunctionDeclaration(name: name, parameters: parameters, result: result,
+                                   kind: .external(symbol: symbol))
     }
 
     /// Reads the struct a primary initializer makes, which must be a struct the text declares.

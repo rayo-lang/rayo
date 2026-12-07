@@ -38,6 +38,7 @@ public enum IRVerifier {
         for id in program.functions.ids {
             if let violation = nameViolation(of: program.functions[id]) { return violation }
             if let violation = initializerViolation(of: id, in: program) { return violation }
+            if let violation = cFunctionViolation(of: id, in: program) { return violation }
         }
 
         for (id, body) in program.definedFunctions {
@@ -104,6 +105,30 @@ public enum IRVerifier {
             "the IR gives the \(initializer) a body"
         } else if program.main == id {
             "the IR starts a run at the \(initializer), which has no body"
+        } else {
+            nil
+        }
+        return message.map { IRViolation(function: declaration.name, message: $0) }
+    }
+
+    /// The violation of the function `id` of `program`, where it is a C function that a call can't reach as C's
+    /// calling convention passes values: one that takes anything but owned integers, Bools and pointers, or returns
+    /// anything but those or Void, or has a body, or that a run starts at.
+    private static func cFunctionViolation(of id: FunctionID, in program: IRProgram) -> IRViolation? {
+        let declaration = program.functions[id]
+        guard case .external = declaration.kind else { return nil }
+        let function = "C function '\(declaration.name)'"
+        let cTypes = "where C takes and returns integers, Bools and pointers"
+        let unpassed = declaration.parameters.first { $0.convention != .owned || !$0.type.passesToC }
+
+        let message: String? = if let unpassed {
+            "the IR's \(function) takes \(unpassed.convention.spelling(of: unpassed.type)), \(cTypes)"
+        } else if declaration.result != .void, !declaration.result.passesToC {
+            "the IR's \(function) returns \(declaration.result), \(cTypes)"
+        } else if program.bodies[id] != nil {
+            "the IR gives the \(function) a body"
+        } else if program.main == id {
+            "the IR starts a run at the \(function)"
         } else {
             nil
         }

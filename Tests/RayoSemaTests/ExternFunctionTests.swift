@@ -1,0 +1,109 @@
+import Testing
+import RayoDiagnostics
+
+/// A program whose `main` runs `body`, after `declarations`.
+private func program(_ declarations: String, main body: String = "") -> String {
+    "\(declarations)\nfunc main() {\n\(body)\n}"
+}
+
+struct ExternFunctionTests {
+    @Test(arguments: [
+        ("extern(c) func abs(_ x: CInt) -> CInt", "print(Int(unsafe abs(-7)))"),
+        (
+            "extern(c) func strlen(_ s: *CChar) -> UInt",
+            "let s: [1 of CChar] = [0]\nprint(unsafe strlen(ptr(to: s[0])))",
+        ),
+        ("extern(c) func exit(_ status: CInt)", "unsafe exit(0)"),
+        ("extern(c) func f(_ a: Int8, _ b: UInt16, _ c: Int64, _ d: UInt, _ e: Bool) -> Bool", ""),
+        ("extern(c) func f(_ p: **[4 of Int32]) -> *Int", ""),
+    ])
+    func `an 'extern(c)' function takes and returns integers, Bools and pointers, or returns nothing`(
+        declaration: String, body: String,
+    ) {
+        #expect(errors(program(declaration, main: body)) == [])
+    }
+
+    @Test func `a call of an 'extern(c)' function outside 'unsafe' is an error that names 'unsafe'`() {
+        let source = program("extern(c) func abs(_ x: CInt) -> CInt", main: "print(Int(abs(-7)))")
+        #expect(diagnostics(source).map(\.description) == [
+            "3:11: error[E0403]: 'abs(_:)' needs 'unsafe'; write 'unsafe' before it, or put it in an 'unsafe' block",
+        ])
+    }
+
+    @Test func `an error names an 'extern(c)' function by its labels`() {
+        let source = program("extern(c) func memset(into p: *UInt8, _ value: CInt, count: UInt) -> *UInt8", main: """
+            var a: [2 of UInt8] = [1, 2]
+            _ = memset(into: unsafe ptr(to: mutable a[0]), 0, count: 2)
+            """)
+        #expect(errors(source) == [.needsUnsafe(operation: "memset(into:_:count:)")])
+    }
+
+    @Test func `a call of an 'extern(c)' function follows the declaration's labels`() {
+        let declaration = "extern(c) func labs(value x: CLong) -> CLong"
+        #expect(errors(program(declaration, main: "print(Int(unsafe labs(value: -3)))")) == [])
+        #expect(errors(program(declaration, main: "print(Int(unsafe labs(-3)))")) == [
+            .argumentLabel(expected: .label("value"), found: .none),
+        ])
+    }
+
+    @Test(arguments: [
+        ("struct P(var x: Int)\nextern(c) func f(_ p: P)", "P"),
+        ("extern(c) func f(_ a: [4 of CInt])", "[4 of CInt]"),
+        ("extern(c) func f(_ x: &CInt)", "&CInt"),
+        ("extern(c) func f(_ x: mutable &Int)", "mutable &Int"),
+        ("struct P(var x: Int)\nextern(c) func f() -> P", "P"),
+        ("extern(c) func f() -> [2 of Bool]", "[2 of Bool]"),
+    ])
+    func `a parameter or result that is a struct, a reference or an inline array is an error that names the type`(
+        declaration: String, type: String,
+    ) {
+        let reported = diagnostics(program(declaration))
+        #expect(reported.map(\.code) == [.unsupportedCType(type: .named(type))])
+        #expect(reported.map(\.code.message) == [
+            "an 'extern(c)' function takes and returns integers, Bools and pointers, not \(type)",
+        ])
+    }
+
+    @Test func `a 'Float' is no type rayoc knows, so an 'extern(c)' function can't name it`() {
+        #expect(errors(program("extern(c) func sqrtf(_ x: Float) -> Float")) == [
+            .notAType(name: "Float"), .notAType(name: "Float"),
+        ])
+    }
+
+    @Test func `a call of an 'extern(c)' function whose declaration failed reports nothing more`() {
+        let source = program("extern(c) func f(_ a: [2 of Int]) -> CInt", main: "print(Int(unsafe f([1, 2])))")
+        #expect(errors(source) == [.unsupportedCType(type: "[2 of Int]")])
+    }
+
+    @Test func `an 'extern' function in any language but C is an error that names the language`() {
+        let reported = diagnostics(program("extern(d) func f()", main: "unsafe f()"))
+        #expect(reported.map(\.description) == [
+            "1:8: error[E0407]: 'd' isn't a language Rayo calls; write 'extern(c)' for a C function",
+        ])
+    }
+
+    @Test func `two 'extern(c)' functions of one name are an error, since both would be one C symbol`() {
+        let source = program("extern(c) func abs(_ x: CInt) -> CInt\nextern(c) func abs(_ x: CLong) -> CLong")
+        #expect(diagnostics(source).map(\.description) == [
+            "2:16: error[E0409]: 'abs' is already declared as an 'extern(c)' function, and two would be one C symbol",
+        ])
+    }
+
+    @Test func `an 'extern(c)' function and a Rayo function may share a name, as overloads do`() {
+        let source = program("extern(c) func abs(_ x: CInt) -> CInt\nfunc abs(_ x: Int) -> Int { x }",
+                             main: "let n: Int = -1\nprint(abs(n))\nprint(Int(unsafe abs(CInt(-1))))")
+        #expect(errors(source) == [])
+    }
+
+    @Test(arguments: [
+        ("extern(c) func f(_ x: Int = 1)", ErrorCode.defaultArgument),
+        ("extern(c) func f(_ x: Void)", .voidParameter(name: "x", type: "Void")),
+        ("struct f\nextern(c) func f()", .alreadyDeclared(name: "f")),
+        ("extern(c) func f(_ x: Nope)", .notAType(name: "Nope")),
+    ])
+    func `an 'extern(c)' function's parameters and name are checked as a Rayo function's are`(
+        declaration: String, expected: ErrorCode,
+    ) {
+        #expect(errors(program(declaration)) == [expected])
+    }
+}

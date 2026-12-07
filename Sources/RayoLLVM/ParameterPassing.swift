@@ -5,6 +5,9 @@ import LLVM
 enum ParameterPassing: Equatable {
     /// Split into its scalars, each an LLVM parameter of its own.
     case direct([Scalar])
+    /// As one integer or Bool narrower than C's `int`, which the caller extends to an `int` as the attribute,
+    /// `signext` or `zeroext`, says. A C function takes such an argument so.
+    case extended(Scalar, Attribute)
     /// As a pointer to the caller's place, which the callee reads and writes as the parameter's own.
     case callerPlace([Attribute])
     /// As a pointer to a slot the caller fills and gives up, which the callee then owns as the parameter's place.
@@ -14,6 +17,7 @@ enum ParameterPassing: Equatable {
     var llvmParameterAttributes: [[Attribute]] {
         switch self {
         case .direct(let scalars): Array(repeating: [], count: scalars.count)
+        case .extended(_, let widening): [[widening]]
         case .callerPlace(let attributes), .filledSlot(let attributes): [attributes]
         }
     }

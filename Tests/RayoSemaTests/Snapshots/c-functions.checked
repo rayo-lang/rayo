@@ -1,0 +1,17 @@
+main "main()"
+
+extern(c) func "abs(_: Int32)"(_: Int32) -> Int32
+
+extern(c) func "srand(seed: UInt32)"(seed: UInt32) -> Void
+
+func "main()"() -> Void {
+  expression
+    call "srand(seed: UInt32)": Void @4:5-4:26
+      integer 1: UInt32 @4:24-4:25
+  expression
+    call builtin "print(_: &Int)": Void @5:5-5:31
+      &
+        call builtin "Int(_: Int32)": Int @5:11-5:30
+          call "abs(_: Int32)": Int32 @5:15-5:29
+            integer -7: Int32 @5:26-5:28
+}

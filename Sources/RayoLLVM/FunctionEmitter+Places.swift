@@ -26,8 +26,8 @@ extension FunctionEmitter {
     private func parameterPlace(of index: Int, with builder: borrowing Builder) -> PointerValue {
         let llvmParameters = signature.llvmParameters(of: index)
         return switch signature.parameters[index] {
-        // A value passed directly is put back together from its scalars, in a slot of its own.
-        case .direct:
+        // A value passed directly, extended or not, is put back together from its scalars, in a slot of its own.
+        case .direct, .extended:
             slot(of: body.locals[index].type, holdingParameters: llvmParameters, with: builder).pointer
         // A value passed in a pointer lies where it points.
         case .callerPlace, .filledSlot:

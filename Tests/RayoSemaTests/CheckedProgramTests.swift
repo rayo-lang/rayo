@@ -43,6 +43,17 @@ struct CheckedProgramTests {
             """, toMatch: "c-aliases")
     }
 
+    @Test func `a C function is declared with no body, and a call reaches it as it reaches any function`() throws {
+        try expectChecking(of: """
+            extern(c) func abs(_ x: CInt) -> CInt
+            extern(c) func srand(seed: CUInt)
+            func main() {
+                unsafe srand(seed: 1)
+                print(Int(unsafe abs(-7)))
+            }
+            """, toMatch: "c-functions")
+    }
+
     @Test func `a call resolves to the function of its name whose labels and types its arguments fit`() throws {
         try expectChecking(of: """
             func main() {

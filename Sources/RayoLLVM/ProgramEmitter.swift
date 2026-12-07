@@ -86,7 +86,19 @@ struct ProgramEmitter: ~Copyable {
         switch executable.program.functions[id].kind {
         case .written: .function(declare(id, of: executable, using: lowering, runtimeDeclarations: runtimeDeclarations))
         case .primaryInitializer(let structID): .primaryInitializer(structID)
+        case .external(let symbol): .function(declareC(executable.program.functions[id], as: symbol, using: lowering))
         }
+    }
+
+    /// Declares `function`, a C function that a library the program links defines, by its C name, `symbol`, with the
+    /// signature that the target's C calling convention gives it.
+    private func declareC(
+        _ function: FunctionDeclaration, as symbol: String, using lowering: SignatureLowering,
+    ) -> DeclaredFunction {
+        let signature = lowering.lowerC(function.parameters, returning: function.result, in: context)
+        let llvmFunction = module.addFunction(named: symbol, type: signature.type,
+                                              parameterAttributes: signature.parameterAttributes)
+        return DeclaredFunction(function: llvmFunction, signature: signature)
     }
 
     /// Declares the function `id`: the program's `main` as the runtime function that the runtime's C entry point runs,
