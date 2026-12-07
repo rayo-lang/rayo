@@ -82,8 +82,8 @@ struct ConversionTests {
     }
 
     // A debug build declares the panic only where its code may call it.
-    @Test(arguments: [("Int16", "Int32"), ("UInt8", "Int16"), ("UInt32", "UInt")])
-    func `a conversion to a type the source widens to checks nothing, even in a debug build`(
+    @Test(arguments: [("Int16", "Int32"), ("UInt8", "Int16"), ("UInt32", "UInt"), ("Int32", "Int")])
+    func `a conversion to a type that holds every value of the source checks nothing, even in a debug build`(
         source: String, target: String,
     ) throws {
         let text = """

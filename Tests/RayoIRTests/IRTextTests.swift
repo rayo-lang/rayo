@@ -36,19 +36,19 @@ struct IRTextTests {
             """)
     }
 
-    @Test func `a C function, which has no body, and a call of it read back the same, the function's symbol its name`()
-        throws {
+    @Test func `a C function, which has no body, its symbol and a call of it read back the same`() throws {
+        // The symbol differs from the name's part before its parameters, so only the text can give it.
         let text = """
             main "main()"
 
             func "main()"() -> Void {
               temp %0: Int32
             bb0:
-              %0 @1:1-1:2 = call "abs(_: Int32)"(Int32 -7) @1:1-1:2
+              %0 @1:1-1:2 = call "magnitude(_: Int32)"(Int32 -7) @1:1-1:2
               return
             }
 
-            extern(c) func "abs(_: Int32)"(_: Int32) -> Int32
+            extern(c, "abs") func "magnitude(_: Int32)"(_: Int32) -> Int32
 
             """
         let program = try IRParser.program(from: text)

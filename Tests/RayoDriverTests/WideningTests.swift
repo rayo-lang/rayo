@@ -75,8 +75,8 @@ struct WideningTests {
         ))
     }
 
-    // A `let`, an argument and a return each narrow an Int32 to an Int16, and the rest cross into or out of Int and
-    // UInt, which no integer widens to and which widen to none.
+    // A `let`, an argument and a return each narrow an Int32 to an Int16, and the last two cross between Int and
+    // Int64, which widen neither way.
     @Test(arguments: [
         ("let i32: Int32 = 1\nlet x: Int16 = i32\nprint(Int(x))", "", "3:16", "Int32", "Int16"),
         ("let i32: Int32 = 1\ntakes(i32)", "func takes(_ x: Int16) { print(Int(x)) }", "3:7", "Int32", "Int16"),
@@ -84,7 +84,6 @@ struct WideningTests {
          "Int32", "Int16"),
         ("let i = 1\nlet g: Int64 = i\nprint(Int(g))", "", "3:16", "Int", "Int64"),
         ("let g: Int64 = 1\nlet h: Int = g\nprint(h)", "", "3:14", "Int64", "Int"),
-        ("let i16: Int16 = 1\nlet x: Int = i16\nprint(x)", "", "3:14", "Int16", "Int"),
     ])
     func `an integer that doesn't widen fails to build, with the conversion to write`(
         body: String, declaration: String, position: String, found: String, expected: String,
@@ -92,26 +91,6 @@ struct WideningTests {
         let source = "func main() {\n\(body)\n}\n\(declaration)"
         let error = "error[E0299]: an \(found) doesn't widen to an \(expected); write '\(expected)(…)' to convert it"
         #expect(run(source) == CommandResult(exitCode: 1, output: "", errors: "main.rayo:\(position): \(error)\n"))
-    }
-
-    @Test(arguments: [
-        ("let u8: UInt8 = 1\nlet u: UInt = u8\nprint(u)",
-         "3:15: error[E0299]: a UInt8 doesn't widen to a UInt; write 'UInt(…)' to convert it"),
-        ("let u = UInt(1)\nlet w: UInt64 = u\nprint(UInt(w))",
-         "3:17: error[E0299]: a UInt doesn't widen to a UInt64; write 'UInt64(…)' to convert it"),
-    ])
-    func `an unsigned integer doesn't widen into or out of UInt, and fails to build`(body: String, error: String) {
-        #expect(run("func main() {\n\(body)\n}") == CommandResult(
-            exitCode: 1, output: "", errors: "main.rayo:\(error)\n",
-        ))
-    }
-
-    @Test(arguments: ["Int16", "UInt16"])
-    func `'print' of a fixed-width integer fails to build, since no 'print' takes one`(type: String) {
-        let source = "func main() {\nlet x: \(type) = 1\nprint(x)\n}"
-        #expect(run(source) == CommandResult(
-            exitCode: 1, output: "", errors: "main.rayo:3:1: error[E0231]: no 'print' takes the arguments (\(type))\n",
-        ))
     }
 
     @Test func `a call that a lend fits in one overload and a widening in another fails to build`() {

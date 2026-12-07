@@ -86,7 +86,7 @@ struct IllTypedIRTests {
     }
 
     @Test func `a C function with a body, or that a run starts at, is a violation`() throws {
-        let text = main("bb0:\n  return", after: "extern(c) func \"f()\"() -> Void")
+        let text = main("bb0:\n  return", after: "extern(c, \"f\") func \"f()\"() -> Void")
         let program = try IRParser.program(from: text)
         let cFunction = FunctionID(index: 1)
         #expect(IRVerifier.verify(program, from: .lowering) == nil)
@@ -189,19 +189,28 @@ private func addressing(_ begin: String, _ argument: String, lent: String) -> St
 private let illTypedIR = [
     IllTypedIR(
         testDescription: "a C function that borrows its argument",
-        text: main("bb0:\n  return", after: "extern(c) func \"f(_: &Int)\"(_: &Int) -> Void"),
+        text: main("bb0:\n  return", after: "extern(c, \"f\") func \"f(_: &Int)\"(_: &Int) -> Void"),
         function: "f(_: &Int)",
         message: "the IR's C function 'f(_: &Int)' takes &Int, where C takes and returns integers, Bools and pointers",
     ),
     IllTypedIR(
         testDescription: "a C function that takes a struct",
-        text: main("bb0:\n  return", after: "extern(c) func \"f(_: Pair)\"(_: Pair) -> Void"),
+        text: main("bb0:\n  return", after: "extern(c, \"f\") func \"f(_: Pair)\"(_: Pair) -> Void"),
         function: "f(_: Pair)",
         message: "the IR's C function 'f(_: Pair)' takes Pair, where C takes and returns integers, Bools and pointers",
     ),
     IllTypedIR(
+        testDescription: "a second C function of a symbol",
+        text: main("bb0:\n  return", after: """
+            extern(c, "f") func "f()"() -> Void
+            extern(c, "f") func "g()"() -> Void
+            """),
+        function: "g()",
+        message: "the IR declares the C function 'g()' by the symbol 'f', which the C function 'f()' has",
+    ),
+    IllTypedIR(
         testDescription: "a C function that returns an array",
-        text: main("bb0:\n  return", after: "extern(c) func \"f()\"() -> [2 of Int]"),
+        text: main("bb0:\n  return", after: "extern(c, \"f\") func \"f()\"() -> [2 of Int]"),
         function: "f()",
         message: "the IR's C function 'f()' returns [2 of Int], where C takes and returns integers, Bools and pointers",
     ),

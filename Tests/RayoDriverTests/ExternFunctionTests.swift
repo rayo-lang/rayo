@@ -45,13 +45,10 @@ struct ExternFunctionTests {
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "true\n1\n8\n", errors: ""))
     }
 
-    // The C library holds no function that takes or returns a `bool` on every host, so this one is declared and never
-    // called; an emitter test calls one.
     @Test(arguments: [["--debug"], ["--release"]])
-    func `a C function with no result, and one that takes and returns a Bool, compile and run`(mode: [String]) {
+    func `a call of a C function with no result compiles and runs`(mode: [String]) {
         let source = """
             extern(c) func srand(_ seed: CUInt)
-            extern(c) func rayo_flipped(_ b: Bool) -> Bool
             func main() {
                 unsafe srand(7)
                 print(true)

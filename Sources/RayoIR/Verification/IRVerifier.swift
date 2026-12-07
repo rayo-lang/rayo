@@ -29,8 +29,9 @@ public enum IRVerifier {
         try LocalLifeVerifier(body: body, of: declaration.name).verify()
     }
 
-    /// The first violation in `program`: of a function's declaration, in the order of its ID, or else the first that
-    /// `verifyBody` throws for a function's body and declaration, in the order of its ID.
+    /// The first violation in `program`: of a function's declaration, in the order of its ID, then of the C functions'
+    /// symbols, or else the first that `verifyBody` throws for a function's body and declaration, in the order of its
+    /// ID.
     private static func firstViolation(
         in program: IRProgram,
         verifyingEachBodyBy verifyBody: (IRBody, FunctionDeclaration) throws(IRViolation) -> Void,
@@ -40,6 +41,7 @@ public enum IRVerifier {
             if let violation = initializerViolation(of: id, in: program) { return violation }
             if let violation = cFunctionViolation(of: id, in: program) { return violation }
         }
+        if let violation = cSymbolViolation(in: program) { return violation }
 
         for (id, body) in program.definedFunctions {
             // The first violation found ends the check.
@@ -133,6 +135,24 @@ public enum IRVerifier {
             nil
         }
         return message.map { IRViolation(function: declaration.name, message: $0) }
+    }
+
+    /// The violation of the first C function of `program`, in the order of its ID, whose symbol an earlier one has, or
+    /// nil where each has a symbol of its own. The module declares one function by each symbol, so a second would
+    /// reach another function than the program means.
+    private static func cSymbolViolation(in program: IRProgram) -> IRViolation? {
+        var declaring: [String: String] = [:]
+        for id in program.functions.ids {
+            let declaration = program.functions[id]
+            guard case .external(let symbol) = declaration.kind else { continue }
+            if let earlier = declaring[symbol] {
+                let message = "the IR declares the C function '\(declaration.name)' by the symbol '\(symbol)', "
+                    + "which the C function '\(earlier)' has"
+                return IRViolation(function: declaration.name, message: message)
+            }
+            declaring[symbol] = declaration.name
+        }
+        return nil
     }
 
     private static func list(_ parameters: [FunctionParameter]) -> String {

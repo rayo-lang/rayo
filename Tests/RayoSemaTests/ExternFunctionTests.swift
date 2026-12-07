@@ -82,6 +82,13 @@ struct ExternFunctionTests {
         ])
     }
 
+    @Test func `an 'extern' function in another language takes no C symbol from a C function of its name`() {
+        let reported = diagnostics(program("extern(d) func f()\nextern(c) func f()", main: "unsafe f()"))
+        #expect(reported.map(\.description) == [
+            "1:8: error[E0407]: 'd' isn't a language Rayo calls; write 'extern(c)' for a C function",
+        ])
+    }
+
     @Test func `two 'extern(c)' functions of one name are an error, since both would be one C symbol`() {
         let source = program("extern(c) func abs(_ x: CInt) -> CInt\nextern(c) func abs(_ x: CLong) -> CLong")
         #expect(diagnostics(source).map(\.description) == [

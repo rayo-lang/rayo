@@ -1,4 +1,5 @@
 import LLVM
+import RayoCheckedProgram
 import RayoIR
 @testable import RayoLLVM
 import Testing
@@ -20,7 +21,7 @@ private func calling(_ callee: String, _ arguments: String, declaring declaratio
 @Suite("Calling a C function")
 struct CFunctionTests {
     @Test func `a C function is declared by its C name, in the target's C calling convention`() throws {
-        let declaration = "extern(c) func \"abs(_: Int32)\"(_: Int32) -> Int32"
+        let declaration = "extern(c, \"abs\") func \"abs(_: Int32)\"(_: Int32) -> Int32"
         let text = calling("abs(_: Int32)", "Int32 -7", declaring: declaration)
         try withEmitted(try executable(text)) { module in
             // LLVM IR names no calling convention for a function in C's, which LLVM passes values in as the module's
@@ -46,7 +47,7 @@ struct CFunctionTests {
               _ = call "\(name)"(Int8 -1, UInt16 2, true, Int64 3, read %1 @1:1-1:2) @1:1-1:2
               return
             }
-            extern(c) func "\(name)"(_: Int8, _: UInt16, _: Bool, _: Int64, _: *Int) -> Int8
+            extern(c, "f") func "\(name)"(_: Int8, _: UInt16, _: Bool, _: Int64, _: *Int) -> Int8
             """
         try withEmitted(try executable(text)) { module in
             let declared = try function(named: "f", in: module)
@@ -69,7 +70,7 @@ struct CFunctionTests {
               \(printInt("%1", through: 1))
               return
             }
-            extern(c) func "abs(_: Int32)"(_: Int32) -> Int32
+            extern(c, "abs") func "abs(_: Int32)"(_: Int32) -> Int32
             """
         #expect(try run(text, in: build) == .init(printed: "7\n"))
     }
@@ -89,8 +90,51 @@ struct CFunctionTests {
               \(printBool("%1", through: 1))
               return
             }
-            extern(c) func "rayo_test_negated(_: Bool)"(_: Bool) -> Bool
+            extern(c, "rayo_test_negated") func "rayo_test_negated(_: Bool)"(_: Bool) -> Bool
             """
         #expect(try run(text, in: build) == .init(printed: "false\ntrue\n"))
+    }
+}
+
+@Suite("Passing an integer to C as the target's C calling convention has it")
+struct CArgumentExtensionTests {
+    // Each target's C calling convention as clang lowers it. Every one has the caller extend an integer or a Bool
+    // narrower than C's `int`, 16 bits on AVR and MSP430 and 32 elsewhere. RISC-V, MIPS and LoongArch, on their 64-bit
+    // processors, also extend a 32-bit integer, signed or not, by its sign to fill a register, and 64-bit PowerPC and
+    // SystemZ and SPARC extend it as its signedness says.
+    @Test(arguments: [
+        ("x86_64-unknown-linux-gnu", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
+        ("x86_64-pc-windows-msvc", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
+        ("arm64-apple-macosx", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
+        ("i686-unknown-linux-gnu", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
+        ("riscv32-unknown-linux-gnu", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
+        ("riscv64-unknown-linux-gnu", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
+        ("mips64el-unknown-linux-gnuabi64", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
+        ("mipsisa64r6el-unknown-linux-gnuabi64", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
+        ("loongarch64-unknown-linux-gnu", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
+        ("powerpc64le-unknown-linux-gnu", "i8 signext, i16 zeroext, i32 signext, i32 zeroext, i64, i1 zeroext"),
+        ("s390x-unknown-linux-gnu", "i8 signext, i16 zeroext, i32 signext, i32 zeroext, i64, i1 zeroext"),
+        ("sparcv9-unknown-linux-gnu", "i8 signext, i16 zeroext, i32 signext, i32 zeroext, i64, i1 zeroext"),
+        ("avr-unknown-unknown", "i8 signext, i16, i32, i32, i64, i1 zeroext"),
+        ("msp430-unknown-unknown", "i8 signext, i16, i32, i32, i64, i1 zeroext"),
+    ])
+    func `the caller extends an argument as the target's C calling convention has it`(
+        triple: String, parameters: String,
+    ) throws {
+        #expect(try cFunctionDeclaration(on: triple) == "declare void @f(\(parameters))\n")
+    }
+
+    /// The declaration, as LLVM IR writes it, of a C function `f` that takes an Int8, a UInt16, an Int32, a UInt32, an
+    /// Int64 and a Bool, and returns nothing, as `triple`'s C calling convention passes them.
+    private func cFunctionDeclaration(on triple: String) throws -> String {
+        let context = Context()
+        let module = context.makeModule(named: "main.rayo")
+        let lowering = SignatureLowering(types: LLVMTypes(TypeTable(structs: []), in: context))
+        let types: [ScalarType] = [.int8, .uint16, .int32, .uint32, .int64, .bool]
+        let parameters = types.map { FunctionParameter(label: nil, convention: .borrowed, type: .scalar($0)) }
+        let signature = lowering.lowerC(parameters, returning: .void, on: CArgumentExtension(triple: triple),
+                                        in: context)
+        module.addFunction(named: "f", type: signature.type, parameterAttributes: signature.parameterAttributes)
+        return try function(named: "f", in: module).text
     }
 }
