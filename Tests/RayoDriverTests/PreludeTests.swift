@@ -1,5 +1,6 @@
 import Testing
 import RayoDriver
+import RayoRuntime
 
 struct PreludeTests {
     @Test(arguments: [["--debug"], ["--release"]])
@@ -62,5 +63,35 @@ struct PreludeTests {
         let expected = CommandResult(exitCode: 0, output: "-12\ntrue\n", errors: "")
         #expect(run(prints, options: mode) == expected)
         #expect(run(prints + "\nfunc write(_ x: Int) {\n    print(x * 2)\n}", options: mode) == expected)
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `'writeStandardOutput' writes a line's bytes from the given start to its last`(mode: [String]) {
+        let source = """
+            func main() {
+                var line: [22 of UInt8] = .init(repeating: 65)
+                line[21] = 10
+                writeStandardOutput(line, from: 0)
+                writeStandardOutput(line, from: 19)
+                writeStandardOutput(line, from: 21)
+            }
+            """
+        let expected = "AAAAAAAAAAAAAAAAAAAAA\nAA\n\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: expected, errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `'writeStandardOutput' panics and writes nothing when its start is past its line's last byte`(
+        mode: [String],
+    ) {
+        let source = """
+            func main() {
+                let line: [22 of UInt8] = .init(repeating: 65)
+                writeStandardOutput(line, from: 22)
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(
+            exitCode: ProgramRuntime.panicExitCode, output: "", errors: "std: panic: index out of range\n",
+        ))
     }
 }
