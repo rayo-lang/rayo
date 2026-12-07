@@ -31,6 +31,15 @@ extension Target {
             : (otherwise.taken, [staticIf.then] + otherwise.untaken)
     }
 
+    /// The branch of `staticIf` that a target of each other platform takes, nil for one that takes none. A condition
+    /// tests the platform alone, so a target of any architecture stands for its platform.
+    func branchesOfOtherPlatforms<Branch>(in staticIf: StaticIf<Branch>) -> [Branch?] {
+        Platform.allCases.filter { $0 != platform }.map { other in
+            // Every condition is tested on every platform, so one that fails there failed here too, and was reported.
+            try? Target(platform: other, architecture: architecture).branches(of: staticIf).taken
+        }
+    }
+
     /// The branch of `otherwise`, what follows a `static if`'s `else`, that the target takes, and those it doesn't.
     private func branches<Branch>(
         of otherwise: StaticElse<Branch>?,

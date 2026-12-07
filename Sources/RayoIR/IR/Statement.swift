@@ -20,8 +20,8 @@ public enum Statement: Equatable, Sendable {
     /// Makes the value at the place depend on the access, so that the access stays live while the value is used, as
     /// a `ref let`'s value does on the access to the place it borrows.
     case depend(Place, on: AccessID)
-    /// Marks the local as read here by code that only other targets compile, so the value it holds here counts as
-    /// read. It does nothing when it runs.
+    /// Marks the local as one whose value here another target may read, where code only it compiles runs in place of
+    /// this target's, so the value counts as read. It does nothing when it runs.
     case otherTargetRead(LocalID)
 }
 

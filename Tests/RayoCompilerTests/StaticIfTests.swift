@@ -93,6 +93,74 @@ struct StaticIfTests {
         #expect(errors(readFirst, for: targets[0]) == [])
     }
 
+    @Test(arguments: targets)
+    func `a value that one platform's branch assigns over is read where the others keep it`(target: Target) {
+        for platform in ["macOS", "linux", "windows"] {
+            for assignment in ["x = 2", "unsafe { x = 2 }", "if true {\n        x = 2\n    }"] {
+                let source = mainSource("""
+                    var x = 1
+                    static if target.platform == .\(platform) {
+                        \(assignment)
+                    }
+                    print(x)
+                    """)
+                #expect(errors(source, for: target) == [], "'\(assignment)' on \(platform)")
+            }
+
+            let field = """
+                func main() {
+                    var box = Box(n: 1)
+                    static if target.platform == .\(platform) {
+                        box.n = 2
+                    }
+                    print(box.n)
+                }
+                struct Box(var n: Int)
+                """
+            #expect(errors(field, for: target) == [], "a field on \(platform)")
+        }
+    }
+
+    @Test(arguments: targets)
+    func `a value that every platform's branch assigns over is never read`(target: Target) {
+        let source = mainSource("""
+            var x = 1
+            static if target.platform == .macOS {
+                x = 2
+            } else static if target.platform == .linux {
+                x = 3
+            } else static if target.platform == .windows {
+                x = 4
+            }
+            print(x)
+            """)
+        #expect(errors(source, for: target) == [.unreadValue(name: "x")])
+    }
+
+    @Test(arguments: targets)
+    func `a value that one platform's branch assigns, and no code reads after, is reported on every target`(
+        target: Target,
+    ) {
+        let source = mainSource("var x = 1\nstatic if target.platform == .linux {\n    x = 2\n}")
+        #expect(errors(source, for: target) == [.unreadValue(name: "x")])
+    }
+
+    @Test(arguments: targets)
+    func `a local that each platform's branch initializes is initialized after them`(target: Target) {
+        let source = mainSource("""
+            var x: Int
+            static if target.platform == .macOS {
+                x = 1
+            } else static if target.platform == .linux {
+                x = 2
+            } else {
+                x = 3
+            }
+            print(x)
+            """)
+        #expect(errors(source, for: target) == [])
+    }
+
     @Test func `a pointer that an untaken branch assigns through is read`() {
         let source = mainSource("""
             var x = 1

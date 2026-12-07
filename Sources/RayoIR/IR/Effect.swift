@@ -27,8 +27,8 @@ public enum Effect: Equatable, Sendable {
     case retire(LocalID)
     /// Leaves the function, after which its caller reads what each parameter it passed by access holds.
     case exit
-    /// Code that only other targets compile reads the local here. It keeps alive what the local holds, as a read does,
-    /// but uses no value: that code may assign the local first, or move out of it.
+    /// Another target may read the local's value here, where code only it compiles runs in place of this target's. It
+    /// keeps alive what the local holds, as a read does, but uses no value: that code may assign the local, or move it.
     case otherTargetRead(LocalID)
 
     /// The place the effect names: the one it reads, moves, stores to, begins an access to or makes depend on one.

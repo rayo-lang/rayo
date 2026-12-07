@@ -2,7 +2,7 @@
 /// types are there.
 public struct Target: Hashable, Sendable {
     /// An operating system `rayoc` compiles for, whose raw value is the name a `static if` gives it.
-    public enum Platform: String, Hashable, Sendable {
+    public enum Platform: String, CaseIterable, Hashable, Sendable {
         case macOS
         case linux
         case windows
