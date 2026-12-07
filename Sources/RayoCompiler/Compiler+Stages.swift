@@ -12,11 +12,8 @@ import RayoSyntax
 /// gives. A stage adds the errors and warnings it finds in the program to the compile's list, and throws only when
 /// `rayoc` itself can't go on. `accepted(_:errors:)` alone ends a compile for the program's errors.
 extension Compiler {
-    /// Reads the source file at `path` through `readFile`, checks it for `target`, lowers it to Rayo IR, and runs the
-    /// ownership checks on the IR, adding the program's errors and warnings to `errors`. It gives the IR the emitter
-    /// receives, without the bodies of the functions a stage found failed, and whether a function that failed to parse
-    /// may have been the file's `main`; or nil when the file isn't UTF-8 text. The program sees `prelude`, the source
-    /// of std's prelude, which `rayoc` embeds.
+    /// Checks the file at `path` for `target`, beside std's `prelude`, lowers it and runs the ownership checks, adding
+    /// its errors to `errors`. It gives the IR the emitter receives, or nil when the file isn't UTF-8 text.
     static func frontEnd(
         _ path: String, readFile: (String) -> [UInt8]?, prelude: [UInt8] = Std.prelude, for target: Target = .host,
         errors: inout [Diagnostic],
@@ -26,10 +23,8 @@ extension Compiler {
         return (try ir(of: checked.program, errors: &errors), checked.mainMayHaveFailed)
     }
 
-    /// Reads the source file at `path` through `readFile`, parses it and checks it for `target` beside `prelude`, the
-    /// source of std's prelude, adding its errors and warnings to `errors`. It gives the checked program, without the
-    /// bodies of the functions that are tainted, and whether a function that failed to parse may have been the file's
-    /// `main`; or nil when the file isn't UTF-8 text.
+    /// Parses the file at `path` and checks it for `target`, beside std's `prelude`, adding its errors to `errors`. It
+    /// gives the checked program, without the tainted bodies, or nil when the file isn't UTF-8 text.
     static func checkedProgram(
         _ path: String, readFile: (String) -> [UInt8]?, prelude: [UInt8] = Std.prelude, for target: Target = .host,
         errors: inout [Diagnostic],
@@ -84,9 +79,8 @@ extension Compiler {
         return file
     }
 
-    /// Checks `file` for `target`, where it sees `prelude`, and gives the program they make, and whether a function
-    /// that failed to parse may have been the file's `main`, adding the file's errors and warnings to `errors`. The
-    /// program holds no body for a function whose body is tainted, so the stages after this one skip it.
+    /// Checks `file` for `target`, where it sees `prelude`, adding the file's errors to `errors`. The program it gives
+    /// holds no body for a function whose body is tainted, so the stages after this one skip it.
     private static func checked(
         _ file: SourceFile, seeing prelude: SourceFile, for target: Target, errors: inout [Diagnostic],
     ) throws(CompilationError) -> (program: CheckedProgram, mainMayHaveFailed: Bool) {

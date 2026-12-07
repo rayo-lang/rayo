@@ -3,7 +3,8 @@ import Testing
 import RayoDiagnostics
 import RayoSema
 
-/// Reads every path as a file whose `main` calls each function std's prelude gives a program.
+/// Reads every path as a file whose `main` calls each `print` of std's prelude, which between them reach every
+/// function in it.
 private func callsEachPrint(_ path: String) -> [UInt8]? {
     Array("""
         func main() {
@@ -16,7 +17,7 @@ private func callsEachPrint(_ path: String) -> [UInt8]? {
 }
 
 struct PreludeTests {
-    // A fault in std's prelude would stop every compile, so each target's prelude passes every stage of its own.
+    // A fault in std's prelude would stop every compile, so it passes each stage of the front end for each target.
     @Test(arguments: [
         Target(platform: .macOS, architecture: .arm64), Target(platform: .linux, architecture: .x86_64),
         Target(platform: .windows, architecture: .x86_64),
