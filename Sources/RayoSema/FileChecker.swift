@@ -106,8 +106,10 @@ final class FileChecker {
         for declaration in file.declarations {
             switch declaration {
             case .function(let function):
-                let declaredMain = declareWritten(function)
-                main = main ?? declaredMain
+                guard let id = declareWritten(function), function.name == "main" else { continue }
+                // A `main` takes no parameters.
+                if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.range) }
+                main = main ?? id
             case .externFunction(let function):
                 declareExternal(function)
             case .structure, .failed:
@@ -120,8 +122,7 @@ final class FileChecker {
         return main
     }
 
-    /// Declares `function`, and returns its ID where it is a `main` that calls can reach, which is reported where it
-    /// takes parameters.
+    /// Declares `function`, and returns its ID where calls can reach it by its name.
     private func declareWritten(_ function: FuncDecl) -> FunctionID? {
         // Give the function its ID and its signature, and add it to the checker's functions.
         let id = FunctionID(index: functions.count)
@@ -130,11 +131,7 @@ final class FileChecker {
                                   result: declaredResult(of: function, id))
         functions.append(DeclaredFunction(signature: signature, kind: .written(function)))
 
-        // A function that calls can't reach, or isn't a `main`, starts nothing.
-        guard declare(signature, at: function.nameRange), function.name == "main" else { return nil }
-        // A `main` takes no parameters.
-        if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.range) }
-        return id
+        return declare(signature, at: function.nameRange) ? id : nil
     }
 
     /// Declares `function`, a C function that only `unsafe` code calls. Reports a language other than C, a parameter
