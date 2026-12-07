@@ -29,7 +29,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(103, error: "the '}' has no matching '{'")
     case unmatchedBrace
 
-    @Code(104, error: "expected 'func' or 'struct' to begin a declaration, found {found}")
+    @Code(104, error: "expected 'func', 'struct' or 'extern' to begin a declaration, found {found}")
     case missingDeclaration(found: FoundToken)
 
     @Code(105, error: "expected a newline or ';' after the declaration, found {found}")
@@ -131,6 +131,15 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(138, error: "the code nests more than {limit} levels deep")
     case nestingTooDeep(limit: Int)
+
+    @Code(139, error: "expected the function's language in parentheses after 'extern', such as '(c)', found {found}")
+    case missingExternLanguage(found: FoundToken)
+
+    @Code(140, error: "expected 'func' after the function's language, found {found}")
+    case missingExternFunc(found: FoundToken)
+
+    @Code(141, error: "an 'extern' function can't have a body, since code in its language defines it")
+    case externFunctionBody
 
     // MARK: Checking
 
@@ -446,6 +455,15 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(406, error: "'{operation}' takes a type, written as its name and '.self', such as 'UInt8.self'")
     case typeValueExpected(operation: String)
+
+    @Code(407, error: "'{language}' isn't a language Rayo calls; write 'extern(c)' for a C function")
+    case unknownExternLanguage(language: String)
+
+    @Code(408, error: "an 'extern(c)' function takes and returns integers, Bools and pointers, not {type}")
+    case unsupportedCType(type: TypeName)
+
+    @Code(409, error: "'{name}' is already declared as an 'extern(c)' function, and two would be one C symbol")
+    case cSymbolDeclaredTwice(name: String)
 
     // MARK: Ownership
 

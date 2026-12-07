@@ -1,0 +1,73 @@
+import Testing
+import RayoDriver
+
+struct ExternFunctionTests {
+    // `abs` returns a CInt, which `print` takes once it is converted to an Int.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a program calls the C library's 'abs' and prints what it returns`(mode: [String]) {
+        let source = """
+            extern(c) func abs(_ x: CInt) -> CInt
+            func main() {
+                print(Int(unsafe abs(-7)))
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "7\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `'strlen' counts the bytes of a C string that a pointer to a CChar array's first element points to`(
+        mode: [String],
+    ) {
+        let source = """
+            extern(c) func strlen(_ s: *CChar) -> UInt
+            func main() {
+                let hello: [6 of CChar] = [104, 101, 108, 108, 111, 0]
+                print(unsafe strlen(ptr(to: hello[0])))
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "5\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `'memcpy' copies one array into another, and returns the pointer to the copy`(mode: [String]) {
+        let source = """
+            extern(c) func memcpy(_ to: *UInt8, _ from: *UInt8, _ count: UInt) -> *UInt8
+            func main() {
+                let from: [8 of UInt8] = [1, 2, 3, 4, 5, 6, 7, 8]
+                var to: [8 of UInt8] = [0, 0, 0, 0, 0, 0, 0, 0]
+                let destination = unsafe ptr(to: mutable to[0])
+                let copied = unsafe memcpy(destination, ptr(to: from[0]), 8)
+                print(copied == destination)
+                print(Int(to[0]))
+                print(Int(to[7]))
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "true\n1\n8\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a call of a C function with no result compiles and runs`(mode: [String]) {
+        let source = """
+            extern(c) func srand(_ seed: CUInt)
+            func main() {
+                unsafe srand(7)
+                print(true)
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "true\n", errors: ""))
+    }
+
+    @Test func `a C function that no library the program links defines fails the link, which 'rayo' reports`() {
+        let source = """
+            extern(c) func rayo_undefined_c_function() -> CInt
+            func main() {
+                print(Int(unsafe rayo_undefined_c_function()))
+            }
+            """
+        let result = run(source)
+        #expect(result.exitCode == 1)
+        #expect(result.output == "")
+        #expect(result.errors.hasPrefix("rayo: clang failed:\n"))
+        #expect(result.errors.contains("rayo_undefined_c_function"))
+    }
+}

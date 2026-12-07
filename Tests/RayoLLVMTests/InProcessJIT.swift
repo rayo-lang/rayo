@@ -4,6 +4,7 @@ import RayoLLVMTestSupport
 
 /// A module run in this process, with a call to the runtime's `rayo.panic` ending the call that reached it instead of
 /// the process, and each call to one of the runtime's print functions adding to the call's output instead of printing.
+/// The C functions the test support defines are there for the module to call.
 struct InProcessJIT: ~Copyable {
     /// What a call came to: the value it returned, or the message of the panic that ended it.
     enum Call {
@@ -28,6 +29,8 @@ struct InProcessJIT: ~Copyable {
         try jit.define(RuntimeFunction.print(.int).symbol, at: rayo_test_print_int_address())
         try jit.define(RuntimeFunction.print(.uint).symbol, at: rayo_test_print_uint_address())
         try jit.define(RuntimeFunction.print(.bool).symbol, at: rayo_test_print_bool_address())
+        // A program may call the test's own C functions, as one calls the C library's.
+        try jit.define("rayo_test_negated", at: rayo_test_negated_address())
         try jit.add(module)
         self.jit = jit
     }

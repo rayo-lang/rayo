@@ -285,6 +285,7 @@ struct CallChecker {
                       in range: SourceRange) -> CheckedExpr? {
         // A call whose arguments fit no candidate was reported.
         guard let match = match(arguments, among: candidates, named: name, in: range) else { return nil }
+        if match.signature.isUnsafe { expressions.requireUnsafe(for: match.signature.labeledName, at: range) }
 
         // A result type that isn't known was reported in the function that gives it, or here as a cycle.
         guard let result = expressions.file.result(of: match.signature, calledAt: range) else { return nil }

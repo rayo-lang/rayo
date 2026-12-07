@@ -249,6 +249,32 @@ struct ParserErrorTests {
         #expect(errors(source) == [expected])
     }
 
+    @Test(arguments: [
+        "extern(c) func abs(_ x: CInt) -> CInt", "extern(c) func exit(_ status: CInt)", "extern(c) func f()",
+        "extern(d) func f()", "extern(c) func f(count n: UInt,) -> *UInt8\nfunc main() {}",
+    ])
+    func `an 'extern' function is a language in parentheses, then a function's header`(source: String) {
+        #expect(errors(source) == [])
+    }
+
+    @Test(arguments: [
+        ("extern func f()", ErrorCode.missingExternLanguage(found: .token("func"))),
+        ("extern() func f()", .missingExternLanguage(found: .token(")"))),
+        ("extern(c func f()", .missingExternLanguage(found: .token("func"))),
+        ("extern(c) f()", .missingExternFunc(found: .token("f"))),
+        ("extern(c) func f(x)", .missingParameterType(found: .token(")"))),
+        ("extern(c) func f() -> Int g()", .unendedDeclaration(found: .token("g"))),
+    ])
+    func `malformed 'extern' functions`(source: String, expected: ErrorCode) {
+        #expect(errors(source) == [expected])
+    }
+
+    @Test func `a body on an 'extern' function is reported, and the parser goes on after it`() {
+        #expect(errors("extern(c) func abs(_ x: CInt) -> CInt {\n    copy\n}\nfunc g() { copy }") == [
+            .externFunctionBody, .missingCopiedName(found: .newline), .missingCopiedName(found: .token("}")),
+        ])
+    }
+
     @Test func `each item in a struct's body that begins no declaration is reported, and the parser goes on`() {
         #expect(errors("struct S {\n    func f() {}\n    let x = 1\n    var y\n}\nfunc g() { copy }") == [
             .missingDeclaration(found: .token("let")), .missingDeclaration(found: .token("var")),

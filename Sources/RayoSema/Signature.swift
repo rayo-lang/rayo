@@ -8,10 +8,18 @@ struct Signature: CustomStringConvertible {
     var target: CallTarget
     var parameters: [Parameter]
     var result: DeclaredResult
+    /// Whether only `unsafe` code calls the function, as it is for a C function, whose code the compiler can't check.
+    var isUnsafe = false
 
     /// The name and the parameters, such as `f(_: Int, by: Bool)`, which tell the function apart from every other.
     var description: String {
         FunctionDeclaration.name(name, parameters: parameters.map { (label: $0.label, type: $0.spelledType) })
+    }
+
+    /// The name and the parameters' labels, such as `memcpy(_:_:_:)`, as an error names what a call calls.
+    var labeledName: String {
+        let labels = parameters.map { "\($0.label ?? "_"):" }.joined()
+        return "\(name)(\(labels))"
     }
 
     /// Whether the declaration failed: a parameter's type or the written result type isn't known, which was reported

@@ -14,6 +14,8 @@ final class FileChecker {
     private var bodies: [FunctionID: BodyCheck] = [:]
     /// The functions whose bodies are being checked.
     private var checking: Set<FunctionID> = []
+    /// The names of the C functions declared so far, each of which is a C symbol.
+    private var externalNames: Set<String> = []
 
     /// What checking a body gave: the body, nil for a function without one, and its function's result type, which
     /// is nil when it isn't known.
@@ -27,9 +29,11 @@ final class FileChecker {
         declarations = Declarations(names: TopLevelNames(of: file), for: target)
         // A function that failed to parse is declared before any other, so every use of its name finds it. A type that
         // failed to parse is declared with the other types' names.
-        for case .failed(let declaration) in file.declarations {
-            guard case .function = declaration.parts, let name = declaration.name else { continue }
-            declarations.declareUnparsedFunction(named: name)
+        for declaration in file.declarations {
+            guard case .failed(let failed) = declaration, !declaration.declaresType, let name = failed.name else {
+                continue
+            }
+            declarations.declareFailedFunction(named: name)
         }
     }
 
@@ -96,15 +100,21 @@ final class FileChecker {
     /// Declares the file's functions, then the prelude's functions they and the structs leave free, and returns the
     /// first `main`.
     private func declareFunctions() -> FunctionID? {
-        // Declare each function, and note the first `main` declared, which is where the program starts.
+        // Declare each function in source order, and note the first `main` declared, which is where the program
+        // starts.
         var main: FunctionID?
-        for case .function(let function) in file.declarations {
-            let (id, isDeclared) = declare(function)
-            // A function that isn't declared, or isn't a `main`, starts nothing.
-            guard isDeclared, function.name == "main" else { continue }
-            main = main ?? id
-            // A `main` takes no parameters.
-            if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.range) }
+        for declaration in file.declarations {
+            switch declaration {
+            case .function(let function):
+                guard let id = declareWritten(function), function.name == "main" else { continue }
+                // A `main` takes no parameters.
+                if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.range) }
+                main = main ?? id
+            case .externFunction(let function):
+                declareExternal(function)
+            case .structure, .failed:
+                continue
+            }
         }
 
         // Declare the prelude's functions that the file's structs and functions leave free.
@@ -112,10 +122,8 @@ final class FileChecker {
         return main
     }
 
-    /// Gives `function` the next ID, and returns it and whether calls can reach the function by its name. Reports a
-    /// function whose name belongs to a type, which calls still reach, and one that takes arguments as a function
-    /// before it does, which they don't.
-    private func declare(_ function: FuncDecl) -> (id: FunctionID, isDeclared: Bool) {
+    /// Declares `function`, and returns its ID where calls can reach it by its name.
+    private func declareWritten(_ function: FuncDecl) -> FunctionID? {
         // Give the function its ID and its signature, and add it to the checker's functions.
         let id = FunctionID(index: functions.count)
         let parameters = function.parameters.map(parameter(from:))
@@ -123,18 +131,50 @@ final class FileChecker {
                                   result: declaredResult(of: function, id))
         functions.append(DeclaredFunction(signature: signature, kind: .written(function)))
 
-        // Declare the function, reporting a name it can't take.
+        return declare(signature, at: function.nameRange) ? id : nil
+    }
+
+    /// Declares `function`, a C function that only `unsafe` code calls. Reports a language other than C, a parameter
+    /// or a result that C can't pass, and a C function whose name another has, since both would be one C symbol.
+    private func declareExternal(_ function: ExternFuncDecl) {
+        // C is the one language whose functions Rayo calls. A function in another fails, so it takes no C symbol,
+        // and its uses report nothing more.
+        guard function.language == "c" else {
+            errors.report(.unknownExternLanguage(language: function.language), at: function.languageRange)
+            declarations.declareFailedFunction(named: function.name)
+            return
+        }
+
+        // Give the function its ID and its signature, and add it to the checker's functions.
+        let id = FunctionID(index: functions.count)
+        let parameters = function.parameters.map(cParameter(from:))
+        let signature = Signature(name: function.name, target: .callee(.function(id)), parameters: parameters,
+                                  result: cResult(of: function), isUnsafe: true)
+        functions.append(DeclaredFunction(signature: signature, kind: .external(function)))
+
+        // A C function whose name another has already is reported, and no call reaches it.
+        guard externalNames.insert(function.name).inserted else {
+            errors.report(.cSymbolDeclaredTwice(name: function.name), at: function.nameRange)
+            return
+        }
+        _ = declare(signature, at: function.nameRange)
+    }
+
+    /// Declares the function `signature` describes, whose name the source writes at `nameRange`, and returns whether
+    /// calls can reach it by its name. Reports a function whose name belongs to a type, which calls still reach, and
+    /// one that takes arguments as a function before it does, which they don't.
+    private func declare(_ signature: Signature, at nameRange: SourceRange) -> Bool {
         let isDeclared = declarations.declare(signature)
-        if declarations.kind(of: function.name) == .type {
+        if declarations.kind(of: signature.name) == .type {
             // A function whose name belongs to a type is reported, and still declared: a call looks up functions
             // alone, so it still finds the function, and raises no error of its own.
-            errors.report(.alreadyDeclared(name: function.name), at: function.nameRange)
+            errors.report(.alreadyDeclared(name: signature.name), at: nameRange)
         } else if !isDeclared {
             // A function with the name, labels and parameter types of one before it is reported, since no call
             // could reach it.
-            errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: function.nameRange)
+            errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: nameRange)
         }
-        return (id, isDeclared)
+        return isDeclared
     }
 
     /// Makes the signature's parameter from the one the declaration writes: a `&T` parameter borrows its argument,
@@ -165,6 +205,36 @@ final class FileChecker {
         // Only a built-in is lent a temporary.
         return Parameter(label: parameter.label, convention: convention, type: type,
                          spelledType: parameter.spelledType, lentTemporary: .unsupported, kind: .function)
+    }
+
+    /// Makes the signature's parameter from one that a C function's declaration writes, as a Rayo function's is made.
+    /// A reference, or a type that C can't pass, is reported, and leaves the parameter without a type.
+    private func cParameter(from written: Param) -> Parameter {
+        var parameter = parameter(from: written)
+        guard let type = parameter.type else { return parameter }
+
+        // A reference is named as the source writes it, and any other type by its name.
+        if parameter.convention != .owned {
+            errors.report(.unsupportedCType(type: .named(written.spelledType)), at: written.range)
+            parameter.type = nil
+        } else if !type.passesToC {
+            errors.report(.unsupportedCType(type: declarations.typeName(of: type)), at: written.type.range)
+            parameter.type = nil
+        }
+        return parameter
+    }
+
+    /// The result type that the C function `function` declares: Void where none is written. A type that C can't
+    /// return is reported, and fails the declaration.
+    private func cResult(of function: ExternFuncDecl) -> DeclaredResult {
+        guard let written = function.result else { return .type(.void) }
+        // A written type that names no type was reported where it is written.
+        guard let type = declarations.resolve(written, reporting: errors) else { return .failed }
+        guard type == .void || type.passesToC else {
+            errors.report(.unsupportedCType(type: declarations.typeName(of: type)), at: written.range)
+            return .failed
+        }
+        return .type(type)
     }
 
     /// The result type that `function`, which is `id`, declares, or `.givenByBody` where its body gives it.
@@ -258,6 +328,8 @@ final class FileChecker {
         case .written(let declaration): checkBody(of: declaration, as: function.signature)
         // A primary initializer has no body, and makes its struct.
         case .primaryInitializer(let id): BodyCheck(result: .named(.structure(id)), body: nil)
+        // A C function's body is C's, and its declaration gives its result type.
+        case .external: BodyCheck(result: function.signature.result.type, body: nil)
         }
     }
 

@@ -34,13 +34,18 @@ public enum FunctionKind: Equatable, Sendable {
     /// A struct's primary initializer, which the struct declares with no body: it takes each field's value, owned,
     /// in the order the struct declares its fields, and makes the struct of them.
     case primaryInitializer(StructID)
+    /// A C function that the program declares with `extern(c)` and a linked library defines. Calls reach it by its C
+    /// name, `symbol`, in the target's C calling convention, and pass it only integers, Bools and pointers.
+    case external(symbol: String)
 
-    /// The word the program's text starts the declaration with: `func` for a function the source writes, and `init`
-    /// for a primary initializer.
+    /// The words the program's text starts the declaration with: `func` for a function the source writes, `init` for
+    /// a primary initializer, and, for a C function, `extern(c, "symbol") func`, which states its symbol, since no
+    /// rule gives it from the function's name.
     package var keyword: String {
         switch self {
         case .written: "func"
         case .primaryInitializer: "init"
+        case .external(let symbol): "extern(c, \"\(symbol)\") func"
         }
     }
 }

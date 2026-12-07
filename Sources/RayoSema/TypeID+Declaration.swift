@@ -13,7 +13,7 @@ extension TypeID {
             case .structure(let structure):
                 defer { structCount += 1 }
                 return .structure(StructID(index: structCount, name: structure.name))
-            case .function, .failed:
+            case .function, .externFunction, .failed:
                 return nil
             }
         }

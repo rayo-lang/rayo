@@ -29,8 +29,9 @@ public enum IRVerifier {
         try LocalLifeVerifier(body: body, of: declaration.name).verify()
     }
 
-    /// The first violation in `program`: of a function's declaration, in the order of its ID, or else the first that
-    /// `verifyBody` throws for a function's body and declaration, in the order of its ID.
+    /// The first violation in `program`: of a function's declaration, in the order of its ID, then of the C functions'
+    /// symbols, or else the first that `verifyBody` throws for a function's body and declaration, in the order of its
+    /// ID.
     private static func firstViolation(
         in program: IRProgram,
         verifyingEachBodyBy verifyBody: (IRBody, FunctionDeclaration) throws(IRViolation) -> Void,
@@ -38,7 +39,9 @@ public enum IRVerifier {
         for id in program.functions.ids {
             if let violation = nameViolation(of: program.functions[id]) { return violation }
             if let violation = initializerViolation(of: id, in: program) { return violation }
+            if let violation = cFunctionViolation(of: id, in: program) { return violation }
         }
+        if let violation = cSymbolViolation(in: program) { return violation }
 
         for (id, body) in program.definedFunctions {
             // The first violation found ends the check.
@@ -108,6 +111,48 @@ public enum IRVerifier {
             nil
         }
         return message.map { IRViolation(function: declaration.name, message: $0) }
+    }
+
+    /// The violation of the function `id` of `program`, where it is a C function that a call can't reach as C's
+    /// calling convention passes values: one that takes anything but owned integers, Bools and pointers, or returns
+    /// anything but those or Void, or has a body, or that a run starts at.
+    private static func cFunctionViolation(of id: FunctionID, in program: IRProgram) -> IRViolation? {
+        let declaration = program.functions[id]
+        guard case .external = declaration.kind else { return nil }
+        let function = "C function '\(declaration.name)'"
+        let cTypes = "where C takes and returns integers, Bools and pointers"
+        let unpassed = declaration.parameters.first { $0.convention != .owned || !$0.type.passesToC }
+
+        let message: String? = if let unpassed {
+            "the IR's \(function) takes \(unpassed.convention.spelling(of: unpassed.type)), \(cTypes)"
+        } else if declaration.result != .void, !declaration.result.passesToC {
+            "the IR's \(function) returns \(declaration.result), \(cTypes)"
+        } else if program.bodies[id] != nil {
+            "the IR gives the \(function) a body"
+        } else if program.main == id {
+            "the IR starts a run at the \(function)"
+        } else {
+            nil
+        }
+        return message.map { IRViolation(function: declaration.name, message: $0) }
+    }
+
+    /// The violation of the first C function of `program`, in the order of its ID, whose symbol an earlier one has, or
+    /// nil where each has a symbol of its own. The module declares one function by each symbol, so a second would
+    /// reach another function than the program means.
+    private static func cSymbolViolation(in program: IRProgram) -> IRViolation? {
+        var declaring: [String: String] = [:]
+        for id in program.functions.ids {
+            let declaration = program.functions[id]
+            guard case .external(let symbol) = declaration.kind else { continue }
+            if let earlier = declaring[symbol] {
+                let message = "the IR declares the C function '\(declaration.name)' by the symbol '\(symbol)', "
+                    + "which the C function '\(earlier)' has"
+                return IRViolation(function: declaration.name, message: message)
+            }
+            declaring[symbol] = declaration.name
+        }
+        return nil
     }
 
     private static func list(_ parameters: [FunctionParameter]) -> String {

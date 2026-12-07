@@ -1,8 +1,9 @@
 import LLVM
 import RayoCheckedProgram
 
-/// Decides how a function's parameters and result are passed in Rayo's calling convention, which nothing outside the
-/// program sees, and the LLVM signature that follows, and which values are small.
+/// Decides how a function's parameters and result are passed, in Rayo's calling convention, which nothing outside the
+/// program sees, or for a C function in the target's C one, and the LLVM signature that follows, and which values are
+/// small.
 struct SignatureLowering {
     /// The most scalars a small value splits into.
     static let smallValueScalarLimit = 2
@@ -22,6 +23,33 @@ struct SignatureLowering {
         return LoweredSignature(
             parameters: passings, resultType: resultType, result: result, type: type, returnedStruct: returnedStruct,
         )
+    }
+
+    /// How a C function that takes `parameters` and returns a value of `resultType`, each an integer, a Bool or a
+    /// pointer, passes them in the target's C calling convention, whose caller extends the arguments that
+    /// `argumentExtension` says, and its LLVM type, made in `context`. LLVM passes each scalar as that convention
+    /// says, given its type and the module's target.
+    func lowerC(
+        _ parameters: [FunctionParameter], returning resultType: RayoType, on argumentExtension: CArgumentExtension,
+        in context: borrowing Context,
+    ) -> LoweredSignature {
+        let passings = parameters.map { cPassing(of: $0.type, on: argumentExtension) }
+        // The caller reads the result at its own width, relying on no extension of it, so whether the callee
+        // extends it, as some targets' C has it do, makes no difference.
+        let result = ResultPassing.direct(types.scalars(of: resultType))
+        let type = functionType(passing: passings, returning: result, as: nil, in: context)
+        return LoweredSignature(
+            parameters: passings, resultType: resultType, result: result, type: type, returnedStruct: nil,
+        )
+    }
+
+    /// How a C function takes an argument of `type`, an integer, a Bool or a pointer: as itself, extended to a wider
+    /// register where `argumentExtension` says the target's C calling convention has the caller extend it.
+    private func cPassing(of type: RayoType, on argumentExtension: CArgumentExtension) -> ParameterPassing {
+        let scalar = Scalar(steps: [], type: type)
+        guard case .scalar(let scalarType) = type,
+              let attribute = argumentExtension.attribute(extending: scalarType) else { return .direct([scalar]) }
+        return .extended(scalar, attribute)
     }
 
     /// Whether a value of `type` is small: whether it splits into at most `smallValueScalarLimit` scalars. A small
@@ -128,6 +156,7 @@ struct SignatureLowering {
     private func llvmTypes(passing parameter: ParameterPassing, in context: borrowing Context) -> [AnyType] {
         switch parameter {
         case .direct(let scalars): scalars.map { types.llvmType($0.type) }
+        case .extended(let scalar, _): [types.llvmType(scalar.type)]
         case .callerPlace, .filledSlot: [context.pointerType]
         }
     }

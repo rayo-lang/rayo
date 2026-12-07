@@ -45,6 +45,14 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
         return source.widens(to: targetScalar)
     }
 
+    /// Whether an `extern(c)` function takes and returns values of the type: an integer, a Bool or a pointer.
+    package var passesToC: Bool {
+        switch self {
+        case .scalar, .pointer: true
+        case .void, .named, .array: false
+        }
+    }
+
     /// Whether the type is implicitly copyable: a value of it that a position takes from a place is copied, and the
     /// place keeps its value, with no `copy` written. A scalar type is, and so is a pointer, one machine value. An
     /// array never is, and a struct is only by listing the conformance, which a struct declaration can't, so no struct

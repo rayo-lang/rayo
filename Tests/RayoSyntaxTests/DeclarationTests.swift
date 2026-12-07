@@ -6,10 +6,12 @@ private func summary(of declaration: Declaration) -> String {
     let name = declaration.name.map { " \($0)" } ?? ""
     return switch declaration {
     case .function: "func" + name
+    case .externFunction: "extern func" + name
     case .structure: "struct" + name
     case .failed(let failed):
         switch failed.parts {
         case .function: "failed func" + name
+        case .externFunction: "failed extern func" + name
         case .structure: "failed struct" + name
         }
     }
@@ -58,8 +60,32 @@ struct DeclarationTests {
         #expect(function.result?.spelling == "*[2 of Int]")
     }
 
+    @Test func `an 'extern' function is its language, its name, its parameters and its result, with no body`() {
+        let file = Parser.parse("extern(c) func memcpy(_ to: *UInt8, from: *UInt8, _ count: UInt) -> *UInt8").file
+        guard case .externFunction(let function)? = file.declarations.first else {
+            Issue.record("expected an extern function, found \(file.declarations)")
+            return
+        }
+        #expect((function.language, function.name) == ("c", "memcpy"))
+        #expect((function.languageRange.start.column, function.languageRange.end.column) == (8, 9))
+        #expect(function.parameters.map(\.label) == [nil, "from", nil])
+        #expect(function.parameters.map(\.spelledType) == ["*UInt8", "*UInt8", "UInt"])
+        #expect(function.result?.spelling == "*UInt8")
+    }
+
+    @Test func `an 'extern' function may leave out its result`() {
+        let file = Parser.parse("extern(c) func exit(_ status: CInt)\nfunc main() {}").file
+        #expect(file.declarations.map(summary(of:)) == ["extern func exit", "func main"])
+        guard case .externFunction(let function)? = file.declarations.first else {
+            Issue.record("expected an extern function, found \(file.declarations)")
+            return
+        }
+        #expect(function.result?.spelling == nil)
+    }
+
     @Test(arguments: [
         ("struct S", true), ("struct S(var x)", true), ("struct", true), ("func f() {}", false), ("func (", false),
+        ("extern(c) func f()", false), ("extern(c) func (", false), ("extern c", false),
     ])
     func `a struct declares a type, and a function doesn't, whether or not it parsed`(
         source: String, declaresType: Bool,

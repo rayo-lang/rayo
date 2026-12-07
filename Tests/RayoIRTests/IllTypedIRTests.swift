@@ -85,6 +85,23 @@ struct IllTypedIRTests {
         #expect(IRVerifier.verify(makingBool, from: .lowering) == makesBoolViolation)
     }
 
+    @Test func `a C function with a body, or that a run starts at, is a violation`() throws {
+        let text = main("bb0:\n  return", after: "extern(c, \"f\") func \"f()\"() -> Void")
+        let program = try IRParser.program(from: text)
+        let cFunction = FunctionID(index: 1)
+        #expect(IRVerifier.verify(program, from: .lowering) == nil)
+
+        var withBody = program
+        withBody.bodies[cFunction] = program.bodies[FunctionID(index: 0)]
+        let hasBody = IRViolation(function: "f()", message: "the IR gives the C function 'f()' a body")
+        #expect(IRVerifier.verify(withBody, from: .lowering) == hasBody)
+
+        var startingRun = program
+        startingRun.main = cFunction
+        let startsRun = IRViolation(function: "f()", message: "the IR starts a run at the C function 'f()'")
+        #expect(IRVerifier.verify(startingRun, from: .lowering) == startsRun)
+    }
+
     @Test func `an array of elements of another type than it names is a violation`() throws {
         let program = try IRParser.program(from: computing(
             "array of Int(read %0 @1:1-1:2, read %1 @1:1-1:2)", on: ["Int", "Bool"], into: "[2 of Int]",
@@ -170,6 +187,33 @@ private func addressing(_ begin: String, _ argument: String, lent: String) -> St
 }
 
 private let illTypedIR = [
+    IllTypedIR(
+        testDescription: "a C function that borrows its argument",
+        text: main("bb0:\n  return", after: "extern(c, \"f\") func \"f(_: &Int)\"(_: &Int) -> Void"),
+        function: "f(_: &Int)",
+        message: "the IR's C function 'f(_: &Int)' takes &Int, where C takes and returns integers, Bools and pointers",
+    ),
+    IllTypedIR(
+        testDescription: "a C function that takes a struct",
+        text: main("bb0:\n  return", after: "extern(c, \"f\") func \"f(_: Pair)\"(_: Pair) -> Void"),
+        function: "f(_: Pair)",
+        message: "the IR's C function 'f(_: Pair)' takes Pair, where C takes and returns integers, Bools and pointers",
+    ),
+    IllTypedIR(
+        testDescription: "a second C function of a symbol",
+        text: main("bb0:\n  return", after: """
+            extern(c, "f") func "f()"() -> Void
+            extern(c, "f") func "g()"() -> Void
+            """),
+        function: "g()",
+        message: "the IR declares the C function 'g()' by the symbol 'f', which the C function 'f()' has",
+    ),
+    IllTypedIR(
+        testDescription: "a C function that returns an array",
+        text: main("bb0:\n  return", after: "extern(c, \"f\") func \"f()\"() -> [2 of Int]"),
+        function: "f()",
+        message: "the IR's C function 'f()' returns [2 of Int], where C takes and returns integers, Bools and pointers",
+    ),
     IllTypedIR(
         testDescription: "an operator given an operand of a type it doesn't take",
         text: computing("add checked read %0 @1:1-1:2, read %1 @1:1-1:2", on: ["Bool", "Int"], into: "Int"),

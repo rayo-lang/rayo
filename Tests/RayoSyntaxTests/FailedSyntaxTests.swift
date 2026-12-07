@@ -23,6 +23,8 @@ struct FailedSyntaxTests {
         ("func (", false, nil, "func ("),
         ("struct S(var x Int)", true, "S", "struct S(var x Int)"),
         ("struct", true, nil, "struct"),
+        ("extern(c) func f(x) -> Int", false, "f", "extern(c) func f(x) -> Int"),
+        ("extern c func f()", false, nil, "extern c func f()"),
     ])
     func `a declaration that fails to parse stays in the tree, with its kind and the name it reached`(
         source: String, declaresType: Bool, name: String?, coveredText: String,
