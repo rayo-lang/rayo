@@ -149,6 +149,16 @@ struct StaticIfTests {
                 + "joined by '!', '&&' and '||'")
     }
 
+    @Test(arguments: ["&&", "||"], ["target.platform == .macOS", "target.platform != .macOS"])
+    func `an untestable right operand of '&&' or '||' is reported whatever the left one gives`(
+        joiner: String, left: String,
+    ) {
+        let source = mainSource("static if \(left) \(joiner) true {}")
+        let reported = diagnostics(source, for: macOS)
+        #expect(reported.map(\.code) == [.unsupportedStaticCondition])
+        #expect(coveredText(reported, in: source) == ["true"])
+    }
+
     @Test func `a platform that isn't one of the three is an error that names the three`() {
         let source = mainSource("static if target.platform == .ps5 {}")
         let reported = diagnostics(source, for: macOS)

@@ -54,28 +54,24 @@ extension Target {
     /// Whether the target meets `condition`. Throws the error of its first part that the target can't be tested
     /// against.
     private func meets(_ condition: Expr) throws(StaticConditionError) -> Bool {
-        switch condition.kind {
-        case .unary(.not, let operand):
-            return try !meets(operand)
-
-        // Both operands are tested, so an error in the right one is reported whatever the left one gives.
-        case .binary(.and, let left, let right):
-            let meetsLeft = try meets(left)
-            let meetsRight = try meets(right)
-            return meetsLeft && meetsRight
-        case .binary(.or, let left, let right):
-            let meetsLeft = try meets(left)
-            let meetsRight = try meets(right)
-            return meetsLeft || meetsRight
-
-        case .binary(.equal, let left, let right):
-            return try platform == comparedPlatform(left, right, in: condition)
-        case .binary(.notEqual, let left, let right):
-            return try platform != comparedPlatform(left, right, in: condition)
-
-        default:
-            throw .untestable(.unsupportedStaticCondition, at: condition.range)
+        return switch condition.kind {
+        case .unary(.not, let operand): try !meets(operand)
+        case .binary(.and, let left, let right): try meetsOperands(left, right) { $0 && $1 }
+        case .binary(.or, let left, let right): try meetsOperands(left, right) { $0 || $1 }
+        case .binary(.equal, let left, let right): try platform == comparedPlatform(left, right, in: condition)
+        case .binary(.notEqual, let left, let right): try platform != comparedPlatform(left, right, in: condition)
+        default: throw .untestable(.unsupportedStaticCondition, at: condition.range)
         }
+    }
+
+    /// Whether the target meets `left` and `right` as `join` combines them. Both are tested, so an error in `right` is
+    /// thrown whatever `left` gives.
+    private func meetsOperands(
+        _ left: Expr, _ right: Expr, joinedBy join: (Bool, Bool) -> Bool,
+    ) throws(StaticConditionError) -> Bool {
+        let meetsLeft = try meets(left)
+        let meetsRight = try meets(right)
+        return join(meetsLeft, meetsRight)
     }
 
     /// The platform that `comparison`, whose operands are `left` and `right`, compares `target.platform` with, which
