@@ -33,7 +33,7 @@ final class FileChecker {
             guard case .failed(let failed) = declaration, !declaration.declaresType, let name = failed.name else {
                 continue
             }
-            declarations.declareUnparsedFunction(named: name)
+            declarations.declareFailedFunction(named: name)
         }
     }
 
@@ -140,9 +140,12 @@ final class FileChecker {
     /// Declares `function`, a C function that only `unsafe` code calls. Reports a language other than C, a parameter
     /// or a result that C can't pass, and a C function whose name another has, since both would be one C symbol.
     private func declareExternal(_ function: ExternFuncDecl) {
-        // C is the one language whose functions Rayo calls.
-        if function.language != "c" {
+        // C is the one language whose functions Rayo calls. A function in another fails, so it takes no C symbol,
+        // and its uses report nothing more.
+        guard function.language == "c" else {
             errors.report(.unknownExternLanguage(language: function.language), at: function.languageRange)
+            declarations.declareFailedFunction(named: function.name)
+            return
         }
 
         // Give the function its ID and its signature, and add it to the checker's functions.
