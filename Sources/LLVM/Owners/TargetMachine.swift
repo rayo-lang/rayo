@@ -7,6 +7,9 @@ public struct TargetMachine: ~Copyable {
     /// The triple that names what the machine compiles for, which is the host's unless the machine was made for
     /// another.
     public let triple: String
+    /// LLVM's name for the target it resolved the triple to, such as `x86-64` or `aarch64`. Every spelling of a
+    /// processor that LLVM takes in a triple resolves to the one name.
+    package let targetName: String
     /// Whether the machine compiles for Windows, which its triple names as the operating system.
     public var compilesForWindows: Bool { triple.contains("-windows") }
     /// Whether the machine optimises the machine code it generates. `optimize(_:)` optimises a module's IR either way.
@@ -36,6 +39,7 @@ public struct TargetMachine: ~Copyable {
                                       optimizes ? LLVMCodeGenLevelDefault : LLVMCodeGenLevelNone,
                                       LLVMRelocPIC, LLVMCodeModelDefault)
         self.triple = triple
+        targetName = String(cString: LLVMGetTargetName(target))
         self.optimizes = optimizes
     }
 
