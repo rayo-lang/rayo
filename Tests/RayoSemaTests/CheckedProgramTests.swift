@@ -215,4 +215,18 @@ struct CheckedProgramTests {
             }
             """, toMatch: "counts")
     }
+
+    @Test func `a 'static if' gives the statements of the taken branch, after marking what the others read`() throws {
+        // No target meets the condition, so the snapshot is the same on every host.
+        try expectChecking(of: """
+            func main() {
+                let x = 1
+                static if target.platform == .macOS && target.platform == .linux {
+                    print(x)
+                } else {
+                    print(2)
+                }
+            }
+            """, toMatch: "static-if")
+    }
 }

@@ -122,15 +122,25 @@ struct BodyChecker {
     }
 
     /// Checks the branch of `staticIf` that the target takes, whose statements run where it stands, in a scope of their
-    /// own. The other branch isn't checked, so it may name what only another target declares.
+    /// own. The other branches aren't checked, so they may name what only another target declares, but the locals in
+    /// scope that they read count as read where the `static if` stands.
     private func checkStaticIf(_ staticIf: StaticIf<Block>) -> [CheckedStmt?] {
         // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
         guard let branches = expressions.file.target.branches(of: staticIf, reporting: errors) else {
             errors.taints.taint()
             return [nil]
         }
-        guard let taken = branches.taken else { return [] }
-        return check(taken).map(Optional.some)
+        let read = otherTargetReads(in: branches.untaken)
+        let taken = branches.taken.map { check($0) } ?? []
+        return (read.map { [$0] } ?? []) + taken.map(Optional.some)
+    }
+
+    /// The statement that marks the locals in scope that the names `untaken` reads name, or nil where they name none.
+    /// Each is marked before the taken branch, since another target's run reads it in place of that branch.
+    private func otherTargetReads(in untaken: [Block]) -> CheckedStmt? {
+        let names = untaken.reduce(into: Set<String>()) { names, branch in names.formUnion(branch.readNames) }
+        let locals = names.compactMap { expressions.names.local(named: $0) }.sorted()
+        return locals.isEmpty ? nil : .otherTargetReads(locals)
     }
 
     private func checkWhile(_ condition: Expr, body: Block) -> CheckedStmt? {

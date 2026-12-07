@@ -56,7 +56,7 @@ struct AccessConflicts {
 
         // Using or ending an access, making a value depend on one, starting or ending a local's life, and leaving the
         // function reach no place anew.
-        case .use, .end, .depend, .declare, .retire, .exit:
+        case .use, .end, .depend, .declare, .retire, .exit, .otherTargetRead:
             break
         }
     }

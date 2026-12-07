@@ -29,6 +29,10 @@ extension FunctionLowering {
         case .whileStmt(let condition, let alwaysHolds, let body):
             lowerWhile(condition, alwaysHolds: alwaysHolds, body)
 
+        // Another target's reads mark each local apart, and do nothing when they run.
+        case .otherTargetReads(let locals):
+            for local in locals { builder.emit(.otherTargetRead(local)) }
+
         // A `break` goes to the innermost loop's exit.
         case .breakStmt:
             jump(with: .goto(innermostLoop.exit))

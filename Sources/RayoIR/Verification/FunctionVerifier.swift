@@ -81,6 +81,12 @@ struct FunctionVerifier {
         case .depend(let place, let id):
             _ = try type(of: place)
             _ = try access(id)
+
+        // Only code of the source reads a local on another target, and a temporary is lowering's own.
+        case .otherTargetRead(let local):
+            guard case .source = body.locals[local.index] else {
+                throw violation("the IR reads the temporary %\(local.index) on another target")
+            }
         }
     }
 

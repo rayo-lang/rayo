@@ -99,6 +99,8 @@ public enum IRPrinter {
             "end \(text(of: id))"
         case .depend(let place, let id):
             "depend \(text(of: place)) on \(text(of: id))"
+        case .otherTargetRead(let local):
+            "other_target_read %\(local.index)"
         }
     }
 

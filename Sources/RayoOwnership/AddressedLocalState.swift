@@ -32,7 +32,7 @@ struct AddressedLocalState: DataflowState {
         // A declaration starts its local's life again, which no pointer to an earlier life reaches.
         case .declare(let local):
             locals.remove(local)
-        case .read, .move, .store, .begin, .use, .end, .depend, .retire, .exit:
+        case .read, .move, .store, .begin, .use, .end, .depend, .retire, .exit, .otherTargetRead:
             break
         }
     }
