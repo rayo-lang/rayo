@@ -6,7 +6,6 @@ struct WideningTests {
         ("Int8", "Int16"), ("Int16", "Int32"), ("Int32", "Int64"), ("Int8", "Int64"),
         ("UInt8", "UInt16"), ("UInt16", "UInt32"), ("UInt32", "UInt64"), ("UInt8", "UInt64"),
         ("UInt8", "Int16"), ("UInt16", "Int32"), ("UInt32", "Int64"),
-        ("Int32", "Int"), ("UInt32", "UInt"), ("UInt32", "Int"), ("UInt8", "Int"),
     ])
     func `an integer widens to a wider type of its sign, and an unsigned one to a wider signed type`(
         narrow: String, wide: String,
@@ -20,6 +19,20 @@ struct WideningTests {
         ("Int64", "Int32"), ("UInt32", "Int32"),
     ])
     func `an integer that doesn't widen to the expected type names the conversion to write`(
+        found: String, expected: String,
+    ) {
+        let (codes, covered) = codesAndCoverage(inMain: "let a: \(found) = 1\nlet b: \(expected) = a")
+        #expect(codes == [.integerDoesntWiden(found: .named(found), expected: .named(expected))])
+        #expect(covered == ["a"])
+    }
+
+    // Their width follows the target, so a widening to or from them would hold on some targets and not on others.
+    @Test(arguments: [
+        ("Int8", "Int"), ("Int16", "Int"), ("Int32", "Int"), ("UInt8", "Int"), ("UInt32", "Int"),
+        ("UInt8", "UInt"), ("UInt16", "UInt"), ("UInt32", "UInt"),
+        ("Int", "Int64"), ("UInt", "UInt64"), ("UInt", "Int64"),
+    ])
+    func `no integer widens to Int or UInt, and they widen to none`(
         found: String, expected: String,
     ) {
         let (codes, covered) = codesAndCoverage(inMain: "let a: \(found) = 1\nlet b: \(expected) = a")
@@ -70,25 +83,23 @@ struct WideningTests {
         #expect(covered == ["x32"])
     }
 
-    @Test(arguments: [("Int8", "UInt8"), ("Int", "Int64"), ("UInt64", "UInt"), ("Int", "UInt")])
+    @Test(arguments: [
+        ("Int8", "UInt8"), ("Int", "Int64"), ("UInt64", "UInt"), ("Int", "UInt"), ("Int16", "Int"), ("UInt", "UInt8"),
+    ])
     func `an operator on two types neither of which widens to the other is reported`(left: String, right: String) {
         let (codes, covered) = codesAndCoverage(inMain: "let a: \(left) = 1\nlet b: \(right) = 1\nlet c = a + b")
         #expect(codes == [.operandsDiffer(op: "+", left: .named(left), right: .named(right))])
         #expect(covered == ["a + b"])
     }
 
-    @Test(arguments: ["UInt8", "UInt16", "UInt32"])
-    func `'print' of an unsigned integer narrower than UInt is ambiguous, since it widens to Int and to UInt`(
+    @Test(arguments: ["Int8", "Int16", "Int32", "UInt8", "UInt16", "UInt32"])
+    func `'print' takes no fixed-width integer, which converts to an Int or a UInt when the program writes it`(
         type: String,
     ) {
-        let (codes, covered) = codesAndCoverage(inMain: "let u: \(type) = 1\nprint(u)")
-        #expect(codes == [.ambiguousCall(name: "print")])
-        #expect(covered == ["print(u)"])
-    }
-
-    @Test(arguments: ["Int8", "Int16", "Int32"])
-    func `'print' of a signed integer narrower than Int prints it as an Int`(type: String) {
-        #expect(errors(mainSource("let i: \(type) = 1\nprint(i)")) == [])
+        let (codes, covered) = codesAndCoverage(inMain: "let i: \(type) = 1\nprint(i)")
+        #expect(codes == [.noMatchingFunction(name: "print", arguments: type)])
+        #expect(covered == ["print(i)"])
+        #expect(errors(mainSource("let i: \(type) = 1\nprint(Int(i))\nprint(UInt(i))")) == [])
     }
 
     @Test func `a call picks the one overload that takes an argument with no widening`() {

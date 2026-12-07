@@ -81,9 +81,9 @@ struct OperatorEmitter {
         guard from != to else { return value }
         let converted = resize(integer, from: from, to: to, with: program.builder)
 
-        // A value that `target` can't hold panics where the build checks overflow. A type the source widens to holds
-        // every value of it, so that conversion loses none.
-        if program.build.checksOverflow && !source.widens(to: target) {
+        // A value that `target` can't hold panics where the build checks overflow. A type that holds every value of the
+        // source loses none.
+        if program.build.checksOverflow && !target.holdsEveryValue(of: source) {
             let isLost = emitLoss(of: integer, from: from, in: converted, to: to, with: program.builder)
             panics.panic(if: isLost, .overflow, at: range, in: program)
         }
