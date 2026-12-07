@@ -1,7 +1,7 @@
 import RayoCheckedProgram
 
-/// One of the names a program gives C's integer types by, such as `CInt` for `int`, each of which names the
-/// fixed-width integer type of its C type's size and signedness on the target.
+/// One of the names a program gives C's integer types by, such as `CInt` for `int`, each of which names the integer
+/// type of its C type's size and signedness on the target.
 enum CIntegerAlias: String, CaseIterable {
     case cChar = "CChar"
     case cSignedChar = "CSignedChar"
@@ -24,8 +24,8 @@ enum CIntegerAlias: String, CaseIterable {
         namedType(on: target).aliased(as: rawValue)
     }
 
-    /// The fixed-width integer type of the alias's C type on `target`. Every target `rayoc` compiles for has 64-bit
-    /// pointers, so the size types are 64 bits wide.
+    /// The integer type of the alias's C type on `target`: a fixed-width one for C's standard integer types, and `Int`
+    /// or `UInt` for its size types, which are as wide as the target's pointers, as `Int` and `UInt` are.
     private func namedType(on target: Target) -> ScalarType {
         switch self {
         case .cChar: target.hasSignedChar ? .int8 : .uint8
@@ -37,8 +37,10 @@ enum CIntegerAlias: String, CaseIterable {
         case .cUInt: .uint32
         case .cLong: target.hasNarrowLong ? .int32 : .int64
         case .cULong: target.hasNarrowLong ? .uint32 : .uint64
-        case .cLongLong, .cPtrDiff, .cIntPtr: .int64
-        case .cULongLong, .cSize, .cUIntPtr: .uint64
+        case .cLongLong: .int64
+        case .cULongLong: .uint64
+        case .cPtrDiff, .cIntPtr: .int
+        case .cSize, .cUIntPtr: .uint
         }
     }
 }
