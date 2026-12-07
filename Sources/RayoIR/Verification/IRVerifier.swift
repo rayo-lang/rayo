@@ -113,8 +113,7 @@ public enum IRVerifier {
         return message.map { IRViolation(function: declaration.qualifiedName, message: $0) }
     }
 
-    /// The violation of the function `id` of `program`, where it is a C function that a call can't reach as C's
-    /// calling convention passes values.
+    /// The violation of the function `id` of `program`, where it is a C function that the IR can't call through C.
     private static func cFunctionViolation(of id: FunctionID, in program: IRProgram) -> IRViolation? {
         let declaration = program.functions[id]
         guard case .external = declaration.kind else { return nil }

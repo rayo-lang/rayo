@@ -20,13 +20,9 @@ public struct FunctionDeclaration: Equatable, Sendable {
         self.kind = kind
     }
 
-    /// The declaration of a function that `qualifiedName` names, with its module.
-    package init(
-        _ qualifiedName: QualifiedName, parameters: [FunctionParameter], result: RayoType, kind: FunctionKind,
-    ) {
-        self.init(
-            name: qualifiedName.name, module: qualifiedName.module, parameters: parameters, result: result, kind: kind,
-        )
+    /// The declaration of the function that `name` names, in the module it names.
+    package init(_ name: QualifiedName, parameters: [FunctionParameter], result: RayoType, kind: FunctionKind) {
+        self.init(name: name.name, module: name.module, parameters: parameters, result: result, kind: kind)
     }
 
     /// The name qualified by the module, such as `main.f(_: Int)`, which no other function of the program has.

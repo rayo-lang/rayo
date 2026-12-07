@@ -133,7 +133,7 @@ public struct IRParser: ~Copyable {
     private mutating func function() throws(IRTextError) -> (FunctionDeclaration, IRBody?) {
         try expect(word: "func")
         let (name, parameters) = try nameAndParameters()
-        let result = try result().type
+        let result = try resultType().type
         let declaration = FunctionDeclaration(name, parameters: parameters, result: result, kind: .written)
 
         // A function without a body ends at its result.
@@ -162,7 +162,7 @@ public struct IRParser: ~Copyable {
         try expect(")")
         try expect(word: "func")
         let (name, parameters) = try nameAndParameters()
-        let result = try result().type
+        let result = try resultType().type
         return FunctionDeclaration(name, parameters: parameters, result: result, kind: .external(symbol: symbol))
     }
 
@@ -175,7 +175,7 @@ public struct IRParser: ~Copyable {
 
     /// Reads `-> Struct`, the struct a primary initializer makes, which must be a struct the text declares.
     private mutating func madeStruct() throws(IRTextError) -> StructID {
-        let (type, token) = try result()
+        let (type, token) = try resultType()
         guard case .named(.structure(let id)) = type else {
             throw IRTextError(at: token, "\(type) isn't a struct, so no primary initializer makes it")
         }
@@ -194,7 +194,7 @@ public struct IRParser: ~Copyable {
     }
 
     /// Reads `-> Type`, a function's result type, and gives the token the type starts at.
-    private mutating func result() throws(IRTextError) -> (type: RayoType, token: IRToken) {
+    private mutating func resultType() throws(IRTextError) -> (type: RayoType, token: IRToken) {
         try expect("->")
         let token = current
         return (try type(), token)

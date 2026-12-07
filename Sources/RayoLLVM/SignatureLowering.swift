@@ -26,7 +26,8 @@ struct SignatureLowering {
     }
 
     /// How a C function that takes `parameters` and returns a value of `resultType` passes them in the target's C
-    /// calling convention, which `argumentExtension` gives, and its LLVM type, made in `context`.
+    /// calling convention, whose caller extends the arguments `argumentExtension` says, and its LLVM type, made in
+    /// `context`.
     func lowerC(
         _ parameters: [FunctionParameter], returning resultType: RayoType, on argumentExtension: CArgumentExtension,
         in context: borrowing Context,
@@ -46,8 +47,8 @@ struct SignatureLowering {
     private func cPassing(of type: RayoType, on argumentExtension: CArgumentExtension) -> ParameterPassing {
         let scalar = Scalar(steps: [], type: type)
         guard case .scalar(let scalarType) = type,
-              let widening = argumentExtension.extending(scalarType) else { return .direct([scalar]) }
-        return .extended(scalar, widening)
+              let `extension` = argumentExtension.extension(of: scalarType) else { return .direct([scalar]) }
+        return .extended(scalar, `extension`)
     }
 
     /// Whether a value of `type` is small: whether it splits into at most `smallValueScalarLimit` scalars. A small

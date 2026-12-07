@@ -33,7 +33,7 @@ enum ParameterPassing: Equatable {
     var llvmParameterAttributes: [[Attribute]] {
         switch self {
         case .direct(let scalars): Array(repeating: [], count: scalars.count)
-        case .extended(_, let widening): [[widening.attribute]]
+        case .extended(_, let `extension`): [[`extension`.attribute]]
         case .callerPlace(let attributes), .filledSlot(let attributes): [attributes]
         }
     }

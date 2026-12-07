@@ -44,18 +44,18 @@ struct CArgumentExtension: Equatable {
     }
 
     /// How the caller extends an argument of `type`, an integer or a Bool, or nil where it passes it as it is.
-    func extending(_ type: ScalarType) -> ParameterPassing.Extension? {
+    func `extension`(of type: ScalarType) -> ParameterPassing.Extension? {
         switch type.kind {
         // A Bool is C's `bool`, which C promotes to `int` with zeros.
         case .bool: .withZeros
         case .integer(let width, let isSigned) where width < intWidth: isSigned ? .bySign : .withZeros
-        case .integer(32, let isSigned): extendingWord(isSigned: isSigned)
+        case .integer(32, let isSigned): extensionOfWord(isSigned: isSigned)
         case .integer: nil
         }
     }
 
     /// How the caller extends a 32-bit argument, signed where `isSigned` says, that C doesn't promote.
-    private func extendingWord(isSigned: Bool) -> ParameterPassing.Extension? {
+    private func extensionOfWord(isSigned: Bool) -> ParameterPassing.Extension? {
         switch wordExtension {
         case .none: nil
         case .bySignedness: isSigned ? .bySign : .withZeros
