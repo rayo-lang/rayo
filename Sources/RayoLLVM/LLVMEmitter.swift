@@ -3,8 +3,8 @@ import RayoIR
 
 /// Compiles Rayo IR to object code for the host, through LLVM.
 package enum LLVMEmitter {
-    /// The object code of `executable` and the program runtime, whose panics name `sourcePath` as the file they
-    /// happen in, compiled for `build` and ready to link into an executable for the host.
+    /// The object code of `executable` and the program runtime, compiled for `build` and ready to link into an
+    /// executable for the host. A panic in the program's own code names `sourcePath` as the file it happens in.
     package static func objectCode(for executable: IRExecutable, sourcePath: String, build: Build) throws(LLVMError)
         -> [UInt8] {
         let target = try TargetMachine(optimizes: build.optimizes)

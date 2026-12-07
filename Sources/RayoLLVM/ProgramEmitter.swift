@@ -8,7 +8,7 @@ struct ProgramEmitter: ~Copyable {
     let context = Context()
     let module: Module
     let builder: Builder
-    /// The path of the program's source, which a panic names as the file it happens in.
+    /// The path of the program's source, which a panic in the program's own code names as the file it happens in.
     let sourcePath: String
     /// The build the program's code is emitted for.
     let build: Build
