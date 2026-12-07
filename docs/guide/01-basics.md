@@ -45,7 +45,7 @@ In Rust, the second `let` would start a new variable that shadows the first, and
 
 ## Numbers
 
-Rayo has the number types you'd expect. `Int8`, `Int16`, `Int32` and `Int64` hold whole numbers of different sizes, `UInt8` to `UInt64` hold whole numbers that can't be negative, and `Int` and `UInt` are 64 bits wide. For numbers with a fractional part, there are `Float` and `Double` ([04](../spec/04-types/numbers-and-math.md#numbers)).
+Rayo has the number types you'd expect. `Int8`, `Int16`, `Int32` and `Int64` hold whole numbers of different sizes, `UInt8` to `UInt64` hold whole numbers that can't be negative, and `Int` and `UInt` are as wide as the machine's pointers, which suits sizes, counts and indexes. For numbers with a fractional part, there are `Float` and `Double` ([04](../spec/04-types/numbers-and-math.md#numbers)).
 
 A number written in the code, such as `2`, doesn't have a type of its own. It takes the type that the code around it asks for:
 

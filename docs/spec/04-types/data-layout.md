@@ -35,7 +35,7 @@ func main() {
 }
 ```
 
-**One value on the stack takes at most 2^31 − 1 bytes.** That is `CPtrDiff.max` on a target with 32-bit pointers ([11](../11-compilation-model.md#what-a-target-must-provide)). So a program whose values fit on one target's stack fits on every target's. The values on the stack are a function's:
+**One value on the stack takes at most 2^31 − 1 bytes, the `Int.max` of a target with 32-bit pointers, and at most `Int.max` bytes on a target with 16-bit ones** ([11](../11-compilation-model.md#what-a-target-must-provide)). So a program whose values fit on the stack of one 32- or 64-bit target fits on every such target's. The values on the stack are a function's:
 
 - locals;
 - parameters;
