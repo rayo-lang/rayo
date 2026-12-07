@@ -86,13 +86,7 @@ extension Parser {
 
     /// After the `static`: a `static if` whose branches are blocks of statements.
     private mutating func parseStaticIfStatement() throws(ParseFailure) -> StaticIf<Block> {
-        try parseStaticIf { parser throws(ParseFailure) in
-            try parser.parseNestedBlock()
-        } nesting: { parser, nested, start in
-            // The nested `static if` is the one statement of its block, and ends with the `}` that ends it.
-            let statement = Stmt(kind: .staticIf(nested), range: parser.range(from: start))
-            return Block(statements: [statement], closingBrace: parser.previousRange)
-        }
+        try parseStaticIf { parser throws(ParseFailure) in try parser.parseNestedBlock() }
     }
 
     /// Consumes `_ =`, which starts a statement that drops a value, when it comes next.

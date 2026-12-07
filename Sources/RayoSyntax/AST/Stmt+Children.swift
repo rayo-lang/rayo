@@ -10,9 +10,7 @@ extension Stmt {
         case .ifStmt(let ifExpr): ifExpr.children
         case .whileStmt(let condition, let body): [.expression(condition), .block(body)]
         case .unsafeBlock(let unsafeBlock): [.block(unsafeBlock.block)]
-        case .staticIf(let staticIf):
-            (staticIf.condition.map { [.expression($0)] } ?? []) + [.block(staticIf.then)]
-                + (staticIf.otherwise.map { [.block($0)] } ?? [])
+        case .staticIf(let staticIf): staticIf.children
         case .breakStmt, .continueStmt, .returnStmt(nil), .error: []
         }
     }

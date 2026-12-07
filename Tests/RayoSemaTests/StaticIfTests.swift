@@ -125,6 +125,8 @@ struct StaticIfTests {
         let source = mainSource("""
             static if target.platform == .windows {
                 static if true {}
+            } else static if target.platform == .linux {
+                static if true {}
             }
             """)
         #expect(errors(source, for: macOS) == [])
@@ -153,6 +155,23 @@ struct StaticIfTests {
             "2:30: error[E0411]: '.ps5' isn't a platform; rayoc builds for '.macOS', '.linux' and '.windows'",
         ])
         #expect(coveredText(reported, in: source) == [".ps5"])
+    }
+
+    @Test(arguments: [macOS, linux, windows])
+    func `each condition of an 'else static if' chain is checked, whichever branch the target takes`(target: Target) {
+        let chain = """
+            static if target.platform == .macOS {
+            } else static if target.platform == .ps5 {
+            } else static if true {
+            } else {
+            }
+            """
+        #expect(errors(chain + "\nfunc main() {}", for: target) == [.unknownPlatform(name: "ps5")])
+        #expect(errors(mainSource(chain), for: target) == [.unknownPlatform(name: "ps5")])
+
+        let unsupported = "static if target.platform == .linux {} else static if true {}"
+        #expect(errors(unsupported + "\nfunc main() {}", for: target) == [.unsupportedStaticCondition])
+        #expect(errors(mainSource(unsupported), for: target) == [.unsupportedStaticCondition])
     }
 
     @Test func `a top-level 'static if' whose condition fails keeps neither branch, and its names report nothing`() {

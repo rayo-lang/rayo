@@ -124,12 +124,12 @@ struct BodyChecker {
     /// Checks the branch of `staticIf` that the target takes, whose statements run where it stands, in a scope of their
     /// own. The other branch isn't checked, so it may name what only another target declares.
     private func checkStaticIf(_ staticIf: StaticIf<Block>) -> [CheckedStmt?] {
-        // A condition that failed leaves the body without a meaning, since either branch may have been the one to run.
-        guard let holds = expressions.file.target.meets(staticIf.condition, reporting: errors) else {
+        // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
+        guard let branches = expressions.file.target.branches(of: staticIf, reporting: errors) else {
             errors.taints.taint()
             return [nil]
         }
-        guard let taken = holds ? staticIf.then : staticIf.otherwise else { return [] }
+        guard let taken = branches.taken else { return [] }
         return check(taken).map(Optional.some)
     }
 

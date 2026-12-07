@@ -4,31 +4,59 @@ import RayoSyntax
 /// Tests `static if` conditions against the target, which compare `target.platform` with platforms, and join
 /// comparisons with `!`, `&&` and `||`.
 extension Target {
-    /// Whether the target meets `condition`, or nil where it fails: where it failed to parse, which was reported, or
-    /// is no condition the target can be tested against, which is reported here.
-    func meets(_ condition: Expr?, reporting errors: ErrorList) -> Bool? {
-        guard let condition else { return nil }
+    /// The branch of `staticIf` that the target takes, nil where it takes none, and the branches it doesn't, in source
+    /// order; or nil where a condition fails, which is reported to `errors` unless the parser reported it.
+    func branches<Branch>(
+        of staticIf: StaticIf<Branch>, reporting errors: ErrorList,
+    ) -> (taken: Branch?, untaken: [Branch])? {
         do {
-            return try meets(condition)
+            return try branches(of: staticIf)
         } catch {
-            errors.report(error.code, at: error.range)
+            error.report(to: errors)
             return nil
+        }
+    }
+
+    /// The branch of `staticIf` that the target takes, nil where it takes none, and the branches it doesn't, in source
+    /// order. Every condition of an `else static if` chain is tested, whichever branch the target takes, so one that
+    /// fails fails on every target; the first that fails is thrown.
+    func branches<Branch>(
+        of staticIf: StaticIf<Branch>,
+    ) throws(StaticConditionError) -> (taken: Branch?, untaken: [Branch]) {
+        guard let condition = staticIf.condition else { throw .unparsed }
+        let holds = try meets(condition)
+        let otherwise = try branches(of: staticIf.otherwise)
+        // The first branch whose condition holds is taken, and an `else` branch where none holds.
+        return holds ? (staticIf.then, Array(staticIf.branches.dropFirst()))
+            : (otherwise.taken, [staticIf.then] + otherwise.untaken)
+    }
+
+    /// The branch of `otherwise`, what follows a `static if`'s `else`, that the target takes, and those it doesn't.
+    private func branches<Branch>(
+        of otherwise: StaticElse<Branch>?,
+    ) throws(StaticConditionError) -> (taken: Branch?, untaken: [Branch]) {
+        switch otherwise {
+        case nil: (nil, [])
+        case .branch(let branch): (branch, [])
+        case .staticIf(let next): try branches(of: next)
         }
     }
 
     /// Whether the target meets `condition`. Throws the error of its first part that the target can't be tested
     /// against.
-    func meets(_ condition: Expr) throws(StaticConditionError) -> Bool {
+    private func meets(_ condition: Expr) throws(StaticConditionError) -> Bool {
         switch condition.kind {
         case .unary(.not, let operand):
             return try !meets(operand)
 
         // Both operands are tested, so an error in the right one is reported whatever the left one gives.
         case .binary(.and, let left, let right):
-            let (meetsLeft, meetsRight) = (try meets(left), try meets(right))
+            let meetsLeft = try meets(left)
+            let meetsRight = try meets(right)
             return meetsLeft && meetsRight
         case .binary(.or, let left, let right):
-            let (meetsLeft, meetsRight) = (try meets(left), try meets(right))
+            let meetsLeft = try meets(left)
+            let meetsRight = try meets(right)
             return meetsLeft || meetsRight
 
         case .binary(.equal, let left, let right):
@@ -37,7 +65,7 @@ extension Target {
             return try platform != comparedPlatform(left, right, in: condition)
 
         default:
-            throw StaticConditionError(code: .unsupportedStaticCondition, range: condition.range)
+            throw .untestable(.unsupportedStaticCondition, at: condition.range)
         }
     }
 
@@ -53,15 +81,16 @@ extension Target {
         default: nil
         }
         guard let other, case .implicitMember(let name) = other.kind else {
-            throw StaticConditionError(code: .unsupportedStaticCondition, range: comparison.range)
+            throw .untestable(.unsupportedStaticCondition, at: comparison.range)
         }
         guard let platform = Platform(rawValue: name) else {
-            throw StaticConditionError(code: .unknownPlatform(name: name), range: other.range)
+            throw .untestable(.unknownPlatform(name: name), at: other.range)
         }
         return platform
     }
 
-    /// Whether `expr` is `target.platform`, which a condition reads the target's platform by.
+    /// Whether `expr` is `target.platform`, which a condition reads the target's platform by. A condition's `target`
+    /// is the prelude's, never a declaration of the module or a local that shadows it.
     private static func isTargetPlatform(_ expr: Expr) -> Bool {
         guard case .member(let base, name: "platform", _) = expr.kind, case .name("target") = base.kind else {
             return false
