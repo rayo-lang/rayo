@@ -5,7 +5,7 @@ import RayoSyntax
 
 /// The names of the functions of the program `source` checks to, and the names of those it holds a body for.
 private func checked(_ source: String) -> (declared: [String], withBodies: [String]) {
-    let program = Checker.check(Parser.parse(source).file).program
+    let program = Checker.check(Parser.parse(source).file, for: .host).program
     let ids = program.functions.ids
     return (ids.map { program.functions[$0].name }, ids.filter { program.bodies[$0] != nil }.map {
         program.functions[$0].name
@@ -66,13 +66,13 @@ struct TaintTests {
     }
 
     @Test func `a function whose declaration fails to check keeps its ID, with no declaration`() {
-        let program = Checker.check(Parser.parse("func a(_ n: Nope) {}\nfunc b() {}").file).program
+        let program = Checker.check(Parser.parse("func a(_ n: Nope) {}\nfunc b() {}").file, for: .host).program
         #expect(program.functions.ids.map(\.index) == [1])
         #expect(program.bodies.keys.map(\.index) == [1])
     }
 
     @Test func `a use of a parameter whose type failed taints the body`() {
-        let checker = FileChecker(Parser.parse("func f(n: Nope) {\n    print(n)\n    print(1)\n}").file)
+        let checker = FileChecker(Parser.parse("func f(n: Nope) {\n    print(n)\n    print(1)\n}").file, for: .host)
         _ = checker.check()
         #expect(checker.errors.taints.functions == [FunctionID(index: 0)])
     }
@@ -86,7 +86,7 @@ struct UntaintedFailureTests {
             // A `break` outside a loop fails, and is left out.
             let file = Parser.parse("func main() {\n    break\n}").file
             guard case .function(let main) = file.declarations.first else { return }
-            let body = BodyChecker(file: FileChecker(file), parameters: [], declaredAs: [], result: .void)
+            let body = BodyChecker(file: FileChecker(file, for: .host), parameters: [], declaredAs: [], result: .void)
             _ = body.check(main.body)
         }
         #expect(try stoppedForUntaintedFailure(exit))
@@ -95,7 +95,7 @@ struct UntaintedFailureTests {
     @Test func `a single expression left out where no body is tainted stops the compiler`() async throws {
         let exit = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
             // A body whose single expression failed returns nothing.
-            let body = BodyChecker(file: FileChecker(Parser.parse("").file), parameters: [], declaredAs: [],
+            let body = BodyChecker(file: FileChecker(Parser.parse("").file, for: .host), parameters: [], declaredAs: [],
                                    result: .int)
             _ = body.statements(returning: nil)
         }

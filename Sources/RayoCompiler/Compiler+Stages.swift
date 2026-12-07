@@ -65,7 +65,7 @@ extension Compiler {
     private static func checked(
         _ file: SourceFile, errors: inout [Diagnostic],
     ) -> (program: CheckedProgram, mainMayHaveFailed: Bool) {
-        let checked = Checker.check(file)
+        let checked = Checker.check(file, for: .host)
         errors += checked.diagnostics
         return (checked.program, checked.mainMayHaveFailed)
     }

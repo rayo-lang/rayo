@@ -107,7 +107,14 @@ import(c) "mylib.h" unsafe { struct sockaddr in "sys/socket.h" }   // take struc
 
 **Several rows of the table have rules of their own:**
 
-- **C's standard integer types.** `CInt`, `CLong`, `CChar` and the like, such as `CUInt` for `unsigned` and `CShort` for `short`, are type aliases. Each is the `IntN` or `UIntN` with its C type's size and signedness on the target. So `CChar` is `Int8` or `UInt8` as the target's `char` is signed or not.
+- **C's standard integer types.** These type aliases stand for C's standard integer types. Each is the `IntN` or `UIntN` with its C type's size and signedness on the target:
+    - `CChar` for `char`, `CSignedChar` for `signed char` and `CUnsignedChar` for `unsigned char`;
+    - `CShort` and `CUShort` for `short` and `unsigned short`;
+    - `CInt` and `CUInt` for `int` and `unsigned`;
+    - `CLong` and `CULong` for `long` and `unsigned long`;
+    - `CLongLong` and `CULongLong` for `long long` and `unsigned long long`.
+
+  So `CChar` is `Int8` or `UInt8` as the target's `char` is signed or not, and `CLong` is `Int32` on Windows, whose `long` is 32 bits, and `Int64` on macOS and Linux. An error that names a value's type names the alias where the program wrote one, as in `a CInt doesn't widen to an Int8`.
 - **C's size types.** `size_t` and `uintptr_t` import as `UInt`, and `ptrdiff_t` and `intptr_t` as `Int`, with no alias of their own. C's `size_t`, `ptrdiff_t`, `intptr_t` and `uintptr_t` are as wide as the target's pointers ([11](../11-compilation-model.md#what-a-target-must-provide)), and so are `Int` and `UInt` ([04](../04-types/numbers-and-math.md#numbers)). So a size or a count passes between Rayo and C with no conversion written, on every target:
 
     ```rayo

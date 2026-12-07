@@ -8,6 +8,8 @@ import RayoSyntax
 struct Declarations {
     /// The file's top-level names, known before any of its declarations is declared.
     private let names: TopLevelNames
+    /// The machine the file is compiled for, which decides the types C's integer aliases name.
+    private let target: Target
     private var functions: [String: [Signature]] = [:]
     /// The file's types of every kind.
     var types = NamedTypes()
@@ -16,9 +18,11 @@ struct Declarations {
     /// The names of the functions that failed to parse, whose uses report nothing more.
     private var unparsedFunctions: Set<String> = []
 
-    /// Declarations of a file whose top-level names are `names`, holding none of the file's declarations yet.
-    init(names: TopLevelNames) {
+    /// Declarations of a file whose top-level names are `names`, compiled for `target`, holding none of the file's
+    /// declarations yet.
+    init(names: TopLevelNames, for target: Target) {
         self.names = names
+        self.target = target
     }
 
     /// Declares `signature`, unless a function with its name, labels and parameter types is declared already, and
@@ -75,14 +79,17 @@ struct Declarations {
         return initializer
     }
 
-    /// The prelude type called `name`, or nil where no prelude type has the name or a type or a function of the file
-    /// shadows it.
+    /// The prelude type called `name`, one of C's integer aliases among them, or nil where no prelude type has the
+    /// name or a type or a function of the file shadows it.
     func preludeType(named name: String) -> RayoType? {
-        kind(of: name) == nil ? RayoType.prelude(named: name) : nil
+        guard kind(of: name) == nil else { return nil }
+        return RayoType.prelude(named: name) ?? CIntegerAlias(rawValue: name).map { .scalar($0.type(on: target)) }
     }
 
     /// The name an error gives `type`, which tells a prelude type apart from the file's declaration of its name.
     func typeName(of type: RayoType) -> TypeName {
+        // A C alias is the program's own spelling, and resolves only where nothing of the file shadows it.
+        if case .scalar(let scalar) = type, let alias = scalar.alias { return .named(alias.rawValue) }
         let name = type.description
 
         return switch type {

@@ -7,7 +7,7 @@ import RayoSyntax
 /// for its `main`, which the stages after checking would go on to check, or nil where it declares no `main`.
 private func checked(_ source: String) -> (errors: [ErrorCode], mainHasBody: Bool?) {
     let (file, syntaxErrors) = Parser.parse(source)
-    let (program, checkErrors, _) = Checker.check(file)
+    let (program, checkErrors, _) = Checker.check(file, for: .host)
     let main = program.functions.ids.first { program.functions[$0].name == "main()" }
     return ((syntaxErrors + checkErrors).inSourceOrder.map(\.code), main.map { program.bodies[$0] != nil })
 }
@@ -85,6 +85,6 @@ struct ErrorContainmentTests {
     func `checking says whether a function that failed to parse may have been 'main'`(
         source: String, mayHaveBeenMain: Bool,
     ) {
-        #expect(Checker.check(Parser.parse(source).file).mainMayHaveFailed == mayHaveBeenMain)
+        #expect(Checker.check(Parser.parse(source).file, for: .host).mainMayHaveFailed == mayHaveBeenMain)
     }
 }

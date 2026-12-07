@@ -22,9 +22,9 @@ final class FileChecker {
         var body: CheckedBody?
     }
 
-    init(_ file: SourceFile) {
+    init(_ file: SourceFile, for target: Target) {
         self.file = file
-        declarations = Declarations(names: TopLevelNames(of: file))
+        declarations = Declarations(names: TopLevelNames(of: file), for: target)
         // A function that failed to parse is declared before any other, so every use of its name finds it. A type that
         // failed to parse is declared with the other types' names.
         for case .failed(let declaration) in file.declarations {
@@ -228,8 +228,11 @@ final class FileChecker {
     private func declaration(of id: FunctionID) -> FunctionDeclaration? {
         let function = functions[id.index]
         guard !function.signature.hasFailed, let result = body(of: id).result else { return nil }
+        // The function is named by the types its parameters resolve to, so a C alias written there names the type it
+        // stands for, as every later stage does.
         let parameters = function.signature.parameters.compactMap(\.declared)
-        return FunctionDeclaration(name: "\(function.signature)", parameters: parameters, result: result,
+        let name = FunctionDeclaration.name(function.signature.name, parameters: parameters)
+        return FunctionDeclaration(name: name, parameters: parameters, result: result,
                                    kind: function.kind.functionKind)
     }
 
