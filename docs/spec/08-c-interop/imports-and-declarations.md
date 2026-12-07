@@ -191,7 +191,7 @@ join({ pad.buttons = 1 }, { pad.trigger = 2 })   // error: adjacent bitfields ar
 **Copies.** A C type has no destructor and owns nothing outside its bytes, so every imported struct, union and enum is copyable ([01](../01-values-and-ownership/moves-copies-destruction.md#copyable-types)). Only the enums are implicitly copyable ([01](../01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)):
 
 - **Enums.** The language makes an imported enum, and a flag set, conform to `ImplicitlyCopyable`, since each is one integer of its underlying type. So `when stick` below copies `stick` with nothing written.
-- **Structs and unions.** One is copyable with `copy`, but never implicitly copyable, since a type conforms only by listing the protocol, and no author declares an imported type's copies cheap. So a place of one, such as `pad` above, writes its mark wherever a position takes it.
+- **Structs and unions.** One is copyable with `copy`, but never implicitly copyable, since a struct or union conforms only by listing the protocol, and no author declares an imported type's copies cheap. So a place of one, such as `pad` above, writes its mark wherever a position takes it.
 
 **Structs.** An imported struct's primary initializer takes the fields that reflection lists for it ([09](../09-compile-time/reflection.md#what-reflection-can-read)), in order, each labeled by its name and an anonymous union or struct member unlabeled, so `T.construct` builds one too. It also gets a zero-initializing `init()` when all-zero bytes are a valid value of every field, and an `unsafe` one otherwise, as when a field is a `_Nonnull` pointer.
 
