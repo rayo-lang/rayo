@@ -19,26 +19,25 @@ struct CArgumentExtension: Equatable {
     /// How the caller passes a 32-bit integer that C doesn't promote.
     let wordExtension: WordExtension
 
-    /// The extension of the C calling convention of the target that `triple` names.
-    init(triple: String) {
-        // The triple's first part names the processor, which decides the convention.
-        let architecture = triple.prefix { $0 != "-" }
-        switch architecture {
+    /// The extension of the C calling convention of the target LLVM names `targetName`, as
+    /// `TargetMachine.targetName` gives it.
+    init(targetName: String) {
+        switch targetName {
         // These 16-bit processors' C has an `int` of 16 bits.
         case "avr", "msp430":
             intWidth = 16
             wordExtension = .none
         // On these 64-bit processors, a register holds a 32-bit value extended by its sign, whatever its type, so
         // that 32-bit and 64-bit comparisons agree.
-        case "riscv64", "mips64", "mips64el", "mipsisa64r6", "mipsisa64r6el", "loongarch64":
+        case "riscv64", "riscv64be", "mips64", "mips64el", "loongarch64":
             intWidth = 32
             wordExtension = .bySign
         // These 64-bit processors' conventions fill a register with every integer argument, as its type says.
-        case "powerpc64", "powerpc64le", "ppc64", "ppc64le", "s390x", "systemz", "sparcv9", "sparc64":
+        case "ppc64", "ppc64le", "systemz", "sparcv9":
             intWidth = 32
             wordExtension = .bySignedness
-        // Every other processor's C promotes only what is narrower than its 32-bit `int`, and passes a 32-bit integer
-        // as it is. A processor whose C extends more needs a case above.
+        // Every other target's C promotes only what is narrower than its 32-bit `int`, and passes a 32-bit integer
+        // as it is. A target whose C extends more needs a case above.
         default:
             intWidth = 32
             wordExtension = .none

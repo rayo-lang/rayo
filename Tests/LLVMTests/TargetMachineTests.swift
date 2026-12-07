@@ -17,6 +17,19 @@ struct TargetMachineTests {
         #endif
     }
 
+    @Test func `a machine names the target LLVM resolves its triple to, however the triple spells the processor`()
+        throws {
+        #if arch(arm64)
+        #expect(try TargetMachine(optimizes: false).targetName == "aarch64")
+        #expect(try TargetMachine(optimizes: false, triple: "arm64-apple-macosx").targetName == "aarch64")
+        #expect(try TargetMachine(optimizes: false, triple: "aarch64-unknown-linux-gnu").targetName == "aarch64")
+        #elseif arch(x86_64)
+        #expect(try TargetMachine(optimizes: false).targetName == "x86-64")
+        #expect(try TargetMachine(optimizes: false, triple: "x86_64-unknown-linux-gnu").targetName == "x86-64")
+        #expect(try TargetMachine(optimizes: false, triple: "amd64-unknown-freebsd").targetName == "x86-64")
+        #endif
+    }
+
     @Test func `the host's machine compiles for Windows only on Windows`() throws {
         let compilesForWindows = try TargetMachine(optimizes: false).compilesForWindows
         #if os(Windows)

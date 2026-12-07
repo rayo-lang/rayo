@@ -38,7 +38,7 @@ struct ProgramEmitter: ~Copyable {
         let functionAttributes = Self.functionAttributes(for: target)
         runtime = try Runtime(in: context, for: module, functionAttributes: functionAttributes)
         self.functionAttributes = functionAttributes
-        cArgumentExtension = CArgumentExtension(triple: target.triple)
+        cArgumentExtension = CArgumentExtension(targetName: target.targetName)
         // Beside its slots, a fixed frame holds the registers a function saves and the values it spills, which take
         // far less than the mebibyte left for them here.
         fixedFrameRoom = target.largestFrame.map { $0 - (1 << 20) }
