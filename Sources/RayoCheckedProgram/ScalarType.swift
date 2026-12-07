@@ -109,20 +109,19 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
         return isSigned ? -top...(top - 1) : 0...(top - 1)
     }
 
-    /// Whether the type is as wide as the target's pointers, as `Int` and `UInt` are, rather than of a width it names.
-    public var hasPointerWidth: Bool {
+    /// Whether the type is as wide as the target's pointers, as `Int` and `UInt` are, rather than of a fixed width.
+    private var hasPointerWidth: Bool {
         self == .int || self == .uint
     }
 
     /// Whether a value of this type converts implicitly to `target`: both are of a fixed width, and `target` holds
-    /// every value of this type. A type of the pointer width takes no part, since one program builds for targets of
-    /// every pointer width, where the widening would hold on some and not on others.
+    /// every value of this type. `Int` and `UInt` take no part, since their width changes with the target.
     package func widens(to target: ScalarType) -> Bool {
         !hasPointerWidth && !target.hasPointerWidth && target.holdsEveryValue(of: self)
     }
 
-    /// Whether this type holds every value of `source`, on the target the program builds for: both are integer types,
-    /// this one is wider, and it is signed wherever `source` is.
+    /// Whether this type holds every value of `source`: both are integer types, this one is wider, and it is signed
+    /// wherever `source` is.
     package func holdsEveryValue(of source: ScalarType) -> Bool {
         guard case .integer(let width, let isSigned) = kind,
               case .integer(let sourceWidth, let sourceIsSigned) = source.kind else { return false }
