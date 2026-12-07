@@ -26,7 +26,7 @@ struct WideningTests {
         #expect(covered == ["a"])
     }
 
-    // Their width follows the target, so a widening to or from them would hold on some targets and not on others.
+    // Their width changes with the target.
     @Test(arguments: [
         ("Int8", "Int"), ("Int16", "Int"), ("Int32", "Int"), ("UInt8", "Int"), ("UInt32", "Int"),
         ("UInt8", "UInt"), ("UInt16", "UInt"), ("UInt32", "UInt"),
@@ -93,12 +93,14 @@ struct WideningTests {
     }
 
     @Test(arguments: ["Int8", "Int16", "Int32", "UInt8", "UInt16", "UInt32"])
-    func `'print' takes no fixed-width integer, which converts to an Int or a UInt when the program writes it`(
-        type: String,
-    ) {
+    func `'print' takes no fixed-width integer`(type: String) {
         let (codes, covered) = codesAndCoverage(inMain: "let i: \(type) = 1\nprint(i)")
         #expect(codes == [.noMatchingFunction(name: "print", arguments: type)])
         #expect(covered == ["print(i)"])
+    }
+
+    @Test(arguments: ["Int8", "Int16", "Int32", "UInt8", "UInt16", "UInt32"])
+    func `'print' takes a fixed-width integer that the program converts to an Int or a UInt`(type: String) {
         #expect(errors(mainSource("let i: \(type) = 1\nprint(Int(i))\nprint(UInt(i))")) == [])
     }
 
