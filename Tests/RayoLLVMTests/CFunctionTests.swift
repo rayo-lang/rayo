@@ -101,7 +101,7 @@ struct CArgumentExtensionTests {
     // Each target's C calling convention as clang lowers it. Every one has the caller extend an integer or a Bool
     // narrower than C's `int`, 16 bits on AVR and MSP430 and 32 elsewhere. RISC-V, MIPS and LoongArch, on their 64-bit
     // processors, also extend a 32-bit integer, signed or not, by its sign to fill a register, and 64-bit PowerPC and
-    // SystemZ extend it as its signedness says.
+    // SystemZ and SPARC extend it as its signedness says.
     @Test(arguments: [
         ("x86_64-unknown-linux-gnu", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
         ("x86_64-pc-windows-msvc", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
@@ -110,9 +110,11 @@ struct CArgumentExtensionTests {
         ("riscv32-unknown-linux-gnu", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
         ("riscv64-unknown-linux-gnu", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
         ("mips64el-unknown-linux-gnuabi64", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
+        ("mipsisa64r6el-unknown-linux-gnuabi64", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
         ("loongarch64-unknown-linux-gnu", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
         ("powerpc64le-unknown-linux-gnu", "i8 signext, i16 zeroext, i32 signext, i32 zeroext, i64, i1 zeroext"),
         ("s390x-unknown-linux-gnu", "i8 signext, i16 zeroext, i32 signext, i32 zeroext, i64, i1 zeroext"),
+        ("sparcv9-unknown-linux-gnu", "i8 signext, i16 zeroext, i32 signext, i32 zeroext, i64, i1 zeroext"),
         ("avr-unknown-unknown", "i8 signext, i16, i32, i32, i64, i1 zeroext"),
         ("msp430-unknown-unknown", "i8 signext, i16, i32, i32, i64, i1 zeroext"),
     ])
