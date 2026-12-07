@@ -145,7 +145,8 @@ struct StaticIfTests {
         #expect(reported.map(\.code) == [.unsupportedStaticCondition])
         #expect(coveredText(reported, in: source) == [covered])
         #expect(ErrorCode.unsupportedStaticCondition.message
-            == "a 'static if' condition compares 'target.platform' with '==' or '!=', joined by '!', '&&', '||'")
+            == "'static if' can only compare 'target.platform' with a platform by '==' or '!=', "
+                + "joined by '!', '&&' and '||'")
     }
 
     @Test func `a platform that isn't one of the three is an error that names the three`() {

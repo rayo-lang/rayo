@@ -468,7 +468,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(409, error: "'{name}' is already declared as an 'extern(c)' function, and two would be one C symbol")
     case cSymbolDeclaredTwice(name: String)
 
-    @Code(410, error: "a 'static if' condition compares 'target.platform' with '==' or '!=', joined by '!', '&&', '||'")
+    @Code(410, error:
+        "'static if' can only compare 'target.platform' with a platform by '==' or '!=', joined by '!', '&&' and '||'")
     case unsupportedStaticCondition
 
     @Code(411, error: "'.{name}' isn't a platform; rayoc builds for '.macOS', '.linux' and '.windows'")
