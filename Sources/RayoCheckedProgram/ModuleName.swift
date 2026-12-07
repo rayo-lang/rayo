@@ -18,12 +18,4 @@ public struct ModuleName: Hashable, Sendable, CustomStringConvertible {
     public func qualifying(_ name: String) -> String {
         "\(description).\(name)"
     }
-
-    /// The module and the name that `qualified` writes, such as `main` and `f(_: Int)` of `main.f(_: Int)`, or nil
-    /// where no module qualifies it. The module's name ends at the first dot, since it holds none.
-    package static func split(_ qualified: String) -> (module: ModuleName, name: String)? {
-        guard let dot = qualified.firstIndex(of: "."), dot != qualified.startIndex else { return nil }
-        let name = String(qualified[qualified.index(after: dot)...])
-        return (ModuleName(String(qualified[..<dot])), name)
-    }
 }

@@ -133,10 +133,8 @@ public struct IRParser: ~Copyable {
     private mutating func function() throws(IRTextError) -> (FunctionDeclaration, IRBody?) {
         try expect(word: "func")
         let (name, parameters) = try nameAndParameters()
-        try expect("->")
-        let result = try type()
-        let declaration = FunctionDeclaration(name: name.name, module: name.module, parameters: parameters,
-                                              result: result, kind: .written)
+        let result = try resultType().type
+        let declaration = FunctionDeclaration(name, parameters: parameters, result: result, kind: .written)
 
         // A function without a body ends at its result.
         guard current.kind == .symbol("{") else { return (declaration, nil) }
@@ -147,10 +145,10 @@ public struct IRParser: ~Copyable {
     private mutating func primaryInitializer() throws(IRTextError) -> FunctionDeclaration {
         try expect(word: "init")
         let (name, parameters) = try nameAndParameters()
-        try expect("->")
         let id = try madeStruct()
-        return FunctionDeclaration(name: name.name, module: name.module, parameters: parameters,
-                                   result: .named(.structure(id)), kind: .primaryInitializer(id))
+        return FunctionDeclaration(
+            name, parameters: parameters, result: .named(.structure(id)), kind: .primaryInitializer(id),
+        )
     }
 
     /// Reads `extern(c, "symbol") func "module.name"(Types) -> Type`, a C function, which has no body, and which calls
@@ -164,10 +162,8 @@ public struct IRParser: ~Copyable {
         try expect(")")
         try expect(word: "func")
         let (name, parameters) = try nameAndParameters()
-        try expect("->")
-        let result = try type()
-        return FunctionDeclaration(name: name.name, module: name.module, parameters: parameters, result: result,
-                                   kind: .external(symbol: symbol))
+        let result = try resultType().type
+        return FunctionDeclaration(name, parameters: parameters, result: result, kind: .external(symbol: symbol))
     }
 
     /// Reads a C function's quoted symbol.
@@ -177,10 +173,9 @@ public struct IRParser: ~Copyable {
         return symbol
     }
 
-    /// Reads the struct a primary initializer makes, which must be a struct the text declares.
+    /// Reads `-> Struct`, the struct a primary initializer makes, which must be a struct the text declares.
     private mutating func madeStruct() throws(IRTextError) -> StructID {
-        let token = current
-        let type = try type()
+        let (type, token) = try resultType()
         guard case .named(.structure(let id)) = type else {
             throw IRTextError(at: token, "\(type) isn't a struct, so no primary initializer makes it")
         }
@@ -188,16 +183,21 @@ public struct IRParser: ~Copyable {
     }
 
     /// Reads a function's quoted name, qualified by its module, then its parameters between parentheses.
-    private mutating func nameAndParameters() throws(IRTextError) -> (
-        name: (module: ModuleName, name: String), parameters: [FunctionParameter],
-    ) {
+    private mutating func nameAndParameters() throws(IRTextError) -> (QualifiedName, [FunctionParameter]) {
         guard case .string(let qualified) = current.kind else { throw expected("a function's quoted name") }
-        guard let name = ModuleName.split(qualified) else {
+        guard let name = QualifiedName(qualified) else {
             throw expected("a function's name qualified by its module, such as \"main.f()\"")
         }
         advance()
         let parameters = try parenthesized { (parser: inout IRParser) throws(IRTextError) in try parser.parameter() }
         return (name, parameters)
+    }
+
+    /// Reads `-> Type`, a function's result type, and gives the token the type starts at.
+    private mutating func resultType() throws(IRTextError) -> (type: RayoType, token: IRToken) {
+        try expect("->")
+        let token = current
+        return (try type(), token)
     }
 
     /// Reads `label: Type`, with `_` for no label, and the type after `&` or `mutable &` where the parameter borrows

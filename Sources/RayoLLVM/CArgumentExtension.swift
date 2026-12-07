@@ -1,4 +1,3 @@
-import LLVM
 import RayoCheckedProgram
 
 /// Which integer and Bool arguments the target's C calling convention has a caller extend to a wider register, and
@@ -44,24 +43,23 @@ struct CArgumentExtension: Equatable {
         }
     }
 
-    /// The attribute that extends an argument of `type`, an integer or a Bool, or nil where the caller passes it as
-    /// it is.
-    func attribute(extending type: ScalarType) -> Attribute? {
+    /// How the caller extends an argument of `type`, an integer or a Bool, or nil where it passes it as it is.
+    func `extension`(of type: ScalarType) -> ParameterPassing.Extension? {
         switch type.kind {
         // A Bool is C's `bool`, which C promotes to `int` with zeros.
-        case .bool: .zeroExtend
-        case .integer(let width, let isSigned) where width < intWidth: isSigned ? .signExtend : .zeroExtend
-        case .integer(32, let isSigned): wordAttribute(isSigned: isSigned)
+        case .bool: .withZeros
+        case .integer(let width, let isSigned) where width < intWidth: isSigned ? .bySign : .withZeros
+        case .integer(32, let isSigned): extensionOfWord(isSigned: isSigned)
         case .integer: nil
         }
     }
 
-    /// The attribute that extends a 32-bit argument, signed where `isSigned` says, that C doesn't promote.
-    private func wordAttribute(isSigned: Bool) -> Attribute? {
+    /// How the caller extends a 32-bit argument, signed where `isSigned` says, that C doesn't promote.
+    private func extensionOfWord(isSigned: Bool) -> ParameterPassing.Extension? {
         switch wordExtension {
         case .none: nil
-        case .bySignedness: isSigned ? .signExtend : .zeroExtend
-        case .bySign: .signExtend
+        case .bySignedness: isSigned ? .bySign : .withZeros
+        case .bySign: .bySign
         }
     }
 }

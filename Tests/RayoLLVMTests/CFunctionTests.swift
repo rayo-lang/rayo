@@ -163,13 +163,19 @@ struct CArgumentExtensionTests {
     /// The declaration, as LLVM IR writes it, of a C function `f` that takes an Int8, a UInt16, an Int32, a UInt32, an
     /// Int64 and a Bool, and returns nothing, as `targetName`'s C calling convention passes them.
     private func cFunctionDeclaration(on targetName: String) throws -> String {
+        let parameters = "_: Int8, _: UInt16, _: Int32, _: UInt32, _: Int64, _: Bool"
+        let text = "extern(c, \"f\") func \"main.f(\(parameters))\"(\(parameters)) -> Void"
+        let program = try IRParser.program(from: text)
+        if let violation = IRVerifier.verify(program, from: .ownership) { throw violation }
+        let declaration = program.functions[FunctionID(index: 0)]
+
         let context = Context()
         let module = context.makeModule(named: "main.rayo")
-        let lowering = SignatureLowering(types: LLVMTypes(TypeTable(structs: []), in: context))
-        let types: [ScalarType] = [.int8, .uint16, .int32, .uint32, .int64, .bool]
-        let parameters = types.map { FunctionParameter(label: nil, convention: .borrowed, type: .scalar($0)) }
+        let lowering = SignatureLowering(types: LLVMTypes(program.types, in: context))
         let argumentExtension = CArgumentExtension(targetName: targetName)
-        let signature = lowering.lowerC(parameters, returning: .void, on: argumentExtension, in: context)
+        let signature = lowering.lowerC(
+            declaration.parameters, returning: declaration.result, on: argumentExtension, in: context,
+        )
         module.addFunction(named: "f", type: signature.type, parameterAttributes: signature.parameterAttributes)
         return try function(named: "f", in: module).text
     }

@@ -26,12 +26,15 @@ extension FunctionEmitter {
     private func parameterPlace(of index: Int, with builder: borrowing Builder) -> PointerValue {
         let llvmParameters = signature.llvmParameters(of: index)
         return switch signature.parameters[index] {
-        // A value passed directly, extended or not, is put back together from its scalars, in a slot of its own.
-        case .direct, .extended:
+        // A value passed directly is put back together from its scalars, in a slot of its own.
+        case .direct:
             slot(of: body.locals[index].type, holdingParameters: llvmParameters, with: builder).pointer
         // A value passed in a pointer lies where it points.
         case .callerPlace, .filledSlot:
             pointerParameter(at: llvmParameters.lowerBound)
+        // Only a C function takes an extended argument, and the IR gives a C function no body.
+        case .extended:
+            preconditionFailure("a function with a body takes no extended argument")
         }
     }
 
