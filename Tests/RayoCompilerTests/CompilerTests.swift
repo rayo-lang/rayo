@@ -109,14 +109,31 @@ struct CompilerTests {
 
     @Test func `'--emit=ir' prints std's functions after the program's, in text that reads back as the same IR`()
         throws {
-        let source = "func main() {\n    print(1)\n}\nfunc print(_ x: Int) {\n    print(UInt(x))\n}"
+        // std's `print` calls std's `printDecimal`, which the program's own takes no call of.
+        let source = """
+            func main() {
+                print(1)
+            }
+            func printDecimal(_ magnitude: UInt, negative: Bool) {
+                print(magnitude)
+                print(negative)
+            }
+            """
         let text = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source]).result.standardOutput
         #expect(IRPrinter.text(of: try IRParser.program(from: text)) == text)
 
-        // The program's `print` of an Int and std's are two functions of one name, each named by its module.
-        let program = try #require(text.firstRange(of: #"func "main.print(_: Int)"(_: Int) -> Void {"#))
-        let std = try #require(text.firstRange(of: #"func "std.print(_: Int)"(_: Int) -> Void {"#))
+        // The program's `printDecimal` and std's are two functions of one name, each named by its module.
+        let signature = "printDecimal(_: UInt, negative: Bool)\"(_: UInt, negative: Bool) -> Void {"
+        let program = try #require(text.firstRange(of: "func \"main.\(signature)"))
+        let std = try #require(text.firstRange(of: "func \"std.\(signature)"))
         #expect(program.upperBound < std.lowerBound)
+    }
+
+    @Test func `'--emit=ir' gives a body to std's functions the program calls, and to none it doesn't`() throws {
+        let source = "func main() {\n    print(1)\n}"
+        let text = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source]).result.standardOutput
+        #expect(text.contains(#"func "std.print(_: Int)"(_: Int) -> Void {"#))
+        #expect(text.contains(#"func "std.print(_: Bool)"(_: Bool) -> Void\#n"#))
     }
 
     @Test func `'--emit=checked' prints the checked program of a file that checks, and writes nothing`() {

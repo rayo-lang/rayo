@@ -81,9 +81,11 @@ struct PipelineTests {
     func `a prelude that a stage finds wrong stops the compile as a fault in rayoc, never one in the program`(
         prelude: String, failure: String,
     ) throws {
+        // The program calls the prelude's `f`, since the stages after checking skip a prelude function no call reaches.
+        let callsF: (String) -> [UInt8]? = { _ in Array("func main() {\n    f()\n}".utf8) }
         var errors: [Diagnostic] = []
         let error = #expect(throws: CompilationError.self) {
-            try Compiler.frontEnd("a.rayo", readFile: emptyMain, prelude: Array(prelude.utf8), errors: &errors)
+            try Compiler.frontEnd("a.rayo", readFile: callsF, prelude: Array(prelude.utf8), errors: &errors)
         }
         guard case .failed(let message) = try #require(error) else {
             Issue.record("the compile was rejected for the program's errors: \(String(describing: error))")

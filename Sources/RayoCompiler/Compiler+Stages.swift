@@ -56,9 +56,10 @@ extension Compiler {
     }
 
     /// Lowers `checked` to Rayo IR, and runs the ownership checks on it, adding their errors to `errors`. It gives the
-    /// IR the emitter receives, without the bodies of the functions a check found failed.
+    /// IR the emitter receives, without the bodies of the functions a check found failed, nor those of std's that the
+    /// program never calls.
     static func ir(of checked: CheckedProgram, errors: inout [Diagnostic]) throws(CompilationError) -> IRProgram {
-        let lowered = try verified(Lowering.lower(checked), from: .lowering)
+        let lowered = try verified(Lowering.lower(checked).withoutUnreachedBodies(of: .std), from: .lowering)
         // The ownership stage writes the end of each access and the retirement of each local into the IR, which is
         // verified again, since it is no longer lowering's.
         return try verified(owned(lowered, errors: &errors), from: .ownership)
