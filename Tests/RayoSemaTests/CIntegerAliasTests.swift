@@ -71,6 +71,23 @@ struct CIntegerAliasTests {
         #expect(diagnostics(source).map(\.description) == ["3:16: error[E0213]: expected Int32, found CInt"])
     }
 
+    @Test func `a function that takes a C alias is the same function as one that takes the type it names`() {
+        let source = "func main() {}\nfunc f(_ x: CInt) {}\nfunc f(_ x: Int32) {}"
+        #expect(errors(source) == [.functionDeclaredTwice(signature: "f(_: Int32)")])
+    }
+
+    @Test func `a C alias names a field's type, an array's element and a pointer's pointee`() {
+        let body = """
+            let s = S(c: 1, a: [1, 2])
+            let b: [2 of Int8] = copy s.a
+            let c: Int32 = s.c
+            let x: Int32 = 3
+            let p: *CInt = unsafe ptr(to: x)
+            print(Int(c + Int32(b[0]) + unsafe p.pointee))
+            """
+        #expect(errors(mainSource(body) + "\nstruct S(var c: CInt, var a: [2 of CSignedChar])") == [])
+    }
+
     /// A program that converts a value of `alias` to `type` and back with no conversion written, which compiles
     /// only where the two are one type.
     private func sameType(_ alias: String, as type: String) -> String {
