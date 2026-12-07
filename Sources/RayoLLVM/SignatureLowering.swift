@@ -26,13 +26,16 @@ struct SignatureLowering {
     }
 
     /// How a C function that takes `parameters` and returns a value of `resultType`, each an integer, a Bool or a
-    /// pointer, passes them in the target's C calling convention, and its LLVM type, made in `context`. LLVM passes
-    /// each scalar as that convention says, given its type and the module's target.
+    /// pointer, passes them in the target's C calling convention, whose caller extends the arguments that
+    /// `argumentExtension` says, and its LLVM type, made in `context`. LLVM passes each scalar as that convention
+    /// says, given its type and the module's target.
     func lowerC(
-        _ parameters: [FunctionParameter], returning resultType: RayoType, in context: borrowing Context,
+        _ parameters: [FunctionParameter], returning resultType: RayoType, on argumentExtension: CArgumentExtension,
+        in context: borrowing Context,
     ) -> LoweredSignature {
-        let passings = parameters.map { cPassing(of: $0.type) }
-        // A result is returned as itself, and taken with no extension, which not every target's C guarantees.
+        let passings = parameters.map { cPassing(of: $0.type, on: argumentExtension) }
+        // The caller reads the result at its own width, relying on no extension of it, so whether the callee
+        // extends it, as some targets' C has it do, makes no difference.
         let result = ResultPassing.direct(types.scalars(of: resultType))
         let type = functionType(passing: passings, returning: result, as: nil, in: context)
         return LoweredSignature(
@@ -40,17 +43,13 @@ struct SignatureLowering {
         )
     }
 
-    /// How a C function takes an argument of `type`, an integer, a Bool or a pointer: as itself, extended to C's
-    /// 32-bit `int` where it is narrower. Some targets' C needs the extension, and every target's allows it.
-    private func cPassing(of type: RayoType) -> ParameterPassing {
+    /// How a C function takes an argument of `type`, an integer, a Bool or a pointer: as itself, extended to a wider
+    /// register where `argumentExtension` says the target's C calling convention has the caller extend it.
+    private func cPassing(of type: RayoType, on argumentExtension: CArgumentExtension) -> ParameterPassing {
         let scalar = Scalar(steps: [], type: type)
-        guard case .scalar(let scalarType) = type else { return .direct([scalar]) }
-        return switch scalarType.kind {
-        case .bool: .extended(scalar, .zeroExtend)
-        case .integer(let width, isSigned: true) where width < 32: .extended(scalar, .signExtend)
-        case .integer(let width, isSigned: false) where width < 32: .extended(scalar, .zeroExtend)
-        case .integer: .direct([scalar])
-        }
+        guard case .scalar(let scalarType) = type,
+              let attribute = argumentExtension.attribute(extending: scalarType) else { return .direct([scalar]) }
+        return .extended(scalar, attribute)
     }
 
     /// Whether a value of `type` is small: whether it splits into at most `smallValueScalarLimit` scalars. A small
