@@ -62,16 +62,15 @@ final class NameScopes {
     /// either; any other use takes the first of the three levels that has the name. A name that reaches a declaration
     /// that failed taints the body.
     func lookUp(_ name: String, for use: NameUse) -> NameMatch? {
-        // Find the name at each level; the use picks among them.
+        // The use picks among the levels, and a level is searched only where the levels before it lack the name, since
+        // most names a body uses are its own locals.
         let inScope = entries[name].map { NameMatch.inScope($0) }
-        let instance = instanceField(named: name)
-        let module = moduleMatch(for: name, use: use)
         let match = switch use {
         // A call skips what can't be called, and no local or field can be, so a function or a type wins even over a
         // local whose declaration failed.
-        case .call: module ?? inScope ?? instance
+        case .call: moduleMatch(for: name, use: use) ?? inScope ?? instanceField(named: name)
         // A local or parameter shadows the fields of `self`, and both shadow the module's functions and types.
-        case .ordinary: inScope ?? instance ?? module
+        case .ordinary: inScope ?? instanceField(named: name) ?? moduleMatch(for: name, use: use)
         }
 
         if match?.reachesFailedDeclaration == true { file.errors.taints.taint() }
