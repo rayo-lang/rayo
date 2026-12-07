@@ -125,8 +125,9 @@ struct ExternFunctionTests {
     }
 
     // The checked program declares the C symbol once, by the C function that wasn't rejected, which `main` reaches. A
-    // call of the rejected function taints the body it lies in, so where it is std's that `main` reaches, the call
-    // lies in a function of its own, whose written result keeps its callers' bodies whole.
+    // call of the rejected function taints the body it lies in. Where the kept function is std's, `main` reaches it
+    // through `magnitude`, and calls the rejected one through `f`, so only `f`'s body is tainted. `f` writes its
+    // result, so `main` still knows the type of its call, and keeps its body.
     @Test(arguments: [
         (cAbsWithCaller, "extern(c) func abs(_ n: CLongLong) -> CLongLong\nfunc f() -> CInt { unsafe abs(-7) }",
          "print(Int(f()))\nprint(Int(magnitude(-7)))", "std.abs(_: Int32)"),
