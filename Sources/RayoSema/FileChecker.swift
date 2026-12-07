@@ -32,7 +32,7 @@ final class FileChecker {
         self.file = file
         self.target = target
         topLevel = TopLevelDeclarations(of: file.items, for: target, reporting: errors)
-        // A declaration the target keeps names what it declares before one whose `static if` failed.
+        // Kept declarations come first, so they give a name its kind before a declaration in a failed `static if` does.
         declarations = Declarations(names: TopLevelNames(of: topLevel.kept + topLevel.unresolved), for: target)
 
         // A function that failed is declared before any other, so every use of its name finds it: one that failed to
