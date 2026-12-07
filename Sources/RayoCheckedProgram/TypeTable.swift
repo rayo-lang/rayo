@@ -66,7 +66,7 @@ public struct TypeTable: Equatable, Sendable {
         layout(of: type, inside: []) != nil
     }
 
-    /// The most bytes one value on the stack may take: `CPtrDiff.max` on a target with 32-bit pointers, so that a
+    /// The most bytes one value on the stack may take: `Int.max` on a target with 32-bit pointers, so that a
     /// program whose values fit on one target's stack fits on every target's.
     static let largestStackValue = Int(Int32.max)
 
