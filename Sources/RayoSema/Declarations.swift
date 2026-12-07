@@ -89,7 +89,7 @@ struct Declarations {
     /// The name an error gives `type`, which tells a prelude type apart from the file's declaration of its name.
     func typeName(of type: RayoType) -> TypeName {
         // A C alias is the program's own spelling, and resolves only where nothing of the file shadows it.
-        if case .scalar(let scalar) = type, let alias = scalar.alias { return .named(alias) }
+        if case .scalar(let scalar) = type, let alias = scalar.alias { return .named(alias.rawValue) }
         let name = type.description
 
         return switch type {

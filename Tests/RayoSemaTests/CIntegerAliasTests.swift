@@ -17,7 +17,6 @@ struct CIntegerAliasTests {
     @Test(arguments: [
         ("CSignedChar", "Int8"), ("CUnsignedChar", "UInt8"), ("CShort", "Int16"), ("CUShort", "UInt16"),
         ("CInt", "Int32"), ("CUInt", "UInt32"), ("CLongLong", "Int64"), ("CULongLong", "UInt64"),
-        ("CSize", "UInt"), ("CPtrDiff", "Int"), ("CIntPtr", "Int"), ("CUIntPtr", "UInt"),
     ], targets)
     func `a C alias is the same integer type on every target`(alias: (name: String, type: String), target: Target) {
         #expect(diagnostics(sameType(alias.name, as: alias.type), for: target) == [])
@@ -53,11 +52,10 @@ struct CIntegerAliasTests {
         #expect(errors(source, for: target) == (isInt32 ? [] : [narrowing]))
     }
 
-    @Test func `a CSize is a UInt, which converts to a UInt64 only when the program writes the conversion`() {
-        #expect(errors(mainSource("let size: CSize = 1\nlet n: UInt = size\nprint(n)")) == [])
-        #expect(errorLines(inMain: "let size: CSize = 1\nlet w: UInt64 = size") == [
-            "3:17: error[E0299]: a CSize doesn't widen to a UInt64; write 'UInt64(…)' to convert it",
-        ])
+    // C's size types are as wide as the target's pointers, as UInt and Int are, so they are written as those.
+    @Test(arguments: ["CSize", "CPtrDiff", "CIntPtr", "CUIntPtr"])
+    func `C's size types have no alias`(name: String) {
+        #expect(errors(mainSource("let size: \(name) = 1")) == [.notAType(name: name)])
     }
 
     @Test func `a C alias converts from another integer, as the type it names does`() {

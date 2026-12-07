@@ -58,7 +58,7 @@ So a call the language makes on the code's behalf is allowed only where the call
 **Raw pointers follow these rules:**
 
 - **Untyped pointers.** `*Void` points at memory of no stated type, and `p.cast(to: U.self)` converts between pointer types, to a `U` of a sized type or an `@opaque` one.
-- **Integers.** A pointer and a `CUIntPtr` have the same size, so each converts to the other as a bit cast does ([04](../04-types/data-layout.md#plain-data-pod-and-bit-casts)). `CUIntPtr(bitPattern: p)`, for a `p` of type `*T` or `*T?`, is safe, with `nil` giving 0, though it can't run at compile time ([09](../09-compile-time/constants-and-conditions.md#running-code-at-compile-time-const)). `CUIntPtr` is `UInt`, so the result is a `UInt` ([08](../08-c-interop/imports-and-declarations.md#what-imports-as-what)). The reverse, `*T?(bitPattern: c)` of a `UInt`, is `unsafe`.
+- **Integers.** A pointer and a `UInt` have the same size, so each converts to the other as a bit cast does ([04](../04-types/data-layout.md#plain-data-pod-and-bit-casts)). `UInt(bitPattern: p)`, for a `p` of type `*T` or `*T?`, is safe, with `nil` giving 0, though it can't run at compile time ([09](../09-compile-time/constants-and-conditions.md#running-code-at-compile-time-const)). The reverse, `*T?(bitPattern: c)` of a `UInt`, is `unsafe`.
 - **Reading and offsetting.** `p.pointee` is the `T` at `p`, and `p.advanced(by: n)`, for an `Int` `n`, is the pointer `n` times `T`'s size further on, or back for a negative `n`. `p[i]` takes a `UInt`, as an array's index does, and is the place `p.advanced(by: Int(i)).pointee`. They need a `T` whose size is known and nonzero. So `*Void` and a pointer to an `@opaque` type have none of them, nor `p.distance(to: q)` (below), and byte offsets go through `p.cast(to: UInt8.self)`.
 - **Comparison.** `p == q` and `p != q` tell whether two pointers to one type hold the same address. Pointers have no `<`, so code that orders two pointers into one allocation compares `p.distance(to: q)` with 0.
 - **Runs.** `p[a..<b]` is the run of `T`s from `p[a]` up to, not including, `p[b]`, a `[T]` place with a `borrow` and a `mutate`, under the same condition on `T`. So `&p[0..<n]` makes a `&[T]` of the `n` elements at `p`, and `mutable p[0..<n]` a `mutable &[T]`. A reference made through a raw pointer carries no dependency the compiler can check, so the code that makes one keeps the promises below for as long as it is used ([Values, views and threads](#values-views-and-threads)).
@@ -76,7 +76,7 @@ So a call the language makes on the code's behalf is allowed only where the call
 - an alignment query, for an `n` up to the alignment of the allocation `p` points into, which freezing keeps ([09](../09-compile-time/constants-and-conditions.md#consts-that-reach-run-time)). That allocation is the compile-time heap allocation, or other lasting storage, that freezing copies or keeps, never a part of it that an allocator hands out;
 - `p.distance(to: q)`, for two pointers into one such allocation, whose offsets freezing keeps.
 
-Any other use of them can't run at compile time. So an allocator aligns with these queries, never with `CUIntPtr(bitPattern:)`, and still runs in the compiler.
+Any other use of them can't run at compile time. So an allocator aligns with these queries, never with `UInt(bitPattern:)`, and still runs in the compiler.
 
 ## What `unsafe` code upholds
 

@@ -67,6 +67,16 @@ struct Signature: CustomStringConvertible {
         return parameters.count == arguments.count && conventionsMatch && typesMatch
     }
 
+    /// Whether each argument that waits for a type goes to a parameter of the type it settles to where its position
+    /// gives none, as a number's goes to an `Int`. A typed argument goes to any parameter.
+    func givesDefaultTypes(to arguments: [CheckedValue]) -> Bool {
+        parameters.count == arguments.count && zip(parameters, arguments).allSatisfy { parameter, argument in
+            // A typed argument picks by its own type, and one with no default type, such as `.init(…)`, picks none.
+            guard argument.type == nil, let defaultType = argument.typeOrDefault else { return argument.type != nil }
+            return defaultType == parameter.type
+        }
+    }
+
     /// Whether the function is one of the prelude's built-ins.
     var isBuiltin: Bool {
         if case .callee(.builtin) = target { true } else { false }

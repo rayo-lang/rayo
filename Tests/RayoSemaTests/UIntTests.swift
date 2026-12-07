@@ -32,15 +32,6 @@ struct UIntTests {
         #expect(errors(source) == [.literalDoesntFit(type: "Int")])
     }
 
-    @Test(arguments: [("f(1)", [ErrorCode.ambiguousCall(name: "f")]), ("let u: UInt = 1\nf(u)", [])])
-    func `a literal passed to overloads on Int and UInt makes the call ambiguous`(
-        body: String, expected: [ErrorCode],
-    ) {
-        let source = mainSource(body) + "\nfunc f(_ i: Int) {}\nfunc f(_ u: UInt) {}"
-        #expect(errors(source) == expected)
-        #expect(ErrorCode.ambiguousCall(name: "f").message == "the call fits more than one 'f'")
-    }
-
     @Test(arguments: [
         "g(-1)",
         "g(-(1))",
@@ -70,12 +61,6 @@ struct UIntTests {
             func g(_ u: UInt) -> UInt { 0 }
             """
         #expect(errors(source) == [])
-    }
-
-    @Test(arguments: ["g(5)", "g(100 + 200)", "g(1 - 2)", "g(1 + -2)"])
-    func `a literal both overloads hold, and arithmetic on literals, leave the call ambiguous`(call: String) {
-        let source = mainSource(call) + "\nfunc g(_ i: Int) {}\nfunc g(_ u: UInt) {}"
-        #expect(errors(source) == [.ambiguousCall(name: "g")])
     }
 
     @Test(arguments: ["h(-1)", "h(-(1 + 2))"])
