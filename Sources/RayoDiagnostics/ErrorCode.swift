@@ -465,14 +465,21 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(408, error: "an 'extern(c)' function takes and returns integers, Bools and pointers, not {type}")
     case unsupportedCType(type: TypeName)
 
+    /// A second C function of one name in one module. A C function of a name std's prelude declares is E0412's.
     @Code(409, error: "'{name}' is already declared as an 'extern(c)' function, and two would be one C symbol")
     case cSymbolDeclaredTwice(name: String)
 
-    @Code(410, error: "a 'static if' condition compares 'target.platform' with '==' or '!=', joined by '!', '&&', '||'")
+    @Code(410, error:
+        "'static if' can only compare 'target.platform' with a platform by '==' or '!=', joined by '!', '&&' and '||'")
     case unsupportedStaticCondition
 
     @Code(411, error: "'.{name}' isn't a platform; rayoc builds for '.macOS', '.linux' and '.windows'")
     case unknownPlatform(name: String)
+
+    /// A program's C function of a name std's prelude declares as a C function with other types. With the same types,
+    /// the two are one C function.
+    @Code(412, error: "'{name}' is a C function std declares as '{declaration}'; declare it with those types")
+    case cSymbolDeclaredByPrelude(name: String, declaration: String)
 
     // MARK: Ownership
 

@@ -29,8 +29,9 @@ final class FileChecker {
     private var bodies: [FunctionID: BodyCheck] = [:]
     /// The functions whose bodies are being checked.
     private var checking: Set<FunctionID> = []
-    /// The names of the C functions declared so far, each of which is a C symbol.
-    private var externalNames: Set<String> = []
+    /// The C functions declared so far, by name, each of which is a C symbol: each one's signature, and its declaration
+    /// as the source writes it.
+    private(set) var cFunctions: [String: (signature: Signature, declaration: ExternFuncDecl)] = [:]
 
     /// What checking a body gave: the body, nil for a function without one, and its function's result type, which
     /// is nil when it isn't known.
@@ -47,7 +48,7 @@ final class FileChecker {
         self.firstFunction = firstFunction
         self.target = target
         topLevel = TopLevelDeclarations(of: file.items, for: target, reporting: errors)
-        // A declaration the target keeps names what it declares before one whose `static if` failed.
+        // Kept declarations come first, so they give a name its kind before a declaration in a failed `static if` does.
         declarations = Declarations(names: TopLevelNames(of: topLevel.kept + topLevel.unresolved), for: target)
 
         // A function that failed is declared before any other, so every use of its name finds it: one that failed to
@@ -57,10 +58,10 @@ final class FileChecker {
             guard case .failed(let failed) = declaration, !declaration.declaresType, let name = failed.name else {
                 continue
             }
-            declarations.declareUnparsedFunction(named: name)
+            declarations.declareFailedFunction(named: name)
         }
         for declaration in topLevel.unresolved where !declaration.declaresType {
-            if let name = declaration.name { declarations.declareUnparsedFunction(named: name) }
+            if let name = declaration.name { declarations.declareFailedFunction(named: name) }
         }
     }
 
@@ -78,6 +79,25 @@ final class FileChecker {
     /// them free, with the built-ins the compiler gives.
     func declarePrelude(_ signatures: [Signature]) {
         declarations.declarePrelude(signatures)
+    }
+
+    /// Reports each C function of the file whose name the prelude declares, among `preludeCFunctions`, as a C function
+    /// with other types. Both are one C symbol, so the program's object code declares it once, with one set of types.
+    func checkCFunctions(beside preludeCFunctions: [String: (signature: Signature, declaration: ExternFuncDecl)]) {
+        for (name, own) in cFunctions {
+            guard let prelude = preludeCFunctions[name] else { continue }
+            if own.signature.takesAndReturnsTypes(of: prelude.signature) { continue }
+            let code = ErrorCode.cSymbolDeclaredByPrelude(name: name, declaration: spelling(of: prelude.declaration))
+            errors.report(code, at: own.declaration.nameRange)
+        }
+    }
+
+    /// A C function's declaration as the source writes it, without its parameters' names, such as
+    /// `abs(_: CInt) -> CInt`.
+    private func spelling(of function: ExternFuncDecl) -> String {
+        let parameters = function.parameters.map { (label: $0.label, type: $0.spelledType) }
+        let result = function.result.map { " -> \($0.spelling)" } ?? ""
+        return FunctionDeclaration.name(function.name, parameters: parameters) + result
     }
 
     /// Checks the body of each function the file declares; a file without a `main` is a library, checked the same.
@@ -188,8 +208,10 @@ final class FileChecker {
         for declaration in topLevel.kept {
             switch declaration {
             case .function(let function):
-                let declaredMain = declareWritten(function)
-                main = main ?? declaredMain
+                guard let id = declareWritten(function), function.name == "main" else { continue }
+                // A `main` takes no parameters.
+                if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.range) }
+                main = main ?? id
             case .externFunction(let function):
                 declareExternal(function)
             case .structure, .failed:
@@ -199,8 +221,7 @@ final class FileChecker {
         return main
     }
 
-    /// Declares `function`, and returns its ID where it is a `main` that calls can reach, which is reported where it
-    /// takes parameters.
+    /// Declares `function`, and returns its ID where calls can reach it by its name.
     private func declareWritten(_ function: FuncDecl) -> FunctionID? {
         // Give the function its ID and its signature, and add it to the checker's functions.
         let id = nextID
@@ -209,19 +230,18 @@ final class FileChecker {
                                   result: declaredResult(of: function, id))
         functions.append(DeclaredFunction(signature: signature, kind: .written(function)))
 
-        // A function that calls can't reach, or isn't a `main`, starts nothing.
-        guard declare(signature, at: function.nameRange), function.name == "main" else { return nil }
-        // A `main` takes no parameters.
-        if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.range) }
-        return id
+        return declare(signature, at: function.nameRange) ? id : nil
     }
 
     /// Declares `function`, a C function that only `unsafe` code calls. Reports a language other than C, a parameter
     /// or a result that C can't pass, and a C function whose name another has, since both would be one C symbol.
     private func declareExternal(_ function: ExternFuncDecl) {
-        // C is the one language whose functions Rayo calls.
-        if function.language != "c" {
+        // C is the one language whose functions Rayo calls. A function in another fails, so it takes no C symbol,
+        // and its uses report nothing more.
+        guard function.language == "c" else {
             errors.report(.unknownExternLanguage(language: function.language), at: function.languageRange)
+            declarations.declareFailedFunction(named: function.name)
+            return
         }
 
         // Give the function its ID and its signature, and add it to the checker's functions.
@@ -232,10 +252,11 @@ final class FileChecker {
         functions.append(DeclaredFunction(signature: signature, kind: .external(function)))
 
         // A C function whose name another has already is reported, and no call reaches it.
-        guard externalNames.insert(function.name).inserted else {
+        guard cFunctions[function.name] == nil else {
             errors.report(.cSymbolDeclaredTwice(name: function.name), at: function.nameRange)
             return
         }
+        cFunctions[function.name] = (signature, function)
         _ = declare(signature, at: function.nameRange)
     }
 

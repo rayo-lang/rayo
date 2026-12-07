@@ -171,7 +171,7 @@ struct CallTests {
           param %0 t: &Trio @1:1-1:1
           temp %1: Trio
         bb0:
-          %1 @1:1-1:2 = call "main.Trio(a: Int, b: Int, c: Bool)"(read %0.1 @1:1-1:2, read %0.0 @1:1-1:2, false) @1:1-1:2
+          %1 @1:1-1:2 = \(swappingTrio) @1:1-1:2
           return move %1 @1:1-1:2
         }
         """
@@ -235,3 +235,6 @@ private func shown(adding added: Int, in module: String) -> String {
     }
     """
 }
+
+/// A call that builds a Trio from the Trio at `%0` with its Ints swapped and its Bool false.
+private let swappingTrio = #"call "main.Trio(a: Int, b: Int, c: Bool)"(read %0.1 @1:1-1:2, read %0.0 @1:1-1:2, false)"#

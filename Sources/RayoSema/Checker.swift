@@ -23,6 +23,7 @@ public enum Checker {
         program.declare()
         let std = checkedPrelude(prelude, numberingFunctionsFrom: program.functionCount, for: target)
         program.declarePrelude(std.calledSignatures)
+        program.checkCFunctions(beside: std.cFunctions)
         program.checkBodies()
 
         let functions = program.checkedFunctions + std.checkedFunctions

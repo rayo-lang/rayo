@@ -154,8 +154,8 @@ struct FunctionEmitter {
 
         // The local the function returns lies in its caller's slot, whose life the caller marks. The end of an access
         // emits nothing, since an access is only its place's address, and a dependence only keeps an access live for
-        // the ownership checks.
-        case .declare, .retire, .end, .depend:
+        // the ownership checks, as a read on another target only keeps a local's value live for them.
+        case .declare, .retire, .end, .depend, .otherTargetRead:
             break
         }
     }

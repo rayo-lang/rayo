@@ -1,7 +1,8 @@
 internal import RayoDiagnostics
 internal import RayoSource
 
-/// Parses declarations: functions with their parameters, and structs with their fields and members.
+/// Parses a file's items, the `static if`s among them, and declarations: functions with their parameters, and structs
+/// with their fields and members.
 extension Parser {
     mutating func parseFile() -> SourceFile {
         var items: [FileItem] = []
@@ -47,11 +48,7 @@ extension Parser {
     private mutating func parseFileItem() throws(DeclarationFailure) -> FileItem {
         guard consume(.static) else { return .declaration(try parseDeclaration()) }
         do throws(ParseFailure) {
-            return .staticIf(try parseStaticIf { parser throws(ParseFailure) in
-                try parser.parseFileBranch()
-            } nesting: { _, nested, _ in
-                [.staticIf(nested)]
-            })
+            return .staticIf(try parseStaticIf { parser throws(ParseFailure) in try parser.parseFileBranch() })
         } catch {
             // A `static if` that fails keeps none of its items.
             throw DeclarationFailure()

@@ -17,6 +17,8 @@ struct ProgramEmitter: ~Copyable {
     let fixedFrameRoom: Int?
     /// The attributes every function the module defines carries, which the target needs of each.
     private let functionAttributes: [FunctionAttribute]
+    /// Which arguments of a C function the target's C calling convention has the caller extend.
+    private let cArgumentExtension: CArgumentExtension
     private let runtime: Runtime
 
     /// Makes an empty module named `sourcePath`, configured to compile as `target` does, with the runtime parsed
@@ -36,6 +38,7 @@ struct ProgramEmitter: ~Copyable {
         let functionAttributes = Self.functionAttributes(for: target)
         runtime = try Runtime(in: context, for: module, functionAttributes: functionAttributes)
         self.functionAttributes = functionAttributes
+        cArgumentExtension = CArgumentExtension(triple: target.triple)
         // Beside its slots, a fixed frame holds the registers a function saves and the values it spills, which take
         // far less than the mebibyte left for them here.
         fixedFrameRoom = target.largestFrame.map { $0 - (1 << 20) }
@@ -92,16 +95,15 @@ struct ProgramEmitter: ~Copyable {
 
     /// Declares `function`, a C function that a library the program links defines, by its C name, `symbol`, with the
     /// signature that the target's C calling convention gives it. Where another module declared a C function of that
-    /// name already, the two are one LLVM function, which each calls with its own signature.
+    /// symbol already, with the same types, as the IR's rules make it, the two are one LLVM function.
     private func declareC(
         _ function: FunctionDeclaration, as symbol: String, using lowering: SignatureLowering,
     ) -> DeclaredFunction {
-        let signature = lowering.lowerC(function.parameters, returning: function.result, in: context)
-        let llvmFunction = if let declared = module.function(named: symbol) {
-            Function(declared.ref, type: signature.type)
-        } else {
-            module.addFunction(named: symbol, type: signature.type, parameterAttributes: signature.parameterAttributes)
-        }
+        let signature = lowering.lowerC(function.parameters, returning: function.result, on: cArgumentExtension,
+                                        in: context)
+        let llvmFunction = module.function(named: symbol) ?? module.addFunction(
+            named: symbol, type: signature.type, parameterAttributes: signature.parameterAttributes,
+        )
         return DeclaredFunction(function: llvmFunction, signature: signature)
     }
 

@@ -27,7 +27,7 @@ struct RetiredLocals: DataflowState {
             retired.remove(local)
         case .retire(let local):
             retired.insert(local)
-        case .read, .move, .store, .begin, .use, .end, .depend, .exit:
+        case .read, .move, .store, .begin, .use, .end, .depend, .exit, .otherTargetRead:
             break
         }
     }

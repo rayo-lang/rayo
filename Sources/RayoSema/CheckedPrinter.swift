@@ -6,8 +6,8 @@ import RayoSource
 /// The text gives the program's structs, then the function a run starts at, then each function, in the order of
 /// their IDs, each named by its module and its name, with its locals and then its statements. A struct's primary
 /// initializer is declared with `init`, and has no body. Each statement and expression starts a line, and the
-/// expressions and places it holds follow, indented under it. An expression's line ends in its type and its source range, written `line:column-line:column` after an
-/// `@`:
+/// expressions and places it holds follow, indented under it. An expression's line ends in its type and its source
+/// range, written `line:column-line:column` after an `@`:
 ///
 /// ```
 /// func "main.main()"() -> Void {
@@ -98,6 +98,8 @@ public struct CheckedPrinter: ~Copyable {
             write(condition, depth: depth + 1)
             line("do", depth)
             write(body, depth: depth + 1)
+        case .otherTargetReads(let locals):
+            line((["other-target-reads"] + locals.map { "%\($0.index)" }).joined(separator: " "), depth)
         case .breakStmt:
             line("break", depth)
         case .continueStmt:

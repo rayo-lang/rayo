@@ -5,8 +5,8 @@ import LLVM
 enum ParameterPassing: Equatable {
     /// Split into its scalars, each an LLVM parameter of its own.
     case direct([Scalar])
-    /// As one integer or Bool narrower than C's `int`, which the caller extends to an `int` as the attribute,
-    /// `signext` or `zeroext`, says. A C function takes such an argument so.
+    /// As one integer or Bool, which the caller extends to fill a wider register, by its sign or with zeros as the
+    /// attribute, `signext` or `zeroext`, says. The target's C calling convention has some arguments passed so.
     case extended(Scalar, Attribute)
     /// As a pointer to the caller's place, which the callee reads and writes as the parameter's own.
     case callerPlace([Attribute])

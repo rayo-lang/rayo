@@ -38,6 +38,20 @@ struct Signature: CustomStringConvertible {
         }
     }
 
+    /// Whether the signature takes parameters of the types `other`'s take, and returns its result type, whatever the
+    /// labels. A type that isn't known matches any, since its error was already reported where it is written.
+    func takesAndReturnsTypes(of other: Signature) -> Bool {
+        let parametersMatch = parameters.count == other.parameters.count
+            && zip(parameters, other.parameters).allSatisfy { mine, theirs in
+                mine.type == nil || theirs.type == nil || mine.type == theirs.type
+            }
+        let resultsMatch = switch (result, other.result) {
+        case (.type(let mine), .type(let theirs)): mine == theirs
+        default: true
+        }
+        return parametersMatch && resultsMatch
+    }
+
     /// Whether a borrowing parameter takes each argument written as a `&`, or with a branch written so.
     func takesReferences(in arguments: [CheckedValue]) -> Bool {
         parameters.count == arguments.count && zip(parameters, arguments).allSatisfy { parameter, argument in

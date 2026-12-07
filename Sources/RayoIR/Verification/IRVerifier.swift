@@ -29,8 +29,9 @@ public enum IRVerifier {
         try LocalLifeVerifier(body: body, of: declaration.qualifiedName).verify()
     }
 
-    /// The first violation in `program`: of a function's declaration, in the order of its ID, or else the first that
-    /// `verifyBody` throws for a function's body and declaration, in the order of its ID.
+    /// The first violation in `program`: of a function's declaration, in the order of its ID, then of the C functions'
+    /// symbols, or else the first that `verifyBody` throws for a function's body and declaration, in the order of its
+    /// ID.
     private static func firstViolation(
         in program: IRProgram,
         verifyingEachBodyBy verifyBody: (IRBody, FunctionDeclaration) throws(IRViolation) -> Void,
@@ -40,6 +41,7 @@ public enum IRVerifier {
             if let violation = initializerViolation(of: id, in: program) { return violation }
             if let violation = cFunctionViolation(of: id, in: program) { return violation }
         }
+        if let violation = cSymbolViolation(in: program) { return violation }
 
         for (id, body) in program.definedFunctions {
             // The first violation found ends the check.
@@ -133,6 +135,27 @@ public enum IRVerifier {
             nil
         }
         return message.map { IRViolation(function: declaration.qualifiedName, message: $0) }
+    }
+
+    /// The violation of the first C function of `program`, in the order of its ID, whose symbol an earlier one has with
+    /// other parameter or result types, or nil where none has. C functions of one symbol are one function to C, which
+    /// the module declares once, so each must take and return what the others do.
+    private static func cSymbolViolation(in program: IRProgram) -> IRViolation? {
+        var declaring: [String: FunctionDeclaration] = [:]
+        for id in program.functions.ids {
+            let declaration = program.functions[id]
+            guard case .external(let symbol) = declaration.kind else { continue }
+            guard let earlier = declaring[symbol] else {
+                declaring[symbol] = declaration
+                continue
+            }
+            if !declaration.takesAndReturnsTypes(of: earlier) {
+                let message = "the IR declares the C function '\(declaration.qualifiedName)' by the symbol "
+                    + "'\(symbol)', which the C function '\(earlier.qualifiedName)' declares with other types"
+                return IRViolation(function: declaration.qualifiedName, message: message)
+            }
+        }
+        return nil
     }
 
     private static func list(_ parameters: [FunctionParameter]) -> String {

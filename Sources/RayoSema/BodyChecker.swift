@@ -122,15 +122,43 @@ struct BodyChecker {
     }
 
     /// Checks the branch of `staticIf` that the target takes, whose statements run where it stands, in a scope of their
-    /// own. The other branch isn't checked, so it may name what only another target declares.
+    /// own. The other branches aren't checked, so they may name what only another target declares, but what they do
+    /// with the locals in scope counts where the `static if` stands.
     private func checkStaticIf(_ staticIf: StaticIf<Block>) -> [CheckedStmt?] {
-        // A condition that failed leaves the body without a meaning, since either branch may have been the one to run.
-        guard let holds = expressions.file.target.meets(staticIf.condition, reporting: errors) else {
+        // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
+        guard let branches = expressions.file.target.branches(of: staticIf, reporting: errors) else {
             errors.taints.taint()
             return [nil]
         }
-        guard let taken = holds ? staticIf.then : staticIf.otherwise else { return [] }
-        return check(taken).map(Optional.some)
+        let names = namesReadElsewhere(untaken: branches.untaken)
+            .union(namesKeptElsewhere(assignedBy: branches.taken, in: staticIf))
+        let taken = branches.taken.map { check($0) } ?? []
+        return (otherTargetReads(of: names).map { [$0] } ?? []) + taken.map(Optional.some)
+    }
+
+    /// The names that `untaken`, the branches the target doesn't take, may read.
+    private func namesReadElsewhere(untaken: [Block]) -> Set<String> {
+        untaken.reduce(into: []) { names, branch in names.formUnion(BranchUses(of: branch).read) }
+    }
+
+    /// The names that `taken`, the branch of `staticIf` the target takes, assigns, and that some other platform's
+    /// branch, or the lack of one, doesn't assign whole. On that platform the value from before the `static if` goes
+    /// on past it, where later code may read it.
+    private func namesKeptElsewhere(assignedBy taken: Block?, in staticIf: StaticIf<Block>) -> Set<String> {
+        guard let taken else { return [] }
+        let overwrittenElsewhere = expressions.file.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
+            branch.map { BranchUses(of: $0).overwritten } ?? []
+        }
+        return BranchUses(of: taken).assigned.filter { name in
+            overwrittenElsewhere.contains { !$0.contains(name) }
+        }
+    }
+
+    /// The statement that marks the locals in scope that `names` name, or nil where they name none. Each is marked
+    /// before the taken branch, since another platform's run reaches it in place of that branch.
+    private func otherTargetReads(of names: Set<String>) -> CheckedStmt? {
+        let locals = names.compactMap { expressions.names.local(named: $0) }.sorted()
+        return locals.isEmpty ? nil : .otherTargetReads(locals)
     }
 
     private func checkWhile(_ condition: Expr, body: Block) -> CheckedStmt? {

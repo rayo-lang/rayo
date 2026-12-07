@@ -45,8 +45,7 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
         return source.widens(to: targetScalar)
     }
 
-    /// Whether a C function takes and returns values of the type: an integer, a Bool or a pointer. Each is one
-    /// scalar, which C passes in a register by every target's calling convention.
+    /// Whether an `extern(c)` function takes and returns values of the type: an integer, a Bool or a pointer.
     package var passesToC: Bool {
         switch self {
         case .scalar, .pointer: true

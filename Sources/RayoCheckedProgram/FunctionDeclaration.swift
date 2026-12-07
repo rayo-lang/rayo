@@ -31,6 +31,13 @@ public struct FunctionDeclaration: Equatable, Sendable {
         if case .external(let symbol) = kind { symbol } else { qualifiedName }
     }
 
+    /// Whether the function takes parameters of the types `other`'s take, each as `other` takes it, and returns its
+    /// result type, whatever either names itself and its parameters.
+    public func takesAndReturnsTypes(of other: FunctionDeclaration) -> Bool {
+        result == other.result && parameters.map(\.type) == other.parameters.map(\.type)
+            && parameters.map(\.convention) == other.parameters.map(\.convention)
+    }
+
     /// The name of a function called `base`, spelling each parameter's label, convention and type: `f(_: &Int)`.
     package static func name(_ base: String, parameters: [FunctionParameter]) -> String {
         name(base, parameters: parameters.map { (label: $0.label, type: $0.convention.spelling(of: $0.type)) })
@@ -53,16 +60,17 @@ public enum FunctionKind: Equatable, Sendable {
     case primaryInitializer(StructID)
     /// A C function that the program declares with `extern(c)` and a linked library defines. Calls reach it by its C
     /// name, `symbol`, in the target's C calling convention, and pass it only integers, Bools and pointers. Two
-    /// modules may each declare a C function of one symbol, which is one function of the linked program.
+    /// modules may each declare a C function of one symbol, with the same types, which is one function to C.
     case external(symbol: String)
 
     /// The words the program's text starts the declaration with: `func` for a function the source writes, `init` for
-    /// a primary initializer, and `extern(c) func` for a C function.
+    /// a primary initializer, and, for a C function, `extern(c, "symbol") func`, which states its symbol, since no
+    /// rule gives it from the function's name.
     package var keyword: String {
         switch self {
         case .written: "func"
         case .primaryInitializer: "init"
-        case .external: "extern(c) func"
+        case .external(let symbol): "extern(c, \"\(symbol)\") func"
         }
     }
 }

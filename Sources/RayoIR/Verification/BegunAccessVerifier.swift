@@ -63,7 +63,7 @@ struct BegunAccessVerifier {
     private static func access(usedBy effect: Effect) -> AccessID? {
         switch effect {
         case .use(let id), .depend(_, let id): id
-        case .read, .move, .store, .begin, .end, .declare, .retire, .exit: nil
+        case .read, .move, .store, .begin, .end, .declare, .retire, .exit, .otherTargetRead: nil
         }
     }
 

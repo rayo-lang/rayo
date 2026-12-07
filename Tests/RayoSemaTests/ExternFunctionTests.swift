@@ -1,10 +1,17 @@
 import Testing
 import RayoDiagnostics
+import RayoSyntax
 
 /// A program whose `main` runs `body`, after `declarations`.
 private func program(_ declarations: String, main body: String = "") -> String {
     "\(declarations)\nfunc main() {\n\(body)\n}"
 }
+
+/// A prelude that declares C's `abs`, as std's declares its C functions, and a `print` of an Int.
+private let cAbs = Parser.parse("""
+    extern(c) func abs(_ x: CInt) -> CInt
+    func print(_ x: Int) {}
+    """).file
 
 struct ExternFunctionTests {
     @Test(arguments: [
@@ -79,6 +86,27 @@ struct ExternFunctionTests {
         let reported = diagnostics(program("extern(d) func f()", main: "unsafe f()"))
         #expect(reported.map(\.description) == [
             "1:8: error[E0407]: 'd' isn't a language Rayo calls; write 'extern(c)' for a C function",
+        ])
+    }
+
+    @Test func `an 'extern' function in another language takes no C symbol from a C function of its name`() {
+        let reported = diagnostics(program("extern(d) func f()\nextern(c) func f()", main: "unsafe f()"))
+        #expect(reported.map(\.description) == [
+            "1:8: error[E0407]: 'd' isn't a language Rayo calls; write 'extern(c)' for a C function",
+        ])
+    }
+
+    @Test func `a program may declare a C function that std's prelude declares, with the same types`() {
+        // The program's `abs` takes the calls of the program, and std's those of std.
+        let source = program("extern(c) func abs(_ n: Int32) -> Int32", main: "print(Int(unsafe abs(-7)))")
+        #expect(diagnostics(source, besidePrelude: cAbs).isEmpty)
+    }
+
+    @Test func `a program's 'extern(c)' function of a C name std's prelude declares, with other types, is an error`() {
+        let source = program("extern(c) func abs(_ n: CLong) -> CLong")
+        #expect(diagnostics(source, besidePrelude: cAbs).map(\.description) == [
+            "1:16: error[E0412]: 'abs' is a C function std declares as 'abs(_: CInt) -> CInt'; "
+                + "declare it with those types",
         ])
     }
 

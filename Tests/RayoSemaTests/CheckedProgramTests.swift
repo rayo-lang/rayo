@@ -54,7 +54,7 @@ struct CheckedProgramTests {
             """, toMatch: "c-functions")
     }
 
-    @Test func `a function the file declares takes the calls of the prelude function it has the parameters of`() throws {
+    @Test func `a function the file declares takes the calls of the prelude function of its parameters`() throws {
         // `print(1)` reaches the file's own `print`, and `print(true)` the prelude's, which the file leaves free.
         try expectChecking(of: """
             func main() {
@@ -239,5 +239,19 @@ struct CheckedProgramTests {
                 print(n)
             }
             """, toMatch: "counts")
+    }
+
+    @Test func `a 'static if' gives the statements of the taken branch, after marking what the others read`() throws {
+        // No target meets the condition, so the snapshot is the same on every host.
+        try expectChecking(of: """
+            func main() {
+                let x = 1
+                static if target.platform == .macOS && target.platform == .linux {
+                    print(x)
+                } else {
+                    print(2)
+                }
+            }
+            """, toMatch: "static-if")
     }
 }

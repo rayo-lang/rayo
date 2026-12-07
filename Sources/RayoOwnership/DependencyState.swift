@@ -63,7 +63,7 @@ struct DependencyState: DataflowState {
         case .declare(let local), .retire(let local):
             localDependencies[local.index] = []
 
-        case .read, .move, .store, .use, .end, .exit:
+        case .read, .move, .store, .use, .end, .exit, .otherTargetRead:
             break
         }
     }

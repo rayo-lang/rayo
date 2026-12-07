@@ -10,6 +10,14 @@ struct UnusedValueCheckerTests {
         #expect(try checked(function(blocks)).errors == [Diagnostic(.unreadValue(name: "k"), at: at(1))])
     }
 
+    @Test func `a value that another target reads counts as read, though that target may assign it first`() throws {
+        let read = "bb0:\n  declare %2\n  %2 @2:1-2:1 = operand 1 @1:1-1:1\n  other_target_read %2\n  return"
+        #expect(try checked(function(read)).errors == [])
+
+        let unassigned = "bb0:\n  declare %2\n  other_target_read %2\n  return"
+        #expect(try checked(function(unassigned)).errors == [])
+    }
+
     @Test
     func `a value that an assignment overwrites before any code reads it is reported, and the new one isn't`() throws {
         let blocks = """

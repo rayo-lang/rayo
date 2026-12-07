@@ -115,7 +115,7 @@ struct CompilerTests {
 
         // The program's `write` and std's are two functions, each named by its module.
         let program = try #require(text.firstRange(of: #"func "main.write(_: Int)"(_: Int) -> Void {"#))
-        let std = try #require(text.firstRange(of: #"extern(c) func "std.\#(hostWrite)("#))
+        let std = try #require(text.firstRange(of: #"extern(c, "\#(hostWrite)") func "std.\#(hostWrite)("#))
         #expect(program.upperBound < std.lowerBound)
     }
 

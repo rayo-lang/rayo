@@ -42,8 +42,8 @@ final class Reachability {
         case .ifStmt(let ifExpr):
             return canComplete(ifExpr)
 
-        // A `static if` completes as the branch the target takes does. One whose condition fails is a statement that
-        // failed.
+        // A `static if` completes as the branch the target takes does. One with a condition that fails is a statement
+        // that failed.
         case .staticIf(let staticIf):
             return takenStatements(of: staticIf)?.allSatisfy(canComplete) ?? false
 
@@ -96,11 +96,13 @@ final class Reachability {
         }
     }
 
-    /// The statements of the branch of `staticIf` that the target takes, none where it takes none, or nil where the
+    /// The statements of the branch of `staticIf` that the target takes, none where it takes none, or nil where a
     /// condition fails.
     private func takenStatements(of staticIf: StaticIf<Block>) -> [Stmt]? {
-        guard let condition = staticIf.condition, let holds = try? target.meets(condition) else { return nil }
-        return (holds ? staticIf.then : staticIf.otherwise)?.statements ?? []
+        // The body's checker reports a condition that fails, so reachability, which only follows the body's runs,
+        // reports nothing.
+        guard let branches = try? target.branches(of: staticIf) else { return nil }
+        return branches.taken?.statements ?? []
     }
 
     /// Whether a `break` in `block`, outside any loop nested in it, leaves the loop the block belongs to.
@@ -115,7 +117,7 @@ final class Reachability {
         case .breakStmt: true
         // A loop's condition runs outside the loop, but a `break` in its body leaves the nested loop.
         case .whileStmt(let condition, _): breaks(condition)
-        // A `static if` leaves the loop where the branch the target takes does. One whose condition fails is a
+        // A `static if` leaves the loop where the branch the target takes does. One with a condition that fails is a
         // statement that failed.
         case .staticIf(let staticIf): takenStatements(of: staticIf)?.contains(where: breaks) ?? false
         // Any other statement leaves the loop where one of its parts does. A statement that failed to parse has none,

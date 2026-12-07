@@ -80,8 +80,8 @@ extension IRParser {
         return BasicBlock(statements: statements, terminator: try terminator())
     }
 
-    /// Reads `declare %N`, `retire %N`, `destination = value @range`, `begin aN access`, `end aN` or `depend place on
-    /// aN`; or nil where the current token starts no statement.
+    /// Reads `declare %N`, `retire %N`, `destination = value @range`, `begin aN access`, `end aN`, `depend place on
+    /// aN` or `other_target_read %N`; or nil where the current token starts no statement.
     private mutating func statement() throws(IRTextError) -> Statement? {
         switch current.kind {
         case .word("declare"): try declaration()
@@ -89,6 +89,7 @@ extension IRParser {
         case .word("begin"): try accessBeginning()
         case .word("end"): try accessEnd()
         case .word("depend"): try dependence()
+        case .word("other_target_read"): try otherTargetRead()
         // A computation stores its value in a place, or drops it where the text writes `_`.
         case .word("_"), .symbol("%"), .symbol("*"): try computation()
         default: nil
@@ -105,6 +106,12 @@ extension IRParser {
     private mutating func retirement() throws(IRTextError) -> Statement {
         try expect(word: "retire")
         return .retire(try localReference())
+    }
+
+    /// Reads `other_target_read %N`.
+    private mutating func otherTargetRead() throws(IRTextError) -> Statement {
+        try expect(word: "other_target_read")
+        return .otherTargetRead(try localReference())
     }
 
     /// Reads `begin aN kind place @range`, where `N` is the access's ID, which no other statement of the function

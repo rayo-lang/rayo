@@ -45,13 +45,10 @@ struct ExternFunctionTests {
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "true\n1\n8\n", errors: ""))
     }
 
-    // The C library holds no function that takes or returns a `bool` on every host, so this one is declared and never
-    // called; an emitter test calls one.
     @Test(arguments: [["--debug"], ["--release"]])
-    func `a C function with no result, and one that takes and returns a Bool, compile and run`(mode: [String]) {
+    func `a call of a C function with no result compiles and runs`(mode: [String]) {
         let source = """
             extern(c) func srand(_ seed: CUInt)
-            extern(c) func rayo_flipped(_ b: Bool) -> Bool
             func main() {
                 unsafe srand(7)
                 print(true)
@@ -59,6 +56,25 @@ struct ExternFunctionTests {
             """
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "true\n", errors: ""))
     }
+
+    #if !os(Windows)
+    // std's prelude declares POSIX's `write` with these types, and `print` writes through it, so the two are one C
+    // function. Windows' C runtime writes through `_write`, which std declares in its place.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a program writes through its own 'write', which std's prelude declares too, and prints beside it`(
+        mode: [String],
+    ) {
+        let source = """
+            extern(c) func write(_ fd: CInt, _ bytes: *UInt8, _ count: UInt) -> Int
+            func main() {
+                print(1)
+                let bytes: [2 of UInt8] = [50, 10]
+                print(unsafe write(1, ptr(to: bytes[0]), 2))
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "1\n2\n2\n", errors: ""))
+    }
+    #endif
 
     @Test func `a C function that no library the program links defines fails the link, which 'rayo' reports`() {
         let source = """

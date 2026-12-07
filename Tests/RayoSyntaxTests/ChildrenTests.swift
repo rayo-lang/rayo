@@ -72,6 +72,8 @@ struct ChildrenTests {
         ("static if c { 1 } else { a\n    b }", ["c", "{1}", "{2}"]),
         ("static if c {}", ["c", "{0}"]),
         ("static if == {}", ["{0}"]),
+        ("static if c {} else static if d { a } else { a\n    b }", ["c", "{0}", "d", "{1}", "{2}"]),
+        ("static if c {} else { static if d { a } }", ["c", "{0}", "{1}"]),
         ("break", []),
         ("continue", []),
         ("let = 1", []),

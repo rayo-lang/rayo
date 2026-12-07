@@ -15,8 +15,8 @@ struct Declarations {
     var types = NamedTypes()
     /// The primary initializer of each struct that can be laid out.
     private var primaryInitializers: [StructID: Signature] = [:]
-    /// The names of the functions that failed to parse, whose uses report nothing more.
-    private var unparsedFunctions: Set<String> = []
+    /// The names of the functions whose declarations failed, whose uses report nothing more.
+    private var failedFunctions: Set<String> = []
 
     /// Declarations of a file whose top-level names are `names`, compiled for `target`, holding none of the file's
     /// declarations yet.
@@ -35,14 +35,14 @@ struct Declarations {
         return true
     }
 
-    /// Declares `name` as the name of a function that failed to parse, whose uses report nothing more.
-    mutating func declareUnparsedFunction(named name: String) {
-        unparsedFunctions.insert(name)
+    /// Declares `name` as the name of a function whose declaration failed, whose uses report nothing more.
+    mutating func declareFailedFunction(named name: String) {
+        failedFunctions.insert(name)
     }
 
-    /// Whether a function called `name` failed to parse.
+    /// Whether the declaration of a function called `name` failed.
     func hasFailedFunction(named name: String) -> Bool {
-        unparsedFunctions.contains(name)
+        failedFunctions.contains(name)
     }
 
     /// Declares the function whose signature is `initializer` as the primary initializer of the struct `id`.
@@ -89,7 +89,7 @@ struct Declarations {
     /// The name an error gives `type`, which tells a prelude type apart from the file's declaration of its name.
     func typeName(of type: RayoType) -> TypeName {
         // A C alias is the program's own spelling, and resolves only where nothing of the file shadows it.
-        if case .scalar(let scalar) = type, let alias = scalar.alias { return .named(alias) }
+        if case .scalar(let scalar) = type, let alias = scalar.alias { return .named(alias.rawValue) }
         let name = type.description
 
         return switch type {

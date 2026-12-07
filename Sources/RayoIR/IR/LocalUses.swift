@@ -20,6 +20,8 @@ public struct LocalUses {
         // An effect that names a place uses the local that holds it. A dependence marks the value its place holds,
         // which must be alive to hold it.
         case .read, .move, .store, .begin, .depend: effect.place?.local
+        // A read on another target needs the local alive, as any read does.
+        case .otherTargetRead(let local): local
         case .declare, .retire, .exit: nil
         }
     }

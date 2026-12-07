@@ -184,6 +184,11 @@ private let statementEffects = [
     ),
     EffectsOfText(testDescription: "a declaration declares its local", text: "  declare %0", effects: ["declare %0"]),
     EffectsOfText(testDescription: "a retirement retires its local", text: "  retire %0", effects: ["retire %0"]),
+    EffectsOfText(
+        testDescription: "a read on another target marks its local, and nothing more",
+        text: "  other_target_read %2",
+        effects: ["other_target_read %2"],
+    ),
 ]
 
 private let terminatorEffects = [
@@ -244,6 +249,7 @@ private func effectText(_ effect: Effect) -> String {
     case .declare(let local): "declare %\(local.index)"
     case .retire(let local): "retire %\(local.index)"
     case .exit: "exit"
+    case .otherTargetRead(let local): "other_target_read %\(local.index)"
     }
 }
 

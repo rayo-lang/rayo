@@ -31,7 +31,7 @@ struct LiveAccesses: DataflowState {
         case .begin(let id, _):
             ids.remove(id)
 
-        case .read, .move, .store, .end, .declare, .retire, .exit:
+        case .read, .move, .store, .end, .declare, .retire, .exit, .otherTargetRead:
             break
         }
     }

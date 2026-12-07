@@ -35,6 +35,14 @@ struct IllTypedIRTests {
         #expect(IRVerifier.verify(program, from: .lowering) == nil)
     }
 
+    @Test func `two C functions of one symbol and the same types, one C function to C, have no violation`() throws {
+        let text = main("bb0:\n  return", after: """
+            extern(c, "f") func "main.f(_: Int32)"(_: Int32) -> Bool
+            extern(c, "f") func "std.g(_: Int32)"(_: Int32) -> Bool
+            """)
+        #expect(IRVerifier.verify(try IRParser.program(from: text), from: .lowering) == nil)
+    }
+
     @Test func `a comparison of two pointers to one type has no violation`() throws {
         let text = computing("notEqual read %0 @1:1-1:2, read %1 @1:1-1:2", on: ["*Int", "*Int"], into: "Bool")
         #expect(IRVerifier.verify(try IRParser.program(from: text), from: .lowering) == nil)
@@ -57,7 +65,8 @@ struct IllTypedIRTests {
             """))
         // Only the ownership stage writes a retirement, so only its IR can retire a parameter.
         let message = "the IR retires the parameter %0 in its function's body"
-        #expect(IRVerifier.verify(program, from: .ownership) == IRViolation(function: "main.f(_: &Int)", message: message))
+        let violation = IRViolation(function: "main.f(_: &Int)", message: message)
+        #expect(IRVerifier.verify(program, from: .ownership) == violation)
     }
 
     @Test func `a primary initializer with a body, or that makes another type than its struct, is a violation`()
@@ -86,7 +95,7 @@ struct IllTypedIRTests {
     }
 
     @Test func `a C function with a body, or that a run starts at, is a violation`() throws {
-        let text = main("bb0:\n  return", after: "extern(c) func \"main.f()\"() -> Void")
+        let text = main("bb0:\n  return", after: "extern(c, \"f\") func \"main.f()\"() -> Void")
         let program = try IRParser.program(from: text)
         let cFunction = FunctionID(index: 1)
         #expect(IRVerifier.verify(program, from: .lowering) == nil)
@@ -189,19 +198,29 @@ private func addressing(_ begin: String, _ argument: String, lent: String) -> St
 private let illTypedIR = [
     IllTypedIR(
         testDescription: "a C function that borrows its argument",
-        text: main("bb0:\n  return", after: "extern(c) func \"main.f(_: &Int)\"(_: &Int) -> Void"),
+        text: main("bb0:\n  return", after: "extern(c, \"f\") func \"main.f(_: &Int)\"(_: &Int) -> Void"),
         function: "main.f(_: &Int)",
         message: "the IR's C function 'f(_: &Int)' takes &Int, where C takes and returns integers, Bools and pointers",
     ),
     IllTypedIR(
         testDescription: "a C function that takes a struct",
-        text: main("bb0:\n  return", after: "extern(c) func \"main.f(_: Pair)\"(_: Pair) -> Void"),
+        text: main("bb0:\n  return", after: "extern(c, \"f\") func \"main.f(_: Pair)\"(_: Pair) -> Void"),
         function: "main.f(_: Pair)",
         message: "the IR's C function 'f(_: Pair)' takes Pair, where C takes and returns integers, Bools and pointers",
     ),
     IllTypedIR(
+        testDescription: "a second C function of a symbol, with other types",
+        text: main("bb0:\n  return", after: """
+            extern(c, "f") func "main.f()"() -> Void
+            extern(c, "f") func "std.g(_: Int)"(_: Int) -> Void
+            """),
+        function: "std.g(_: Int)",
+        message: "the IR declares the C function 'std.g(_: Int)' by the symbol 'f', which the C function 'main.f()' "
+            + "declares with other types",
+    ),
+    IllTypedIR(
         testDescription: "a C function that returns an array",
-        text: main("bb0:\n  return", after: "extern(c) func \"main.f()\"() -> [2 of Int]"),
+        text: main("bb0:\n  return", after: "extern(c, \"f\") func \"main.f()\"() -> [2 of Int]"),
         function: "main.f()",
         message: "the IR's C function 'f()' returns [2 of Int], where C takes and returns integers, Bools and pointers",
     ),
@@ -497,6 +516,12 @@ private let illTypedIR = [
             """),
         function: "main.f(_: &Int)",
         message: "the IR declares the parameter %0 in its function's body",
+    ),
+    IllTypedIR(
+        testDescription: "a read on another target of a temporary, which no source code names",
+        text: main("  temp %0: Int\nbb0:\n  declare %0\n  other_target_read %0\n  return"),
+        function: "main.main()",
+        message: "the IR reads the temporary %0 on another target",
     ),
     IllTypedIR(
         testDescription: "a call that passes an access to an owned parameter",

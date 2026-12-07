@@ -1,0 +1,101 @@
+import RayoSyntax
+
+/// What a branch of a `static if` does with the locals in scope around it, found from its syntax alone, so that code
+/// no check reaches on this target still counts: the names it may read, those it assigns, and those it assigns whole
+/// on every run through it.
+///
+/// A name is read wherever it stands but as the local a `=` assigns, or the local the assigned field or element lies
+/// in, which the assignment stores to without reading. A name the branch declares names its own local from its
+/// declaration to the end of the block that declares it, so its uses there are of no local around the branch.
+struct BranchUses {
+    /// The names of locals around the branch that it may read.
+    private(set) var read: Set<String> = []
+    /// The names of locals around the branch that a `=` in it assigns, whole or in part, on some run through it.
+    private(set) var assigned: Set<String> = []
+    /// The names of locals around the branch that a `=` assigns whole on every run through it: one among the branch's
+    /// own statements, or those of an `unsafe` block among them. One inside an `if`, a loop or a `static if` is taken
+    /// to run on some runs only, whatever its condition.
+    private(set) var overwritten: Set<String> = []
+
+    init(of branch: Block) {
+        add(branch, hiding: [], runsWhole: true)
+    }
+
+    /// Adds what `block` does, where `hidden` holds the names that blocks around it, inside the branch, declare, and
+    /// `runsWhole` says whether every run through the branch runs the whole block.
+    private mutating func add(_ block: Block, hiding hidden: Set<String>, runsWhole: Bool) {
+        var hidden = hidden
+        for statement in block.statements {
+            switch statement.kind {
+            // A binding's value is read before it declares its name, which a later binding's value may read.
+            case .declaration(_, let bindings):
+                for binding in bindings {
+                    if let value = binding.value { add(value, hiding: hidden) }
+                    hidden.insert(binding.name)
+                }
+            case .error(let boundNames):
+                hidden.formUnion(boundNames)
+            default:
+                add(statement, hiding: hidden, runsWhole: runsWhole)
+            }
+        }
+    }
+
+    /// Adds what `statement`, which declares nothing, does, where `hidden` holds the names the branch declares there,
+    /// and `runsWhole` says whether every run through the branch runs the statement.
+    private mutating func add(_ statement: Stmt, hiding hidden: Set<String>, runsWhole: Bool) {
+        switch statement.kind {
+        case .assign(let target, .assign, let value):
+            add(value, hiding: hidden)
+            guard let local = addFinding(assigned: target, hiding: hidden), !hidden.contains(local) else { return }
+            assigned.insert(local)
+            if runsWhole, case .name = target.kind { overwritten.insert(local) }
+
+        // An `unsafe` block's statements run wherever the block does.
+        case .unsafeBlock(let unsafeBlock):
+            add(unsafeBlock.block, hiding: hidden, runsWhole: runsWhole)
+
+        // A `static if`'s conditions read the target, and never a local.
+        case .staticIf(let staticIf):
+            for branch in staticIf.branches { add(branch, hiding: hidden, runsWhole: false) }
+
+        default:
+            for child in statement.children { add(child, hiding: hidden) }
+        }
+    }
+
+    /// Adds what `expr` does, where `hidden` holds the names the branch declares there.
+    private mutating func add(_ expr: Expr, hiding hidden: Set<String>) {
+        if case .name(let name) = expr.kind, !hidden.contains(name) { read.insert(name) }
+        for child in expr.children { add(child, hiding: hidden) }
+    }
+
+    /// Adds what `child` does, where `hidden` holds the names the branch declares there. A block that an expression or
+    /// a statement holds runs on some runs only, as an `if`'s or a loop's does.
+    private mutating func add(_ child: SyntaxChild, hiding hidden: Set<String>) {
+        switch child {
+        case .expression(let expr): add(expr, hiding: hidden)
+        case .block(let block): add(block, hiding: hidden, runsWhole: false)
+        }
+    }
+
+    /// Adds what finding `place`, the target of a `=`, reads: each index along it, but not the local it starts from.
+    /// Gives the name of that local, or nil where the place lies in none, as the place a pointer points to doesn't.
+    private mutating func addFinding(assigned place: Expr, hiding hidden: Set<String>) -> String? {
+        switch place.kind {
+        case .name(let name):
+            return name
+        // A field lies in the local its base starts from. A `pointee` may be the place a pointer points to instead,
+        // which reads the pointer to find it.
+        case .member(let base, let name, _) where name != "pointee":
+            return addFinding(assigned: base, hiding: hidden)
+        case .element(let base, let index):
+            add(index, hiding: hidden)
+            return addFinding(assigned: base, hiding: hidden)
+        // Any other target reads what it names.
+        default:
+            add(place, hiding: hidden)
+            return nil
+        }
+    }
+}
