@@ -568,7 +568,7 @@ A break of one of the language's rules, which the compiler finds as it compiles,
 _Avoid_: diagnostic
 
 **Pointer width**:
-The size of a target's pointers and of C's size types, 32 or 64 bits, which `Int` and `UInt` don't follow ([11](docs/spec/11-compilation-model.md#what-a-target-must-provide)).
+The size of a target's pointers, of C's size types and of `Int` and `UInt`: 16, 32 or 64 bits ([11](docs/spec/11-compilation-model.md#what-a-target-must-provide)).
 _Avoid_: word size, bitness
 
 **Prelude**:

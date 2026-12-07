@@ -45,7 +45,7 @@ In Rust, the second `let` would start a new variable that shadows the first, and
 
 ## Numbers
 
-Rayo has the number types you'd expect. `Int8`, `Int16`, `Int32` and `Int64` hold whole numbers of different sizes, `UInt8` to `UInt64` hold whole numbers that can't be negative, and `Int` and `UInt` are 64 bits wide. For numbers with a fractional part, there are `Float` and `Double` ([04](../spec/04-types/numbers-and-math.md#numbers)).
+Rayo has the number types you'd expect. `Int8`, `Int16`, `Int32` and `Int64` hold whole numbers of different sizes, `UInt8` to `UInt64` hold whole numbers that can't be negative, and `Int` and `UInt` are as wide as the machine's pointers, which suits sizes, counts and indexes. For numbers with a fractional part, there are `Float` and `Double` ([04](../spec/04-types/numbers-and-math.md#numbers)).
 
 A number written in the code, such as `2`, doesn't have a type of its own. It takes the type that the code around it asks for:
 
@@ -71,11 +71,13 @@ let short: Float = dt * elapsed     // error: a Double doesn't turn into a Float
 let fine = Float(dt * elapsed)      // a Float, rounded because you asked
 ```
 
-The same rule decides when a whole number mixes with another type. An `Int8` turns into an `Int` by itself, since an `Int` holds every `Int8`. An `Int`, though, never turns into a `Float` or a `Double` by itself, even where C and Java would convert it quietly. A `Double` reaches far bigger numbers than an `Int` does, but it keeps only about 16 digits exactly, and a large `Int` has 19.
+The same rule decides when a whole number mixes with another type. An `Int8` turns into an `Int32` by itself, since an `Int32` holds every `Int8`. `Int` is the exception: its width depends on the machine, so nothing turns into an `Int` by itself, and an `Int` turns into nothing, and you write `Int(extra)` instead. So an `Int` doesn't turn into a `Double` by itself either, even where C and Java would convert it quietly: a `Double` keeps only about 16 digits exactly, and a 64-bit `Int` has 19.
 
 ```rayo
 let extra: Int8 = 5
-let score = count + extra           // an Int: every Int8 fits in an Int
+let level: Int32 = 40
+let boosted = level + extra         // an Int32: every Int8 fits in an Int32
+let score = count + Int(extra)      // an Int, because you asked
 let wrong = dt * count              // error: an Int doesn't turn into a Float by itself
 let right = dt * Float(count)
 ```

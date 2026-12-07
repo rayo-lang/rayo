@@ -23,7 +23,7 @@ struct Pad(
 func now() -> Double { unsafe plat.time_seconds() }       // no pointers, no preconditions
 
 func log(_ level: Int32, _ text: &Text) {
-    unsafe { plat.log(level, text.cchars.baseAddress, CSize(text.cchars.count)) }
+    unsafe { plat.log(level, text.cchars.baseAddress, text.cchars.count) }
 }
 
 func pad(_ index: Int32) -> Pad? {
@@ -51,13 +51,13 @@ struct Loads(
 // Called by the SDK on its I/O thread. The request is identified by a ticket in the
 // user pointer, so no Rayo pointer crosses into C. A ticket, unlike a handle's 64 bits,
 // fits a pointer on a 32-bit target too. A call from C attaches the thread on first use (09).
-@c func onFileLoaded(_ user: *Void?, _ data: *UInt8?, _ len: CSize, _ error: Int32) {
-    let raw = CUIntPtr(bitPattern: user)                               // the pointer's bits, at its own width
-    guard raw <= CUIntPtr(UInt32.max) else { return }                  // no ticket: a value C made up, ignored
+@c func onFileLoaded(_ user: *Void?, _ data: *UInt8?, _ len: UInt, _ error: Int32) {
+    let raw = UInt(bitPattern: user)                                   // the pointer's bits, at its own width
+    guard raw <= UInt(UInt32.max) else { return }                      // no ticket: a value C made up, ignored
     let ticket = UInt32(truncating: raw)                               // drops only zero bits, after the guard
     var result = LoadState.failed(error)                               // a copy: an Int32 is implicitly copyable
     if error == 0 && data != nil {
-        result = .done(unsafe alloc List(copying: data, count: UInt(len)))   // copied into .heap
+        result = .done(unsafe alloc List(copying: data, count: len))   // copied into .heap
     }
     completedLoads.push((ticket, consume result))                      // Synchronized: safe from any thread
 }
@@ -76,7 +76,7 @@ func requestFile(_ path: static &Text, _ loads: mutable &Loads) -> Handle<LoadSt
     loads.tickets[ticket] = h
     unsafe {
         let chars = &path.cchars
-        plat.read_file_async(chars.baseAddress, CSize(chars.count), onFileLoaded, .init(bitPattern: CUIntPtr(ticket)))
+        plat.read_file_async(chars.baseAddress, chars.count, onFileLoaded, .init(bitPattern: UInt(ticket)))
     }
     return h
 }

@@ -8,16 +8,16 @@ Some values must be shared even while their state changes. Atomics, locks and qu
 
 **std's atomics, locks, queues, snapshots, one-time values and blocking primitives implement the `Synchronized` contract** ([below](#the-synchronized-contract)). So they may be shared across threads, and change through a shared borrow, as a global `let` of one does ([Global state](global-state.md#global-state)).
 
-**`Atomic<T>` holds a copyable, padding-free value of 1, 2, 4 or 8 bytes**, such as an integer, `Bool`, float, pointer or `Handle<T>`. It must be padding-free since a compare-and-swap compares every byte ([04](../04-types/data-layout.md#plain-data-pod-and-bit-casts)). Each operation takes an explicit ordering, as in `counter.add(1, .relaxed)`, and is lock-free: none blocks or waits for another thread.
+**`Atomic<T>` holds a copyable, padding-free value of 1, 2, 4 or 8 bytes**, such as an integer, `Bool`, float, pointer or `Handle<T>`. It must be padding-free since a compare-and-swap compares every byte ([04](../04-types/data-layout.md#plain-data-pod-and-bit-casts)). An `Atomic<T>`, and each element of an `AtomicArray<T>`, is aligned to its size, as C's `_Atomic` is, even where the target aligns `T` to less, since a lock-free operation needs its bytes within one aligned unit. Each operation takes an explicit ordering, as in `counter.add(1, .relaxed)`, and is lock-free: none blocks or waits for another thread.
 
 **An 8-byte `Atomic<T>` exists only on a target with lock-free 64-bit atomics**, where `target.has64BitAtomics` is `true` ([09](../09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation)). Elsewhere it is a compile error, since no lock-free operation on 8 bytes can be built there, and an atomic never takes a lock. So is an `AtomicArray<T>` of 8-byte elements. Every target with 64-bit pointers has these atomics ([11](../11-compilation-model.md#what-a-target-must-provide)), so the error comes only on some 32-bit targets:
 
 ```rayo
-let spawned = Atomic<Int>(0)          // error without 64-bit atomics: an Int is 8 bytes on every target
+let spawned = Atomic<Int64>(0)        // error without 64-bit atomics
 let kills = Atomic<UInt32>(0)         // 4 bytes: fine on every target
 
 static if target.has64BitAtomics {
-    typealias SpawnCount = Atomic<Int>
+    typealias SpawnCount = Atomic<Int64>
 } else {
     typealias SpawnCount = Atomic<UInt32>
 }

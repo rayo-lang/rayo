@@ -80,12 +80,13 @@ v0.4 adds:
 
 ## v0.5: C calls and the prelude
 
-A program calls the C functions it declares, and prints through std's prelude, which is written in Rayo and which every program sees ([11](docs/spec/11-compilation-model.md#the-prelude)). The prelude brings two rules it needs: a `static if` chooses the host's code, and a number picks the overload of its default type.
+A program calls the C functions it declares, and prints through std's prelude, which is written in Rayo and which every program sees ([11](docs/spec/11-compilation-model.md#the-prelude)). The prelude brings two rules it needs: a `static if` chooses the host's code, and a number picks the overload of its default type. `Int` and `UInt` become as wide as the target's pointers, so C's size types import as them.
 
 v0.5 adds:
 
 - `extern(c) func` declarations of the C library's functions, called only inside `unsafe`, which take and return integers, `Bool`s and raw pointers, or return nothing ([08](docs/spec/08-c-interop/imports-and-declarations.md#declaring-c-functions));
-- C's integer aliases, `CInt`, `CSize`, `CPtrDiff` and the rest, which the compiler provides for each target as the `IntN` or `UIntN` of its C type's size and signedness ([08](docs/spec/08-c-interop/imports-and-declarations.md#what-imports-as-what));
+- `Int` and `UInt` as wide as the target's pointers, which no type widens to and which widen to none, so each conversion between them and a fixed-width integer is written, as `Int(x)` ([04](docs/spec/04-types/numbers-and-math.md#numbers));
+- C's integer aliases, `CInt`, `CLong`, `CChar` and the rest, each the `IntN` or `UIntN` of its C type on the target, with C's size types imported as `UInt` and `Int` ([08](docs/spec/08-c-interop/imports-and-declarations.md#what-imports-as-what));
 - the prelude: std's Rayo source, which ships inside `rayoc` and is compiled with every program, and which every program sees without an import ([11](docs/spec/11-compilation-model.md#the-prelude));
 - a program's own declarations, which shadow the prelude's names;
 - `static if` on `target.platform`, at the top level and in a function's body, whose untaken branch is parsed but not checked ([09](docs/spec/09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation));

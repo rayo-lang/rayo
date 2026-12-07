@@ -380,7 +380,7 @@ The hidden local is declared where the binding is, and destroyed with it if its 
 - **A reference converts to a reference of an unsized type**, as `&List<T>` does to `&[T]`, `&String` to `&Text`, and `&T` to `&any P`. The new reference refers to the same storage, and borrows it as the first one did ([References](references.md#unsized-types)).
 
 ```rayo
-let total: Int = n                          // 'n' is an Int32: the widened Int is a new value 'total' owns
+let total: Int32 = n                        // 'n' is an Int16: the widened Int32 is a new value 'total' owns
 let all: &[Enemy] = enemies                 // refers to the List's elements, and borrows 'enemies'
 var spare: Enemy? = copy boss               // wrapping a copy of the enemy
 let pick: Enemy? = boss                     // error: wrapping takes the enemy; write 'copy' or 'consume'
