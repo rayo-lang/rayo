@@ -66,7 +66,7 @@ struct PreludeTests {
     }
 
     @Test(arguments: [["--debug"], ["--release"]])
-    func `'writeStandardOutput' writes a line from its start to its end`(mode: [String]) {
+    func `'writeStandardOutput' writes a line's bytes from the given start to its last`(mode: [String]) {
         let source = """
             func main() {
                 var line: [22 of UInt8] = .init(repeating: 65)
