@@ -23,38 +23,71 @@ func builtProduct(_ name: String) -> URL {
 func rayo(_ arguments: [String], in directory: URL, running executable: URL = builtProduct("rayo")) -> CommandResult {
     do {
         // Give each output stream a file, so that neither fills up and stalls the run while the other is read.
-        let runID = UUID().uuidString
-        // The names are this call's own: Windows won't rewrite a file while another process, such as a child of an
-        // earlier call or a virus scanner, holds it open.
-        let outputFile = directory.appendingPathComponent(".rayo-\(runID)-stdout")
-        let errorFile = directory.appendingPathComponent(".rayo-\(runID)-stderr")
-        // `FileManager.createFile` renames a temporary file into place, and returns false unreported where Windows
-        // refuses the rename, so each file is written in place.
-        try Data().write(to: outputFile)
-        try Data().write(to: errorFile)
+        let outputFile = try emptyFile(for: "stdout", in: directory)
+        let errorFile = try emptyFile(for: "stderr", in: directory)
 
         // Run `rayo` there, and give what it wrote.
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        process.currentDirectoryURL = directory
         let output = try FileHandle(forWritingTo: outputFile)
         let errors = try FileHandle(forWritingTo: errorFile)
-        process.standardOutput = output
-        process.standardError = errors
-        try process.run()
-        process.waitUntilExit()
+        let exitCode = try exitCode(ofRunning: executable, arguments, in: directory, output: output, errors: errors)
 
         // The files are read once this process holds them open no longer.
         try output.close()
         try errors.close()
-        return CommandResult(exitCode: process.terminationStatus,
+        return CommandResult(exitCode: exitCode,
                              output: try String(contentsOf: outputFile, encoding: .utf8),
                              errors: try String(contentsOf: errorFile, encoding: .utf8))
     } catch {
         Issue.record(error)
         return CommandResult(exitCode: -1, output: "", errors: "")
     }
+}
+
+/// Runs the built `rayo` with `arguments` in `directory`, with its standard output and error going to one file, as
+/// both go to one terminal, and gives what it exits with and all it wrote, in the order it wrote it. A run that can't
+/// start is recorded as an issue, and gives exit code -1.
+func rayoWritingToOneFile(_ arguments: [String], in directory: URL) -> (exitCode: Int32, written: String) {
+    do {
+        // One handle takes both streams, so that each writes where the other stopped.
+        let file = try emptyFile(for: "stdout-and-stderr", in: directory)
+        let written = try FileHandle(forWritingTo: file)
+        let exitCode = try exitCode(ofRunning: builtProduct("rayo"), arguments, in: directory,
+                                    output: written, errors: written)
+
+        // The file is read once this process holds it open no longer.
+        try written.close()
+        return (exitCode, try String(contentsOf: file, encoding: .utf8))
+    } catch {
+        Issue.record(error)
+        return (-1, "")
+    }
+}
+
+/// Makes an empty file in `directory` for a run's `stream` to be written to, and returns it.
+private func emptyFile(for stream: String, in directory: URL) throws -> URL {
+    // The name is this call's own: Windows won't rewrite a file while another process, such as a child of an earlier
+    // call or a virus scanner, holds it open.
+    let file = directory.appendingPathComponent(".rayo-\(UUID().uuidString)-\(stream)")
+    // `FileManager.createFile` renames a temporary file into place, and returns false unreported where Windows
+    // refuses the rename, so the file is written in place.
+    try Data().write(to: file)
+    return file
+}
+
+/// Runs `executable` with `arguments` in `directory`, writing its standard output to `output` and its standard error
+/// to `errors`, and gives the code it exits with.
+private func exitCode(
+    ofRunning executable: URL, _ arguments: [String], in directory: URL, output: FileHandle, errors: FileHandle,
+) throws -> Int32 {
+    let process = Process()
+    process.executableURL = executable
+    process.arguments = arguments
+    process.currentDirectoryURL = directory
+    process.standardOutput = output
+    process.standardError = errors
+    try process.run()
+    process.waitUntilExit()
+    return process.terminationStatus
 }
 
 #if os(Windows)
