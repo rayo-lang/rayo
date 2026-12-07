@@ -1,8 +1,8 @@
 main "main()"
 
-extern(c) func "abs(_: Int32)"(_: Int32) -> Int32
+extern(c, "abs") func "abs(_: Int32)"(_: Int32) -> Int32
 
-extern(c) func "srand(seed: UInt32)"(seed: UInt32) -> Void
+extern(c, "srand") func "srand(seed: UInt32)"(seed: UInt32) -> Void
 
 func "main()"() -> Void {
   expression

@@ -152,20 +152,28 @@ public struct IRParser: ~Copyable {
                                    kind: .primaryInitializer(id))
     }
 
-    /// Reads `extern(c) func "name"(Types) -> Type`, a C function, which has no body. Its symbol is its C name, the
-    /// name's part before the parameters.
+    /// Reads `extern(c, "symbol") func "name"(Types) -> Type`, a C function, which has no body, and which calls reach
+    /// by its C name, `symbol`.
     private mutating func cFunction() throws(IRTextError) -> FunctionDeclaration {
         try expect(word: "extern")
         try expect("(")
         try expect(word: "c")
+        try expect(",")
+        let symbol = try cSymbol()
         try expect(")")
         try expect(word: "func")
         let (name, parameters) = try nameAndParameters()
         try expect("->")
         let result = try type()
-        let symbol = String(name.prefix { $0 != "(" })
         return FunctionDeclaration(name: name, parameters: parameters, result: result,
                                    kind: .external(symbol: symbol))
+    }
+
+    /// Reads a C function's quoted symbol.
+    private mutating func cSymbol() throws(IRTextError) -> String {
+        guard case .string(let symbol) = current.kind else { throw expected("a C function's quoted symbol") }
+        advance()
+        return symbol
     }
 
     /// Reads the struct a primary initializer makes, which must be a struct the text declares.

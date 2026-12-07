@@ -21,7 +21,7 @@ private func calling(_ callee: String, _ arguments: String, declaring declaratio
 @Suite("Calling a C function")
 struct CFunctionTests {
     @Test func `a C function is declared by its C name, in the target's C calling convention`() throws {
-        let declaration = "extern(c) func \"abs(_: Int32)\"(_: Int32) -> Int32"
+        let declaration = "extern(c, \"abs\") func \"abs(_: Int32)\"(_: Int32) -> Int32"
         let text = calling("abs(_: Int32)", "Int32 -7", declaring: declaration)
         try withEmitted(try executable(text)) { module in
             // LLVM IR names no calling convention for a function in C's, which LLVM passes values in as the module's
@@ -47,7 +47,7 @@ struct CFunctionTests {
               _ = call "\(name)"(Int8 -1, UInt16 2, true, Int64 3, read %1 @1:1-1:2) @1:1-1:2
               return
             }
-            extern(c) func "\(name)"(_: Int8, _: UInt16, _: Bool, _: Int64, _: *Int) -> Int8
+            extern(c, "f") func "\(name)"(_: Int8, _: UInt16, _: Bool, _: Int64, _: *Int) -> Int8
             """
         try withEmitted(try executable(text)) { module in
             let declared = try function(named: "f", in: module)
@@ -70,7 +70,7 @@ struct CFunctionTests {
               \(printInt("%1", through: 1))
               return
             }
-            extern(c) func "abs(_: Int32)"(_: Int32) -> Int32
+            extern(c, "abs") func "abs(_: Int32)"(_: Int32) -> Int32
             """
         #expect(try run(text, in: build) == .init(printed: "7\n"))
     }
@@ -90,7 +90,7 @@ struct CFunctionTests {
               \(printBool("%1", through: 1))
               return
             }
-            extern(c) func "rayo_test_negated(_: Bool)"(_: Bool) -> Bool
+            extern(c, "rayo_test_negated") func "rayo_test_negated(_: Bool)"(_: Bool) -> Bool
             """
         #expect(try run(text, in: build) == .init(printed: "false\ntrue\n"))
     }

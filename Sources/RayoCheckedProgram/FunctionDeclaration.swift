@@ -39,12 +39,13 @@ public enum FunctionKind: Equatable, Sendable {
     case external(symbol: String)
 
     /// The words the program's text starts the declaration with: `func` for a function the source writes, `init` for
-    /// a primary initializer, and `extern(c) func` for a C function.
+    /// a primary initializer, and, for a C function, `extern(c, "symbol") func`, which states its symbol, since no
+    /// rule gives it from the function's name.
     package var keyword: String {
         switch self {
         case .written: "func"
         case .primaryInitializer: "init"
-        case .external: "extern(c) func"
+        case .external(let symbol): "extern(c, \"\(symbol)\") func"
         }
     }
 }
