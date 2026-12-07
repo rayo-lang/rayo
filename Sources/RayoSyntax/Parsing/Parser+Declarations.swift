@@ -29,11 +29,14 @@ extension Parser {
         }
     }
 
-    /// `'func' …` or `'struct' …`.
+    /// `'func' …`, `'extern' …` or `'struct' …`.
     private mutating func parseDeclaration() throws(DeclarationFailure) -> Declaration {
         if consume(.func) {
             // A `func` is followed by a function's name, parameters, result and body.
             .function(try parseFunction())
+        } else if consume(.extern) {
+            // An `extern` is followed by a function's language, then its `func`, name, parameters and result.
+            .externFunction(try parseExternFunction())
         } else if consume(.struct) {
             // A `struct` is followed by a struct's name, its header of fields, and its body.
             .structure(try parseStruct())
@@ -55,6 +58,41 @@ extension Parser {
 
         guard let function = header.declaration(body: body) else { throw header.failure(body: body) }
         return function
+    }
+
+    /// After the `extern`: `'(' identifier ')' 'func' identifier '(' parameters ')' ('->' type)?`. A body after the
+    /// header is reported, and the function is kept without it.
+    private mutating func parseExternFunction() throws(DeclarationFailure) -> ExternFuncDecl {
+        // A language that fails leaves the rest of the header skipped, with no name read.
+        guard let language = parseExternLanguage() else {
+            skipHeader()
+            throw DeclarationFailure(parts: .externFunction(parameters: [], result: nil))
+        }
+        let header = parseFunctionHeader()
+
+        // Code in the function's language defines it, so a body is reported, and parsed for its own errors.
+        if current.isPunct(.lbrace) {
+            let start = current.range
+            _ = try? parseBlock()
+            report(.externFunctionBody, at: range(from: start))
+        }
+
+        guard let function = header.externDeclaration(language: language) else { throw header.externFailure() }
+        return function
+    }
+
+    /// `'(' identifier ')' 'func'`: an `extern` function's language, and the `func` after it. Returns the language, or
+    /// nil after reporting what failed.
+    private mutating func parseExternLanguage() -> (text: String, range: SourceRange)? {
+        do throws(ParseFailure) {
+            try expect(.lparen, else: ErrorCode.missingExternLanguage)
+            let language = try expectIdentifier(else: ErrorCode.missingExternLanguage)
+            try expect(.rparen, else: ErrorCode.missingExternLanguage)
+            guard consume(.func) else { throw fail(ErrorCode.missingExternFunc) }
+            return language
+        } catch {
+            return nil
+        }
     }
 
     /// Reads a function's header, up to its body. A parameter that fails is kept as a failed one, and any other error
@@ -203,6 +241,19 @@ private struct FunctionHeader {
     /// The failure of a function whose header or `body` failed, with what the parser read of them.
     func failure(body: Block?) -> DeclarationFailure {
         let parts = FailedDeclParts.function(parameters: parameters, result: result, body: body)
+        return DeclarationFailure(parts: parts, name: name?.text, nameRange: name?.range)
+    }
+
+    /// The `extern` function in `language` that the header declares, or nil where any part of it failed.
+    func externDeclaration(language: (text: String, range: SourceRange)) -> ExternFuncDecl? {
+        guard readToEnd, let name, let parameters = parameters.allParsed() else { return nil }
+        return ExternFuncDecl(language: language.text, languageRange: language.range, name: name.text,
+                              nameRange: name.range, parameters: parameters, result: result)
+    }
+
+    /// The failure of an `extern` function whose header failed, with what the parser read of it.
+    func externFailure() -> DeclarationFailure {
+        let parts = FailedDeclParts.externFunction(parameters: parameters, result: result)
         return DeclarationFailure(parts: parts, name: name?.text, nameRange: name?.range)
     }
 }
