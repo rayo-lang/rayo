@@ -114,12 +114,11 @@ public enum IRVerifier {
     }
 
     /// The violation of the function `id` of `program`, where it is a C function that a call can't reach as C's
-    /// calling convention passes values: one that takes anything but owned integers, Bools and pointers, or returns
-    /// anything but those or Void, or has a body, or that a run starts at.
+    /// calling convention passes values.
     private static func cFunctionViolation(of id: FunctionID, in program: IRProgram) -> IRViolation? {
         let declaration = program.functions[id]
         guard case .external = declaration.kind else { return nil }
-        let function = "C function '\(declaration.name)'"
+        let function = "C function '\(declaration.qualifiedName)'"
         let cTypes = "where C takes and returns integers, Bools and pointers"
         let unpassed = declaration.parameters.first { $0.convention != .owned || !$0.type.passesToC }
 

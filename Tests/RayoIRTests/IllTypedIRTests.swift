@@ -103,12 +103,12 @@ struct IllTypedIRTests {
 
         var withBody = program
         withBody.bodies[cFunction] = program.bodies[FunctionID(index: 0)]
-        let hasBody = IRViolation(function: "main.f()", message: "the IR gives the C function 'f()' a body")
+        let hasBody = IRViolation(function: "main.f()", message: "the IR gives the C function 'main.f()' a body")
         #expect(IRVerifier.verify(withBody, from: .lowering) == hasBody)
 
         var startingRun = program
         startingRun.main = cFunction
-        let startsRun = IRViolation(function: "main.f()", message: "the IR starts a run at the C function 'f()'")
+        let startsRun = IRViolation(function: "main.f()", message: "the IR starts a run at the C function 'main.f()'")
         #expect(IRVerifier.verify(startingRun, from: .lowering) == startsRun)
     }
 
@@ -201,13 +201,15 @@ private let illTypedIR = [
         testDescription: "a C function that borrows its argument",
         text: main("bb0:\n  return", after: "extern(c, \"f\") func \"main.f(_: &Int)\"(_: &Int) -> Void"),
         function: "main.f(_: &Int)",
-        message: "the IR's C function 'f(_: &Int)' takes &Int, where C takes and returns integers, Bools and pointers",
+        message: "the IR's C function 'main.f(_: &Int)' takes &Int, where C takes and returns integers, Bools "
+            + "and pointers",
     ),
     IllTypedIR(
         testDescription: "a C function that takes a struct",
         text: main("bb0:\n  return", after: "extern(c, \"f\") func \"main.f(_: Pair)\"(_: Pair) -> Void"),
         function: "main.f(_: Pair)",
-        message: "the IR's C function 'f(_: Pair)' takes Pair, where C takes and returns integers, Bools and pointers",
+        message: "the IR's C function 'main.f(_: Pair)' takes Pair, where C takes and returns integers, Bools "
+            + "and pointers",
     ),
     IllTypedIR(
         testDescription: "a second C function of a symbol, with other types",
@@ -223,7 +225,8 @@ private let illTypedIR = [
         testDescription: "a C function that returns an array",
         text: main("bb0:\n  return", after: "extern(c, \"f\") func \"main.f()\"() -> [2 of Int]"),
         function: "main.f()",
-        message: "the IR's C function 'f()' returns [2 of Int], where C takes and returns integers, Bools and pointers",
+        message: "the IR's C function 'main.f()' returns [2 of Int], where C takes and returns integers, Bools "
+            + "and pointers",
     ),
     IllTypedIR(
         testDescription: "an operator given an operand of a type it doesn't take",
