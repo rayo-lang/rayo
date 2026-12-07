@@ -80,7 +80,7 @@ v0.4 adds:
 
 ## v0.5: C calls and the prelude
 
-A program calls the C functions it declares, and prints through std's prelude, which is written in Rayo and which every program sees ([11](docs/spec/11-compilation-model.md#the-prelude)). The prelude brings two rules it needs: a `static if` chooses the host's code, and a number picks the overload of its default type.
+A program calls the C functions it declares, and prints through std's prelude, which is written in Rayo and which every program sees ([11](docs/spec/11-compilation-model.md#the-prelude)). The prelude brings two rules it needs: a `static if` chooses the host's code, and a number picks the overload of its default type. C's size types name `Int` and `UInt`, which become as wide as the target's pointers.
 
 v0.5 adds:
 

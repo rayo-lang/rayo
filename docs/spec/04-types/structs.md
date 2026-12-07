@@ -37,7 +37,7 @@ enum Tree {
 struct Chain(var next: Chain?)    // error: a Chain would hold a Chain inline, in its optional
 ```
 
-**A struct's fields lie in memory in its layout order.** A struct's **layout order** sorts its fields by decreasing alignment, and keeps declaration order among fields of equal alignment. Every alignment is a power of two and every size a multiple of its alignment, so no padding falls between fields, only after the last. The rule alone fixes the order, so a struct has one layout in every build. It has the same layout on every target too, unless it holds, at any depth, a value whose layout follows the target's pointer width, such as a raw pointer, a reference or a `Name` ([11](../11-compilation-model.md#what-a-target-must-provide)).
+**A struct's fields lie in memory in its layout order.** A struct's **layout order** sorts its fields by decreasing alignment, and keeps declaration order among fields of equal alignment. Every alignment is a power of two and every size a multiple of its alignment, so no padding falls between fields, only after the last. The rule alone fixes the order, so a struct has one layout in every build. It has the same layout on every target too, unless it holds, at any depth, a value whose layout follows the target's pointer width, such as an `Int`, a `UInt`, a raw pointer, a reference or a `Name` ([11](../11-compilation-model.md#what-a-target-must-provide)).
 
 **A `@c` or `@layout` struct's layout order is its declaration order** ([below](#layout-attributes)). That serves a layout something outside the program fixes, such as a C header, a file format or a network packet.
 
