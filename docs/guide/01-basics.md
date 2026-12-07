@@ -71,7 +71,7 @@ let short: Float = dt * elapsed     // error: a Double doesn't turn into a Float
 let fine = Float(dt * elapsed)      // a Float, rounded because you asked
 ```
 
-The same rule decides when a whole number mixes with another type. An `Int8` turns into an `Int32` by itself, since an `Int32` holds every `Int8`. `Int` is the exception: its width depends on the machine, so nothing turns into an `Int` by itself, and an `Int` turns into nothing, and you write `Int(extra)` instead. An `Int` never turns into a `Float` or a `Double` by itself either, even where C and Java would convert it quietly. A `Double` reaches far bigger numbers than an `Int` does, but it keeps only about 16 digits exactly, and a 64-bit `Int` has 19.
+The same rule decides when a whole number mixes with another type. An `Int8` turns into an `Int32` by itself, since an `Int32` holds every `Int8`. `Int` is the exception: its width depends on the machine, so nothing turns into an `Int` by itself, and an `Int` turns into nothing, and you write `Int(extra)` instead. That holds for a `Double` too, where C and Java would convert quietly: a `Double` keeps only about 16 digits exactly, and a 64-bit `Int` has 19.
 
 ```rayo
 let extra: Int8 = 5
