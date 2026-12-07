@@ -4,8 +4,6 @@ struct S {
 
 main "main.main()"
 
-init "main.S(a: Int)"(a: Int) -> S
-
 func "main.main()"() -> Void {
   var %0 print: Int @2:9-2:14
   let %1 main: Int @5:9-5:13
@@ -85,12 +83,4 @@ func "main.show(print: Int)"(print: Int) -> Void {
 
 func "std.print(_: Int)"(_: Int) -> Void {
   param %0 x: Int @1:14-1:15
-}
-
-func "std.print(_: UInt)"(_: UInt) -> Void {
-  param %0 x: UInt @2:14-2:15
-}
-
-func "std.print(_: Bool)"(_: Bool) -> Void {
-  param %0 x: Bool @3:14-3:15
 }

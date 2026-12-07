@@ -93,7 +93,8 @@ struct FunctionLoweringTests {
     }
 
     @Test func `the program's table declares each function, by its ID in source order`() throws {
-        try expectLowering(of: "func main() {}\nfunc double(_ n: Int, by: Bool) -> Int { n * 2 }", toMatch: "functions")
+        let source = "func main() {\n    _ = double(1, by: true)\n}\nfunc double(_ n: Int, by: Bool) -> Int { n * 2 }"
+        try expectLowering(of: source, toMatch: "functions")
     }
 
     @Test func `a function without a body keeps its ID, and leaves no gap among the bodies`() throws {
@@ -122,16 +123,20 @@ struct FunctionLoweringTests {
     }
 
     @Test func `a function's parameters are its first locals, ahead of its temporaries`() throws {
-        try expectLowering(of: "func main() {}\nfunc double(_ n: Int) -> Int { n * 2 }", toMatch: "parameters")
+        let source = "func main() {\n    _ = double(1)\n}\nfunc double(_ n: Int) -> Int { n * 2 }"
+        try expectLowering(of: source, toMatch: "parameters")
     }
 
     @Test func `a function returns a Bool result as it returns an Int one`() throws {
-        try expectLowering(of: "func main() {}\nfunc isZero(_ n: Int) -> Bool { n == 0 }", toMatch: "bool-result")
+        let source = "func main() {\n    _ = isZero(1)\n}\nfunc isZero(_ n: Int) -> Bool { n == 0 }"
+        try expectLowering(of: source, toMatch: "bool-result")
     }
 
     @Test func `a 'return' of a local moves its value out as the result`() throws {
         let source = """
-            func main() {}
+            func main() {
+                _ = made()
+            }
             func made() -> Stats {
                 let s = Stats(hp: 7)
                 return consume s
@@ -143,7 +148,11 @@ struct FunctionLoweringTests {
 
     @Test func `a body's one expression, and a 'return' of a field, move their place out as the result`() throws {
         let source = """
-            func main() {}
+            func main() {
+                _ = given(Stats(hp: 1))
+                let e = Enemy(stats: Stats(hp: 2))
+                _ = stats(&e)
+            }
             func given(_ s: Stats) -> Stats { consume s }
             func stats(_ e: &Enemy) -> Stats {
                 let f = copy e

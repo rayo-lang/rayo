@@ -36,6 +36,31 @@ struct IRTextTests {
             """)
     }
 
+    @Test func `a range in a file other than the compiled one names its file, and reads back in that file`() throws {
+        let text = """
+            main "main.main()"
+
+            func "main.main()"() -> Void {
+              temp %0: Int
+            bb0:
+              %0 @1:1-1:2 = operand 1 @#1 2:3-2:4
+              return
+            }
+
+            """
+        let program = try IRParser.program(from: text)
+        let main = try #require(program.main)
+        let body = try #require(program.bodies[main])
+        guard case .compute(_, _, let range) = try #require(body.blocks.first?.statements.first) else {
+            Issue.record("the block starts with no computed value")
+            return
+        }
+        let start = SourceLocation(line: 2, column: 3, offset: 0)
+        let end = SourceLocation(line: 2, column: 4, offset: 0)
+        #expect(range == SourceRange(start, end, in: SourceFileID(index: 1)))
+        #expect(IRPrinter.text(of: program) == text)
+    }
+
     @Test func `a C function, which has no body, its symbol and a call of it read back the same`() throws {
         // The symbol differs from the name's part before its parameters, so only the text can give it.
         let text = """
@@ -416,8 +441,8 @@ private func range(_ startLine: Int, _ startColumn: Int, _ endLine: Int, _ endCo
 private let malformedIR = [
     MalformedIR(
         testDescription: "a character no token starts with",
-        text: "struct Pair {\n  var count: Int#\n}",
-        error: IRTextError(line: 2, column: 17, message: "unexpected character '#'"),
+        text: "struct Pair {\n  var count: Int$\n}",
+        error: IRTextError(line: 2, column: 17, message: "unexpected character '$'"),
     ),
     MalformedIR(
         testDescription: "a quoted name with no closing quote",

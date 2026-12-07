@@ -15,7 +15,10 @@ extension FunctionEmitter {
         case .builtin(let builtin):
             call(builtin, passing: arguments, into: destination, at: range, in: program)
         case .function(let id):
-            call(callTargets[id.index], passing: arguments, into: destination, with: program.builder)
+            guard let target = callTargets[id] else {
+                preconditionFailure("a call reaches only a function the program keeps")
+            }
+            call(target, passing: arguments, into: destination, with: program.builder)
         }
     }
 

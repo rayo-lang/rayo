@@ -5,22 +5,24 @@ import RayoSyntax
 /// Resolves the names and checks the types of a parsed file, beside std's prelude.
 public enum Checker {
     /// Checks `file`, compiled for `target`, where it sees the declarations of `prelude`, std's prelude, and returns
-    /// its checked program, which holds a body for each function whose body isn't tainted, with the errors checking
-    /// found in `file` and those it found in `prelude`. It also says whether a function that failed to parse may have
-    /// been the file's `main`: one that failed before its name, or named `main`.
+    /// its checked program, with the errors checking found in either, each at its place in its own file. It also says
+    /// whether a function that failed to parse may have been the file's `main`: one that failed before its name, or
+    /// named `main`.
     ///
+    /// The checked program holds only the functions `main` reaches, from either file, and a body for each of those
+    /// whose body isn't tainted. Every function is checked, so one that `main` doesn't reach still reports its errors.
     /// The program's functions come first, then the prelude's. The prelude's bodies see the prelude's names alone, so
     /// nothing of `file` changes what they mean.
     public static func check(_ file: SourceFile, seeing prelude: SourceFile, for target: Target) -> (
-        program: CheckedProgram, diagnostics: [Diagnostic], preludeDiagnostics: [Diagnostic], mainMayHaveFailed: Bool,
+        program: CheckedProgram, diagnostics: [Diagnostic], mainMayHaveFailed: Bool,
     ) {
         let (program, std) = FileChecker.checkedProgram(file, beside: prelude, for: target)
         // A struct of the prelude would take an ID that one of the program's has, since each module numbers its own.
         precondition(std.types.structs.isEmpty, "std's prelude declares no struct")
 
         let functions = program.checkedFunctions + std.checkedFunctions
-        let checked = self.program(of: functions, types: program.types, main: program.main)
-        return (checked, program.errors.list.inSourceOrder, std.errors.list.inSourceOrder, program.mainMayHaveFailed)
+        let checked = self.program(of: functions, types: program.types, main: program.main).withoutUnreachedFunctions()
+        return (checked, (program.errors.list + std.errors.list).inSourceOrder, program.mainMayHaveFailed)
     }
 
     /// The checked program of `functions`, in the order of their IDs, with `types` and `main`.

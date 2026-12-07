@@ -48,7 +48,9 @@ struct ExpressionLoweringTests {
         // A `_ =`, an initializer's argument, an array literal's element, a branch of an `if` in such a position and
         // a `return` each read the place.
         let source = """
-            func main() {}
+            func main() {
+                _ = kept(1, 2, true)
+            }
             func kept(_ n: Int, _ level: UInt, _ alive: Bool) -> Int {
                 _ = alive
                 let s = Score(points: n, level: level)

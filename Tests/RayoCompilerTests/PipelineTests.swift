@@ -22,6 +22,18 @@ private func emptyMain(_ path: String) -> [UInt8]? {
     Array("func main() {}".utf8)
 }
 
+/// What `rayoc --check` gives for `a.rayo`, a file whose `main` calls `f`, checked for `target` beside `prelude` in
+/// place of std's.
+private func compiledCallingF(beside prelude: String, for target: Target) -> CompilerResult {
+    let callsF: (String) -> [UInt8]? = { _ in Array("func main() {\n    f()\n}".utf8) }
+    return Compiler.result(compiling: "a.rayo") { errors throws(CompilationError) in
+        let program = try Compiler.frontEnd("a.rayo", readFile: callsF, prelude: Array(prelude.utf8), for: target,
+                                            errors: &errors)
+        _ = try Compiler.accepted(program, errors: errors)
+        return ""
+    }
+}
+
 struct PipelineTests {
     @Test func `accepting a stage's result gives it on when the program has no errors`() throws {
         #expect(try Compiler.accepted(">", errors: []) == ">")
@@ -73,34 +85,40 @@ struct PipelineTests {
         #expect(result.errors.hasSuffix("\nrayoc: can't write 'a.o'\n"))
     }
 
+    // A function of the prelude that `main` doesn't call is dropped before the stages after checking, so the
+    // program calls `f`.
     @Test(arguments: [
-        ("func f() {", "doesn't parse"),
-        ("func f() {\n    let flag: Bool = 1\n}", "doesn't check"),
-        ("func f() {\n    var x = 1\n    x = 2\n}", "fails the ownership checks"),
+        // The prelude's `f` fails to declare, so the program's call of it names nothing.
+        ("func f() {", """
+            a.rayo:2:5: error[E0206]: 'f' isn't declared
+            std/prelude.rayo:1:11: error[E0111]: expected '}' to close the block, found the end of the file
+
+            """),
+        ("func f() {\n    let flag: Bool = 1\n}", "std/prelude.rayo:2:22: error[E0213]: expected Bool, found Int\n"),
+        ("func f() {\n    var x = 1\n    x = 2\n}", """
+            std/prelude.rayo:2:9: error[E0308]: the value assigned to 'x' is never read
+            std/prelude.rayo:3:5: error[E0308]: the value assigned to 'x' is never read
+
+            """),
     ])
-    func `a prelude that a stage finds wrong stops the compile as a fault in rayoc, never one in the program`(
-        prelude: String, failure: String,
-    ) throws {
-        // The program calls the prelude's `f`, since the stages after checking skip a prelude function no call reaches.
-        let callsF: (String) -> [UInt8]? = { _ in Array("func main() {\n    f()\n}".utf8) }
-        var errors: [Diagnostic] = []
-        let error = #expect(throws: CompilationError.self) {
-            try Compiler.frontEnd("a.rayo", readFile: callsF, prelude: Array(prelude.utf8), errors: &errors)
-        }
-        guard case .failed(let message) = try #require(error) else {
-            Issue.record("the compile was rejected for the program's errors: \(String(describing: error))")
-            return
-        }
-        #expect(message.hasPrefix("internal error: std's prelude \(failure): "))
-        #expect(errors.isEmpty)
+    func `a fault in std's prelude is reported as the program's are, at its place in std's source`(
+        prelude: String, shown: String,
+    ) {
+        let result = compiledCallingF(beside: prelude, for: .host)
+        #expect(result.exitCode == 1)
+        #expect(result.errors == shown)
     }
 
     @Test(arguments: [
-        ("let flag: Bool = 1", "doesn't check"),
-        ("var x = 1\n        x = 2", "fails the ownership checks"),
+        ("let flag: Bool = 1", "std/prelude.rayo:3:26: error[E0213]: expected Bool, found Int\n"),
+        ("var x = 1\n        x = 2", """
+            std/prelude.rayo:3:13: error[E0308]: the value assigned to 'x' is never read
+            std/prelude.rayo:4:9: error[E0308]: the value assigned to 'x' is never read
+
+            """),
     ])
-    func `a fault in a branch of the prelude that only another target takes stops that target's compile alone`(
-        fault: String, failure: String,
+    func `a fault in a branch of the prelude that only another target takes fails that target's compile alone`(
+        fault: String, shown: String,
     ) throws {
         let host = Target.host
         let otherPlatform = try #require(Target.Platform.allCases.first { $0 != host.platform })
@@ -113,23 +131,24 @@ struct PipelineTests {
                 func f() {}
             }
             """
-        let preludeSource = Array(prelude.utf8)
-        let callsF: (String) -> [UInt8]? = { _ in Array("func main() {\n    f()\n}".utf8) }
-
-        var errors: [Diagnostic] = []
-        _ = try Compiler.frontEnd("a.rayo", readFile: callsF, prelude: preludeSource, for: host, errors: &errors)
-        #expect(errors.isEmpty)
+        #expect(compiledCallingF(beside: prelude, for: host).errors == "")
 
         let other = Target(platform: otherPlatform, architecture: host.architecture)
-        let error = #expect(throws: CompilationError.self) {
-            try Compiler.frontEnd("a.rayo", readFile: callsF, prelude: preludeSource, for: other, errors: &errors)
-        }
-        guard case .failed(let message) = try #require(error) else {
-            Issue.record("the compile was rejected for the program's errors: \(String(describing: error))")
-            return
-        }
-        #expect(message.hasPrefix("internal error: std's prelude \(failure): "))
-        #expect(errors.isEmpty)
+        #expect(compiledCallingF(beside: prelude, for: other).errors == shown)
+    }
+
+    @Test func `a function main doesn't reach reports its semantic errors, and none of its ownership errors`() {
+        let source = """
+            func main() {}
+            func f(x: &Int) {
+                let y = consume x
+                print(y)
+            }
+            func g() {
+                let flag: Bool = 1
+            }
+            """
+        #expect(errors(source) == [.typeMismatch(expected: "Bool", found: "Int")])
     }
 
     @Test func `a file that can't be read stops the compile with why`() {

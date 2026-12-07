@@ -273,12 +273,14 @@ extension IRParser {
         return step
     }
 
-    /// Reads `@line:column-line:column`, a range of the source.
+    /// Reads `@line:column-line:column`, a range of the compiled file, or `@#file line:column-line:column`, a range of
+    /// the file of that index.
     mutating func range() throws(IRTextError) -> SourceRange {
         try expect("@")
+        let file = consume("#") ? SourceFileID(index: try integer()) : .compiled
         let start = try location()
         try expect("-")
-        return SourceRange(start, try location())
+        return SourceRange(start, try location(), in: file)
     }
 
     /// Reads `line:column`, which names no offset, so the location's is 0.

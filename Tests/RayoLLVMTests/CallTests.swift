@@ -38,8 +38,9 @@ struct CallTests {
         #expect(try run(text) == .init(printed: "11\n21\n"))
     }
 
-    @Test func `a panic in a function of std's module names the module, with no file and no position`() throws {
-        // std's `showQuotient` divides 7 by its argument at 2:13, and `main` calls it with zero.
+    @Test func `a panic names the path of the file its code is written in, and its position there`() throws {
+        // std's `showQuotient`, written in the program's second file, divides 7 by its argument at 2:13 there, and
+        // `main` calls it with zero.
         let text = """
             main "main.main()"
             func "main.main()"() -> Void {
@@ -51,12 +52,12 @@ struct CallTests {
               param %0 n: Int @1:1-1:2
               temp %1: Int
             bb0:
-              %1 @1:1-1:2 = divide checked 7, read %0 @1:1-1:2 @2:13-2:18
+              %1 @1:1-1:2 = divide checked 7, read %0 @1:1-1:2 @#1 2:13-2:18
               \(printInt("%1"))
               return
             }
             """
-        #expect(try run(text) == .init(printed: "", panic: "std: panic: division by zero\n"))
+        #expect(try run(text) == .init(printed: "", panic: "other.rayo:2:13: panic: division by zero\n"))
     }
 
     @Test func `a call stores both scalars of a small struct its function returns in the destination`() throws {

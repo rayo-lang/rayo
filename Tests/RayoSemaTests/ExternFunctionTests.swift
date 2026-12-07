@@ -16,6 +16,13 @@ private let cAbs = Parser.parse("""
     func print(_ x: Int) {}
     """).file
 
+/// `cAbs`, with a function that calls its `abs`.
+private let cAbsWithCaller = Parser.parse("""
+    extern(c) func abs(_ x: CInt) -> CInt
+    func print(_ x: Int) {}
+    func magnitude(_ x: CInt) -> CInt { unsafe abs(x) }
+    """).file
+
 struct ExternFunctionTests {
     @Test(arguments: [
         ("extern(c) func abs(_ x: CInt) -> CInt", "print(Int(unsafe abs(-7)))"),
@@ -117,17 +124,21 @@ struct ExternFunctionTests {
         ])
     }
 
-    // The checked program declares the C symbol once, by the C function that wasn't rejected.
+    // The checked program declares the C symbol once, by the C function that wasn't rejected, which `main` reaches. A
+    // call of the rejected function taints the body it lies in. Where the kept function is std's, `main` reaches it
+    // through `magnitude`, and calls the rejected one through `f`, so only `f`'s body is tainted. `f` writes its
+    // result, so `main` still knows the type of its call, and keeps its body.
     @Test(arguments: [
-        (cAbs, "extern(c) func abs(_ n: CLongLong) -> CLongLong", "std.abs(_: Int32)"),
+        (cAbsWithCaller, "extern(c) func abs(_ n: CLongLong) -> CLongLong\nfunc f() -> CInt { unsafe abs(-7) }",
+         "print(Int(f()))\nprint(Int(magnitude(-7)))", "std.abs(_: Int32)"),
         (standInPrelude, "extern(c) func abs(_ x: CInt) -> CInt\nextern(c) func abs(_ x: CLongLong) -> CLongLong",
-         "main.abs(_: Int32)"),
+         "print(Int(unsafe abs(-7)))", "main.abs(_: Int32)"),
     ], CIntegerAliasTests.targets)
     func `a C function rejected for a C symbol another declares fails, and its calls report nothing more`(
-        rejection: (prelude: SourceFile, declarations: String, kept: String), target: Target,
+        rejection: (prelude: SourceFile, declarations: String, main: String, kept: String), target: Target,
     ) {
-        let (prelude, declarations, kept) = rejection
-        let source = Parser.parse(program(declarations, main: "print(Int(unsafe abs(-7)))")).file
+        let (prelude, declarations, main, kept) = rejection
+        let source = Parser.parse(program(declarations, main: main)).file
         let checked = Checker.check(source, seeing: prelude, for: target)
         #expect(checked.diagnostics.count == 1)
         let declared = checked.program.functions.ids.map { checked.program.functions[$0] }

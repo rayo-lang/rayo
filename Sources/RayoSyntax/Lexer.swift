@@ -1,9 +1,11 @@
 public import RayoDiagnostics
-internal import RayoSource
+public import RayoSource
 
 /// Turns UTF-8 source into tokens, keeping only the newlines that end statements.
 public struct Lexer {
     private let bytes: [UInt8]
+    /// The file the bytes are read from, which each range the lexer gives lies in.
+    private let file: SourceFileID
     private var index = 0
     private var line = 1
     private var column = 1
@@ -13,8 +15,9 @@ public struct Lexer {
         self.init(Array(source.utf8))
     }
 
-    public init(_ bytes: [UInt8]) {
+    public init(_ bytes: [UInt8], in file: SourceFileID = .compiled) {
         self.bytes = bytes
+        self.file = file
     }
 
     public static func tokenize(_ source: String) -> (tokens: [Token], diagnostics: [Diagnostic]) {
@@ -24,10 +27,12 @@ public struct Lexer {
         return (tokens, diagnostics)
     }
 
-    /// The tokens of `bytes`, or nil when they aren't UTF-8, and so can't be read as text at all, with the errors
-    /// the lexer finds.
-    public static func tokenize(_ bytes: [UInt8]) -> (tokens: [Token]?, diagnostics: [Diagnostic]) {
-        var lexer = Lexer(bytes)
+    /// The tokens of `bytes`, read from `file`, or nil when they aren't UTF-8, and so can't be read as text at all,
+    /// with the errors the lexer finds.
+    public static func tokenize(
+        _ bytes: [UInt8], in file: SourceFileID = .compiled,
+    ) -> (tokens: [Token]?, diagnostics: [Diagnostic]) {
+        var lexer = Lexer(bytes, in: file)
         let raw = lexer.lexAll()
         return (raw.map(StatementEnds.significantNewlines), lexer.diagnostics)
     }
@@ -82,6 +87,9 @@ public struct Lexer {
 
     private var location: SourceLocation { SourceLocation(line: line, column: column, offset: index) }
 
+    /// The range of the file from `start` to the current location.
+    private func range(from start: SourceLocation) -> SourceRange { SourceRange(start, location, in: file) }
+
     private func peek(_ ahead: Int = 0) -> UInt8? {
         let position = index + ahead
         return position < bytes.count ? bytes[position] : nil
@@ -101,7 +109,7 @@ public struct Lexer {
     }
 
     private mutating func report(_ code: ErrorCode, from start: SourceLocation) {
-        diagnostics.append(Diagnostic(code, at: SourceRange(start, location)))
+        diagnostics.append(Diagnostic(code, at: range(from: start)))
     }
 
     /// Lexes the token after any spaces and comments.
@@ -112,12 +120,12 @@ public struct Lexer {
 
         // At the end of the bytes, every call lexes `.eof`.
         guard let byte = peek() else {
-            return Token(.eof, SourceRange(start, start))
+            return Token(.eof, SourceRange(start, start, in: file))
         }
         // A newline is a token, since it may end a statement.
         if byte == UInt8(ascii: "\n") {
             advance()
-            return Token(.newline, SourceRange(start, location))
+            return Token(.newline, range(from: start))
         }
         // A letter or `_` starts a name or a keyword.
         if isIdentifierStart(byte) {
@@ -130,7 +138,7 @@ public struct Lexer {
         // The longest punctuation that matches wins, so `->` lexes as one token and not as `-` and `>`.
         for punct in Punct.byLengthDescending where matches(punct.rawValue) {
             for _ in punct.rawValue.utf8 { advance() }
-            return Token(.punct(punct), SourceRange(start, location))
+            return Token(.punct(punct), range(from: start))
         }
         // Any other character starts no token of the language.
         return lexUnexpectedCharacter(from: start)
@@ -147,7 +155,7 @@ public struct Lexer {
         // A `"` skips its quoted text, so that a bracket inside the quotes can't end the block the parser skips to
         // when it reports the `"`.
         if character == "\"" { skipQuotedText() }
-        return Token(.unexpected(character), SourceRange(start, location))
+        return Token(.unexpected(character), range(from: start))
     }
 
     /// Skips to just past the closing `"` on this line, a `\"` aside, or to the end of the line if there is none.
@@ -220,7 +228,7 @@ public struct Lexer {
         while let byte = peek(), isIdentifierContinue(byte) { advance() }
         let text = String(decoding: bytes[start.offset..<index], as: UTF8.self)
         let kind: TokenKind = Keyword(rawValue: text).map { .keyword($0) } ?? .identifier(text)
-        return Token(kind, SourceRange(start, location))
+        return Token(kind, range(from: start))
     }
 
     /// Lexes an integer literal in base 10, or after a `0x`, `0b` or `0o` prefix in base 16, 2 or 8. A malformed
@@ -266,9 +274,9 @@ public struct Lexer {
         // A malformed literal lexes as `.invalid`, so the parser reports no second error for it.
         if let error {
             report(error, from: start)
-            return Token(.invalid, SourceRange(start, location))
+            return Token(.invalid, range(from: start))
         }
-        return Token(.intLiteral(value), SourceRange(start, location))
+        return Token(.intLiteral(value), range(from: start))
     }
 
     /// Moves past a `0x`, `0b` or `0o` prefix, and returns the radix it names, or 10 where there is none.

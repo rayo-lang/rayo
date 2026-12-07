@@ -30,17 +30,20 @@ public struct SourceLocation: Sendable, Hashable, Comparable, CustomStringConver
     public var description: String { "\(line):\(column)" }
 }
 
-/// A half-open span of source text.
+/// A half-open span of source text, in one of the compile's files.
 public struct SourceRange: Sendable, Hashable, CustomStringConvertible {
     public var start: SourceLocation
     public var end: SourceLocation
+    public var file: SourceFileID
 
-    public init(_ start: SourceLocation, _ end: SourceLocation) {
+    public init(_ start: SourceLocation, _ end: SourceLocation, in file: SourceFileID = .compiled) {
         self.start = start
         self.end = end
+        self.file = file
     }
 
-    public func to(_ other: SourceRange) -> SourceRange { SourceRange(start, other.end) }
+    /// The range from this one's start to the end of `other`, which lies further on in the same file.
+    public func to(_ other: SourceRange) -> SourceRange { SourceRange(start, other.end, in: file) }
 
     public var description: String { start.description }
 }
