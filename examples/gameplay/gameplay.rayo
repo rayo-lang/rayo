@@ -106,8 +106,8 @@ func applyCommands(_ world: mutable &World) {
             .despawn(h) {
                 world.enemies.remove(h)               // every copy of h goes stale at once
             }
-            .spawn(kind, pos) {                       // each name refers to its part of 'c'; a Vec3 copies with nothing written
-                _ = world.enemies.insert(Enemy(kind: copy kind, pos: pos))   // the new handle isn't needed
+            .spawn(kind, pos) {                       // each name refers to its part of 'c', and each part copies with nothing written
+                _ = world.enemies.insert(Enemy(kind: kind, pos: pos))   // the new handle isn't needed
             }
             .damagePlayer(h, amount) {
                 world.players[h]?.hp -= amount        // silently skipped if the player is gone

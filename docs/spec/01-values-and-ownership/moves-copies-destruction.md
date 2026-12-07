@@ -88,7 +88,7 @@ Generic code treats an unconstrained type parameter as possibly move-only, so co
 - **A struct, or an enum with payloads, that lists `ImplicitlyCopyable`.** The compiler confirms that the type is copyable and that every field and payload is implicitly copyable, as it confirms a listed `Copyable`. A `~Copyable` type can't conform.
 - **A tuple whose elements all conform**, since a tuple's type spells out each element, so a reader sees each value it copies.
 
-**A struct, or an enum with payloads, conforms only by listing the protocol**, never by derivation, since only its author knows whether its copies stay cheap as it changes. An enum without payloads stays one integer however many cases it gains, so it conforms with nothing listed. A generic type lists it in a constrained extension, for the type arguments that make every field conform. Whether a type conforms is part of its module's interface ([11](../11-compilation-model.md#type-checking-is-local)).
+**A struct, or an enum with payloads, conforms only by listing the protocol**, never by derivation, since only its author knows whether its copies stay cheap as it changes. An enum without payloads stays one integer however many cases it gains, so it conforms with nothing listed, and listing the protocol changes nothing. Giving one of its cases a first payload ends the conformance, which changes its module's interface. A generic type lists it in a constrained extension, for the type arguments that make every field conform. Whether a type conforms is part of its module's interface ([11](../11-compilation-model.md#type-checking-is-local)).
 
 ```rayo
 struct EntityId(let index: UInt32, let generation: UInt32): ImplicitlyCopyable   // fine: both fields conform

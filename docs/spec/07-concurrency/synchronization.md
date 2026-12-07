@@ -202,7 +202,7 @@ for r in mutable rx { handle(consume r) }            // the same loop
 **`tryReceive()` never parks, and tells an empty channel from a disconnected one:**
 
 ```rayo
-enum TryReceiveError: Error, ImplicitlyCopyable {
+enum TryReceiveError: Error {
     case empty              // connected, with no item yet
     case disconnected       // every Sender is gone, and no item is left
 }
@@ -211,7 +211,7 @@ enum TryReceiveError: Error, ImplicitlyCopyable {
 **`receive(timeout:)` parks as `receive()` does, until `timeout` has passed on `MonotonicClock`, and tells a timeout from a disconnection** ([Time](#time-duration-and-instant)):
 
 ```rayo
-enum ReceiveTimeoutError: Error, ImplicitlyCopyable {
+enum ReceiveTimeoutError: Error {
     case timedOut           // connected, and no item came before the timeout passed
     case disconnected       // every Sender is gone, and no item is left
 }
