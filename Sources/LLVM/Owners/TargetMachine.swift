@@ -8,7 +8,7 @@ public struct TargetMachine: ~Copyable {
     /// another.
     public let triple: String
     /// LLVM's name for the target it resolved the triple to, such as `x86-64` or `aarch64`. Every spelling of a
-    /// processor that LLVM takes in a triple resolves to the one name.
+    /// processor gives the same name, so `arm64` and `aarch64` both give `aarch64`.
     package let targetName: String
     /// Whether the machine compiles for Windows, which its triple names as the operating system.
     public var compilesForWindows: Bool { triple.contains("-windows") }

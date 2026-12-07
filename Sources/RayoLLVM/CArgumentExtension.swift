@@ -19,8 +19,8 @@ struct CArgumentExtension: Equatable {
     /// How the caller passes a 32-bit integer that C doesn't promote.
     let wordExtension: WordExtension
 
-    /// The extension of the C calling convention of the target that LLVM names `targetName`, as a target machine
-    /// names the one it resolved.
+    /// The extension of the C calling convention of the target LLVM names `targetName`, as
+    /// `TargetMachine.targetName` gives it.
     init(targetName: String) {
         switch targetName {
         // These 16-bit processors' C has an `int` of 16 bits.
@@ -29,7 +29,7 @@ struct CArgumentExtension: Equatable {
             wordExtension = .none
         // On these 64-bit processors, a register holds a 32-bit value extended by its sign, whatever its type, so
         // that 32-bit and 64-bit comparisons agree.
-        case "riscv64", "mips64", "mips64el", "loongarch64":
+        case "riscv64", "riscv64be", "mips64", "mips64el", "loongarch64":
             intWidth = 32
             wordExtension = .bySign
         // These 64-bit processors' conventions fill a register with every integer argument, as its type says.

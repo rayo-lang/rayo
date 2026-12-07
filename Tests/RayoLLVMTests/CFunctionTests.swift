@@ -128,16 +128,15 @@ struct CFunctionTests {
 
 @Suite("Passing an integer to C as the target's C calling convention has it")
 struct CArgumentExtensionTests {
-    // Each target's C calling convention as clang lowers it, under the name LLVM gives the target. Every one has the
-    // caller extend an integer or a Bool narrower than C's `int`, 16 bits on AVR and MSP430 and 32 elsewhere. RISC-V,
-    // MIPS and LoongArch, on their 64-bit processors, also extend a 32-bit integer, signed or not, by its sign to fill
-    // a register, and 64-bit PowerPC and SystemZ and SPARC extend it as its signedness says.
+    // Each target's C calling convention as clang lowers it, under the name LLVM gives the target. Some 64-bit
+    // targets also extend a 32-bit integer, by its sign or as its signedness says.
     @Test(arguments: [
         ("x86-64", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
         ("aarch64", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
         ("x86", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
         ("riscv32", "i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext"),
         ("riscv64", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
+        ("riscv64be", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
         ("mips64", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
         ("mips64el", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
         ("loongarch64", "i8 signext, i16 zeroext, i32 signext, i32 signext, i64, i1 zeroext"),
@@ -156,13 +155,13 @@ struct CArgumentExtensionTests {
 
     @Test func `the host's machine passes a 32-bit integer to C as it is`() throws {
         let hostName = try TargetMachine(optimizes: false).targetName
+        #expect(["x86-64", "aarch64"].contains(hostName))
         #expect(try cFunctionDeclaration(on: hostName)
             == "declare void @f(i8 signext, i16 zeroext, i32, i32, i64, i1 zeroext)\n")
     }
 
     /// The declaration, as LLVM IR writes it, of a C function `f` that takes an Int8, a UInt16, an Int32, a UInt32, an
-    /// Int64 and a Bool, and returns nothing, as the C calling convention of the target LLVM names `targetName`
-    /// passes them.
+    /// Int64 and a Bool, and returns nothing, as `targetName`'s C calling convention passes them.
     private func cFunctionDeclaration(on targetName: String) throws -> String {
         let context = Context()
         let module = context.makeModule(named: "main.rayo")
