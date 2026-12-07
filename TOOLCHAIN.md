@@ -199,7 +199,7 @@ Optimisation follows the build mode: a debug build runs no LLVM passes and gener
 
 ## Program runtime
 
-The program runtime is the code every Rayo program links besides its own: the C entry point, and the function a program calls to report a panic. A program prints through std's prelude, which is Rayo, and which `rayoc` checks and compiles with the program. The runtime will be written in Rayo too, once `rayoc` can compile it. Until then it is LLVM IR written by hand, in the `.ll` files of `Sources/RayoRuntime`, in the syntax of the LLVM release `rayoc` builds against.
+The program runtime is the code every Rayo program links besides its own: the C entry point, and the function a program calls to report a panic. A program prints through std's prelude, which is Rayo, and which `rayoc` checks with the program, compiling only the prelude functions the program reaches, so `--emit=ir` shows the rest as declarations without bodies. The runtime will be written in Rayo too, once `rayoc` can compile it. Until then it is LLVM IR written by hand, in the `.ll` files of `Sources/RayoRuntime`, in the syntax of the LLVM release `rayoc` builds against.
 
 `rayoc` embeds those files in its own binary. For each program it parses them into the program's LLVM context, links them into the program's module, and then verifies and compiles the whole. So the runtime is part of every program's object code, and nothing is left to find when the program is linked or run.
 
@@ -255,7 +255,8 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Tests/RayoOwnershipTests` | Tests of the ownership checks |
 | `Tests/RayoLLVMTests` | Tests of the code Rayo IR compiles to |
 | `Tests/SnapshotTesting` | Snapshot testing for other test targets: comparing a test's text with a file kept beside it |
-| `Tests/RayoLLVMTestSupport` | C stand-ins for the runtime's functions in the LLVM tests |
+| `Tests/RayoLLVMTestSupport` | C stand-ins for the runtime's functions and for std's three `print`s in the LLVM tests |
+| `Tests/RayoSemaTestSupport` | The stand-in and empty preludes that checking's and lowering's tests see in place of std's |
 
 ### Where a test goes
 

@@ -56,21 +56,18 @@ func writeStandardOutput(_ bytes: *UInt8, _ count: UInt) {
     var rest = bytes
     var left = count
     while left > 0 {
-        // `_write` gives back an `int` and `write` an Int, so each is given at most the greatest count its result
-        // holds. Neither gives back more than it is given, so every conversion below is in range.
+        // A write gives back no more than it is given, so every conversion below is in range.
         var wrote: Int
         static if target.platform == .windows {
+            // `_write` counts in an `unsigned int` and gives back an `int`, so it is given at most Int32's greatest
+            // value, on every target.
             var asked = left
             if asked > 2147483647 {
                 asked = 2147483647
             }
             wrote = Int(unsafe _write(1, rest, CUInt(asked)))
         } else {
-            var asked = left
-            if asked > 9223372036854775807 {
-                asked = 9223372036854775807
-            }
-            wrote = unsafe write(1, rest, asked)
+            wrote = unsafe write(1, rest, left)
         }
         if wrote <= 0 {
             return
