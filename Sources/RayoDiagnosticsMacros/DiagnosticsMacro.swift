@@ -97,7 +97,9 @@ public struct DiagnosticsMacro: MemberMacro {
     }
 
     /// The members the macro generates that `enumDecl` doesn't declare itself, reporting each it does.
-    private static func membersToGenerate(in enumDecl: EnumDeclSyntax, reporting errors: inout [Diagnostic]) -> [Member] {
+    private static func membersToGenerate(
+        in enumDecl: EnumDeclSyntax, reporting errors: inout [Diagnostic],
+    ) -> [Member] {
         members.filter { member in
             guard let declaration = instanceDeclaration(named: member.name, in: enumDecl) else { return true }
             errors.append(Diagnostic(node: declaration, message: CodeTableError.memberTaken(member.name)))
@@ -129,7 +131,9 @@ public struct DiagnosticsMacro: MemberMacro {
                 return nil
             }
             let note = Note(node: Syntax(firstUse), message: CodeTableNote.firstUse(entry.number))
-            return Diagnostic(node: entry.numberNode, message: CodeTableError.duplicateNumber(entry.number), notes: [note])
+            return Diagnostic(
+                node: entry.numberNode, message: CodeTableError.duplicateNumber(entry.number), notes: [note],
+            )
         }
     }
 
@@ -139,7 +143,8 @@ public struct DiagnosticsMacro: MemberMacro {
             guard let conditional = member.decl.as(IfConfigDeclSyntax.self) else { return [] }
             return conditional.clauses.flatMap { clause -> [EnumCaseDeclSyntax] in
                 guard case .decls(let clauseMembers) = clause.elements else { return [] }
-                return clauseMembers.compactMap { $0.decl.as(EnumCaseDeclSyntax.self) } + casesUnderIf(in: clauseMembers)
+                let cases = clauseMembers.compactMap { $0.decl.as(EnumCaseDeclSyntax.self) }
+                return cases + casesUnderIf(in: clauseMembers)
             }
         }
     }
@@ -148,7 +153,9 @@ public struct DiagnosticsMacro: MemberMacro {
     private static func instanceDeclaration(named name: String, in enumDecl: EnumDeclSyntax) -> DeclSyntax? {
         enumDecl.memberBlock.members.first { member in
             if let variable = member.decl.as(VariableDeclSyntax.self), !isStatic(variable.modifiers) {
-                return variable.bindings.contains { $0.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == name }
+                return variable.bindings.contains { binding in
+                    binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == name
+                }
             }
             if let function = member.decl.as(FunctionDeclSyntax.self), !isStatic(function.modifiers) {
                 return function.name.text == name

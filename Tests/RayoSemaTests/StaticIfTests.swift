@@ -137,6 +137,7 @@ struct StaticIfTests {
         ("target.arch == .arm64", "target.arch == .arm64"),
         ("target.platform == target.platform", "target.platform == target.platform"),
         ("target.platform == .linux && f()", "f()"), ("!true", "true"),
+        ("true && target.platform == .macOS", "true"), ("true || target.platform == .macOS", "true"),
         ("target.platform < .linux", "target.platform < .linux"),
     ])
     func `any other condition is an error that says what a condition reads`(condition: String, covered: String) {
@@ -147,6 +148,16 @@ struct StaticIfTests {
         #expect(ErrorCode.unsupportedStaticCondition.message
             == "'static if' can only compare 'target.platform' with a platform by '==' or '!=', "
                 + "joined by '!', '&&' and '||'")
+    }
+
+    @Test(arguments: ["&&", "||"], ["target.platform == .macOS", "target.platform != .macOS"])
+    func `an untestable right operand of '&&' or '||' is reported whatever the left one gives`(
+        joiner: String, left: String,
+    ) {
+        let source = mainSource("static if \(left) \(joiner) true {}")
+        let reported = diagnostics(source, for: macOS)
+        #expect(reported.map(\.code) == [.unsupportedStaticCondition])
+        #expect(coveredText(reported, in: source) == ["true"])
     }
 
     @Test func `a platform that isn't one of the three is an error that names the three`() {
