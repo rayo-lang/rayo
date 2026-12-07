@@ -14,18 +14,19 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     public let name: String
     public let kind: Kind
     /// The other name the program wrote for the type, such as `CInt` for Int32, which errors call it by. It is no
-    /// part of the type, so a type and its alias are equal.
-    package let alias: String?
+    /// part of the type, so a type and its alias are equal. It is one of a closed set of names, kept as a case
+    /// rather than as text, so the alias adds a byte to every type the checker carries.
+    package let alias: CIntegerAlias?
 
     /// The scalar type called `name` whose values are of `kind`. The prelude's types are the statics below.
-    private init(name: String, kind: Kind, alias: String? = nil) {
+    private init(name: String, kind: Kind, alias: CIntegerAlias? = nil) {
         self.name = name
         self.kind = kind
         self.alias = alias
     }
 
     /// The type, written as `alias`.
-    package func aliased(as alias: String) -> ScalarType {
+    package func aliased(as alias: CIntegerAlias) -> ScalarType {
         ScalarType(name: name, kind: kind, alias: alias)
     }
 
