@@ -71,7 +71,6 @@ final class FileChecker {
     ) -> FileChecker {
         let prelude = FileChecker(file, of: .std, numberingFunctionsFrom: firstFunction, for: target)
         prelude.declare()
-        prelude.declarePrelude([])
         prelude.checkBodies()
         return prelude
     }
@@ -112,7 +111,7 @@ final class FileChecker {
     }
 
     /// Declares the prelude's functions, which `signatures` gives, where the file's own types and functions leave
-    /// them free, with the built-ins the compiler gives.
+    /// them free.
     private func declarePrelude(_ signatures: [Signature]) {
         declarations.declarePrelude(signatures)
     }

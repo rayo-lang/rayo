@@ -25,8 +25,7 @@ struct BuiltinTests {
     }
 
     @Test func `an initializer of a prelude type is a member of the type, and no function`() {
-        var declarations = Declarations(names: TopLevelNames(of: []), for: .host)
-        declarations.declarePrelude([])
+        let declarations = Declarations(names: TopLevelNames(of: []), for: .host)
 
         #expect(initializers(of: .scalar(.int8), in: declarations).map(\.description) == [
             "Int8(_: Int)", "Int8(_: UInt)", "Int8(_: Int8)", "Int8(_: Int16)", "Int8(_: Int32)", "Int8(_: Int64)",
