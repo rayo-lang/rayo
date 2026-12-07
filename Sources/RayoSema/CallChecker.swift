@@ -416,8 +416,8 @@ struct CallChecker {
         return (chosen, settled)
     }
 
-    /// The one of `remaining`, the candidates that `values`, the arguments, fit, that the call reaches. Reports a call
-    /// that several fit, naming them as `name`, unless one of them failed, which was reported where it is declared.
+    /// The candidate of `remaining` that a call passing `values` reaches. Reports a call that several fit, naming them
+    /// as `name`, unless one of them failed, which was reported where it is declared.
     private func chosen(among remaining: [Signature], for values: [CheckedValue], named name: String,
                         in range: SourceRange) -> Signature? {
         // A candidate that alone remains is the call's.
