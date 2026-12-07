@@ -53,8 +53,8 @@ A body with no accessor keyword returns a value, as a `get` does.
 ```rayo
 struct Pool<T>(…) {
     subscript(h: Handle<T>) -> T? {                              // hands out part of the pool, never of 'h' (below)
-        borrow { if valid(h) { &dense[slots[h.index].denseIndex] } else { nil } }
-        mutate { if valid(h) { mutable dense[slots[h.index].denseIndex] } else { nil } }
+        borrow { if valid(h) { &dense[slots[UInt(h.index)].denseIndex] } else { nil } }
+        mutate { if valid(h) { mutable dense[slots[UInt(h.index)].denseIndex] } else { nil } }
     }
 }
 

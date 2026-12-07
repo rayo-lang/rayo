@@ -19,13 +19,13 @@ if enemies[h] == nil { … }                           // true: a stale handle r
 **`pool[h]` is an optional place property** ([02](02-views-and-dependencies/place-and-value-properties.md#optional-places-and-tuples-of-places)): it hands out the element in place, or `nil`. The standard library declares `Handle` this way:
 
 ```rayo
-@align(8) public struct Handle<T> private init(public let index: UInt32, public let generation: UInt32): ImplicitlyCopyable, Hashable {
+@align(UInt64.alignment) public struct Handle<T> private init(public let index: UInt32, public let generation: UInt32): ImplicitlyCopyable, Hashable {
     public var bits: UInt64 { … }             // its 8 bytes as one UInt64, for C to hold
     public init?(bits: UInt64) { … }          // nil only for generation 0
 }
 ```
 
-**`Handle` is 8-aligned, so C holds it as a `uint64_t`** ([08](08-c-interop/calling-rayo-from-c.md#c-representations)). A handle holds an index and a generation, never an address, so it is 8 bytes on every target, whatever its pointer width ([11](11-compilation-model.md#what-a-target-must-provide)). `Handle<T>?` is 8 bytes too, since its `nil` is all zero bits, which no handle has: a handle's generation is never 0 ([04](04-types/enums.md#optionals)).
+**`Handle` is aligned as a `UInt64` is, so C holds it as a `uint64_t`** ([08](08-c-interop/calling-rayo-from-c.md#c-representations)). A handle holds an index and a generation, never an address, so it is 8 bytes on every target, whatever its pointer width ([11](11-compilation-model.md#what-a-target-must-provide)). `Handle<T>?` is 8 bytes too, since its `nil` is all zero bits, which no handle has: a handle's generation is never 0 ([04](04-types/enums.md#optionals)).
 
 **`Handle` is implicitly copyable**, since its copy is 8 bytes and names the same element. So code passes and stores handles with no `copy` written ([01](01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)).
 
@@ -65,7 +65,7 @@ r.value!.stats.drawCalls += 1                  // '!' panics if the object is go
 - **The object is destroyed only on its home thread.** A reset or an unregistration on another thread panics instead ([below](#objects-in-arenas-and-other-allocators)).
 - **A home thread's identity is never given to another thread** ([07](07-concurrency/global-state.md#thread-identity)), not even to one that C starts after the home thread exits without calling `rayo_thread_detach`. So the home thread's objects are then reached from no thread, and leak: `WeakPointer(bits:)` and `adopt` read `nil` for them ([07](07-concurrency/global-state.md#thread-teardown)).
 
-**Owners and weak pointers are 8 bytes and 8-aligned, on every target.** Each holds where to find its object, such as a slot index, together with the object's generation, and a generation unique for the whole run needs a field of its own ([below](#destroying-an-object)). A weak pointer needs it to read `nil` once the object is gone, and an owner to go stale when something else destroys its object. So neither's size follows the target's pointer width ([11](11-compilation-model.md#what-a-target-must-provide)). Their `nil` is all zero bits, so `UniquePointer<T>?` and `WeakPointer<T>?` are 8 bytes too, and a weak pointer's bits fit a C `uint64_t` ([below](#weak-pointers-as-bits-and-handing-objects-to-c)).
+**Owners and weak pointers are 8 bytes, aligned as a `UInt64` is, on every target.** Each holds where to find its object, such as a slot index, together with the object's generation, and a generation unique for the whole run needs a field of its own ([below](#destroying-an-object)). A weak pointer needs it to read `nil` once the object is gone, and an owner to go stale when something else destroys its object. So neither's size follows the target's pointer width ([11](11-compilation-model.md#what-a-target-must-provide)). Their `nil` is all zero bits, so `UniquePointer<T>?` and `WeakPointer<T>?` are 8 bytes too, and a weak pointer's bits fit a C `uint64_t` ([below](#weak-pointers-as-bits-and-handing-objects-to-c)).
 
 **A weak pointer is implicitly copyable**, since every copy reaches the same object, or reads `nil` with the rest ([01](01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)).
 

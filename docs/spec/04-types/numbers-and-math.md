@@ -30,7 +30,7 @@ let wide: Int16 = small    // widening: every UInt8 fits in an Int16
 
 **`Int` and `UInt` are as wide as the target's pointers**: 16 bits on a microcontroller such as an AVR, 32 bits on a 32-bit target and 64 bits on a 64-bit one ([11](../11-compilation-model.md#what-a-target-must-provide)). Sizes, counts and indexes are `Int`s and `UInt`s, so each spans exactly the memory the target can address, and no target pays for an index wider than its pointers. C's size types have the same width, so `size_t` imports as `UInt` and `ptrdiff_t` as `Int` ([08](../08-c-interop/imports-and-declarations.md#what-imports-as-what)).
 
-**An `Int`'s range, and the point where its arithmetic overflows, follow the target.** A computation that fits in 64 bits but not in 32 overflows on a 32-bit target only. Where overflow checks are on, that is a panic there, never a different value ([Integer overflow, division and shifts](#integer-overflow-division-and-shifts)). A value that must have one width on every target, such as a field of a file format, takes a type of that width, such as `Int64`.
+**An `Int`'s range, and the point where its arithmetic overflows, follow the target.** A computation that fits in 64 bits but not in 32 overflows on a 32-bit target only. Where overflow checks are on, that is a panic there, never a different value ([Integer overflow, division and shifts](#integer-overflow-division-and-shifts)). A literal that fits only a wider `Int` is a compile error where `Int` is narrower, as `let n = 100_000` is where it is 16 bits. A value that must have one width on every target, such as a field of a file format, takes a type of that width, such as `Int64`.
 
 **Every number type and `Bool` is implicitly copyable**, since each is one machine value. So taking one from a place copies it with no `copy` written, as `let n = e.hp` does ([01](../01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)).
 
@@ -124,7 +124,7 @@ func flip(_ i: Int, _ u: UInt) {
 }
 ```
 
-**An integer operation that the target's processor has no instruction for is computed another way: by a sequence of instructions, or by a software routine where none serves, with the result this section gives.** A 64-bit addition on a 32-bit processor takes a few instructions, where `Int` and `UInt` are still 64 bits ([Numbers](#numbers)). Any division on a Cortex-M0, and a 64-bit division on many 32-bit processors, take a software routine. So the hardware changes how long an integer operation takes, never its result, as it does for a floating-point one ([below](#floating-point)).
+**An integer operation that the target's processor has no instruction for is computed another way: by a sequence of instructions, or by a software routine where none serves, with the result this section gives.** A 64-bit addition on a 32-bit processor, such as of two `Int64`s, takes a few instructions. Any division on a Cortex-M0, and a 64-bit division on many 32-bit processors, take a software routine. So the hardware changes how long an integer operation takes, never its result, as it does for a floating-point one ([below](#floating-point)).
 
 **`x.trailingZeroCount` is the number of zero bits below `x`'s lowest set bit, as a `UInt`**, for every integer type. When `x` is 0 it is the bit width, so `UInt64(0).trailingZeroCount` is 64.
 
