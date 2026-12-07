@@ -50,11 +50,10 @@ struct Declarations {
         primaryInitializers[id] = initializer
     }
 
-    /// Declares the prelude's functions of `signatures`, save those the file's own declarations shadow. A type of
-    /// the file shadows every prelude function of its name, and a function of the file only the one it takes
-    /// arguments like.
+    /// Declares the prelude's functions of `signatures`, except those the file's own declarations shadow.
     mutating func declarePrelude(_ signatures: [Signature]) {
-        // `declare` leaves out a prelude function that takes arguments like one of the file's, and overloads the rest.
+        // A type of the file shadows every prelude function of its name. A function of the file shadows only the one
+        // it takes arguments like, which `declare` leaves out, and overloads the rest.
         for signature in signatures where kind(of: signature.name) != .type {
             _ = declare(signature)
         }

@@ -137,6 +137,7 @@ struct StaticIfTests {
         ("target.arch == .arm64", "target.arch == .arm64"),
         ("target.platform == target.platform", "target.platform == target.platform"),
         ("target.platform == .linux && f()", "f()"), ("!true", "true"),
+        ("true && target.platform == .macOS", "true"), ("true || target.platform == .macOS", "true"),
         ("target.platform < .linux", "target.platform < .linux"),
     ])
     func `any other condition is an error that says what a condition reads`(condition: String, covered: String) {
