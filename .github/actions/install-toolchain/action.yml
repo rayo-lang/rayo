@@ -83,6 +83,7 @@ runs:
 
     # Each run is a proof program in a debug or a release build, listed one a line as the build and the program.
     - name: List the runs of the proof programs
+      id: runs
       shell: bash
       run: |
         for program in examples/v[0-9]*/*.rayo; do
@@ -124,7 +125,7 @@ runs:
     # A run passes when it exits with 0, writes no error, and prints the output beside the program. Every run is
     # checked before the step fails, so one CI run reports every failure, even where a run step failed partway.
     - name: Check each run of the proof programs
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && steps.runs.outcome == 'success' }}
       shell: bash
       run: |
         failed=0
