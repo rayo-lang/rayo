@@ -222,14 +222,14 @@ struct PointerOperationTests {
                 var a: [8 of Int32] = .init(repeating: 0)
                 a[3] = 30
                 let p = unsafe ptr(to: mutable a[0])
-                print(unsafe p.advanced(by: 3).pointee)
+                print(Int(unsafe p.advanced(by: 3).pointee))
                 unsafe {
                     p.advanced(by: 2).pointee = 20
                     p.advanced(by: 7).pointee += 70
                     print(p.advanced(by: 4).advanced(by: -1) == p.advanced(by: 3))
                     print(p.advanced(by: 4) == p.advanced(by: 3))
                 }
-                print(a[2] + a[7])
+                print(Int(a[2] + a[7]))
             }
             """
         let printed = "30\ntrue\nfalse\n90\n"
@@ -296,7 +296,7 @@ struct PointerOperationTests {
                 x += 1
             }
             func show(_ x: &Int32) {
-                print(x)
+                print(Int(x))
             }
             func main() {
                 var a: [8 of Int32] = .init(repeating: 0)
@@ -309,8 +309,8 @@ struct PointerOperationTests {
                     bump(mutable p[2])
                     show(p[6])
                 }
-                print(a[5])
-                print(a[2])
+                print(Int(a[5]))
+                print(Int(a[2]))
             }
             """
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "15\n7\n1\n", errors: ""))

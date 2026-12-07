@@ -13,7 +13,7 @@ struct UnsafeBlockTests {
     }
 
     @Test(arguments: [
-        "let v: Int16 = unsafe {\nlet a: Int8 = 1\na + 1\n}\nprint(v)",
+        "let v: Int16 = unsafe {\nlet a: Int8 = 1\na + 1\n}\nprint(Int(v))",
         "let c = true\nlet y = if c { unsafe { 1 } } else { 2 }\nprint(y)",
         "let v = unsafe { unsafe { 1 } }\nprint(v)",
         "print(unsafe { 1 })",

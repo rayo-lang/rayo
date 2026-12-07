@@ -24,7 +24,7 @@ func main() {
     var hero: UInt = 0
     while hero < party.count {
         party[hero].hp += breath
-        print(party[hero].hp)
+        print(Int(party[hero].hp))
         hero += 1
     }
 
@@ -70,7 +70,7 @@ func load(from save: *UInt8, upTo end: *UInt8) -> [3 of Hero] {
     let count = unsafe save.pointee
     var record = unsafe save.advanced(by: 1)
     var hero: UInt = 0
-    while hero < count && record != end {
+    while hero < UInt(count) && record != end {
         party[hero] = unpack(record)
         record = unsafe record.advanced(by: 8)
         hero += 1
@@ -106,8 +106,8 @@ func copyBytes(_ count: UInt, from source: *UInt8, to target: *UInt8) {
 
 // Prints `hero`'s health, gold and experience.
 func show(_ hero: &Hero) {
-    print(hero.hp)
-    // A UInt16 or UInt32 widens to both Int and UInt, so `print` needs it converted to one.
+    // `print` takes an Int or a UInt, as wide as the target's pointers, so each fixed-width field is converted to one.
+    print(Int(hero.hp))
     print(Int(hero.gold))
     print(Int(hero.xp))
 }
@@ -124,7 +124,7 @@ func total(_ party: &[3 of Hero]) {
         xp += party[hero].xp
         hero += 1
     }
-    print(health)
+    print(Int(health))
     print(UInt(gold))
     print(Int(xp))
 }

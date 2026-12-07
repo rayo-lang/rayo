@@ -39,9 +39,10 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
         hasher.combine(kind)
     }
 
-    /// `Int`, the default integer type, which is 64 bits on every target.
+    /// `Int`, the default integer type, which is as wide as the target's pointers: 64 bits on every target `rayoc` builds
+    /// for.
     public static let int = ScalarType(name: "Int", kind: .integer(width: 64, isSigned: true))
-    /// `UInt`, which is 64 bits on every target.
+    /// `UInt`, which is as wide as the target's pointers: 64 bits on every target `rayoc` builds for.
     public static let uint = ScalarType(name: "UInt", kind: .integer(width: 64, isSigned: false))
     public static let bool = ScalarType(name: "Bool", kind: .bool)
 
@@ -108,12 +109,23 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
         return isSigned ? -top...(top - 1) : 0...(top - 1)
     }
 
-    /// Whether a value of this type converts implicitly to `target`, which holds every value of it: both are integer
-    /// types, `target` is wider, and it is signed wherever this type is.
+    /// Whether the type is as wide as the target's pointers, as `Int` and `UInt` are, rather than of a fixed width.
+    private var hasPointerWidth: Bool {
+        self == .int || self == .uint
+    }
+
+    /// Whether a value of this type converts implicitly to `target`: both are of a fixed width, and `target` holds
+    /// every value of this type. `Int` and `UInt` take no part, since their width changes with the target.
     package func widens(to target: ScalarType) -> Bool {
+        !hasPointerWidth && !target.hasPointerWidth && target.holdsEveryValue(of: self)
+    }
+
+    /// Whether this type holds every value of `source`: both are integer types, this one is wider, and it is signed
+    /// wherever `source` is.
+    package func holdsEveryValue(of source: ScalarType) -> Bool {
         guard case .integer(let width, let isSigned) = kind,
-              case .integer(let targetWidth, let targetIsSigned) = target.kind else { return false }
-        return targetWidth > width && (targetIsSigned || !isSigned)
+              case .integer(let sourceWidth, let sourceIsSigned) = source.kind else { return false }
+        return width > sourceWidth && (isSigned || !sourceIsSigned)
     }
 
     /// Whether `T(_: U)`, with `T` this type and `U` `source`, converts a value of `source` to this type. Each

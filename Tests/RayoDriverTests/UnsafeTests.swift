@@ -22,7 +22,7 @@ struct UnsafeTests {
                 }
                 let s: Int16 = unsafe { 7 }
                 print(v)
-                print(s)
+                print(Int(s))
                 print(unsafe x - 1)
             }
             """

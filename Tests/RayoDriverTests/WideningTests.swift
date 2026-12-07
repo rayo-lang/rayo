@@ -35,14 +35,14 @@ struct WideningTests {
     }
 
     @Test(arguments: [["--debug"], ["--release"]])
-    func `UInt32 widens to UInt and to Int, and Int32 to Int`(mode: [String]) {
+    func `a fixed-width integer becomes an Int or a UInt where the program writes the conversion`(mode: [String]) {
         let source = """
             func main() {
                 let u: UInt32 = 4294967295
                 let i: Int32 = -2147483648
-                let a: UInt = u
-                let b: Int = u
-                let c: Int = i
+                let a = UInt(u)
+                let b = Int(u)
+                let c = Int(i)
                 print(a)
                 print(b)
                 print(c)
@@ -64,8 +64,8 @@ struct WideningTests {
             func meet(_ i16: Int16, _ i32: Int32, _ u8: UInt8, _ minusOne: Int32) {
                 var x32 = i32
                 x32 += i16
-                print(i16 + i32)
-                print(x32)
+                print(Int(i16 + i32))
+                print(Int(x32))
                 print(u8 < minusOne)
                 print(u8 > minusOne)
             }
@@ -75,11 +75,12 @@ struct WideningTests {
         ))
     }
 
-    // A `let`, an argument and a return each narrow an Int32 to an Int16, and the last two cross between Int and Int64.
+    // A `let`, an argument and a return each narrow an Int32 to an Int16, and the last two cross between Int and
+    // Int64, which widen neither way.
     @Test(arguments: [
-        ("let i32: Int32 = 1\nlet x: Int16 = i32\nprint(x)", "", "3:16", "Int32", "Int16"),
-        ("let i32: Int32 = 1\ntakes(i32)", "func takes(_ x: Int16) { print(x) }", "3:7", "Int32", "Int16"),
-        ("let i32: Int32 = 1\nprint(gives(i32))", "func gives(_ x: Int32) -> Int16 { return x }", "5:42",
+        ("let i32: Int32 = 1\nlet x: Int16 = i32\nprint(Int(x))", "", "3:16", "Int32", "Int16"),
+        ("let i32: Int32 = 1\ntakes(i32)", "func takes(_ x: Int16) { print(Int(x)) }", "3:7", "Int32", "Int16"),
+        ("let i32: Int32 = 1\nprint(Int(gives(i32)))", "func gives(_ x: Int32) -> Int16 { return x }", "5:42",
          "Int32", "Int16"),
         ("let i = 1\nlet g: Int64 = i\nprint(Int(g))", "", "3:16", "Int", "Int64"),
         ("let g: Int64 = 1\nlet h: Int = g\nprint(h)", "", "3:14", "Int64", "Int"),
@@ -90,13 +91,6 @@ struct WideningTests {
         let source = "func main() {\n\(body)\n}\n\(declaration)"
         let error = "error[E0299]: an \(found) doesn't widen to an \(expected); write '\(expected)(…)' to convert it"
         #expect(run(source) == CommandResult(exitCode: 1, output: "", errors: "main.rayo:\(position): \(error)\n"))
-    }
-
-    @Test func `'print' of a UInt16 fails to build, since it widens to both an Int and a UInt`() {
-        let source = "func main() {\nlet u16: UInt16 = 1\nprint(u16)\n}"
-        #expect(run(source) == CommandResult(
-            exitCode: 1, output: "", errors: "main.rayo:3:1: error[E0260]: the call fits more than one 'print'\n",
-        ))
     }
 
     @Test func `a call that a lend fits in one overload and a widening in another fails to build`() {
@@ -113,8 +107,8 @@ struct WideningTests {
     }
 
     @Test(arguments: [["--debug"], ["--release"]])
-    func `'print' of a signed fixed-width integer widens it to an Int`(mode: [String]) {
-        let source = "func main() {\nlet i16: Int16 = -32768\nprint(i16)\n}"
+    func `'print' of a fixed-width integer converted to an Int prints its value`(mode: [String]) {
+        let source = "func main() {\nlet i16: Int16 = -32768\nprint(Int(i16))\n}"
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "-32768\n", errors: ""))
     }
 }
