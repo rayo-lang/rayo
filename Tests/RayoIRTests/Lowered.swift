@@ -17,7 +17,7 @@ func lowered(_ source: String) throws(RejectedSource) -> IRProgram {
     let (file, syntaxErrors) = Parser.parse(source)
     guard syntaxErrors.isEmpty else { throw RejectedSource(diagnostics: syntaxErrors) }
 
-    let (program, checkErrors, _) = Checker.check(file)
+    let (program, checkErrors, _) = Checker.check(file, for: .host)
     guard checkErrors.isEmpty else { throw RejectedSource(diagnostics: checkErrors) }
 
     return Lowering.lower(program)

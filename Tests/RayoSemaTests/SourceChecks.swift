@@ -2,9 +2,9 @@ import RayoDiagnostics
 import RayoSema
 import RayoSyntax
 
-/// The codes of the errors and warnings that checking `source` reports.
-func errors(_ source: String) -> [ErrorCode] {
-    diagnostics(source).map(\.code)
+/// The codes of the errors and warnings that checking `source` for `target` reports.
+func errors(_ source: String, for target: Target = .host) -> [ErrorCode] {
+    diagnostics(source, for: target).map(\.code)
 }
 
 /// The source text each of `diagnostics` covers in `source`.
@@ -13,11 +13,11 @@ func coveredText(_ diagnostics: [Diagnostic], in source: String) -> [String] {
     return diagnostics.map { String(decoding: bytes[$0.range.start.offset..<$0.range.end.offset], as: UTF8.self) }
 }
 
-/// The errors and warnings that parsing `source` and checking its syntax tree report, in source order. The checker
-/// takes the tree as the parser leaves it, with what failed to parse marked, as the pipeline gives it.
-func diagnostics(_ source: String) -> [Diagnostic] {
+/// The errors and warnings that parsing `source` and checking its syntax tree for `target` report, in source order.
+/// The checker takes the tree as the parser leaves it, with what failed to parse marked, as the pipeline gives it.
+func diagnostics(_ source: String, for target: Target = .host) -> [Diagnostic] {
     let (file, syntaxErrors) = Parser.parse(source)
-    return (syntaxErrors + Checker.check(file).diagnostics).inSourceOrder
+    return (syntaxErrors + Checker.check(file, for: target).diagnostics).inSourceOrder
 }
 
 /// The errors and warnings that `body`, as `main`'s body, reports, each as its position, code and message.

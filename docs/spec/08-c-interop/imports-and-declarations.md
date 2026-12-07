@@ -106,7 +106,14 @@ import(c) "mylib.h" unsafe { struct sockaddr in "sys/socket.h" }   // take struc
 
 **Several rows of the table have rules of their own:**
 
-- **C's standard integer types.** `CInt`, `CLong`, `CChar` and the like, such as `CUInt` for `unsigned` and `CShort` for `short`, are type aliases. Each is the `IntN` or `UIntN` with its C type's size and signedness on the target. So `CChar` is `Int8` or `UInt8` as the target's `char` is signed or not.
+- **C's standard integer types.** These type aliases stand for C's standard integer types. Each is the `IntN` or `UIntN` with its C type's size and signedness on the target:
+    - `CChar` for `char`, `CSignedChar` for `signed char` and `CUnsignedChar` for `unsigned char`;
+    - `CShort` and `CUShort` for `short` and `unsigned short`;
+    - `CInt` and `CUInt` for `int` and `unsigned`;
+    - `CLong` and `CULong` for `long` and `unsigned long`;
+    - `CLongLong` and `CULongLong` for `long long` and `unsigned long long`.
+
+  So `CChar` is `Int8` or `UInt8` as the target's `char` is signed or not, and `CLong` is `Int32` on Windows, whose `long` is 32 bits, and `Int64` on macOS and Linux. An error that names a value's type names the alias where the program wrote one, as in `a CInt doesn't widen to an Int8`.
 - **C's size types.** `CSize`, `CPtrDiff`, `CIntPtr` and `CUIntPtr` are type aliases in the same way. Each is the `IntN` or `UIntN` of the target's pointer width ([11](../11-compilation-model.md#what-a-target-must-provide)), unsigned for `size_t` and `uintptr_t`. So `CSize` is `UInt32` on a 32-bit target and `UInt64` on a 64-bit one. They never alias `Int` or `UInt`, which are 64 bits on every target ([04](../04-types/numbers-and-math.md#numbers)).
 
   Each converts to and from `Int` and `UInt` as the integer type it aliases does ([04](../04-types/numbers-and-math.md#conversions)). So the conversion is implicit only where it widens, as from a 32-bit `CSize` to `UInt`. Code built for both widths writes the explicit form, which is valid on each:

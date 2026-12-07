@@ -22,9 +22,9 @@ final class FileChecker {
         var body: CheckedBody?
     }
 
-    init(_ file: SourceFile) {
+    init(_ file: SourceFile, for target: Target) {
         self.file = file
-        declarations = Declarations(names: TopLevelNames(of: file))
+        declarations = Declarations(names: TopLevelNames(of: file), for: target)
         // A function that failed to parse is declared before any other, so every use of its name finds it. A type that
         // failed to parse is declared with the other types' names.
         for case .failed(let declaration) in file.declarations {

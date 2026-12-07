@@ -108,7 +108,7 @@ private let hit = StructType(name: "Hit", fields: [
 
 /// The types of the program `declarations` make, after an empty `main`.
 private func types(_ declarations: String) throws -> TypeTable {
-    let checked = Checker.check(Parser.parse("func main() {}\n" + declarations).file)
+    let checked = Checker.check(Parser.parse("func main() {}\n" + declarations).file, for: .host)
     #expect(checked.diagnostics.isEmpty)
     return checked.program.types
 }
