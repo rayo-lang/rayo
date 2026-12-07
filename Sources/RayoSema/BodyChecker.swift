@@ -141,9 +141,9 @@ struct BodyChecker {
         untaken.reduce(into: []) { names, branch in names.formUnion(BranchUses(of: branch).read) }
     }
 
-    /// The names that `taken`, the branch of `staticIf` the target takes, assigns, whose values from before the
-    /// `static if` go on past it on another platform, whose branch, or lack of one, doesn't assign them whole. Code
-    /// after the `static if` may read those values there.
+    /// The names that `taken`, the branch of `staticIf` the target takes, assigns, and that some other platform's
+    /// branch, or the lack of one, doesn't assign whole. On that platform the value from before the `static if` goes
+    /// on past it, where later code may read it.
     private func namesKeptElsewhere(assignedBy taken: Block?, in staticIf: StaticIf<Block>) -> Set<String> {
         guard let taken else { return [] }
         let overwrittenElsewhere = expressions.file.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
