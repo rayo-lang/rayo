@@ -21,7 +21,7 @@ each(enemies) { e in if e.hp <= 0 { dead += 1 } }        // error: a mutating cl
 1. It keeps the candidates whose parameters its arguments match by label, in order. A parameter that has a default may be left out ([01](../01-values-and-ownership/parameters.md#default-arguments)). Trailing closures are matched to each candidate's parameters by the trailing-closure scan, and a candidate the scan rejects drops out ([below](#trailing-closures)).
 2. It keeps those that its arguments typed without context fit. Each such argument is of its parameter's type, or converts to it implicitly ([Implicit conversions](implicit-conversions.md#implicit-conversions)). A generic candidate whose type arguments, bound from those arguments, fail its constraints drops out. So `min(v, w)` on two vectors picks the vector form, since `Simd` isn't `Comparable` ([04](../04-types/numbers-and-math.md#simd-and-math)).
 3. Each argument that needs context takes each remaining candidate's parameter type, and a candidate it doesn't fit drops out. Such an argument is a literal, a closure literal, a `.member`, a call whose type a default type argument would complete, as `alloc Map()`'s would ([Operators](operators.md#operators)), or a bare name whose match is a generic or overloaded function. The expected type resolves such a name as it resolves any overloaded name ([Function-typed values](#function-typed-values)). An integer literal fits a parameter type only where the type holds its value, as the calls of `g` and `h` after these steps show.
-4. If exactly one candidate needs no conversion, it wins. Among several candidates that need no conversion, one that declares type parameters of its own drops out where another declares none, as below.
+4. Among the candidates that need no conversion, one that declares type parameters of its own drops out where another declares none, as below. If exactly one candidate that needs no conversion is then left, it wins.
 5. If several still remain, the one that alone gives each untyped value among the arguments its default type wins. A literal has a default type ([04](../04-types/collections.md#literals)), and so does untyped arithmetic, such as `100 + 200` ([Operators](operators.md#operators)). Otherwise exactly one candidate must remain, or the call is ambiguous.
 
 ```rayo
@@ -31,7 +31,7 @@ func f<T>(_ x: T) { … }     // needs no conversion either, but declares T
 
 **A literal's value counts in step 3, so it can pick the overload.** A `-` on a literal is part of the literal, so `-1` fits no unsigned type ([04](../04-types/collections.md#literals)). Any other untyped value, such as `100 + 200`, fits by its type alone, since these steps work out no arithmetic. A `-` on such a value fits only a signed type, the only kind that has `-` ([04](../04-types/numbers-and-math.md#integer-overflow-division-and-shifts)).
 
-**Where an untyped value fits several overloads, step 5 picks the one that takes its default type**, the type it has where nothing else decides, as in `let x = 5`. So a call reads a number as a `let` does, and overloads for several number types take a literal without a conversion written.
+**Where an untyped value fits several overloads, step 5 picks the one that takes its default type**, the type it has where nothing else decides, as in `let x = 5`. So overloads that differ only in their number types take a literal as a `let` does, without a conversion written.
 
 ```rayo
 func g(_ x: UInt) { … }
