@@ -18,7 +18,7 @@ struct AccessBeginningTests {
         access: UnbegunAccess,
     ) throws {
         let program = try IRParser.program(from: borrowing(access.blocks))
-        let violation = IRViolation(function: "main()", message: access.message)
+        let violation = IRViolation(function: "main.main()", message: access.message)
         #expect(IRVerifier.verify(program, from: .ownership) == violation)
         #expect(IRVerifier.verifyEmitterRules(program) == violation)
     }
@@ -26,7 +26,7 @@ struct AccessBeginningTests {
     @Test(arguments: accessesSomePathHasNotBegun)
     func `a use that a path reaches without beginning the access is a violation`(access: UnbegunAccess) throws {
         let program = try IRParser.program(from: borrowing(access.blocks))
-        #expect(IRVerifier.verifyEmitterRules(program) == IRViolation(function: "main()", message: access.message))
+        #expect(IRVerifier.verifyEmitterRules(program) == IRViolation(function: "main.main()", message: access.message))
     }
 
     @Test func `an access that a second statement begins is a violation`() throws {
@@ -48,7 +48,7 @@ struct AccessBeginningTests {
         program.bodies[main] = body
 
         let violation = IRViolation(
-            function: "main()", message: "the IR begins a0 at bb2, after another statement that begins it",
+            function: "main.main()", message: "the IR begins a0 at bb2, after another statement that begins it",
         )
         #expect(IRVerifier.verify(program, from: .ownership) == violation)
         #expect(IRVerifier.verifyEmitterRules(program) == violation)
@@ -59,7 +59,7 @@ struct AccessBeginningTests {
               goto bb1
             bb1:
               begin a0 read %0 @1:1-1:2
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               end a0
               branch true, bb1, bb2
             bb2:
@@ -76,7 +76,7 @@ struct AccessBeginningTests {
             bb1:
               goto bb2
             bb2:
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               end a0
               return
             """))
@@ -88,7 +88,7 @@ struct AccessBeginningTests {
         let program = try IRParser.program(from: borrowing("""
               begin a0 read %0 @1:1-1:2
               end a0
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               return
             """))
         #expect(IRVerifier.verifyEmitterRules(program) == nil)
@@ -103,7 +103,7 @@ private let accessesUsedInAnEarlierBlock = [
         blocks: """
               goto bb2
             bb1:
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               end a0
               return
             bb2:
@@ -131,7 +131,7 @@ private let accessesUsedInAnEarlierBlock = [
         blocks: """
               goto bb2
             bb1:
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               return
             bb2:
               begin a0 read %0 @1:1-1:2
@@ -152,7 +152,7 @@ private let accessesSomePathHasNotBegun = [
               begin a0 read %0 @1:1-1:2
               goto bb2
             bb2:
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               return
             """,
         message: "the IR uses a0 at bb2, which a path reaches without beginning it",

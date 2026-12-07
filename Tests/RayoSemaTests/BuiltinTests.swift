@@ -9,7 +9,7 @@ struct BuiltinTests {
         builtin: Builtin,
     ) {
         var declarations = Declarations(names: TopLevelNames(of: []), for: .host)
-        declarations.declarePrelude()
+        declarations.declarePrelude([])
 
         let found = if let type = builtin.initializedType {
             initializers(of: type, in: declarations)
@@ -32,7 +32,7 @@ struct BuiltinTests {
 
     @Test func `an initializer of a prelude type is a member of the type, and no function`() {
         var declarations = Declarations(names: TopLevelNames(of: []), for: .host)
-        declarations.declarePrelude()
+        declarations.declarePrelude([])
 
         #expect(initializers(of: .scalar(.int8), in: declarations).map(\.description) == [
             "Int8(_: Int)", "Int8(_: UInt)", "Int8(_: Int8)", "Int8(_: Int16)", "Int8(_: Int32)", "Int8(_: Int64)",
@@ -47,7 +47,7 @@ struct BuiltinTests {
 
     @Test func `'print' borrows an Int, a UInt or a Bool`() {
         var declarations = Declarations(names: TopLevelNames(of: []), for: .host)
-        declarations.declarePrelude()
+        declarations.declarePrelude([])
 
         let prints = declarations.functions(named: "print").map(\.description)
         #expect(prints == ["print(_: &Int)", "print(_: &UInt)", "print(_: &Bool)"])

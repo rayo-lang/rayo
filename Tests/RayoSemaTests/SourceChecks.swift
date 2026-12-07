@@ -17,7 +17,7 @@ func coveredText(_ diagnostics: [Diagnostic], in source: String) -> [String] {
 /// The checker takes the tree as the parser leaves it, with what failed to parse marked, as the pipeline gives it.
 func diagnostics(_ source: String, for target: Target = .host) -> [Diagnostic] {
     let (file, syntaxErrors) = Parser.parse(source)
-    return (syntaxErrors + Checker.check(file, for: target).diagnostics).inSourceOrder
+    return (syntaxErrors + Checker.check(file, seeing: standInPrelude, for: target).diagnostics).inSourceOrder
 }
 
 /// The errors and warnings that `body`, as `main`'s body, reports, each as its position, code and message.

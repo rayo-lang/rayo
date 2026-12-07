@@ -1,11 +1,11 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
 bb0:
   return
 }
 
-func "isZero(_: Int)"(_: Int) -> Bool {
+func "main.isZero(_: Int)"(_: Int) -> Bool {
   param %0 n: Int @2:15-2:16
   temp %1: Bool
 bb0:

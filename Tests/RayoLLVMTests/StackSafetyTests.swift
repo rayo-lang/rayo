@@ -7,17 +7,17 @@ struct StackSafetyTests {
     func `every function the program and the runtime define makes its frame safely on the host`(build: Build) throws {
         // `main` calls `answer()`, so the program defines a function of its own beside the runtime's.
         let program = try executable("""
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Int
             bb0:
-              %0 @1:1-1:2 = call "answer()"() @1:1-1:2
+              %0 @1:1-1:2 = call "main.answer()"() @1:1-1:2
               begin a0 read %0 @1:1-1:2
               _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
               end a0
               return
             }
-            func "answer()"() -> Int {
+            func "main.answer()"() -> Int {
             bb0:
               return 42
             }
@@ -29,7 +29,7 @@ struct StackSafetyTests {
         // Windows probes a large frame through `__chkstk` already, and needs an unwind table in every function. Every
         // other host needs the frame probed.
         let defined = module.functions.filter { !$0.isDeclaration }
-        #expect(defined.contains { $0.name == "answer()" })
+        #expect(defined.contains { $0.name == "main.answer()" })
         for function in defined {
             #if os(Windows)
             #expect(function.carries(.unwindTable), "\(function.name)")
@@ -47,8 +47,8 @@ struct StackSafetyTests {
     ) throws {
         // `main` fills an array of 32 MB and prints its last element, so the array stays in its frame.
         let program = try executable("""
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [4000000 of Int] @1:1-1:1
             bb0:
               %0 @1:1-1:2 = fill 4000000 of 1 @1:1-1:2
@@ -96,8 +96,8 @@ struct StackSafetyTests {
 
     /// A `main` with three arrays of 2147483640 bytes, each within the bound on one value, which take about 6 GiB.
     private let sixGiBOfSlots = """
-        main "main()"
-        func "main()"() -> Void {
+        main "main.main()"
+        func "main.main()"() -> Void {
           var %0 a: [268435455 of Int] @1:1-1:1
           var %1 b: [268435455 of Int] @1:1-1:1
           var %2 c: [268435455 of Int] @1:1-1:1

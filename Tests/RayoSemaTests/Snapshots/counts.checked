@@ -1,6 +1,6 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 grid: [2 of [3 of Int]] @2:9-2:13
   let %1 i: UInt @3:9-3:10
   let %2 n: UInt @6:9-6:10

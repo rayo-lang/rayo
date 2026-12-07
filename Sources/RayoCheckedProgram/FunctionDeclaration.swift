@@ -1,17 +1,34 @@
 /// What a program declares of a function: how a call reaches it, and what kind of function it is.
 public struct FunctionDeclaration: Equatable, Sendable {
-    /// The function's name and parameters, such as `f(_: Int)`, which no other function of the program has.
+    /// The function's name and parameters, such as `f(_: Int)`, which an error shows it by, and which no other
+    /// function of its module has.
     public var name: String
+    /// The module that declares the function: `main` for a program's own functions, and `std` for std's.
+    public var module: String
     /// The parameters, in order.
     public var parameters: [FunctionParameter]
     public var result: RayoType
     public var kind: FunctionKind
 
-    public init(name: String, parameters: [FunctionParameter], result: RayoType, kind: FunctionKind) {
+    public init(
+        name: String, module: String, parameters: [FunctionParameter], result: RayoType, kind: FunctionKind,
+    ) {
         self.name = name
+        self.module = module
         self.parameters = parameters
         self.result = result
         self.kind = kind
+    }
+
+    /// The name qualified by the module, such as `main.f(_: Int)`, which no other function of the program has.
+    public var qualifiedName: String {
+        "\(module).\(name)"
+    }
+
+    /// The symbol the program's object code knows the function by: a C function's C name, and any other function's
+    /// qualified name, so two modules' functions of one name are two symbols.
+    public var symbol: String {
+        if case .external(let symbol) = kind { symbol } else { qualifiedName }
     }
 
     /// The name of a function called `base`, spelling each parameter's label, convention and type: `f(_: &Int)`.
@@ -35,7 +52,8 @@ public enum FunctionKind: Equatable, Sendable {
     /// in the order the struct declares its fields, and makes the struct of them.
     case primaryInitializer(StructID)
     /// A C function that the program declares with `extern(c)` and a linked library defines. Calls reach it by its C
-    /// name, `symbol`, in the target's C calling convention, and pass it only integers, Bools and pointers.
+    /// name, `symbol`, in the target's C calling convention, and pass it only integers, Bools and pointers. Two
+    /// modules may each declare a C function of one symbol, which is one function of the linked program.
     case external(symbol: String)
 
     /// The words the program's text starts the declaration with: `func` for a function the source writes, `init` for

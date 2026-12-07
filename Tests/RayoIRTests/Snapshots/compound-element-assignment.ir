@@ -1,6 +1,6 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   var %0 grid: [2 of [2 of Int]] @2:9-2:13
   temp %1: [2 of Int]
   temp %2: [2 of Int]
@@ -18,28 +18,28 @@ bb0:
   %0 @2:9-2:13 = array of [2 of Int](read %1 @2:17-2:23, read %2 @2:25-2:31) @2:16-2:32
   declare %3
   declare %4
-  %4 @3:10-3:17 = call "index()"() @3:10-3:17
+  %4 @3:10-3:17 = call "main.index()"() @3:10-3:17
   %3 @3:10-3:17 = index read %4 @3:10-3:17 below 2 @3:10-3:17
   declare %5
   declare %6
-  %6 @3:19-3:26 = call "index()"() @3:19-3:26
+  %6 @3:19-3:26 = call "main.index()"() @3:19-3:26
   %5 @3:19-3:26 = index read %6 @3:19-3:26 below 2 @3:19-3:26
   declare %7
-  %7 @3:31-3:38 = call "value()"() @3:31-3:38
+  %7 @3:31-3:38 = call "main.value()"() @3:31-3:38
   %0[%3][%5] @3:5-3:27 = add checked read %0[%3][%5] @3:5-3:27, read %7 @3:31-3:38 @3:5-3:27
   begin a0 read %0[1][0] @4:11-4:21
   _ = call builtin "print(_: &Int)"(a0) @4:5-4:22
   return
 }
 
-func "index()"() -> UInt {
+func "main.index()"() -> UInt {
 bb0:
   return UInt 1
 bb1:
   unreachable
 }
 
-func "value()"() -> Int {
+func "main.value()"() -> Int {
 bb0:
   return 6
 bb1:

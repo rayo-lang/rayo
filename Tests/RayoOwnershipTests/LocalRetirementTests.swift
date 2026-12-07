@@ -30,7 +30,7 @@ struct LocalRetirementTests {
             """))
     }
 
-    @Test(arguments: [#"builtin ptr(to: mutable &Int)"#, #""kept(_: mutable &Int)""#])
+    @Test(arguments: [#"builtin ptr(to: mutable &Int)"#, #""main.kept(_: mutable &Int)""#])
     func `a local lent to a call that may keep its address never retires, since a pointer may reach it later`(
         callee: String,
     ) throws {
@@ -174,7 +174,7 @@ struct LocalRetirementTests {
               declare %0
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @1:1-1:1
-              _ = call "g(_: &Int, _: &Int)"(a0, 2) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 2) @1:1-1:1
               return
             """
         #expect(try ended(blocks) == body(of: """
@@ -182,7 +182,7 @@ struct LocalRetirementTests {
               declare %0
               %0 @1:1-1:1 = operand 1 @1:1-1:1
               begin a0 read %0 @1:1-1:1
-              _ = call "g(_: &Int, _: &Int)"(a0, 2) @1:1-1:1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, 2) @1:1-1:1
               end a0
               retire %0
               return

@@ -18,7 +18,7 @@ struct UnreachableBlockTests {
     ) throws {
         let program = try IRParser.program(from: main(reached.blocks))
         let message = "the IR reaches bb\(reached.block), which ends in unreachable"
-        let violation = IRViolation(function: "main()", message: message)
+        let violation = IRViolation(function: "main.main()", message: message)
         #expect(IRVerifier.verify(program, from: stage) == violation)
     }
 
@@ -69,8 +69,8 @@ private let reachedUnreachables = [
 /// A program whose `main`, which takes and returns nothing, runs `blocks`.
 private func main(_ blocks: String) -> String {
     """
-    main "main()"
-    func "main()"() -> Void {
+    main "main.main()"
+    func "main.main()"() -> Void {
     bb0:
     \(blocks)
     }

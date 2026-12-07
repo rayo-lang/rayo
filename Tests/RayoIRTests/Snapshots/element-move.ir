@@ -2,20 +2,20 @@ struct Stats {
   var hp: Int
 }
 
-main "main()"
+main "main.main()"
 
-init "Stats(hp: Int)"(hp: Int) -> Stats
+init "main.Stats(hp: Int)"(hp: Int) -> Stats
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 a: [2 of Stats] @2:9-2:10
   temp %1: Stats
   temp %2: Stats
 bb0:
   declare %0
   declare %1
-  %1 @2:14-2:26 = call "Stats(hp: Int)"(1) @2:14-2:26
+  %1 @2:14-2:26 = call "main.Stats(hp: Int)"(1) @2:14-2:26
   declare %2
-  %2 @2:28-2:40 = call "Stats(hp: Int)"(2) @2:28-2:40
+  %2 @2:28-2:40 = call "main.Stats(hp: Int)"(2) @2:28-2:40
   %0 @2:9-2:10 = array of Stats(read %1 @2:14-2:26, read %2 @2:28-2:40) @2:13-2:41
   _ = operand move %0[0] @3:9-3:21 @3:9-3:21
   return

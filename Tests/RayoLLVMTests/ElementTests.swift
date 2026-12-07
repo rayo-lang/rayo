@@ -6,8 +6,8 @@ struct ElementTests {
     @Test(arguments: [Build.debug, .release])
     func `an index outside the array panics at the index, in every build`(build: Build) throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [3 of Int] @1:1-1:1
               var %1 i: UInt @1:1-1:1
               temp %2: UInt
@@ -28,8 +28,8 @@ struct ElementTests {
     @Test(arguments: [Build.debug, .release])
     func `an index inside the array reads and writes the element at it, in every build`(build: Build) throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [3 of Int] @1:1-1:1
               var %1 i: UInt @1:1-1:1
               temp %2: UInt
@@ -53,8 +53,8 @@ struct ElementTests {
         // The element at index 1 changes twice, the second time in place, then the array is passed whole to `total`
         // and moved whole into another local.
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [2 of Int] @1:1-1:1
               var %1 b: [2 of Int] @1:1-1:1
               temp %2: UInt
@@ -65,7 +65,7 @@ struct ElementTests {
               %0[%2] @1:1-1:2 = operand 7 @1:1-1:2
               %0[%2] @1:1-1:2 = add checked read %0[%2] @1:1-1:2, 10 @1:1-1:2
               begin a0 read %0 @1:1-1:2
-              %3 @1:1-1:2 = call "total(_: &[2 of Int])"(a0) @1:1-1:2
+              %3 @1:1-1:2 = call "main.total(_: &[2 of Int])"(a0) @1:1-1:2
               end a0
               \(printInt("%3", through: 1))
               %1 @1:1-1:2 = operand move %0 @1:1-1:2 @1:1-1:2
@@ -73,7 +73,7 @@ struct ElementTests {
               \(printInt("%1[1]", through: 3))
               return
             }
-            func "total(_: &[2 of Int])"(_: &[2 of Int]) -> Int {
+            func "main.total(_: &[2 of Int])"(_: &[2 of Int]) -> Int {
               param %0 a: &[2 of Int] @1:1-1:1
               temp %1: Int
             bb0:
@@ -89,8 +89,8 @@ struct ElementTests {
         // The index is checked in the statement before the store whose place leads through it, so the panic comes
         // before the store, and before the print after it.
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [3 of Int] @1:1-1:1
               var %1 i: UInt @1:1-1:1
               temp %2: UInt

@@ -98,7 +98,7 @@ struct EffectTests {
             bb0:
               %2[%1] @1:1-1:6 = operand read %0 @1:9-1:10 @1:9-1:10
               begin a0 modify %0 @2:1-2:2
-              _ = call "bump(_: mutable &Int, _: Int)"(a0, 1) @2:1-2:7
+              _ = call "main.bump(_: mutable &Int, _: Int)"(a0, 1) @2:1-2:7
               end a0
               return move %0 @3:1-3:2
             """)
@@ -157,7 +157,7 @@ private let statementEffects = [
         testDescription: "a call uses the accesses it passes after it reads its operands, in any order of arguments",
         text: """
               begin a0 modify %0 @1:1-1:2
-              _ = call "bump(_: mutable &Int, _: Int)"(a0, read %0 @1:5-1:6) @1:1-1:7
+              _ = call "main.bump(_: mutable &Int, _: Int)"(a0, read %0 @1:5-1:6) @1:1-1:7
             """,
         effects: ["read %0 @1:5-1:6", "use a0"],
     ),
@@ -210,9 +210,9 @@ private let terminatorEffects = [
 /// `%3`, and is made of `blocks`, and whose `bump` takes a mutable Int and an owned one.
 private func mainBody(from blocks: String) throws -> IRBody {
     let program = try IRParser.program(from: """
-        main "main()"
+        main "main.main()"
 
-        func "main()"() -> Void {
+        func "main.main()"() -> Void {
           temp %0: Int
           temp %1: UInt
           temp %2: [2 of Int]
@@ -220,7 +220,7 @@ private func mainBody(from blocks: String) throws -> IRBody {
         \(blocks)
         }
 
-        func "bump(_: mutable &Int, _: Int)"(_: mutable &Int, _: Int) -> Void {
+        func "main.bump(_: mutable &Int, _: Int)"(_: mutable &Int, _: Int) -> Void {
           param %0 a: mutable &Int @1:1-1:2
           param %1 b: Int @1:3-1:4
         bb0:

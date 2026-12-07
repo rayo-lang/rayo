@@ -16,14 +16,14 @@ struct AccessScopeTests {
     @Test(arguments: unscopedAccesses)
     func `is a violation that names the access and the block`(access: UnscopedAccess) throws {
         let program = try IRParser.program(from: borrowing(access.blocks))
-        let violation = IRViolation(function: "main()", message: access.message)
+        let violation = IRViolation(function: "main.main()", message: access.message)
         #expect(IRVerifier.verify(program, from: .ownership) == violation)
     }
 
     @Test func `an access that ends once on every path from its beginning is no violation`() throws {
         let program = try IRParser.program(from: borrowing("""
               begin a0 read %0 @1:1-1:2
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               branch true, bb1, bb2
             bb1:
               end a0
@@ -50,7 +50,7 @@ struct AccessScopeTests {
         program.bodies[main] = body
 
         let message = "the IR begins a0 at bb0, where it is already held"
-        #expect(IRVerifier.verify(program, from: .ownership) == IRViolation(function: "main()", message: message))
+        #expect(IRVerifier.verify(program, from: .ownership) == IRViolation(function: "main.main()", message: message))
     }
 
     @Test func `an access still held where a block ends in 'unreachable' is a violation`() throws {
@@ -70,7 +70,7 @@ struct AccessScopeTests {
     @Test func `lowering's IR, whose ends the ownership stage writes later, ends no access`() throws {
         let program = try IRParser.program(from: borrowing("""
               begin a0 read %0 @1:1-1:2
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               return
             """))
         #expect(IRVerifier.verify(program, from: .lowering) == nil)
@@ -92,7 +92,7 @@ private let unscopedAccesses = [
         testDescription: "an access not ended before the function returns",
         blocks: """
               begin a0 read %0 @1:1-1:2
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               return
             """,
         message: "the IR leaves the function at bb0 without ending a0",
@@ -139,7 +139,7 @@ private let unscopedAccesses = [
         blocks: """
               begin a0 read %0 @1:1-1:2
               end a0
-              _ = call "f(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.f(_: &Int)"(a0) @1:1-1:2
               return
             """,
         message: "the IR uses a0 at bb0, where it isn't held",

@@ -1,0 +1,11 @@
+// std's prelude, whose declarations every program sees without an import. Its bodies see its own declarations alone,
+// so a program's declaration of one of its names changes nothing here.
+
+// The C library's function that writes `count` bytes from `bytes` to the open file `descriptor` names, and gives how
+// many it wrote, or -1 where it fails. POSIX names it `write`, and Windows' C runtime `_write`, which counts in an
+// `unsigned int` and gives an `int`.
+static if target.platform == .windows {
+    extern(c) func _write(_ descriptor: CInt, _ bytes: *UInt8, _ count: CUInt) -> CInt
+} else {
+    extern(c) func write(_ descriptor: CInt, _ bytes: *UInt8, _ count: UInt) -> Int
+}

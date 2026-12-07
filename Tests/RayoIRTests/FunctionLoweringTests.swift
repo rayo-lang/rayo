@@ -98,9 +98,11 @@ struct FunctionLoweringTests {
     @Test func `a function without a body keeps its ID, and leaves no gap among the bodies`() throws {
         // Declare a function that has no body, and a `main` after it that has one.
         var functions = FunctionTable()
-        let declaration = FunctionDeclaration(name: "f()", parameters: [], result: .void, kind: .written)
+        let declaration = FunctionDeclaration(name: "f()", module: "main", parameters: [], result: .void,
+                                              kind: .written)
         let bodiless = functions.declare(declaration)
-        let main = functions.declare(FunctionDeclaration(name: "main()", parameters: [], result: .void, kind: .written))
+        let main = functions.declare(FunctionDeclaration(name: "main()", module: "main", parameters: [],
+                                                         result: .void, kind: .written))
         let checked = CheckedProgram(types: .empty, functions: functions,
                                      bodies: [main: CheckedBody(locals: [], statements: [])], main: main)
 
@@ -108,9 +110,9 @@ struct FunctionLoweringTests {
         let program = Lowering.lower(checked)
         #expect([bodiless, main] == [FunctionID(index: 0), FunctionID(index: 1)])
         #expect(program == (try IRParser.program(from: """
-            main "main()"
-            func "f()"() -> Void
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.f()"() -> Void
+            func "main.main()"() -> Void {
             bb0:
               return
             }

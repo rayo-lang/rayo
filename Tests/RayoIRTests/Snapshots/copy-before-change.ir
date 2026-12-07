@@ -2,11 +2,11 @@ struct P {
   var hp: Int
 }
 
-main "main()"
+main "main.main()"
 
-init "P(hp: Int)"(hp: Int) -> P
+init "main.P(hp: Int)"(hp: Int) -> P
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   var %0 x: Int @2:9-2:10
   let %1 y: Int @3:9-3:10
   var %2 p: P @5:9-5:10
@@ -34,7 +34,7 @@ bb3:
   begin a0 read %1 @4:11-4:12
   _ = call builtin "print(_: &Int)"(a0) @4:5-4:13
   declare %2
-  %2 @5:9-5:10 = call "P(hp: Int)"(1) @5:13-5:21
+  %2 @5:9-5:10 = call "main.P(hp: Int)"(1) @5:13-5:21
   declare %5
   %5 @6:10-6:19 = operand read %2.0 @6:10-6:19 @6:10-6:19
   declare %6
@@ -47,13 +47,13 @@ bb5:
   %6 @6:21-6:55 = operand 0 @6:52-6:53
   goto bb6
 bb6:
-  _ = call "show(_: Int, _: Int)"(read %5 @6:10-6:19, read %6 @6:21-6:55) @6:5-6:56
+  _ = call "main.show(_: Int, _: Int)"(read %5 @6:10-6:19, read %6 @6:21-6:55) @6:5-6:56
   begin a1 read %2.0 @7:11-7:15
   _ = call builtin "print(_: &Int)"(a1) @7:5-7:16
   return
 }
 
-func "show(_: Int, _: Int)"(_: Int, _: Int) -> Void {
+func "main.show(_: Int, _: Int)"(_: Int, _: Int) -> Void {
   param %0 a: Int @9:13-9:14
   param %1 b: Int @9:23-9:24
 bb0:

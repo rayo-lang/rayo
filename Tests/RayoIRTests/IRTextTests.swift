@@ -20,13 +20,13 @@ struct IRTextTests {
     @Test func `comments are skipped, and a function's parts may be laid out across lines in any way`() throws {
         let program = try IRParser.program(from: """
             // The program's one function.
-            main "main()" func "main()"(
+            main "main.main()" func "main.main()"(
             ) -> Void { temp %0: Int bb0: %0 @1:1-1:2 = operand -9223372036854775808 @1:1-1:2 return }
             """)
         #expect(IRPrinter.text(of: program) == """
-            main "main()"
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               temp %0: Int
             bb0:
               %0 @1:1-1:2 = operand -9223372036854775808 @1:1-1:2
@@ -39,16 +39,16 @@ struct IRTextTests {
     @Test func `a C function, which has no body, and a call of it read back the same, the function's symbol its name`()
         throws {
         let text = """
-            main "main()"
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               temp %0: Int32
             bb0:
-              %0 @1:1-1:2 = call "abs(_: Int32)"(Int32 -7) @1:1-1:2
+              %0 @1:1-1:2 = call "main.abs(_: Int32)"(Int32 -7) @1:1-1:2
               return
             }
 
-            extern(c) func "abs(_: Int32)"(_: Int32) -> Int32
+            extern(c) func "main.abs(_: Int32)"(_: Int32) -> Int32
 
             """
         let program = try IRParser.program(from: text)
@@ -56,11 +56,50 @@ struct IRTextTests {
         #expect(program.functions[FunctionID(index: 1)].kind == .external(symbol: "abs"))
     }
 
+    @Test func `two modules' functions of one name read back as two, each named by its module and its symbol its own`()
+        throws {
+        let text = """
+            main "main.main()"
+
+            func "main.main()"() -> Void {
+            bb0:
+              _ = call "main.show(_: Int)"(1) @1:1-1:2
+              _ = call "std.show(_: Int)"(2) @1:1-1:2
+              _ = call "std.abs(_: Int32)"(Int32 -3) @1:1-1:2
+              return
+            }
+
+            func "main.show(_: Int)"(_: Int) -> Void
+
+            func "std.show(_: Int)"(_: Int) -> Void
+
+            extern(c) func "main.abs(_: Int32)"(_: Int32) -> Int32
+
+            extern(c) func "std.abs(_: Int32)"(_: Int32) -> Int32
+
+            """
+        let program = try IRParser.program(from: text)
+        #expect(IRPrinter.text(of: program) == text)
+
+        // Each function is shown by its own name, and a Rayo function's symbol is its module's, while a C function's
+        // is its C name.
+        let functions = program.functions.ids.map { program.functions[$0] }
+        #expect(functions.map(\.name) == ["main()", "show(_: Int)", "show(_: Int)", "abs(_: Int32)", "abs(_: Int32)"])
+        #expect(functions.map(\.symbol) == ["main.main()", "main.show(_: Int)", "std.show(_: Int)", "abs", "abs"])
+
+        // The calls reach the functions of the modules they name.
+        let calls = try #require(program.bodies[FunctionID(index: 0)]).blocks[0].statements.map { statement in
+            guard case .compute(_, .call(.function(let id), _), _) = statement else { return -1 }
+            return id.index
+        }
+        #expect(calls == [1, 2, 4])
+    }
+
     @Test func `a UInt local, a UInt constant and a conversion read back the same`() throws {
         let text = """
-            main "main()"
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               var %0 x: UInt @1:1-1:1
               temp %1: Int
             bb0:
@@ -79,14 +118,14 @@ struct IRTextTests {
     @Test func `each parameter's label and convention, and where the source declares each local, read back the same`()
         throws {
         let text = """
-            main "main()"
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
             bb0:
               return
             }
 
-            func "f(_: &Int, by: Int, into: mutable &Int)"(_: &Int, by: Int, into: mutable &Int) -> Void {
+            func "main.f(_: &Int, by: Int, into: mutable &Int)"(_: &Int, by: Int, into: mutable &Int) -> Void {
               param %0 x: &Int @1:8-1:9
               param %1 y: Int @1:20-1:21
               param %2 z: mutable &Int @1:36-1:37
@@ -103,9 +142,9 @@ struct IRTextTests {
 
     @Test func `an access begun, passed to a call and ended reads back the same`() throws {
         let text = """
-            main "main()"
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
               temp %1: Int
             bb0:
@@ -136,9 +175,9 @@ struct IRTextTests {
 
     @Test func `a local declared and retired, twice over, reads back the same`() throws {
         let text = """
-            main "main()"
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               temp %0: Int
             bb0:
               declare %0
@@ -187,9 +226,9 @@ struct IRTextTests {
               var rows: [2 of [3 of Bool]]
             }
 
-            main "main()"
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               var %0 a: [2 of Int] @1:1-1:1
               temp %1: [0 of Grid]
             bb0:
@@ -216,9 +255,9 @@ struct IRTextTests {
 
     @Test func `an array filled with copies of a value reads back the same`() throws {
         let text = """
-            main "main()"
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               let %0 a: Int @1:1-1:1
               temp %1: [3 of Int]
               temp %2: [0 of [3 of Int]]
@@ -243,9 +282,9 @@ struct IRTextTests {
 
     @Test func `an index, and elements at an index the text writes or a local holds, read back the same`() throws {
         let text = """
-            main "main()"
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               var %0 grid: [2 of [3 of Int]] @1:1-1:1
               temp %1: UInt
               temp %2: Int
@@ -275,9 +314,9 @@ struct IRTextTests {
     @Test func `a pointer type, the address 'ptr(to:)' takes, and places at a pointer's address read back the same`()
         throws {
         let text = """
-            main "main()"
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
               let %1 p: **Int @1:1-1:1
               temp %2: *Int
@@ -321,9 +360,9 @@ struct IRTextTests {
     @Test func `a pointer's methods read back the same, each written with its parameters, and a cast's result`()
         throws {
         let text = """
-            main "main()"
+            main "main.main()"
 
-            func "main()"() -> Void {
+            func "main.main()"() -> Void {
               temp %0: *Int
               temp %1: *Int
               temp %2: *UInt8
@@ -377,13 +416,13 @@ private let malformedIR = [
     ),
     MalformedIR(
         testDescription: "a quoted name with no closing quote",
-        text: "main \"main()\nfunc",
+        text: "main \"main.main()\nfunc",
         error: IRTextError(line: 1, column: 6, message: "a quoted name with no closing quote"),
     ),
     MalformedIR(
         testDescription: "a token where another is expected",
-        text: "func \"f()\"() Void",
-        error: IRTextError(line: 1, column: 14, message: "expected '->', found 'Void'"),
+        text: "func \"main.f()\"() Void",
+        error: IRTextError(line: 1, column: 19, message: "expected '->', found 'Void'"),
     ),
     MalformedIR(
         testDescription: "a type no struct declares",
@@ -397,7 +436,7 @@ private let malformedIR = [
     ),
     MalformedIR(
         testDescription: "an element step without its ']'",
-        text: "func \"f()\"() -> Void {\n  temp %0: [2 of Int]\nbb0:\n  return read %0[1 @1:1-1:2\n}",
+        text: "func \"main.f()\"() -> Void {\n  temp %0: [2 of Int]\nbb0:\n  return read %0[1 @1:1-1:2\n}",
         error: IRTextError(line: 4, column: 20, message: "expected ']', found '@'"),
     ),
     MalformedIR(
@@ -411,90 +450,98 @@ private let malformedIR = [
         error: IRTextError(line: 3, column: 8, message: "struct 'Pair' is declared twice"),
     ),
     MalformedIR(
+        testDescription: "a function's name that no module qualifies",
+        text: "func \"f()\"() -> Void",
+        error: IRTextError(
+            line: 1, column: 6,
+            message: "expected a function's name qualified by its module, such as \"main.f()\", found \"f()\"",
+        ),
+    ),
+    MalformedIR(
         testDescription: "a call of a function the text doesn't declare",
-        text: "func \"f()\"() -> Void {\nbb0:\n  _ = call \"g()\"() @1:1-1:2\n  return\n}",
-        error: IRTextError(line: 3, column: 12, message: "no function is named \"g()\""),
+        text: "func \"main.f()\"() -> Void {\nbb0:\n  _ = call \"main.g()\"() @1:1-1:2\n  return\n}",
+        error: IRTextError(line: 3, column: 12, message: "no function is named \"main.g()\""),
     ),
     MalformedIR(
         testDescription: "a call of a built-in the prelude doesn't have",
-        text: "func \"f()\"() -> Void {\nbb0:\n  _ = call builtin \"print()\"() @1:1-1:2\n  return\n}",
+        text: "func \"main.f()\"() -> Void {\nbb0:\n  _ = call builtin \"print()\"() @1:1-1:2\n  return\n}",
         error: IRTextError(line: 3, column: 20, message: "no built-in is named \"print()\""),
     ),
     MalformedIR(
         testDescription: "a 'ptr(to:)' that owns its argument, which no form of it does",
-        text: "func \"f()\"() -> Void {\nbb0:\n  _ = call builtin ptr(to: Int)() @1:1-1:2\n  return\n}",
+        text: "func \"main.f()\"() -> Void {\nbb0:\n  _ = call builtin ptr(to: Int)() @1:1-1:2\n  return\n}",
         error: IRTextError(line: 3, column: 20, message: "no built-in is named 'ptr(to: Int)'"),
     ),
     MalformedIR(
         testDescription: "a call of a pointer's method on a value that isn't a pointer",
-        text: "func \"f()\"() -> Void {\nbb0:\n  _ = call builtin advanced(_: Int, by: Int)(1, 2) @1:1-1:2\n"
+        text: "func \"main.f()\"() -> Void {\nbb0:\n  _ = call builtin advanced(_: Int, by: Int)(1, 2) @1:1-1:2\n"
             + "  return\n}",
         error: IRTextError(line: 3, column: 20, message: "no built-in is named 'advanced(_: Int, by: Int)'"),
     ),
     MalformedIR(
         testDescription: "a cast that doesn't write the pointer it gives",
-        text: "func \"f()\"() -> Void {\nbb0:\n  _ = call builtin cast(_: *Int)(1) @1:1-1:2\n  return\n}",
+        text: "func \"main.f()\"() -> Void {\nbb0:\n  _ = call builtin cast(_: *Int)(1) @1:1-1:2\n  return\n}",
         error: IRTextError(line: 3, column: 20, message: "no built-in is named 'cast(_: *Int)'"),
     ),
     MalformedIR(
         testDescription: "an operation the IR doesn't have",
-        text: "func \"f()\"() -> Void {\nbb0:\n  _ = shift 1, 2 @1:1-1:2\n  return\n}",
+        text: "func \"main.f()\"() -> Void {\nbb0:\n  _ = shift 1, 2 @1:1-1:2\n  return\n}",
         error: IRTextError(line: 3, column: 7, message: "no operation is named 'shift'"),
     ),
     MalformedIR(
         testDescription: "a local numbered out of order",
-        text: "func \"f()\"() -> Void {\n  temp %1: Int\nbb0:\n  return\n}",
+        text: "func \"main.f()\"() -> Void {\n  temp %1: Int\nbb0:\n  return\n}",
         error: IRTextError(line: 2, column: 9, message: "expected the local %0"),
     ),
     MalformedIR(
         testDescription: "a use of a local the function doesn't declare",
-        text: "func \"f()\"() -> Void {\n  temp %0: Int\nbb0:\n  return read %1 @1:1-1:2\n}",
+        text: "func \"main.f()\"() -> Void {\n  temp %0: Int\nbb0:\n  return read %1 @1:1-1:2\n}",
         error: IRTextError(line: 4, column: 16, message: "no local is numbered %1"),
     ),
     MalformedIR(
         testDescription: "an access that no statement begins",
-        text: "func \"f()\"() -> Void {\nbb0:\n  end a2\n  return\n}",
+        text: "func \"main.f()\"() -> Void {\nbb0:\n  end a2\n  return\n}",
         error: IRTextError(line: 3, column: 7, message: "no statement begins a2"),
     ),
     MalformedIR(
         testDescription: "an access begun twice",
-        text: "func \"f()\"() -> Void {\n  temp %0: Int\nbb0:\n  begin a0 read %0 @1:1-1:2\n"
+        text: "func \"main.f()\"() -> Void {\n  temp %0: Int\nbb0:\n  begin a0 read %0 @1:1-1:2\n"
             + "  begin a0 read %0 @1:1-1:2\n  return\n}",
         error: IRTextError(line: 5, column: 9, message: "a0 is begun twice"),
     ),
     MalformedIR(
         testDescription: "a block labelled out of order",
-        text: "func \"f()\"() -> Void {\nbb1:\n  return\n}",
+        text: "func \"main.f()\"() -> Void {\nbb1:\n  return\n}",
         error: IRTextError(line: 2, column: 1, message: "expected the label bb0"),
     ),
     MalformedIR(
         testDescription: "a jump to a block the function doesn't have",
-        text: "func \"f()\"() -> Void {\nbb0:\n  goto bb3\n}",
+        text: "func \"main.f()\"() -> Void {\nbb0:\n  goto bb3\n}",
         error: IRTextError(line: 3, column: 8, message: "no block is labelled bb3"),
     ),
     MalformedIR(
         testDescription: "a declaration of a local the function doesn't hold",
-        text: "func \"f()\"() -> Void {\nbb0:\n  declare %0\n}",
+        text: "func \"main.f()\"() -> Void {\nbb0:\n  declare %0\n}",
         error: IRTextError(line: 3, column: 12, message: "no local is numbered %0"),
     ),
     MalformedIR(
         testDescription: "a retirement of a local the function doesn't hold",
-        text: "func \"f()\"() -> Void {\nbb0:\n  retire %0\n}",
+        text: "func \"main.f()\"() -> Void {\nbb0:\n  retire %0\n}",
         error: IRTextError(line: 3, column: 11, message: "no local is numbered %0"),
     ),
     MalformedIR(
         testDescription: "a block that ends without a terminator",
-        text: "func \"f()\"() -> Void {\nbb0:\n}",
+        text: "func \"main.f()\"() -> Void {\nbb0:\n}",
         error: IRTextError(line: 3, column: 1, message: "expected a statement or a terminator, found '}'"),
     ),
     MalformedIR(
         testDescription: "an Int constant too large for an Int",
-        text: "func \"f()\"() -> Int {\nbb0:\n  return 9223372036854775808\n}",
+        text: "func \"main.f()\"() -> Int {\nbb0:\n  return 9223372036854775808\n}",
         error: IRTextError(line: 3, column: 10, message: "Int can't hold 9223372036854775808"),
     ),
     MalformedIR(
         testDescription: "the function a run starts at named twice",
-        text: "func \"f()\"() -> Void\nmain \"f()\"\nmain \"f()\"",
+        text: "func \"main.f()\"() -> Void\nmain \"main.f()\"\nmain \"main.f()\"",
         error: IRTextError(line: 3, column: 1, message: "the function a run starts at is named twice"),
     ),
 ]

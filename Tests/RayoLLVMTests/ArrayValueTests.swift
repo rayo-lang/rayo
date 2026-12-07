@@ -5,8 +5,8 @@ import Testing
 struct ArrayLiteralTests {
     @Test func `an array of scalars holds its elements in order`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [3 of Int] @1:1-1:1
               var %1 b: [2 of Bool] @1:1-1:1
             bb0:
@@ -25,15 +25,15 @@ struct ArrayLiteralTests {
 
     @Test func `an array of structs holds a copy of each`() throws {
         let text = programStructs + """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 p: Pair @1:1-1:1
               var %1 t: Trio @1:1-1:1
               var %2 pairs: [2 of Pair] @1:1-1:1
               var %3 trios: [2 of Trio] @1:1-1:1
             bb0:
-              %0 @1:1-1:2 = call "Pair(a: Int, b: Int)"(1, 2) @1:1-1:2
-              %1 @1:1-1:2 = call "Trio(a: Int, b: Int, c: Bool)"(3, 4, true) @1:1-1:2
+              %0 @1:1-1:2 = call "main.Pair(a: Int, b: Int)"(1, 2) @1:1-1:2
+              %1 @1:1-1:2 = call "main.Trio(a: Int, b: Int, c: Bool)"(3, 4, true) @1:1-1:2
               %2 @1:1-1:2 = array of Pair(read %0 @1:1-1:2, read %0 @1:1-1:2) @1:1-1:2
               %3 @1:1-1:2 = array of Trio(read %1 @1:1-1:2, move %1 @1:1-1:2) @1:1-1:2
               %2[0].0 @1:1-1:2 = operand 9 @1:1-1:2
@@ -50,8 +50,8 @@ struct ArrayLiteralTests {
 
     @Test func `an array of arrays holds each inner array whole`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 row: [2 of Int] @1:1-1:1
               var %1 grid: [2 of [2 of Int]] @1:1-1:1
             bb0:
@@ -70,8 +70,8 @@ struct ArrayLiteralTests {
 
     @Test func `an empty array stores nothing, and the program goes on`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [0 of Int] @1:1-1:1
             bb0:
               %0 @1:1-1:2 = array of Int() @1:1-1:2
@@ -86,8 +86,8 @@ struct ArrayLiteralTests {
     func `an array whose elements read the array itself is built from the elements as they were`(build: Build) throws {
         // The array swaps its first two elements, so one built in place would read an element it had just written.
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [3 of Int] @1:1-1:1
             bb0:
               %0 @1:1-1:2 = array of Int(1, 2, 3) @1:1-1:2
@@ -106,8 +106,8 @@ struct ArrayLiteralTests {
 struct FilledArrayTests {
     @Test func `a filled array holds the value in each element, and a change to one leaves the others`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [3 of Int] @1:1-1:1
             bb0:
               %0 @1:1-1:2 = fill 3 of 7 @1:1-1:2
@@ -123,12 +123,12 @@ struct FilledArrayTests {
 
     @Test func `an array filled with a struct holds a copy of it in each element`() throws {
         let text = programStructs + """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 t: Trio @1:1-1:1
               var %1 trios: [2 of Trio] @1:1-1:1
             bb0:
-              %0 @1:1-1:2 = call "Trio(a: Int, b: Int, c: Bool)"(1, 2, true) @1:1-1:2
+              %0 @1:1-1:2 = call "main.Trio(a: Int, b: Int, c: Bool)"(1, 2, true) @1:1-1:2
               %1 @1:1-1:2 = fill 2 of read %0 @1:1-1:2 @1:1-1:2
               %1[0].1 @1:1-1:2 = operand 5 @1:1-1:2
               \(printInt("%1[0].1", through: 0))
@@ -144,8 +144,8 @@ struct FilledArrayTests {
 
     @Test func `an array filled with no copies stores nothing, and the program goes on`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 a: [0 of Int] @1:1-1:1
             bb0:
               %0 @1:1-1:2 = fill 0 of 7 @1:1-1:2

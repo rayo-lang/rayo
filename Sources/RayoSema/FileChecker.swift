@@ -9,12 +9,23 @@ final class FileChecker {
     let errors = ErrorList()
     private(set) var declarations: Declarations
     private let file: SourceFile
+    /// The module the file's declarations belong to, which qualifies each function's symbol.
+    private let module: String
     /// The machine the file is compiled for, which decides the branch each `static if` takes.
     let target: Target
     /// The file's declarations that the target keeps, and those of each `static if` whose condition failed.
     private let topLevel: TopLevelDeclarations
-    /// The functions the checker declares, indexed by `FunctionID`.
+    /// The ID of the file's first function. The program numbers its modules' functions in one sequence, so a later
+    /// module's start after an earlier one's.
+    private let firstFunction: Int
+    /// The functions the checker declares, in the order of their IDs, from `firstFunction` on.
     private var functions: [DeclaredFunction] = []
+    /// The functions a call reaches by their names, in the order the file declares them.
+    private var calledByName: [FunctionID] = []
+    /// The file's structs, once they are declared.
+    private(set) var types = TypeTable.empty
+    /// The file's first `main`, once its functions are declared.
+    private(set) var main: FunctionID?
     private var bodies: [FunctionID: BodyCheck] = [:]
     /// The functions whose bodies are being checked.
     private var checking: Set<FunctionID> = []
@@ -28,8 +39,12 @@ final class FileChecker {
         var body: CheckedBody?
     }
 
-    init(_ file: SourceFile, for target: Target) {
+    /// A checker of `file`, whose declarations belong to `module`, compiled for `target`, which numbers its functions
+    /// from `firstFunction` on.
+    init(_ file: SourceFile, of module: String, numberingFunctionsFrom firstFunction: Int = 0, for target: Target) {
         self.file = file
+        self.module = module
+        self.firstFunction = firstFunction
         self.target = target
         topLevel = TopLevelDeclarations(of: file.items, for: target, reporting: errors)
         // A declaration the target keeps names what it declares before one whose `static if` failed.
@@ -49,21 +64,68 @@ final class FileChecker {
         }
     }
 
-    /// Checks every struct and function of the file, and gives its program, which holds each declaration, and the
-    /// body of each function whose body isn't tainted.
-    func check() -> CheckedProgram {
-        // Check every struct and function; a file without a `main` is a library, checked the same. Every type's name
-        // is declared before any struct's fields are checked, since a field's type may name a struct declared further
-        // down the file.
+    /// Declares every struct and function of the file. Every type's name is declared before any struct's fields are
+    /// checked, since a field's type may name a struct declared further down the file.
+    func declare() {
         let typeIDs = TypeNameChecker(errors: errors).declare(topLevel.kept, in: &declarations)
         declareUnresolvedTypes()
-        let types = StructChecker(errors: errors).declare(topLevel.kept, withIDs: typeIDs, in: &declarations)
+        types = StructChecker(errors: errors).declare(topLevel.kept, withIDs: typeIDs, in: &declarations)
         declarePrimaryInitializers(of: typeIDs, in: types)
-        let main = declareFunctions()
-        for index in functions.indices { _ = body(of: FunctionID(index: index)) }
+        main = declareFunctions()
+    }
 
-        // Only once every body is checked is each one's taint known.
-        return program(types: types, main: main)
+    /// Declares the prelude's functions, which `signatures` gives, where the file's own types and functions leave
+    /// them free, with the built-ins the compiler gives.
+    func declarePrelude(_ signatures: [Signature]) {
+        declarations.declarePrelude(signatures)
+    }
+
+    /// Checks the body of each function the file declares; a file without a `main` is a library, checked the same.
+    func checkBodies() {
+        for index in functions.indices { _ = body(of: id(at: index)) }
+    }
+
+    /// The signature of each function the file declares that a call reaches by its name, with its result type known.
+    /// A function whose declaration failed is left out, since no call can use it.
+    var calledSignatures: [Signature] {
+        calledByName.compactMap { id in
+            var signature = function(id).signature
+            guard !signature.hasFailed, let result = body(of: id).result else { return nil }
+            signature.result = .type(result)
+            return signature
+        }
+    }
+
+    /// Each function of the file, in the order of its ID: its declaration, nil where it failed, and its body, nil
+    /// where it has none or it is tainted. Only once every body is checked is each one's taint known.
+    var checkedFunctions: [(declaration: FunctionDeclaration?, body: CheckedBody?)] {
+        functions.indices.map { index in
+            let id = id(at: index)
+            let declaration = declaration(of: id)
+            // A function whose declaration failed has no body a later stage could use, and nor has a tainted one.
+            let isUsable = declaration != nil && !errors.taints.functions.contains(id)
+            return (declaration, isUsable ? body(of: id).body : nil)
+        }
+    }
+
+    /// How many functions the file declares, primary initializers and those that failed among them.
+    var functionCount: Int {
+        functions.count
+    }
+
+    /// The ID of the function at `index` of the file's own.
+    private func id(at index: Int) -> FunctionID {
+        FunctionID(index: firstFunction + index)
+    }
+
+    /// The function `id`, which the file declares.
+    private func function(_ id: FunctionID) -> DeclaredFunction {
+        functions[id.index - firstFunction]
+    }
+
+    /// The ID the next function the file declares takes.
+    private var nextID: FunctionID {
+        id(at: functions.count)
     }
 
     /// The result type of a call to a function, or nil when it isn't known. A result type that depends on itself is
@@ -107,7 +169,7 @@ final class FileChecker {
     private func declarePrimaryInitializers(of ids: [TypeID?], in types: TypeTable) {
         for case .structure(let id)? in ids where !declarations.types.hasFailed(named: id.name) {
             // The initializer takes each field's value, owned and labeled by its name, and makes the struct.
-            let initializer = FunctionID(index: functions.count)
+            let initializer = nextID
             let parameters = types[id].fields.map { field in
                 Parameter(FunctionParameter(label: field.name, convention: .owned, type: field.type), of: .function,
                           lentTemporary: .unsupported)
@@ -119,11 +181,9 @@ final class FileChecker {
         }
     }
 
-    /// Declares the file's functions, then the prelude's functions they and the structs leave free, and returns the
-    /// first `main`.
+    /// Declares the file's functions in source order, and returns the first `main` declared, which is where the program
+    /// starts.
     private func declareFunctions() -> FunctionID? {
-        // Declare each function in source order, and note the first `main` declared, which is where the program
-        // starts.
         var main: FunctionID?
         for declaration in topLevel.kept {
             switch declaration {
@@ -136,9 +196,6 @@ final class FileChecker {
                 continue
             }
         }
-
-        // Declare the prelude's functions that the file's structs and functions leave free.
-        declarations.declarePrelude()
         return main
     }
 
@@ -146,7 +203,7 @@ final class FileChecker {
     /// takes parameters.
     private func declareWritten(_ function: FuncDecl) -> FunctionID? {
         // Give the function its ID and its signature, and add it to the checker's functions.
-        let id = FunctionID(index: functions.count)
+        let id = nextID
         let parameters = function.parameters.map(parameter(from:))
         let signature = Signature(name: function.name, target: .callee(.function(id)), parameters: parameters,
                                   result: declaredResult(of: function, id))
@@ -168,7 +225,7 @@ final class FileChecker {
         }
 
         // Give the function its ID and its signature, and add it to the checker's functions.
-        let id = FunctionID(index: functions.count)
+        let id = nextID
         let parameters = function.parameters.map(cParameter(from:))
         let signature = Signature(name: function.name, target: .callee(.function(id)), parameters: parameters,
                                   result: cResult(of: function), isUnsafe: true)
@@ -196,6 +253,7 @@ final class FileChecker {
             // could reach it.
             errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: nameRange)
         }
+        if isDeclared, case .callee(.function(let id)) = signature.target { calledByName.append(id) }
         return isDeclared
     }
 
@@ -281,26 +339,6 @@ final class FileChecker {
         return .type(type)
     }
 
-    /// The checked program of the file's functions, each of whose bodies is checked already, with `types` and
-    /// `main`.
-    private func program(types: TypeTable, main: FunctionID?) -> CheckedProgram {
-        // Declare each function in the program's table, with its body under its ID unless it is tainted.
-        var table = FunctionTable()
-        var bodies: [FunctionID: CheckedBody] = [:]
-        for index in functions.indices {
-            let id = FunctionID(index: index)
-            let declaration = declaration(of: id)
-            let declared = declaration.map { table.declare($0) } ?? table.declareFailed()
-            // The table numbers the functions as the checker did, so each call reaches the function it was checked
-            // against.
-            precondition(declared == id, "a checked function keeps its ID")
-            // A function whose declaration failed has no body a later stage could use, and nor has a tainted one.
-            if declaration != nil, !errors.taints.functions.contains(id) { bodies[id] = body(of: id).body }
-        }
-
-        return CheckedProgram(types: types, functions: table, bodies: bodies, main: main)
-    }
-
     /// The source text that `range` covers, on one line, for an error to name it by.
     func spelling(of range: SourceRange) -> String {
         file.spelling(of: range)
@@ -330,13 +368,13 @@ final class FileChecker {
     /// The declaration of the function `id`, whose body is checked already; nil when its signature failed, or its
     /// body gives no result type, which fails it.
     private func declaration(of id: FunctionID) -> FunctionDeclaration? {
-        let function = functions[id.index]
+        let function = function(id)
         guard !function.signature.hasFailed, let result = body(of: id).result else { return nil }
         // The function is named by the types its parameters resolve to, so a C alias written there names the type it
         // stands for, as every later stage does.
         let parameters = function.signature.parameters.compactMap(\.declared)
         let name = FunctionDeclaration.name(function.signature.name, parameters: parameters)
-        return FunctionDeclaration(name: name, parameters: parameters, result: result,
+        return FunctionDeclaration(name: name, module: module, parameters: parameters, result: result,
                                    kind: function.kind.functionKind)
     }
 
@@ -356,7 +394,7 @@ final class FileChecker {
 
     /// Checks the body of the function `id`.
     private func checkBody(of id: FunctionID) -> BodyCheck {
-        let function = functions[id.index]
+        let function = function(id)
         return switch function.kind {
         // A function the source writes has the body its declaration holds.
         case .written(let declaration): checkBody(of: declaration, as: function.signature)

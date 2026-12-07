@@ -23,7 +23,7 @@ struct UnusedValueCheckerTests {
         #expect(try checked(function(blocks)).errors == [Diagnostic(.unreadValue(name: "x"), at: at(1))])
     }
 
-    @Test(arguments: [#"builtin ptr(to: mutable &Int)"#, #""kept(_: mutable &Int)""#])
+    @Test(arguments: [#"builtin ptr(to: mutable &Int)"#, #""main.kept(_: mutable &Int)""#])
     func `a value stored in a local lent to a call that may keep its address may be read through a pointer`(
         callee: String,
     ) throws {
@@ -184,7 +184,7 @@ struct UnusedValueCheckerTests {
     @Test(arguments: [
         ("%5.0", "operand 9", "s.range"),
         ("%5.1.0", "operand 9", "s.hit.damage"),
-        ("%5.1", "call \"Hit(damage: Int)\"(9)", "s.hit"),
+        ("%5.1", "call \"main.Hit(damage: Int)\"(9)", "s.hit"),
     ])
     func `a later read of the whole struct doesn't read a field's value that a store replaced before it`(
         field: String, value: String, path: String,
@@ -218,12 +218,12 @@ struct UnusedValueCheckerTests {
         (["_ = operand read %7[1].0 @1:1-1:1 @1:1-1:1"], "a[0]", 2),
         // A store to the same element replaces the first store's value before any code reads it.
         (
-            [#"%7[0] @1:1-1:1 = call "Hit(damage: Int)"(4) @1:1-1:1"#, "_ = operand read %7 @1:1-1:1 @1:1-1:1"],
+            [#"%7[0] @1:1-1:1 = call "main.Hit(damage: Int)"(4) @1:1-1:1"#, "_ = operand read %7 @1:1-1:1 @1:1-1:1"],
             "a[0]", 2,
         ),
         // A store to each element replaces the whole of what the array was filled with.
         (
-            [#"%7[1] @1:1-1:1 = call "Hit(damage: Int)"(4) @1:1-1:1"#, "_ = operand read %7 @1:1-1:1 @1:1-1:1"],
+            [#"%7[1] @1:1-1:1 = call "main.Hit(damage: Int)"(4) @1:1-1:1"#, "_ = operand read %7 @1:1-1:1 @1:1-1:1"],
             "a", 1,
         ),
     ])
@@ -233,9 +233,9 @@ struct UnusedValueCheckerTests {
         let laterLines = later.map { "  \($0)" }.joined(separator: "\n")
         let blocks = """
             bb0:
-              %4 @1:1-1:1 = call "Hit(damage: Int)"(7) @1:1-1:1
+              %4 @1:1-1:1 = call "main.Hit(damage: Int)"(7) @1:1-1:1
               %7 @2:1-2:1 = fill 2 of read %4 @1:1-1:1 @1:1-1:1
-              %7[0] @2:2-2:2 = call "Hit(damage: Int)"(9) @1:1-1:1
+              %7[0] @2:2-2:2 = call "main.Hit(damage: Int)"(9) @1:1-1:1
             \(laterLines)
               return
             """
@@ -247,9 +247,9 @@ struct UnusedValueCheckerTests {
         // As `a[0] = Hit(damage: 9)`, then `a[0].damage += 1`, then a read of each element.
         let blocks = """
             bb0:
-              %4 @1:1-1:1 = call "Hit(damage: Int)"(7) @1:1-1:1
+              %4 @1:1-1:1 = call "main.Hit(damage: Int)"(7) @1:1-1:1
               %7 @2:1-2:1 = fill 2 of read %4 @1:1-1:1 @1:1-1:1
-              %7[0] @2:2-2:2 = call "Hit(damage: Int)"(9) @1:1-1:1
+              %7[0] @2:2-2:2 = call "main.Hit(damage: Int)"(9) @1:1-1:1
               %7[0].0 @2:3-2:3 = add checked read %7[0].0 @1:1-1:1, 1 @1:1-1:1
               begin a0 read %7[0].0 @1:1-1:1
               _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
@@ -299,7 +299,7 @@ struct UnusedValueCheckerTests {
         // `%1` holds an index that may be any element's, so a store through it may reach any of them.
         let body = statements.map { "  \($0)" }.joined(separator: "\n")
         let huge = (name: "f()", text: """
-            func "f()"() -> Void {
+            func "main.f()"() -> Void {
               var %0 a: [1000000000 of Int] @1:1-1:1
               temp %1: UInt
             bb0:
@@ -327,7 +327,7 @@ struct UnusedValueCheckerTests {
             """
         }
         let stores = (name: "f()", text: """
-            func "f()"() -> Void {
+            func "main.f()"() -> Void {
               var %0 a: [32 of Int] @1:1-1:1
             bb0:
               %0 @1:1-1:1 = fill 32 of 0 @1:1-1:1
@@ -335,11 +335,11 @@ struct UnusedValueCheckerTests {
             \(conditionalStores.joined(separator: "\n"))
             bb\(2 * branchCount + 1):
               begin a0 read %0 @1:1-1:1
-              _ = call "use(_: &[32 of Int])"(a0) @1:1-1:1
+              _ = call "main.use(_: &[32 of Int])"(a0) @1:1-1:1
               return
             }
             """)
-        let use = (name: "use(_: &[32 of Int])", text: #"func "use(_: &[32 of Int])"(_: &[32 of Int]) -> Int"#)
+        let use = (name: "use(_: &[32 of Int])", text: #"func "main.use(_: &[32 of Int])"(_: &[32 of Int]) -> Int"#)
         #expect(try checked(stores, beside: [use]).errors == [])
     }
 
@@ -349,10 +349,10 @@ struct UnusedValueCheckerTests {
         // store left as the first store to `a` made it.
         let blocks = """
             bb0:
-              %4 @1:1-1:1 = call "Hit(damage: Int)"(7) @1:1-1:1
+              %4 @1:1-1:1 = call "main.Hit(damage: Int)"(7) @1:1-1:1
               %7 @2:1-2:1 = array of Hit(read %4 @1:1-1:1, read %4 @1:1-1:1) @1:1-1:1
               %8 @1:1-1:1 = index UInt 0 below 2 @1:1-1:1
-              %7[%8] @2:2-2:2 = call "Hit(damage: Int)"(9) @1:1-1:1
+              %7[%8] @2:2-2:2 = call "main.Hit(damage: Int)"(9) @1:1-1:1
               %8 @1:1-1:1 = index UInt 1 below 2 @1:1-1:1
               begin a0 read %7[%8].0 @2:3-2:3
               _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
@@ -399,7 +399,7 @@ struct UnusedValueCheckerTests {
 private func taking(_ parameter: String, _ blocks: String) -> (name: String, text: String) {
     let name = "f(_: \(parameter))"
     let text = """
-        func "\(name)"(_: \(parameter)) -> Void {
+        func "main.\(name)"(_: \(parameter)) -> Void {
           param %0 n: \(parameter) @2:1-2:1
         \(blocks)
         }
@@ -410,10 +410,10 @@ private func taking(_ parameter: String, _ blocks: String) -> (name: String, tex
 /// A function that takes an array of a billion Ints and gives an Int, which has no body.
 private let totalOfHuge = (
     name: "total(_: &[1000000000 of Int])",
-    text: #"func "total(_: &[1000000000 of Int])"(_: &[1000000000 of Int]) -> Int"#,
+    text: #"func "main.total(_: &[1000000000 of Int])"(_: &[1000000000 of Int]) -> Int"#,
 )
 
 /// The statement that passes the array of a billion Ints, through the access `access`, to `total`.
 private func totalOfArray(_ access: String) -> String {
-    #"_ = call "total(_: &[1000000000 of Int])"(\#(access)) @1:1-1:1"#
+    #"_ = call "main.total(_: &[1000000000 of Int])"(\#(access)) @1:1-1:1"#
 }

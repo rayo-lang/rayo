@@ -4,7 +4,8 @@ import RayoSource
 /// Writes Rayo IR as text, which `IRParser` reads back into the same program.
 ///
 /// The text gives the program's structs, then the function it starts at, then each function, in the order of their
-/// IDs. A function's parameters are written as the source writes them, each with its label and its type, after `&` or
+/// IDs. A function is named by its module and its name, as `main.f(_: Int)`, so two modules' functions of one name
+/// are two. Its parameters are written as the source writes them, each with its label and its type, after `&` or
 /// `mutable &` where the parameter borrows its argument. A struct's primary initializer is declared with `init`, and
 /// has no body:
 ///
@@ -14,11 +15,11 @@ import RayoSource
 ///   flag: Bool
 /// }
 ///
-/// main "main()"
+/// main "main.main()"
 ///
-/// init "Pair(count: Int, flag: Bool)"(count: Int, flag: Bool) -> Pair
+/// init "main.Pair(count: Int, flag: Bool)"(count: Int, flag: Bool) -> Pair
 ///
-/// func "main()"() -> Void {
+/// func "main.main()"() -> Void {
 ///   var %0 x: Int @2:9-2:10
 ///   temp %1: Bool
 /// bb0:
@@ -30,7 +31,7 @@ import RayoSource
 /// bb1:
 ///   retire %1
 ///   begin a0 read %0 @4:11-4:12
-///   _ = call "show(_: &Int)"(a0) @4:6-4:13
+///   _ = call "main.show(_: &Int)"(a0) @4:6-4:13
 ///   end a0
 ///   retire %0
 /// ...
@@ -45,7 +46,7 @@ public enum IRPrinter {
     public static func text(of program: IRProgram) -> String {
         // Structs and the function a run starts at come before the functions, which name them.
         var sections = program.types.structs.map(text(of:))
-        if let main = program.main { sections.append("main \(quoted(program.functions[main].name))\n") }
+        if let main = program.main { sections.append("main \(quoted(program.functions[main].qualifiedName))\n") }
 
         // Each function, in the order of its ID.
         for id in program.functions.ids {
@@ -63,7 +64,7 @@ public enum IRPrinter {
     /// A function's declaration, followed, where it has a body, by its locals and its blocks.
     private static func text(of function: FunctionDeclaration, body: IRBody?, in program: IRProgram) -> String {
         let parameters = function.parameters.map(\.description).joined(separator: ", ")
-        let header = "\(function.kind.keyword) \(quoted(function.name))(\(parameters)) -> \(function.result)"
+        let header = "\(function.kind.keyword) \(quoted(function.qualifiedName))(\(parameters)) -> \(function.result)"
         guard let body else { return header + "\n" }
 
         // Each local on a line, then each block under its label.
@@ -139,17 +140,17 @@ public enum IRPrinter {
         }
     }
 
-    /// What a call calls: `builtin` and a built-in's name, or a function's name, quoted. A built-in that takes values
-    /// of any type, such as `ptr(to:)`, has its parameters written out after its name, unquoted, as a declaration
-    /// writes them, such as `builtin ptr(to: mutable &Int)`, and a cast, whose parameters don't fix its result, has
-    /// its result after them, such as `builtin cast(_: *Int) -> *UInt8`.
+    /// What a call calls: `builtin` and a built-in's name, or a function's qualified name, quoted. A built-in that
+    /// takes values of any type, such as `ptr(to:)`, has its parameters written out after its name, unquoted, as a
+    /// declaration writes them, such as `builtin ptr(to: mutable &Int)`, and a cast, whose parameters don't fix its
+    /// result, has its result after them, such as `builtin cast(_: *Int) -> *UInt8`.
     private static func text(of callee: Callee, in program: IRProgram) -> String {
         let name = callee.name(in: program.functions)
         return switch callee {
         case .builtin(.print), .builtin(.conversion): "builtin \(quoted(name))"
         case .builtin(.address), .builtin(.advanced), .builtin(.distance): "builtin \(name)"
         case .builtin(.cast(_, let target)): "builtin \(name) -> \(RayoType.pointer(target))"
-        case .function: quoted(name)
+        case .function(let id): quoted(program.functions[id].qualifiedName)
         }
     }
 

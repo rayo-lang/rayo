@@ -28,17 +28,17 @@ struct RuntimeTests {
     @Test func `a program's own functions are defined in its object, and none is exported`() throws {
         // `main` prints what `answer()` returns, so the object needs `answer()`.
         let program = try executable("""
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Int
             bb0:
-              %0 @1:1-1:2 = call "answer()"() @1:1-1:2
+              %0 @1:1-1:2 = call "main.answer()"() @1:1-1:2
               begin a0 read %0 @1:1-1:2
               _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
               end a0
               return
             }
-            func "answer()"() -> Int {
+            func "main.answer()"() -> Int {
             bb0:
               return 42
             }
@@ -52,8 +52,8 @@ struct RuntimeTests {
 
     @Test func `a module declares each runtime function its code calls once, and none that it doesn't call`() throws {
         let printsTwice = try executable("""
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
             bb0:
               _ = call builtin "print(_: &Int)"(1) @1:1-1:2
               _ = call builtin "print(_: &Int)"(2) @1:1-1:2
@@ -68,8 +68,8 @@ struct RuntimeTests {
 
     @Test func `a module declares the runtime's panic once, however many operators can panic`() throws {
         let dividesTwice = try executable("""
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: Int
             bb0:
               %0 @1:1-1:2 = divide checked 1, 0 @1:1-1:2

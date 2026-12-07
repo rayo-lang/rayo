@@ -1,6 +1,6 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   var %0 i: Int @2:5-2:6
   temp %1: Bool
   temp %2: Int

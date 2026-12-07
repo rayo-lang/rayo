@@ -7,22 +7,22 @@ struct Hit {
   var damage: Int
 }
 
-main "main()"
+main "main.main()"
 
-init "Shot(range: Int, hit: Hit)"(range: Int, hit: Hit) -> Shot
+init "main.Shot(range: Int, hit: Hit)"(range: Int, hit: Hit) -> Shot
 
-init "Hit(damage: Int)"(damage: Int) -> Hit
+init "main.Hit(damage: Int)"(damage: Int) -> Hit
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 damage: Int @4:9-4:15
   var %1 s: Shot @5:9-5:10
   ref %2 h: Hit @8:13-8:14
   bind %0 @4:9-4:15
     integer 7: Int @4:18-4:19
   bind %1 @5:9-5:10
-    call "Shot(range: Int, hit: Hit)": Shot @5:13-5:53
+    call "main.Shot(range: Int, hit: Hit)": Shot @5:13-5:53
       integer 4: Int @5:25-5:26
-      call "Hit(damage: Int)": Hit @5:33-5:52
+      call "main.Hit(damage: Int)": Hit @5:33-5:52
         value copied: Int @5:45-5:51
           place %0 @5:45-5:51
   assign
@@ -46,6 +46,6 @@ func "main()"() -> Void {
       &
         value lent: Int @10:11-10:32
           place temporary .0 @10:11-10:32
-            call "Hit(damage: Int)": Hit @10:11-10:25
+            call "main.Hit(damage: Int)": Hit @10:11-10:25
               integer 3: Int @10:23-10:24
 }

@@ -156,6 +156,7 @@ let package = Package(
             .define("RAYO_LLD_DIRECTORY", to: "\"\(checkedForDefine(lldDirectory))\""),
         ]),
         .target(name: "RayoLLVMInstall", dependencies: ["CLLVMInstall"]),
+        .target(name: "RayoStd", resources: [.embedInCode("prelude.rayo")]),
         .target(name: "RayoRuntime", resources: [
             .embedInCode("entry.ll"),
             .embedInCode("print.ll"),
@@ -191,7 +192,7 @@ let package = Package(
         ),
         .target(name: "RayoCompiler", dependencies: [
             "RayoDiagnostics", "RayoSyntax", "RayoSema", "RayoCheckedProgram", "RayoIR", "RayoOwnership", "RayoLLVM",
-            "RayoSource",
+            "RayoSource", "RayoStd",
         ]),
         .executableTarget(name: "rayoc", dependencies: ["RayoCompiler"]),
         .target(name: "RayoDriver", dependencies: [

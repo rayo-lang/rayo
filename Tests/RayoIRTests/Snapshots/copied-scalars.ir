@@ -3,16 +3,16 @@ struct Score {
   let level: UInt
 }
 
-main "main()"
+main "main.main()"
 
-init "Score(points: Int, level: UInt)"(points: Int, level: UInt) -> Score
+init "main.Score(points: Int, level: UInt)"(points: Int, level: UInt) -> Score
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
 bb0:
   return
 }
 
-func "kept(_: Int, _: UInt, _: Bool)"(_: Int, _: UInt, _: Bool) -> Int {
+func "main.kept(_: Int, _: UInt, _: Bool)"(_: Int, _: UInt, _: Bool) -> Int {
   param %0 n: Int @2:13-2:14
   param %1 level: UInt @2:23-2:28
   param %2 alive: Bool @2:38-2:43
@@ -22,7 +22,7 @@ func "kept(_: Int, _: UInt, _: Bool)"(_: Int, _: UInt, _: Bool) -> Int {
 bb0:
   _ = operand read %2 @3:9-3:14 @3:9-3:14
   declare %3
-  %3 @4:9-4:10 = call "Score(points: Int, level: UInt)"(read %0 @4:27-4:28, read %1 @4:37-4:42) @4:13-4:43
+  %3 @4:9-4:10 = call "main.Score(points: Int, level: UInt)"(read %0 @4:27-4:28, read %1 @4:37-4:42) @4:13-4:43
   declare %4
   declare %5
   branch read %2 @5:22-5:27, bb1, bb2

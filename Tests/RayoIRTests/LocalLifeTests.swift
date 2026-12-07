@@ -17,7 +17,7 @@ struct LocalLifeTests {
         use: RetiredUse,
     ) throws {
         let program = try IRParser.program(from: assigningThreeLocals(use.blocks))
-        let violation = IRViolation(function: "main()", message: use.message)
+        let violation = IRViolation(function: "main.main()", message: use.message)
         #expect(IRVerifier.verify(program, from: .ownership) == violation)
     }
 
@@ -94,8 +94,8 @@ private func retiringLoops(_ loops: Int) -> String {
             """
     }
     return """
-        main "main()"
-        func "main()"() -> Void {
+        main "main.main()"
+        func "main.main()"() -> Void {
         \(locals.joined(separator: "\n"))
         \(blocks.joined(separator: "\n"))
         bb\(3 * loops):
@@ -184,8 +184,8 @@ private let retiredUses = [
 /// `blocks`.
 private func assigningThreeLocals(_ blocks: String) -> String {
     """
-    main "main()"
-    func "main()"() -> Void {
+    main "main.main()"
+    func "main.main()"() -> Void {
       temp %0: Int
       temp %1: UInt
       temp %2: [2 of Int]

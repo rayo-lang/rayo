@@ -12,8 +12,8 @@ func executable(_ text: String) throws -> IRExecutable {
 /// The executable whose `main` computes `value`, an Int, into a temporary and prints it.
 func printing(_ value: String) throws -> IRExecutable {
     try executable("""
-        main "main()"
-        func "main()"() -> Void {
+        main "main.main()"
+        func "main.main()"() -> Void {
           temp %0: Int
         bb0:
           %0 @1:1-1:2 = \(value) @1:1-1:2
@@ -27,8 +27,8 @@ func printing(_ value: String) throws -> IRExecutable {
 
 /// A `main` that takes nothing, returns nothing and does nothing, named as the function a run starts at.
 let emptyMain = """
-    main "main()"
-    func "main()"() -> Void {
+    main "main.main()"
+    func "main.main()"() -> Void {
     bb0:
       return
     }

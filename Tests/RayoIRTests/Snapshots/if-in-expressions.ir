@@ -2,11 +2,11 @@ struct Point {
   let x: Int
 }
 
-main "main()"
+main "main.main()"
 
-init "Point(x: Int)"(x: Int) -> Point
+init "main.Point(x: Int)"(x: Int) -> Point
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 c: Bool @2:9-2:10
   var %1 x: Int @3:9-3:10
   let %2 y: Int @5:9-5:10
@@ -65,7 +65,7 @@ bb11:
   %8 @6:22-6:43 = operand 8 @6:40-6:41
   goto bb12
 bb12:
-  %3 @6:9-6:10 = call "Point(x: Int)"(read %8 @6:22-6:43) @6:13-6:44
+  %3 @6:9-6:10 = call "main.Point(x: Int)"(read %8 @6:22-6:43) @6:13-6:44
   declare %4
   declare %9
   branch read %0 @7:16-7:17, bb13, bb14
@@ -96,7 +96,7 @@ bb18:
   goto bb15
 }
 
-func "sign(_: Int)"(_: Int) -> Int {
+func "main.sign(_: Int)"(_: Int) -> Int {
   param %0 n: Int @13:13-13:14
   temp %1: Int
   temp %2: Bool

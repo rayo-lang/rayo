@@ -31,7 +31,7 @@ struct MoveCheckerTests {
         reference: String, expected: [Diagnostic],
     ) throws {
         let function = (name: "f(_: \(reference)Int)", text: """
-            func "f(_: \(reference)Int)"(_: \(reference)Int) -> Void {
+            func "main.f(_: \(reference)Int)"(_: \(reference)Int) -> Void {
               param %0 n: \(reference)Int @1:1-1:1
             bb0:
               _ = operand move %0 @2:1-2:1 @1:1-1:1
@@ -114,7 +114,7 @@ struct MoveCheckerTests {
 /// Ints.
 private func takingIntAndShot(_ blocks: String, result: String = "Void") -> (name: String, text: String) {
     let text = """
-        func "f(_: &Int, _: &Shot)"(_: &Int, _: &Shot) -> \(result) {
+        func "main.f(_: &Int, _: &Shot)"(_: &Int, _: &Shot) -> \(result) {
           param %0 n: &Int @1:1-1:1
           param %1 p: &Shot @1:1-1:1
           var %2 v: Int @1:1-1:1

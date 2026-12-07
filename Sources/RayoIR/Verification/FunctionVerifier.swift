@@ -304,7 +304,7 @@ struct FunctionVerifier {
 
     /// The violation that `message` says, in this function.
     private func violation(_ message: String) -> IRViolation {
-        IRViolation(function: declaration.name, message: message)
+        IRViolation(function: declaration.qualifiedName, message: message)
     }
 }
 

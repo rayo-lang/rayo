@@ -2,21 +2,21 @@ struct Hit {
   var damage: Int
 }
 
-main "main()"
+main "main.main()"
 
-init "Hit(damage: Int)"(damage: Int) -> Hit
+init "main.Hit(damage: Int)"(damage: Int) -> Hit
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 hits: [2 of [1 of Hit]] @3:9-3:13
   let %1 i: UInt @4:9-4:10
   let %2 h: Hit @6:9-6:10
   bind %0 @3:9-3:13
     array: [2 of [1 of Hit]] @3:16-3:52
       array: [1 of Hit] @3:17-3:33
-        call "Hit(damage: Int)": Hit @3:18-3:32
+        call "main.Hit(damage: Int)": Hit @3:18-3:32
           integer 1: Int @3:30-3:31
       array: [1 of Hit] @3:35-3:51
-        call "Hit(damage: Int)": Hit @3:36-3:50
+        call "main.Hit(damage: Int)": Hit @3:36-3:50
           integer 2: Int @3:48-3:49
   bind %1 @4:9-4:10
     integer 1: UInt @4:19-4:20

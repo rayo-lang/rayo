@@ -5,6 +5,7 @@ import RayoLLVM
 import RayoOwnership
 import RayoSema
 import RayoSource
+import RayoStd
 import RayoSyntax
 
 /// The stages a compile runs, and the checks between them, each a function that takes what the stage before it
@@ -30,7 +31,17 @@ extension Compiler {
     ) throws(CompilationError) -> (program: CheckedProgram, mainMayHaveFailed: Bool)? {
         let source = try source(at: path, readFile: readFile)
         guard let file = syntaxTree(of: source, errors: &errors) else { return nil }
-        return checked(file, errors: &errors)
+        return checked(file, seeing: try preludeSyntaxTree(), errors: &errors)
+    }
+
+    /// The syntax tree of std's prelude, which `rayoc` embeds. A prelude that doesn't parse is a fault in `rayoc`,
+    /// never in the program.
+    private static func preludeSyntaxTree() throws(CompilationError) -> SourceFile {
+        let (file, diagnostics) = Parser.parse(Std.prelude)
+        guard let file, diagnostics.isEmpty else {
+            throw .failed("internal error: std's prelude doesn't parse: \(diagnostics)")
+        }
+        return file
     }
 
     /// Lowers `checked` to Rayo IR, and runs the ownership checks on it, adding their errors to `errors`. It gives the
@@ -59,13 +70,13 @@ extension Compiler {
         return file
     }
 
-    /// Checks `file`, and gives the program it makes, and whether a function that failed to parse may have been its
-    /// `main`, adding its errors and warnings to `errors`. The program holds no body for a function whose body is
-    /// tainted, so the stages after this one skip it.
+    /// Checks `file`, where it sees `prelude`, and gives the program they make, and whether a function that failed to
+    /// parse may have been the file's `main`, adding the file's errors and warnings to `errors`. The program holds no
+    /// body for a function whose body is tainted, so the stages after this one skip it.
     private static func checked(
-        _ file: SourceFile, errors: inout [Diagnostic],
+        _ file: SourceFile, seeing prelude: SourceFile, errors: inout [Diagnostic],
     ) -> (program: CheckedProgram, mainMayHaveFailed: Bool) {
-        let checked = Checker.check(file, for: .host)
+        let checked = Checker.check(file, seeing: prelude, for: .host)
         errors += checked.diagnostics
         return (checked.program, checked.mainMayHaveFailed)
     }

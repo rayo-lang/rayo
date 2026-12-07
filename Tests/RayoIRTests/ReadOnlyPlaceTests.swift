@@ -45,7 +45,7 @@ struct ReadOnlyPlaceTests {
 }
 
 /// The name of the function that `changingPoints` gives its statements to.
-private let pointsFunction = "f(_: &Point, _: Point, _: mutable &Point)"
+private let pointsFunction = "main.f(_: &Point, _: Point, _: mutable &Point)"
 
 /// A program whose function `f` runs `statements` and returns. It takes a `Point` that it borrows in `%0`, one it
 /// owns in `%1` and one it may change in `%2`, and holds one in the `let` `%3`, the `ref let` `%4`, the `var` `%5`
@@ -56,8 +56,8 @@ private func changingPoints(_ statements: String) -> String {
       var x: Int
       var y: Int
     }
-    main "main()"
-    func "main()"() -> Void {
+    main "main.main()"
+    func "main.main()"() -> Void {
     bb0:
       return
     }

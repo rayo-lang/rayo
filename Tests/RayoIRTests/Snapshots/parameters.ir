@@ -1,11 +1,11 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
 bb0:
   return
 }
 
-func "double(_: Int)"(_: Int) -> Int {
+func "main.double(_: Int)"(_: Int) -> Int {
   param %0 n: Int @2:15-2:16
   temp %1: Int
 bb0:

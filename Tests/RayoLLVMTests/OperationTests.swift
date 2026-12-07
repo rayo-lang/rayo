@@ -5,8 +5,8 @@ import Testing
 struct UnaryOperationTests {
     @Test func `a checked negation of an Int gives its negative`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
               temp %1: Int
             bb0:
@@ -22,8 +22,8 @@ struct UnaryOperationTests {
     @Test(arguments: [Build.debug, .release])
     func `a wrapping negation of a UInt wraps, in every build`(build: Build) throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: UInt @1:1-1:1
               temp %1: UInt
             bb0:
@@ -41,8 +41,8 @@ struct UnaryOperationTests {
         build: Build,
     ) throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: UInt @1:1-1:1
               temp %1: UInt
             bb0:
@@ -60,8 +60,8 @@ struct UnaryOperationTests {
 
     @Test func `not flips a Bool`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 b: Bool @1:1-1:1
               temp %1: Bool
               temp %2: Bool
@@ -82,8 +82,8 @@ struct UnaryOperationTests {
 struct BinaryOperationTests {
     @Test func `arithmetic computes on its operands' values`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
               temp %1: Int
               temp %2: Int
@@ -102,8 +102,8 @@ struct BinaryOperationTests {
     @Test func `a comparison gives a Bool, ordering its operands as their type does`() throws {
         // As Ints, -1 is less than 1; as UInts, the bits of -1 are UInt.max, which is greater.
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
               var %1 y: UInt @1:1-1:1
               temp %2: Bool
@@ -123,8 +123,8 @@ struct BinaryOperationTests {
 
     @Test func `a checked addition that overflows panics at the addition, after what the program printed`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
               temp %1: Int
             bb0:
@@ -141,8 +141,8 @@ struct BinaryOperationTests {
 
     @Test func `a checked addition that overflows wraps where the build doesn't check overflow`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
               temp %1: Int
             bb0:
@@ -158,8 +158,8 @@ struct BinaryOperationTests {
     @Test(arguments: [Build.debug, .release])
     func `a division by zero panics at the division, in every build`(build: Build) throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 zero: Int @1:1-1:1
               temp %1: Int
             bb0:

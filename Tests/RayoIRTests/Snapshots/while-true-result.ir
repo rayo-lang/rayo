@@ -1,16 +1,16 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   temp %0: Int
 bb0:
   declare %0
-  %0 @2:11-2:23 = call "firstOver(_: Int)"(2) @2:11-2:23
+  %0 @2:11-2:23 = call "main.firstOver(_: Int)"(2) @2:11-2:23
   begin a0 read %0 @2:11-2:23
   _ = call builtin "print(_: &Int)"(a0) @2:5-2:24
   return
 }
 
-func "firstOver(_: Int)"(_: Int) -> Int {
+func "main.firstOver(_: Int)"(_: Int) -> Int {
   param %0 n: Int @4:18-4:19
   var %1 i: Int @5:9-5:10
   temp %2: Bool

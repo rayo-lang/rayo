@@ -232,6 +232,7 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Sources/RayoOwnership` | The ownership checks over Rayo IR |
 | `Sources/CLLVM` | The module map that imports LLVM's C API into Swift |
 | `Sources/LLVM` | The Swift binding of LLVM's C API |
+| `Sources/RayoStd` | std's Rayo source, its prelude, which `rayoc` embeds and checks with every program |
 | `Sources/RayoRuntime` | The program runtime, as LLVM IR files that `rayoc` embeds |
 | `Sources/RayoLLVM` | The compiling of Rayo IR to object code through LLVM |
 | `Sources/RayoCompiler` | What `rayoc` does: the pipeline from a source file to what it writes or prints |

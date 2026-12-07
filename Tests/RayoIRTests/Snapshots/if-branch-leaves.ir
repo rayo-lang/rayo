@@ -1,6 +1,6 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   var %0 i: Int @2:9-2:10
   let %1 odd: Int @5:13-5:16
   ref %2 next: Int @6:17-6:21
@@ -53,7 +53,7 @@ bb11:
   goto bb10
 }
 
-func "half(_: Int)"(_: Int) -> Int {
+func "main.half(_: Int)"(_: Int) -> Int {
   param %0 n: Int @10:13-10:14
   let %1 even: Int @11:9-11:13
   temp %2: Int
@@ -84,7 +84,7 @@ bb5:
   unreachable
 }
 
-func "pick(_: Bool)"(_: Bool) -> Int {
+func "main.pick(_: Bool)"(_: Bool) -> Int {
   param %0 c: Bool @14:13-14:14
   temp %1: Int
 bb0:
@@ -96,7 +96,7 @@ bb1:
 bb2:
   return 2
 bb3:
-  _ = call "show(_: Int)"(read %1 @16:10-16:45) @16:5-16:46
+  _ = call "main.show(_: Int)"(read %1 @16:10-16:45) @16:5-16:46
   unreachable
 bb4:
   goto bb3
@@ -104,7 +104,7 @@ bb5:
   goto bb3
 }
 
-func "show(_: Int)"(_: Int) -> Void {
+func "main.show(_: Int)"(_: Int) -> Void {
   param %0 n: Int @18:13-18:14
 bb0:
   return

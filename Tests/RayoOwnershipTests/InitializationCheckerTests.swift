@@ -72,7 +72,7 @@ struct InitializationCheckerTests {
     @Test(arguments: ["&Int", "Int", "mutable &Int"])
     func `a parameter holds its argument from the function's entry, whatever its convention`(parameter: String) throws {
         let function = (name: "f(_: \(parameter))", text: """
-            func "f(_: \(parameter))"(_: \(parameter)) -> Void {
+            func "main.f(_: \(parameter))"(_: \(parameter)) -> Void {
               param %0 n: \(parameter) @1:1-1:1
             bb0:
               begin a0 read %0 @2:1-2:1
@@ -420,12 +420,12 @@ struct InitializationCheckerTests {
     @Test(arguments: [
         (
             "%1 @1:1-1:1 = operand move %0 @2:1-2:1 @1:1-1:1",
-            "begin a0 read %0 @2:2-2:2\n  _ = call \"g(_: &Int, _: &Int)\"(a0, 1) @1:1-1:1",
+            "begin a0 read %0 @2:2-2:2\n  _ = call \"main.g(_: &Int, _: &Int)\"(a0, 1) @1:1-1:1",
             ErrorCode.usedAfterMove(name: "x"),
         ),
         (
             "_ = operand move %5.1.0 @2:1-2:1 @1:1-1:1",
-            "begin a0 read %5.1 @2:2-2:2\n  _ = call \"take(_: &Int, _: &Hit)\"(1, a0) @1:1-1:1",
+            "begin a0 read %5.1 @2:2-2:2\n  _ = call \"main.take(_: &Int, _: &Hit)\"(1, a0) @1:1-1:1",
             .usedPartlyMoved(name: "s.hit", field: "s.hit.damage"),
         ),
     ])
@@ -727,7 +727,7 @@ struct FieldMoveTests {
         moved: String, assigned: String,
     ) throws {
         // A `Hit` replaces a moved `hit`, and an Int its `damage`.
-        let newValue = assigned == "%5.1" ? "call \"Hit(damage: Int)\"(3)" : "operand 3"
+        let newValue = assigned == "%5.1" ? "call \"main.Hit(damage: Int)\"(3)" : "operand 3"
         let blocks = """
             bb0:
             \(storeShot())
@@ -757,10 +757,10 @@ struct FieldMoveTests {
         // The array is filled, then left without a value before one of its elements is assigned.
         let blocks = """
             bb0:
-              %4 @1:1-1:1 = call "Hit(damage: Int)"(7) @1:1-1:1
+              %4 @1:1-1:1 = call "main.Hit(damage: Int)"(7) @1:1-1:1
               %7 @1:1-1:1 = fill 2 of read %4 @1:1-1:1 @1:1-1:1
               \(emptying)
-              %7[0] @2:2-2:2 = call "Hit(damage: Int)"(9) @1:1-1:1
+              %7[0] @2:2-2:2 = call "main.Hit(damage: Int)"(9) @1:1-1:1
               begin a0 read %7[0].0 @2:3-2:3
               _ = call builtin "print(_: &Int)"(a0) @1:1-1:1
               return
@@ -792,7 +792,7 @@ struct FieldMoveTests {
     ) throws {
         let blocks = """
             bb0:
-              %4 @1:1-1:1 = call "Hit(damage: Int)"(7) @1:1-1:1
+              %4 @1:1-1:1 = call "main.Hit(damage: Int)"(7) @1:1-1:1
               %7 @1:1-1:1 = fill 2 of read %4 @1:1-1:1 @1:1-1:1
             \(storeShot())
               _ = operand move \(local) @2:1-2:1 @1:1-1:1
@@ -963,7 +963,7 @@ private func loopingFunction(loops: Int) -> (name: String, text: String) {
             """
     }
     let text = """
-        func "loops()"() -> Void {
+        func "main.loops()"() -> Void {
         \(locals.joined(separator: "\n"))
         \(blocks.joined(separator: "\n"))
         bb\(3 * loops):

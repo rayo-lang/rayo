@@ -1,6 +1,6 @@
-main "main()"
+main "main.main()"
 
-func "main()"() -> Void {
+func "main.main()"() -> Void {
   let %0 c: Bool @2:5-2:6
   let %1 y: Int @3:5-3:6
   temp %2: Int

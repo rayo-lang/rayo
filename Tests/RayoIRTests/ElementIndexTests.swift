@@ -60,7 +60,7 @@ struct ElementIndexTests {
     @Test(arguments: uncheckedIndices)
     func `is a violation that names the local and the count`(index: UncheckedIndex) throws {
         let program = try IRParser.program(from: indexing(index.local, after: index.store))
-        let violation = IRViolation(function: "main()", message: index.message)
+        let violation = IRViolation(function: "main.main()", message: index.message)
         #expect(IRVerifier.verify(program, from: .lowering) == violation)
     }
 
@@ -69,8 +69,8 @@ struct ElementIndexTests {
         element: NamedElement,
     ) throws {
         let program = try IRParser.program(from: """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: [2 of Bool]
               temp %1: UInt
             bb0:
@@ -81,7 +81,7 @@ struct ElementIndexTests {
             }
             """)
         let message = "the IR indexes an array of 2 elements at %1, which no statement stores"
-        #expect(IRVerifier.verify(program, from: .lowering) == IRViolation(function: "main()", message: message))
+        #expect(IRVerifier.verify(program, from: .lowering) == IRViolation(function: "main.main()", message: message))
     }
 
     @Test func `a temporary index stored only by a check below its array's count is no violation`() throws {
@@ -93,8 +93,8 @@ struct ElementIndexTests {
 
     @Test func `an index into an inner array is checked against the inner array's count`() throws {
         let program = try IRParser.program(from: """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               temp %0: [2 of [3 of Int]]
               temp %1: UInt
               temp %2: [3 of Int]
@@ -107,7 +107,7 @@ struct ElementIndexTests {
             }
             """)
         let message = "the IR indexes an array of 3 elements at %1, which it changes without checking it is below 3"
-        #expect(IRVerifier.verify(program, from: .lowering) == IRViolation(function: "main()", message: message))
+        #expect(IRVerifier.verify(program, from: .lowering) == IRViolation(function: "main.main()", message: message))
     }
 }
 
@@ -115,8 +115,8 @@ struct ElementIndexTests {
 /// reads the element of `%0` at `%1`. It declares `change(_: mutable &UInt)`, which takes a mutable UInt.
 private func indexing(_ local: String, after store: String) -> String {
     """
-    main "main()"
-    func "main()"() -> Void {
+    main "main.main()"
+    func "main.main()"() -> Void {
       temp %0: [2 of Int]
       \(local)
     bb0:
@@ -125,7 +125,7 @@ private func indexing(_ local: String, after store: String) -> String {
       _ = operand read %0[%1] @1:1-1:2 @1:1-1:2
       return
     }
-    func "change(_: mutable &UInt)"(_: mutable &UInt) -> Void
+    func "main.change(_: mutable &UInt)"(_: mutable &UInt) -> Void
     """
 }
 
@@ -160,7 +160,7 @@ private let uncheckedIndices = [
         store: """
             %1 @1:1-1:2 = index UInt 1 below 2 @1:1-1:2
               begin a0 modify %1 @1:1-1:2
-              _ = call "change(_: mutable &UInt)"(a0) @1:1-1:2
+              _ = call "main.change(_: mutable &UInt)"(a0) @1:1-1:2
             """,
         message: "the IR indexes an array of 2 elements at %1, which it changes without checking it is below 2",
     ),

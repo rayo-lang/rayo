@@ -5,8 +5,8 @@ import Testing
 struct PrintTests {
     @Test func `print writes an Int in decimal, a negative one with its sign, and a newline`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
             bb0:
               _ = call builtin "print(_: &Int)"(42) @1:1-1:2
               _ = call builtin "print(_: &Int)"(-9223372036854775808) @1:1-1:2
@@ -18,8 +18,8 @@ struct PrintTests {
 
     @Test func `print writes a UInt in decimal, the largest one too`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
             bb0:
               _ = call builtin "print(_: &UInt)"(UInt 7) @1:1-1:2
               _ = call builtin "print(_: &UInt)"(UInt 18446744073709551615) @1:1-1:2
@@ -31,8 +31,8 @@ struct PrintTests {
 
     @Test func `print writes a Bool as true or false`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
             bb0:
               _ = call builtin "print(_: &Bool)"(true) @1:1-1:2
               _ = call builtin "print(_: &Bool)"(false) @1:1-1:2
@@ -48,8 +48,8 @@ struct ConversionTests {
     @Test(arguments: [Build.debug, .release])
     func `a conversion of a value the target type holds keeps the value, in every build`(build: Build) throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 u: UInt @1:1-1:1
               temp %1: Int
               temp %2: UInt
@@ -67,8 +67,8 @@ struct ConversionTests {
 
     @Test func `a conversion of a value the target type can't hold panics where the build checks overflow`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: Int @1:1-1:1
               temp %1: UInt
             bb0:
@@ -87,8 +87,8 @@ struct ConversionTests {
         source: String, target: String,
     ) throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 x: \(source) @1:1-1:1
               temp %1: \(target)
             bb0:
@@ -104,8 +104,8 @@ struct ConversionTests {
 
     @Test func `a conversion of a value the target can't hold keeps its bits where overflow isn't checked`() throws {
         let text = """
-            main "main()"
-            func "main()"() -> Void {
+            main "main.main()"
+            func "main.main()"() -> Void {
               var %0 u: UInt @1:1-1:1
               temp %1: Int
             bb0:

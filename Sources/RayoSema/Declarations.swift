@@ -50,12 +50,13 @@ struct Declarations {
         primaryInitializers[id] = initializer
     }
 
-    /// Declares the prelude's functions whose names the file's own types and functions leave free. A prelude type's
-    /// initializers are members of the type, which a call reaches through the type.
-    mutating func declarePrelude() {
+    /// Declares the prelude's functions, the built-ins the compiler gives and those of `signatures`, that the file's
+    /// own types and functions leave free. A prelude type's initializers are members of the type, which a call reaches
+    /// through the type.
+    mutating func declarePrelude(_ signatures: [Signature]) {
         // A type or a function of the file shadows every prelude function that a call reaches by its name.
-        let functions = Builtin.scalarBuiltins.filter { $0.initializedType == nil }.map(Signature.init(of:))
-        for signature in functions where kind(of: signature.name) == nil {
+        let builtins = Builtin.scalarBuiltins.filter { $0.initializedType == nil }.map(Signature.init(of:))
+        for signature in builtins + signatures where kind(of: signature.name) == nil {
             _ = declare(signature)
         }
     }
