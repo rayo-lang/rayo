@@ -75,8 +75,8 @@ struct WideningTests {
         ))
     }
 
-    // A `let`, an argument and a return each narrow an Int32 to an Int16, and the rest cross into or out of Int and
-    // UInt, which no integer widens to and which widen to none.
+    // A `let`, an argument and a return each narrow an Int32 to an Int16, and the last two cross between Int and
+    // Int64, which widen neither way.
     @Test(arguments: [
         ("let i32: Int32 = 1\nlet x: Int16 = i32\nprint(Int(x))", "", "3:16", "Int32", "Int16"),
         ("let i32: Int32 = 1\ntakes(i32)", "func takes(_ x: Int16) { print(Int(x)) }", "3:7", "Int32", "Int16"),
