@@ -1,6 +1,6 @@
 /// One of the names a program gives C's standard integer types by, such as `CInt` for `int`, each of which names the
 /// fixed-width integer type of its C type's size and signedness on the target.
-package enum CIntegerAlias: String, CaseIterable, Sendable {
+package enum CIntegerAlias: String, Sendable {
     case cChar = "CChar"
     case cSignedChar = "CSignedChar"
     case cUnsignedChar = "CUnsignedChar"
