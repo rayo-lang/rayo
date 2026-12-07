@@ -75,10 +75,10 @@ runs:
     # a stall fails its try rather than hanging until the job times out.
     #
     # A fetch that fails partway can leave the build naming a clone that was never made. So before the next try,
-    # the step deletes the clones, checkouts and downloads in the scratch path, and the record of them, and keeps the
-    # rest of the restored build, which `swift package reset` would delete too. Each try clones into the scratch path
+    # the step deletes the clones, checkouts and downloads in the build folder, and the record of them, and keeps the
+    # rest of the restored build, which `swift package reset` would delete too. Each try clones into the build folder
     # alone, skipping SwiftPM's shared cache, since a runner starts with that cache empty and keeps nothing in it.
-    # A scratch path restored with the versions Package.resolved pins fetches nothing.
+    # A build folder restored with the versions Package.resolved pins fetches nothing.
     - name: Resolve the dependencies
       shell: bash
       env:

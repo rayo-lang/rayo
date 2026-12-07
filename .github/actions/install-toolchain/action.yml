@@ -81,61 +81,76 @@ runs:
         BUILD_FOLDER: ${{ inputs.build-folder }}
       run: mv "$BUILD_FOLDER/llvm" "$BUILD_FOLDER/hidden-llvm"
 
-    # Each run of a proof program, in a debug or a release build, keeps what it printed, the errors it wrote, and its
-    # exit status in files named for the program and the build, which the last step checks on every platform.
-    - name: List the proof programs
+    # Each run is a proof program in a debug or a release build, listed one a line as the build and the program.
+    - name: List the runs of the proof programs
       shell: bash
       run: |
-        printf '%s\n' examples/v[0-9]*/*.rayo > "$RUNNER_TEMP/proof-programs.txt"
-        cat "$RUNNER_TEMP/proof-programs.txt"
+        for program in examples/v[0-9]*/*.rayo; do
+          printf 'debug %s\nrelease %s\n' "$program" "$program"
+        done > "$RUNNER_TEMP/proof-program-runs.txt"
+        cat "$RUNNER_TEMP/proof-program-runs.txt"
+
+    # A run keeps what it printed, the errors it wrote and its exit status in files that share the name of its program
+    # and build, which the last step checks on every platform.
     - name: Run the proof programs with the toolchain alone
       if: runner.os != 'Windows'
       shell: bash
       run: |
-        while read -r program; do
-          for build in debug release; do
-            run="$RUNNER_TEMP/proof-programs/$program.$build"
-            mkdir -p "$(dirname "$run")"
-            status=0
-            PATH="$RUNNER_TEMP/rayo/bin" rayo run "--$build" "$program" > "$run.output" 2> "$run.errors" || status=$?
-            echo "$status" > "$run.status"
-          done
-        done < "$RUNNER_TEMP/proof-programs.txt"
+        while read -r build program; do
+          run_files="$RUNNER_TEMP/proof-programs/$program.$build"
+          mkdir -p "$(dirname "$run_files")"
+          status=0
+          PATH="$RUNNER_TEMP/rayo/bin" rayo run "--$build" "$program" > "$run_files.output" 2> "$run_files.errors" \
+            || status=$?
+          echo "$status" > "$run_files.status"
+        done < "$RUNNER_TEMP/proof-program-runs.txt"
     # PowerShell finds `rayo.cmd` on the search path as a user's shell does, and runs it with the command interpreter
-    # that ComSpec names, which needs no search path either. The status is written without a line ending, which
-    # PowerShell would make a carriage return and a newline.
+    # that ComSpec names, which needs no search path either. The status is written without the carriage return and
+    # newline PowerShell would end it with, and the step ends with 0, since the last run's status isn't its own.
     - name: Run the proof programs with the toolchain alone
       if: runner.os == 'Windows'
       shell: pwsh
       run: |
         $env:Path = "$env:RUNNER_TEMP\rayo\bin"
-        foreach ($program in Get-Content "$env:RUNNER_TEMP\proof-programs.txt") {
+        foreach ($run in Get-Content "$env:RUNNER_TEMP\proof-program-runs.txt") {
+          $build, $program = $run -split ' ', 2
           $program = $program -replace '/', '\'
-          foreach ($build in 'debug', 'release') {
-            $run = "$env:RUNNER_TEMP\proof-programs\$program.$build"
-            New-Item -ItemType Directory -Force -Path (Split-Path $run) | Out-Null
-            & $env:ComSpec /c "rayo run --$build $program > $run.output 2> $run.errors"
-            Set-Content -NoNewline -Path "$run.status" -Value $LASTEXITCODE
-          }
+          $runFiles = "$env:RUNNER_TEMP\proof-programs\$program.$build"
+          New-Item -ItemType Directory -Force -Path (Split-Path $runFiles) | Out-Null
+          & $env:ComSpec /c "rayo run --$build $program > $runFiles.output 2> $runFiles.errors"
+          Set-Content -NoNewline -Path "$runFiles.status" -Value $LASTEXITCODE
         }
-    # A run passes when it exits with 0, writes no error, and prints the output beside the program. A run that fails
-    # doesn't stop the rest, so one CI run reports every failure.
-    - name: Check each proof program's runs
+        exit 0
+    # A run passes when it exits with 0, writes no error, and prints the output beside the program. Every run is
+    # checked before the step fails, so one CI run reports every failure, even where a run step failed partway.
+    - name: Check each run of the proof programs
+      if: ${{ !cancelled() }}
       shell: bash
       run: |
         failed=0
-        while read -r program; do
+        while read -r build program; do
+          run_files="$RUNNER_TEMP/proof-programs/$program.$build"
           expected=${program%.rayo}.out
-          for build in debug release; do
-            run="$RUNNER_TEMP/proof-programs/$program.$build"
-            status=$(cat "$run.status")
-            if [ "$status" -eq 0 ] && [ ! -s "$run.errors" ] && diff -u "$expected" "$run.output"; then
-              echo "$program, $build build: passed"
-            else
-              cat "$run.errors"
-              echo "::error file=$program::its $build build exited with $status, or wrote other than $expected"
-              failed=1
-            fi
-          done
-        done < "$RUNNER_TEMP/proof-programs.txt"
+          if [ ! -f "$run_files.status" ]; then
+            echo "::error file=$program::its $build build never ran"
+            failed=1
+            continue
+          fi
+          passed=true
+          status=$(cat "$run_files.status")
+          if [ "$status" -ne 0 ]; then
+            echo "::error file=$program::its $build build exited with $status"
+            passed=false
+          fi
+          if [ -s "$run_files.errors" ]; then
+            cat "$run_files.errors"
+            echo "::error file=$program::its $build build wrote errors"
+            passed=false
+          fi
+          if ! diff -u "$expected" "$run_files.output"; then
+            echo "::error file=$program::its $build build printed other than $expected"
+            passed=false
+          fi
+          if [ "$passed" = true ]; then echo "$program, $build build: passed"; else failed=1; fi
+        done < "$RUNNER_TEMP/proof-program-runs.txt"
         exit "$failed"
