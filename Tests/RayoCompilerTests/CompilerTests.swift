@@ -222,7 +222,7 @@ struct CompilerTests {
         """,
         """
         extern(c) func abs(_ x: CInt) -> CInt
-        extern(c) func abs(_ x: CLong) -> CLong
+        extern(c) func abs(_ x: CLongLong) -> CLongLong
         func main() {
             print(Int(unsafe abs(-1)))
         }

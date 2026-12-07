@@ -105,9 +105,13 @@ struct ExternFunctionTests {
         #expect(diagnostics(source, besidePrelude: cAbs).isEmpty)
     }
 
-    @Test func `a program's 'extern(c)' function of a C name std's prelude declares, with other types, is an error`() {
-        let source = program("extern(c) func abs(_ n: CLong) -> CLong")
-        #expect(diagnostics(source, besidePrelude: cAbs).map(\.description) == [
+    // A CLongLong is 64 bits and a CInt 32 on every target, so the two differ wherever the program is checked for.
+    @Test(arguments: CIntegerAliasTests.targets)
+    func `a program's 'extern(c)' function of a C name std's prelude declares, with other types, is an error`(
+        target: Target,
+    ) {
+        let source = program("extern(c) func abs(_ n: CLongLong) -> CLongLong")
+        #expect(diagnostics(source, besidePrelude: cAbs, for: target).map(\.description) == [
             "1:16: error[E0412]: 'abs' is a C function std declares as 'abs(_: CInt) -> CInt'; "
                 + "declare it with those types",
         ])
@@ -115,15 +119,16 @@ struct ExternFunctionTests {
 
     // The checked program declares the C symbol once, by the C function that wasn't rejected.
     @Test(arguments: [
-        (cAbs, "extern(c) func abs(_ n: CLong) -> CLong", "std.abs(_: Int32)"),
-        (standInPrelude, "extern(c) func abs(_ x: CInt) -> CInt\nextern(c) func abs(_ x: CLong) -> CLong",
+        (cAbs, "extern(c) func abs(_ n: CLongLong) -> CLongLong", "std.abs(_: Int32)"),
+        (standInPrelude, "extern(c) func abs(_ x: CInt) -> CInt\nextern(c) func abs(_ x: CLongLong) -> CLongLong",
          "main.abs(_: Int32)"),
-    ])
+    ], CIntegerAliasTests.targets)
     func `a C function rejected for a C symbol another declares fails, and its calls report nothing more`(
-        prelude: SourceFile, declarations: String, kept: String,
+        rejection: (prelude: SourceFile, declarations: String, kept: String), target: Target,
     ) {
+        let (prelude, declarations, kept) = rejection
         let source = Parser.parse(program(declarations, main: "print(Int(unsafe abs(-7)))")).file
-        let checked = Checker.check(source, seeing: prelude, for: .host)
+        let checked = Checker.check(source, seeing: prelude, for: target)
         #expect(checked.diagnostics.count == 1)
         let declared = checked.program.functions.ids.map { checked.program.functions[$0] }
         let cFunctions = declared.filter { if case .external = $0.kind { true } else { false } }
