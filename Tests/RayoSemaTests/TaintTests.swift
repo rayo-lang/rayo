@@ -1,6 +1,7 @@
 import Testing
 import RayoCheckedProgram
 @testable import RayoSema
+import RayoSemaTestSupport
 import RayoSyntax
 
 /// The names of the functions that `source` declares in the program it checks to, and the names of those it holds a
@@ -15,7 +16,7 @@ private func checked(_ source: String) -> (declared: [String], withBodies: [Stri
 
 /// The IDs of the functions of `program` that the checked source declares, leaving out the prelude's.
 private func ownFunctions(of program: CheckedProgram) -> [FunctionID] {
-    program.functions.ids.filter { program.functions[$0].module == "main" }
+    program.functions.ids.filter { program.functions[$0].module == .program }
 }
 
 struct TaintTests {
@@ -80,10 +81,7 @@ struct TaintTests {
 
     @Test func `a use of a parameter whose type failed taints the body`() {
         let file = Parser.parse("func f(n: Nope) {\n    g(n)\n    g(1)\n}\nfunc g(_ x: Int) {}").file
-        let checker = FileChecker(file, of: "main", for: .host)
-        checker.declare()
-        checker.declarePrelude([])
-        checker.checkBodies()
+        let checker = FileChecker.checkedProgram(file, beside: Parser.parse("").file, for: .host).program
         #expect(checker.errors.taints.functions == [FunctionID(index: 0)])
     }
 }
@@ -96,7 +94,7 @@ struct UntaintedFailureTests {
             // A `break` outside a loop fails, and is left out.
             let file = Parser.parse("func main() {\n    break\n}").file
             guard case .declaration(.function(let main)) = file.items.first else { return }
-            let checker = FileChecker(file, of: "main", for: .host)
+            let checker = FileChecker(file, of: .program, for: .host)
             let body = BodyChecker(file: checker, parameters: [], declaredAs: [], result: .void)
             _ = body.check(main.body)
         }
@@ -106,7 +104,7 @@ struct UntaintedFailureTests {
     @Test func `a single expression left out where no body is tainted stops the compiler`() async throws {
         let exit = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
             // A body whose single expression failed returns nothing.
-            let checker = FileChecker(Parser.parse("").file, of: "main", for: .host)
+            let checker = FileChecker(Parser.parse("").file, of: .program, for: .host)
             let body = BodyChecker(file: checker, parameters: [], declaredAs: [], result: .int)
             _ = body.statements(returning: nil)
         }

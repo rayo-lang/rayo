@@ -1,3 +1,4 @@
+import RayoSemaTestSupport
 import Testing
 
 @Suite("Lowering statements")
@@ -7,7 +8,7 @@ struct StatementLoweringTests {
     }
 
     @Test func `an expression statement computes its value and keeps it nowhere`() throws {
-        try expectLowering(ofMain: "print(1 + 2)", toMatch: "expression-statement")
+        try expectLowering(ofMain: "print(1 + 2)", toMatch: "expression-statement", seeing: standInPrelude)
     }
 
     @Test func `a declaration without a value only starts its local's life`() throws {
@@ -20,7 +21,7 @@ struct StatementLoweringTests {
 
     @Test func `a later local of a declaration is declared after, and reads, an earlier one`() throws {
         let body = "let a = 1, b = copy a + 1, c: Int\nc = 3\nprint(a + b + c)"
-        try expectLowering(ofMain: body, toMatch: "several-bindings")
+        try expectLowering(ofMain: body, toMatch: "several-bindings", seeing: standInPrelude)
     }
 
     @Test func `a 'static if' marks each local its untaken branches read, before the statements of the taken one`()
@@ -36,7 +37,7 @@ struct StatementLoweringTests {
                 print(x)
             }
             """
-        try expectLowering(ofMain: body, toMatch: "other-target-reads")
+        try expectLowering(ofMain: body, toMatch: "other-target-reads", seeing: standInPrelude)
     }
 
     @Test func `an assignment stores its value in the local`() throws {

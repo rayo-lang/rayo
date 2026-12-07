@@ -56,6 +56,26 @@ struct RuntimeTests {
         #expect(linked.function(named: "printf") == nil)
     }
 
+    @Test func `a module whose code can't panic declares no runtime function, though it calls a function`() throws {
+        let callsFunction = try executable("""
+            main "main.main()"
+            func "main.main()"() -> Void {
+            bb0:
+              _ = call "main.f()"() @1:1-1:2
+              return
+            }
+
+            func "main.f()"() -> Void {
+            bb0:
+              return
+            }
+            """)
+
+        try withEmitted(callsFunction) { module in
+            #expect(calledRuntimeFunctions(in: module) == [])
+        }
+    }
+
     @Test func `a module declares the runtime's panic once, however many operators can panic`() throws {
         let dividesTwice = try executable("""
             main "main.main()"

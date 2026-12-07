@@ -1,5 +1,6 @@
 import RayoCheckedProgram
 import RayoIR
+import RayoSemaTestSupport
 import RayoSource
 import Testing
 
@@ -13,7 +14,7 @@ struct IRTypeTests {
                 let pair = Pair(count: -twice(3), flag: !(1 < 2))
                 print(pair.count % 4 == 1)
             }
-            """)
+            """, seeing: standInPrelude)
         let main = program.body(at: try #require(program.main).index)
         let pair = RayoType.named(.structure(StructID(index: 0, name: "Pair")))
 

@@ -10,7 +10,7 @@ final class FileChecker {
     private(set) var declarations: Declarations
     private let file: SourceFile
     /// The module the file's declarations belong to, which qualifies each function's symbol.
-    private let module: String
+    private let module: ModuleName
     /// The machine the file is compiled for, which decides the branch each `static if` takes.
     let target: Target
     /// The file's declarations that the target keeps, and those of each `static if` whose condition failed.
@@ -29,9 +29,11 @@ final class FileChecker {
     private var bodies: [FunctionID: BodyCheck] = [:]
     /// The functions whose bodies are being checked.
     private var checking: Set<FunctionID> = []
-    /// The C functions declared so far, by name, each of which is a C symbol: each one's signature, and its declaration
-    /// as the source writes it.
-    private(set) var cFunctions: [String: (signature: Signature, declaration: ExternFuncDecl)] = [:]
+    /// The C functions declared so far, by name, each of which is a C symbol.
+    private var cFunctions: [String: CFunction] = [:]
+    /// The C functions reported for a C symbol that another C function declares, which fail, so the checked program
+    /// declares each symbol once.
+    private var rejectedCFunctions: Set<FunctionID> = []
 
     /// What checking a body gave: the body, nil for a function without one, and its function's result type, which
     /// is nil when it isn't known.
@@ -40,9 +42,43 @@ final class FileChecker {
         var body: CheckedBody?
     }
 
+    /// A C function the file declares: its signature, and its declaration as the source writes it.
+    private struct CFunction {
+        var id: FunctionID
+        var signature: Signature
+        var declaration: ExternFuncDecl
+    }
+
+    /// The checker of `file`, a program's own module, compiled for `target`, and the checker of `prelude`, std's
+    /// prelude, once each has checked every body. The program sees the prelude's declarations where its own leave
+    /// them free, and the prelude sees its own alone. The program's functions are numbered first, then the prelude's.
+    static func checkedProgram(
+        _ file: SourceFile, beside prelude: SourceFile, for target: Target,
+    ) -> (program: FileChecker, prelude: FileChecker) {
+        let program = FileChecker(file, of: .program, for: target)
+        program.declare()
+        let std = checkedPrelude(prelude, numberingFunctionsFrom: program.functions.count, for: target)
+        program.declarePrelude(std.calledSignatures)
+        program.checkCFunctions(beside: std.cFunctions)
+        program.checkBodies()
+        return (program, std)
+    }
+
+    /// The checker of `file`, std's prelude, compiled for `target`, once it has checked every body, numbering its
+    /// functions from `firstFunction` on. The prelude sees its own declarations and the built-ins alone.
+    private static func checkedPrelude(
+        _ file: SourceFile, numberingFunctionsFrom firstFunction: Int, for target: Target,
+    ) -> FileChecker {
+        let prelude = FileChecker(file, of: .std, numberingFunctionsFrom: firstFunction, for: target)
+        prelude.declare()
+        prelude.declarePrelude([])
+        prelude.checkBodies()
+        return prelude
+    }
+
     /// A checker of `file`, whose declarations belong to `module`, compiled for `target`, which numbers its functions
     /// from `firstFunction` on.
-    init(_ file: SourceFile, of module: String, numberingFunctionsFrom firstFunction: Int = 0, for target: Target) {
+    init(_ file: SourceFile, of module: ModuleName, numberingFunctionsFrom firstFunction: Int = 0, for target: Target) {
         self.file = file
         self.module = module
         self.firstFunction = firstFunction
@@ -67,7 +103,7 @@ final class FileChecker {
 
     /// Declares every struct and function of the file. Every type's name is declared before any struct's fields are
     /// checked, since a field's type may name a struct declared further down the file.
-    func declare() {
+    private func declare() {
         let typeIDs = TypeNameChecker(errors: errors).declare(topLevel.kept, in: &declarations)
         declareUnresolvedTypes()
         types = StructChecker(errors: errors).declare(topLevel.kept, withIDs: typeIDs, in: &declarations)
@@ -77,18 +113,21 @@ final class FileChecker {
 
     /// Declares the prelude's functions, which `signatures` gives, where the file's own types and functions leave
     /// them free, with the built-ins the compiler gives.
-    func declarePrelude(_ signatures: [Signature]) {
+    private func declarePrelude(_ signatures: [Signature]) {
         declarations.declarePrelude(signatures)
     }
 
     /// Reports each C function of the file whose name the prelude declares, among `preludeCFunctions`, as a C function
-    /// with other types. Both are one C symbol, so the program's object code declares it once, with one set of types.
-    func checkCFunctions(beside preludeCFunctions: [String: (signature: Signature, declaration: ExternFuncDecl)]) {
+    /// with other types. Both are one C symbol, which takes one set of types, so the file's fails, and the calls of
+    /// its name report nothing more.
+    private func checkCFunctions(beside preludeCFunctions: [String: CFunction]) {
         for (name, own) in cFunctions {
             guard let prelude = preludeCFunctions[name] else { continue }
-            if own.signature.takesAndReturnsTypes(of: prelude.signature) { continue }
+            if own.signature.agreesOnCTypes(with: prelude.signature) { continue }
             let code = ErrorCode.cSymbolDeclaredByPrelude(name: name, declaration: spelling(of: prelude.declaration))
             errors.report(code, at: own.declaration.nameRange)
+            rejectedCFunctions.insert(own.id)
+            declarations.declareFailedFunction(named: name)
         }
     }
 
@@ -101,13 +140,13 @@ final class FileChecker {
     }
 
     /// Checks the body of each function the file declares; a file without a `main` is a library, checked the same.
-    func checkBodies() {
+    private func checkBodies() {
         for index in functions.indices { _ = body(of: id(at: index)) }
     }
 
     /// The signature of each function the file declares that a call reaches by its name, with its result type known.
     /// A function whose declaration failed is left out, since no call can use it.
-    var calledSignatures: [Signature] {
+    private var calledSignatures: [Signature] {
         calledByName.compactMap { id in
             var signature = function(id).signature
             guard !signature.hasFailed, let result = body(of: id).result else { return nil }
@@ -126,11 +165,6 @@ final class FileChecker {
             let isUsable = declaration != nil && !errors.taints.functions.contains(id)
             return (declaration, isUsable ? body(of: id).body : nil)
         }
-    }
-
-    /// How many functions the file declares, primary initializers and those that failed among them.
-    var functionCount: Int {
-        functions.count
     }
 
     /// The ID of the function at `index` of the file's own.
@@ -251,12 +285,13 @@ final class FileChecker {
                                   result: cResult(of: function), isUnsafe: true)
         functions.append(DeclaredFunction(signature: signature, kind: .external(function)))
 
-        // A C function whose name another has already is reported, and no call reaches it.
+        // A C function whose name another has already is reported, and fails, so no call reaches it.
         guard cFunctions[function.name] == nil else {
             errors.report(.cSymbolDeclaredTwice(name: function.name), at: function.nameRange)
+            rejectedCFunctions.insert(id)
             return
         }
-        cFunctions[function.name] = (signature, function)
+        cFunctions[function.name] = CFunction(id: id, signature: signature, declaration: function)
         _ = declare(signature, at: function.nameRange)
     }
 
@@ -386,11 +421,12 @@ final class FileChecker {
         }
     }
 
-    /// The declaration of the function `id`, whose body is checked already; nil when its signature failed, or its
-    /// body gives no result type, which fails it.
+    /// The declaration of the function `id`, whose body is checked already; nil when its signature failed, its body
+    /// gives no result type, which fails it, or it is a C function of a symbol another declares.
     private func declaration(of id: FunctionID) -> FunctionDeclaration? {
         let function = function(id)
-        guard !function.signature.hasFailed, let result = body(of: id).result else { return nil }
+        guard !function.signature.hasFailed, !rejectedCFunctions.contains(id) else { return nil }
+        guard let result = body(of: id).result else { return nil }
         // The function is named by the types its parameters resolve to, so a C alias written there names the type it
         // stands for, as every later stage does.
         let parameters = function.signature.parameters.compactMap(\.declared)

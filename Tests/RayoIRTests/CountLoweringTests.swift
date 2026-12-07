@@ -1,3 +1,4 @@
+import RayoSemaTestSupport
 import Testing
 
 @Suite("Lowering array counts")
@@ -14,6 +15,6 @@ struct CountLoweringTests {
             func made() -> [2 of [3 of Int]] { [[1, 2, 3], [4, 5, 6]] }
             func index() -> UInt { 1 }
             """
-        try expectLowering(of: source, toMatch: "count")
+        try expectLowering(of: source, toMatch: "count", seeing: standInPrelude)
     }
 }

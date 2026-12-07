@@ -1,5 +1,8 @@
 import Testing
+import RayoCheckedProgram
 import RayoDiagnostics
+import RayoSema
+import RayoSemaTestSupport
 import RayoSyntax
 
 /// A program whose `main` runs `body`, after `declarations`.
@@ -108,6 +111,28 @@ struct ExternFunctionTests {
             "1:16: error[E0412]: 'abs' is a C function std declares as 'abs(_: CInt) -> CInt'; "
                 + "declare it with those types",
         ])
+    }
+
+    // The checked program declares the C symbol once, by the C function that wasn't rejected.
+    @Test(arguments: [
+        (cAbs, "extern(c) func abs(_ n: CLong) -> CLong", "std.abs(_: Int32)"),
+        (standInPrelude, "extern(c) func abs(_ x: CInt) -> CInt\nextern(c) func abs(_ x: CLong) -> CLong",
+         "main.abs(_: Int32)"),
+    ])
+    func `a C function rejected for a C symbol another declares fails, and its calls report nothing more`(
+        prelude: SourceFile, declarations: String, kept: String,
+    ) {
+        let source = Parser.parse(program(declarations, main: "print(Int(unsafe abs(-7)))")).file
+        let checked = Checker.check(source, seeing: prelude, for: .host)
+        #expect(checked.diagnostics.count == 1)
+        let declared = checked.program.functions.ids.map { checked.program.functions[$0] }
+        let cFunctions = declared.filter { if case .external = $0.kind { true } else { false } }
+        #expect(cFunctions.map(\.qualifiedName) == [kept])
+    }
+
+    @Test func `a reference among a C function's parameters is its one error, beside std's of the C name`() {
+        let source = program("extern(c) func abs(_ x: &CInt) -> CInt")
+        #expect(diagnostics(source, besidePrelude: cAbs).map(\.code) == [.unsupportedCType(type: .named("&CInt"))])
     }
 
     @Test func `two 'extern(c)' functions of one name are an error, since both would be one C symbol`() {

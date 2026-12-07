@@ -207,9 +207,13 @@ let package = Package(
         ]),
         .testTarget(name: "RayoSyntaxTests", dependencies: ["RayoDiagnostics", "RayoSyntax"]),
         .target(name: "SnapshotTesting", path: "Tests/SnapshotTesting"),
+        .target(name: "RayoSemaTestSupport", dependencies: ["RayoSyntax"], path: "Tests/RayoSemaTestSupport"),
         .testTarget(
             name: "RayoSemaTests",
-            dependencies: ["RayoCheckedProgram", "RayoDiagnostics", "RayoSema", "RayoSyntax", "SnapshotTesting"],
+            dependencies: [
+                "RayoCheckedProgram", "RayoDiagnostics", "RayoSema", "RayoSemaTestSupport", "RayoSyntax",
+                "SnapshotTesting",
+            ],
             exclude: ["Snapshots"],
         ),
         .testTarget(name: "RayoCompilerTests", dependencies: [
@@ -223,8 +227,8 @@ let package = Package(
             "rayo", "rayoc", "tool-stand-in", "RayoDriver", "RayoLLVMInstall", "RayoRuntime", "ToolStandIn",
         ]),
         .testTarget(name: "RayoIRTests", dependencies: [
-            "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoSema", "RayoSource", "RayoSyntax",
-            "SnapshotTesting",
+            "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoSema", "RayoSemaTestSupport", "RayoSource",
+            "RayoSyntax", "SnapshotTesting",
         ], exclude: ["Snapshots"]),
         .testTarget(name: "RayoOwnershipTests", dependencies: [
             "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoOwnership", "RayoSource",

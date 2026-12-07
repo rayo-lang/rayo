@@ -1,9 +1,11 @@
+import RayoSemaTestSupport
 import Testing
 
 @Suite("Lowering branches and loops")
 struct ControlFlowLoweringTests {
     @Test func `an 'if' branches to a block for each branch, and both go on to a block after them`() throws {
-        try expectLowering(ofMain: "let c = true\nif c { print(1) } else { print(2) }", toMatch: "if-else")
+        try expectLowering(ofMain: "let c = true\nif c { print(1) } else { print(2) }", toMatch: "if-else",
+                           seeing: standInPrelude)
     }
 
     @Test func `an 'else if' is an 'if' in the 'else' branch, as a statement and as a value`() throws {
@@ -13,7 +15,7 @@ struct ControlFlowLoweringTests {
             let sign = if n < 0 { -1 } else if n == 0 { 0 } else { 1 }
             print(sign)
             """
-        try expectLowering(ofMain: body, toMatch: "else-if")
+        try expectLowering(ofMain: body, toMatch: "else-if", seeing: standInPrelude)
     }
 
     @Test func `an 'if' that is an operand, an argument, a result or a branch's value gives its value there`() throws {
@@ -33,19 +35,22 @@ struct ControlFlowLoweringTests {
             func sign(_ n: Int) -> Int { return if n < 0 { -1 } else { 1 } }
             struct Point(let x: Int)
             """
-        try expectLowering(of: source, toMatch: "if-in-expressions")
+        try expectLowering(of: source, toMatch: "if-in-expressions", seeing: standInPrelude)
     }
 
     @Test func `an 'if' without 'else' branches to an empty block where its condition fails`() throws {
-        try expectLowering(ofMain: "let c = true\nif c { print(1) }", toMatch: "if-without-else")
+        try expectLowering(ofMain: "let c = true\nif c { print(1) }", toMatch: "if-without-else",
+                           seeing: standInPrelude)
     }
 
     @Test func `an 'if' whose condition is a '&&' branches on the temporary that holds its result`() throws {
-        try expectLowering(ofMain: "let a = true\nlet b = false\nif a && b { print(1) }", toMatch: "if-and")
+        try expectLowering(ofMain: "let a = true\nlet b = false\nif a && b { print(1) }", toMatch: "if-and",
+                           seeing: standInPrelude)
     }
 
     @Test func `a 'return' in a branch leaves the function, and the rest of the branch goes on to the join`() throws {
-        try expectLowering(ofMain: "let c = true\nif c { return }\nprint(1)", toMatch: "return-in-branch")
+        try expectLowering(ofMain: "let c = true\nif c { return }\nprint(1)", toMatch: "return-in-branch",
+                           seeing: standInPrelude)
     }
 
     @Test
@@ -75,7 +80,7 @@ struct ControlFlowLoweringTests {
             }
             func show(_ n: Int) {}
             """
-        try expectLowering(of: source, toMatch: "if-branch-leaves")
+        try expectLowering(of: source, toMatch: "if-branch-leaves", seeing: standInPrelude)
     }
 
     @Test
@@ -88,11 +93,12 @@ struct ControlFlowLoweringTests {
             ref let v = if c { if d { &a } else { &b } } else { &a }
             print(v)
             """
-        try expectLowering(ofMain: body, toMatch: "ref-let-nested-if")
+        try expectLowering(ofMain: body, toMatch: "ref-let-nested-if", seeing: standInPrelude)
     }
 
     @Test func `an 'if' whose value is dropped computes each branch's value for what it does`() throws {
-        try expectLowering(ofMain: "let c = true\n_ = if c { print(1) } else { print(2) }", toMatch: "if-dropped")
+        try expectLowering(ofMain: "let c = true\n_ = if c { print(1) } else { print(2) }", toMatch: "if-dropped",
+                           seeing: standInPrelude)
     }
 
     @Test func `an 'if' that is a call's argument passes the temporary its branches compute`() throws {
@@ -130,7 +136,7 @@ struct ControlFlowLoweringTests {
                 }
             }
             """
-        try expectLowering(of: source, toMatch: "while-true-result")
+        try expectLowering(of: source, toMatch: "while-true-result", seeing: standInPrelude)
     }
 
     @Test func `a 'continue' goes back to the header`() throws {
@@ -147,6 +153,6 @@ struct ControlFlowLoweringTests {
     }
 
     @Test func `a 'return' leaves the function, and the code after it goes in a block of its own`() throws {
-        try expectLowering(ofMain: "print(1)\nreturn\nprint(2)", toMatch: "return-then-code")
+        try expectLowering(ofMain: "print(1)\nreturn\nprint(2)", toMatch: "return-then-code", seeing: standInPrelude)
     }
 }

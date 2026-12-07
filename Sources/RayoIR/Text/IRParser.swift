@@ -189,15 +189,13 @@ public struct IRParser: ~Copyable {
 
     /// Reads a function's quoted name, qualified by its module, then its parameters between parentheses.
     private mutating func nameAndParameters() throws(IRTextError) -> (
-        name: (module: String, name: String), parameters: [FunctionParameter],
+        name: (module: ModuleName, name: String), parameters: [FunctionParameter],
     ) {
-        // The module's name ends at the first dot, since no module's name and no function's name holds one.
         guard case .string(let qualified) = current.kind else { throw expected("a function's quoted name") }
-        guard let dot = qualified.firstIndex(of: "."), dot != qualified.startIndex else {
+        guard let name = ModuleName.split(qualified) else {
             throw expected("a function's name qualified by its module, such as \"main.f()\"")
         }
         advance()
-        let name = (module: String(qualified[..<dot]), name: String(qualified[qualified.index(after: dot)...]))
         let parameters = try parenthesized { (parser: inout IRParser) throws(IRTextError) in try parser.parameter() }
         return (name, parameters)
     }

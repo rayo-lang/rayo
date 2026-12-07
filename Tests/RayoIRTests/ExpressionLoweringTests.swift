@@ -1,3 +1,4 @@
+import RayoSemaTestSupport
 import Testing
 
 @Suite("Lowering expressions")
@@ -14,7 +15,7 @@ struct ExpressionLoweringTests {
                 i += 1
             }
             """
-        try expectLowering(ofMain: body, toMatch: "temporary-declarations")
+        try expectLowering(ofMain: body, toMatch: "temporary-declarations", seeing: standInPrelude)
     }
 
     @Test func `a local used as an operand is read, and a local that 'consume' names is moved`() throws {
@@ -60,7 +61,8 @@ struct ExpressionLoweringTests {
     }
 
     @Test func `a local in parentheses is copied where the bare local would be, and read where it would be`() throws {
-        try expectLowering(ofMain: "let a = 1\nlet b = (a)\nprint((b))", toMatch: "parenthesized-local")
+        try expectLowering(ofMain: "let a = 1\nlet b = (a)\nprint((b))", toMatch: "parenthesized-local",
+                           seeing: standInPrelude)
     }
 
     @Test func `'!' applies to its operand as '-' does`() throws {
@@ -130,6 +132,6 @@ struct ExpressionLoweringTests {
                 print(t != false)
             }
             """
-        try expectLowering(of: source, toMatch: "operators")
+        try expectLowering(of: source, toMatch: "operators", seeing: standInPrelude)
     }
 }

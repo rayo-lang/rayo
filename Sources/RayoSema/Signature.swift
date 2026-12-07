@@ -38,9 +38,10 @@ struct Signature: CustomStringConvertible {
         }
     }
 
-    /// Whether the signature takes parameters of the types `other`'s take, and returns its result type, whatever the
-    /// labels. A type that isn't known matches any, since its error was already reported where it is written.
-    func takesAndReturnsTypes(of other: Signature) -> Bool {
+    /// Whether the signature, of a C function, and `other`'s give each parameter and the result the same C type,
+    /// whatever their names. A type that isn't known matches any, and so does a reference, since C takes none and
+    /// both were reported where they are written.
+    func agreesOnCTypes(with other: Signature) -> Bool {
         let parametersMatch = parameters.count == other.parameters.count
             && zip(parameters, other.parameters).allSatisfy { mine, theirs in
                 mine.type == nil || theirs.type == nil || mine.type == theirs.type
