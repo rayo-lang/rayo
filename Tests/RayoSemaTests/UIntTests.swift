@@ -32,13 +32,45 @@ struct UIntTests {
         #expect(errors(source) == [.literalDoesntFit(type: "Int")])
     }
 
-    @Test(arguments: [("f(1)", [ErrorCode.ambiguousCall(name: "f")]), ("let u: UInt = 1\nf(u)", [])])
-    func `a literal passed to overloads on Int and UInt makes the call ambiguous`(
-        body: String, expected: [ErrorCode],
+    @Test(arguments: ["f(1)", "f(1 + 2)", "f(-1)", "f(if c { 1 } else { 2 })"])
+    func `an untyped number that overloads on Int and UInt both fit calls the one of its default type, Int`(
+        call: String,
     ) {
-        let source = mainSource(body) + "\nfunc f(_ i: Int) {}\nfunc f(_ u: UInt) {}"
-        #expect(errors(source) == expected)
-        #expect(ErrorCode.ambiguousCall(name: "f").message == "the call fits more than one 'f'")
+        let source = mainSource("let c = true\nlet i: Int = \(call)\nprint(i)") + """
+
+            func f(_ i: Int) -> Int { 0 }
+            func f(_ u: UInt) -> UInt { 0 }
+            """
+        #expect(errors(source) == [])
+    }
+
+    @Test func `a typed argument calls the overload of its own type, whatever a number's default type is`() {
+        let source = mainSource("let u: UInt = 1\nlet v: UInt = f(u)\nprint(v)") + """
+
+            func f(_ i: Int) -> Int { 0 }
+            func f(_ u: UInt) -> UInt { 0 }
+            """
+        #expect(errors(source) == [])
+    }
+
+    @Test func `a literal calls the one overload it fits, though that one doesn't take its default type`() {
+        let source = mainSource("let u: UInt = h(5)\nprint(u)") + """
+
+            func h(_ u: UInt) -> UInt { 0 }
+            func h(_ b: Bool) -> Bool { true }
+            """
+        #expect(errors(source) == [])
+    }
+
+    @Test func `numbers that each overload gives only some of their default types make the call ambiguous`() {
+        let source = mainSource("k(1, 2)") + "\nfunc k(_ i: Int, _ u: UInt) {}\nfunc k(_ u: UInt, _ i: Int) {}"
+        #expect(errors(source) == [.ambiguousCall(name: "k")])
+        #expect(ErrorCode.ambiguousCall(name: "k").message == "the call fits more than one 'k'")
+    }
+
+    @Test func `a number that fits overloads none of which takes its default type makes the call ambiguous`() {
+        let source = mainSource("m(5)") + "\nfunc m(_ i: Int32) {}\nfunc m(_ u: UInt8) {}"
+        #expect(errors(source) == [.ambiguousCall(name: "m")])
     }
 
     @Test(arguments: [
@@ -73,9 +105,15 @@ struct UIntTests {
     }
 
     @Test(arguments: ["g(5)", "g(100 + 200)", "g(1 - 2)", "g(1 + -2)"])
-    func `a literal both overloads hold, and arithmetic on literals, leave the call ambiguous`(call: String) {
-        let source = mainSource(call) + "\nfunc g(_ i: Int) {}\nfunc g(_ u: UInt) {}"
-        #expect(errors(source) == [.ambiguousCall(name: "g")])
+    func `a literal both overloads hold, and arithmetic on literals, call the overload of their default type`(
+        call: String,
+    ) {
+        let source = mainSource("let i: Int = \(call)\nprint(i)") + """
+
+            func g(_ i: Int) -> Int { 0 }
+            func g(_ u: UInt) -> UInt { 0 }
+            """
+        #expect(errors(source) == [])
     }
 
     @Test(arguments: ["h(-1)", "h(-(1 + 2))"])

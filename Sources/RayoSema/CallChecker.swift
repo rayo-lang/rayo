@@ -396,7 +396,7 @@ struct CallChecker {
             return nil
         }
         // Where several fit and none of them is the call's, the arguments' literals are settled for their own errors.
-        guard let chosen = chosen(among: remaining, named: name, in: range) else {
+        guard let chosen = chosen(among: remaining, for: values, named: name, in: range) else {
             expressions.reportSettlingErrors(of: values)
             return nil
         }
@@ -416,15 +416,21 @@ struct CallChecker {
         return (chosen, settled)
     }
 
-    /// The one of `remaining`, the candidates that the arguments fit, that the call reaches. Reports a call that
-    /// several fit, naming them as `name`, unless one of them failed, which was reported where it is declared.
-    private func chosen(among remaining: [Signature], named name: String, in range: SourceRange) -> Signature? {
+    /// The one of `remaining`, the candidates that `values`, the arguments, fit, that the call reaches. Reports a call
+    /// that several fit, naming them as `name`, unless one of them failed, which was reported where it is declared.
+    private func chosen(among remaining: [Signature], for values: [CheckedValue], named name: String,
+                        in range: SourceRange) -> Signature? {
         // A candidate that alone remains is the call's.
         if remaining.count == 1 { return remaining[0] }
 
         // A parameter whose type failed to resolve fits any argument, so several remain; that failure was reported
         // where the function is declared.
         if remaining.contains(where: \.hasFailed) { return nil }
+
+        // Of several, the one that alone takes each untyped argument as its default type is the call's, so `f(1)`
+        // takes an `Int` as `let x = 1` does.
+        let defaulting = remaining.filter { $0.givesDefaultTypes(to: values) }
+        if defaulting.count == 1 { return defaulting[0] }
 
         // Otherwise an argument that waits for a type fits more than one of the functions.
         errors.report(.ambiguousCall(name: name), at: range)
