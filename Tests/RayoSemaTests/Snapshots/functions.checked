@@ -2,16 +2,14 @@ main "main.main()"
 
 func "main.main()"() -> Void {
   expression
-    call builtin "print(_: &Int)": Void @2:5-2:25
-      &
-        call "main.add(_: Int, to: Int)": Int @2:11-2:24
-          integer 1: Int @2:15-2:16
-          integer 2: Int @2:22-2:23
+    call "std.print(_: Int)": Void @2:5-2:25
+      call "main.add(_: Int, to: Int)": Int @2:11-2:24
+        integer 1: Int @2:15-2:16
+        integer 2: Int @2:22-2:23
   expression
-    call builtin "print(_: &Bool)": Void @3:5-3:21
-      &
-        call "main.isZero(_: Int)": Bool @3:11-3:20
-          integer 0: Int @3:18-3:19
+    call "std.print(_: Bool)": Void @3:5-3:21
+      call "main.isZero(_: Int)": Bool @3:11-3:20
+        integer 0: Int @3:18-3:19
   expression
     call "main.greet()": Void @4:5-4:12
 }
@@ -38,4 +36,16 @@ func "main.isZero(_: Int)"(_: Int) -> Bool {
 
 func "main.greet()"() -> Void {
   return
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
 }

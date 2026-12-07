@@ -3,7 +3,7 @@ public enum Callee: Hashable, Sendable {
     case builtin(Builtin)
     case function(FunctionID)
 
-    /// The name of what the call calls, and its parameters, such as `print(_: &Int)`, where `functions` declares the
+    /// The name of what the call calls, and its parameters, such as `Int(_: UInt8)`, where `functions` declares the
     /// program's functions.
     public func name(in functions: FunctionTable) -> String {
         switch self {

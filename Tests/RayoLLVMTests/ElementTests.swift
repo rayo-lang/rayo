@@ -14,11 +14,9 @@ struct ElementTests {
             bb0:
               %0 @1:1-1:2 = array of Int(1, 2, 3) @1:1-1:2
               %1 @1:1-1:2 = operand UInt 3 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(1) @1:1-1:2
+              _ = call "std.print(_: Int)"(1) @1:1-1:2
               %2 @1:1-1:2 = index read %1 @1:1-1:2 below 3 @5:19-5:20
-              begin a0 read %0[%2] @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
-              end a0
+              _ = call "std.print(_: Int)"(read %0[%2] @1:1-1:2) @1:1-1:2
               return
             }
             """
@@ -37,9 +35,9 @@ struct ElementTests {
               %0 @1:1-1:2 = array of Int(1, 2, 3) @1:1-1:2
               %1 @1:1-1:2 = operand UInt 2 @1:1-1:2
               %2 @1:1-1:2 = index read %1 @1:1-1:2 below 3 @1:1-1:2
-              \(printInt("%0[%2]", through: 0))
+              \(printInt("%0[%2]"))
               %0[%2] @1:1-1:2 = operand 9 @1:1-1:2
-              \(printInt("%0[2]", through: 1))
+              \(printInt("%0[2]"))
               return
             }
             """
@@ -67,10 +65,10 @@ struct ElementTests {
               begin a0 read %0 @1:1-1:2
               %3 @1:1-1:2 = call "main.total(_: &[2 of Int])"(a0) @1:1-1:2
               end a0
-              \(printInt("%3", through: 1))
+              \(printInt("%3"))
               %1 @1:1-1:2 = operand move %0 @1:1-1:2 @1:1-1:2
-              \(printInt("%1[0]", through: 2))
-              \(printInt("%1[1]", through: 3))
+              \(printInt("%1[0]"))
+              \(printInt("%1[1]"))
               return
             }
             func "main.total(_: &[2 of Int])"(_: &[2 of Int]) -> Int {
@@ -99,7 +97,7 @@ struct ElementTests {
               %1 @1:1-1:2 = operand UInt 3 @1:1-1:2
               %2 @1:1-1:2 = index read %1 @1:1-1:2 below 3 @4:5-4:6
               %0[%2] @1:1-1:2 = operand 9 @1:1-1:2
-              \(printInt("%0[0]", through: 0))
+              \(printInt("%0[0]"))
               return
             }
             """

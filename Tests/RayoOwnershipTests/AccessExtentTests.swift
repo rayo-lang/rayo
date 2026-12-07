@@ -204,7 +204,7 @@ struct AccessExtentTests {
               begin a0 read %0 @2:3-2:3
               %0 @2:5-2:5 = call "main.double(_: &Int)"(a0) @1:1-1:1
               begin a1 read %0 @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a1) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a1) @1:1-1:1
               %0 @2:6-2:6 = operand 2 @1:1-1:1
               begin a2 read %0 @1:1-1:1
               _ = call "main.g(_: &Int, _: &Int)"(a2, 2) @1:1-1:1

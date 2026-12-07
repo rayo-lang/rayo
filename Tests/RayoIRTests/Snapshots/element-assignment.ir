@@ -38,8 +38,7 @@ bb0:
   %1.0[%6] @7:5-7:21 = operand move %2 @7:24-7:33 @7:24-7:33
   declare %8
   %8 @8:11-8:28 = add checked read %0[0] @8:11-8:15, read %1.0[1] @8:18-8:28 @8:11-8:28
-  begin a0 read %8 @8:11-8:28
-  _ = call builtin "print(_: &Int)"(a0) @8:5-8:29
+  _ = call "std.print(_: Int)"(read %8 @8:11-8:28) @8:5-8:29
   return
 }
 
@@ -55,4 +54,22 @@ bb0:
   return 6
 bb1:
   unreachable
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+bb0:
+  return
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+bb0:
+  return
 }

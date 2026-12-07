@@ -151,12 +151,14 @@ struct IRTextTests {
               %0 @1:1-1:2 = operand 1 @1:1-1:2
               begin a0 read %0 @2:3-2:4
               begin a1 modify %0 @2:6-2:7
-              _ = call builtin "print(_: &Int)"(a0, 2) @1:1-1:2
+              _ = call "main.show(_: &Int, _: Int)"(a0, 2) @1:1-1:2
               %1 @1:1-1:2 = operand 3 @1:1-1:2
               end a1
               end a0
               return
             }
+
+            func "main.show(_: &Int, _: Int)"(_: &Int, _: Int) -> Void
 
             """
         let program = try IRParser.program(from: text)
@@ -167,8 +169,9 @@ struct IRTextTests {
         let access = Access(.read, to: Place(root: .local(LocalID(index: 0))), at: range(2, 3, 2, 4))
         #expect(statements[1] == .begin(AccessID(index: 0), access))
         let arguments: [CallArgument] = [.access(AccessID(index: 0)), .operand(.constant(.integer(2, .int)))]
+        let show = Callee.function(FunctionID(index: 1))
         #expect(statements[3] == .compute(
-            destination: nil, value: .call(.builtin(.print(.int)), arguments: arguments), range: range(1, 1, 1, 2),
+            destination: nil, value: .call(show, arguments: arguments), range: range(1, 1, 1, 2),
         ))
         #expect(statements[5] == .end(AccessID(index: 1)))
     }
@@ -183,17 +186,19 @@ struct IRTextTests {
               declare %0
               %0 @1:1-1:2 = operand 1 @1:1-1:2
               begin a0 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
               end a0
               retire %0
               declare %0
               %0 @1:1-1:2 = operand 2 @1:1-1:2
               begin a1 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a1) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a1) @1:1-1:2
               end a1
               retire %0
               return
             }
+
+            func "main.show(_: &Int)"(_: &Int) -> Void
 
             """
         let program = try IRParser.program(from: text)

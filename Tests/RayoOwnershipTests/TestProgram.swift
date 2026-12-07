@@ -77,6 +77,7 @@ func storeShot(at column: Int? = nil) -> String {
 /// The functions that the tests' blocks call, which have no bodies. Each `change` may change its first argument, and
 /// the others borrow theirs. `kept` gives back a pointer, which may hold the address of the place it is lent.
 let callees = [
+    (name: "show(_: &Int)", text: #"func "main.show(_: &Int)"(_: &Int) -> Void"#),
     (name: "g(_: &Int, _: &Int)", text: #"func "main.g(_: &Int, _: &Int)"(_: &Int, _: &Int) -> Void"#),
     (name: "take(_: &Int, _: &Hit)", text: #"func "main.take(_: &Int, _: &Hit)"(_: &Int, _: &Hit) -> Void"#),
     (name: "double(_: &Int)", text: #"func "main.double(_: &Int)"(_: &Int) -> Int"#),

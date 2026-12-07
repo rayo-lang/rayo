@@ -24,7 +24,7 @@ struct LocalLifeTests {
     @Test func `a local declared again after its retirement may be used, and retired again`() throws {
         let program = try IRParser.program(from: assigningThreeLocals("""
               begin a0 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
               end a0
               retire %0
               goto bb1
@@ -32,7 +32,7 @@ struct LocalLifeTests {
               declare %0
               %0 @1:1-1:2 = operand 2 @1:1-1:2
               begin a1 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a1) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a1) @1:1-1:2
               end a1
               retire %0
               goto bb1
@@ -46,7 +46,7 @@ struct LocalLifeTests {
             bb1:
               retire %0
               begin a0 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
               end a0
               return
             """))
@@ -59,7 +59,8 @@ struct LocalLifeTests {
     }
 }
 
-/// A program whose `main` runs `loops` loops in a row, each with locals of its own that it retires as it ends.
+/// A program whose `main` runs `loops` loops in a row, each with locals of its own that it retires as it ends, and
+/// shows each value through `show`, which has no body.
 private func retiringLoops(_ loops: Int) -> String {
     let locals = (0..<loops).map { loop in
         """
@@ -86,7 +87,7 @@ private func retiringLoops(_ loops: Int) -> String {
               declare %\(value)
               %\(value) @1:1-1:1 = call builtin "Int(_: UInt)"(read %\(counter) @1:1-1:1) @1:1-1:1
               begin a\(loop) read %\(value) @1:1-1:1
-              _ = call builtin "print(_: &Int)"(a\(loop)) @1:1-1:1
+              _ = call "main.show(_: &Int)"(a\(loop)) @1:1-1:1
               end a\(loop)
               retire %\(value)
               %\(counter) @1:1-1:1 = add checked read %\(counter) @1:1-1:1, UInt 1 @1:1-1:1
@@ -102,6 +103,7 @@ private func retiringLoops(_ loops: Int) -> String {
         \(retiringLoop(loops - 1))
           return
         }
+        func "main.show(_: &Int)"(_: &Int) -> Void
         """
 }
 
@@ -117,7 +119,7 @@ private let retiredUses = [
         blocks: """
               retire %0
               begin a0 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
               end a0
               return
             """,
@@ -132,7 +134,7 @@ private let retiredUses = [
               goto bb2
             bb2:
               begin a0 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
               end a0
               return
             """,
@@ -144,7 +146,7 @@ private let retiredUses = [
               goto bb1
             bb1:
               begin a0 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
               end a0
               retire %0
               goto bb1
@@ -158,12 +160,12 @@ private let retiredUses = [
               branch true, bb1, bb2
             bb1:
               begin a0 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
               end a0
               return
             bb2:
               begin a1 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a1) @1:1-1:2
+              _ = call "main.show(_: &Int)"(a1) @1:1-1:2
               end a1
               return
             """,
@@ -181,7 +183,7 @@ private let retiredUses = [
 ]
 
 /// A program whose `main` declares and assigns its Int local `%0`, its UInt local `%1` and its array `%2`, then runs
-/// `blocks`.
+/// `blocks`, which may show an Int through `show`, which has no body.
 private func assigningThreeLocals(_ blocks: String) -> String {
     """
     main "main.main()"
@@ -198,5 +200,6 @@ private func assigningThreeLocals(_ blocks: String) -> String {
       %2 @1:1-1:2 = fill 2 of 0 @1:1-1:2
     \(blocks)
     }
+    func "main.show(_: &Int)"(_: &Int) -> Void
     """
 }

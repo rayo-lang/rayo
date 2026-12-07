@@ -15,10 +15,27 @@ bb1:
 bb2:
   declare %2
   %2 @4:11-4:16 = multiply checked read %0 @4:11-4:12, 2 @4:11-4:16
-  begin a0 read %2 @4:11-4:16
-  _ = call builtin "print(_: &Int)"(a0) @4:5-4:17
+  _ = call "std.print(_: Int)"(read %2 @4:11-4:16) @4:5-4:17
   %0 @5:5-5:6 = add checked read %0 @5:5-5:6, 1 @5:5-5:6
   goto bb1
 bb3:
+  return
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+bb0:
+  return
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+bb0:
   return
 }

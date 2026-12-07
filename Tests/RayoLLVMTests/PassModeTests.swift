@@ -196,7 +196,7 @@ struct PassModeTests {
               begin a0 read %0 @1:1-1:2
               %2 @1:1-1:2 = call "main.f(_: &[4000000000 of E])"(a0) @1:1-1:2
               end a0
-              \(printUInt("%2", through: 1))
+              \(printUInt("%2"))
               return
             }
             func "main.f(_: &[4000000000 of E])"(_: &[4000000000 of E]) -> UInt {

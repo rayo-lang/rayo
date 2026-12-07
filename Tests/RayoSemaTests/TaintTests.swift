@@ -3,13 +3,19 @@ import RayoCheckedProgram
 @testable import RayoSema
 import RayoSyntax
 
-/// The names of the functions of the program `source` checks to, and the names of those it holds a body for.
+/// The names of the functions that `source` declares in the program it checks to, and the names of those it holds a
+/// body for.
 private func checked(_ source: String) -> (declared: [String], withBodies: [String]) {
     let program = Checker.check(Parser.parse(source).file, seeing: standInPrelude, for: .host).program
-    let ids = program.functions.ids
+    let ids = ownFunctions(of: program)
     return (ids.map { program.functions[$0].name }, ids.filter { program.bodies[$0] != nil }.map {
         program.functions[$0].name
     })
+}
+
+/// The IDs of the functions of `program` that the checked source declares, leaving out the prelude's.
+private func ownFunctions(of program: CheckedProgram) -> [FunctionID] {
+    program.functions.ids.filter { program.functions[$0].module == "main" }
 }
 
 struct TaintTests {
@@ -68,12 +74,12 @@ struct TaintTests {
     @Test func `a function whose declaration fails to check keeps its ID, with no declaration`() {
         let file = Parser.parse("func a(_ n: Nope) {}\nfunc b() {}").file
         let program = Checker.check(file, seeing: standInPrelude, for: .host).program
-        #expect(program.functions.ids.map(\.index) == [1])
-        #expect(program.bodies.keys.map(\.index) == [1])
+        #expect(ownFunctions(of: program).map(\.index) == [1])
+        #expect(ownFunctions(of: program).filter { program.bodies[$0] != nil }.map(\.index) == [1])
     }
 
     @Test func `a use of a parameter whose type failed taints the body`() {
-        let file = Parser.parse("func f(n: Nope) {\n    print(n)\n    print(1)\n}").file
+        let file = Parser.parse("func f(n: Nope) {\n    g(n)\n    g(1)\n}\nfunc g(_ x: Int) {}").file
         let checker = FileChecker(file, of: "main", for: .host)
         checker.declare()
         checker.declarePrelude([])

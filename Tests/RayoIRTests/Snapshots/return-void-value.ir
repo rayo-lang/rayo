@@ -2,8 +2,26 @@ main "main.main()"
 
 func "main.main()"() -> Void {
 bb0:
-  _ = call builtin "print(_: &Int)"(1) @2:8-2:16
+  _ = call "std.print(_: Int)"(1) @2:8-2:16
   return
 bb1:
+  return
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+bb0:
+  return
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+bb0:
   return
 }

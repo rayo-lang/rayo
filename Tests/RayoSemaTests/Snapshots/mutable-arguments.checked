@@ -37,10 +37,9 @@ func "main.heal(_: mutable &Enemy)"(_: mutable &Enemy) -> Void {
 func "main.heal(_: &Enemy)"(_: &Enemy) -> Void {
   param %0 e: &Enemy @8:13-8:14
   return
-    call builtin "print(_: &Int)": Void @8:26-8:37
-      &
-        value lent: Int @8:32-8:36
-          place %0 @8:32-8:33 .0 @8:32-8:36
+    call "std.print(_: Int)": Void @8:26-8:37
+      value copied: Int @8:32-8:36
+        place %0 @8:32-8:33 .0 @8:32-8:36
 }
 
 func "main.bump(_: mutable &Int)"(_: mutable &Int) -> Void {
@@ -48,4 +47,16 @@ func "main.bump(_: mutable &Int)"(_: mutable &Int) -> Void {
   compound-assign add
     place %0 @9:32-9:33
     integer 1: Int @9:37-9:38
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
 }

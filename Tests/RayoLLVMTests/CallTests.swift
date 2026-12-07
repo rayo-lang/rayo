@@ -11,7 +11,7 @@ struct CallTests {
               temp %0: Int
             bb0:
               %0 @1:1-1:2 = call "main.double(_: &Int)"(21) @1:1-1:2
-              \(printInt("%0", through: 0))
+              \(printInt("%0"))
               return
             }
             """
@@ -49,8 +49,8 @@ struct CallTests {
               begin a0 read %0 @1:1-1:2
               %1 @1:1-1:2 = call "main.swapped(_: &Pair)"(a0) @1:1-1:2
               end a0
-              \(printInt("%1.0", through: 1))
-              \(printInt("%1.1", through: 2))
+              \(printInt("%1.0"))
+              \(printInt("%1.1"))
               return
             }
             """
@@ -64,9 +64,9 @@ struct CallTests {
               var %0 t: Trio @1:1-1:1
             bb0:
               %0 @1:1-1:2 = call "main.trio(_: &Int)"(5) @1:1-1:2
-              \(printInt("%0.0", through: 0))
-              \(printInt("%0.1", through: 1))
-              \(printBool("%0.2", through: 2))
+              \(printInt("%0.0"))
+              \(printInt("%0.1"))
+              \(printBool("%0.2"))
               return
             }
             """
@@ -85,7 +85,7 @@ struct CallTests {
               begin a0 read %0 @1:1-1:2
               %1 @1:1-1:2 = call "main.sum(_: &Trio)"(a0) @1:1-1:2
               end a0
-              \(printInt("%1", through: 1))
+              \(printInt("%1"))
               return
             }
             """
@@ -107,9 +107,9 @@ struct CallTests {
               begin a0 read %0 @1:1-1:2
               %0 @1:1-1:2 = call "main.swapped(_: &Trio)"(a0) @1:1-1:2
               end a0
-              \(printInt("%0.0", through: 1))
-              \(printInt("%0.1", through: 2))
-              \(printBool("%0.2", through: 3))
+              \(printInt("%0.0"))
+              \(printInt("%0.1"))
+              \(printBool("%0.2"))
               return
             }
             """
@@ -140,7 +140,7 @@ struct CallTests {
           param %0 x: &Int @1:1-1:1
           temp %1: Int
         bb0:
-          \(printInt("%0", through: 0))
+          \(printInt("%0"))
           %1 @1:1-1:2 = add checked read %0 @1:1-1:2, read %0 @1:1-1:2 @1:1-1:2
           return read %1 @1:1-1:2
         }
@@ -186,9 +186,9 @@ struct InitializerCallTests {
               var %0 t: Trio @1:1-1:1
             bb0:
               %0 @1:1-1:2 = call "main.Trio(a: Int, b: Int, c: Bool)"(1, 2, true) @1:1-1:2
-              \(printInt("%0.0", through: 0))
-              \(printInt("%0.1", through: 1))
-              \(printBool("%0.2", through: 2))
+              \(printInt("%0.0"))
+              \(printInt("%0.1"))
+              \(printBool("%0.2"))
               return
             }
             """
@@ -211,10 +211,10 @@ struct InitializerCallTests {
               %0 @1:1-1:2 = call "main.Pair(a: Int, b: Int)"(read %0.1 @1:1-1:2, read %0.0 @1:1-1:2) @1:1-1:2
               %1 @1:1-1:2 = call "main.Trio(a: Int, b: Int, c: Bool)"(3, 4, true) @1:1-1:2
               %1 @1:1-1:2 = \(swapTrio) @1:1-1:2
-              \(printInt("%0.0", through: 0))
-              \(printInt("%0.1", through: 1))
-              \(printInt("%1.0", through: 2))
-              \(printInt("%1.1", through: 3))
+              \(printInt("%0.0"))
+              \(printInt("%0.1"))
+              \(printInt("%1.0"))
+              \(printInt("%1.1"))
               return
             }
             """
@@ -230,7 +230,7 @@ private func shown(adding added: Int, in module: String) -> String {
       temp %1: Int
     bb0:
       %1 @1:1-1:2 = add checked read %0 @1:1-1:2, \(added) @1:1-1:2
-      \(printInt("%1", through: 0))
+      \(printInt("%1"))
       return
     }
     """

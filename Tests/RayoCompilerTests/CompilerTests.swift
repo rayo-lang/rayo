@@ -72,7 +72,7 @@ struct CompilerTests {
 
             func "main.main()"() -> Void {
             bb0:
-              _ = call builtin "print(_: &Int)"(1) @2:5-2:13
+              _ = call "std.print(_: Int)"(1) @2:5-2:13
               return
             }
 
@@ -127,9 +127,8 @@ struct CompilerTests {
 
             func "main.main()"() -> Void {
               expression
-                call builtin "print(_: &Int)": Void @2:5-2:13
-                  &
-                    integer 1: Int @2:11-2:12
+                call "std.print(_: Int)": Void @2:5-2:13
+                  integer 1: Int @2:11-2:12
             }
 
             """))
@@ -172,6 +171,32 @@ struct CompilerTests {
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
         #expect(Array(compiled.written.keys) == ["a.o"])
         #expect(isObjectFile(try #require(compiled.written["a.o"])))
+    }
+
+    @Test func `a program that prints compiles from its own file alone, since std's prelude is inside rayoc`() {
+        var read: [String] = []
+        let result = Compiler.run(["-o", "a.o", "a.rayo"], readFile: { path in
+            read.append(path)
+            return path == "a.rayo" ? Array("func main() {\n    print(1)\n}".utf8) : nil
+        }) { _, _ in true }
+        #expect(result == CompilerResult(exitCode: 0, errors: ""))
+        #expect(read == ["a.rayo"])
+    }
+
+    @Test func `a program sees every declaration of std's prelude, so 'write' is declared on POSIX alone`() {
+        let source = "func main() {\n    let b: UInt8 = 33\n    _ = unsafe write(1, ptr(to: b), 1)\n}"
+        let compiled = compile(["-o", "a.o", "a.rayo"], files: ["a.rayo": source])
+        #if os(Windows)
+        #expect(compiled.result.diagnostics.map(\.code) == [.notDeclared(name: "write")])
+        #else
+        #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
+        #endif
+    }
+
+    @Test func `a program's type error names its own path and position, though std's prelude is checked beside it`() {
+        let compiled = compile(["--check", "a.rayo"], files: ["a.rayo": "func main() {\n    print(nope)\n}"])
+        #expect(compiled.result.exitCode == 1)
+        #expect(compiled.result.errors == "a.rayo:2:11: error[E0206]: 'nope' isn't declared\n")
     }
 
     @Test(arguments: [["--check", "a.rayo"], ["-o", "a.o", "a.rayo"]])

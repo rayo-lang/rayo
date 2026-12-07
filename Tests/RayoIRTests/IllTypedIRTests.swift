@@ -318,12 +318,11 @@ private let illTypedIR = [
         text: main("""
               temp %0: Bool
             bb0:
-              begin a0 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
+              _ = call builtin "Int(_: UInt)"(read %0 @1:1-1:2) @1:1-1:2
               return
             """),
         function: "main.main()",
-        message: "the IR passes 'print(_: &Int)' an argument of type Bool, where it takes Int",
+        message: "the IR passes 'Int(_: UInt)' an argument of type Bool, where it takes UInt",
     ),
     IllTypedIR(
         testDescription: "a call given an access to a place of a type its function doesn't take",
@@ -331,11 +330,11 @@ private let illTypedIR = [
               temp %0: Bool
             bb0:
               begin a0 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
+              _ = call builtin ptr(to: &Int)(a0) @1:1-1:2
               return
             """),
         function: "main.main()",
-        message: "the IR passes 'print(_: &Int)' an argument of type Bool, where it takes Int",
+        message: "the IR passes 'ptr(to: &Int)' an argument of type Bool, where it takes Int",
     ),
     IllTypedIR(
         testDescription: "an access to a field that its place's value doesn't have",
@@ -349,22 +348,22 @@ private let illTypedIR = [
         message: "the IR names field 0 of a value of type Int",
     ),
     IllTypedIR(
-        testDescription: "a call of the Bool print given an Int",
-        text: main("bb0:\n  _ = call builtin \"print(_: &Bool)\"(1) @1:1-1:2\n  return"),
+        testDescription: "a call of the conversion from a UInt given an Int",
+        text: main("bb0:\n  _ = call builtin \"Int(_: UInt)\"(1) @1:1-1:2\n  return"),
         function: "main.main()",
-        message: "the IR passes 'print(_: &Bool)' an argument of type Int, where it takes Bool",
+        message: "the IR passes 'Int(_: UInt)' an argument of type Int, where it takes UInt",
     ),
     IllTypedIR(
         testDescription: "a call given too few arguments",
-        text: main("bb0:\n  _ = call builtin \"print(_: &Int)\"() @1:1-1:2\n  return"),
+        text: main("bb0:\n  _ = call builtin \"Int(_: UInt)\"() @1:1-1:2\n  return"),
         function: "main.main()",
-        message: "the IR passes 'print(_: &Int)' 0 arguments, where it takes 1",
+        message: "the IR passes 'Int(_: UInt)' 0 arguments, where it takes 1",
     ),
     IllTypedIR(
         testDescription: "a call given too many arguments",
-        text: main("bb0:\n  _ = call builtin \"print(_: &Int)\"(1, 2) @1:1-1:2\n  return"),
+        text: main("bb0:\n  _ = call builtin \"Int(_: UInt)\"(1, 2) @1:1-1:2\n  return"),
         function: "main.main()",
-        message: "the IR passes 'print(_: &Int)' 2 arguments, where it takes 1",
+        message: "the IR passes 'Int(_: UInt)' 2 arguments, where it takes 1",
     ),
     IllTypedIR(
         testDescription: "a call given one argument too few",

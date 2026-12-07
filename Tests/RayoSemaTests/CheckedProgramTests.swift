@@ -54,6 +54,31 @@ struct CheckedProgramTests {
             """, toMatch: "c-functions")
     }
 
+    @Test func `a function the file declares takes the calls of the prelude function it has the parameters of`() throws {
+        // `print(1)` reaches the file's own `print`, and `print(true)` the prelude's, which the file leaves free.
+        try expectChecking(of: """
+            func main() {
+                print(1)
+                print(true)
+            }
+            func print(_ x: Int) {}
+            """, toMatch: "shadowed-prelude-function")
+    }
+
+    @Test func `a number given to 'print' goes to the one of its default type, and an Int place is copied`() throws {
+        try expectChecking(of: """
+            func main() {
+                print(1)
+                print(-1)
+                print(1 + 2)
+                print(f())
+                let x = 5
+                print(x)
+            }
+            func f() -> Int { 4 }
+            """, toMatch: "prints")
+    }
+
     @Test func `a call resolves to the function of its name whose labels and types its arguments fit`() throws {
         try expectChecking(of: """
             func main() {

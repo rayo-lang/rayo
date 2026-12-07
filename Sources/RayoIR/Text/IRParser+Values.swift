@@ -130,7 +130,7 @@ extension IRParser {
         // A built-in that takes values of any type has its parameters written out after its name.
         if case .word = current.kind { return .builtin(try typedBuiltin()) }
 
-        // Any other built-in is named as a call names it, such as `print(_: &Int)`.
+        // Any other built-in is named as a call names it, such as `Int(_: UInt8)`.
         let token = current
         guard case .string(let name) = token.kind else { throw expected("a built-in's quoted name") }
         let builtin = Builtin.scalarBuiltins.first { Callee.builtin($0).name(in: FunctionTable()) == name }

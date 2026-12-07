@@ -8,13 +8,13 @@ struct ControlFlowTests {
             main "main.main()"
             func "main.main()"() -> Void {
             bb0:
-              _ = call builtin "print(_: &Int)"(1) @1:1-1:2
+              _ = call "std.print(_: Int)"(1) @1:1-1:2
               goto bb2
             bb1:
-              _ = call builtin "print(_: &Int)"(2) @1:1-1:2
+              _ = call "std.print(_: Int)"(2) @1:1-1:2
               return
             bb2:
-              _ = call builtin "print(_: &Int)"(3) @1:1-1:2
+              _ = call "std.print(_: Int)"(3) @1:1-1:2
               return
             }
             """
@@ -33,10 +33,10 @@ struct ControlFlowTests {
               %0 @1:1-1:2 = operand \(condition) @1:1-1:2
               branch read %0 @1:1-1:2, bb1, bb2
             bb1:
-              _ = call builtin "print(_: &Int)"(1) @1:1-1:2
+              _ = call "std.print(_: Int)"(1) @1:1-1:2
               return
             bb2:
-              _ = call builtin "print(_: &Int)"(2) @1:1-1:2
+              _ = call "std.print(_: Int)"(2) @1:1-1:2
               return
             }
             """
@@ -58,7 +58,7 @@ struct ControlFlowTests {
               %1 @1:1-1:2 = less read %0 @1:1-1:2, 3 @1:1-1:2
               branch read %1 @1:1-1:2, bb2, bb3
             bb2:
-              \(printInt("%0", through: 0))
+              \(printInt("%0"))
               %0 @1:1-1:2 = add checked read %0 @1:1-1:2, 1 @1:1-1:2
               goto bb1
             bb3:
@@ -76,10 +76,10 @@ struct ControlFlowTests {
             bb0:
               branch false, bb1, bb2
             bb1:
-              _ = call builtin "print(_: &Int)"(1) @1:1-1:2
+              _ = call "std.print(_: Int)"(1) @1:1-1:2
               return
             bb2:
-              _ = call builtin "print(_: &Int)"(2) @1:1-1:2
+              _ = call "std.print(_: Int)"(2) @1:1-1:2
               return
             }
             """
@@ -100,7 +100,7 @@ struct ControlFlowTests {
             bb1:
               unreachable
             bb2:
-              \(printInt("%0", through: 0))
+              \(printInt("%0"))
               return
             }
             func "main.seven()"() -> Int {
@@ -125,15 +125,15 @@ struct ReturnTests {
             func "main.main()"() -> Void {
             bb0:
               _ = call "main.say()"() @1:1-1:2
-              _ = call builtin "print(_: &Int)"(3) @1:1-1:2
+              _ = call "std.print(_: Int)"(3) @1:1-1:2
               return
             }
             func "main.say()"() -> Void {
             bb0:
-              _ = call builtin "print(_: &Int)"(1) @1:1-1:2
+              _ = call "std.print(_: Int)"(1) @1:1-1:2
               return
             bb1:
-              _ = call builtin "print(_: &Int)"(2) @1:1-1:2
+              _ = call "std.print(_: Int)"(2) @1:1-1:2
               return
             }
             """
@@ -149,9 +149,9 @@ struct ReturnTests {
             bb0:
               %0 @1:1-1:2 = call "main.yes()"() @1:1-1:2
               %1 @1:1-1:2 = call "main.pair()"() @1:1-1:2
-              \(printBool("%0", through: 0))
-              \(printInt("%1.0", through: 1))
-              \(printInt("%1.1", through: 2))
+              \(printBool("%0"))
+              \(printInt("%1.0"))
+              \(printInt("%1.1"))
               return
             }
             func "main.yes()"() -> Bool {
@@ -185,9 +185,9 @@ struct ReturnTests {
               %2 @1:1-1:2 = call "main.pick(_: &Bool, _: &Trio, _: &Trio)"(false, a0, a1) @1:1-1:2
               end a1
               end a0
-              \(printInt("%2.0", through: 2))
-              \(printInt("%2.1", through: 3))
-              \(printBool("%2.2", through: 4))
+              \(printInt("%2.0"))
+              \(printInt("%2.1"))
+              \(printBool("%2.2"))
               return
             }
             func "main.pick(_: &Bool, _: &Trio, _: &Trio)"(_: &Bool, _: &Trio, _: &Trio) -> Trio {
@@ -214,9 +214,9 @@ struct ReturnTests {
               temp %0: Trio
             bb0:
               %0 @1:1-1:2 = call "main.make(_: &Bool)"(true) @1:1-1:2
-              \(printInt("%0.0", through: 0))
-              \(printInt("%0.1", through: 1))
-              \(printBool("%0.2", through: 2))
+              \(printInt("%0.0"))
+              \(printInt("%0.1"))
+              \(printBool("%0.2"))
               return
             }
             func "main.make(_: &Bool)"(_: &Bool) -> Trio {

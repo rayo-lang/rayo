@@ -20,7 +20,24 @@ bb0:
   declare %5
   %5 @4:7-4:12 = add checked read %0 @4:7-4:8, read %1 @4:11-4:12 @4:7-4:12
   %4 @4:7-4:16 = add checked read %5 @4:7-4:12, read %2 @4:15-4:16 @4:7-4:16
-  begin a0 read %4 @4:7-4:16
-  _ = call builtin "print(_: &Int)"(a0) @4:1-4:17
+  _ = call "std.print(_: Int)"(read %4 @4:7-4:16) @4:1-4:17
+  return
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+bb0:
+  return
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+bb0:
   return
 }

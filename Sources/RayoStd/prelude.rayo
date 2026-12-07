@@ -1,5 +1,73 @@
 // std's prelude, whose declarations every program sees without an import. Its bodies see its own declarations alone,
-// so a program's declaration of one of its names changes nothing here.
+// so a program's declaration of one of its names changes nothing here. No code here panics, since a panic would name
+// the program's file.
+
+// Writes `x` in decimal, after a '-' where it is negative, and a newline, to standard output.
+func print(_ x: Int) {
+    // The least Int's magnitude is past what an Int holds, so the magnitude is taken one short of it, which fits.
+    if x < 0 {
+        printDecimal(UInt(-(x + 1)) + 1, negative: true)
+    } else {
+        printDecimal(UInt(x), negative: false)
+    }
+}
+
+// Writes `x` in decimal, and a newline, to standard output.
+func print(_ x: UInt) {
+    printDecimal(x, negative: false)
+}
+
+// Writes `true` or `false`, and a newline, to standard output.
+func print(_ x: Bool) {
+    if x {
+        let line: [5 of UInt8] = [116, 114, 117, 101, 10]
+        writeStandardOutput(unsafe ptr(to: line[0]), line.count)
+    } else {
+        let line: [6 of UInt8] = [102, 97, 108, 115, 101, 10]
+        writeStandardOutput(unsafe ptr(to: line[0]), line.count)
+    }
+}
+
+// Writes `magnitude` in decimal, after a '-' where `negative` says, and a newline, to standard output.
+func printDecimal(_ magnitude: UInt, negative: Bool) {
+    // The line is filled from its end: a newline, then the digits from the last, then the sign. The 20 digits of the
+    // greatest UInt, a sign and a newline fill it.
+    var line: [22 of UInt8] = .init(repeating: 10)
+    var start: UInt = 21
+    var rest = magnitude
+    while true {
+        start -= 1
+        line[start] = UInt8(rest % 10) + 48
+        rest /= 10
+        if rest == 0 {
+            break
+        }
+    }
+    if negative {
+        start -= 1
+        line[start] = 45
+    }
+    writeStandardOutput(unsafe ptr(to: line[start]), line.count - start)
+}
+
+// Writes the `count` bytes at `bytes` to standard output. A write may take fewer bytes than it is given, so the rest
+// are written again, until a write fails.
+func writeStandardOutput(_ bytes: *UInt8, _ count: UInt) {
+    var written: UInt = 0
+    while written < count {
+        let rest = unsafe bytes.advanced(by: Int(written))
+        var wrote: Int
+        static if target.platform == .windows {
+            wrote = Int(unsafe _write(1, rest, CUInt(count - written)))
+        } else {
+            wrote = unsafe write(1, rest, count - written)
+        }
+        if wrote <= 0 {
+            return
+        }
+        written += UInt(wrote)
+    }
+}
 
 // The C library's function that writes `count` bytes from `bytes` to the open file `descriptor` names, and gives how
 // many it wrote, or -1 where it fails. POSIX names it `write`, and Windows' C runtime `_write`, which counts in an

@@ -102,8 +102,8 @@ struct Signature: CustomStringConvertible {
     /// names.
     private func takes(_ argument: CheckedValue, as type: RayoType, in declarations: Declarations) -> Bool {
         // The prelude's built-ins of one name stand in for one generic function, which binds an argument that waits
-        // for a type to its default type, whatever its value. So only that type's built-in takes it, and `print(1)`
-        // prints an Int.
+        // for a type to its default type, whatever its value. So only that type's built-in takes it, and `UInt8(1)`
+        // converts an Int.
         if isBuiltin, argument.type == nil, let defaultType = argument.typeOrDefault {
             return TypeFit.fits(defaultType, type)
         }

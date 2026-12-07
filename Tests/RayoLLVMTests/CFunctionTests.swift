@@ -66,7 +66,7 @@ struct CFunctionTests {
             bb0:
               %0 @1:1-1:2 = call "main.abs(_: Int32)"(Int32 -7) @1:1-1:2
               %1 @1:1-1:2 = call builtin "Int(_: Int32)"(read %0 @1:1-1:2) @1:1-1:2
-              \(printInt("%1", through: 1))
+              \(printInt("%1"))
               return
             }
             extern(c) func "main.abs(_: Int32)"(_: Int32) -> Int32
@@ -84,9 +84,9 @@ struct CFunctionTests {
               temp %1: Bool
             bb0:
               %0 @1:1-1:2 = call "main.rayo_test_negated(_: Bool)"(true) @1:1-1:2
-              \(printBool("%0", through: 0))
+              \(printBool("%0"))
               %1 @1:1-1:2 = call "main.rayo_test_negated(_: Bool)"(false) @1:1-1:2
-              \(printBool("%1", through: 1))
+              \(printBool("%1"))
               return
             }
             extern(c) func "main.rayo_test_negated(_: Bool)"(_: Bool) -> Bool
@@ -109,7 +109,7 @@ struct CFunctionTests {
               %0 @1:1-1:2 = call "main.abs(_: Int32)"(Int32 -7) @1:1-1:2
               %1 @1:1-1:2 = call "std.abs(_: UInt32)"(UInt32 4294967291) @1:1-1:2
               %2 @1:1-1:2 = call builtin "Int(_: Int32)"(read %1 @1:1-1:2) @1:1-1:2
-              \(printInt("%2", through: 0))
+              \(printInt("%2"))
               return
             }
             extern(c) func "main.abs(_: Int32)"(_: Int32) -> Int32

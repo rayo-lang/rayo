@@ -56,6 +56,16 @@ let boxed = Optional(value: 3)        // a name written in the source means this
 
 **A module's own declaration, or an imported one, shadows a prelude name**, as a declaration named `target` shadows the prelude's `target` ([09](09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation)). The syntax and rules the language gives meaning to, such as `T?`, `nil`, a literal or a `for` loop, still mean the prelude's declarations, whatever shadows their names in a module. A name written in the source, such as `Copyable` in a conformance list, means what it names there.
 
+**A function shadows only the prelude's function with its labels, conventions and parameter types, and overloads the prelude's other functions of its name.** A call could tell no two such functions apart, so the module's own takes its calls, and every other overload stays one a call can pick:
+
+```rayo
+func print(_ x: Int) { … }    // this module's print of an Int
+print(1)                      // calls this module's print
+print(true)                   // calls the prelude's print of a Bool
+```
+
+**The prelude's own code sees the prelude's declarations alone.** So a module's declaration of a name the prelude uses, such as a `write` of its own, changes nothing the prelude's functions do.
+
 **The prelude must hold what the compiler itself relies on, since the language's syntax and rules mean its declarations:**
 
 - the language's own types, such as the numbers, `Never`, `Simd`, `Array` and `UniquePointer`;

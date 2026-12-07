@@ -20,23 +20,22 @@ let programStructs = """
 
     """
 
-/// The IR statements that print the Int that `place` holds, through an access no other statement begins.
-func printInt(_ place: String, through access: Int) -> String {
-    printStatements(of: "Int", at: place, through: access)
+/// The IR statement that prints the Int that `place` holds.
+func printInt(_ place: String) -> String {
+    printStatement(of: "Int", at: place)
 }
 
-/// The IR statements that print the UInt that `place` holds.
-func printUInt(_ place: String, through access: Int) -> String {
-    printStatements(of: "UInt", at: place, through: access)
+/// The IR statement that prints the UInt that `place` holds.
+func printUInt(_ place: String) -> String {
+    printStatement(of: "UInt", at: place)
 }
 
-/// The IR statements that print the Bool that `place` holds.
-func printBool(_ place: String, through access: Int) -> String {
-    printStatements(of: "Bool", at: place, through: access)
+/// The IR statement that prints the Bool that `place` holds.
+func printBool(_ place: String) -> String {
+    printStatement(of: "Bool", at: place)
 }
 
-/// A print of `place` through a read access, begun before the call and ended after it, as the ownership stage gives it.
-private func printStatements(of type: String, at place: String, through access: Int) -> String {
-    let call = #"_ = call builtin "print(_: &\#(type))"(a\#(access)) @1:1-1:2"#
-    return "begin a\(access) read \(place) @1:1-1:2\n\(call)\nend a\(access)"
+/// A call of the stand-in prelude's print of `type`, which takes a copy of the value `place` holds.
+private func printStatement(of type: String, at place: String) -> String {
+    #"_ = call "std.print(_: \#(type))"(read \#(place) @1:1-1:2) @1:1-1:2"#
 }

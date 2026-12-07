@@ -1,0 +1,42 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+  let %0 x: Int @6:9-6:10
+  expression
+    call "std.print(_: Int)": Void @2:5-2:13
+      integer 1: Int @2:11-2:12
+  expression
+    call "std.print(_: Int)": Void @3:5-3:14
+      integer -1: Int @3:11-3:13
+  expression
+    call "std.print(_: Int)": Void @4:5-4:17
+      binary add: Int @4:11-4:16
+        integer 1: Int @4:11-4:12
+        integer 2: Int @4:15-4:16
+  expression
+    call "std.print(_: Int)": Void @5:5-5:15
+      call "main.f()": Int @5:11-5:14
+  bind %0 @6:9-6:10
+    integer 5: Int @6:13-6:14
+  expression
+    call "std.print(_: Int)": Void @7:5-7:13
+      value copied: Int @7:11-7:12
+        place %0 @7:11-7:12
+}
+
+func "main.f()"() -> Int {
+  return
+    integer 4: Int @9:19-9:20
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+}

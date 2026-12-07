@@ -26,3 +26,21 @@ bb0:
   %3 @5:5-5:6 = fill 0 of read %0 @5:40-5:41 @5:23-5:42
   return
 }
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+bb0:
+  return
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
+bb0:
+  return
+}

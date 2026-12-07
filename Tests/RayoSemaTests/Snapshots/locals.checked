@@ -20,8 +20,19 @@ func "main.main()"() -> Void {
     place %1 @7:5-7:6
     integer 3: Int @7:10-7:11
   expression
-    call builtin "print(_: &Int)": Void @8:5-8:13
-      &
-        value lent: Int @8:11-8:12
-          place %1 @8:11-8:12
+    call "std.print(_: Int)": Void @8:5-8:13
+      value copied: Int @8:11-8:12
+        place %1 @8:11-8:12
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
 }

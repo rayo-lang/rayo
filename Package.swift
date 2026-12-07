@@ -159,7 +159,6 @@ let package = Package(
         .target(name: "RayoStd", resources: [.embedInCode("prelude.rayo")]),
         .target(name: "RayoRuntime", resources: [
             .embedInCode("entry.ll"),
-            .embedInCode("print.ll"),
             .embedInCode("panic.ll"),
             .embedInCode("host-posix.ll"),
             .embedInCode("host-windows.ll"),

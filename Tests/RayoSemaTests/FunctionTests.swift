@@ -93,10 +93,16 @@ struct FunctionTests {
         #expect(coveredText(reported, in: source) == ["f", "2"])
     }
 
-    @Test("a function the file declares shadows the prelude's function of that name")
-    func shadowsPrelude() {
-        #expect(errors("func main() { print(1) }\nfunc print() {}") ==
-            [.argumentCount(name: "print", takes: 0, passes: 1)])
+    @Test func `a function the file declares overloads the prelude's functions of its name that it differs from`() {
+        #expect(errors("func main() {\n    print(1)\n    print()\n}\nfunc print() {}") == [])
+    }
+
+    @Test func `a struct the file declares shadows every prelude function of its name`() {
+        // `print(true)` reaches the struct's primary initializer alone, which takes a labeled Int.
+        #expect(errors("func main() {\n    _ = print(n: 1)\n    print(true)\n}\nstruct print(var n: Int)") == [
+            .argumentLabel(expected: .label("n"), found: .none),
+            .fieldTypeMismatch(field: "n", expected: "Int", found: "Bool"),
+        ])
     }
 
     @Test(arguments: ["Int", "Bool", "Void"], [

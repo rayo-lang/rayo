@@ -33,9 +33,7 @@ struct RuntimeTests {
               temp %0: Int
             bb0:
               %0 @1:1-1:2 = call "main.answer()"() @1:1-1:2
-              begin a0 read %0 @1:1-1:2
-              _ = call builtin "print(_: &Int)"(a0) @1:1-1:2
-              end a0
+              _ = call "std.print(_: Int)"(read %0 @1:1-1:2) @1:1-1:2
               return
             }
             func "main.answer()"() -> Int {
@@ -50,20 +48,12 @@ struct RuntimeTests {
         #expect(try symbols(["--extern-only", "--defined-only"], in: objectCode).map(\.cSymbol) == ["main"])
     }
 
-    @Test func `a module declares each runtime function its code calls once, and none that it doesn't call`() throws {
-        let printsTwice = try executable("""
-            main "main.main()"
-            func "main.main()"() -> Void {
-            bb0:
-              _ = call builtin "print(_: &Int)"(1) @1:1-1:2
-              _ = call builtin "print(_: &Int)"(2) @1:1-1:2
-              return
-            }
-            """)
-
-        try withEmitted(printsTwice) { module in
-            #expect(calledRuntimeFunctions(in: module) == [RuntimeFunction.print(.int).symbol])
-        }
+    @Test func `the runtime prints nothing: it defines no print and declares no printf`() throws {
+        // A program prints through std's prelude, so the runtime it links has no function of its own that prints.
+        let linked = try ProgramModule(for: .debug).linkedModule()
+        let runtimeFunctions = linked.functions.map(\.name).filter { $0.hasPrefix("rayo.") }
+        #expect(runtimeFunctions.allSatisfy { !$0.contains("print") })
+        #expect(linked.function(named: "printf") == nil)
     }
 
     @Test func `a module declares the runtime's panic once, however many operators can panic`() throws {

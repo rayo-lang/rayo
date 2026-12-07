@@ -16,11 +16,6 @@ extension FunctionEmitter {
         case .conversion(let source, let target):
             convert(arguments[0], from: source, to: target, into: destination, at: range, in: program)
 
-        // The runtime prints a value of each scalar type with a function of its own.
-        case .print(let scalar):
-            call(runtimeDeclarations.print(scalar, in: program.module), passing: arguments, into: destination,
-                 with: program.builder)
-
         // Taking an address calls nothing: the access the call passes found the place, and its address is the result.
         case .address:
             guard case .place(let place) = value(of: arguments[0], with: program.builder) else {

@@ -162,9 +162,7 @@ private let replacingOneArray = """
     bb3:
       retire %1
       retire %2
-      begin a4 read %0[2] @16:11-16:15
-      _ = call builtin "print(_: &Int)"(a4) @16:5-16:16
-      end a4
+      _ = call "std.print(_: Int)"(read %0[2] @16:11-16:15) @16:5-16:16
       retire %0
       return
     }
@@ -220,13 +218,13 @@ private let passingOwnedCopies = """
       %0 @1:1-1:2 = fill 100000 of 1 @1:1-1:2
       declare %1
       %1 @1:1-1:2 = call "main.bumpedSum(_: [100000 of Int], _: &UInt)"(read %0 @1:1-1:2, UInt 3) @1:1-1:2
-      \(printInt("%1", through: 0))
+      \(printInt("%1"))
       retire %1
       declare %2
       %2 @1:1-1:2 = call "main.bumpedSum(_: [100000 of Int], _: &UInt)"(read %0 @1:1-1:2, UInt 5) @1:1-1:2
-      \(printInt("%2", through: 1))
+      \(printInt("%2"))
       retire %2
-      \(printInt("%0[3]", through: 2))
+      \(printInt("%0[3]"))
       retire %0
       return
     }
@@ -318,9 +316,7 @@ private let summingTwoTemporaries = """
       %0 @16:11-16:25 = call "main.sum(_: &[100000 of Int])"(a0) @16:11-16:25
       end a0
       retire %1
-      begin a1 read %0 @16:11-16:25
-      _ = call builtin "print(_: &Int)"(a1) @16:5-16:26
-      end a1
+      _ = call "std.print(_: Int)"(read %0 @16:11-16:25) @16:5-16:26
       retire %0
       declare %2
       declare %3
@@ -329,9 +325,7 @@ private let summingTwoTemporaries = """
       %2 @17:11-17:25 = call "main.sum(_: &[100000 of Int])"(a2) @17:11-17:25
       end a2
       retire %3
-      begin a3 read %2 @17:11-17:25
-      _ = call builtin "print(_: &Int)"(a3) @17:5-17:26
-      end a3
+      _ = call "std.print(_: Int)"(read %2 @17:11-17:25) @17:5-17:26
       retire %2
       return
     }

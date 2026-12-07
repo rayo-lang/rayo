@@ -2,24 +2,20 @@ main "main.main()"
 
 func "main.main()"() -> Void {
   expression
-    call builtin "print(_: &Int)": Void @2:5-2:19
-      &
-        call "main.kind(_: Int)": Int @2:11-2:18
-          integer 5: Int @2:16-2:17
+    call "std.print(_: Int)": Void @2:5-2:19
+      call "main.kind(_: Int)": Int @2:11-2:18
+        integer 5: Int @2:16-2:17
   expression
-    call builtin "print(_: &Int)": Void @3:5-3:22
-      &
-        call "main.kind(_: Bool)": Int @3:11-3:21
-          bool true: Bool @3:16-3:20
+    call "std.print(_: Int)": Void @3:5-3:22
+      call "main.kind(_: Bool)": Int @3:11-3:21
+        bool true: Bool @3:16-3:20
   expression
-    call builtin "print(_: &Int)": Void @4:5-4:23
-      &
-        call "main.kind(of: Int)": Int @4:11-4:22
-          integer 5: Int @4:20-4:21
+    call "std.print(_: Int)": Void @4:5-4:23
+      call "main.kind(of: Int)": Int @4:11-4:22
+        integer 5: Int @4:20-4:21
   expression
-    call builtin "print(_: &Int)": Void @5:5-5:18
-      &
-        call "main.kind()": Int @5:11-5:17
+    call "std.print(_: Int)": Void @5:5-5:18
+      call "main.kind()": Int @5:11-5:17
 }
 
 func "main.kind(_: Int)"(_: Int) -> Int {
@@ -43,4 +39,16 @@ func "main.kind(of: Int)"(of: Int) -> Int {
 func "main.kind()"() -> Int {
   return
     integer 4: Int @10:22-10:23
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
 }

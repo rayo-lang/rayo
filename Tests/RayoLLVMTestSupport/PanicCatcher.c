@@ -216,7 +216,7 @@ static void print(const char *text, int length) {
     current->outcome.outputLength += length;
 }
 
-// Each stand-in below prints its value as the runtime's print function does, on a line of its own.
+// Each stand-in below prints its value as std's print does, on a line of its own.
 
 static void printInt(int64_t value) {
     char line[32];

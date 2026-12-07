@@ -14,14 +14,12 @@ func "main.main()"() -> Void {
         place %1 @4:8-4:9
     then
       expression
-        call builtin "print(_: &Int)": Void @4:12-4:20
-          &
-            integer 1: Int @4:18-4:19
+        call "std.print(_: Int)": Void @4:12-4:20
+          integer 1: Int @4:18-4:19
     else
       expression
-        call builtin "print(_: &Int)": Void @4:30-4:38
-          &
-            integer 2: Int @4:36-4:37
+        call "std.print(_: Int)": Void @4:30-4:38
+          integer 2: Int @4:36-4:37
   bind %2 @5:9-5:10
     if: Int @5:13-5:34
       value copied: Bool @5:16-5:17
@@ -52,4 +50,16 @@ func "main.main()"() -> Void {
         continue
       else
     break
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}
+
+func "std.print(_: UInt)"(_: UInt) -> Void {
+  param %0 x: UInt @2:14-2:15
+}
+
+func "std.print(_: Bool)"(_: Bool) -> Void {
+  param %0 x: Bool @3:14-3:15
 }
