@@ -138,7 +138,7 @@ struct BodyChecker {
     /// The statement that marks the locals in scope that the names `untaken` reads name, or nil where they name none.
     /// Each is marked before the taken branch, since another target's run reads it in place of that branch.
     private func otherTargetReads(in untaken: [Block]) -> CheckedStmt? {
-        let names = untaken.reduce(into: Set<String>()) { names, branch in names.formUnion(branch.readNames) }
+        let names = untaken.reduce(into: Set<String>()) { names, branch in names.formUnion(BranchUses(of: branch).read) }
         let locals = names.compactMap { expressions.names.local(named: $0) }.sorted()
         return locals.isEmpty ? nil : .otherTargetReads(locals)
     }

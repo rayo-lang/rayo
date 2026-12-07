@@ -70,6 +70,29 @@ struct StaticIfTests {
         #expect(errors(source, for: targets[0]) == [.unreadValue(name: "assigned"), .unreadValue(name: "array")])
     }
 
+    @Test func `a name an untaken branch declares is its own local after the declaration, the outer one before`() {
+        let declaredFirst = mainSource("""
+            let y = 3
+            static if target.platform == .windows {
+                let y = 4
+                if true {
+                    print(y)
+                }
+            }
+            """)
+        #expect(errors(declaredFirst, for: targets[0]) == [.unreadValue(name: "y")])
+
+        let readFirst = mainSource("""
+            let y = 3
+            static if target.platform == .windows {
+                print(y)
+                let y = 4
+                print(y)
+            }
+            """)
+        #expect(errors(readFirst, for: targets[0]) == [])
+    }
+
     @Test func `a pointer that an untaken branch assigns through is read`() {
         let source = mainSource("""
             var x = 1
