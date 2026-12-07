@@ -200,6 +200,15 @@ private let illTypedIR = [
         message: "the IR's C function 'f(_: Pair)' takes Pair, where C takes and returns integers, Bools and pointers",
     ),
     IllTypedIR(
+        testDescription: "a second C function of a symbol",
+        text: main("bb0:\n  return", after: """
+            extern(c, "f") func "f()"() -> Void
+            extern(c, "f") func "g()"() -> Void
+            """),
+        function: "g()",
+        message: "the IR declares the C function 'g()' by the symbol 'f', which the C function 'f()' has",
+    ),
+    IllTypedIR(
         testDescription: "a C function that returns an array",
         text: main("bb0:\n  return", after: "extern(c, \"f\") func \"f()\"() -> [2 of Int]"),
         function: "f()",
