@@ -64,7 +64,7 @@ struct ParameterTests {
         ("f(&a)", [ErrorCode]()), ("f(a)", []), ("f(1)", []), ("g(a)", []), ("k(a, a)", []), ("k(a, &a)", []),
         ("ref let r = &a\n    h(r)", []), ("f(if a > 0 { a } else { &a })", []),
         ("h(&a)", [.referenceToOwnedParameter(name: "h", type: "Int")]),
-        ("u(1)", [.ambiguousCall(name: "u")]), ("v(1, 2)", [.ambiguousCall(name: "v")]),
+        ("u(1)", [.unsupportedLentValue]), ("v(1, 2)", [.unsupportedLentValue]),
         ("w(&a, &a)", [.noMatchingFunction(name: "w", arguments: "&Int, &Int")]),
         ("g(&b)", [.noMatchingFunction(name: "g", arguments: "&UInt")]),
     ] as [(String, [ErrorCode])])
