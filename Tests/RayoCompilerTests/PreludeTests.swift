@@ -1,24 +1,36 @@
 import Testing
-import RayoCheckedProgram
-import RayoIR
-import RayoOwnership
+@testable import RayoCompiler
+import RayoDiagnostics
 import RayoSema
-import RayoStd
-import RayoSyntax
+
+/// Reads every path as a file whose `main` calls each function std's prelude gives a program.
+private func callsEachPrint(_ path: String) -> [UInt8]? {
+    Array("""
+        func main() {
+            let count: UInt = 2
+            print(1)
+            print(count)
+            print(true)
+        }
+        """.utf8)
+}
 
 struct PreludeTests {
-    // A fault in std's prelude would stop every compile, so each target's prelude passes each check of its own.
+    // A fault in std's prelude would stop every compile, so each target's prelude passes every stage of its own.
     @Test(arguments: [
         Target(platform: .macOS, architecture: .arm64), Target(platform: .linux, architecture: .x86_64),
         Target(platform: .windows, architecture: .x86_64),
     ])
-    func `std's prelude passes the checks and the ownership checks for each target rayoc builds for`(
+    func `every body of std's prelude passes each stage of the front end for each target rayoc builds for`(
         target: Target,
     ) throws {
-        let (prelude, syntaxErrors) = Parser.parse(Std.prelude)
-        #expect(syntaxErrors.isEmpty)
-        let checked = Checker.check(Parser.parse("func main() {}").file, seeing: try #require(prelude), for: target)
-        #expect(checked.preludeDiagnostics.isEmpty)
-        #expect(OwnershipChecker.check(Lowering.lower(checked.program)).errors.isEmpty)
+        var errors: [Diagnostic] = []
+        let checked = try Compiler.checkedProgram("main.rayo", readFile: callsEachPrint, for: target, errors: &errors)
+        let compiled = try Compiler.frontEnd("main.rayo", readFile: callsEachPrint, for: target, errors: &errors)
+        #expect(errors.isEmpty)
+
+        // The stages after checking skip a body of the prelude that no call reaches, so the program reaches each one.
+        let checkedBodies = Set(try #require(checked).program.bodies.keys)
+        #expect(Set(try #require(compiled).program.bodies.keys) == checkedBodies)
     }
 }
