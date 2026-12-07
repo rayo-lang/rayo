@@ -73,7 +73,7 @@ import(c) "mylib.h" unsafe { struct sockaddr in "sys/socket.h" }   // take struc
 | C | Rayo |
 | --- | --- |
 | `int8_t` … `int64_t`, `uint8_t` … `uint64_t` | `Int8` … `Int64`, `UInt8` … `UInt64` |
-| `size_t`, `ptrdiff_t`, `intptr_t`, `uintptr_t` | `CSize`, `CPtrDiff`, `CIntPtr`, `CUIntPtr` (below) |
+| `size_t`, `uintptr_t` / `ptrdiff_t`, `intptr_t` | `UInt` / `Int` (below) |
 | `float`, `bool` | `Float`, `Bool` |
 | `double` | `Double`, or `Float` where the target's C ABI makes it binary32, as on an AVR |
 | `void` as a function's result | `Void` |
@@ -107,7 +107,7 @@ import(c) "mylib.h" unsafe { struct sockaddr in "sys/socket.h" }   // take struc
 **Several rows of the table have rules of their own:**
 
 - **C's standard integer types.** `CInt`, `CLong`, `CChar` and the like, such as `CUInt` for `unsigned` and `CShort` for `short`, are type aliases. Each is the `IntN` or `UIntN` with its C type's size and signedness on the target. So `CChar` is `Int8` or `UInt8` as the target's `char` is signed or not.
-- **C's size types.** `CSize` and `CUIntPtr` are type aliases of `UInt`, and `CPtrDiff` and `CIntPtr` of `Int`. C's `size_t`, `ptrdiff_t`, `intptr_t` and `uintptr_t` are as wide as the target's pointers ([11](../11-compilation-model.md#what-a-target-must-provide)), and so are `Int` and `UInt` ([04](../04-types/numbers-and-math.md#numbers)). So a size or a count passes between Rayo and C with no conversion written, on every target:
+- **C's size types.** `size_t` and `uintptr_t` import as `UInt`, and `ptrdiff_t` and `intptr_t` as `Int`, with no alias of their own. C's `size_t`, `ptrdiff_t`, `intptr_t` and `uintptr_t` are as wide as the target's pointers ([11](../11-compilation-model.md#what-a-target-must-provide)), and so are `Int` and `UInt` ([04](../04-types/numbers-and-math.md#numbers)). So a size or a count passes between Rayo and C with no conversion written, on every target:
 
     ```rayo
     // C: void platform_upload(const float* data, size_t count);

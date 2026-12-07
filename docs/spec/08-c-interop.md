@@ -6,7 +6,7 @@ A Rayo program can use a C library without rewriting its interface. Imported hea
 import(c) "platform.h"         // the header's declarations become Rayo declarations, in module 'platform'
 
 // platform.h declares:  void platform_upload(const float* data, size_t count);
-// Rayo sees it as an unsafe func taking (*Float?, CSize)
+// Rayo sees it as an unsafe func taking (*Float?, UInt)
 
 func upload(_ samples: &[Float]) {             // a safe wrapper: a '&[Float]' always knows how many elements it has
     unsafe { platform_upload(samples.baseAddress, samples.count) }

@@ -103,18 +103,18 @@ size_t board_uart_pending(void);                            // how many queued b
 ```rayo
 import(c) "board.h" as board where prefix: "board_"   // the vendor's SDK
 
-let queued = unsafe board.uart_write(msg.baseAddress, msg.count)  // size_t is CSize, a UInt: 32 bits here
+let queued = unsafe board.uart_write(msg.baseAddress, msg.count)  // size_t is UInt: 32 bits here
 let pending: UInt = unsafe board.uart_pending()         // a size_t is a UInt on every target
 let received = Atomic<UInt32>(0)                        // fine on every target
 let uptime = Atomic<Int64>(0)                           // error here: the cores have no 64-bit atomics
 
-const uartData: CUIntPtr = 0x4000_C000                  // the UART's data register, as an address
+const uartData: UInt = 0x4000_C000                      // the UART's data register, as an address
 if let reg = unsafe *UInt32?(bitPattern: uartData) {    // a pointer made from an integer
     unsafe volatileStore(reg, UInt32(byte))             // one 4-byte store, never merged, split or removed
 }
 ```
 
-- **Must accept** the SDK imported and called with `unsafe` only around its calls, its `size_t`s as `CSize` and its `uintptr_t`s as `CUIntPtr`, from source that builds for the host too ([08](../../spec/08-c-interop/imports-and-declarations.md#what-imports-as-what)). **Must hold:** `queued`'s and `pending`'s lines above are valid here and on the host, with no conversion written, since `size_t` imports as `UInt` on both.
+- **Must accept** the SDK imported and called with `unsafe` only around its calls, its `size_t`s and `uintptr_t`s as `UInt`s, from source that builds for the host too ([08](../../spec/08-c-interop/imports-and-declarations.md#what-imports-as-what)). **Must hold:** `queued`'s and `pending`'s lines above are valid here and on the host, with no conversion written, since `size_t` imports as `UInt` on both.
 - **Must accept** `Atomic<UInt32>` counters that both cores change. **Must reject** `uptime`'s line above ([07](../../spec/07-concurrency/synchronization.md#atomics-and-locks)), so the firmware chooses its uptime counter at compile time, as E8's library chooses its counter.
 - *(inherently unsafe)*: **Must accept** the UART's registers read and written through volatile accesses of 4 bytes or fewer, in one small `unsafe` wrapper, as I13 asks. **Must reject** an 8-byte volatile access where `target.pointerBitWidth` is 32, such as the timer's 64-bit count read in one load ([10](../../spec/10-errors-and-safety/unsafe-code.md#hardware-access)). **Must accept** reading that count as two 4-byte halves, and state what keeps the halves consistent.
 - *(inherently unsafe)*: **Must accept** a UART interrupt that hands each received byte through a ring buffer to a task waiting for input, with no lock and no allocation. No byte is lost while the ring has room; state what happens when it fills. State what code may run inside the interrupt handler, given that C never enters Rayo from an interrupt ([08](../../spec/08-c-interop/c-contract-and-embedding.md#what-c-must-uphold)), and how the byte reaches Rayo code.
