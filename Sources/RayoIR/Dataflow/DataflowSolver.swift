@@ -193,12 +193,9 @@ public struct DataflowSolver<State: DataflowState> {
     @usableFromInline private(set) var postorder: [BlockID] = []
     /// The reached blocks in the order the walk reaches them.
     private(set) var preorder: [BlockID] = []
-    /// The reached blocks that lead to each block, each block's together and in the order the walk followed their
-    /// edges, so that the walk allocates nothing for each block.
-    private var predecessorList: [BlockID] = []
-    /// Where the reached blocks that lead to each block begin in `predecessorList`, indexed by `BlockID`, and then
-    /// where the last block's end.
-    private var predecessorStarts: [Int] = []
+    /// The reached blocks that lead to each block, grouped by `BlockID`, each group in the order the walk followed
+    /// their edges.
+    private var predecessorGroups = BlockGroups()
     /// The position of each block in `preorder`, indexed by `BlockID`; `unreached` for a block no path reaches.
     private var reachedAt: [Int]
     /// The position in `preorder` of the last block the walk reached from each block, indexed by `BlockID`. The
@@ -212,9 +209,10 @@ public struct DataflowSolver<State: DataflowState> {
         lastReachedFrom = Array(repeating: Self.unreached, count: body.blocks.count)
 
         // Walk depth first from the entry, holding the path walked so far and how many of each block's successors
-        // it has followed. A block joins the postorder once all its successors are followed.
+        // it has followed. A block joins the postorder once all its successors are followed, and each edge followed
+        // is kept as its source, grouped by the block it leads into.
         var path: [(block: BlockID, followed: Int)] = []
-        var edges: [Edge] = []
+        var edges: [(group: Int, block: BlockID)] = []
         reach(BlockID(index: 0), from: &path)
         while let (block, followed) = path.last {
             let successors = body.blocks[block.index].terminator.successors
@@ -228,20 +226,20 @@ public struct DataflowSolver<State: DataflowState> {
             // Follow the next successor, and walk on from it the first time it is reached.
             path[path.count - 1].followed += 1
             let successor = successors[followed]
-            edges.append(Edge(source: block, target: successor))
+            edges.append((successor.index, block))
             guard reachedAt[successor.index] == Self.unreached else { continue }
             reach(successor, from: &path)
         }
 
-        (predecessorList, predecessorStarts) = Self.predecessors(along: edges, blockCount: body.blocks.count)
+        predecessorGroups = BlockGroups(edges, groupCount: body.blocks.count)
     }
 
     /// How many blocks the function has, reached or not.
-    var blockCount: Int { predecessorStarts.count - 1 }
+    var blockCount: Int { predecessorGroups.groupCount }
 
     /// The reached blocks that lead to `block`, in the order the walk followed their edges.
     @usableFromInline func predecessors(of block: BlockID) -> ArraySlice<BlockID> {
-        predecessorList[predecessorStarts[block.index]..<predecessorStarts[block.index + 1]]
+        predecessorGroups[block.index]
     }
 
     /// Whether the walk reached `block` while it walked on from `ancestor`, so `ancestor` lies on the walk's path to
@@ -257,35 +255,6 @@ public struct DataflowSolver<State: DataflowState> {
         preorder.append(block)
         path.append((block, 0))
     }
-
-    /// The sources of `edges`, the edges between the blocks of a function of `blockCount` blocks, gathered by the
-    /// block each leads into, in order within each block, and where each block's sources begin, then where the last
-    /// block's end.
-    private static func predecessors(along edges: [Edge], blockCount: Int) -> (list: [BlockID], starts: [Int]) {
-        // Count the edges into each block, then add up the counts before each block to find where its sources begin.
-        var starts = Array(repeating: 0, count: blockCount + 1)
-        for edge in edges {
-            starts[edge.target.index + 1] += 1
-        }
-        for index in 0..<blockCount {
-            starts[index + 1] += starts[index]
-        }
-
-        // Place each source at the next free place in its block's run, which keeps the edges' order in the run.
-        var list = Array(repeating: BlockID(index: 0), count: edges.count)
-        var next = starts
-        for edge in edges {
-            list[next[edge.target.index]] = edge.source
-            next[edge.target.index] += 1
-        }
-        return (list, starts)
-    }
-}
-
-/// An edge between two blocks of a function, from the block whose terminator goes on to the other.
-private struct Edge {
-    let source: BlockID
-    let target: BlockID
 }
 
 /// The reached blocks in the order a forward walk visits them: each after the blocks that lead to it, and each loop's
@@ -301,23 +270,23 @@ private struct Edge {
 
         // Each loop's blocks, and at `blockCount` the blocks in no loop, in reverse postorder, which puts each block
         // after those that lead to it, leaving out the edges back to a loop's header.
-        var members = Array(repeating: [BlockID](), count: blockCount + 1)
-        for block in order.postorder.reversed() {
-            members[loops.header[block.index]?.index ?? blockCount].append(block)
+        let loopOfEachBlock = order.postorder.reversed().map { block in
+            (group: loops.header[block.index]?.index ?? blockCount, block: block)
         }
+        let members = BlockGroups(loopOfEachBlock, groupCount: blockCount + 1)
 
         // Add the members of each loop in turn, from the blocks in no loop out, putting each loop's members in place
-        // of its header, right after it.
-        var pending: [(loop: Int, next: Int)] = [(blockCount, 0)]
+        // of its header, right after it. Each loop pending holds the position of its next member in `members`.
+        var pending: [(loop: Int, next: Int)] = [(blockCount, members[blockCount].startIndex)]
         while let (loop, next) = pending.last {
-            guard next < members[loop].count else {
+            guard next < members[loop].endIndex else {
                 pending.removeLast()
                 continue
             }
             pending[pending.count - 1].next += 1
             let block = members[loop][next]
             blocks.append(block)
-            if loops.isHeader[block.index] { pending.append((block.index, 0)) }
+            if loops.isHeader[block.index] { pending.append((block.index, members[block.index].startIndex)) }
         }
     }
 }
@@ -334,19 +303,15 @@ private struct InnermostLoops {
     /// The block that stands for each block's outermost loop found so far, indexed by `BlockID`: itself until a loop
     /// takes it in, and otherwise the next block on the way to that loop's header.
     private var outermost: [BlockID]
-    /// The edges into each block from blocks the walk didn't reach from it, indexed by `BlockID`. A loop that a path
-    /// enters past its header has each such edge taken as one into the header.
-    private var entries: [[BlockID]]
+    /// The blocks that enter each header's loop past the header, by the header's `BlockID` index, each taken as a
+    /// source of an edge into the header. Only a loop with more than one way in has any.
+    private var entriesPastHeader: [Int: [BlockID]] = [:]
 
     init(_ order: BlockOrder) {
         let blockCount = order.blockCount
         header = Array(repeating: nil, count: blockCount)
         isHeader = Array(repeating: false, count: blockCount)
         outermost = (0..<blockCount).map { BlockID(index: $0) }
-        entries = Array(repeating: [], count: blockCount)
-        for block in order.preorder {
-            entries[block.index] = order.predecessors(of: block).filter { !order.isAncestor(block, of: $0) }
-        }
 
         for block in order.preorder.reversed() {
             takeInLoop(headedBy: block, in: order)
@@ -356,38 +321,51 @@ private struct InnermostLoops {
     /// Takes the blocks of the loop that `candidate` heads into it, where an edge leads back to `candidate`, and marks
     /// `candidate` as a header. Each loop found already joins whole, through its outermost header.
     private mutating func takeInLoop(headedBy candidate: BlockID, in order: BlockOrder) {
-        var members: [BlockID] = []
-        var isMember: Set<Int> = []
+        var loop = LoopMembers()
 
         // The blocks that edges back to the candidate come from begin the loop.
         for source in order.predecessors(of: candidate) where order.isAncestor(candidate, of: source) {
             isHeader[candidate.index] = true
             let member = outermostLoop(of: source)
-            if member != candidate, isMember.insert(member.index).inserted { members.append(member) }
+            if member != candidate { loop.add(member) }
         }
 
-        // The loop takes in each block that leads into a block of it, up to the header.
+        // The loop takes in each block that leads into a block of it, up to the header: those the walk didn't reach
+        // from the member, and those taken as entering it past its own loop's header.
         var next = 0
-        while next < members.count {
-            let member = members[next]
+        while next < loop.blocks.count {
+            let member = loop.blocks[next]
             next += 1
-            for entry in entries[member.index] {
-                let outside = outermostLoop(of: entry)
-                // A block the walk didn't reach from the header enters the loop past it, so the edge is taken as one
-                // into the header, and the block stays outside the loop.
-                guard order.isAncestor(candidate, of: outside) else {
-                    entries[candidate.index].append(outside)
-                    continue
-                }
-                if outside != candidate, isMember.insert(outside.index).inserted { members.append(outside) }
+            for entry in order.predecessors(of: member) where !order.isAncestor(member, of: entry) {
+                takeIn(entry, toLoopOf: candidate, joining: &loop, in: order)
+            }
+            for entry in entriesPastHeader[member.index, default: []] {
+                takeIn(entry, toLoopOf: candidate, joining: &loop, in: order)
             }
         }
 
         // Each member's innermost loop is this one, and the loop stands for the member from now on.
-        for member in members {
+        for member in loop.blocks {
             header[member.index] = candidate
             outermost[member.index] = candidate
         }
+    }
+
+    /// Takes the loop around `entry`, a block that leads into a member of the loop `candidate` heads, into that loop.
+    private mutating func takeIn(
+        _ entry: BlockID,
+        toLoopOf candidate: BlockID,
+        joining loop: inout LoopMembers,
+        in order: BlockOrder,
+    ) {
+        let outside = outermostLoop(of: entry)
+        // A block the walk didn't reach from the header enters the loop past it, so the edge is taken as one into the
+        // header, and the block stays outside the loop.
+        guard order.isAncestor(candidate, of: outside) else {
+            entriesPastHeader[candidate.index, default: []].append(outside)
+            return
+        }
+        if outside != candidate { loop.add(outside) }
     }
 
     /// The header of the outermost loop found so far that `block` lies in, or `block` itself where it lies in none.
@@ -405,5 +383,16 @@ private struct InnermostLoops {
             current = next
         }
         return root
+    }
+}
+
+/// The blocks a loop takes in so far, each once, in the order it took them in.
+private struct LoopMembers {
+    private(set) var blocks: [BlockID] = []
+    private var isMember: Set<Int> = []
+
+    /// Takes in `block`, unless the loop holds it already.
+    mutating func add(_ block: BlockID) {
+        if isMember.insert(block.index).inserted { blocks.append(block) }
     }
 }
