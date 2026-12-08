@@ -39,13 +39,13 @@ public struct TargetMachine: ~Copyable {
                                       optimizes ? LLVMCodeGenLevelDefault : LLVMCodeGenLevelNone,
                                       LLVMRelocPIC, LLVMCodeModelDefault)
 
-        // Code that isn't optimised takes fast instruction selection, which costs far less for each block than the
-        // global selection some targets default to, such as AArch64's. It hands what it can't select to the full
-        // selector, so it selects every instruction either way.
+        // Unoptimised code takes fast instruction selection, which costs far less for each block than the global
+        // selection AArch64 defaults to. What it can't select goes to the full selector.
         if !optimizes {
             LLVMSetTargetMachineGlobalISel(ref, 0)
             LLVMSetTargetMachineFastISel(ref, 1)
         }
+
         self.triple = triple
         targetName = String(cString: LLVMGetTargetName(target))
         self.optimizes = optimizes

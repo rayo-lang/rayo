@@ -32,7 +32,7 @@ struct StackSlotTests {
         #expect(stackBytes <= largeArrayBytes + smallFrameBytes)
     }
 
-    @Test func `every slot a function has, but a parameter's, lives only while what it holds is in use`() throws {
+    @Test func `every slot but a parameter's lives only while what it holds is in use, in a release build`() throws {
         try withEmitted(executable(slotsOfEveryKind), in: .release) { module in
             let main = try function(named: RuntimeFunction.main.symbol, in: module)
             let allocated = instructions(.allocate, in: main).map { String($0.anyValue.text.split(separator: " ")[0]) }

@@ -150,7 +150,7 @@ public struct Module: ~Copyable {
     /// The declaration of LLVM's intrinsic `name` that takes and returns values of `type`.
     public func intrinsic(named name: String, overloadedOn type: some TypeHandle) -> Function {
         let id = LLVMLookupIntrinsicID(name, name.utf8.count)
-        var overload = Optional(type.anyType.ref)
+        var overload: LLVMTypeRef? = type.anyType.ref
         return Function(LLVMGetIntrinsicDeclaration(ref, id, &overload, 1))
     }
 }

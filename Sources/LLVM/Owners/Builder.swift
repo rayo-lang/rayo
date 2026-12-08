@@ -243,10 +243,10 @@ public struct Builder: ~Copyable {
     /// builder is in, on `slot`.
     private func callLifetimeMarker(_ marker: UInt32, on slot: PointerValue) {
         let module = LLVMGetGlobalParent(LLVMGetBasicBlockParent(LLVMGetInsertBlock(ref)))
-        var overload = LLVMTypeOf(slot.ref)
+        var overload: LLVMTypeRef? = LLVMTypeOf(slot.ref)
         let declaration = LLVMGetIntrinsicDeclaration(module, marker, &overload, 1)
         let type = LLVMIntrinsicGetType(context.ref, marker, &overload, 1)
-        var argument = Optional(slot.ref)
+        var argument: LLVMValueRef? = slot.ref
         LLVMBuildCall2(ref, type, declaration, &argument, 1, "")
     }
 
