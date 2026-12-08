@@ -28,11 +28,9 @@ struct Demangler {
         return demangler.function()
     }
 
-    /// Reads the whole symbol: the prefix, the module, `F` and the function's name, then its parameters up to `E`.
+    /// Reads the whole symbol: the prefix, the function's owner and name, then its parameters up to `E`.
     private mutating func function() -> String? {
-        guard skip(Mangler.prefix), let module = module(), skip("F"), let base = name() else {
-            return nil
-        }
+        guard skip(Mangler.prefix), let (module, base) = ownerAndName() else { return nil }
 
         var parameters: [(label: String?, type: String)] = []
         while !skip("E") {
@@ -59,6 +57,20 @@ struct Demangler {
             if skip(convention.mangledCode) { return convention }
         }
         return .owned
+    }
+
+    /// Reads a function's owner and its name. A module's own function follows its module and `F`, and gives its
+    /// name, while a static function follows its struct and `S`, and gives the struct, a `.` and its name.
+    private mutating func ownerAndName() -> (module: String, name: String)? {
+        // A module starts with its name's length, and a struct's type with `N`.
+        if position < end, Self.isDigit(bytes[position]) {
+            guard let module = module(), skip("F"), let name = name() else { return nil }
+            return (module, name)
+        }
+        guard skip("N"), let module = module(), let owner = name(), skip("E"), skip("S"), let name = name() else {
+            return nil
+        }
+        return (module, "\(owner).\(name)")
     }
 
     /// Reads a module: its name, or a back-reference to one.

@@ -1,3 +1,4 @@
+import RayoDiagnostics
 import Testing
 import RayoSyntax
 
@@ -47,6 +48,17 @@ struct DeclarationTests {
         #expect(functions.map(\.name) == ["f", "g", "h"])
         #expect(functions.map { $0.modifiers.map(\.kind) } == [[.static], [.static], []])
         #expect(functions[0].modifiers.map { [$0.range.start.column, $0.range.end.column] } == [[1, 7]])
+    }
+
+    @Test func `a modifier written twice is reported at its repeat, and kept once`() {
+        let (file, diagnostics) = Parser.parse("struct S {\n    static static func f() {}\n}")
+        #expect(diagnostics.map(\.code) == [.repeatedModifier(modifier: "static")])
+        guard case .structure(let structure)? = file.declarations.first,
+              case .function(let function)? = structure.members.first else {
+            Issue.record("expected a struct with a function, found \(file.declarations)")
+            return
+        }
+        #expect(function.modifiers.map(\.kind) == [.static])
     }
 
     @Test func `'Self' names a type, and a value that is called or whose member is taken`() throws {

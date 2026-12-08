@@ -5,8 +5,8 @@ import RayoLoweringTestSupport
 @testable import RayoLLVM
 import Testing
 
-/// A program whose `move` takes a struct, a scalar, an array and a pointer, and which prints through each of std's
-/// prints.
+/// A program whose `move` takes a struct, a scalar, an array and a pointer, whose struct has a static function, and
+/// which prints through each of std's prints.
 private let program = """
     func main() {
         let u: UInt = 2
@@ -17,16 +17,20 @@ private let program = """
         var buffer: [3 of *Int8] = .init(repeating: unsafe ptr(to: byte))
         let pair = Pair(a: 1, b: 2)
         move(&pair, to: mutable buffer)
+        Pair.make()
     }
-    struct Pair(var a: Int, var b: Int)
+    struct Pair(var a: Int, var b: Int) {
+        static func make() {}
+    }
     func move(_ pair: &Pair, to buffer: mutable &[3 of *Int8]) {
         print(pair.a)
         _ = buffer[0]
     }
     """
 
-/// A program whose `main` calls a function of each signature that `symbol(of:)` is asked about, beside the struct
-/// `Pair`. Its own `print`s leave std's `print` of an Int to a std function, `printInStd`, to call.
+/// A program whose `main` calls a function of each signature that `symbol(of:)` is asked about, among them the static
+/// functions of the structs `Pair` and `Other`. Its own `print`s leave std's `print` of an Int to a std function,
+/// `printInStd`, to call.
 private let signatures = """
     func main() {
         var n = 1
@@ -56,8 +60,21 @@ private let signatures = """
         move(&p, to: mutable buffer)
         swap(mutable p, mutable q)
         g([1, 2], [3, 4], unsafe ptr(to: ints))
+        make()
+        Pair.make()
+        Pair.make(a: 1)
+        Pair.add(&p)
+        Other.make()
     }
-    struct Pair(var a: Int, var b: Int)
+    struct Pair(var a: Int, var b: Int) {
+        static func make() {}
+        static func make(a: Int) {}
+        static func add(_ x: &Pair) {}
+    }
+    struct Other {
+        static func make() {}
+    }
+    func make() {}
     func print(_ x: Int) {}
     func print(_ x: Bool) {}
     func f(a: Int) {}
@@ -87,6 +104,7 @@ struct MangledSymbolTests {
             #expect(names.isSuperset(of: [
                 ".Y4mainF4mainE",
                 ".Y4mainF4move0RNB_4PairE2toWN3std5ArrayINBq_7PointerINBq_4Int8EEEK3_EEE",
+                ".YN4main4PairES4makeE",
                 ".Y3stdF5print0NB_3IntEE",
                 ".Y3stdF5print0NB_4UIntEE",
                 ".Y3stdF5print0NB_4BoolEE",
@@ -117,6 +135,9 @@ struct MangledSymbolTests {
         ("main.f(ab: Int, _: Int)", "main.f(a: Int, b: Int)"),
         // A repeated type and a type spelled once.
         ("main.f(_: Pair, _: Pair)", "main.f(_: Pair, _: [1 of Pair])"),
+        // A struct's static function and a program's function of one name, and two structs' static functions.
+        ("main.make()", "main.Pair.make()"),
+        ("main.Pair.make()", "main.Other.make()"),
     ])
     func `two functions the language tells apart are two symbols`(first: String, second: String) throws {
         #expect(try symbol(of: first) != symbol(of: second))
@@ -151,6 +172,9 @@ struct MangledSymbolTests {
             "main.g(_: [2 of Int], _: [2 of Int], _: *[2 of Int])",
             ".Y4mainF1g0N3std5ArrayINB9_3IntEK2_EE0B8_0NB9_7PointerIB8_EEE",
         ),
+        // A static function is spelled after its struct, which a parameter of its type refers back to.
+        ("main.Pair.make(a: Int)", ".YN4main4PairES4make1aN3std3IntEE"),
+        ("main.Pair.add(_: &Pair)", ".YN4main4PairES3add0RB_E"),
     ])
     func `a function's symbol spells its module, name and parameters, and demangles to its qualified name`(
         qualifiedName: String, symbol expected: String,
@@ -165,6 +189,8 @@ struct MangledSymbolTests {
         ".Y4mainF1f0B9_E", ".Y4mainF1f0B_E", ".Y4mainF1f0NBz_1SEE", ".YB_F1fE", ".Y4mainF1f0N3std5ArrayIB8_K1_EEE",
         // A list of generic arguments holds one at least.
         ".Y4mainF1f0N3std5ArrayIEEE",
+        // A module's own function follows `F`, and a static function its struct and `S`.
+        ".YN4main4PairEF1fE", ".Y4mainS1fE",
     ])
     func `a name that isn't a symbol the scheme gives demangles to nothing`(name: String) {
         #expect(Demangler.qualifiedName(of: name) == nil)

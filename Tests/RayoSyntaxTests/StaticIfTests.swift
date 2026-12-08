@@ -82,7 +82,6 @@ struct StaticIfTests {
         ("static if a {\n    let x = 1\n}", [.missingDeclaration(found: .token("let"))]),
         ("static if a {} else if b {}", [.missingBlock(found: .token("if"))]),
         ("static if a {\n    func f() {}", [.unclosedBlock(found: .endOfFile)]),
-        ("struct S {\n    static static func f() {}\n}", [.repeatedModifier(modifier: "static")]),
         ("struct S {\n    static if a {}\n}", [.missingFuncAfterModifier(modifier: "static", found: .token("if"))]),
     ])
     func `malformed 'static if's`(source: String, expected: [ErrorCode]) {
