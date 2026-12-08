@@ -2,9 +2,9 @@ import RayoCheckedProgram
 
 /// A type as a symbol names it: by the module that declares it, its name and its generic arguments. Every type is
 /// spelled so, a scalar, an array and a pointer among them, as std declares them.
-struct SpelledType {
+struct SpelledType: Hashable {
     /// A generic argument: a type, or a value, such as an array's count.
-    enum Argument {
+    enum Argument: Hashable {
         case type(SpelledType)
         case value(Int)
     }
@@ -41,16 +41,4 @@ struct SpelledType {
     static let arrayName = "Array"
     /// The name of std's pointer type, which `*T` writes.
     static let pointerName = "Pointer"
-
-    /// The type as a symbol spells it with no back-reference in it, which tells it apart from every other type.
-    var fullSpelling: String {
-        let arguments = arguments.map { argument in
-            switch argument {
-            case .type(let type): type.fullSpelling
-            case .value(let value): "K\(value)_"
-            }
-        }
-        let generics = arguments.isEmpty ? "" : "I" + arguments.joined() + "E"
-        return "N\(module.description.utf8.count)\(module)\(name.utf8.count)\(name)" + generics + "E"
-    }
 }

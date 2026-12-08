@@ -12,8 +12,8 @@ struct Mangler {
     private var spelled = ""
     /// Where in the symbol each module was first spelled.
     private var modules: [ModuleName: Int] = [:]
-    /// Where in the symbol each type was first spelled, by its spelling with no back-reference in it.
-    private var types: [String: Int] = [:]
+    /// Where in the symbol each type was first spelled.
+    private var types: [SpelledType: Int] = [:]
 
     /// The symbol of `function`, a function the source writes, such as `.Y4mainF1f0N3std3IntEE` for `main.f(_: Int)`.
     static func symbol(of function: FunctionDeclaration) -> String {
@@ -46,8 +46,7 @@ struct Mangler {
     /// Spells `type` as `N`, its module, its name, its generic arguments between `I` and `E`, and `E`, or as a
     /// back-reference where the symbol spelled it already.
     private mutating func spell(_ type: SpelledType) {
-        let key = type.fullSpelling
-        if let offset = types[key] {
+        if let offset = types[type] {
             spelled += Self.backReference(to: offset)
             return
         }
@@ -62,7 +61,7 @@ struct Mangler {
             spelled += "E"
         }
         spelled += "E"
-        types[key] = start
+        types[type] = start
     }
 
     /// Spells a generic argument: a type, or a value as `K`, the number and `_`.
