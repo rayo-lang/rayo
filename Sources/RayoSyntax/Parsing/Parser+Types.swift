@@ -22,6 +22,9 @@ extension Parser {
             return try parseNested(.arrayType) { parser throws(ParseFailure) in try parser.parseArrayType(from: start) }
         }
 
+        // `Self` names the type whose body it is written in.
+        if consume(.Self) { return .named(Keyword.Self.rawValue, range: range(from: start)) }
+
         // Any other type is named.
         let (name, _) = try expectIdentifier(else: ErrorCode.missingType)
         return .named(name, range: range(from: start))

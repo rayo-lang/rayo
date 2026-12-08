@@ -77,12 +77,12 @@ struct StaticIfTests {
     }
 
     @Test(arguments: [
-        ("static func f() {}", [ErrorCode.missingStaticIf(found: .token("func"))]),
+        ("static struct S", [ErrorCode.missingStaticIf(found: .token("struct"))]),
         ("func f() {\n    static let x = 1\n}", [.missingStaticIf(found: .token("let"))]),
         ("static if a {\n    let x = 1\n}", [.missingDeclaration(found: .token("let"))]),
         ("static if a {} else if b {}", [.missingBlock(found: .token("if"))]),
         ("static if a {\n    func f() {}", [.unclosedBlock(found: .endOfFile)]),
-        ("struct S {\n    static if a {}\n}", [.missingDeclaration(found: .token("static"))]),
+        ("struct S {\n    static if a {}\n}", [.missingFuncAfterModifier(modifier: "static", found: .token("if"))]),
     ])
     func `malformed 'static if's`(source: String, expected: [ErrorCode]) {
         #expect(errors(source) == expected)

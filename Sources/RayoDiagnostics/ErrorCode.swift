@@ -144,6 +144,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(142, error: "expected 'if' after 'static', found {found}")
     case missingStaticIf(found: FoundToken)
 
+    @Code(143, error: "expected 'func' after '{modifier}', found {found}")
+    case missingFuncAfterModifier(modifier: String, found: FoundToken)
+
     // MARK: Checking
 
     // A checking error takes a number from 201 to 299, then from 401 onwards, since ownership errors hold 301 to 399.
