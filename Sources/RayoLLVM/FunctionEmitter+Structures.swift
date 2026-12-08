@@ -27,6 +27,6 @@ extension FunctionEmitter {
         // ends.
         guard readsDestination else { return }
         copy(.place(target), to: address, with: builder)
-        builder.endLife(of: target.pointer)
+        endLife(of: target.pointer, with: builder)
     }
 }

@@ -99,7 +99,7 @@ extension FunctionEmitter {
         let slot = newTemporarySlot(of: target.signature.resultType, with: builder)
         emitCall(of: target, passing: arguments, resultSlot: slot, with: builder)
         if let address { copy(.place(slot), to: address, with: builder) }
-        builder.endLife(of: slot.pointer)
+        endLife(of: slot.pointer, with: builder)
     }
 
     /// Emits the call of `target` with `arguments`, writing its result to `resultSlot` where it is passed one, and
@@ -122,7 +122,7 @@ extension FunctionEmitter {
 
         // A slot the caller fills is the callee's for the call alone, so its life ends once the call returns.
         for slot in filledSlots {
-            builder.endLife(of: slot)
+            endLife(of: slot, with: builder)
         }
         return result
     }

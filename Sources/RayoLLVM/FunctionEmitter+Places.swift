@@ -82,8 +82,20 @@ extension FunctionEmitter {
     /// operation is done with it, so that slots whose lives don't overlap may share memory.
     func newTemporarySlot(of type: RayoType, with builder: borrowing Builder) -> Address {
         let slot = newSlot(of: type, with: builder)
-        builder.startLife(of: slot.pointer)
+        startLife(of: slot.pointer, with: builder)
         return slot
+    }
+
+    /// Emits the start of the life of the stack slot `slot`, where the build marks slots' lives.
+    func startLife(of slot: PointerValue, with builder: borrowing Builder) {
+        guard marksSlotLives else { return }
+        builder.startLife(of: slot)
+    }
+
+    /// Emits the end of the life of the stack slot `slot`, where the build marks slots' lives.
+    func endLife(of slot: PointerValue, with builder: borrowing Builder) {
+        guard marksSlotLives else { return }
+        builder.endLife(of: slot)
     }
 
     /// Emits the instructions that point at `place`, a local or the place at a pointer's address, or a part inside

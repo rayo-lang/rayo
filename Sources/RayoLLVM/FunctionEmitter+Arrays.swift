@@ -39,7 +39,7 @@ extension FunctionEmitter {
 
         // The code after the array goes on once the loop has filled it, and the count's life ends.
         program.builder.position(atEndOf: end)
-        program.builder.endLife(of: filled.pointer)
+        endLife(of: filled.pointer, with: program.builder)
     }
 
     /// Emits the check that `value`, a UInt, is an index into an array of `count` elements, at the builder's position.
@@ -72,6 +72,6 @@ extension FunctionEmitter {
         // ends.
         guard readsDestination else { return }
         copy(.place(target), to: address, with: builder)
-        builder.endLife(of: target.pointer)
+        endLife(of: target.pointer, with: builder)
     }
 }
