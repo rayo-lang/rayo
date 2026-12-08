@@ -221,7 +221,7 @@ struct OwnedModule: ~Copyable {
 - `Mutex` and `Atomic`, from `Synchronization`, guard state that threads share, in place of a lock.
 - A list that runs over several lines, of arguments, parameters or a literal's items, ends with a trailing comma, in place of a last item that ends without one.
 - An existential is spelled `any P`, in place of a bare `P`.
-- A declaration takes the least access its uses need: `private` where only its own scope uses it, the default `internal` where only its module does, and `public` where another module does. `internal import` brings in a module that only the importing module's implementation uses, and `public import` one whose types its `public` declarations show.
+- A declaration takes the least access its uses need, in place of a wider one: `private` where only its own scope uses it, `fileprivate` where only its file does, the default `internal` where only its module does, and `public` where another module does. `internal import` brings in a module that only the importing module's implementation uses, and `public import` one whose types its `public` declarations show.
 
 **Tests use Swift Testing's current forms.**
 
