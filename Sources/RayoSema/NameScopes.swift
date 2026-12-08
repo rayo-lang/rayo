@@ -74,8 +74,10 @@ final class NameScopes {
         // A call skips what can't be called, and no local or field can be, so a function or a type wins even over a
         // local whose declaration failed.
         case .call: functionMatch(for: name) ?? inScope ?? instanceField(named: name)
-        // A local or parameter shadows the fields of `self`, and both shadow the module's functions and types.
-        case .ordinary: inScope ?? instanceField(named: name) ?? moduleMatch(for: name, use: use)
+        // A local or parameter shadows the fields of `self`, which shadow the struct's static functions, which shadow
+        // the module's functions and types.
+        case .ordinary:
+            inScope ?? instanceField(named: name) ?? staticMatch(for: name) ?? moduleMatch(for: name, use: use)
         }
         let match = found ?? unreachableInstanceMember(named: name, at: range)
 
@@ -87,7 +89,7 @@ final class NameScopes {
     /// it finds, and `Self` the body's struct.
     func type(named name: String) -> RayoType? {
         if name == Keyword.Self.rawValue { return owner.map { .named(.structure($0)) } }
-        guard entries[name] == nil, instanceField(named: name) == nil,
+        guard entries[name] == nil, instanceField(named: name) == nil, staticMatch(for: name) == nil,
               case .type(let type)? = moduleMatch(for: name, use: .ordinary) else { return nil }
         return type
     }
@@ -102,13 +104,17 @@ final class NameScopes {
         return .type(.named(.structure(owner)))
     }
 
-    /// What a call of `name` finds among the functions: the static functions of the body's struct and the module's
-    /// functions of the name together, among which the call chooses, or the module's type of the name where neither
-    /// has one.
-    private func functionMatch(for name: String) -> NameMatch? {
+    /// The static functions called `name` of the body's struct, or nil where it has none.
+    private func staticMatch(for name: String) -> NameMatch? {
         let staticFunctions = owner.map { file.declarations.staticFunctions(named: name, of: $0) } ?? []
+        return staticFunctions.isEmpty ? nil : .functions(staticFunctions)
+    }
+
+    /// What a call of `name` finds among the functions. The struct's static functions and the module's functions of
+    /// the name are its candidates together, and the module's type of the name is found where there are none.
+    private func functionMatch(for name: String) -> NameMatch? {
         let moduleMatch = moduleMatch(for: name, use: .call)
-        guard !staticFunctions.isEmpty else { return moduleMatch }
+        guard case .functions(let staticFunctions)? = staticMatch(for: name) else { return moduleMatch }
         return switch moduleMatch {
         case .functions(let functions)?: .functions(staticFunctions + functions)
         default: .functions(staticFunctions)

@@ -119,7 +119,8 @@ struct CallChecker {
             let code = ErrorCode.noSuchMember(type: expressions.typeName(of: .named(.structure(id))), name: name)
             return reachingNothing(reporting: code, at: nameRange, passing: arguments)
         }
-        return call(among: candidates, named: "\(id.name).\(name)", passing: arguments, in: range)
+        let calledName = FunctionNamespace.staticMembers(of: id).signatureName(of: name)
+        return call(among: candidates, named: calledName, passing: arguments, in: range)
     }
 
     /// Checks `base.name(arguments)`, written at `range`, with `name` at `nameRange` and `base.name` at `calleeRange`:

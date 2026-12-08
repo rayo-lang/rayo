@@ -276,18 +276,18 @@ final class FileChecker {
         let id = nextID
         let owner = namespace.owner
         let parameters = function.parameters.map { parameter(from: $0, insideBodyOf: owner) }
-        let name = owner.map { "\($0.name).\(function.name)" } ?? function.name
-        let signature = Signature(name: name, target: .callee(.function(id)), parameters: parameters,
-                                  result: declaredResult(of: function, id, insideBodyOf: owner), namespace: namespace)
+        let signature = Signature(name: namespace.signatureName(of: function.name), target: .callee(.function(id)),
+                                  parameters: parameters, result: declaredResult(of: function, id, insideBodyOf: owner),
+                                  namespace: namespace)
         functions.append(DeclaredFunction(signature: signature, kind: .written(function)))
 
         guard let owner else { return declare(signature, at: function.nameRange) ? id : nil }
         return declareStatic(signature, named: function.name, of: owner, at: function.nameRange) ? id : nil
     }
 
-    /// Declares the static function `signature` describes as `name` among the struct `owner`'s, whose name the source
-    /// writes at `nameRange`, and returns whether calls can reach it. Reports one that takes arguments as a static
-    /// function before it does, which they can't.
+    /// Declares the static function `signature` describes as `name` among the struct `owner`'s, and returns whether
+    /// calls can reach it. One that takes the same arguments as an earlier one is reported at `nameRange`, since no
+    /// call could tell the two apart.
     private func declareStatic(_ signature: Signature, named name: String, of owner: StructID,
                                at nameRange: SourceRange) -> Bool {
         let isDeclared = declarations.declareStatic(signature, named: name, of: owner)

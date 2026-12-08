@@ -50,9 +50,9 @@ struct StructChecker {
         for (declaration, id) in zip(topLevel, ids) {
             guard case .structure(let declaration) = declaration else { continue }
             let structID: StructID? = if case .structure(let structID)? = id { structID } else { nil }
-            let fields = checkFields(of: declaration, insideBodyOf: structID, in: declarations)
+            let fields = checkFields(of: declaration, declaredIn: structID, in: declarations)
             reportMembers(of: declaration)
-            // A struct with no ID has its fields and members checked, and is declared no further.
+            // A struct with no ID has its fields checked and its members reported, and is declared no further.
             guard let id = structID else { continue }
             // IDs number the structs that have them in order, so each struct lies at its ID's index.
             precondition(id.index == declared.count, "a declared struct lies at its ID's index")
@@ -62,14 +62,14 @@ struct StructChecker {
     }
 
     /// Checks the fields of one struct, `id` where it has an ID, and returns what checking each found.
-    private func checkFields(of declaration: StructDecl, insideBodyOf id: StructID?,
+    private func checkFields(of declaration: StructDecl, declaredIn id: StructID?,
                              in declarations: Declarations) -> [CheckedField] {
         var names: Set<String> = []
         var fields: [CheckedField] = []
         for field in declaration.fields {
             let hasOwnName = checkName(of: field, besides: &names)
             reportDefault(of: field)
-            let type = checkType(of: field, insideBodyOf: id, in: declarations)
+            let type = checkType(of: field, declaredIn: id, in: declarations)
             fields.append(CheckedField(type: type, hasOwnName: hasOwnName))
         }
         return fields
@@ -107,7 +107,7 @@ struct StructChecker {
 
     /// Checks `field`'s type, written in the header of the struct `id` where it has an ID, and returns it, nil where it
     /// isn't known. Reports a field with neither a type nor a default value, and one whose type holds no value.
-    private func checkType(of field: FieldDecl, insideBodyOf id: StructID?, in declarations: Declarations)
+    private func checkType(of field: FieldDecl, declaredIn id: StructID?, in declarations: Declarations)
         -> RayoType? {
         // A field that writes no type has none to check.
         guard let written = field.type else {

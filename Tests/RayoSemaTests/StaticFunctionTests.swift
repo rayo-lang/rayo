@@ -82,7 +82,9 @@ struct StaticFunctionTests {
 
     @Test func `a static function is declared as its struct's, and a function of one name as its module's`() throws {
         let source = """
-            func main() {}
+            func main() {
+                _ = make() + S.make()
+            }
             func make() -> Int { 1 }
             struct S {
                 static func make() -> Int { 2 }
@@ -100,7 +102,7 @@ struct StaticFunctionTests {
         #expect(owner.name == "S")
     }
 
-    @Test func `with a static function and a program's function that fit a call equally, the call takes the first`() {
+    @Test func `with a static function and a program's function that fit equally, the struct's body takes its own`() {
         #expect(diagnostics("""
             func pick(_ x: Int) -> Bool { true }
             struct S {
@@ -125,16 +127,16 @@ struct StaticFunctionTests {
     }
 
     @Test(arguments: [
-        ("func f(_ e: Self) {}", "Self"),
-        ("func f() -> Self {}", "Self"),
-        ("func f() {\n    let x: Self = 1\n}", "Self"),
-        ("func f() {\n    _ = Self()\n}", "Self"),
-        ("func f() {\n    _ = Self.make()\n}", "Self"),
+        "func f(_ e: Self) {}",
+        "func f() -> Self {}",
+        "func f() {\n    let x: Self = 1\n}",
+        "func f() {\n    _ = Self()\n}",
+        "func f() {\n    _ = Self.make()\n}",
     ])
-    func `'Self' outside a type's body is reported where it is written`(source: String, covered: String) {
+    func `'Self' outside a type's body is reported where it is written`(source: String) {
         let reported = diagnostics(source)
         #expect(reported.map(\.code) == [.selfOutsideType])
-        #expect(coveredText(reported, in: source) == [covered])
+        #expect(coveredText(reported, in: source) == ["Self"])
     }
 
     @Test func `the error for 'Self' outside a type's body says what it names`() {
@@ -150,6 +152,30 @@ struct StaticFunctionTests {
             }
             """).map(\.description) == [
             "2:30: error[E0416]: 'hp' is an instance member of S, which a static function can't reach",
+        ])
+    }
+
+    @Test func `a static function named, not called, in a static function's body is a function, not a value`() {
+        #expect(diagnostics("""
+            struct S(var v: Int) {
+                static func v() -> Int { 1 }
+                static func grunt() -> Int { 2 }
+                static func f() {
+                    let g = grunt
+                    let w = v
+                }
+            }
+            """).map(\.code) == [.functionAsValue(name: "grunt"), .functionAsValue(name: "v")])
+    }
+
+    @Test(arguments: ["struct N(var next: *Self, var count: Int)", "struct N(var next: [2 of *Self])"])
+    func `'Self' names the struct in its fields' types`(declaration: String) {
+        #expect(diagnostics(declaration).map(\.description) == [])
+    }
+
+    @Test func `a field of type 'Self' makes the struct contain itself`() {
+        #expect(diagnostics("struct N(var next: Self)").map(\.description) == [
+            "1:8: error[E0239]: 'N' contains itself",
         ])
     }
 

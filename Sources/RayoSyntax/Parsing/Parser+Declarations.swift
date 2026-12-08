@@ -44,8 +44,8 @@ extension Parser {
         }
     }
 
-    /// `'static' 'if' …`, whose branches hold a file's items, or a declaration. A `static` followed by `func` begins a
-    /// function, which checking reports outside a type's body.
+    /// `'static' 'if' …`, whose branches hold a file's items, or a declaration. A `static` followed by `func` begins
+    /// a function, which checking reports outside a type's body.
     private mutating func parseFileItem() throws(DeclarationFailure) -> FileItem {
         guard current.isKeyword(.static), !peek().isKeyword(.func) else { return .declaration(try parseDeclaration()) }
         advance()
@@ -96,11 +96,17 @@ extension Parser {
         return DeclarationFailure()
     }
 
-    /// The modifiers before a function's `func`, such as `static`, in source order.
+    /// The modifiers before a function's `func`, such as `static`, in source order. A modifier written again is
+    /// reported, and kept once.
     private mutating func parseFuncModifiers() -> [FuncModifier] {
         var modifiers: [FuncModifier] = []
         while current.isKeyword(.static) {
-            modifiers.append(FuncModifier(kind: .static, range: advance().range))
+            let modifier = FuncModifier(kind: .static, range: advance().range)
+            if modifiers.contains(where: { $0.kind == modifier.kind }) {
+                report(.repeatedModifier(modifier: modifier.kind.rawValue), at: modifier.range)
+            } else {
+                modifiers.append(modifier)
+            }
         }
         return modifiers
     }
@@ -108,8 +114,7 @@ extension Parser {
     /// After the `func`: `identifier '(' parameters ')' ('->' type)? block`, of a function written with `modifiers`. A
     /// function whose header fails still has its body parsed, where a `{` comes next, and throws what it read.
     private mutating func parseFunction(modifiers: [FuncModifier]) throws(DeclarationFailure) -> FuncDecl {
-        var header = parseFunctionHeader()
-        header.modifiers = modifiers
+        let header = parseFunctionHeader(modifiers: modifiers)
 
         // After a header whose rest was skipped, only a `{` begins the body. A body that fails is reported, and kept
         // as none.
@@ -127,7 +132,7 @@ extension Parser {
             skipHeader()
             throw DeclarationFailure(parts: .externFunction(parameters: [], result: nil))
         }
-        let header = parseFunctionHeader()
+        let header = parseFunctionHeader(modifiers: [])
 
         // Code in the function's language defines it, so a body is reported, and parsed for its own errors.
         if current.isPunct(.lbrace) {
@@ -156,8 +161,8 @@ extension Parser {
 
     /// Reads a function's header, up to its body. A parameter that fails is kept as a failed one, and any other error
     /// skips the rest of the header, up to the `{` of a body.
-    private mutating func parseFunctionHeader() -> FunctionHeader {
-        var header = FunctionHeader()
+    private mutating func parseFunctionHeader(modifiers: [FuncModifier]) -> FunctionHeader {
+        var header = FunctionHeader(modifiers: modifiers)
         do throws(ParseFailure) {
             header.name = try expectIdentifier(else: ErrorCode.missingFunctionName)
             try expect(.lparen, else: ErrorCode.missingParameterList)

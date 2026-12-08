@@ -34,8 +34,7 @@ struct DeclarationTests {
         #expect(structure.members.map(summary(of:)) == ["func f", "struct T", "failed func g"])
     }
 
-    @Test func `a function written 'static func' carries the modifier, at a file's top level and in a struct's body`()
-        throws {
+    @Test func `a function written 'static func' carries the modifier, at a file's top level and in a struct's body`() {
         let file = Parser.parse("static func f() {}\nstruct S {\n    static func g() {}\n    func h() {}\n}").file
         guard case .function(let topLevel)? = file.declarations.first,
               case .structure(let structure)? = file.declarations.last else {

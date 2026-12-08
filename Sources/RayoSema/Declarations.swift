@@ -30,10 +30,8 @@ struct Declarations {
     /// Declares `signature`, unless a function with its name, labels and parameter types is declared already, and
     /// returns whether it did.
     mutating func declare(_ signature: Signature) -> Bool {
-        let others = functions[signature.name, default: []]
-        // A function whose labels and parameter types match one declared already isn't declared.
-        guard !others.contains(where: { $0.takesArguments(like: signature) }) else { return false }
-        functions[signature.name] = others + [signature]
+        guard let declared = Self.adding(signature, to: functions[signature.name, default: []]) else { return false }
+        functions[signature.name] = declared
         return true
     }
 
@@ -41,9 +39,15 @@ struct Declarations {
     /// parameter types is declared already, and returns whether it did.
     mutating func declareStatic(_ signature: Signature, named name: String, of id: StructID) -> Bool {
         let others = staticFunctions[id, default: [:]][name, default: []]
-        guard !others.contains(where: { $0.takesArguments(like: signature) }) else { return false }
-        staticFunctions[id, default: [:]][name] = others + [signature]
+        guard let declared = Self.adding(signature, to: others) else { return false }
+        staticFunctions[id, default: [:]][name] = declared
         return true
+    }
+
+    /// `others`, functions of one name, with `signature` added, or nil where one of them takes arguments with the
+    /// labels and parameter types it takes, so no call could tell the two apart.
+    private static func adding(_ signature: Signature, to others: [Signature]) -> [Signature]? {
+        others.contains { $0.takesArguments(like: signature) } ? nil : others + [signature]
     }
 
     /// The static functions of the struct `id` called `name`.

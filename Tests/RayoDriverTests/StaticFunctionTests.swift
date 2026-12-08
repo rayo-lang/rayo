@@ -29,6 +29,8 @@ struct StaticFunctionTests {
                 static func make() -> Item { Item(weight: 3) }
             }
             """
-        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "300\n10\n50\n3\n7\n110\n", errors: ""))
+        #expect(run(source, options: mode) == CommandResult(
+            exitCode: 0, output: "300\n10\n50\n3\n7\n110\n", errors: "",
+        ))
     }
 }

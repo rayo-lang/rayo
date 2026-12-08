@@ -147,6 +147,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(143, error: "expected 'func' after '{modifier}', found {found}")
     case missingFuncAfterModifier(modifier: String, found: FoundToken)
 
+    @Code(144, error: "'{modifier}' is written more than once")
+    case repeatedModifier(modifier: String)
+
     // MARK: Checking
 
     // A checking error takes a number from 201 to 299, then from 401 onwards, since ownership errors hold 301 to 399.
