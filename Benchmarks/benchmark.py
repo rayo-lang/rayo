@@ -75,9 +75,9 @@ PROGRAM_DESCRIPTIONS = [
     'loop-nest-D: a main of D loops, each in the body of the loop around it, and each testing a let: 5 lines',
     'loop-call-nest-D: a main of D loops, each in the body of the loop around it, the innermost printing the result '
     'of D calls, each an argument of the call around it: 7 lines',
-    'if-chain-N: a main of N ifs in a row, each testing a var and storing in it: N + 4 lines',
-    'functions-N: a main that prints the result of a call to each of N functions, each summing in a loop: 11 N + 2 '
-    'lines',
+    'if-chain-M: a main of M ifs in a row, each testing a var and storing in it: M + 4 lines',
+    'small-functions-M: a main that prints the result of a call to each of M functions, each summing in a loop: '
+    '11 M + 2 lines',
 ]
 
 
@@ -165,7 +165,7 @@ def if_chain(count):
     return f'func main() {{\n    var value = 3\n{chain}    print(value)\n}}\n'
 
 
-def functions(count):
+def small_functions(count):
     """A `main` that prints the result of a call to each of `count` functions, each of which sums in a loop, so each
     function adds the same small body."""
     calls = ''.join(f'    print(sum{n}(3))\n' for n in range(count))
@@ -195,7 +195,7 @@ def programs(sizes):
     made += [(f'loop-nest-{size}', loop_nest(size)) for size in sizes]
     made += [(f'loop-call-nest-{size}', loop_call_nest(size)) for size in sizes]
     made += [(f'if-chain-{size}', if_chain(size)) for size in sizes]
-    made += [(f'functions-{size}', functions(size)) for size in sizes]
+    made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
     return made
 
 
