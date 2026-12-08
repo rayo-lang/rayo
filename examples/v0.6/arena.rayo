@@ -1,0 +1,90 @@
+// A boss fights three grunts in an arena over four rounds. Before the first, a trap the boss set catches the last
+// grunt.
+//
+// Each round, the boss strikes the first grunt still standing twice, and each grunt still standing strikes the boss
+// back once. The program prints the round's number, then what the boss has left, then what each grunt has left. Once
+// the rounds are over, it prints the loot the boss would drop, and what it drops, and the loot of a fresh grunt.
+
+func main() {
+    var world = World(boss: Enemy.boss(hp: 120), enemies: [Enemy.grunt(), Enemy.grunt(), Enemy.grunt()])
+
+    // The trap strikes the last grunt where it stands, through a pointer to it.
+    let trapped = unsafe ptr(to: mutable world.enemies[2])
+    unsafe trapped.pointee.takeHit(14)
+
+    var round = 1
+    while round <= 4 {
+        // The boss strikes the first grunt still standing, where there is one.
+        let target = world.target()
+        if target < world.enemies.count {
+            world.enemies[target].takeHit(world.boss.attack, times: 2)
+        }
+
+        // Each grunt still standing strikes the boss back.
+        var i: UInt = 0
+        while i < world.enemies.count {
+            if world.enemies[i].isAlive() { world.boss.takeHit(world.enemies[i].attack) }
+            i += 1
+        }
+
+        print(round)
+        world.report()
+        round += 1
+    }
+
+    // The boss's loot, worked out on a copy and then dropped for good, and a fresh grunt's, which never fought.
+    let boss = consume world.boss
+    print((copy boss).loot())
+    print(boss.loot())
+    if Enemy.grunt().isAlive() { print(Enemy.grunt().loot()) }
+}
+
+struct Enemy(var hp: Int, let attack: Int) {
+    func isAlive() -> Bool { hp > 0 }
+
+    // Takes `damage` while the enemy still stands, down to no hp at all.
+    mutating func takeHit(_ damage: Int) {
+        if !isAlive() { return }
+        hp -= damage
+        if hp < 0 { hp = 0 }
+    }
+
+    // Takes `damage` the number of times `times` says.
+    mutating func takeHit(_ damage: Int, times: Int) {
+        var left = copy times
+        while left > 0 {
+            takeHit(damage)
+            left -= 1
+        }
+    }
+
+    // The gold an enemy drops as it ends: what it has left, and twice its attack.
+    consuming func loot() -> Int { hp + attack * 2 }
+
+    // Prints what the enemy has left, through a function it lends itself to.
+    func report() { show(self) }
+
+    static func grunt() -> Self { Self(hp: 30, attack: 5) }
+    static func boss(hp: Int) -> Self { Self(hp: copy hp, attack: 9) }
+}
+
+struct World(var boss: Enemy, var enemies: [3 of Enemy]) {
+    // The index of the first grunt still standing, or the grunts' count where none is.
+    func target() -> UInt {
+        var i: UInt = 0
+        while i < enemies.count && !enemies[i].isAlive() { i += 1 }
+        return i
+    }
+
+    // Prints what the boss has left, then what each grunt has left.
+    func report() {
+        boss.report()
+        var i: UInt = 0
+        while i < enemies.count {
+            self.enemies[i].report()
+            i += 1
+        }
+    }
+}
+
+func show(_ enemy: &Enemy) { print(enemy.hp) }
