@@ -88,6 +88,8 @@ Each benchmark runs `rayoc` to one stop point over one program, and is named `st
 - `if-nest-D` is a `main` that binds the value of D `if`s, each the value of the first branch of the `if` around it: 5 lines.
 - `loop-nest-D` is a `main` of D loops, each in the body of the loop around it, and each testing a `let`: 5 lines.
 - `loop-call-nest-D` is a `main` of D loops, each in the body of the loop around it, the innermost printing the result of D calls, each an argument of the call around it: 7 lines.
+- `if-chain-M` is a `main` of M `if`s in a row, each testing a `var` and storing in it, so each adds the same few blocks: M + 4 lines.
+- `small-functions-M` is a `main` that prints the result of a call to each of M functions, each summing in a loop, so each adds the same small body: 11 M + 2 lines.
 
 M is 200, 400, 800 and 1600 unless `--sizes` names others, N is five times M, D is M, and T twice M, which keeps the sum within how deep an expression may nest at the default sizes. `--stops` names the stop points to measure, such as `check,compile-debug`. The script measures the instructions `rayoc` retires and its peak memory, as the system reports them for the process, and its wall-clock time, and gives the median of three runs.
 
