@@ -3,8 +3,8 @@ import RayoDiagnostics
 import RayoSyntax
 
 /// Checks a file's structs, whose names are declared already: that their fields have names of their own and types
-/// that hold values, that none contains itself, and that their bodies declare only static functions, the one kind of
-/// member rayoc supports.
+/// that hold values, that none contains itself, and that their bodies declare only functions, the one kind of member
+/// rayoc supports.
 /// It declares the table of the structs that can be laid out, with their fields.
 struct StructChecker {
     /// A struct whose declaration took its name, with what checking each of its fields found, in declaration order.
@@ -75,13 +75,13 @@ struct StructChecker {
         return fields
     }
 
-    /// Reports each member that `declaration`'s body declares, at its name, but its static functions, since rayoc
-    /// supports no other member of a struct.
+    /// Reports each member that `declaration`'s body declares, at its name, but its functions, since rayoc supports
+    /// no other member of a struct.
     private func reportMembers(of declaration: StructDecl) {
         for member in declaration.members {
             // A member that failed to parse was reported already.
             if case .failed = member { continue }
-            if case .function(let function) = member, function.isStatic { continue }
+            if case .function = member { continue }
             if let nameRange = member.nameRange { errors.report(.unsupportedMember, at: nameRange) }
         }
     }

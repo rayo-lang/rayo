@@ -501,6 +501,27 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(417, error: "'{name}' is a static member of {type}; call it on the type, as '{type}.{name}'")
     case staticMemberThroughValue(name: String, type: TypeName)
 
+    @Code(418, error: "'{first}' and '{second}' differ only in how they take 'self', so no call could tell them apart")
+    case methodsDifferOnlyInSelf(first: String, second: String)
+
+    @Code(419, error: "{type} has a field and a method both called '{name}'")
+    case fieldAndMethodShareName(name: String, type: TypeName)
+
+    @Code(420, error: "'{modifier}' declares a method, so it needs a struct's body")
+    case methodModifierOutsideType(modifier: String)
+
+    @Code(421, error: "'{second}' can't be written with '{first}'")
+    case conflictingModifiers(first: String, second: String)
+
+    @Code(422, error: "'self' names a method's receiver, and this is in no method's body")
+    case selfOutsideMethod
+
+    @Code(423, error: "'self' can't change in a method that isn't 'mutating'; declare the method 'mutating'")
+    case changeOfSelfInPlainMethod
+
+    @Code(424, error: "'{name}' is a method of {type}; call it on a value of the type")
+    case methodThroughType(name: String, type: TypeName)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")

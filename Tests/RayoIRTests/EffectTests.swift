@@ -160,7 +160,7 @@ private let statementEffects = [
     StatementEffects(
         testDescription: "a call uses the accesses it passes after it reads its operands, in any order of arguments",
         main: "var x = 1\nlet y = 2\nbump(mutable x, y)",
-        effects: ["read %1 @8:21-8:22", "use a0"],
+        effects: ["read %2 @8:21-8:22", "use a0"],
     ),
     StatementEffects(
         testDescription: "an access to a place at an index a local holds reads that local, then begins",

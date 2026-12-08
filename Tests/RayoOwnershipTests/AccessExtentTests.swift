@@ -113,8 +113,10 @@ struct AccessExtentTests {
         ])
     }
 
-    @Test func `a read of a place that a live modify access overlaps conflicts with it`() throws {
-        // The call takes its second argument as a copy, which is read while the modify access is live.
+    @Test func `a copy for a call that lends its place for change is read before the access, so conflicts with none`()
+        throws {
+        // The call takes its second argument as a copy of the place it lends for change, read before its access
+        // begins.
         let source = """
             func main() {
                 var x = 1
@@ -122,10 +124,7 @@ struct AccessExtentTests {
             }
             func set(_ a: mutable &Int, _ b: Int) { a = b }
             """
-        #expect(try errors(in: source) == [
-            "3:20: error[E0312]: 'x' can't be used while 'x' is mutably borrowed",
-            "3:17: note: mutably borrowed here",
-        ])
+        #expect(try errors(in: source) == [])
     }
 
     @Test func `a change to a place before an access to it begins conflicts with none`() throws {

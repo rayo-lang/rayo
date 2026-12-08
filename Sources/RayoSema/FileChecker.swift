@@ -234,15 +234,15 @@ final class FileChecker {
         }
     }
 
-    /// Declares the file's functions in source order, and the static functions of each struct among them that has an
-    /// ID in `typeIDs`, which follows `topLevel.kept`. Returns the first `main` declared, which is where the program
-    /// starts.
+    /// Declares the file's functions in source order, and the static functions and methods of each struct among them
+    /// that has an ID in `typeIDs`, which follows `topLevel.kept`. Returns the first `main` declared, which is where
+    /// the program starts.
     private func declareFunctions(withTypeIDs typeIDs: [TypeID?]) -> FunctionID? {
         var main: FunctionID?
         for (declaration, typeID) in zip(topLevel.kept, typeIDs) {
             switch declaration {
             case .function(let function):
-                reportStatic(function)
+                reportModifiers(of: function)
                 guard let id = declareWritten(function, in: .module), function.name == "main" else { continue }
                 // A `main` takes no parameters.
                 if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.range) }
@@ -250,9 +250,10 @@ final class FileChecker {
             case .externFunction(let function):
                 declareExternal(function)
             case .structure(let structure):
-                guard case .structure(let id)? = typeID else { continue }
-                for case .function(let member) in structure.members where member.isStatic {
-                    _ = declareWritten(member, in: .staticMembers(of: id))
+                // A struct that can't be laid out has no value to call a method on, so its members aren't declared.
+                guard case .structure(let id)? = typeID, !declarations.types.hasFailed(named: id.name) else { continue }
+                for case .function(let member) in structure.members {
+                    _ = declareWritten(member, in: namespace(of: member, in: id))
                 }
                 // A function of the body that failed to parse might have been the one a call means.
                 for case .failed(let member) in structure.members {
@@ -266,12 +267,38 @@ final class FileChecker {
         return main
     }
 
-    /// Reports the `static` of `function`, which the file declares outside every type's body. The function is still
-    /// declared, so its calls report nothing more.
-    private func reportStatic(_ function: FuncDecl) {
-        for modifier in function.modifiers where modifier.kind == .static {
-            errors.report(.staticOutsideType, at: modifier.range)
+    /// Reports each modifier of `function`, which the file declares outside every type's body, where only a member
+    /// takes one. The function is still declared, so its calls report nothing more.
+    private func reportModifiers(of function: FuncDecl) {
+        for modifier in function.modifiers {
+            let code: ErrorCode = switch modifier.kind {
+            case .static: .staticOutsideType
+            case .mutating, .consuming: .methodModifierOutsideType(modifier: modifier.kind.rawValue)
+            }
+            errors.report(code, at: modifier.range)
         }
+    }
+
+    /// The namespace of `member`, a function in the body of the struct `id`: its static functions for a `static func`,
+    /// and otherwise its methods, taking `self` as `mutating` or `consuming` says, and borrowed where neither is
+    /// written. Reports a modifier that can't join one before it, which is left out.
+    private func namespace(of member: FuncDecl, in id: StructID) -> FunctionNamespace {
+        var namespace = FunctionNamespace.methods(of: id, receiver: .borrowed)
+        var first: FuncModifier?
+        for modifier in member.modifiers {
+            if let first {
+                errors.report(.conflictingModifiers(first: first.kind.rawValue, second: modifier.kind.rawValue),
+                              at: modifier.range)
+                continue
+            }
+            first = modifier
+            namespace = switch modifier.kind {
+            case .static: .staticMembers(of: id)
+            case .mutating: .methods(of: id, receiver: .mutable)
+            case .consuming: .methods(of: id, receiver: .owned)
+            }
+        }
+        return namespace
     }
 
     /// Declares `function` in `namespace`, and returns its ID where calls can reach it by its name.
@@ -286,8 +313,44 @@ final class FileChecker {
                                   namespace: namespace)
         functions.append(DeclaredFunction(signature: signature, kind: .written(function)))
 
-        guard let owner else { return declare(signature, at: function.nameRange) ? id : nil }
-        return declareStatic(signature, named: function.name, of: owner, at: function.nameRange) ? id : nil
+        return switch namespace {
+        case .module: declare(signature, at: function.nameRange) ? id : nil
+        case .staticMembers(let owner):
+            declareStatic(signature, named: function.name, of: owner, at: function.nameRange) ? id : nil
+        case .methods(let owner, _):
+            declareMethod(signature, named: function.name, of: owner, at: function.nameRange) ? id : nil
+        }
+    }
+
+    /// Declares the method `signature` describes as `name` among the struct `owner`'s, and returns whether calls can
+    /// reach it. One that takes the same arguments as an earlier one is reported at `nameRange`, and so is one whose
+    /// name a field of the struct has.
+    private func declareMethod(_ signature: Signature, named name: String, of owner: StructID,
+                               at nameRange: SourceRange) -> Bool {
+        let type = RayoType.named(.structure(owner))
+        if case .field? = declarations.member(named: name, of: type) {
+            errors.report(.fieldAndMethodShareName(name: name, type: declarations.typeName(of: type)), at: nameRange)
+        }
+
+        // Two methods that differ only in how they take `self` are reported naming both, as each declares it.
+        guard let clash = declarations.declareMethod(signature, named: name, of: owner) else { return true }
+        let code: ErrorCode = if clash.namespace == signature.namespace {
+            .functionDeclaredTwice(signature: "\(signature)")
+        } else {
+            .methodsDifferOnlyInSelf(first: Self.spelling(ofMethod: clash), second: Self.spelling(ofMethod: signature))
+        }
+        errors.report(code, at: nameRange)
+        return false
+    }
+
+    /// The method `signature` declares, as its declaration writes it, such as `mutating takeHit(_: Int)`.
+    private static func spelling(ofMethod signature: Signature) -> String {
+        let modifier = switch signature.namespace.receiver {
+        case .mutable?: "mutating "
+        case .owned?: "consuming "
+        case .borrowed?, nil: ""
+        }
+        return modifier + "\(signature)"
     }
 
     /// Declares the static function `signature` describes as `name` among the struct `owner`'s, and returns whether
@@ -464,10 +527,19 @@ final class FileChecker {
         guard let result = body(of: id).result else { return nil }
         // The function is named by the types its parameters resolve to, so a C alias written there names the type it
         // stands for, as every later stage does.
-        let parameters = function.signature.parameters.compactMap(\.declared)
+        let namespace = function.signature.namespace
+        let parameters = receiverParameter(of: namespace) + function.signature.parameters.compactMap(\.declared)
         let name = FunctionDeclaration.name(function.signature.name, parameters: parameters)
         return FunctionDeclaration(name: name, module: module, parameters: parameters, result: result,
-                                   kind: function.kind.functionKind, owner: function.signature.namespace.declaredOwner)
+                                   kind: function.kind.functionKind, owner: namespace.declaredOwner)
+    }
+
+    /// The parameter that takes a method's receiver, as the checked program declares it: its first, labeled `self`. A
+    /// function of any other namespace has none.
+    private func receiverParameter(of namespace: FunctionNamespace) -> [FunctionParameter] {
+        guard case .methods(let owner, let receiver) = namespace else { return [] }
+        return [FunctionParameter(label: Keyword.`self`.rawValue, convention: receiver,
+                                  type: .named(.structure(owner)))]
     }
 
     /// The body of the function `id`, checked when this first asks for it.
@@ -501,18 +573,18 @@ final class FileChecker {
     /// that `signature` declares.
     private func checkBody(of function: FuncDecl, as signature: Signature) -> BodyCheck {
         // Give the body a checker of its own.
-        let body = BodyChecker(file: self, parameters: function.parameters, declaredAs: signature.parameters,
-                               result: signature.result.type, insideBodyOf: signature.namespace.owningStruct)
+        let body = BodyChecker(file: self, function: function, declaredAs: signature)
 
         // A function not declared Void, whose body is a single expression, returns the expression's value.
         if signature.result.type != .void, let value = function.body.singleExpression {
             let returned = body.returned(value).flatMap { fittingWhereGivenByBody($0, of: signature) }
+            let statements = body.receiverUse + body.statements(returning: returned)
             return BodyCheck(result: bodyResult(of: signature, returning: returned),
-                             body: CheckedBody(locals: body.locals, statements: body.statements(returning: returned)))
+                             body: CheckedBody(locals: body.locals, statements: statements))
         }
 
         // Any other body is checked statement by statement, and a missing `return` on a path to its end is reported.
-        let statements = body.check(function.body)
+        let statements = body.receiverUse + body.check(function.body)
         reportMissingReturn(from: function, as: signature)
         return BodyCheck(result: signature.result.type, body: CheckedBody(locals: body.locals, statements: statements))
     }

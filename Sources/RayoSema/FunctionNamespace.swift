@@ -7,10 +7,21 @@ enum FunctionNamespace: Equatable {
     case module
     /// The static members of a struct, which a call reaches through the struct, and its own bodies by bare name.
     case staticMembers(of: StructID)
+    /// The methods of a struct, each taking `self` as `receiver` says, which a call reaches through a value of the
+    /// struct, and the struct's methods by bare name, on their own `self`.
+    case methods(of: StructID, receiver: ParameterConvention)
 
     /// The struct whose body declares the function, or nil for a module's function.
     var owningStruct: StructID? {
-        if case .staticMembers(let id) = self { id } else { nil }
+        switch self {
+        case .module: nil
+        case .staticMembers(let id), .methods(let id, _): id
+        }
+    }
+
+    /// How the function takes `self`, or nil where it is no method.
+    var receiver: ParameterConvention? {
+        if case .methods(_, let receiver) = self { receiver } else { nil }
     }
 
     /// The name a signature gives a function of the namespace called `name`, as a call through its struct writes it,
@@ -24,15 +35,17 @@ enum FunctionNamespace: Equatable {
         switch self {
         case .module: .module
         case .staticMembers(let id): .staticFunction(of: id)
+        case .methods(let id, _): .method(of: id)
         }
     }
 
-    /// How near a body that sees the namespace is to it, from 0 for the nearest: a struct's static members are nearer
-    /// to its own bodies than the module's functions are.
+    /// How near a body that sees the namespace is to it, from 0 for the nearest: a struct's methods are nearer to its
+    /// own bodies than its static functions are, and those nearer than the module's functions.
     var nearness: Int {
         switch self {
-        case .staticMembers: 0
-        case .module: 1
+        case .methods: 0
+        case .staticMembers: 1
+        case .module: 2
         }
     }
 }

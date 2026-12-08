@@ -112,7 +112,7 @@ struct UntaintedFailureTests {
             let file = Parser.parse("func main() {\n    break\n}").file
             guard case .declaration(.function(let main)) = file.items.first else { return }
             let checker = FileChecker(file, of: .program, for: .host)
-            let body = BodyChecker(file: checker, parameters: [], declaredAs: [], result: .void, insideBodyOf: nil)
+            let body = BodyChecker(file: checker, function: main, declaredAs: signature(returning: .void))
             _ = body.check(main.body)
         }
         #expect(try stoppedForUntaintedFailure(exit))
@@ -121,8 +121,10 @@ struct UntaintedFailureTests {
     @Test func `a single expression left out where no body is tainted stops the compiler`() async throws {
         let exit = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
             // A body whose single expression failed returns nothing.
-            let checker = FileChecker(Parser.parse("").file, of: .program, for: .host)
-            let body = BodyChecker(file: checker, parameters: [], declaredAs: [], result: .int, insideBodyOf: nil)
+            let file = Parser.parse("func f() -> Int { 1 }").file
+            guard case .declaration(.function(let function)) = file.items.first else { return }
+            let checker = FileChecker(file, of: .program, for: .host)
+            let body = BodyChecker(file: checker, function: function, declaredAs: signature(returning: .int))
             _ = body.statements(returning: nil)
         }
         #expect(try stoppedForUntaintedFailure(exit))
@@ -159,4 +161,9 @@ struct TaintedBodiesTests {
         }
         #expect(tainted == [false, true])
     }
+}
+
+/// The signature of a module's function that takes nothing and returns `result`.
+private func signature(returning result: RayoType) -> Signature {
+    Signature(name: "f", target: .callee(.function(FunctionID(index: 0))), parameters: [], result: .type(result))
 }

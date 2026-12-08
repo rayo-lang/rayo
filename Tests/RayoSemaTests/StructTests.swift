@@ -98,11 +98,11 @@ struct StructDeclarationTests {
     }
 
     @Test(arguments: [
-        ("struct S(var a: Int) {\n    func f() {}\n}", ["f"]),
-        ("struct S {\n    struct T\n    func f(x: &S) -> T {}\n}", ["T", "f"]),
-        ("struct S {\n    func f(x) {}\n    func g() {}\n}", ["g"]),
+        ("struct S(var a: Int) {\n    struct T\n}", ["T"]),
+        ("struct S {\n    struct T\n    extern(c) func f()\n}", ["T", "f"]),
+        ("struct S {\n    struct T(var 1)\n    struct U\n}", ["U"]),
     ])
-    func `a member in a struct's body is reported at its name, and one that failed to parse isn't`(
+    func `a member in a struct's body that is no function is reported at its name, and one that failed to parse isn't`(
         declaration: String, covered: [String],
     ) {
         let source = "func main() {}\n" + declaration
@@ -113,9 +113,9 @@ struct StructDeclarationTests {
     }
 
     // A struct's fields are written in parentheses after its name, so the error speaks of its body alone.
-    @Test func `a declaration in a struct's body is reported as unsupported`() {
-        #expect(diagnostics("func main() {}\nstruct S(var a: Int) {\n    func f() {}\n}").map(\.description) == [
-            "3:10: error[E0275]: declarations in a struct's body aren't supported",
+    @Test func `a declaration in a struct's body other than a function is reported as unsupported`() {
+        #expect(diagnostics("func main() {}\nstruct S(var a: Int) {\n    struct T\n}").map(\.description) == [
+            "3:12: error[E0275]: declarations in a struct's body aren't supported",
         ])
     }
 

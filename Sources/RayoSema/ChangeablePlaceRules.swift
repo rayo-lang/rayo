@@ -44,7 +44,7 @@ extension ChangeablePlaceRules {
         // A place that is its root whole had the root checked as the rules found it. A `let` field or a value
         // property inside the root never changes, whatever holds it, so it was reported ahead of the root.
         guard !changed.place.steps.isEmpty else { return changed }
-        if let refusal = refusal(toChangePartsOf: changed.place.root) {
+        if let refusal = refusal(toChangePartsOf: changed.place.root, holdsParts: true) {
             return refuse(refusal, at: changed.place.root.range)
         }
         return changed
@@ -82,10 +82,10 @@ extension ChangeablePlaceRules {
         return nil
     }
 
-    /// The error for a place that changes part of `root`, or nil where it may.
-    private func refusal(toChangePartsOf root: CheckedPlaceRoot) -> ErrorCode? {
+    /// The error for a place that changes `root`, whole or part by part, or nil where it may.
+    func refusal(toChangePartsOf root: CheckedPlaceRoot, holdsParts: Bool) -> ErrorCode? {
         switch root {
-        case .local(let local, _): refusal(toChange: local, holdsParts: true)
+        case .local(let local, _): refusal(toChange: local, holdsParts: holdsParts)
         case .temporary(let value): refusal(toChange: value)
         // The place at a pointer's address may change, whatever holds the pointer.
         case .pointee: nil
@@ -97,6 +97,8 @@ extension ChangeablePlaceRules {
         let declared = expressions.names[local]
         return switch ChangedPlace(local: declared.kind, isPart: holdsParts).refusal(of: change) {
         case nil: nil
+        // A plain method's `self` changes only in a `mutating` one.
+        case .borrowedParameter? where local == expressions.names.selfParameter: .changeOfSelfInPlainMethod
         case .borrowedParameter?:
             .changeOfBorrowedParameter(name: declared.name, type: expressions.typeName(of: declared.type))
         case .let?: refusal(toChangeLet: declared.name)
