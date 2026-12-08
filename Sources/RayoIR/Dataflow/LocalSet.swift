@@ -10,8 +10,8 @@ package struct LocalSet: Equatable {
     /// The bits of a set of many locals, indexed the same way; empty in a set of few.
     private var manyWords: PersistentArray<UInt64>
 
-    /// The most words a set keeps in one array: about as much memory as the two nodes that a persistent array copies
-    /// for a change, so copying them whole costs no more than sharing them would.
+    /// The most words a set keeps in one array, which a change copies whole: up to this many, that one copy costs less
+    /// than the nodes a persistent array allocates, copies and frees for a change.
     private static let fewWordLimit = 64
 
     /// The set of none of the locals of a function that numbers its locals below `localCount`.
@@ -60,18 +60,29 @@ package struct LocalSet: Equatable {
     /// The locals that this set holds and `other`, a set of the same function's locals, leaves out, in the order of
     /// their IDs.
     package func locals(notIn other: LocalSet) -> [LocalID] {
-        // Of a set of many, only the words that differ from the other set's are looked at.
-        let words = fewWords.isEmpty ? manyWords.indices(differingFrom: other.manyWords) : Array(fewWords.indices)
         var locals: [LocalID] = []
-        for index in words {
-            // Each bit left in the word stands for one local, lowest first.
-            var bits = word(at: index) & ~other.word(at: index)
-            while bits != 0 {
-                locals.append(LocalID(index: index * UInt64.bitWidth + bits.trailingZeroBitCount))
-                bits &= bits - 1
+        // Of a set of many, only the words that differ from the other set's are looked at.
+        if fewWords.isEmpty {
+            for index in manyWords.indices(differingFrom: other.manyWords) {
+                addLocals(inWordAt: index, notIn: other, to: &locals)
+            }
+        } else {
+            for index in fewWords.indices {
+                addLocals(inWordAt: index, notIn: other, to: &locals)
             }
         }
         return locals
+    }
+
+    /// Adds to `locals`, in the order of their IDs, the locals of the word at `index` that this set holds and `other`
+    /// leaves out.
+    private func addLocals(inWordAt index: Int, notIn other: LocalSet, to locals: inout [LocalID]) {
+        // Each bit left in the word stands for one local, lowest first.
+        var bits = word(at: index) & ~other.word(at: index)
+        while bits != 0 {
+            locals.append(LocalID(index: index * UInt64.bitWidth + bits.trailingZeroBitCount))
+            bits &= bits - 1
+        }
     }
 
     private func word(at index: Int) -> UInt64 {
