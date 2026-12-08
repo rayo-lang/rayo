@@ -303,15 +303,18 @@ private struct InnermostLoops {
     /// The block that stands for each block's outermost loop found so far, indexed by `BlockID`: itself until a loop
     /// takes it in, and otherwise the next block on the way to that loop's header.
     private var outermost: [BlockID]
-    /// The blocks that enter each header's loop past the header, by the header's `BlockID` index, each taken as a
-    /// source of an edge into the header. Only a loop with more than one way in has any.
-    private var entriesPastHeader: [Int: [BlockID]] = [:]
+    /// The blocks of the loop being found.
+    private var members: LoopMembers
+    /// The blocks that enter a loop past its header, each taken as the source of an edge into the header.
+    private var entriesPastHeaders: PastHeaderEntries
 
     init(_ order: BlockOrder) {
         let blockCount = order.blockCount
         header = Array(repeating: nil, count: blockCount)
         isHeader = Array(repeating: false, count: blockCount)
         outermost = (0..<blockCount).map { BlockID(index: $0) }
+        members = LoopMembers(blockCount: blockCount)
+        entriesPastHeaders = PastHeaderEntries(blockCount: blockCount)
 
         for block in order.preorder.reversed() {
             takeInLoop(headedBy: block, in: order)
@@ -321,51 +324,48 @@ private struct InnermostLoops {
     /// Takes the blocks of the loop that `candidate` heads into it, where an edge leads back to `candidate`, and marks
     /// `candidate` as a header. Each loop found already joins whole, through its outermost header.
     private mutating func takeInLoop(headedBy candidate: BlockID, in order: BlockOrder) {
-        var loop = LoopMembers()
+        members.begin(candidate)
 
         // The blocks that edges back to the candidate come from begin the loop.
         for source in order.predecessors(of: candidate) where order.isAncestor(candidate, of: source) {
             isHeader[candidate.index] = true
             let member = outermostLoop(of: source)
-            if member != candidate { loop.add(member) }
+            if member != candidate { members.add(member) }
         }
 
         // The loop takes in each block that leads into a block of it, up to the header: those the walk didn't reach
         // from the member, and those taken as entering it past its own loop's header.
         var next = 0
-        while next < loop.blocks.count {
-            let member = loop.blocks[next]
+        while next < members.blocks.count {
+            let member = members.blocks[next]
             next += 1
             for entry in order.predecessors(of: member) where !order.isAncestor(member, of: entry) {
-                takeIn(entry, toLoopOf: candidate, joining: &loop, in: order)
+                takeIn(entry, toLoopOf: candidate, in: order)
             }
-            for entry in entriesPastHeader[member.index, default: []] {
-                takeIn(entry, toLoopOf: candidate, joining: &loop, in: order)
+            var pastHeader = entriesPastHeaders.first(into: member)
+            while let (entry, position) = pastHeader {
+                takeIn(entry, toLoopOf: candidate, in: order)
+                pastHeader = entriesPastHeaders.next(after: position)
             }
         }
 
         // Each member's innermost loop is this one, and the loop stands for the member from now on.
-        for member in loop.blocks {
+        for member in members.blocks {
             header[member.index] = candidate
             outermost[member.index] = candidate
         }
     }
 
     /// Takes the loop around `entry`, a block that leads into a member of the loop `candidate` heads, into that loop.
-    private mutating func takeIn(
-        _ entry: BlockID,
-        toLoopOf candidate: BlockID,
-        joining loop: inout LoopMembers,
-        in order: BlockOrder,
-    ) {
+    private mutating func takeIn(_ entry: BlockID, toLoopOf candidate: BlockID, in order: BlockOrder) {
         let outside = outermostLoop(of: entry)
         // A block the walk didn't reach from the header enters the loop past it, so the edge is taken as one into the
         // header, and the block stays outside the loop.
         guard order.isAncestor(candidate, of: outside) else {
-            entriesPastHeader[candidate.index, default: []].append(outside)
+            entriesPastHeaders.add(outside, into: candidate)
             return
         }
-        if outside != candidate { loop.add(outside) }
+        if outside != candidate { members.add(outside) }
     }
 
     /// The header of the outermost loop found so far that `block` lies in, or `block` itself where it lies in none.
@@ -386,13 +386,57 @@ private struct InnermostLoops {
     }
 }
 
-/// The blocks a loop takes in so far, each once, in the order it took them in.
+/// The blocks of the loop being found, each once, in the order it took them in. One serves every loop in turn, so
+/// finding a loop allocates nothing once an earlier one has grown its storage.
 private struct LoopMembers {
     private(set) var blocks: [BlockID] = []
-    private var isMember: Set<Int> = []
+    /// The header of the loop being found.
+    private var loop: BlockID?
+    /// The header of the last loop each block joined, indexed by `BlockID`, which tells whether this loop holds it.
+    private var lastLoop: [BlockID?]
+
+    init(blockCount: Int) {
+        lastLoop = Array(repeating: nil, count: blockCount)
+    }
+
+    /// Begins the loop that `header` heads, with no blocks.
+    mutating func begin(_ header: BlockID) {
+        blocks.removeAll(keepingCapacity: true)
+        loop = header
+    }
 
     /// Takes in `block`, unless the loop holds it already.
     mutating func add(_ block: BlockID) {
-        if isMember.insert(block.index).inserted { blocks.append(block) }
+        guard lastLoop[block.index] != loop else { return }
+        lastLoop[block.index] = loop
+        blocks.append(block)
+    }
+}
+
+/// The blocks that enter a loop past its header, by header, all held in one array as a list for each header.
+private struct PastHeaderEntries {
+    /// Each block, with the position of the next in its header's list, or nil at the list's end.
+    private var entries: [(block: BlockID, next: Int?)] = []
+    /// The position of the last block added for each header, indexed by the header's `BlockID`.
+    private var lastAdded: [Int?]
+
+    init(blockCount: Int) {
+        lastAdded = Array(repeating: nil, count: blockCount)
+    }
+
+    /// Adds `block` to those that enter the loop `header` heads.
+    mutating func add(_ block: BlockID, into header: BlockID) {
+        entries.append((block, lastAdded[header.index]))
+        lastAdded[header.index] = entries.count - 1
+    }
+
+    /// The last block added for `header`, and its position, or nil for a header with none.
+    func first(into header: BlockID) -> (block: BlockID, position: Int)? {
+        lastAdded[header.index].map { (entries[$0].block, $0) }
+    }
+
+    /// The block added before the one at `position` for the same header, and its position, or nil where none was.
+    func next(after position: Int) -> (block: BlockID, position: Int)? {
+        entries[position].next.map { (entries[$0].block, $0) }
     }
 }
