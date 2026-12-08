@@ -148,6 +148,14 @@ struct ReceiverErrorTests {
         ])
     }
 
+    @Test func `a 'mutating' call on part of a temporary is the error for changing the temporary`() {
+        let declarations = "struct Pair(var e: Enemy)\n" + enemy
+        #expect(errorLines(inMain: "Pair(e: makeEnemy()).e.takeHit(5)", beside: declarations) == [
+            "2:1: error[E0291]: changing 'Pair(e: makeEnemy())' does nothing, since it's dropped right after; "
+                + "store it in a 'var' first",
+        ])
+    }
+
     @Test(arguments: ["Pair(e: Enemy.grunt()).e.isAlive()", "Pair(e: Enemy.grunt()).e.loot()"])
     func `a field of a value that no local holds is no receiver`(call: String) {
         #expect(errorLines(inMain: "_ = \(call)", beside: "struct Pair(var e: Enemy)\n" + enemy) == [

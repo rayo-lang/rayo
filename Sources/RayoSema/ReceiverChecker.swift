@@ -9,7 +9,8 @@ struct ReceiverChecker {
     /// receiver it can't take so: a place that can't change, for a `mutating` method, and a part of a temporary.
     func argument(passing receiver: TypedPlace, as convention: ParameterConvention) -> CheckedArgument? {
         let (place, type) = receiver
-        // A temporary is a receiver whole alone: a part of one is no place a method reaches.
+        // A temporary is a receiver whole alone: a part of one is no place a method reaches. A `mutating` call on one
+        // is left to the changeability check below, whose error says why changing a temporary does nothing.
         if place.liesInTemporary, !place.steps.isEmpty, convention != .mutable {
             expressions.file.errors.report(.temporaryPartReceiver, at: place.range)
             return nil
