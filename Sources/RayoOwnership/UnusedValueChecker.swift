@@ -22,7 +22,7 @@ enum UnusedValueChecker {
                                    knowing: ())
         return unreadParameters(of: body, uses: uses) + body.blocks.indices.flatMap { index in
             let block = BlockID(index: index)
-            let stores = unreadStores(in: block, of: places, uses: uses)
+            let stores = unreadStores(in: block, of: places, effects: effects[block], uses: uses)
             guard let addressedAt else { return stores.map(\.error) }
             return errors(of: stores, in: block, addressed: addressedAt)
         }
@@ -56,30 +56,30 @@ enum UnusedValueChecker {
                    spelling: { name }, typeName: { .named("\(type)") })
     }
 
-    /// The stores in `block` of a value that no code reads, where `uses` says what code reads after each of them. A
-    /// block that no path reaches has no state, and nothing in it is checked.
+    /// The stores in `block` of a value that no code reads, where `effects` are the block's and `uses` says what code
+    /// reads after each of them. A block that no path reaches has no state, and nothing in it is checked.
     private static func unreadStores(
-        in block: BlockID, of places: PlaceTypes, uses: DataflowResults<AccessUseState>,
+        in block: BlockID, of places: PlaceTypes, effects: BlockEffects, uses: DataflowResults<AccessUseState>,
     ) -> [UnreadStore] {
-        let statements = places.body.blocks[block.index].statements
+        let statementCount = places.body.blocks[block.index].statements.count
         var stores: [UnreadStore] = []
         uses.walk(block) { point, state in
             // The state after a statement is the one at the point after it; the first point follows none.
-            guard point > 0, point <= statements.count else { return }
-            if let store = unreadStore(at: point - 1, of: statements, followedBy: state, in: places) {
+            guard point > 0, point <= statementCount else { return }
+            if let store = unreadStore(at: point - 1, making: effects[point - 1], followedBy: state, in: places) {
                 stores.append(store)
             }
         }
         return stores
     }
 
-    /// The store that the statement at `index` of `statements` makes, where it stores a value in a local that no code
-    /// reads, where the code after it uses what `uses` holds, or nil where it doesn't.
+    /// The store that the statement at `index` of its block makes, given its `effects`, where it stores a value in a
+    /// local that no code reads, where the code after it uses what `uses` holds, or nil where it doesn't.
     private static func unreadStore(
-        at index: Int, of statements: [Statement], followedBy uses: AccessUseState, in places: PlaceTypes,
+        at index: Int, making effects: ArraySlice<Effect>, followedBy uses: AccessUseState, in places: PlaceTypes,
     ) -> UnreadStore? {
         // A statement that stores a value does so last, so the code after the statement is the code after the store.
-        guard case .store(let destination)? = statements[index].effects.last else { return nil }
+        guard case .store(let destination)? = effects.last else { return nil }
         // A store that some code reads leaves nothing to report, and nor does one through a pointer, which reaches no
         // local.
         guard !uses.values.reads(destination.place), let local = destination.place.local else { return nil }
