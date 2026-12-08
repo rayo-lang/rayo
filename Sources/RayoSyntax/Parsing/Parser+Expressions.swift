@@ -117,15 +117,15 @@ extension Parser {
     /// After a `&`: the place it lends, `identifier postfix*`. A token other than a name first is reported, since a
     /// literal or a parenthesized expression is no place a name starts.
     private mutating func parseLent() throws(ParseFailure) -> Expr {
-        guard case .identifier = current.kind else { throw fail(ErrorCode.missingLentName) }
+        guard current.startsPlaceName else { throw fail(ErrorCode.missingLentName) }
         return try parsePostfix()
     }
 
     /// `identifier ('.' member | '[' expression ']')*`: a place that starts from a name, such as `e.party[i].hp`. A
     /// token other than a name first is reported as `error`.
     private mutating func parseNamedPlace(else error: ErrorCase) throws(ParseFailure) -> Expr {
-        let (name, nameRange) = try expectIdentifier(else: error)
-        return try parseParts(of: Expr(kind: .name(name), range: nameRange))
+        guard current.startsPlaceName, let name = current.labelSpelling else { throw fail(error) }
+        return try parseParts(of: Expr(kind: .name(name), range: advance().range))
     }
 
     /// After `base`: the parts of it that a place names, each a member after a `.` or an element between `[` and `]`,
@@ -193,9 +193,9 @@ extension Parser {
             Expr(kind: .name(name), range: advance().range)
 
         // `Self` is the name of the type whose body it is written in, which a call makes a value of, or whose member a
-        // `.` takes.
-        case .keyword(.Self):
-            Expr(kind: .name(Keyword.Self.rawValue), range: advance().range)
+        // `.` takes, and `self` the name of a method's receiver.
+        case .keyword(let keyword) where keyword == .Self || keyword == .`self`:
+            Expr(kind: .name(keyword.rawValue), range: advance().range)
 
         // A `.` with no value before it starts an implicit member.
         case .punct(.dot):

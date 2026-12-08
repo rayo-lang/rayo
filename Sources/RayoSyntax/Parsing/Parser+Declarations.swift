@@ -100,8 +100,8 @@ extension Parser {
     /// reported, and kept once.
     private mutating func parseFuncModifiers() -> [FuncModifier] {
         var modifiers: [FuncModifier] = []
-        while current.isKeyword(.static) {
-            let modifier = FuncModifier(kind: .static, range: advance().range)
+        while case .keyword(let keyword) = current.kind, let kind = FuncModifier.Kind(rawValue: keyword.rawValue) {
+            let modifier = FuncModifier(kind: kind, range: advance().range)
             if modifiers.contains(where: { $0.kind == modifier.kind }) {
                 report(.repeatedModifier(modifier: modifier.kind.rawValue), at: modifier.range)
             } else {

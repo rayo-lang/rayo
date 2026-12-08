@@ -3,7 +3,7 @@ public import RayoSource
 /// Reserved words. Other words, such as `borrows`, lex as identifiers.
 public enum Keyword: String, Sendable {
     case `let`, `var`, `func`, `struct`, `if`, `else`, `while`, `break`, `continue`, `return`, copy, `true`, `false`
-    case consume, `self`, `Self`, mutable, mutating, ref, unsafe, extern, `static`
+    case consume, consuming, `self`, `Self`, mutable, mutating, ref, unsafe, extern, `static`
 }
 
 /// Punctuation and operators. The lexer takes the longest match.
@@ -64,6 +64,14 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     public func isKeyword(_ keyword: Keyword) -> Bool { kind == .keyword(keyword) }
 
     /// How the token is spelled as an argument label, when it can be one: any identifier or keyword is one.
+    /// Whether the token is a name a place starts from: an identifier, or `self`.
+    var startsPlaceName: Bool {
+        switch kind {
+        case .identifier, .keyword(.`self`): true
+        default: false
+        }
+    }
+
     var labelSpelling: String? {
         switch kind {
         case .identifier(let name): name

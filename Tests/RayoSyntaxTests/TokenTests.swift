@@ -34,8 +34,10 @@ struct TokenTests {
     }
 
     @Test func `'Self' is a keyword, apart from 'self'`() {
-        let (lexed, _) = Lexer.tokenize("Self self Selfish")
-        #expect(lexed.map(\.kind) == [.keyword(.Self), .keyword(.`self`), .identifier("Selfish"), .eof])
+        let (lexed, _) = Lexer.tokenize("Self self Selfish consuming")
+        #expect(lexed.map(\.kind) == [
+            .keyword(.Self), .keyword(.`self`), .identifier("Selfish"), .keyword(.consuming), .eof,
+        ])
     }
 
     @Test func `a '&' is a token of its own, and '&&' stays one token`() {
