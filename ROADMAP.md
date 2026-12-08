@@ -1,6 +1,6 @@
 # Roadmap
 
-Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` builds it a small version at a time. Each version adds features of the spec end to end: a program that uses them parses, checks, compiles, links and runs. This file gives the feature set of each version, three versions ahead and no further.
+Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` builds it a small version at a time. Each version adds features of the spec end to end: a program that uses them parses, checks, compiles, links and runs. This file gives the feature set of each version up to v0.8, and after those the path to a standard library written in Rayo, a version to a line.
 
 ## What a version is
 
@@ -141,6 +141,42 @@ v0.7 adds:
 - the compile errors for a name in a payload that is already declared, and for patterns of one arm that bind different names;
 - the compile errors for `when mutable` of a place that isn't changeable, and for `when consume` of a place that can't be moved from ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from)).
 
+## v0.8: `for` loops and floating point
+
+A `for` loop runs its body once for each element of an inline array or each integer of a range, and its subject says what the loop does with the elements ([04](docs/spec/04-types/collections.md#iteration)). `Float` and `Double` are the IEEE 754 numbers of 32 and 64 bits ([04](docs/spec/04-types/numbers-and-math.md#floating-point)).
+
+v0.8 adds:
+
+- `for` loops over an inline array, written `for e in &a`, `for e in mutable a`, `for e in consume a` or over a value, such as a call's result ([04](docs/spec/04-types/collections.md#iteration));
+- a loop name as a `ref let` of each element under `&a`, a `ref var` of it under `mutable a`, and its owner under `consume a` or a value ([01](docs/spec/01-values-and-ownership/bindings.md#for-and-when-names));
+- the ranges `a..<b` and `a...b` of one integer type as a loop's subject, as `for i in 0..<n`, where `i` owns each integer ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays));
+- a loop that holds its subject's place borrowed, shared or for change, until the loop ends, under the law of exclusivity;
+- a `where` clause, which runs the body only where its condition holds, and `break` and `continue` in a `for` loop;
+- the compile error for a subject that is a bare place of an array, which names the marks that fit;
+- the compile errors for a loop name assigned as a whole, and for a change through a `ref let` name, which names `mutable`;
+- the compile errors for `mutable` of a subject that isn't changeable, and for `consume` of one that can't be moved from ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from));
+- `Float` and `Double`, each implicitly copyable as `Int` is, with float and integer literals typed by context, and a float literal that nothing gives another type as a `Double` ([04](docs/spec/04-types/numbers-and-math.md#numbers));
+- the arithmetic operators `+`, `-`, `*` and `/`, unary `-`, and the comparisons on two values of one floating-point type, each one IEEE 754 operation ([04](docs/spec/04-types/numbers-and-math.md#floating-point));
+- the conversions between a float and an integer, and between `Float` and `Double`, each written, as `Double(i)`, `Float(d)` and `Int(f)`, with the panics of a float that converts to no integer ([04](docs/spec/04-types/numbers-and-math.md#conversions), [04](docs/spec/04-types/numbers-and-math.md#float-to-integer-panics)).
+
+## The path to std in Rayo
+
+The versions after v0.8 lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, as the versions above have theirs, when it is planned, and until then its line may change.
+
+- **v0.9: `deinit` and move-only structs.** A value runs code as it is destroyed, which everything that owns memory needs.
+- **v0.10: properties, subscripts, secondary initializers and extensions.** The rest of a type's members, which most of std's types are made of.
+- **v0.11: references held as values.** `ref var` bindings, a temporary lent to a `&T`, and the dependencies that check every view.
+- **v0.12: protocols, conformances and user-declared operators**, on concrete types, so `==` and `<` work on a struct.
+- **v0.13: generics, and optionals.** `T?` is std's `Optional<T>`, the first type of std that the language itself leans on.
+- **v0.14: runs, text and the iteration protocol.** `[T]` and `Text` behind a reference, string literals, and a `for` loop over any type that conforms.
+- **v0.15: `const`, globals and the rest of `static if`.** std's constants and its code for each target.
+- **v0.16: allocators and heap storage.** `alloc`, the raw-memory operations, `Box` and `List`.
+- **v0.17: typed errors and strings.** `throw`, `try`, `defer` and `Result`, then `String`, `Formattable` and `print` of any value.
+- **v0.18: closures and function values**, which `map`, `filter` and `sort(by:)` take.
+- **v0.19: modules and access control.** std is compiled as a library of its own, and a program imports what it uses.
+
+Concurrency, handles and objects, reflection and generated declarations, SIMD, `import(c)` and hash maps come after that library.
+
 ## Not yet planned
 
 This list maps every feature of the spec that no version has finished, in no decided order. Where a version builds part of a feature, its line names the version and the part of the feature it leaves out.
@@ -162,10 +198,7 @@ Declarations and types:
 - an enum's own `init`, an enum with no cases, and `@nonexhaustive` ([04](docs/spec/04-types/enums.md#enums)): v0.7 makes an enum's value only by naming a case;
 - expression patterns, as `0..<10` or `maxHp`, on a subject of any type, and type patterns, as `e as ParseError` ([04](docs/spec/04-types/enums.md#matching-with-when-and-choosing-with-if)): v0.7's `when` takes an enum as its subject and matches it with case patterns alone;
 - untagged unions ([04](docs/spec/04-types/enums.md#untagged-unions));
-- `Float` and `Double`, with their literals, the arithmetic operators `+`, `-`, `*` and `/`, unary `-`, and the comparisons, each one IEEE 754 operation ([04](docs/spec/04-types/numbers-and-math.md#floating-point));
-- a float literal that nothing gives another type, such as `0.5` in `let x = 0.5`, as a `Double` ([04](docs/spec/04-types/numbers-and-math.md#numbers));
-- the conversions between a float and an integer, and between `Float` and `Double`, as `Double(i)`, `Float(d)` and `Int(f)`, with the panics of a float that converts to no integer ([04](docs/spec/04-types/numbers-and-math.md#conversions), [04](docs/spec/04-types/numbers-and-math.md#float-to-integer-panics));
-- `Half`, and the implicit widening of a floating-point type to a wider one and of an integer to a float ([04](docs/spec/04-types/numbers-and-math.md#conversions)): v0.4 widens an integer type to another alone;
+- `Half`, and the implicit widening of a floating-point type to a wider one and of an integer to a float ([04](docs/spec/04-types/numbers-and-math.md#conversions)): v0.4 widens an integer type to another alone, and v0.8 builds `Float` and `Double` with each conversion written;
 - `Int.min`, `Int.max`, `min` and `max` ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members), [05](docs/spec/05-protocols-generics-and-closures/operators.md#equality-and-ordering)): v0.1 to v0.4 build the integer types without them;
 - the `truncating:` and `clamping:` conversions between integers, and `Int(clamping: f)` and the other clamping conversions of a float ([04](docs/spec/04-types/numbers-and-math.md#conversions)): v0.2 and v0.4 build the unlabeled conversions between integers alone;
 - named functions for a float's truncated remainder and its IEEE 754 remainder, which stand in for `%`, since floats have none ([04](docs/spec/04-types/numbers-and-math.md#floating-point));
@@ -177,7 +210,8 @@ Declarations and types:
 
 Statements and control flow:
 
-- `for` loops and ranges ([04](docs/spec/04-types/collections.md#iteration)): v0.2's arrays wait on them for consuming iteration;
+- `for` loops over any other subject, by the iteration protocols, and a pattern in place of a loop's name ([04](docs/spec/04-types/collections.md#iteration)): v0.8 loops over an inline array or an integer range alone, and binds one name;
+- ranges as values, and the ranges bounded at one end, as `..<n` and `i...` ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays)): v0.8 builds `a..<b` and `a...b` only as a loop's subject;
 - labeled `break` and `continue`, and `repeat`-`while` ([04](docs/spec/04-types/collections.md#iteration)): v0.1 builds `while`, and `break` and `continue` of the innermost loop;
 - several conditions in one `if` or `while` ([01](docs/spec/01-values-and-ownership/bindings.md#conditions)): v0.1 takes one `Bool`;
 - `guard`, and a `when` with no subject ([04](docs/spec/04-types/enums.md#matching-with-when-and-choosing-with-if));
@@ -186,7 +220,7 @@ Statements and control flow:
 
 Ownership and borrowing:
 
-- `ref var` bindings, as `ref var m = mutable p`, and the errors for a `ref var` given `&p` and a `ref let` given `mutable p` ([01](docs/spec/01-values-and-ownership/bindings.md#bindings-that-refer-to-a-place)): v0.2 builds `ref let` alone, and v0.7 a `ref var` only as a payload name under `when mutable e`;
+- `ref var` bindings, as `ref var m = mutable p`, and the errors for a `ref var` given `&p` and a `ref let` given `mutable p` ([01](docs/spec/01-values-and-ownership/bindings.md#bindings-that-refer-to-a-place)): v0.2 builds `ref let` alone, v0.7 a `ref var` only as a payload name under `when mutable e`, and v0.8 one as a loop's name under `for e in mutable a`;
 - `&` of a temporary, as `&makeEnemy()`, and a value lent to a `&T`, as `show(makeEnemy())` ([01](docs/spec/01-values-and-ownership/references.md#making-a-reference)): v0.1 to v0.5 lend only a local, a parameter, or a field or an element of one. Before v0.5, a value given to `print` is lent too. From v0.6, a plain method borrows a temporary receiver too;
 - `consume` of any other place, such as a temporary ([01](docs/spec/01-values-and-ownership/moving-values-out.md#moving-values-out)): v0.2 builds `consume` of a local or a field of one, and v0.3 of an owning parameter or a field of one;
 - `ImplicitlyCopyable` listed by a struct or an enum with payloads, and implicit copies of tuples, `Handle` and `T?` ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)): v0.2 copies `Int`, `UInt` and `Bool` implicitly, v0.4 the fixed-width integers and `*T`, and v0.7 enums without payloads;
