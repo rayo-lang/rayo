@@ -215,26 +215,27 @@ Three kinds of symbol keep names of their own. A C function that a program decla
 
 ```ebnf
 symbol     = "_Y" module "F" name parameter* "E" ;
-module     = identifier ;                          (* main, std *)
-name       = identifier ;                          (* the function's name, before its parameters *)
-parameter  = identifier reference? type ;          (* the label, empty where the parameter has none *)
+module     = word ;                                (* main, std *)
+name       = word ;                                (* the function's name, before its parameters *)
+parameter  = label reference? type ;
+label      = word | "0" ;                          (* 0 where the parameter has no label *)
 reference  = "R"                                   (* &T *)
            | "W" ;                                 (* mutable &T *)
 type       = scalar
-           | "A" count "_" type                    (* [count of T] *)
+           | "A" number "_" type                   (* [number of T] *)
            | "P" type                              (* *T *)
-           | "N" module identifier "E" ;           (* a struct, by its module and its name *)
+           | "N" module word "E" ;                 (* a struct, by its module and its name *)
 scalar     = "i" | "u" | "b"                       (* Int, UInt, Bool *)
            | "c" | "s" | "l" | "q"                 (* Int8, Int16, Int32, Int64 *)
            | "h" | "t" | "m" | "w" ;               (* UInt8, UInt16, UInt32, UInt64 *)
-identifier = length text ;                         (* 4main; 0 alone is the empty identifier *)
-length     = "0" | nonzero-digit digit* ;
-count      = "0" | nonzero-digit digit* ;
+word       = number text ;                         (* 4main: the text's length, then the text *)
+text       = (letter | "_") (letter | digit | "_")* ;
+number     = "0" | nonzero-digit digit* ;
 ```
 
 So `main.f(_: Int, by: &Pair)` is `_Y4mainF1f0i2byRN4main4PairEE`, and `std.print(_: Bool)` is `_Y3stdF5print0bE`.
 
-- **The prefix `_Y`** is an underscore and a capital, which C reserves for its implementation, so no C function's name starts with it, and no other language's demangler claims it.
+- **The prefix `_Y`** is an underscore and a capital, which C reserves for its implementation, and which no other language's demangler claims. An `extern(c)` function whose name starts with it is an error, so no C function takes a Rayo function's symbol.
 - **A symbol holds only letters, digits and `_`**, which every assembler, linker script, export list and DEF file the toolchain's linkers read takes unquoted. A Rayo identifier holds only those characters, and never starts with a digit, so its length tells where it ends.
 - **What a symbol encodes** is what tells functions apart: the module, the name, and each parameter's label, reference and type. The result type is left out, since no two functions of one module differ only in it. A struct is named by its module as well as its name, so two modules' structs of one name are two types.
 - **No part of a symbol stands for an earlier one**, as Itanium's substitutions do, so the compiler reads a symbol in one pass, and a reader can read it by eye.

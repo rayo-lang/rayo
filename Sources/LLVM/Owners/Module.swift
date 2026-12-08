@@ -109,6 +109,7 @@ public struct Module: ~Copyable {
     }
 
     /// Adds `name` as a second name of `function`, which code may call it by.
+    @discardableResult
     public func addAlias(named name: String, of function: Function) -> GlobalAlias {
         GlobalAlias(LLVMAddAlias2(ref, function.type.ref, 0, function.ref, name)!)
     }

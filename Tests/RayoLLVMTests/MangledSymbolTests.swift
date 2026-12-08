@@ -24,8 +24,7 @@ private let program = """
 
 @Suite("The symbol each Rayo function is emitted under")
 struct MangledSymbolTests {
-    @Test func `every Rayo function is emitted under its mangled symbol, the program's main and std's among them`()
-        throws {
+    @Test func `every Rayo function has a mangled symbol, the program's main and std's among them`() throws {
         try withEmitted(try executable(program)) { module in
             let names = Set(module.functions.map(\.name))
             #expect(names.isSuperset(of: [

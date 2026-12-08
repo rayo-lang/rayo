@@ -16,9 +16,10 @@ func withEmitted(
 /// The function of `module` that `name` names: by its symbol, by an alias of it, or by the qualified name its symbol
 /// demangles to, such as `main.f(_: Int)`.
 func function(named name: String, in module: borrowing Module) throws -> Function {
-    let found = module.function(named: name) ?? module.alias(named: name)?.aliasee
-        ?? module.functions.first { Demangler.qualifiedName(of: $0.name) == name }
-    return try #require(found)
+    if let function = module.function(named: name) { return function }
+    if let alias = module.alias(named: name) { return alias.aliasee }
+    let demangled = module.functions.first { Demangler.qualifiedName(of: $0.name) == name }
+    return try #require(demangled)
 }
 
 /// The instructions of `function` that `opcode` names, in the order its blocks hold them.

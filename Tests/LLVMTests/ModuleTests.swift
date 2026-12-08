@@ -106,7 +106,7 @@ struct ModuleTests {
         let bench = Workbench()
         let function = bench.function(named: "named", returning: bench.context.voidType)
         bench.builder.returnVoid()
-        _ = bench.module.addAlias(named: "renamed", of: function)
+        bench.module.addAlias(named: "renamed", of: function)
 
         // The alias names the function, and hides as a definition does unless it is exported.
         let found = bench.module.alias(named: "renamed")

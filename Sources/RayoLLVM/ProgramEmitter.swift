@@ -131,7 +131,7 @@ struct ProgramEmitter: ~Copyable {
                                               attributes: functionAttributes,
                                               parameterAttributes: signature.parameterAttributes)
 
-        if isMain { _ = module.addAlias(named: RuntimeFunction.main.symbol, of: llvmFunction) }
+        if isMain { module.addAlias(named: RuntimeFunction.main.symbol, of: llvmFunction) }
         return DeclaredFunction(function: llvmFunction, signature: signature)
     }
 

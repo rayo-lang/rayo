@@ -481,6 +481,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(412, error: "'{name}' is a C function std declares as '{declaration}'; declare it with those types")
     case cSymbolDeclaredByPrelude(name: String, declaration: String)
 
+    @Code(413, error: "an 'extern(c)' function's name can't start with '{prefix}', as Rayo's own symbols do")
+    case cSymbolWithRayoPrefix(prefix: String)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")

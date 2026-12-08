@@ -18,10 +18,10 @@ struct Demangler {
 
     /// Reads the whole symbol: the prefix, the module, `F` and the function's name, then its parameters up to `E`.
     private mutating func function() -> String? {
-        guard consume(Mangler.prefix), let module = name(), consume("F"), let base = name() else { return nil }
+        guard skip(Mangler.prefix), let module = name(), skip("F"), let base = name() else { return nil }
 
         var parameters: [(label: String?, type: String)] = []
-        while !consume("E") {
+        while !skip("E") {
             guard let parameter = parameter() else { return nil }
             parameters.append(parameter)
         }
@@ -31,8 +31,7 @@ struct Demangler {
         return "\(module).\(FunctionDeclaration.name(base, parameters: parameters))"
     }
 
-    /// Reads a parameter: its label, empty where it has none, then `R` or `W` where it borrows its argument, then its
-    /// type, which comes spelled after its reference, such as `&Int`.
+    /// Reads a parameter: its label, how it takes its argument, and its type, spelled as `&Int` is.
     private mutating func parameter() -> (label: String?, type: String)? {
         guard let label = identifier() else { return nil }
         let convention = convention()
@@ -40,25 +39,25 @@ struct Demangler {
         return (label.isEmpty ? nil : label, convention.reference + type)
     }
 
-    /// Reads how a parameter takes its argument: `R` where it borrows it, `W` where it borrows it for change, and
-    /// nothing where it owns it.
+    /// Reads how a parameter takes its argument, from the letter before its type, or none where it owns it.
     private mutating func convention() -> ParameterConvention {
-        if consume("R") { return .borrowed }
-        if consume("W") { return .mutable }
+        for convention in ParameterConvention.allCases where !convention.mangledCode.isEmpty {
+            if skip(convention.mangledCode) { return convention }
+        }
         return .owned
     }
 
     /// Reads a type, and spells it as the program's text does: a scalar's letter, an array's `A`, a pointer's `P`, or
     /// a struct's `N` with its module and its name.
     private mutating func type() -> String? {
-        if consume("A") {
-            guard let count = number(), consume("_"), let element = type() else { return nil }
+        if skip("A") {
+            guard let count = number(), skip("_"), let element = type() else { return nil }
             return "[\(count) of \(element)]"
         }
-        if consume("P") { return type().map { "*\($0)" } }
+        if skip("P") { return type().map { "*\($0)" } }
         // A struct is spelled by its name alone, as its module's own code names it, so its module is read and left out.
-        if consume("N") {
-            guard name() != nil, let structName = name(), consume("E") else { return nil }
+        if skip("N") {
+            guard name() != nil, let structName = name(), skip("E") else { return nil }
             return structName
         }
 
@@ -102,7 +101,7 @@ struct Demangler {
     }
 
     /// Moves past `text` where the symbol goes on with it, and returns whether it did.
-    private mutating func consume(_ text: String) -> Bool {
+    private mutating func skip(_ text: String) -> Bool {
         let expected = Array(text.utf8)
         guard bytes[position...].starts(with: expected) else { return false }
         position += expected.count
