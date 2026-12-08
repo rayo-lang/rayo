@@ -55,13 +55,130 @@ Compression pays off when generic arguments nest. D added back references in [2.
 
 ## Implication for Rayo
 
-Rayo's scheme takes Rust v0's character set and readability, Itanium's and D's identifier encoding, and Swift's labels. It leaves out the parts that cost the others most. For example, `main.f(_: Int, by: &Pair)` is `_Y4mainF1f0i2byRN4main4PairEE`.
+Rayo's scheme takes Rust v0's character set and back-references, Itanium's and D's identifier encoding, and Swift's labels. It leaves out the parts that cost the others most. For example, `main.f(_: Int, by: &Pair)` is `_Y4mainF1f0i2byRNB_4PairEE`.
 
 - **Prefix `_Y`.** C reserves identifiers that begin with an underscore and a capital letter ([C11 §7.1.3](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf)), so conforming C code never defines one. No demangler above claims `_Y`, so none would misread a Rayo symbol as its own.
 - **Only `[A-Za-z0-9_]`.** This is v0's rule, for v0's reason: every text format above takes such a name unquoted. That covers assembler source, GNU ld and ld.lld linker scripts, ld64 export lists, and the DEF files that lld-link and link.exe read. Rayo identifiers are already in that set, so Rayo needs no Punycode yet. If it ever allows Unicode identifiers, Swift's and v0's encoding is the precedent to follow.
 - **Length-prefixed identifiers, `0` for no label.** Itanium, D, Swift and v0 all use the decimal-length form, and none of them needs an escape character. An empty identifier marks a parameter without a label, as Swift's `_` placeholder does. It keeps labels and parameters one-to-one, so `f(ab: Int, _: Int)` and `f(a: Int, b: Int)` stay distinct.
-- **Module, type scopes, member tag, labelled parameters, `E`.** Rayo overloads on labels, types and borrows (`R`, `W`), so they all go in, as Swift's labels and Itanium's parameters do. `N<module><id>E` has Itanium's terminator, which leaves room for nested types and generic arguments.
+- **Owner, member tag, labelled parameters, `E`.** Rayo overloads on labels, types and borrows (`R`, `W`), so they all go in, as Swift's labels and Itanium's parameters do. `N<module><id>E` has Itanium's terminator, which leaves room for nested types and generic arguments.
 - **No result type.** Rayo doesn't overload on it, as C++ doesn't for plain functions. The `abi_tag` episode shows the cost of leaving it out: a later change to a result type alone keeps the symbol. That is acceptable while Rayo makes no promise across versions.
-- **No substitutions, backrefs or hash.** Without generics, symbols stay short, and anyone can read them by eye. Itanium's dictionary is the hardest part of its demangler, and legacy Rust's hash is what made its symbols unpredictable. If generics later make symbols long, D's numbers show what compression buys. v0's byte-offset backrefs would be the precedent to follow, since they keep the demangler single-pass. They would come under a new tag, so symbols without one keep their form.
-- **No stability promise yet, but additive growth.** Swift and v0 both reserved room to change (new prefixes; an unused version number). Rayo instead gives each later addition a new tag, so a symbol the scheme gives today stays the same. A promise like Swift's can wait until separately compiled libraries need one.
-- **The compiler demangles.** Like `undname` or `swift-demangle`, Rayo's demangler turns a symbol back into the function's qualified name, such as `main.f(_: Int)`. Because the scheme has no substitutions, it does so in one pass.
+- **Back-references by byte offset, and no hash.** Rayo takes v0's back-references, std abbreviations and references to generic parameters, for the reasons the [Compression](#compression) section measures. Legacy Rust's hash is what made its symbols unpredictable, so Rayo has none.
+- **No stability promise yet.** Swift and v0 both reserved room to change (new prefixes; an unused version number). Rayo fixes now the spellings of what later versions add, generic arguments and std's types among them, so their arrival changes no symbol that holds none of them. A promise like Swift's can wait until separately compiled libraries need one.
+- **The compiler demangles.** Like `undname` or `swift-demangle`, Rayo's demangler turns a symbol back into the function's qualified name, such as `main.f(_: Int)`. Its back-references point at offsets, so it reads in one pass and keeps no table.
+
+## Compression
+
+Generics make a symbol repeat itself. A method of `std.List<std.Optional<main.Enemy>>` that takes an element spells `std.Optional<main.Enemy>` twice, and `std` and `main` inside each. The schemes above compress such repeats in five ways, which differ in what a demangler must keep and redo. This section sets out each from its own documents, then measures the ones that fit Rayo's grammar.
+
+### How each scheme compresses
+
+- **Itanium** numbers its substitution candidates and refers back with `S_`, `S0_`, `S1_` and so on. The number is "a sequence number in base 36, using digits and upper case letters" ([seq-id](https://itanium-cxx-abi.github.io/cxx-abi/abi.html#mangle.seq-id)). Candidates are prefixes of qualified names, template parameters, and types other than builtins. A function's own name is not one ([Compression](https://itanium-cxx-abi.github.io/cxx-abi/abi.html#mangling-compression)).
+- **Itanium's standard abbreviations** stand for `std` itself (`St`), `std::allocator` (`Sa`), `std::basic_string` (`Sb`), and the `char` forms of `std::string` and the streams (`Ss`, `Si`, `So`, `Sd`) ([Compression](https://itanium-cxx-abi.github.io/cxx-abi/abi.html#mangling-compression)).
+- **Itanium's template parameter references** `T_`, `T0_`, … name a function template's parameter by its index, in the template's own signature ([template-param](https://itanium-cxx-abi.github.io/cxx-abi/abi.html#mangle.template-param)). A member of a class template is written with its arguments instead.
+- **Swift** numbers modules, nominal types and protocols as Itanium numbers its candidates, and refers back with `A` and an index ([Mangling.rst](https://github.com/swiftlang/swift/blob/main/docs/ABI/Mangling.rst)). Its standard types take `S` and a letter, as `Si` for `Int`, `SS` for `String` and `Sq` for `Optional`. Later ones go under a second level, `Sc`.
+- **Swift's word substitutions** work inside identifiers. An identifier whose length starts with `0` refers to earlier words by letter, `a` to `z`, the last in upper case ([Mangling.rst](https://github.com/swiftlang/swift/blob/main/docs/ABI/Mangling.rst)). A word ends at `_` or where a lower-case letter meets an upper-case one, and only words of two characters or more are kept ([ManglingUtils.h](https://github.com/swiftlang/swift/blob/main/include/swift/Demangling/ManglingUtils.h)).
+- **Rust v0** writes `B` and the "0-based offset in bytes starting from just after the `_R` prefix", which "always refer to a position before the backref itself" ([Backref](https://doc.rust-lang.org/rustc/symbol-mangling/v0.html#backref)). It works because every production it can point to ends unambiguously. Paths, their prefixes, and types other than basic ones can be pointed to ([RFC 2603](https://rust-lang.github.io/rfcs/2603-rust-symbol-name-mangling-v0.html#compression)).
+- **D** writes `Q` and a base-26 number, in upper case but for its last digit, for any identifier or non-basic type spelled before ([Back references](https://dlang.org/spec/abi.html#back_ref)). The druntime demangler subtracts the number from the `Q`'s own position ([core/demangle.d](https://github.com/dlang/dmd/blob/master/druntime/src/core/demangle.d)). An identifier's target starts with a digit, a type's with a letter.
+- **MSVC** writes a digit, `0` to `9`, for one of the first ten names, and in a separate table for one of the first ten parameter types longer than one character ([MicrosoftMangle.cpp](https://github.com/llvm/llvm-project/blob/main/clang/lib/AST/MicrosoftMangle.cpp)). Later repeats are spelled out in full.
+- **A hash** bounds a symbol's length and gives up what it hashes. MSVC hashes a decorated name longer than its limit of 4096 characters ([C4503](https://learn.microsoft.com/en-us/cpp/error-messages/compiler-warnings/compiler-warning-level-1-c4503)). Clang writes such a name as `??@`, an MD5 in hex, and `@` ([MicrosoftMangle.cpp](https://github.com/llvm/llvm-project/blob/main/clang/lib/AST/MicrosoftMangle.cpp)). LLVM's demangler returns such a name unchanged: "We can't demangle it" ([MicrosoftDemangle.cpp](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Demangle/MicrosoftDemangle.cpp)). Rust legacy's `17h` suffix hashes the path, the type and the generic arguments ([legacy.rs](https://github.com/rust-lang/rust/blob/master/compiler/rustc_symbol_mangling/src/legacy.rs)).
+- **A table outside the symbol** compresses the object file's string table instead. A 2015 swift-dev post found that "almost half of the size of libswiftCore.dylib" was string tables, and a dictionary cut five dylibs' tables by about 31% ([swift-dev](https://lists.swift.org/pipermail/swift-dev/Week-of-Mon-20151214/000479.html)). RFC 2603 turned down a trained zstd dictionary because it "loses all human-readability" ([Rationale](https://rust-lang.github.io/rfcs/2603-rust-symbol-name-mangling-v0.html#rationale-and-alternatives)).
+
+Few of these sources measure what compression buys. D's 2.077 cut the average Phobos unittest symbol by a factor of about 3 ([changelog](https://dlang.org/changelog/2.077.0.html#mangleBackref)). Itanium's ABI, Swift's mangling document, RFC 2603 and Microsoft's documents give no numbers, so the measurements below are this note's own.
+
+### What each costs
+
+| Method | What the demangler keeps | What one wrong reference spoils | A later construct | Fit to Rayo's grammar |
+| --- | --- | --- | --- | --- |
+| Numbered substitutions (Itanium, Swift's `A`) | A table, rebuilt in the mangler's exact order | Every later reference | Must say whether and where it enters the table | `S` is already the static tag's letter |
+| Words inside identifiers (Swift) | Up to 26 words, split as the mangler splits them | Every later word reference | Unaffected | Its `0` is Rayo's empty label |
+| Standard abbreviations | A fixed table | That type only | A new entry changes the symbols that spelled the type | `S` and a letter, as Itanium and Swift do |
+| Byte offsets (Rust v0) | Nothing: the demangler reads the expected production at the offset | One reference | Is a target as soon as it exists | Rayo's productions end in `E` or at a known length |
+| Relative offsets (D) | Nothing, as for v0 | One reference | Is a target as soon as it exists | Words start with digits and types with letters, as in D |
+| Ten slots (MSVC) | Two tables of ten | Every later reference of that table | Competes for the ten slots | Digits start Rayo's words, and MSVC needs `?`, `@` and `$` |
+| A hash | Nothing it can read back | Nothing, since nothing in it reads back | Unaffected | Loses what `rayoc`'s demangler reads back |
+
+**Numbered substitutions are where the bugs are.** GCC's ABI version 8 "corrects the substitution behavior of function types with function-cv-qualifiers" ([GCC](https://gcc.gnu.org/onlinedocs/gcc/C_002b_002b-Dialect-Options.html)). LLVM's Itanium demangler adds to its table at nine places, each of which must match the mangler ([ItaniumDemangle.h](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/Demangle/ItaniumDemangle.h)). Swift guards its own order by demangling and remangling each symbol in debug builds, and aborting where the two differ ([Mangler.cpp](https://github.com/swiftlang/swift/blob/main/lib/Basic/Mangler.cpp)).
+
+**Offsets need only a bound.** LLVM's v0 demangler rejects a backref that isn't before itself and stops at 500 levels of recursion ([RustDemangle.cpp](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Demangle/RustDemangle.cpp)). The druntime one refuses a "recursive back reference". As a rough measure of the whole demangler, LLVM's runs to 6,271 lines for Itanium, 2,569 for MSVC, 1,259 for v0 and 723 for D.
+
+**Every method above writes its references in `[A-Za-z0-9_]`.** Only the names around them differ: Swift's prefix has a `$`, and MSVC's names need `?`, `@` and `$`.
+
+**Tools and limits ask little of Rayo.** No debugger, profiler or `nm` demangles `_Y`, so a reader sees the raw symbol or `rayoc`'s demangler's output either way. A back-reference makes the raw symbol harder to read by eye, and an abbreviation less so. ELF and Mach-O name a symbol by a 32-bit offset into a string table, and COFF moves any name over 8 bytes there ([ELF.h](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/BinaryFormat/ELF.h), [MachO.h](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/BinaryFormat/MachO.h), [COFF.h](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/BinaryFormat/COFF.h)). CodeView caps a record at 0xFF00 bytes, and LLVM truncates names to fit ([CodeViewDebug.cpp](https://github.com/llvm/llvm-project/blob/main/llvm/lib/CodeGen/AsmPrinter/CodeViewDebug.cpp)). The longest uncompressed symbol below has 212 characters, so for Rayo compression is about size and reading.
+
+### Measurements
+
+A throwaway script encodes 34 Rayo functions under each method that fits Rayo's grammar, decodes each symbol back, and checks that it reads back as the function it came from. Twelve are of the kinds `rayoc` gives symbols to through v0.6. They include overloads with four struct parameters, static functions, methods, and a method of a nested type. The other 22 are generic, as v0.13 and std will bring:
+
+- methods of `List`, `Optional`, `Box` and `Result` with nested arguments, such as `std.List<std.Optional<main.Enemy>>.append(_: std.Optional<main.Enemy>)`;
+- generic functions, such as `std.swap<main.Enemy>(_: mutable &main.Enemy, _: mutable &main.Enemy)`;
+- functions that take generic types, such as `main.merge(_: &List<Optional<Enemy>>, _: &List<Optional<Enemy>>, into: mutable &List<Optional<Enemy>>)`.
+
+Each scheme is cast in Rayo's grammar: a back-reference or substitution takes a letter, and generic arguments go between `I` and `E`. A reference is written only where it is shorter than the spelling it stands for, except Itanium's, which its ABI requires. The rows marked "params" write a parameter's declared type, with `G_`, `G0_`, … for the declaration's generic parameters. Those marked "path" spell a member's enclosing type as a parameter's type is spelled, in place of today's `T` scopes, so a later type can refer back to it.
+
+| Method | Total | Of none | Today's 12 | Generic 22 | Longest | Today's changed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| None (today) | 2618 | 1.00 | 577 | 2041 | 212 | 0 |
+| Itanium numbered | 1856 | 0.71 | 463 | 1393 | 107 | 7 |
+| Rust v0 byte offsets | 1923 | 0.73 | 476 | 1447 | 111 | 7 |
+| D relative offsets | 1887 | 0.72 | 471 | 1416 | 111 | 7 |
+| Swift words | 2265 | 0.87 | 513 | 1752 | 170 | 7 |
+| std abbreviations | 2031 | 0.78 | 573 | 1458 | 128 | 2 |
+| Generic parameter references | 2199 | 0.84 | 577 | 1622 | 154 | 0 |
+| Params, abbreviations | 1772 | 0.68 | 573 | 1199 | 106 | 2 |
+| Itanium, params, path, abbreviations | 1450 | 0.55 | 463 | 987 | 72 | 11 |
+| D, params, path, abbreviations | 1462 | 0.56 | 467 | 995 | 75 | 11 |
+| v0, params, path, abbreviations | 1482 | 0.57 | 471 | 1011 | 72 | 11 |
+
+Three things stand out:
+
+- **The three reference schemes come within 4% of each other.** Alone, Itanium's is shortest because it also refers back to prefixes of paths, which Rayo's flat `N…E` doesn't offer v0 and D.
+- **std's types are much of what generic symbols repeat.** Abbreviating six of them saves 583 characters on the generic symbols, close to the 594 that v0's references save alone.
+- **Swift's words gain least**, because Rayo's symbols repeat whole identifiers and types far more than parts of identifiers.
+
+### Recommendation
+
+Rayo should take Rust v0's byte-offset back-references, together with std abbreviations, references to generic parameters, and a member's type spelled as a type. On the sample, that halves the generic symbols' total (2041 to 1011 characters) and cuts the longest from 212 to 72.
+
+**Back-references by byte offset, as v0's.** The demangler keeps no table and reads in one pass, and a wrong offset spoils one reference. Itanium's numbering came out 2% shorter, at the cost of a table that mangler and demangler must build in the same order. D's offsets came out 1.4% shorter, but give each reference to one target a different spelling, as `Qr`, `QBm` and `QCd` for `main` in one symbol. With v0's, every reference to one target in a symbol reads the same, as `B_` does for the module a free function starts with.
+
+**Abbreviations for std's types**, as Itanium's and Swift's, save nearly as much as the references, for a fixed table.
+
+**References to generic parameters** write a parameter's declared type. That is shorter, and it keeps apart two methods that one instance would otherwise give one symbol, such as `List<T>.append(_: T)` and `List<T>.append(_: Int)` where `T` is `Int`.
+
+**A member's type spelled as a type** lets a parameter of that type refer back to it, as `Rect.union(_: &Rect, _: &Rect)` does. It also gives a member of any type, a scalar included, one form.
+
+```ebnf
+symbol     = "_Y" owner name generics? parameter* "E" ;
+owner      = module "F"                            (* a module's own function *)
+           | type member ;                         (* a function in a type's body, after the type *)
+member     = "S"                                   (* a static function *)
+           | "M" ;                                 (* a method *)
+module     = word | "St" | backref ;               (* St: std *)
+generics   = "I" type+ "E" ;                       (* a type's or a generic function's arguments *)
+type       = scalar
+           | "A" number "_" type                   (* [number of T] *)
+           | "P" type                              (* *T *)
+           | "N" module (word generics?)+ "E"      (* a named type: its module, then each name of its path *)
+           | "S" std-type generics?                (* one of std's types *)
+           | "G" index                             (* the declaration's generic parameter of that index *)
+           | backref ;
+std-type   = "b" | "l" | "q"                       (* Box, List, Optional *)
+           | "r" | "s" | "x" ;                     (* Result, String, Text *)
+backref    = "B" index ;                           (* the module or type spelled at that offset *)
+index      = "_" | base-62 "_" ;                   (* 0 as _, and n as n - 1 in base 62 *)
+base-62    = (digit | letter)+ ;                   (* 0-9, then a-z, then A-Z *)
+```
+
+`parameter`, `label`, `reference`, `scalar`, `word`, `text` and `number` stay as they are. Three rules go with the productions:
+
+- **An offset counts bytes from just after `_Y`**, so the `_` that Mach-O adds in front moves no offset.
+- **A module or type the symbol has spelled before is a back-reference to its first spelling**, unless it is `St`, a scalar, a `G` or one of std's types without arguments, which no reference makes shorter. On the sample, this rule costs one character more than writing a reference only where it is shorter.
+- **Generic parameters are numbered across the declaration**: each enclosing type's, outermost first, then the function's own. A parameter's type is its declared type, and every `generics` holds the instance's arguments.
+
+So `std.List<std.Optional<main.Enemy>>.append(_: std.Optional<main.Enemy>)` is `_YSlISqIN4main5EnemyEEEM6append0G_E`, 35 characters in place of 84. `main.static Rect.union(_: &Rect, _: &Rect)` is `_YN4main4RectES5union0RB_0RB_E`, and `main.f(_: Int, by: &Pair)` is `_Y4mainF1f0i2byRNB_4PairEE`.
+
+**Most of today's symbols change**: eleven of the sample's twelve. A member's `4mainT5Enemy` becomes `N4main5EnemyE`, a repeated `4main` becomes `B_`, and `3std` becomes `St`. Nothing depends on today's spelling, since the scheme promises nothing across versions. TOOLCHAIN.md's statement that no part of a symbol stands for an earlier one goes with it.
+
+**A later construct extends the grammar without touching these productions.** An enum is a named type, as a struct is, and a nested type adds names inside `N…E`. A new kind of type, such as a tuple or a function type, takes a letter of its own and is a target of `B` as soon as it exists. A new kind of member, such as an initializer or a subscript, takes a tag. A std type that later earns an abbreviation takes a free letter, or a second level as Swift's `Sc` does, and changes only the symbols that spell it.
+
+**The demangler reads in one pass and keeps only the generic arguments.** On `B` it reads the offset and refuses one that isn't before the `B`. It then reads a module or a type at that offset, as the position calls for, and returns. It bounds its depth, as LLVM's v0 demangler does, so a malformed symbol can't loop. It looks up `S` and a letter in a fixed table, and replaces each `G` with the instance's argument of that index, refusing an index past them. As Swift's mangler does, `rayoc`'s tests demangle each symbol and compare it with the function it came from.

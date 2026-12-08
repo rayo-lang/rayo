@@ -3,12 +3,20 @@ import RayoCheckedProgram
 /// Reads a symbol of Rayo's scheme back into the qualified name of the function it names, as the program's text
 /// writes it, such as `main.f(_: Int)` for `_Y4mainF1f0iE`.
 struct Demangler {
+    /// The most back-references a reading follows one inside another, which bounds the work a symbol asks for.
+    private static let backReferenceDepthLimit = 500
+
     private let bytes: [UInt8]
     private var position = 0
+    /// How many back-references the reading is inside.
+    private var backReferenceDepth = 0
 
     private init(_ symbol: String) {
         bytes = Array(symbol.utf8)
     }
+
+    /// Where a back-reference's offsets count from: just after the prefix.
+    private var origin: Int { FunctionDeclaration.mangledSymbolPrefix.utf8.count }
 
     /// The qualified name of the function `symbol` names, or nil where `symbol` isn't one the scheme gives.
     static func qualifiedName(of symbol: String) -> String? {
@@ -18,7 +26,7 @@ struct Demangler {
 
     /// Reads the whole symbol: the prefix, the module, `F` and the function's name, then its parameters up to `E`.
     private mutating func function() -> String? {
-        guard skip(FunctionDeclaration.mangledSymbolPrefix), let module = name(), skip("F"), let base = name() else {
+        guard skip(FunctionDeclaration.mangledSymbolPrefix), let module = module(), skip("F"), let base = name() else {
             return nil
         }
 
@@ -49,9 +57,17 @@ struct Demangler {
         return .owned
     }
 
-    /// Reads a type, and spells it as the program's text does: a scalar's letter, an array's `A`, a pointer's `P`, or
-    /// a struct's `N` with its module and its name.
+    /// Reads a module: `St` for std, its name, or a back-reference to one.
+    private mutating func module() -> String? {
+        if skip("St") { return "std" }
+        if skip("B") { return backReference { $0.module() } }
+        return name()
+    }
+
+    /// Reads a type, and spells it as the program's text does: a scalar's letter, an array's `A`, a pointer's `P`, a
+    /// struct's `N` with its module and its name, or a back-reference to one of those.
     private mutating func type() -> String? {
+        if skip("B") { return backReference { $0.type() } }
         if skip("A") {
             guard let count = number(), skip("_"), let element = type() else { return nil }
             return "[\(count) of \(element)]"
@@ -59,7 +75,7 @@ struct Demangler {
         if skip("P") { return type().map { "*\($0)" } }
         // A struct is spelled by its name alone, as its module's own code names it, so its module is read and left out.
         if skip("N") {
-            guard name() != nil, let structName = name(), skip("E") else { return nil }
+            guard module() != nil, let structName = name(), skip("E") else { return nil }
             return structName
         }
 
@@ -70,6 +86,48 @@ struct Demangler {
         }
         position += 1
         return scalar.name
+    }
+
+    /// Reads the rest of a back-reference after its `B`, its offset, and then what `read` reads where the offset
+    /// points, which must be before the `B`. Gives nil where the offset doesn't, or the reading nests too deep.
+    private mutating func backReference(reading read: (inout Demangler) -> String?) -> String? {
+        let start = position - 1
+        guard let offset = base62Offset(), origin + offset < start,
+              backReferenceDepth < Self.backReferenceDepthLimit else { return nil }
+
+        // Read at the offset, then go on after the back-reference.
+        let resume = position
+        position = origin + offset
+        backReferenceDepth += 1
+        let read = read(&self)
+        backReferenceDepth -= 1
+        position = resume
+        return read
+    }
+
+    /// Reads a back-reference's offset: `_` for 0, or the offset less one in base 62 and then `_`.
+    private mutating func base62Offset() -> Int? {
+        if skip("_") { return 0 }
+        let start = position
+        while position < bytes.count, Self.isLetter(bytes[position]) || Self.isDigit(bytes[position]) {
+            position += 1
+        }
+        let digits = String(decoding: bytes[start..<position], as: UTF8.self)
+        guard !digits.isEmpty, skip("_"), let number = Self.number(inBase62: digits) else { return nil }
+        return number + 1
+    }
+
+    /// The number `digits` writes in base 62, as the mangler writes it, or nil where it is too large for an Int.
+    private static func number(inBase62 digits: String) -> Int? {
+        var number = 0
+        for digit in digits {
+            guard let value = Mangler.base62Digits.firstIndex(of: digit) else { return nil }
+            let (shifted, overflowsShift) = number.multipliedReportingOverflow(by: 62)
+            let (sum, overflowsSum) = shifted.addingReportingOverflow(value)
+            guard !overflowsShift, !overflowsSum else { return nil }
+            number = sum
+        }
+        return number
     }
 
     /// Reads an identifier that isn't empty, as a module's, a function's or a struct's name is.

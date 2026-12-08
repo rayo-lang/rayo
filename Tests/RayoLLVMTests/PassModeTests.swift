@@ -47,7 +47,7 @@ struct PassModeTests {
         // `main` passes the Trio's slot itself, and `first` reads the Int through the pointer, copying nothing.
         try withEmitted(executable(source + structs)) { module in
             let llvmMain = try function(named: RuntimeFunction.main.symbol, in: module)
-            #expect(llvmMain.text.contains("call i64 @_Y4mainF5first0RN4main4TrioEE(\(borrowedPlace) %0)"))
+            #expect(llvmMain.text.contains("call i64 @_Y4mainF5first0RNB_4TrioEE(\(borrowedPlace) %0)"))
             let llvmFirst = try function(named: "main.first(_: &Trio)", in: module)
             #expect(instructions(.allocate, in: llvmFirst).isEmpty)
             #expect(llvmFirst.text.contains("getelementptr inbounds nuw %Trio, ptr %0, i32 0, i32 0"))
@@ -134,7 +134,7 @@ struct PassModeTests {
             let llvmMain = try function(named: RuntimeFunction.main.symbol, in: module)
             #expect(instructions(.allocate, in: llvmMain).count == 2)
             #expect(llvmMain.text.contains("""
-                  call void @_Y4mainF5relay0RN4main4TrioEE(\(resultSlot) %1, \(borrowedPlace) %0)
+                  call void @_Y4mainF5relay0RNB_4TrioEE(\(resultSlot) %1, \(borrowedPlace) %0)
                   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %0, ptr align 8 %1, i64 24, i1 false)
                 """))
         }

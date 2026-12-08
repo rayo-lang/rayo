@@ -215,7 +215,9 @@ Three kinds of symbol keep names of their own. A C function that a program decla
 
 ```ebnf
 symbol     = "_Y" module "F" name parameter* "E" ;
-module     = word ;                                (* main, std *)
+module     = word                                  (* main *)
+           | "St"                                  (* std *)
+           | backref ;
 name       = word ;                                (* the function's name, before its parameters *)
 parameter  = label reference? type ;
 label      = word | "0" ;                          (* 0 where the parameter has no label *)
@@ -224,25 +226,33 @@ reference  = "R"                                   (* &T *)
 type       = scalar
            | "A" number "_" type                   (* [number of T] *)
            | "P" type                              (* *T *)
-           | "N" module word "E" ;                 (* a struct, by its module and its name *)
+           | "N" module word "E"                   (* a struct, by its module and its name *)
+           | backref ;
 scalar     = "i" | "u" | "b"                       (* Int, UInt, Bool *)
            | "c" | "s" | "l" | "q"                 (* Int8, Int16, Int32, Int64 *)
            | "h" | "t" | "m" | "w" ;               (* UInt8, UInt16, UInt32, UInt64 *)
+backref    = "B" index ;                           (* the module or type the symbol spells at that offset *)
+index      = "_" | base62 "_" ;                    (* _ for 0, and any other offset less one *)
+base62     = (digit | letter)+ ;                   (* 0-9, then a-z, then A-Z *)
 word       = number text ;                         (* 4main: the text's length, then the text *)
 text       = (letter | "_") (letter | digit | "_")* ;
 number     = "0" | nonzero-digit digit* ;
 ```
 
-So `main.f(_: Int, by: &Pair)` is `_Y4mainF1f0i2byRN4main4PairEE`, and `std.print(_: Bool)` is `_Y3stdF5print0bE`.
+So `main.f(_: Int, by: &Pair)` is `_Y4mainF1f0i2byRNB_4PairEE`, `std.print(_: Bool)` is `_YStF5print0bE`, and `main.swap(_: mutable &Pair, _: mutable &Pair)` is `_Y4mainF4swap0WNB_4PairE0WBc_E`.
 
 - **The prefix `_Y`** is an underscore and a capital, which C reserves for its implementation, and which no other language's demangler claims. An `extern(c)` function whose name starts with it is an error, so no C function takes a Rayo function's symbol.
 - **A symbol holds only letters, digits and `_`**, which every assembler, linker script, export list and DEF file the toolchain's linkers read takes unquoted. A Rayo identifier holds only those characters, and never starts with a digit, so its length tells where it ends.
 - **What a symbol encodes** is what tells functions apart: the module, the name, and each parameter's label, reference and type. The result type is left out, since no two functions of one module differ only in it. A struct is named by its module as well as its name, so two modules' structs of one name are two types.
-- **No part of a symbol stands for an earlier one**, as Itanium's substitutions do, so the compiler reads a symbol in one pass, and a reader can read it by eye.
+- **A module or a type that the symbol spelled already is a back-reference**, `B` and the offset in bytes, counted from just after `_Y`, where it was first spelled. Std and the scalar types take no back-reference, since their spellings are as short. The offset always points before the `B`, at the production its place reads, so the compiler reads a symbol in one pass and keeps no table, and a wrong offset spoils only its own reference.
 
-**A new kind of declaration or type extends the grammar with a tag of its own**, in the place it belongs, and leaves every existing production as it is, so each symbol the scheme gives today keeps its spelling.
+**A later construct takes a production of its own, whose spelling the scheme fixes now**, so that it changes no symbol that holds none of it:
 
-A function declared in a type's body puts each type it lies in between the module and the member's tag. Each kind of member, such as a static function or a method, takes a tag of its own in place of `F`. An enum is a named type, as a struct is. A nested type adds its enclosing types' identifiers inside `N…E`, and generic arguments follow the identifier they apply to, as a tag that opens a list of types and an `E` that closes it. A new scalar type takes a letter no other type has.
+- **A function in a type's body** is spelled after its type, in place of the module and `F`: the type as `N…E`, then `S` for a static function or `M` for a method, then its name. The type can then be back-referenced like any other, such as a method's receiver.
+- **A nested type** spells each enclosing type's name inside `N…E`, outermost first. An enum is a named type, as a struct is.
+- **Generic arguments** follow the name they apply to, as `I`, each argument's type, and `E`. A parameter whose type is one of the declaration's generic parameters spells it as `G` and the parameter's index, written as a back-reference's is, so two functions that one instance would make alike stay two symbols.
+- **Std's types** take `S` and a letter, as `Sb`, `Sl`, `Sq`, `Sr`, `Ss` and `Sx` for `Box`, `List`, `Optional`, `Result`, `String` and `Text`, which take no back-reference unless they take generic arguments.
+- **A new kind of type** takes a capital that no production uses, and can be back-referenced as soon as it exists. A new scalar type takes a lower-case letter that no other type has.
 
 The scheme promises nothing across versions of `rayoc`: every function of a program is compiled together, so no symbol of one version needs to match another's. It will once separately compiled libraries need it to.
 

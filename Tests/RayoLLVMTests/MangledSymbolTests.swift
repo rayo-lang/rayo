@@ -31,10 +31,10 @@ struct MangledSymbolTests {
                 "_Y4mainF4mainE",
                 "_Y4mainF5print0iE",
                 "_Y4mainF5print0bE",
-                "_Y4mainF4move0RN4main4PairE2toWA3_PcE",
-                "_Y3stdF5print0iE",
-                "_Y3stdF5print0uE",
-                "_Y3stdF5print0bE",
+                "_Y4mainF4move0RNB_4PairE2toWA3_PcE",
+                "_YStF5print0iE",
+                "_YStF5print0uE",
+                "_YStF5print0bE",
             ]))
             // No function keeps its qualified name as its symbol.
             #expect(names.allSatisfy { !$0.contains("(") })
@@ -60,6 +60,8 @@ struct MangledSymbolTests {
         ("main.f(_: &Int)", "main.f(_: mutable &Int)"),
         // A label that one parameter writes, and the next would take as its own.
         ("main.f(ab: Int, _: Int)", "main.f(a: Int, b: Int)"),
+        // A repeated type and a type spelled once.
+        ("main.f(_: Pair, _: Pair)", "main.f(_: Pair, _: [1 of Pair])"),
     ])
     func `two functions the language tells apart are two symbols`(first: String, second: String) throws {
         #expect(try symbol(of: first) != symbol(of: second))
@@ -77,12 +79,15 @@ struct MangledSymbolTests {
 
     @Test(arguments: [
         ("main.main()", "_Y4mainF4mainE"),
-        ("std.print(_: Int)", "_Y3stdF5print0iE"),
+        ("std.print(_: Int)", "_YStF5print0iE"),
         ("main.f(_: Int8, _: Int16, _: Int32, _: Int64)", "_Y4mainF1f0c0s0l0qE"),
         ("main.f(_: UInt8, _: UInt16, _: UInt32, _: UInt64)", "_Y4mainF1f0h0t0m0wE"),
         ("main.f(_: UInt, _: Bool)", "_Y4mainF1f0u0bE"),
-        ("main.move(_: &Pair, to: mutable &[3 of *Int8])", "_Y4mainF4move0RN4main4PairE2toWA3_PcE"),
-        ("main.f(_x: [0 of [2 of *Pair]], in: *Int32)", "_Y4mainF1f2_xA0_A2_PN4main4PairE2inPlE"),
+        ("main.move(_: &Pair, to: mutable &[3 of *Int8])", "_Y4mainF4move0RNB_4PairE2toWA3_PcE"),
+        ("main.f(_x: [0 of [2 of *Pair]], in: *Int32)", "_Y4mainF1f2_xA0_A2_PNB_4PairE2inPlE"),
+        // A struct or an array spelled again is a back-reference to where the symbol spelled it first.
+        ("main.swap(_: mutable &Pair, _: mutable &Pair)", "_Y4mainF4swap0WNB_4PairE0WBc_E"),
+        ("main.g(_: [2 of Int], _: [2 of Int], _: *[2 of Int])", "_Y4mainF1g0A2_i0B8_0PB8_E"),
     ])
     func `a function's symbol spells its module, name and parameters, and demangles to its qualified name`(
         qualifiedName: String, symbol expected: String,
@@ -91,7 +96,11 @@ struct MangledSymbolTests {
         #expect(Demangler.qualifiedName(of: expected) == qualifiedName)
     }
 
-    @Test(arguments: ["", "main", "_Y", "_Y4main", "_Y4mainF1fE0", "_Y4mainF1f0zE", "_Y9mainF1fE", "_Y04mainF1fE"])
+    @Test(arguments: [
+        "", "main", "_Y", "_Y4main", "_Y4mainF1fE0", "_Y4mainF1f0zE", "_Y9mainF1fE", "_Y04mainF1fE",
+        // A back-reference must point before itself, at what its place reads.
+        "_Y4mainF1f0B9_E", "_Y4mainF1f0B_E", "_Y4mainF1f0NBz_1SEE", "_YB_F1fE",
+    ])
     func `a name that isn't a symbol the scheme gives demangles to nothing`(name: String) {
         #expect(Demangler.qualifiedName(of: name) == nil)
     }
