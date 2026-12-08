@@ -1,0 +1,115 @@
+import LLVM
+import RayoCheckedProgram
+import RayoIR
+@testable import RayoLLVM
+import Testing
+
+/// A program that declares functions whose parameters name every kind of type a symbol spells, beside std's stand-in
+/// prints.
+private let program = """
+    main "main.main()"
+    func "main.main()"() -> Void {
+    bb0:
+      return
+    }
+    struct Pair {
+      var a: Int
+      var b: Int
+    }
+    init "main.Pair(a: Int, b: Int)"(a: Int, b: Int) -> Pair
+    func "main.print(_: Int)"(_: Int) -> Void
+    func "main.print(_: Bool)"(_: Bool) -> Void
+    func "main.move(_: &Pair, to: mutable &[3 of *Int8])"(_: &Pair, to: mutable &[3 of *Int8]) -> Void
+    """
+
+@Suite("The symbol each Rayo function is emitted under")
+struct MangledSymbolTests {
+    @Test func `every Rayo function is emitted under its mangled symbol, the program's main and std's among them`()
+        throws {
+        try withEmitted(try executable(program)) { module in
+            let names = Set(module.functions.map(\.name))
+            #expect(names.isSuperset(of: [
+                "_Y4mainF4mainE",
+                "_Y4mainF5print0iE",
+                "_Y4mainF5print0bE",
+                "_Y4mainF4move0RN4main4PairE2toWA3_PcE",
+                "_Y3stdF5print0iE",
+                "_Y3stdF5print0uE",
+                "_Y3stdF5print0bE",
+            ]))
+            // No function keeps its qualified name as its symbol.
+            #expect(names.allSatisfy { !$0.contains("(") })
+        }
+    }
+
+    @Test func `the program's main is the one the runtime runs, under the runtime's own name for it`() throws {
+        try withEmitted(try executable(program)) { module in
+            let found = module.alias(named: RuntimeFunction.main.symbol)
+            let alias = try #require(found)
+            #expect(alias.aliasee.name == "_Y4mainF4mainE")
+        }
+    }
+
+    @Test(arguments: [
+        // Two modules' functions of one name.
+        ("main.print(_: Int)", "std.print(_: Int)"),
+        // Overloads of one name, by type and by label.
+        ("main.print(_: Int)", "main.print(_: Bool)"),
+        ("main.f(a: Int)", "main.f(b: Int)"),
+        // Overloads by how a parameter takes its argument.
+        ("main.f(_: Int)", "main.f(_: &Int)"),
+        ("main.f(_: &Int)", "main.f(_: mutable &Int)"),
+        // A label that one parameter writes, and the next would take as its own.
+        ("main.f(ab: Int, _: Int)", "main.f(a: Int, b: Int)"),
+    ])
+    func `two functions the language tells apart are two symbols`(first: String, second: String) throws {
+        #expect(try symbol(of: first) != symbol(of: second))
+    }
+
+    @Test func `a symbol holds only letters, digits and underscores, which every linker takes unquoted`() throws {
+        let symbols = [
+            try symbol(of: "main.move(_: &Pair, to: mutable &[3 of *Int8])"),
+            try symbol(of: "std.print(_: Bool)"),
+            try symbol(of: "main.f(_x: [0 of [2 of *Pair]], in: *Int32)"),
+        ]
+        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
+        #expect(symbols.allSatisfy { $0.allSatisfy(allowed.contains) })
+    }
+
+    @Test(arguments: [
+        ("main.main()", "_Y4mainF4mainE"),
+        ("std.print(_: Int)", "_Y3stdF5print0iE"),
+        ("main.f(_: Int8, _: Int16, _: Int32, _: Int64)", "_Y4mainF1f0c0s0l0qE"),
+        ("main.f(_: UInt8, _: UInt16, _: UInt32, _: UInt64)", "_Y4mainF1f0h0t0m0wE"),
+        ("main.f(_: UInt, _: Bool)", "_Y4mainF1f0u0bE"),
+        ("main.move(_: &Pair, to: mutable &[3 of *Int8])", "_Y4mainF4move0RN4main4PairE2toWA3_PcE"),
+        ("main.f(_x: [0 of [2 of *Pair]], in: *Int32)", "_Y4mainF1f2_xA0_A2_PN4main4PairE2inPlE"),
+    ])
+    func `a function's symbol spells its module, name and parameters, and demangles to its qualified name`(
+        qualifiedName: String, symbol expected: String,
+    ) throws {
+        #expect(try symbol(of: qualifiedName) == expected)
+        #expect(Demangler.qualifiedName(of: expected) == qualifiedName)
+    }
+
+    @Test(arguments: ["", "main", "_Y", "_Y4main", "_Y4mainF1fE0", "_Y4mainF1f0zE", "_Y9mainF1fE", "_Y04mainF1fE"])
+    func `a name that isn't a symbol the scheme gives demangles to nothing`(name: String) {
+        #expect(Demangler.qualifiedName(of: name) == nil)
+    }
+}
+
+/// The symbol of the function `qualifiedName` names, which takes the parameters its name spells and returns nothing,
+/// in a program that declares the struct `Pair`.
+private func symbol(of qualifiedName: String) throws -> String {
+    let parameters = String(qualifiedName.drop { $0 != "(" })
+    let text = """
+        struct Pair {
+          var a: Int
+          var b: Int
+        }
+        func "\(qualifiedName)"\(parameters) -> Void
+        """
+    let program = try IRParser.program(from: text)
+    let function = try #require(program.functions.ids.first.map { program.functions[$0] })
+    return Mangler.symbol(of: function)
+}

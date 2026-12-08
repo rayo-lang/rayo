@@ -80,8 +80,7 @@ public enum IRVerifier {
 
     /// The violation of `declaration` where its name doesn't spell its parameters as lowering does, as `f(_: &Int)`.
     private static func nameViolation(of declaration: FunctionDeclaration) -> IRViolation? {
-        let base = String(declaration.name.prefix { $0 != "(" })
-        let spelled = FunctionDeclaration.name(base, parameters: declaration.parameters)
+        let spelled = FunctionDeclaration.name(declaration.baseName, parameters: declaration.parameters)
 
         guard declaration.name != spelled else { return nil }
         let message = "the IR names the function '\(declaration.name)', where its parameters name it '\(spelled)'"

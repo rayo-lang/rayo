@@ -112,22 +112,26 @@ struct ProgramEmitter: ~Copyable {
         return DeclaredFunction(function: llvmFunction, signature: signature)
     }
 
-    /// Declares the function `id`: the program's `main` as the runtime function that the runtime's C entry point runs,
-    /// with the signature it runs it by, and any other function by its symbol, such as `main.f(_: Int)`.
+    /// Declares the function `id` by its mangled symbol, such as `_Y4mainF1f0iE`. The program's `main` takes the
+    /// signature the runtime's C entry point runs it by, and the runtime's name for it as a second name.
     private func declare(
         _ id: FunctionID, of executable: IRExecutable, using lowering: SignatureLowering,
         runtimeDeclarations: RuntimeDeclarations,
     ) -> DeclaredFunction {
         let function = executable.program.functions[id]
+        let isMain = id == executable.main
+
         // Checking passes only a `main` that takes nothing and returns nothing, the signature the runtime runs it by.
-        // A symbol with parentheses is none that the runtime or the C library defines or calls.
-        let (name, signature) = if id == executable.main {
-            (RuntimeFunction.main.symbol, runtimeDeclarations.mainSignature)
+        let signature = if isMain {
+            runtimeDeclarations.mainSignature
         } else {
-            (function.symbol, lowering.lower(function.parameters, returning: function.result, in: context))
+            lowering.lower(function.parameters, returning: function.result, in: context)
         }
-        let llvmFunction = module.addFunction(named: name, type: signature.type, attributes: functionAttributes,
+        let llvmFunction = module.addFunction(named: Mangler.symbol(of: function), type: signature.type,
+                                              attributes: functionAttributes,
                                               parameterAttributes: signature.parameterAttributes)
+
+        if isMain { _ = module.addAlias(named: RuntimeFunction.main.symbol, of: llvmFunction) }
         return DeclaredFunction(function: llvmFunction, signature: signature)
     }
 

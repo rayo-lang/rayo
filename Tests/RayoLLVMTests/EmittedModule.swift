@@ -13,9 +13,11 @@ func withEmitted(
     }
 }
 
-/// The function named `name` in `module`.
+/// The function of `module` that `name` names: by its symbol, by an alias of it, or by the qualified name its symbol
+/// demangles to, such as `main.f(_: Int)`.
 func function(named name: String, in module: borrowing Module) throws -> Function {
-    let found = module.function(named: name)
+    let found = module.function(named: name) ?? module.alias(named: name)?.aliasee
+        ?? module.functions.first { Demangler.qualifiedName(of: $0.name) == name }
     return try #require(found)
 }
 

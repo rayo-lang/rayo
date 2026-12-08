@@ -207,6 +207,42 @@ The program runtime is the code every Rayo program links besides its own: the C 
 
 Most of the runtime is the same everywhere. What it needs from the platform's C runtime is to ready a run and to write to standard error. That part is in `host-posix.ll` for macOS and Linux and in `host-windows.ll` for Windows, and `rayoc` links in the one for its platform.
 
+## Symbols
+
+Every Rayo function is emitted under a mangled symbol, in a scheme of Rayo's own, so that two functions the language tells apart are two symbols: two modules' functions of one name, and overloads of one name. The symbol spells the function's qualified name, which the Rayo IR's text and the compiler's errors show, and the compiler reads each symbol back into it. What other languages' schemes teach, and what this one takes from them, is in [symbol-mangling.md](docs/research/symbol-mangling.md).
+
+Three kinds of symbol keep names of their own. A C function that a program declares with `extern(c)` is emitted under its C name. The runtime's functions keep the names its LLVM IR gives them, such as `rayo.panic`. The program's `main` takes the runtime's name `rayo.main` as a second name, through an LLVM alias, which is the name the runtime's C entry point calls it by.
+
+```ebnf
+symbol     = "_Y" module "F" name parameter* "E" ;
+module     = identifier ;                          (* main, std *)
+name       = identifier ;                          (* the function's name, before its parameters *)
+parameter  = identifier reference? type ;          (* the label, empty where the parameter has none *)
+reference  = "R"                                   (* &T *)
+           | "W" ;                                 (* mutable &T *)
+type       = scalar
+           | "A" count "_" type                    (* [count of T] *)
+           | "P" type                              (* *T *)
+           | "N" module identifier "E" ;           (* a struct, by its module and its name *)
+scalar     = "i" | "u" | "b"                       (* Int, UInt, Bool *)
+           | "c" | "s" | "l" | "q"                 (* Int8, Int16, Int32, Int64 *)
+           | "h" | "t" | "m" | "w" ;               (* UInt8, UInt16, UInt32, UInt64 *)
+identifier = length text ;                         (* 4main; 0 alone is the empty identifier *)
+length     = "0" | nonzero-digit digit* ;
+count      = "0" | nonzero-digit digit* ;
+```
+
+So `main.f(_: Int, by: &Pair)` is `_Y4mainF1f0i2byRN4main4PairEE`, and `std.print(_: Bool)` is `_Y3stdF5print0bE`.
+
+- **The prefix `_Y`** is an underscore and a capital, which C reserves for its implementation, so no C function's name starts with it, and no other language's demangler claims it.
+- **A symbol holds only letters, digits and `_`**, which every assembler, linker script, export list and DEF file the toolchain's linkers read takes unquoted. A Rayo identifier holds only those characters, and never starts with a digit, so its length tells where it ends.
+- **What a symbol encodes** is what tells functions apart: the module, the name, and each parameter's label, reference and type. The result type is left out, since no two functions of one module differ only in it. A struct is named by its module as well as its name, so two modules' structs of one name are two types.
+- **No part of a symbol stands for an earlier one**, as Itanium's substitutions do, so the compiler reads a symbol in one pass, and a reader can read it by eye.
+
+**A new kind of declaration or type extends the grammar with a tag of its own**, in the place it belongs, and leaves every existing production as it is, so each symbol the scheme gives today keeps its spelling. A function declared in a type's body puts each type it lies in between the module and the member's tag, and takes a tag of its own in place of `F` for each kind of member, such as a static function or a method. An enum is a named type, as a struct is. A nested type adds its enclosing types' identifiers inside `N…E`, and generic arguments follow the identifier they apply to, as a tag that opens a list of types and an `E` that closes it. A new scalar type takes a letter no other type has.
+
+The scheme promises nothing across versions of `rayoc`: every function of a program is compiled together, so no symbol of one version needs to match another's. It will once separately compiled libraries need it to.
+
 ## Linking
 
 clang drives every link, so the platform's C startup files, C library and system library paths are the ones it would use for a C program. Which linker it runs is a choice of `rayo build` and `rayo run`:

@@ -102,6 +102,21 @@ struct ModuleTests {
         #expect(bench.module.text.contains("@llvm.marker = global i64 2\n"))
     }
 
+    @Test func `an alias is a second name of a function, which hiding the module's definitions hides too`() throws {
+        let bench = Workbench()
+        let function = bench.function(named: "named", returning: bench.context.voidType)
+        bench.builder.returnVoid()
+        _ = bench.module.addAlias(named: "renamed", of: function)
+
+        // The alias names the function, and hides as a definition does unless it is exported.
+        let found = bench.module.alias(named: "renamed")
+        let alias = try #require(found)
+        #expect(alias.aliasee == function)
+        bench.module.hideDefinitions(except: [])
+        try bench.module.verify()
+        #expect(bench.module.text.contains("@renamed = internal alias void (), ptr @named\n"))
+    }
+
     @Test func `a module throws the errors LLVM reported in its context, and nothing where there are none`() throws {
         let bench = Workbench()
         try bench.module.checkReportedErrors()
