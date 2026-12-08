@@ -269,7 +269,7 @@ extern(c) func pad_deadzone(_ v: Float) -> Float   // declared to Rayo; unsafe t
 extern(c) func write(_ fd: CInt, _ bytes: *UInt8, _ count: UInt32) -> Int   // error: its count is a UInt to std
 ```
 
-**An `extern(c) func` whose name starts with `_Y` is a compile error.** Every function a Rayo module declares compiles to a symbol that starts with `_Y`, so a C function of such a name could take a Rayo function's symbol, and a call meant for one would reach the other. C reserves names that start with an underscore and a capital letter for its own implementation, so no C library defines one.
+**An `extern(c) func` whose name starts with `_Y` is a compile error.** Every Rayo function that `@export` doesn't name compiles to a symbol that starts with `_Y` ([Calling Rayo from C](calling-rayo-from-c.md#calling-rayo-from-c)). So a C function of such a name could take a Rayo function's symbol, and a call meant for one would reach the other. C reserves names that start with an underscore and a capital letter for its own implementation, so no C program or portable library defines one.
 
 ```rayo
 extern(c) func _Y4mainF4tickE()   // error: a Rayo function's symbol could be this name
