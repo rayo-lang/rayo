@@ -2,11 +2,9 @@ import RayoCheckedProgram
 
 /// Spells each Rayo function as the symbol its object code knows it by, in Rayo's own scheme.
 enum Mangler {
-    /// The start of every symbol of the scheme.
-    static let prefix = FunctionDeclaration.mangledSymbolPrefix
-
     /// The symbol of `function`, a function the source writes, such as `_Y4mainF1f0iE` for `main.f(_: Int)`.
     static func symbol(of function: FunctionDeclaration) -> String {
+        let prefix = FunctionDeclaration.mangledSymbolPrefix
         var symbol = prefix + identifier(function.module.description) + "F" + identifier(function.baseName)
         for parameter in function.parameters {
             symbol += identifier(parameter.label ?? "") + parameter.convention.mangledCode + type(parameter.type)

@@ -18,7 +18,9 @@ struct Demangler {
 
     /// Reads the whole symbol: the prefix, the module, `F` and the function's name, then its parameters up to `E`.
     private mutating func function() -> String? {
-        guard skip(Mangler.prefix), let module = name(), skip("F"), let base = name() else { return nil }
+        guard skip(FunctionDeclaration.mangledSymbolPrefix), let module = name(), skip("F"), let base = name() else {
+            return nil
+        }
 
         var parameters: [(label: String?, type: String)] = []
         while !skip("E") {
