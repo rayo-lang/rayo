@@ -48,8 +48,8 @@ struct PersistentArrayTests {
     }
 
     @Test func `a merge that matches one array for a while, then neither, keeps every combined element`() {
-        // The leaf from 40 matches the second array at 40, then neither at 41. The branch over the first 64 matches
-        // the first array at its first leaf, then neither; the branch from 1024 matches the second array.
+        // The leaf from 40 matches the second array at 40, then neither at 41. The 64-wide branch over the first 64
+        // matches the first array at its first leaf, then neither; the 512-wide branch from 1024 matches the second.
         var first = PersistentArray(Array(repeating: 0, count: 2000))
         var second = first
         first[3] = 5

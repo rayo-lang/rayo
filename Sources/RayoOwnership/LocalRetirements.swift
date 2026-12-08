@@ -65,7 +65,7 @@ struct LocalRetirements {
                 guard let entry = walked[target.index]?.entry else {
                     preconditionFailure("a path that reaches a block reaches each block it goes on to")
                 }
-                return retirements(onEdgeFrom: walk, leaving: block, into: entry)
+                return retirements(onEdgeFrom: walk, into: entry)
             }
         }
         return EdgeStatements.written(edges, into: retired)
@@ -90,9 +90,13 @@ struct LocalRetirements {
             if !retirements.isEmpty { retirementsAfter.append((point - 1, retirements)) }
         }
         guard let entry, let exit else { return nil }
+        // The terminator's effects follow those of the block's statements.
+        let terminatorEffects = effects[block][statements.count]
 
         // A block whose statements retire no local keeps them as they are.
-        guard !retirementsAfter.isEmpty else { return RetiringBlock(block: original, entry: entry, exit: exit) }
+        guard !retirementsAfter.isEmpty else {
+            return RetiringBlock(block: original, terminatorEffects: terminatorEffects, entry: entry, exit: exit)
+        }
 
         // Each statement's retirements follow it, in the order of the statements.
         var pending = retirementsAfter.sorted { $0.statement < $1.statement }[...]
@@ -103,7 +107,7 @@ struct LocalRetirements {
             if pending.first?.statement == index { retired += pending.removeFirst().retirements }
         }
         let written = BasicBlock(statements: retired, terminator: original.terminator)
-        return RetiringBlock(block: written, entry: entry, exit: exit)
+        return RetiringBlock(block: written, terminatorEffects: terminatorEffects, entry: entry, exit: exit)
     }
 
     /// The statements that retire each declared local that `statement` declares or uses, and that no code after it
@@ -120,18 +124,15 @@ struct LocalRetirements {
         return retirements(of: retiring)
     }
 
-    /// The statements that retire, on an edge from `walk`, the walk of `block`, into a block that begins where `entry`
+    /// The statements that retire, on an edge from the block `walk` walked into a block that begins where `entry`
     /// holds, each declared local in use before the walked block's terminator and not where the edge goes.
-    private func retirements(
-        onEdgeFrom walk: RetiringBlock, leaving block: BlockID, into entry: LocalUseState,
-    ) -> [Statement] {
+    private func retirements(onEdgeFrom walk: RetiringBlock, into entry: LocalUseState) -> [Statement] {
         // After the terminator, later code uses what the blocks it goes on to use where they begin, so that state
         // shares most of its parts with the target's, and comparing the two costs only the parts that differ.
         var retiring = Set(walk.exit.localsUsed(notUsedIn: entry).filter(declared.contains))
 
-        // The terminator may use a local itself, such as a branch's condition, that the target doesn't. Its effects
-        // follow those of the block's statements.
-        for effect in effects[block][body.blocks[block.index].statements.count] {
+        // The terminator may use a local itself, such as a branch's condition, that the target doesn't.
+        for effect in walk.terminatorEffects {
             guard let local = localUses.local(usedBy: effect), declared.contains(local), !entry.uses(local) else {
                 continue
             }
@@ -150,6 +151,8 @@ struct LocalRetirements {
 /// the edges into and out of it retire by.
 private struct RetiringBlock {
     let block: BasicBlock
+    /// The effects of the block's terminator.
+    let terminatorEffects: ArraySlice<Effect>
     /// What later code uses where the block begins.
     let entry: LocalUseState
     /// What later code uses just after the block's terminator.

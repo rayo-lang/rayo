@@ -68,22 +68,29 @@ public struct PersistentArray<Element: Equatable>: Equatable {
     /// How far an index shifts right to give the root's child that holds it.
     @usableFromInline let rootShift: Int
 
+    /// How many slots a node holds.
+    @inlinable static var nodeWidth: Int { Slots<Int>.count }
+    /// The bits of an index that each level of nodes takes.
+    @inlinable static var bitsPerLevel: Int { nodeWidth.trailingZeroBitCount }
+    /// The bits of an index that pick a slot in a node.
+    @inlinable static var indexMask: Int { nodeWidth - 1 }
+
     @inlinable public init(_ elements: [Element]) {
         count = elements.count
 
         // Fill the leaves in order, then each level of branches above them, until one branch holds the rest.
         let span = elements.span
         var level: [Child] = []
-        for start in stride(from: 0, to: count, by: nodeWidth) {
-            level.append(.leaf(Leaf(span.extracting(start..<min(start + nodeWidth, count)))))
+        for start in stride(from: 0, to: count, by: Self.nodeWidth) {
+            level.append(.leaf(Leaf(span.extracting(start..<min(start + Self.nodeWidth, count)))))
         }
-        var shift = bitsPerLevel
-        while level.count > nodeWidth {
+        var shift = Self.bitsPerLevel
+        while level.count > Self.nodeWidth {
             let below = level
-            level = stride(from: 0, to: below.count, by: nodeWidth).map { start in
-                .branch(Branch(below[start..<min(start + nodeWidth, below.count)]))
+            level = stride(from: 0, to: below.count, by: Self.nodeWidth).map { start in
+                .branch(Branch(below[start..<min(start + Self.nodeWidth, below.count)]))
             }
-            shift += bitsPerLevel
+            shift += Self.bitsPerLevel
         }
         root = Branch(level[...])
         rootShift = shift
@@ -95,12 +102,12 @@ public struct PersistentArray<Element: Equatable>: Equatable {
             var branch = root
             var shift = rootShift
             while true {
-                switch branch.children.values[(index >> shift) & indexMask]! {
+                switch branch.children.values[(index >> shift) & Self.indexMask]! {
                 case .leaf(let leaf):
-                    return leaf.elements.values[index & indexMask]
+                    return leaf.elements.values[index & Self.indexMask]
                 case .branch(let child):
                     branch = child
-                    shift -= bitsPerLevel
+                    shift -= Self.bitsPerLevel
                 }
             }
         }
@@ -137,14 +144,14 @@ public struct PersistentArray<Element: Equatable>: Equatable {
         if !isKnownUniquelyReferenced(&branch) { branch = Branch(copying: branch) }
 
         // Taking the child out of its slot drops the branch's reference to it, so a child no copy shares is unique.
-        let slot = (index >> shift) & indexMask
+        let slot = (index >> shift) & Self.indexMask
         switch branch.children.values[slot].take()! {
         case .leaf(var leaf):
             if !isKnownUniquelyReferenced(&leaf) { leaf = Leaf(copying: leaf) }
-            leaf.elements.values[index & indexMask] = element
+            leaf.elements.values[index & Self.indexMask] = element
             branch.children.values[slot] = .leaf(leaf)
         case .branch(var child):
-            replace(at: index, with: element, in: &child, shift: shift - bitsPerLevel)
+            replace(at: index, with: element, in: &child, shift: shift - Self.bitsPerLevel)
             branch.children.values[slot] = .branch(child)
         }
     }
@@ -178,7 +185,7 @@ public struct PersistentArray<Element: Equatable>: Equatable {
         case (.leaf(let first), .leaf(let second)):
             .leaf(merged(first, second, combine))
         case (.branch(let first), .branch(let second)):
-            .branch(merged(first, second, shift: shift - bitsPerLevel, combine))
+            .branch(merged(first, second, shift: shift - Self.bitsPerLevel, combine))
         default:
             preconditionFailure("arrays of one count have nodes of one shape")
         }
@@ -214,7 +221,7 @@ public struct PersistentArray<Element: Equatable>: Equatable {
                     case (.leaf(let firstLeaf), .leaf(let secondLeaf)):
                         addIndices(differingBetween: firstLeaf, secondLeaf, from: childStart, to: &indices)
                     case (.branch(let firstBranch), .branch(let secondBranch)):
-                        let childShift = shift - bitsPerLevel
+                        let childShift = shift - Self.bitsPerLevel
                         addIndices(differingBetween: firstBranch, secondBranch, from: childStart, shift: childShift,
                                    to: &indices)
                     default:
@@ -276,10 +283,6 @@ public struct PersistentArray<Element: Equatable>: Equatable {
 /// The slots of a node, held in the node itself, so each node takes one allocation. A change copies a node at each
 /// level, and a dataflow state takes a change in nearly every block it crosses, so narrow nodes keep that copy small.
 @usableFromInline typealias Slots<Slot> = [8 of Slot]
-@inlinable var nodeWidth: Int { Slots<Int>.count }
-/// The bits of an index that each level of nodes takes.
-@inlinable var bitsPerLevel: Int { nodeWidth.trailingZeroBitCount }
-@inlinable var indexMask: Int { nodeWidth - 1 }
 
 /// A node's slots. Noncopyable, so `reading` borrows them without retaining any, where a read of a class's copyable
 /// property copies the slots and retains each.
