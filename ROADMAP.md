@@ -1,6 +1,6 @@
 # Roadmap
 
-Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` builds it a small version at a time. Each version adds features of the spec end to end: a program that uses them parses, checks, compiles, links and runs. This file gives the feature set of each version up to v0.8, and after those the path to a standard library written in Rayo, a version to a line.
+Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` builds it a small version at a time. Each version adds features of the spec end to end: a program that uses them parses, checks, compiles, links and runs. This file gives the feature set of each planned version, and after those the path to a standard library written in Rayo, a version to a line.
 
 ## What a version is
 
@@ -161,14 +161,14 @@ v0.8 adds:
 
 ## The path to std in Rayo
 
-The versions after v0.8 lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, as the versions above have theirs, when it is planned, and until then its line may change.
+The versions after v0.8 lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, as the versions above have theirs, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
 
 - **v0.9: `deinit` and move-only structs.** A value runs code as it is destroyed, which everything that owns memory needs.
 - **v0.10: properties, subscripts, secondary initializers and extensions.** The rest of a type's members, which most of std's types are made of.
 - **v0.11: references held as values.** `ref var` bindings, a temporary lent to a `&T`, and the dependencies that check every view.
 - **v0.12: protocols, conformances and user-declared operators**, on concrete types, so `==` and `<` work on a struct.
 - **v0.13: generics, and optionals.** `T?` is std's `Optional<T>`, the first type of std that the language itself leans on.
-- **v0.14: runs, text and the iteration protocol.** `[T]` and `Text` behind a reference, string literals, and a `for` loop over any type that conforms.
+- **v0.14: runs, text and the iteration protocol.** `[T]` and `Text` behind a reference, string literals, ranges and tuples as values, and a `for` loop over any type that conforms.
 - **v0.15: `const`, globals and the rest of `static if`.** std's constants and its code for each target.
 - **v0.16: allocators and heap storage.** `alloc`, the raw-memory operations, `Box` and `List`.
 - **v0.17: typed errors and strings.** `throw`, `try`, `defer` and `Result`, then `String`, `Formattable` and `print` of any value.
@@ -179,7 +179,7 @@ Concurrency, handles and objects, reflection and generated declarations, SIMD, `
 
 ## Not yet planned
 
-This list maps every feature of the spec that no version has finished, in no decided order. Where a version builds part of a feature, its line names the version and the part of the feature it leaves out.
+This list maps every feature of the spec that no version has finished. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where a version builds part of a feature, its line names the version and the part of the feature it leaves out.
 
 Declarations and types:
 
@@ -205,7 +205,7 @@ Declarations and types:
 - the wrapping, saturating, bitwise and shift operators ([04](docs/spec/04-types/numbers-and-math.md#integer-overflow-division-and-shifts));
 - SIMD vectors ([04](docs/spec/04-types/numbers-and-math.md#simd-and-math));
 - text ([04](docs/spec/04-types/collections.md#strings));
-- `print` of any other `Formattable`, such as text, an interpolated literal, an `Int8` or a `Float` ([04](docs/spec/04-types/collections.md#printing)): v0.1 and v0.2 print `Int`, `Bool` and `UInt` alone, and v0.5 moves those into the prelude;
+- `print` of any other `Formattable`, such as text, an interpolated literal, an `Int8` or a `Float` ([04](docs/spec/04-types/collections.md#printing)): v0.1 and v0.2 print `Int`, `Bool` and `UInt` alone, v0.5 moves those into the prelude, and v0.8 prints no `Float` or `Double`;
 - backtick identifiers ([12](docs/spec/12-grammar/lexical.md#lexical)).
 
 Statements and control flow:
@@ -223,7 +223,7 @@ Ownership and borrowing:
 - `ref var` bindings, as `ref var m = mutable p`, and the errors for a `ref var` given `&p` and a `ref let` given `mutable p` ([01](docs/spec/01-values-and-ownership/bindings.md#bindings-that-refer-to-a-place)): v0.2 builds `ref let` alone, and v0.7 and v0.8 a `ref var` only as a payload's or a loop's name;
 - `&` of a temporary, as `&makeEnemy()`, and a value lent to a `&T`, as `show(makeEnemy())` ([01](docs/spec/01-values-and-ownership/references.md#making-a-reference)): v0.1 to v0.5 lend only a local, a parameter, or a field or an element of one. Before v0.5, a value given to `print` is lent too. From v0.6, a plain method borrows a temporary receiver too;
 - `consume` of any other place, such as a temporary ([01](docs/spec/01-values-and-ownership/moving-values-out.md#moving-values-out)): v0.2 builds `consume` of a local or a field of one, and v0.3 of an owning parameter or a field of one;
-- `ImplicitlyCopyable` listed by a struct or an enum with payloads, and implicit copies of tuples, `Handle` and `T?` ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)): v0.2 copies `Int`, `UInt` and `Bool` implicitly, v0.4 the fixed-width integers and `*T`, and v0.7 enums without payloads;
+- `ImplicitlyCopyable` listed by a struct or an enum with payloads, and implicit copies of tuples, `Handle` and `T?` ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)): v0.2 copies `Int`, `UInt` and `Bool` implicitly, v0.4 the fixed-width integers and `*T`, v0.7 enums without payloads, and v0.8 floats;
 - implicit copies in the positions v0.2 doesn't build, such as a condition's binding, a `for` or `when` name and a tuple literal's element ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#implicit-copies)): v0.7 copies a `when`'s subject alone;
 - a field of a temporary as a method's receiver, as `makeWorld().boss.describe()` ([01](docs/spec/01-values-and-ownership/references.md#unmarked-places)): v0.6 takes a whole temporary as a receiver alone;
 - `copy` of a field of a temporary, as `copy makeEnemy().stats`, and a `let` of one, which owns it ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#copies)): v0.1 copies a field of a local or a `&T` parameter, and v0.2 borrows one with a `ref let`;
