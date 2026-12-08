@@ -216,7 +216,9 @@ Three kinds of symbol keep names of their own. A C function that a program decla
 ```ebnf
 symbol     = ".Y" owner name parameter* "E" ;
 owner      = module "F"                            (* a module's own function *)
-           | type "S" ;                            (* a struct's static function, after its struct *)
+           | type member ;                         (* a function in a struct's body, after its struct *)
+member     = "S"                                   (* a static function *)
+           | "M" ;                                 (* a method, whose receiver is its first parameter *)
 module     = word                                  (* main, std *)
            | backref ;
 name       = word ;                                (* the function's name, before its parameters *)
@@ -237,7 +239,7 @@ text       = (letter | "_") (letter | digit | "_")* ;
 number     = "0" | nonzero-digit digit* ;
 ```
 
-So `main.f(_: Int, by: &Pair)` is `.Y4mainF1f0N3std3IntE2byRNB_4PairEE`, `std.print(_: Bool)` is `.Y3stdF5print0NB_4BoolEE`, and `main.swap(_: mutable &Pair, _: mutable &Pair)` is `.Y4mainF4swap0WNB_4PairE0WBc_E`. The static function `main.Rect.union(_: &Rect, _: &Rect)` is `.YN4main4RectES5union0RB_0RB_E`.
+So `main.f(_: Int, by: &Pair)` is `.Y4mainF1f0N3std3IntE2byRNB_4PairEE`, `std.print(_: Bool)` is `.Y3stdF5print0NB_4BoolEE`, and `main.swap(_: mutable &Pair, _: mutable &Pair)` is `.Y4mainF4swap0WNB_4PairE0WBc_E`. The static function `main.Rect.union(_: &Rect, _: &Rect)` is `.YN4main4RectES5union0RB_0RB_E`, and the method `main.Enemy.takeHit(self: mutable &Enemy, _: Int)` is `.YN4main5EnemyEM7takeHit4selfWB_0N3std3IntEE`.
 
 - **The prefix `.Y`** starts with a `.`, which no identifier holds in Rayo, C, C++, Rust, Swift, Go or Zig. So no function a program declares by its name, an `extern(c)` one included, and no C function a library defines, ever takes a Rayo function's symbol. No other language's demangler claims the prefix.
 - **After the prefix, a symbol holds only letters, digits and `_`**. A Rayo identifier holds only those characters, and never starts with a digit, so its length tells where it ends. GNU `as`, GNU ld's and ld.lld's linker scripts and ld64's export lists take such a symbol unquoted, as do the linkers themselves. Only a DEF file for `link.exe` or `lld-link` gives a `.` a meaning, so one written by hand quotes the symbol.
@@ -247,7 +249,7 @@ So `main.f(_: Int, by: &Pair)` is `.Y4mainF1f0N3std3IntE2byRNB_4PairEE`, `std.pr
 
 **A later construct takes a production of its own, whose spelling the scheme fixes now**, so that it changes no symbol that holds none of it:
 
-- **A method** is spelled as a static function is, with `M` in place of `S`. A function in the body of any other kind of type, such as an enum or one of std's, is spelled after that type in the same way. The type can then be back-referenced like any other, such as a method's receiver.
+- **A function in the body of any other kind of type**, such as an enum or one of std's, is spelled after that type, as a struct's is.
 - **A nested type** spells each enclosing type's name inside `N…E`, outermost first.
 - **A parameter whose type is one of the declaration's generic parameters** spells it as `G` and the parameter's index, written as a back-reference's is, so two functions that one instance would make alike stay two symbols.
 

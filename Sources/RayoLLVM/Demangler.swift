@@ -60,14 +60,16 @@ struct Demangler {
     }
 
     /// Reads a function's owner and its name. A module's function is spelled as its module, `F` and its name; a
-    /// static function as its struct, `S` and its name, which reads back as the struct, a `.` and its name.
+    /// static function as its struct, `S` and its name, and a method as its struct, `M` and its name, each of which
+    /// reads back as the struct, a `.` and its name.
     private mutating func ownerAndName() -> (module: String, name: String)? {
         // A module starts with its name's length, and a struct's type with `N`.
         if position < end, Self.isDigit(bytes[position]) {
             guard let module = module(), skip("F"), let name = name() else { return nil }
             return (module, name)
         }
-        guard skip("N"), let module = module(), let owner = name(), skip("E"), skip("S"), let name = name() else {
+        guard skip("N"), let module = module(), let owner = name(), skip("E"), skip("S") || skip("M"),
+              let name = name() else {
             return nil
         }
         return (module, "\(owner).\(name)")
