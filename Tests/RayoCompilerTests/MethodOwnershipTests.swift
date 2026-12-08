@@ -40,15 +40,24 @@ struct MethodOwnershipTests {
     }
 
     @Test(arguments: [
-        ("let a = [Enemy(hp: 1, armor: 0)]\n_ = a[0].loot()", "E0315"),
-        ("let b = Enemy(hp: 1, armor: 0)\nref let r = &b\n_ = r.loot()", "E0316"),
-        ("var b = Enemy(hp: 1, armor: 0)\nlet p = unsafe ptr(to: mutable b)\n_ = unsafe p.pointee.loot()", "E0319"),
+        (
+            "let a = [Enemy(hp: 1, armor: 0)]\n_ = a[0].loot()",
+            "3:5: error[E0315]: can't move an element out of 'a'; write 'copy' before it to take a copy",
+        ),
+        (
+            "let b = Enemy(hp: 1, armor: 0)\nref let r = &b\n_ = r.loot()",
+            "4:5: error[E0316]: can't move 'r', which refers to a place; write 'copy' before it to take a copy",
+        ),
+        (
+            "var b = Enemy(hp: 1, armor: 0)\nlet p = unsafe ptr(to: mutable b)\n_ = unsafe p.pointee.loot()",
+            "4:12: error[E0319]: can't move a value out of the place a pointer points to; "
+                + "write 'copy' before it to take a copy",
+        ),
     ])
     func `a 'consuming' call on a place that can't be moved from is the error for that place`(
-        body: String, code: String,
+        body: String, error: String,
     ) {
-        let errors = errorLines(inMain: body)
-        #expect(errors.contains { $0.contains("error[\(code)]") }, "\(errors)")
+        #expect(errorLines(inMain: body).filter { $0.contains("error[") } == [error])
     }
 
     @Test(arguments: ["&Enemy", "mutable &Enemy"])

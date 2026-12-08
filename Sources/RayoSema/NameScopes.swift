@@ -147,16 +147,20 @@ final class NameScopes {
     /// the body of a static function can't reach, and gives a failed match. Gives nil where it names none.
     private func unreachableInstanceMember(named name: String, at range: SourceRange) -> NameMatch? {
         guard let owner, selfParameter == nil else { return nil }
-        let isField = if case .field? = file.declarations.member(named: name, of: .named(.structure(owner))) {
-            true
+        let declarations = file.declarations
+        let isInstanceMember = declarations.hasField(named: name, of: owner)
+            || !declarations.methods(named: name, of: owner).isEmpty
+        let typeName = declarations.typeName(of: .named(.structure(owner)))
+        let code: ErrorCode? = if name == Keyword.`self`.rawValue {
+            .selfInStaticFunction
+        } else if isInstanceMember {
+            .instanceMemberInStaticBody(name: name, type: typeName)
         } else {
-            false
+            nil
         }
-        let isInstanceMember = isField || !file.declarations.methods(named: name, of: owner).isEmpty
-            || name == Keyword.`self`.rawValue
-        guard isInstanceMember else { return nil }
-        let typeName = file.declarations.typeName(of: .named(.structure(owner)))
-        file.errors.report(.instanceMemberInStaticBody(name: name, type: typeName), at: range)
+
+        guard let code else { return nil }
+        file.errors.report(code, at: range)
         return .failed
     }
 

@@ -44,7 +44,7 @@ extension ChangeablePlaceRules {
         // A place that is its root whole had the root checked as the rules found it. A `let` field or a value
         // property inside the root never changes, whatever holds it, so it was reported ahead of the root.
         guard !changed.place.steps.isEmpty else { return changed }
-        if let refusal = refusal(toChangePartsOf: changed.place.root, holdsParts: true) {
+        if let refusal = refusal(toChange: changed.place.root, holdsParts: true) {
             return refuse(refusal, at: changed.place.root.range)
         }
         return changed
@@ -83,7 +83,7 @@ extension ChangeablePlaceRules {
     }
 
     /// The error for a place that changes `root`, whole or part by part, or nil where it may.
-    func refusal(toChangePartsOf root: CheckedPlaceRoot, holdsParts: Bool) -> ErrorCode? {
+    func refusal(toChange root: CheckedPlaceRoot, holdsParts: Bool) -> ErrorCode? {
         switch root {
         case .local(let local, _): refusal(toChange: local, holdsParts: holdsParts)
         case .temporary(let value): refusal(toChange: value)

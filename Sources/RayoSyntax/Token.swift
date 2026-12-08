@@ -63,7 +63,6 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     public func isPunct(_ punct: Punct) -> Bool { kind == .punct(punct) }
     public func isKeyword(_ keyword: Keyword) -> Bool { kind == .keyword(keyword) }
 
-    /// How the token is spelled as an argument label, when it can be one: any identifier or keyword is one.
     /// Whether the token is a name a place starts from: an identifier, or `self`.
     var startsPlaceName: Bool {
         switch kind {
@@ -72,6 +71,7 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
         }
     }
 
+    /// How the token is spelled as an argument label, when it can be one: any identifier or keyword is one.
     var labelSpelling: String? {
         switch kind {
         case .identifier(let name): name

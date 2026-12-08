@@ -47,7 +47,7 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
         }
 
         // The root refuses the change where a `mutable` of it would.
-        return refusal(toChangePartsOf: lent.place.root, holdsParts: !lent.place.steps.isEmpty).map {
+        return refusal(toChange: lent.place.root, holdsParts: !lent.place.steps.isEmpty).map {
             ($0, lent.place.root.range)
         }
     }

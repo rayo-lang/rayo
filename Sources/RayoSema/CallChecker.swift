@@ -186,8 +186,7 @@ struct CallChecker {
         // Without a method of the name, a field gives a value, a static function is called through the struct, and
         // the struct has no other member.
         let typeName = expressions.typeName(of: receiver.type)
-        let (code, codeRange): (ErrorCode, SourceRange) = if case .field? = declarations.member(named: name,
-                                                                                                of: receiver.type) {
+        let (code, codeRange): (ErrorCode, SourceRange) = if declarations.hasField(named: name, of: id) {
             (.notAFunction(name: name), nameRange)
         } else if !declarations.staticFunctions(named: name, of: id).isEmpty {
             (.staticMemberThroughValue(name: name, type: typeName), calleeRange)

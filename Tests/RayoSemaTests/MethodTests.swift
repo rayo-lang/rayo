@@ -87,13 +87,18 @@ struct MethodBodyTests {
         ])
     }
 
-    @Test(arguments: ["_ = self.hp", "_ = isAlive()"])
-    func `'self' and a method named in a static function's body are reported as instance members`(body: String) {
+    @Test(arguments: [
+        ("_ = self.hp", "3:27: error[E0426]: 'self' names a method's receiver, and a static function has none"),
+        (
+            "_ = isAlive()",
+            "3:27: error[E0416]: 'isAlive' is an instance member of S, which a static function can't reach",
+        ),
+    ])
+    func `'self' and a method named in a static function's body are reported, naming what they name`(
+        body: String, error: String,
+    ) {
         let members = "    func isAlive() -> Bool { true }\n    static func f() { \(body) }"
-        #expect(errorLines(inStructBody: members).map(\.description).map { $0.drop { $0 != " " } }.count == 1)
-        #expect(diagnostics("struct S(var hp: Int) {\n\(members)\n}").map(\.code).allSatisfy {
-            if case .instanceMemberInStaticBody = $0 { true } else { false }
-        })
+        #expect(errorLines(inStructBody: members) == [error])
     }
 
     @Test func `with a program's function of the name, a static function's body calls it, not the method`() {
@@ -140,6 +145,14 @@ struct ReceiverErrorTests {
         #expect(errorLines(inMain: "makeEnemy().takeHit(5)", beside: enemy) == [
             "2:1: error[E0291]: changing 'makeEnemy()' does nothing, since it's dropped right after; "
                 + "store it in a 'var' first",
+        ])
+    }
+
+    @Test(arguments: ["Pair(e: Enemy.grunt()).e.isAlive()", "Pair(e: Enemy.grunt()).e.loot()"])
+    func `a field of a value that no local holds is no receiver`(call: String) {
+        #expect(errorLines(inMain: "_ = \(call)", beside: "struct Pair(var e: Enemy)\n" + enemy) == [
+            "2:5: error[E0425]: calling a method on part of a value that no local holds isn't supported; "
+                + "put the value in a 'let' first",
         ])
     }
 

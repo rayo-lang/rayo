@@ -114,14 +114,15 @@ extension Parser {
         }
     }
 
-    /// After a `&`: the place it lends, `identifier postfix*`. A token other than a name first is reported, since a
+    /// After a `&`: the place it lends, `(identifier | 'self') postfix*`. A token other than a name first is reported, since a
     /// literal or a parenthesized expression is no place a name starts.
     private mutating func parseLent() throws(ParseFailure) -> Expr {
         guard current.startsPlaceName else { throw fail(ErrorCode.missingLentName) }
         return try parsePostfix()
     }
 
-    /// `identifier ('.' member | '[' expression ']')*`: a place that starts from a name, such as `e.party[i].hp`. A
+    /// `(identifier | 'self') ('.' member | '[' expression ']')*`: a place that starts from a name, such as
+    /// `e.party[i].hp`. A
     /// token other than a name first is reported as `error`.
     private mutating func parseNamedPlace(else error: ErrorCase) throws(ParseFailure) -> Expr {
         guard current.startsPlaceName, let name = current.labelSpelling else { throw fail(error) }

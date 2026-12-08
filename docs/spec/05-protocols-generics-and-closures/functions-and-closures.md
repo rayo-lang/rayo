@@ -212,7 +212,13 @@ check(r)
 r = save(c)                       // error: no code reads it before the scope ends
 ```
 
-**A `consuming` method's `self` is used, whether or not its body reads it.** The word `consuming` already says the method ends the value, and a method that only marks the end, as `ticket.use()` does, has nothing to read. So `consuming func use() { }` compiles, and destroys `self` as it returns.
+**A `consuming` method's `self` is used, whether or not its body reads it.** The word `consuming` already says the method ends the value, and a method that only marks the end, as `ticket.use()` does, has nothing to read:
+
+```rayo
+struct Ticket(let id: Int) {
+    consuming func use() { }      // fine: 'self' is used, and destroyed as the method returns
+}
+```
 
 **A value that one path reads is used, though another path overwrites it**, since the compiler can't tell which path a run takes. So is a value that a loop's next pass reads, though the last pass leaves it unread.
 

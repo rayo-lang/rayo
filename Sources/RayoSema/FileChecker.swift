@@ -327,9 +327,9 @@ final class FileChecker {
     /// name a field of the struct has.
     private func declareMethod(_ signature: Signature, named name: String, of owner: StructID,
                                at nameRange: SourceRange) -> Bool {
-        let type = RayoType.named(.structure(owner))
-        if case .field? = declarations.member(named: name, of: type) {
-            errors.report(.fieldAndMethodShareName(name: name, type: declarations.typeName(of: type)), at: nameRange)
+        if declarations.hasField(named: name, of: owner) {
+            let typeName = declarations.typeName(of: .named(.structure(owner)))
+            errors.report(.fieldAndMethodShareName(name: name, type: typeName), at: nameRange)
         }
 
         // Two methods that differ only in how they take `self` are reported naming both, as each declares it.

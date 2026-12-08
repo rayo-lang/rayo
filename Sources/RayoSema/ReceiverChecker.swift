@@ -6,9 +6,15 @@ struct ReceiverChecker {
     let expressions: ExpressionChecker
 
     /// What the call passes for `receiver` to a method that takes `self` as `convention`, or nil after reporting a
-    /// receiver it can't take so: a place that can't change, for a `mutating` method.
+    /// receiver it can't take so: a place that can't change, for a `mutating` method, and a part of a temporary.
     func argument(passing receiver: TypedPlace, as convention: ParameterConvention) -> CheckedArgument? {
         let (place, type) = receiver
+        // A temporary is a receiver whole alone: a part of one is no place a method reaches.
+        if place.liesInTemporary, !place.steps.isEmpty, convention != .mutable {
+            expressions.file.errors.report(.temporaryPartReceiver, at: place.range)
+            return nil
+        }
+
         switch convention {
         // A plain method borrows the place, which may be a temporary that ends with the statement.
         case .borrowed:

@@ -231,6 +231,47 @@ struct ReceiverTests {
     }
 
     @Test(arguments: modes)
+    func `a plain method is called on a field and an element of a 'let', a 'ref let' and an owning parameter`(
+        mode: [String],
+    ) {
+        let declarations = enemy + "\n" + """
+            struct World(var boss: Enemy, var enemies: [2 of Enemy])
+            func viaOwned(_ w: World) -> Bool {
+                let alive = w.boss.isAlive() && w.enemies[0].isAlive()
+                _ = consume w
+                return alive
+            }
+            """
+        let body = """
+            let w = World(boss: Enemy.boss(hp: 1), enemies: [Enemy.grunt(), Enemy(hp: 0, armor: 0)])
+            ref let r = &w
+            print(w.boss.isAlive() && w.enemies[0].isAlive())
+            print(r.boss.isAlive() && r.enemies[1].isAlive())
+            print(viaOwned(World(boss: Enemy.grunt(), enemies: [Enemy.grunt(), Enemy.grunt()])))
+            """
+        #expect(output(of: body, beside: declarations, mode: mode) == printing("true", "false", "true"))
+    }
+
+    @Test(arguments: modes)
+    func `a 'mutating' method changes an owning parameter, and a 'consuming' one takes a field of one`(
+        mode: [String],
+    ) {
+        let declarations = enemy + "\n" + """
+            struct World(var boss: Enemy, var other: Enemy)
+            func hitOwned(_ e: Enemy) -> Int {
+                e.takeHit(4)
+                return e.hp
+            }
+            func lootBoss(_ w: World) -> Int { w.boss.loot() }
+            """
+        let body = """
+            print(hitOwned(Enemy.grunt()))
+            print(lootBoss(World(boss: Enemy.boss(hp: 20), other: Enemy.grunt())))
+            """
+        #expect(output(of: body, beside: declarations, mode: mode) == printing("6", "25"))
+    }
+
+    @Test(arguments: modes)
     func `a 'mutating' method changes a local, a parameter, and a 'var' field and an element of either`(
         mode: [String],
     ) {

@@ -522,6 +522,13 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(424, error: "'{name}' is a method of {type}; call it on a value of the type")
     case methodThroughType(name: String, type: TypeName)
 
+    @Code(425, error:
+        "calling a method on part of a value that no local holds isn't supported; put the value in a 'let' first")
+    case temporaryPartReceiver
+
+    @Code(426, error: "'self' names a method's receiver, and a static function has none")
+    case selfInStaticFunction
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")
