@@ -1,7 +1,7 @@
 import RayoCheckedProgram
 
 /// Reads a symbol of Rayo's scheme back into the qualified name of the function it names, as the program's text
-/// writes it, such as `main.f(_: Int)` for `.Y4mainF1f0iE`.
+/// writes it, such as `main.f(_: Int)` for `.Y4mainF1f0N3std3IntEE`.
 struct Demangler {
     /// The most back-references a reading follows one inside another, a guard beside the fence each one sets.
     private static let backReferenceDepthLimit = 64
@@ -61,35 +61,46 @@ struct Demangler {
         return .owned
     }
 
-    /// Reads a module: `St` for std, its name, or a back-reference to one.
+    /// Reads a module: its name, or a back-reference to one.
     private mutating func module() -> String? {
-        if skip("St") { return "std" }
         if skip("B") { return backReference { $0.module() } }
         return name()
     }
 
-    /// Reads a type, and spells it as the program's text does: a scalar's letter, an array's `A`, a pointer's `P`, a
-    /// struct's `N` with its module and its name, or a back-reference to one of those.
+    /// Reads a type, `N` with its module, its name and its generic arguments, or a back-reference to one, and spells
+    /// it as the program's text does, such as `[3 of Int]` for std's `Array<Int, 3>`.
     private mutating func type() -> String? {
         if skip("B") { return backReference { $0.type() } }
-        if skip("A") {
-            guard let count = number(), skip("_"), let element = type() else { return nil }
-            return "[\(count) of \(element)]"
-        }
-        if skip("P") { return type().map { "*\($0)" } }
-        // A struct is spelled by its name alone, as its module's own code names it, so its module is read and left out.
-        if skip("N") {
-            guard module() != nil, let structName = name(), skip("E") else { return nil }
-            return structName
-        }
+        guard skip("N"), let module = module(), let name = name() else { return nil }
 
-        // Any other type is a scalar's letter.
-        guard position < end else { return nil }
-        guard let scalar = ScalarType(mangledCode: String(decoding: [bytes[position]], as: UTF8.self)) else {
-            return nil
+        var arguments: [String] = []
+        if skip("I") {
+            while !skip("E") {
+                guard let argument = argument() else { return nil }
+                arguments.append(argument)
+            }
+            // A list of generic arguments holds at least one.
+            guard !arguments.isEmpty else { return nil }
         }
-        position += 1
-        return scalar.name
+        guard skip("E") else { return nil }
+        return Self.spelling(of: name, in: module, arguments: arguments)
+    }
+
+    /// Reads a generic argument: a type, or a value as `K`, the number and `_`.
+    private mutating func argument() -> String? {
+        guard skip("K") else { return type() }
+        guard let value = number(), skip("_") else { return nil }
+        return "\(value)"
+    }
+
+    /// The type that `module` declares as `name`, with `arguments`, as the program's text writes it: std's array as
+    /// `[3 of Int]`, its pointer as `*Int`, and any other type by its name, and its arguments where it has any. A
+    /// type is written by its name alone, as its module's own code names it.
+    private static func spelling(of name: String, in module: String, arguments: [String]) -> String {
+        let isStd = module == ModuleName.std.description
+        if isStd, name == SpelledType.arrayName, arguments.count == 2 { return "[\(arguments[1]) of \(arguments[0])]" }
+        if isStd, name == SpelledType.pointerName, arguments.count == 1 { return "*\(arguments[0])" }
+        return arguments.isEmpty ? name : "\(name)<\(arguments.joined(separator: ", "))>"
     }
 
     /// Reads the rest of a back-reference after its `B`, its offset, and then what `read` reads where the offset

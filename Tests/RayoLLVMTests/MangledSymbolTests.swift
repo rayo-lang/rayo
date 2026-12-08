@@ -29,12 +29,12 @@ struct MangledSymbolTests {
             let names = Set(module.functions.map(\.name))
             #expect(names.isSuperset(of: [
                 ".Y4mainF4mainE",
-                ".Y4mainF5print0iE",
-                ".Y4mainF5print0bE",
-                ".Y4mainF4move0RNB_4PairE2toWA3_PcE",
-                ".YStF5print0iE",
-                ".YStF5print0uE",
-                ".YStF5print0bE",
+                ".Y4mainF5print0N3std3IntEE",
+                ".Y4mainF5print0N3std4BoolEE",
+                ".Y4mainF4move0RNB_4PairE2toWN3std5ArrayINBq_7PointerINBq_4Int8EEEK3_EEE",
+                ".Y3stdF5print0NB_3IntEE",
+                ".Y3stdF5print0NB_4UIntEE",
+                ".Y3stdF5print0NB_4BoolEE",
             ]))
             // No function keeps its qualified name as its symbol.
             #expect(names.allSatisfy { !$0.contains("(") })
@@ -73,6 +73,7 @@ struct MangledSymbolTests {
             try symbol(of: "main.move(_: &Pair, to: mutable &[3 of *Int8])"),
             try symbol(of: "std.print(_: Bool)"),
             try symbol(of: "main.f(_x: [0 of [2 of *Pair]], in: *Int32)"),
+            try symbol(of: "main.f(_: Int8, _: Int16, _: Int32, _: Int64, _: UInt8, _: UInt16, _: UInt32, _: UInt64)"),
         ]
         let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
         #expect(symbols.allSatisfy { $0.first == "." && $0.dropFirst().allSatisfy(allowed.contains) })
@@ -80,15 +81,21 @@ struct MangledSymbolTests {
 
     @Test(arguments: [
         ("main.main()", ".Y4mainF4mainE"),
-        ("std.print(_: Int)", ".YStF5print0iE"),
-        ("main.f(_: Int8, _: Int16, _: Int32, _: Int64)", ".Y4mainF1f0c0s0l0qE"),
-        ("main.f(_: UInt8, _: UInt16, _: UInt32, _: UInt64)", ".Y4mainF1f0h0t0m0wE"),
-        ("main.f(_: UInt, _: Bool)", ".Y4mainF1f0u0bE"),
-        ("main.move(_: &Pair, to: mutable &[3 of *Int8])", ".Y4mainF4move0RNB_4PairE2toWA3_PcE"),
-        ("main.f(_x: [0 of [2 of *Pair]], in: *Int32)", ".Y4mainF1f2_xA0_A2_PNB_4PairE2inPlE"),
+        ("std.print(_: Int)", ".Y3stdF5print0NB_3IntEE"),
+        // Every type is spelled by its module and its name: a scalar, an array and a pointer as std's types.
+        ("main.f(_: UInt, _: Bool)", ".Y4mainF1f0N3std4UIntE0NB9_4BoolEE"),
+        ("main.f(_: Int8, _: UInt64)", ".Y4mainF1f0N3std4Int8E0NB9_6UInt64EE"),
+        ("main.f(_: Int, by: &Pair)", ".Y4mainF1f0N3std3IntE2byRNB_4PairEE"),
+        (
+            "main.move(_: &Pair, to: mutable &[3 of *Int8])",
+            ".Y4mainF4move0RNB_4PairE2toWN3std5ArrayINBq_7PointerINBq_4Int8EEEK3_EEE",
+        ),
         // A struct or an array spelled again is a back-reference to where the symbol spelled it first.
         ("main.swap(_: mutable &Pair, _: mutable &Pair)", ".Y4mainF4swap0WNB_4PairE0WBc_E"),
-        ("main.g(_: [2 of Int], _: [2 of Int], _: *[2 of Int])", ".Y4mainF1g0A2_i0B8_0PB8_E"),
+        (
+            "main.g(_: [2 of Int], _: [2 of Int], _: *[2 of Int])",
+            ".Y4mainF1g0N3std5ArrayINB9_3IntEK2_EE0B8_0NB9_7PointerIB8_EEE",
+        ),
     ])
     func `a function's symbol spells its module, name and parameters, and demangles to its qualified name`(
         qualifiedName: String, symbol expected: String,
@@ -100,7 +107,9 @@ struct MangledSymbolTests {
     @Test(arguments: [
         "", "main", ".Y", ".Y4main", "_Y4mainF4mainE", ".Y4mainF1fE0", ".Y4mainF1f0zE", ".Y9mainF1fE", ".Y04mainF1fE",
         // A back-reference must point at a production of the kind its place reads, which ends before the `B`.
-        ".Y4mainF1f0B9_E", ".Y4mainF1f0B_E", ".Y4mainF1f0NBz_1SEE", ".YB_F1fE", ".Y4mainF1f0PB8_E",
+        ".Y4mainF1f0B9_E", ".Y4mainF1f0B_E", ".Y4mainF1f0NBz_1SEE", ".YB_F1fE", ".Y4mainF1f0N3std5ArrayIB8_K1_EEE",
+        // A list of generic arguments holds one at least.
+        ".Y4mainF1f0N3std5ArrayIEEE",
     ])
     func `a name that isn't a symbol the scheme gives demangles to nothing`(name: String) {
         #expect(Demangler.qualifiedName(of: name) == nil)
