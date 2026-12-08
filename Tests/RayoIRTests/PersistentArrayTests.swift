@@ -34,7 +34,7 @@ struct PersistentArrayTests {
         #expect((0..<1000).map { rewritten[$0] } == Array(0..<1000))
     }
 
-    @Test(arguments: [0, 1, 31, 32, 33, 1023, 1025, 40_000])
+    @Test(arguments: [0, 1, 7, 8, 9, 63, 65, 511, 513, 4095, 4097, 40_000])
     func `an array of any count holds the elements it is made of, whatever part of a node it fills`(count: Int) {
         var array = PersistentArray(Array(0..<count))
         let copy = array
@@ -48,8 +48,8 @@ struct PersistentArrayTests {
     }
 
     @Test func `a merge that matches one array for a while, then neither, keeps every combined element`() {
-        // The leaf from 32 matches the second array at 40, then neither at 41. The branch over the first 1024 matches
-        // the first array at its first leaf, then neither; the branch from 1024 matches the second array.
+        // The leaf from 40 matches the second array at 40, then neither at 41. The 64-wide branch over the first 64
+        // matches the first array at its first leaf, then neither; the 512-wide branch from 1024 matches the second.
         var first = PersistentArray(Array(repeating: 0, count: 2000))
         var second = first
         first[3] = 5
@@ -64,7 +64,7 @@ struct PersistentArrayTests {
     }
 
     @Test func `two arrays differ at the indices whose elements differ, in order, whatever parts they share`() {
-        // The leaf from 32 is written and written back, so it holds the original's elements in a node of its own.
+        // The leaf from 40 is written and written back, so it holds the original's elements in a node of its own.
         let original = PersistentArray(Array(repeating: 0, count: 2000))
         var changed = original
         changed[1500] = 1

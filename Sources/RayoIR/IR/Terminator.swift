@@ -16,11 +16,11 @@ public enum Terminator: Equatable, Sendable {
     }
 
     /// The blocks that a run can continue in.
-    public var successors: [BlockID] {
+    public var successors: Successors {
         switch self {
-        case .goto(let target): return [target]
-        case .branch(_, let then, let otherwise): return [then, otherwise]
-        case .return, .unreachable: return []
+        case .goto(let target): Successors(target)
+        case .branch(_, let then, let otherwise): Successors(then, otherwise)
+        case .return, .unreachable: Successors()
         }
     }
 }

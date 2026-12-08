@@ -1,57 +1,60 @@
 /// An array of a fixed count whose copies share the parts none of them changed, so copying, merging and comparing
 /// copies cost only what differs between them.
-package struct PersistentArray<Element: Equatable>: Equatable {
+///
+/// Its code is public and inlinable, so each module compiles it for its own elements: Swift specializes another
+/// module's generic code only where it is both, and otherwise every step goes through the element's witness table.
+public struct PersistentArray<Element: Equatable>: Equatable {
     /// Up to `nodeWidth` elements of the array, in order; a class, since copies share it.
-    private final class Leaf {
+    @usableFromInline final class Leaf {
         /// The first `count` slots hold elements of the array, and the rest repeat the first, since an inline array
         /// holds a value in every slot.
-        var elements: NodeSlots<Element>
-        let count: Int
+        @usableFromInline var elements: NodeSlots<Element>
+        @usableFromInline let count: Int
 
-        init(_ elements: Slots<Element>, count: Int) {
+        @inlinable init(_ elements: Slots<Element>, count: Int) {
             self.elements = NodeSlots(values: elements)
             self.count = count
         }
 
-        convenience init(_ elements: Span<Element>) {
+        @inlinable convenience init(_ elements: Span<Element>) {
             self.init(Slots { slot in elements[slot < elements.count ? slot : 0] }, count: elements.count)
         }
 
-        init(copying leaf: Leaf) {
+        @inlinable init(copying leaf: Leaf) {
             elements = leaf.elements.copy()
             count = leaf.count
         }
     }
 
     /// Up to `nodeWidth` nodes of the level below, in order; a class, since copies share it.
-    private final class Branch {
+    @usableFromInline final class Branch {
         /// The nodes below, and nil in each slot past `count`.
-        var children: NodeSlots<Child?>
-        let count: Int
+        @usableFromInline var children: NodeSlots<Child?>
+        @usableFromInline let count: Int
 
-        init(_ children: Slots<Child?>, count: Int) {
+        @inlinable init(_ children: Slots<Child?>, count: Int) {
             self.children = NodeSlots(values: children)
             self.count = count
         }
 
-        convenience init(_ children: ArraySlice<Child>) {
+        @inlinable convenience init(_ children: ArraySlice<Child>) {
             let start = children.startIndex
             self.init(Slots { slot in slot < children.count ? children[start + slot] : nil }, count: children.count)
         }
 
-        init(copying branch: Branch) {
+        @inlinable init(copying branch: Branch) {
             children = branch.children.copy()
             count = branch.count
         }
     }
 
     /// A node below a branch: a leaf in a branch just above the leaves, and a branch in any other.
-    private enum Child {
+    @usableFromInline enum Child {
         case leaf(Leaf)
         case branch(Branch)
 
         /// The node itself, which tells whether two arrays share it.
-        var node: AnyObject {
+        @inlinable var node: AnyObject {
             switch self {
             case .leaf(let leaf): leaf
             case .branch(let branch): branch
@@ -59,45 +62,52 @@ package struct PersistentArray<Element: Equatable>: Equatable {
         }
     }
 
-    package let count: Int
+    public let count: Int
     /// The elements in order, filling the leaves from the first. An array with no elements has a root with no leaves.
-    private var root: Branch
+    @usableFromInline var root: Branch
     /// How far an index shifts right to give the root's child that holds it.
-    private let rootShift: Int
+    @usableFromInline let rootShift: Int
 
-    package init(_ elements: [Element]) {
+    /// How many slots a node holds.
+    @inlinable static var nodeWidth: Int { Slots<Int>.count }
+    /// The bits of an index that each level of nodes takes.
+    @inlinable static var bitsPerLevel: Int { nodeWidth.trailingZeroBitCount }
+    /// The bits of an index that pick a slot in a node.
+    @inlinable static var indexMask: Int { nodeWidth - 1 }
+
+    @inlinable public init(_ elements: [Element]) {
         count = elements.count
 
         // Fill the leaves in order, then each level of branches above them, until one branch holds the rest.
         let span = elements.span
         var level: [Child] = []
-        for start in stride(from: 0, to: count, by: nodeWidth) {
-            level.append(.leaf(Leaf(span.extracting(start..<min(start + nodeWidth, count)))))
+        for start in stride(from: 0, to: count, by: Self.nodeWidth) {
+            level.append(.leaf(Leaf(span.extracting(start..<min(start + Self.nodeWidth, count)))))
         }
-        var shift = bitsPerLevel
-        while level.count > nodeWidth {
+        var shift = Self.bitsPerLevel
+        while level.count > Self.nodeWidth {
             let below = level
-            level = stride(from: 0, to: below.count, by: nodeWidth).map { start in
-                .branch(Branch(below[start..<min(start + nodeWidth, below.count)]))
+            level = stride(from: 0, to: below.count, by: Self.nodeWidth).map { start in
+                .branch(Branch(below[start..<min(start + Self.nodeWidth, below.count)]))
             }
-            shift += bitsPerLevel
+            shift += Self.bitsPerLevel
         }
         root = Branch(level[...])
         rootShift = shift
     }
 
-    package subscript(index: Int) -> Element {
+    @inlinable public subscript(index: Int) -> Element {
         get {
             precondition(0 <= index && index < count, "index out of range")
             var branch = root
             var shift = rootShift
             while true {
-                switch branch.children.values[(index >> shift) & indexMask]! {
+                switch branch.children.values[(index >> shift) & Self.indexMask]! {
                 case .leaf(let leaf):
-                    return leaf.elements.values[index & indexMask]
+                    return leaf.elements.values[index & Self.indexMask]
                 case .branch(let child):
                     branch = child
-                    shift -= bitsPerLevel
+                    shift -= Self.bitsPerLevel
                 }
             }
         }
@@ -109,19 +119,19 @@ package struct PersistentArray<Element: Equatable>: Equatable {
     }
 
     /// Combines the elements at each index. Shared parts are kept as they are, so `combine(x, x)` must be `x`.
-    package func merged(with other: Self, combining combine: (Element, Element) -> Element) -> Self {
+    @inlinable public func merged(with other: Self, combining combine: (Element, Element) -> Element) -> Self {
         precondition(count == other.count, "merged arrays have one count")
         var merged = self
         merged.root = Self.merged(root, other.root, shift: rootShift, combine)
         return merged
     }
 
-    package static func == (first: Self, second: Self) -> Bool {
+    @inlinable public static func == (first: Self, second: Self) -> Bool {
         first.count == second.count && equal(first.root, second.root)
     }
 
     /// The indices at which this array and `other` hold different elements, in increasing order.
-    package func indices(differingFrom other: Self) -> [Int] {
+    @inlinable public func indices(differingFrom other: Self) -> [Int] {
         precondition(count == other.count, "compared arrays have one count")
         var indices: [Int] = []
         Self.addIndices(differingBetween: root, other.root, from: 0, shift: rootShift, to: &indices)
@@ -129,26 +139,26 @@ package struct PersistentArray<Element: Equatable>: Equatable {
     }
 
     /// Sets the element at `index` under `branch`, whose children hold an index shifted right by `shift`.
-    private static func replace(at index: Int, with element: Element, in branch: inout Branch, shift: Int) {
+    @inlinable static func replace(at index: Int, with element: Element, in branch: inout Branch, shift: Int) {
         // A node another copy shares is copied first, so the change reaches this copy alone.
         if !isKnownUniquelyReferenced(&branch) { branch = Branch(copying: branch) }
 
         // Taking the child out of its slot drops the branch's reference to it, so a child no copy shares is unique.
-        let slot = (index >> shift) & indexMask
+        let slot = (index >> shift) & Self.indexMask
         switch branch.children.values[slot].take()! {
         case .leaf(var leaf):
             if !isKnownUniquelyReferenced(&leaf) { leaf = Leaf(copying: leaf) }
-            leaf.elements.values[index & indexMask] = element
+            leaf.elements.values[index & Self.indexMask] = element
             branch.children.values[slot] = .leaf(leaf)
         case .branch(var child):
-            replace(at: index, with: element, in: &child, shift: shift - bitsPerLevel)
+            replace(at: index, with: element, in: &child, shift: shift - Self.bitsPerLevel)
             branch.children.values[slot] = .branch(child)
         }
     }
 
     /// The branch holding the combined elements of `first` and `second`, branches at the same place in two arrays,
     /// whose children hold an index shifted right by `shift`.
-    private static func merged(
+    @inlinable static func merged(
         _ first: Branch, _ second: Branch, shift: Int, _ combine: (Element, Element) -> Element,
     ) -> Branch {
         if first === second { return first }
@@ -168,21 +178,21 @@ package struct PersistentArray<Element: Equatable>: Equatable {
 
     /// The node holding the combined elements of `first` and `second`, children at the same place in two arrays of
     /// branches whose children hold an index shifted right by `shift`.
-    private static func merged(
+    @inlinable static func merged(
         _ first: Child, _ second: Child, shift: Int, _ combine: (Element, Element) -> Element,
     ) -> Child {
         switch (first, second) {
         case (.leaf(let first), .leaf(let second)):
             .leaf(merged(first, second, combine))
         case (.branch(let first), .branch(let second)):
-            .branch(merged(first, second, shift: shift - bitsPerLevel, combine))
+            .branch(merged(first, second, shift: shift - Self.bitsPerLevel, combine))
         default:
             preconditionFailure("arrays of one count have nodes of one shape")
         }
     }
 
     /// The leaf holding the combined elements of `first` and `second`, leaves at the same place in two arrays.
-    private static func merged(_ first: Leaf, _ second: Leaf, _ combine: (Element, Element) -> Element) -> Leaf {
+    @inlinable static func merged(_ first: Leaf, _ second: Leaf, _ combine: (Element, Element) -> Element) -> Leaf {
         if first === second { return first }
         let elements = first.elements.reading { firstElements in
             second.elements.reading { secondElements in
@@ -199,7 +209,7 @@ package struct PersistentArray<Element: Equatable>: Equatable {
     /// Adds to `indices`, in increasing order, the indices at which `first` and `second` hold different elements:
     /// branches at the same place in two arrays of one count, whose first index is `start`, and whose children hold an
     /// index shifted right by `shift`. A node the two share holds the same elements, so the walk skips it.
-    private static func addIndices(
+    @inlinable static func addIndices(
         differingBetween first: Branch, _ second: Branch, from start: Int, shift: Int, to indices: inout [Int],
     ) {
         if first === second { return }
@@ -211,7 +221,7 @@ package struct PersistentArray<Element: Equatable>: Equatable {
                     case (.leaf(let firstLeaf), .leaf(let secondLeaf)):
                         addIndices(differingBetween: firstLeaf, secondLeaf, from: childStart, to: &indices)
                     case (.branch(let firstBranch), .branch(let secondBranch)):
-                        let childShift = shift - bitsPerLevel
+                        let childShift = shift - Self.bitsPerLevel
                         addIndices(differingBetween: firstBranch, secondBranch, from: childStart, shift: childShift,
                                    to: &indices)
                     default:
@@ -224,7 +234,7 @@ package struct PersistentArray<Element: Equatable>: Equatable {
 
     /// Adds to `indices`, in increasing order, the indices at which `first` and `second`, leaves at the same place in
     /// two arrays whose first index is `start`, hold different elements.
-    private static func addIndices(
+    @inlinable static func addIndices(
         differingBetween first: Leaf, _ second: Leaf, from start: Int, to indices: inout [Int],
     ) {
         if first === second { return }
@@ -238,7 +248,7 @@ package struct PersistentArray<Element: Equatable>: Equatable {
     }
 
     /// Whether `first` and `second`, branches at the same place in two arrays of one count, hold equal elements.
-    private static func equal(_ first: Branch, _ second: Branch) -> Bool {
+    @inlinable static func equal(_ first: Branch, _ second: Branch) -> Bool {
         if first === second { return true }
         return first.children.reading { firstChildren in
             second.children.reading { secondChildren in
@@ -248,7 +258,7 @@ package struct PersistentArray<Element: Equatable>: Equatable {
     }
 
     /// Whether `first` and `second`, children at the same place in two arrays of one count, hold equal elements.
-    private static func equal(_ first: Child, _ second: Child) -> Bool {
+    @inlinable static func equal(_ first: Child, _ second: Child) -> Bool {
         switch (first, second) {
         case (.leaf(let first), .leaf(let second)):
             equal(first, second)
@@ -260,7 +270,7 @@ package struct PersistentArray<Element: Equatable>: Equatable {
     }
 
     /// Whether `first` and `second`, leaves at the same place in two arrays, hold equal elements.
-    private static func equal(_ first: Leaf, _ second: Leaf) -> Bool {
+    @inlinable static func equal(_ first: Leaf, _ second: Leaf) -> Bool {
         if first === second { return true }
         return first.elements.reading { firstElements in
             second.elements.reading { secondElements in
@@ -270,31 +280,32 @@ package struct PersistentArray<Element: Equatable>: Equatable {
     }
 }
 
-/// The slots of a node, held in the node itself, so each node takes one allocation.
-private typealias Slots<Slot> = [32 of Slot]
-private let nodeWidth = Slots<Int>.count
-/// The bits of an index that each level of nodes takes.
-private let bitsPerLevel = nodeWidth.trailingZeroBitCount
-private let indexMask = nodeWidth - 1
+/// The slots of a node, held in the node itself, so each node takes one allocation. A change copies a node at each
+/// level, and a dataflow state takes a change in nearly every block it crosses, so narrow nodes keep that copy small.
+@usableFromInline typealias Slots<Slot> = [8 of Slot]
 
 /// A node's slots. Noncopyable, so `reading` borrows them without retaining any, where a read of a class's copyable
 /// property copies the slots and retains each.
-private struct NodeSlots<Slot>: ~Copyable {
-    var values: Slots<Slot>
+@usableFromInline struct NodeSlots<Slot>: ~Copyable {
+    @usableFromInline var values: Slots<Slot>
 
-    func reading<Result>(_ read: (Span<Slot>) -> Result) -> Result {
+    @inlinable init(values: Slots<Slot>) {
+        self.values = values
+    }
+
+    @inlinable func reading<Result>(_ read: (Span<Slot>) -> Result) -> Result {
         read(values.span)
     }
 
     /// The same slots, for a copy of the node that another array can change.
-    func copy() -> Self {
+    @inlinable func copy() -> Self {
         let slots = values.span
         return NodeSlots(values: Slots { slots[$0] })
     }
 }
 
 /// What merging the slots of two nodes gives: the slots of one of them as they are, or new slots unlike either's.
-private enum MergedSlots<Slot> {
+@usableFromInline enum MergedSlots<Slot> {
     case first
     case second
     case new(Slots<Slot>)
@@ -302,7 +313,7 @@ private enum MergedSlots<Slot> {
 
 /// Combines the first `count` slots of two nodes, leaving slots that match each other as they are. The result is
 /// one node's slots where it matches that node by `isSame`, and new slots from the first slot where it matches neither.
-private func mergedSlots<Slot>(
+@inlinable func mergedSlots<Slot>(
     _ first: Span<Slot>, _ second: Span<Slot>, count: Int, isSame: (Slot, Slot) -> Bool,
     combining combine: (Slot, Slot) -> Slot,
 ) -> MergedSlots<Slot> {
@@ -333,7 +344,7 @@ private func mergedSlots<Slot>(
 }
 
 /// Whether the first `count` slots of two nodes match in turn by `match`.
-private func slotsMatch<Slot>(
+@inlinable func slotsMatch<Slot>(
     _ first: Span<Slot>, _ second: Span<Slot>, count: Int, by match: (Slot, Slot) -> Bool,
 ) -> Bool {
     for slot in 0..<count where !match(first[slot], second[slot]) {

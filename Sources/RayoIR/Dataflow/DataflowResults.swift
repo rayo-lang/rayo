@@ -1,15 +1,17 @@
 /// The settled states of a dataflow analysis through a function. They answer what the state is at each point of a
 /// block: point `i` lies just before the statement at `i`, the point at the number of statements just before the
 /// terminator, and the point one past that just after it.
-package struct DataflowResults<State: DataflowState> {
-    private let effects: BodyEffects
+///
+/// Its code is public and inlinable, so each module compiles it for its own states, as `DataflowSolver`'s is.
+public struct DataflowResults<State: DataflowState> {
+    @usableFromInline let effects: BodyEffects
     /// What the state needs to know of the function.
-    private let function: State.Function
+    @usableFromInline let function: State.Function
     /// The settled state at each block's boundary, indexed by `BlockID`: at its entry going forward, and at its exit
     /// going backward. It is nil for a block that no path from the entry reaches.
-    private let boundaryStates: [State?]
+    @usableFromInline let boundaryStates: [State?]
 
-    init(effects: BodyEffects, function: State.Function, boundaryStates: [State?]) {
+    @inlinable init(effects: BodyEffects, function: State.Function, boundaryStates: [State?]) {
         self.effects = effects
         self.function = function
         self.boundaryStates = boundaryStates
@@ -17,7 +19,7 @@ package struct DataflowResults<State: DataflowState> {
 
     /// The settled state at `block`'s boundary: at its entry going forward, and at its exit going backward; nil where
     /// no state reaches the block.
-    package func boundaryState(of block: BlockID) -> State? {
+    @inlinable public func boundaryState(of block: BlockID) -> State? {
         boundaryStates[block.index]
     }
 
@@ -27,7 +29,7 @@ package struct DataflowResults<State: DataflowState> {
     /// The walk changes one state in place as it crosses each statement. A `visit` that keeps the state itself makes
     /// the next statement copy the whole of it, so a check keeps only what it works out from each state.
     @discardableResult
-    package func walk(_ block: BlockID, visit: (_ point: Int, _ state: State) -> Void) -> Bool {
+    @inlinable public func walk(_ block: BlockID, visit: (_ point: Int, _ state: State) -> Void) -> Bool {
         guard var state = boundaryStates[block.index] else { return false }
         // The statements, then the terminator, each crossed from the point before it to the point after it.
         let crossings = effects[block]
@@ -53,7 +55,7 @@ package struct DataflowResults<State: DataflowState> {
     /// Walks `block` from its boundary in the analysis's direction, and lends `visit` each effect in turn, with the
     /// state just before the walk crosses it. Returns whether a state reaches the block; stops where `visit` throws.
     @discardableResult
-    package func walkEffects<Failure: Error>(
+    @inlinable public func walkEffects<Failure: Error>(
         of block: BlockID, visit: (_ effect: Effect, _ state: State) throws(Failure) -> Void,
     ) throws(Failure) -> Bool {
         guard var state = boundaryStates[block.index] else { return false }
@@ -78,7 +80,7 @@ package struct DataflowResults<State: DataflowState> {
     /// first effect and after each of its effects in turn, with the number of its effects that come before the state.
     /// Returns whether a state reaches the block; where none does, it visits nothing.
     @discardableResult
-    package func walkBetweenEffects(
+    @inlinable public func walkBetweenEffects(
         of block: BlockID, visit: (_ effectsBefore: Int, _ state: State) -> Void,
     ) -> Bool {
         guard var state = boundaryStates[block.index] else { return false }
