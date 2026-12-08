@@ -3,22 +3,26 @@ import RayoCheckedProgram
 /// Reads a symbol of Rayo's scheme back into the qualified name of the function it names, as the program's text
 /// writes it, such as `main.f(_: Int)` for `_Y4mainF1f0iE`.
 struct Demangler {
-    /// The most back-references a reading follows one inside another, which bounds the work a symbol asks for.
-    private static let backReferenceDepthLimit = 500
+    /// The most back-references a reading follows one inside another, a guard beside the fence each one sets.
+    private static let backReferenceDepthLimit = 64
 
     private let bytes: [UInt8]
     private var position = 0
+    /// Where the reading must stop: the symbol's end, or, inside a back-reference, the `B` that points there, since
+    /// what it points at ends before it.
+    private var end: Int
     /// How many back-references the reading is inside.
     private var backReferenceDepth = 0
 
     private init(_ symbol: String) {
         bytes = Array(symbol.utf8)
+        end = bytes.count
     }
 
     /// Where a back-reference's offsets count from: just after the prefix.
     private var origin: Int { FunctionDeclaration.mangledSymbolPrefix.utf8.count }
 
-    /// The qualified name of the function `symbol` names, or nil where `symbol` isn't one the scheme gives.
+    /// The qualified name of the function `symbol` names, or nil where `symbol` doesn't read as the scheme's grammar.
     static func qualifiedName(of symbol: String) -> String? {
         var demangler = Demangler(symbol)
         return demangler.function()
@@ -37,7 +41,7 @@ struct Demangler {
         }
 
         // A symbol ends with its function's `E`.
-        guard position == bytes.count else { return nil }
+        guard position == end else { return nil }
         return "\(module).\(FunctionDeclaration.name(base, parameters: parameters))"
     }
 
@@ -80,7 +84,7 @@ struct Demangler {
         }
 
         // Any other type is a scalar's letter.
-        guard position < bytes.count else { return nil }
+        guard position < end else { return nil }
         guard let scalar = ScalarType(mangledCode: String(decoding: [bytes[position]], as: UTF8.self)) else {
             return nil
         }
@@ -89,19 +93,20 @@ struct Demangler {
     }
 
     /// Reads the rest of a back-reference after its `B`, its offset, and then what `read` reads where the offset
-    /// points, which must be before the `B`. Gives nil where the offset doesn't, or the reading nests too deep.
+    /// points, which must end before the `B`. Gives nil where it doesn't, or the reading nests too deep.
     private mutating func backReference(reading read: (inout Demangler) -> String?) -> String? {
         let start = position - 1
         guard let offset = base62Offset(), origin + offset < start,
               backReferenceDepth < Self.backReferenceDepthLimit else { return nil }
 
-        // Read at the offset, then go on after the back-reference.
-        let resume = position
-        position = origin + offset
+        // Read at the offset, fenced at the `B`, then go on after the back-reference. Each fence lies before the last,
+        // so no reading comes back to a back-reference it is inside.
+        let (resume, outerEnd) = (position, end)
+        (position, end) = (origin + offset, start)
         backReferenceDepth += 1
         let read = read(&self)
         backReferenceDepth -= 1
-        position = resume
+        (position, end) = (resume, outerEnd)
         return read
     }
 
@@ -109,7 +114,7 @@ struct Demangler {
     private mutating func base62Offset() -> Int? {
         if skip("_") { return 0 }
         let start = position
-        while position < bytes.count, Self.isLetter(bytes[position]) || Self.isDigit(bytes[position]) {
+        while position < end, Self.isLetter(bytes[position]) || Self.isDigit(bytes[position]) {
             position += 1
         }
         let digits = String(decoding: bytes[start..<position], as: UTF8.self)
@@ -139,7 +144,7 @@ struct Demangler {
     /// Reads an identifier: its length, then its text, which starts with a letter or an underscore and goes on with
     /// letters, digits and underscores. A length of 0 reads as an empty one.
     private mutating func identifier() -> String? {
-        guard let length = number(), length <= bytes.count - position else { return nil }
+        guard let length = number(), length <= end - position else { return nil }
         let text = bytes[position..<(position + length)]
         let isIdentifier = text.enumerated().allSatisfy { index, byte in
             byte == UInt8(ascii: "_") || Self.isLetter(byte) || (index > 0 && Self.isDigit(byte))
@@ -152,7 +157,7 @@ struct Demangler {
     /// Reads a number in decimal, which has no leading zero unless it is 0.
     private mutating func number() -> Int? {
         let start = position
-        while position < bytes.count, Self.isDigit(bytes[position]) { position += 1 }
+        while position < end, Self.isDigit(bytes[position]) { position += 1 }
         let digits = bytes[start..<position]
 
         // A number has digits, and only 0 itself starts with a 0.
@@ -163,7 +168,7 @@ struct Demangler {
     /// Moves past `text` where the symbol goes on with it, and returns whether it did.
     private mutating func skip(_ text: String) -> Bool {
         let expected = Array(text.utf8)
-        guard bytes[position...].starts(with: expected) else { return false }
+        guard bytes[position..<end].starts(with: expected) else { return false }
         position += expected.count
         return true
     }

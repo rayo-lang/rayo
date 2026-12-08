@@ -113,11 +113,11 @@ A throwaway script encodes 34 Rayo functions under each method that fits Rayo's 
 - generic functions, such as `std.swap<main.Enemy>(_: mutable &main.Enemy, _: mutable &main.Enemy)`;
 - functions that take generic types, such as `main.merge(_: &List<Optional<Enemy>>, _: &List<Optional<Enemy>>, into: mutable &List<Optional<Enemy>>)`.
 
-Each scheme is cast in Rayo's grammar: a back-reference or substitution takes a letter, and generic arguments go between `I` and `E`. A reference is written only where it is shorter than the spelling it stands for, except Itanium's, which its ABI requires. The rows marked "params" write a parameter's declared type, with `G_`, `G0_`, … for the declaration's generic parameters. Those marked "path" spell a member's enclosing type as a parameter's type is spelled, in place of today's `T` scopes, so a later type can refer back to it.
+Each scheme is cast in Rayo's grammar: a back-reference or substitution takes a letter, and generic arguments go between `I` and `E`. A reference is written only where it is shorter than the spelling it stands for, except Itanium's, which its ABI requires. The rows marked "params" write a parameter's declared type, with `G_`, `G0_`, … for the declaration's generic parameters. Those marked "path" spell a member's enclosing type as a parameter's type is spelled, so a later type can refer back to it. The others spell each enclosing type's name alone, with a tag before each, as `T5Enemy`.
 
-| Method | Total | Of none | Today's 12 | Generic 22 | Longest | Today's changed |
+| Method | Total | Of none | Non-generic 12 | Generic 22 | Longest | Non-generic changed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| None (today) | 2618 | 1.00 | 577 | 2041 | 212 | 0 |
+| None | 2618 | 1.00 | 577 | 2041 | 212 | 0 |
 | Itanium numbered | 1856 | 0.71 | 463 | 1393 | 107 | 7 |
 | Rust v0 byte offsets | 1923 | 0.73 | 476 | 1447 | 111 | 7 |
 | D relative offsets | 1887 | 0.72 | 471 | 1416 | 111 | 7 |
@@ -177,7 +177,7 @@ base-62    = (digit | letter)+ ;                   (* 0-9, then a-z, then A-Z *)
 
 So `std.List<std.Optional<main.Enemy>>.append(_: std.Optional<main.Enemy>)` is `_YSlISqIN4main5EnemyEEEM6append0G_E`, 35 characters in place of 84. `main.static Rect.union(_: &Rect, _: &Rect)` is `_YN4main4RectES5union0RB_0RB_E`, and `main.f(_: Int, by: &Pair)` is `_Y4mainF1f0i2byRNB_4PairEE`.
 
-**Most of today's symbols change**: eleven of the sample's twelve. A member's `4mainT5Enemy` becomes `N4main5EnemyE`, a repeated `4main` becomes `B_`, and `3std` becomes `St`. Nothing depends on today's spelling, since the scheme promises nothing across versions. TOOLCHAIN.md's statement that no part of a symbol stands for an earlier one goes with it.
+**Compression changes most non-generic symbols too**: eleven of the sample's twelve differ from their uncompressed form. A member's `4mainT5Enemy` becomes `N4main5EnemyE`, a repeated `4main` becomes `B_`, and `3std` becomes `St`. Nothing depends on the uncompressed spelling, since the scheme promises nothing across versions.
 
 **A later construct extends the grammar without touching these productions.** An enum is a named type, as a struct is, and a nested type adds names inside `N…E`. A new kind of type, such as a tuple or a function type, takes a letter of its own and is a target of `B` as soon as it exists. A new kind of member, such as an initializer or a subscript, takes a tag. A std type that later earns an abbreviation takes a free letter, or a second level as Swift's `Sc` does, and changes only the symbols that spell it.
 

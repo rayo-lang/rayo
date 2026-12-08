@@ -98,8 +98,8 @@ struct MangledSymbolTests {
 
     @Test(arguments: [
         "", "main", "_Y", "_Y4main", "_Y4mainF1fE0", "_Y4mainF1f0zE", "_Y9mainF1fE", "_Y04mainF1fE",
-        // A back-reference must point before itself, at what its place reads.
-        "_Y4mainF1f0B9_E", "_Y4mainF1f0B_E", "_Y4mainF1f0NBz_1SEE", "_YB_F1fE",
+        // A back-reference must point at a production of the kind its place reads, which ends before the `B`.
+        "_Y4mainF1f0B9_E", "_Y4mainF1f0B_E", "_Y4mainF1f0NBz_1SEE", "_YB_F1fE", "_Y4mainF1f0PB8_E",
     ])
     func `a name that isn't a symbol the scheme gives demangles to nothing`(name: String) {
         #expect(Demangler.qualifiedName(of: name) == nil)
