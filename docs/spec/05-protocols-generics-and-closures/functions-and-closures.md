@@ -102,6 +102,15 @@ let m = x.min(y)            // Comparable's instance method, for an Int 'x'
 
 The overload rules above, by labels, parameter types and how a method takes `self`, apply within each namespace.
 
+**A field and a method of one name in one type are a compile error.** Both are instance members, and `e.hp` and `e.hp()` that mean two things help no reader. A static member and an instance member still share a name freely, since they are separate namespaces.
+
+```rayo
+struct Enemy(var hp: Int) {
+    func hp() -> Int { … }            // error: 'hp' names a field already
+    static func hp() -> Int { … }     // fine: a static member shares a name with a field
+}
+```
+
 **Each body inside a type is an instance body or a static body**, which decides the members it sees unqualified:
 
 - **Instance bodies.** These are instance methods, initializers, `deinit`, and the accessors of instance properties and subscripts. They see the type's instance members in scope 3 and its static members in scope 4 (below). Where both exist, a call reaches the instance member, and `Self.min`, or an ordinary use, neither a call nor a function value, reaches the static one. The exception is an instance property, which an ordinary use reaches first, being the nearer match.
@@ -193,7 +202,7 @@ let saved = save(level)           // error if no code reads 'saved': its error w
 - an expression written as a statement;
 - the value of a `when` or `if` arm, where the `when` or `if` is a statement ([04](../04-types/enums.md#matching-with-when-and-choosing-with-if));
 - the single expression of a body whose result type is `Void`;
-- held in a parameter that owns its argument, which no code reads;
+- held in a parameter that owns its argument, which no code reads, other than a `consuming` method's `self` (below);
 - assigned to a local, by its declaration or a later assignment, where no path from there reads it before an assignment overwrites it or the local's scope ends.
 
 ```rayo
@@ -202,6 +211,8 @@ r = save(b)
 check(r)
 r = save(c)                       // error: no code reads it before the scope ends
 ```
+
+**A `consuming` method's `self` is used, whether or not its body reads it.** The word `consuming` already says the method ends the value, and a method that only marks the end, as `ticket.use()` does, has nothing to read. So `consuming func use() { }` compiles, and destroys `self` as it returns.
 
 **A value that one path reads is used, though another path overwrites it**, since the compiler can't tell which path a run takes. So is a value that a loop's next pass reads, though the last pass leaves it unread.
 
