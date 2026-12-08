@@ -1,16 +1,16 @@
-package import RayoDiagnostics
-package import RayoSource
+public import RayoDiagnostics
+public import RayoSource
 
 /// A recursive-descent parser. It reports what it can't parse and recovers at the next statement, parameter or field,
 /// so one run lists every syntax error, after the lexer's.
-package struct Parser: ~Copyable {
+public struct Parser: ~Copyable {
     /// The `ErrorCode` case of a syntax error, which takes what the parser found where it expected something
     /// else.
     typealias ErrorCase = (FoundToken) -> ErrorCode
 
     /// How many levels deep expressions and blocks may nest, counted together, each block inside a function body a
     /// level. The stages after parsing walk them by recursing into their parts, so this bounds the stack they need.
-    package static let nestingLevelLimit = 10_000
+    public static let nestingLevelLimit = 10_000
 
     /// The source, as UTF-8.
     let bytes: [UInt8]
@@ -36,7 +36,7 @@ package struct Parser: ~Copyable {
         diagnostics = lexerErrors
     }
 
-    package static func parse(_ source: String) -> (file: SourceFile, diagnostics: [Diagnostic]) {
+    public static func parse(_ source: String) -> (file: SourceFile, diagnostics: [Diagnostic]) {
         let (file, diagnostics) = parse(Array(source.utf8))
         // A string is UTF-8, so it always parses to a file.
         guard let file else { preconditionFailure("a string is UTF-8") }
@@ -45,7 +45,7 @@ package struct Parser: ~Copyable {
 
     /// Parses `bytes`, read from `file`, with the lexer's and the parser's diagnostics in source order. Bytes that
     /// aren't UTF-8 can't be read as text at all, and parse to no file.
-    package static func parse(
+    public static func parse(
         _ bytes: [UInt8], in file: SourceFileID = .compiled,
     ) -> (file: SourceFile?, diagnostics: [Diagnostic]) {
         let (tokens, lexerErrors) = Lexer.tokenize(bytes, in: file)

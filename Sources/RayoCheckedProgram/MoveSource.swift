@@ -1,8 +1,8 @@
 /// What decides whether code may move the value out of a place: what holds the place, and whether it lies in an
 /// array's element.
-package struct MoveSource {
+public struct MoveSource {
     /// What holds a place.
-    package enum Holder: Equatable {
+    public enum Holder: Equatable {
         /// A local of the kind.
         case local(LocalKind)
         /// A temporary, which holds a value that no local holds until its statement ends.
@@ -11,17 +11,17 @@ package struct MoveSource {
         case pointee
     }
 
-    package var holder: Holder
+    var holder: Holder
     /// Whether the place is an array's element, or lies inside one.
-    package var liesInElement: Bool
+    var liesInElement: Bool
 
-    package init(holder: Holder, liesInElement: Bool) {
+    public init(holder: Holder, liesInElement: Bool) {
         self.holder = holder
         self.liesInElement = liesInElement
     }
 
     /// Whether code may move the value out of the place, which only code that owns the place may do.
-    package var allowsMove: Bool {
+    public var allowsMove: Bool {
         // An element is its array's for as long as the array holds a value, wherever the array lies.
         if liesInElement { return false }
 

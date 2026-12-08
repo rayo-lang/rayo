@@ -1,12 +1,12 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM integer type of `Width`.
 public struct IntegerType<Width: IntegerWidth>: IntegerTypeHandle, Equatable {
     public typealias Value = IntValue<Width>
 
-    package let ref: LLVMTypeRef
+    let ref: LLVMTypeRef
 
-    package init(_ ref: LLVMTypeRef) {
+    init(_ ref: LLVMTypeRef) {
         self.ref = ref
     }
 

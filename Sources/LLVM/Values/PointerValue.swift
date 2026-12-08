@@ -1,10 +1,10 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM pointer: to a stack slot, to a global, or one a function is passed.
 public struct PointerValue: ValueHandle, Equatable {
-    package let ref: LLVMValueRef
+    let ref: LLVMValueRef
 
-    package init(_ ref: LLVMValueRef) {
+    init(_ ref: LLVMValueRef) {
         self.ref = ref
     }
 

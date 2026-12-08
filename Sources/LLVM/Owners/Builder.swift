@@ -1,8 +1,8 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM IR builder, which adds instructions at the end of the block it is positioned at.
 public struct Builder: ~Copyable {
-    package let ref: LLVMBuilderRef
+    let ref: LLVMBuilderRef
     private let context: OwnedContext
 
     init(_ ref: LLVMBuilderRef, in context: OwnedContext) {

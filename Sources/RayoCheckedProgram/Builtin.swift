@@ -19,13 +19,13 @@ public enum Builtin: Hashable, Sendable {
     case cast(from: RayoType, to: RayoType)
 
     /// The name a call writes to reach `ptr(to:)`.
-    package static let addressName = "ptr"
+    public static let addressName = "ptr"
     /// The name a call writes to reach a pointer's `advanced(by:)`.
-    package static let advancedName = "advanced"
+    public static let advancedName = "advanced"
     /// The name a call writes to reach a pointer's `distance(to:)`.
-    package static let distanceName = "distance"
+    public static let distanceName = "distance"
     /// The name a call writes to reach a pointer's `cast(to:)`.
-    package static let castName = "cast"
+    public static let castName = "cast"
 
     /// The built-ins that take scalar types: each type's conversions, from each type in turn.
     public static var scalarBuiltins: [Builtin] {
@@ -33,7 +33,7 @@ public enum Builtin: Hashable, Sendable {
     }
 
     /// The built-ins that initialize `type`: a scalar type's conversions, and none for any other type.
-    package static func initializers(of type: RayoType) -> [Builtin] {
+    public static func initializers(of type: RayoType) -> [Builtin] {
         if case .scalar(let scalar) = type { conversions(to: scalar) } else { [] }
     }
 
@@ -43,7 +43,7 @@ public enum Builtin: Hashable, Sendable {
     }
 
     /// Where the built-in's name lives in the prelude.
-    package var name: BuiltinName {
+    public var name: BuiltinName {
         switch self {
         case .conversion(_, let target): .initializer(of: .scalar(target))
         case .address: .function(Self.addressName)
@@ -54,7 +54,7 @@ public enum Builtin: Hashable, Sendable {
     }
 
     /// The prelude type the built-in initializes, or nil where it is no initializer.
-    package var initializedType: RayoType? {
+    public var initializedType: RayoType? {
         guard case .initializer(let type) = name else { return nil }
         return type
     }
@@ -92,7 +92,7 @@ public enum Builtin: Hashable, Sendable {
     }
 
     /// What a call of the built-in may do through pointers.
-    package var pointers: CallPointers {
+    public var pointers: CallPointers {
         switch self {
         // `ptr(to:)` keeps the address it gives back, and follows no pointer.
         case .address: CallPointers(mayChangePointees: false, mayKeepLentAddresses: true)

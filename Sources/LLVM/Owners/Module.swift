@@ -1,8 +1,8 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM module: the functions and globals that compile to one object file.
 public struct Module: ~Copyable {
-    package let ref: LLVMModuleRef
+    let ref: LLVMModuleRef
     private let context: OwnedContext
     /// Whether this disposes of the module, which it doesn't once another module has taken it in a link.
     private var owns = true

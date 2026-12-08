@@ -35,13 +35,13 @@ public enum Callee: Hashable, Sendable {
 
     /// What the function or built-in the call calls may do through pointers, where `functions` and `types` declare the
     /// program's functions and types.
-    package func pointers(in functions: FunctionTable, among types: TypeTable) -> CallPointers {
+    public func pointers(in functions: FunctionTable, among types: TypeTable) -> CallPointers {
         pointers(taking: parameters(in: functions).map(\.type), returning: result(in: functions), among: types)
     }
 
     /// What the function or built-in the call calls may do through pointers, where its parameters are of `parameters`
     /// and its result is a value of `result`, among `types`.
-    package func pointers(taking parameters: [RayoType], returning result: RayoType, among types: TypeTable)
+    public func pointers(taking parameters: [RayoType], returning result: RayoType, among types: TypeTable)
         -> CallPointers {
         switch self {
         case .builtin(let builtin): builtin.pointers

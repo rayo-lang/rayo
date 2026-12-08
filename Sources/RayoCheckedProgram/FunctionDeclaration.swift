@@ -21,7 +21,7 @@ public struct FunctionDeclaration: Equatable, Sendable {
     }
 
     /// The declaration of the function that `name` names, in the module it names.
-    package init(_ name: QualifiedName, parameters: [FunctionParameter], result: RayoType, kind: FunctionKind) {
+    public init(_ name: QualifiedName, parameters: [FunctionParameter], result: RayoType, kind: FunctionKind) {
         self.init(name: name.name, module: name.module, parameters: parameters, result: result, kind: kind)
     }
 
@@ -44,13 +44,13 @@ public struct FunctionDeclaration: Equatable, Sendable {
     }
 
     /// The name of a function called `base`, spelling each parameter's label, convention and type: `f(_: &Int)`.
-    package static func name(_ base: String, parameters: [FunctionParameter]) -> String {
+    public static func name(_ base: String, parameters: [FunctionParameter]) -> String {
         name(base, parameters: parameters.map { (label: $0.label, type: $0.convention.spelling(of: $0.type)) })
     }
 
     /// The name of a function called `base`, given each parameter's label and its type as already spelled, such as
     /// `&Int`.
-    package static func name(_ base: String, parameters: [(label: String?, type: String)]) -> String {
+    public static func name(_ base: String, parameters: [(label: String?, type: String)]) -> String {
         let parameterList = parameters.map { "\($0.label ?? "_"): \($0.type)" }.joined(separator: ", ")
         return "\(base)(\(parameterList))"
     }
@@ -71,7 +71,7 @@ public enum FunctionKind: Equatable, Sendable {
     /// The words the program's text starts the declaration with: `func` for a function the source writes, `init` for
     /// a primary initializer, and, for a C function, `extern(c, "symbol") func`, which states its symbol, since no
     /// rule gives it from the function's name.
-    package var keyword: String {
+    public var keyword: String {
         switch self {
         case .written: "func"
         case .primaryInitializer: "init"

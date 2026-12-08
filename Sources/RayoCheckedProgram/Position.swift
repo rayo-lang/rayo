@@ -1,7 +1,7 @@
 import RayoDiagnostics
 
 /// A part of the code that takes a value, which decides what happens to a place that the source writes there bare.
-package enum Position: Sendable {
+public enum Position: Sendable {
     /// A call's argument, given to the parameter.
     case argument(ArgumentParameter)
     /// The value of a `let` or a `var`, which owns it. The keyword is the one that starts the declaration.
@@ -28,7 +28,7 @@ package enum Position: Sendable {
 
     /// What the position does with `place`, written bare there, and the error it reports where the source must write
     /// a mark before the place.
-    package func taking(_ place: GivenPlace) -> PlaceTaking {
+    public func taking(_ place: GivenPlace) -> PlaceTaking {
         let taking = takingFromPlace(place)
         // A part of a temporary, such as `makeEnemy().pos`, is a value that dies with its statement, so no mark is
         // written before it, and the position reports what `takingValue` says of a value no local holds.
@@ -38,7 +38,7 @@ package enum Position: Sendable {
 
     /// What the position does with a value that no local holds, such as a call's result or a part of one, which lies
     /// in the temporary that `temporary` spells as the source writes it.
-    package func takingValue(heldBy temporary: () -> String) -> ValueTaking {
+    public func takingValue(heldBy temporary: () -> String) -> ValueTaking {
         switch self {
         case .argument(let parameter):
             parameter.takingValue(heldBy: temporary)
@@ -52,13 +52,13 @@ package enum Position: Sendable {
     }
 
     /// Whether the position is a parameter that borrows its argument for change, which takes only a place.
-    package var borrowsForChange: Bool {
+    public var borrowsForChange: Bool {
         if case .argument(let parameter) = self { parameter.convention == .mutable } else { false }
     }
 
     /// Whether the position takes a value that no local holds with nothing to report, such as a place's value read
     /// and widened to the position's type. A `ref var` refers to the place itself, so no value stands in for it.
-    package var takesAnyValue: Bool {
+    public var takesAnyValue: Bool {
         if case .mutableReferenceDeclaration = self { return false }
         // Only a position that refuses the value spells its temporary, in an error this question has no use for.
         return takingValue(heldBy: { "" }) == .takes(reporting: nil)
@@ -91,18 +91,18 @@ package enum Position: Sendable {
 }
 
 /// The parameter a call's argument is given to, as a position.
-package struct ArgumentParameter: Sendable {
+public struct ArgumentParameter: Sendable {
     /// The name the call writes for what it calls, such as `show`, `Enemy` or `.init`, for an error to name it by.
-    package var callee: String
-    package var convention: ParameterConvention
-    package var kind: ParameterKind
+    public var callee: String
+    public var convention: ParameterConvention
+    var kind: ParameterKind
     /// What the parameter does with a value that no local holds, where it is lent its argument.
-    package var lentTemporary: LentTemporary
+    var lentTemporary: LentTemporary
     /// Whether a function of the callee's name, among those whose labels and types the call's arguments fit, borrows
     /// the argument, so that a `&` of it reaches that function.
-    package var isBorrowedByOverload: Bool
+    var isBorrowedByOverload: Bool
 
-    package init(callee: String, convention: ParameterConvention, kind: ParameterKind, lentTemporary: LentTemporary,
+    public init(callee: String, convention: ParameterConvention, kind: ParameterKind, lentTemporary: LentTemporary,
                  isBorrowedByOverload: Bool) {
         self.callee = callee
         self.convention = convention

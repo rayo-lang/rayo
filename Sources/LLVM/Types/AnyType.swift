@@ -1,10 +1,10 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM type of any kind.
 public struct AnyType: TypeHandle, Equatable {
-    package let ref: LLVMTypeRef
+    let ref: LLVMTypeRef
 
-    package init(_ ref: LLVMTypeRef) {
+    init(_ ref: LLVMTypeRef) {
         self.ref = ref
     }
 
