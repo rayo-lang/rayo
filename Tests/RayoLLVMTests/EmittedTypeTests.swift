@@ -129,7 +129,7 @@ struct EmittedTypeTests {
         }
     }
 
-    @Test func `a filled array is built by a loop that copies its value into each element in turn`() throws {
+    @Test func `a filled array is built by a loop copying its value into each element, in a release build`() throws {
         // `main` fills an array of a hundred thousand elements with its Int.
         let main = """
             main "main.main()"
@@ -142,9 +142,9 @@ struct EmittedTypeTests {
             }
             """
 
-        // The loop counts the elements from 0, in a slot that lives only while it runs, and stops at the count, once
-        // it has stored the Int in each.
-        try withEmitted(executable(main)) { module in
+        // The loop counts the elements from 0, in a slot that a release build marks as living only while it runs,
+        // and stops at the count, once it has stored the Int in each.
+        try withEmitted(executable(main), in: .release) { module in
             let text = try function(named: RuntimeFunction.main.symbol, in: module).text
             #expect(text.contains("""
                   call void @llvm.lifetime.start.p0(ptr %2)

@@ -72,6 +72,8 @@ struct FunctionEmitter {
     let entry: LLVM.BasicBlock
     /// The bytes of stack slots the function's fixed frame holds so far, and may hold.
     let fixedFrame: FixedFrame
+    /// Whether the body marks where each stack slot's life starts and ends, as the build says.
+    let marksSlotLives: Bool
     /// The local that every `return` returns whole, which lies in the caller's result slot, or nil where there is none.
     let returned: LocalID?
     /// The pointer to each local's place, indexed by `LocalID`.
@@ -100,6 +102,7 @@ struct FunctionEmitter {
         operators = OperatorEmitter(types: lowering.types, panics: panics)
         entry = program.context.appendBlock(named: "entry", to: declared.function)
         fixedFrame = FixedFrame(room: program.fixedFrameRoom)
+        marksSlotLives = program.build.marksSlotLives
     }
 
     /// Emits the body into the function, in `program`'s module.
@@ -145,9 +148,9 @@ struct FunctionEmitter {
         // A declaration starts the life of its local's slot, and a retirement ends it, so that slots whose lives don't
         // overlap may share memory.
         case .declare(let local) where local != returned:
-            program.builder.startLife(of: places[local.index])
+            startLife(of: places[local.index], with: program.builder)
         case .retire(let local) where local != returned:
-            program.builder.endLife(of: places[local.index])
+            endLife(of: places[local.index], with: program.builder)
 
         // The local the function returns lies in its caller's slot, whose life the caller marks. The end of an access
         // emits nothing, since an access is only its place's address, and a dependence only keeps an access live for

@@ -32,34 +32,23 @@ struct StackSlotTests {
         #expect(stackBytes <= largeArrayBytes + smallFrameBytes)
     }
 
-    @Test func `every slot a function has, but a parameter's, lives only while what it holds is in use`() throws {
-        // `p` and `a` lie in slots of their own, from their declarations to their retirements. A struct and an array
-        // built from parts of the places they replace are each built in a slot of their own, then copied in, and the
-        // loop that fills an array counts in a slot of its own.
-        let program = try executable(programStructs + """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 p: Pair @1:1-1:2
-              var %1 a: [2 of Int] @1:1-1:2
-            bb0:
-              declare %0
-              %0 @1:1-1:2 = call "main.Pair(a: Int, b: Int)"(1, 2) @1:1-1:2
-              %0 @1:1-1:2 = call "main.Pair(a: Int, b: Int)"(read %0.1 @1:1-1:2, read %0.0 @1:1-1:2) @1:1-1:2
-              retire %0
-              declare %1
-              %1 @1:1-1:2 = fill 2 of 0 @1:1-1:2
-              %1 @1:1-1:2 = array of Int(read %1[1] @1:1-1:2, read %1[0] @1:1-1:2) @1:1-1:2
-              retire %1
-              return
-            }
-            """)
-
-        try withEmitted(program) { module in
+    @Test func `every slot but a parameter's lives only while what it holds is in use, in a release build`() throws {
+        try withEmitted(executable(slotsOfEveryKind), in: .release) { module in
             let main = try function(named: RuntimeFunction.main.symbol, in: module)
             let allocated = instructions(.allocate, in: main).map { String($0.anyValue.text.split(separator: " ")[0]) }
             #expect(Set(slots(markedBy: "llvm.lifetime.start", in: main)) == Set(allocated))
             #expect(Set(slots(markedBy: "llvm.lifetime.end", in: main)) == Set(allocated))
             #expect(allocated.count == 5)
+        }
+    }
+
+    @Test func `a debug build marks no slot's life`() throws {
+        // Code generation that doesn't optimise discards the marks, so they would only cost the compile time.
+        try withEmitted(executable(slotsOfEveryKind), in: .debug) { module in
+            let main = try function(named: RuntimeFunction.main.symbol, in: module)
+            #expect(instructions(.allocate, in: main).count == 5)
+            #expect(slots(markedBy: "llvm.lifetime.start", in: main).isEmpty)
+            #expect(slots(markedBy: "llvm.lifetime.end", in: main).isEmpty)
         }
     }
 
@@ -72,6 +61,27 @@ struct StackSlotTests {
         return calls.map { line in String(line.split(separator: call)[1].dropLast()) }
     }
 }
+
+/// IR whose `main` holds slots of every kind but a parameter's. `p` and `a` lie in slots of their own, from their
+/// declarations to their retirements. A struct and an array built from parts of the places they replace are each
+/// built in a slot of their own, then copied in, and the loop that fills an array counts in a slot of its own.
+private let slotsOfEveryKind = programStructs + """
+    main "main.main()"
+    func "main.main()"() -> Void {
+      var %0 p: Pair @1:1-1:2
+      var %1 a: [2 of Int] @1:1-1:2
+    bb0:
+      declare %0
+      %0 @1:1-1:2 = call "main.Pair(a: Int, b: Int)"(1, 2) @1:1-1:2
+      %0 @1:1-1:2 = call "main.Pair(a: Int, b: Int)"(read %0.1 @1:1-1:2, read %0.0 @1:1-1:2) @1:1-1:2
+      retire %0
+      declare %1
+      %1 @1:1-1:2 = fill 2 of 0 @1:1-1:2
+      %1 @1:1-1:2 = array of Int(read %1[1] @1:1-1:2, read %1[0] @1:1-1:2) @1:1-1:2
+      retire %1
+      return
+    }
+    """
 
 /// The IR that `rayoc --emit=ir` gives for this source, which replaces `a` four times a pass with what `bump` returns:
 ///

@@ -226,24 +226,28 @@ public struct Builder: ~Copyable {
     /// Builds a call of `llvm.lifetime.start`, which starts the life of the stack slot `slot`, an `alloca`, with no
     /// value in it. Code uses a slot only while it lives, so slots whose lives don't overlap may share memory.
     public func startLife(of slot: PointerValue) {
-        callLifetimeMarker("llvm.lifetime.start", on: slot)
+        callLifetimeMarker(Self.lifetimeStart, on: slot)
     }
 
     /// Builds a call of `llvm.lifetime.end`, which ends the life of the stack slot `slot`, an `alloca`, until a call
     /// of `llvm.lifetime.start` starts it again.
     public func endLife(of slot: PointerValue) {
-        callLifetimeMarker("llvm.lifetime.end", on: slot)
+        callLifetimeMarker(Self.lifetimeEnd, on: slot)
     }
 
-    /// Builds a call of the lifetime marker `name`, declared in the module of the block the builder is in, on `slot`.
-    private func callLifetimeMarker(_ name: String, on slot: PointerValue) {
+    /// LLVM's IDs of the lifetime markers, looked up by name once, since a build marks many slots.
+    private static let lifetimeStart = LLVMLookupIntrinsicID("llvm.lifetime.start", "llvm.lifetime.start".utf8.count)
+    private static let lifetimeEnd = LLVMLookupIntrinsicID("llvm.lifetime.end", "llvm.lifetime.end".utf8.count)
+
+    /// Builds a call of the lifetime marker that LLVM's ID `marker` names, declared in the module of the block the
+    /// builder is in, on `slot`.
+    private func callLifetimeMarker(_ marker: UInt32, on slot: PointerValue) {
         let module = LLVMGetGlobalParent(LLVMGetBasicBlockParent(LLVMGetInsertBlock(ref)))
-        let id = LLVMLookupIntrinsicID(name, name.utf8.count)
-        var overloads: [LLVMTypeRef?] = [LLVMTypeOf(slot.ref)]
-        let marker = LLVMGetIntrinsicDeclaration(module, id, &overloads, 1)
-        let type = LLVMIntrinsicGetType(context.ref, id, &overloads, 1)
-        var arguments: [LLVMValueRef?] = [slot.ref]
-        LLVMBuildCall2(ref, type, marker, &arguments, 1, "")
+        var overload: LLVMTypeRef? = LLVMTypeOf(slot.ref)
+        let declaration = LLVMGetIntrinsicDeclaration(module, marker, &overload, 1)
+        let type = LLVMIntrinsicGetType(context.ref, marker, &overload, 1)
+        var argument: LLVMValueRef? = slot.ref
+        LLVMBuildCall2(ref, type, declaration, &argument, 1, "")
     }
 
     // MARK: Terminators

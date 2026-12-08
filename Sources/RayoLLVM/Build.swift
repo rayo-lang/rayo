@@ -8,4 +8,8 @@ package enum Build: CaseIterable, Sendable {
 
     /// Whether LLVM optimises the program.
     var optimizes: Bool { self == .release }
+
+    /// Whether the code marks where each stack slot's life starts and ends, so that slots whose lives don't overlap
+    /// may share memory. Only optimising code generation shares them: the rest discards the marks.
+    var marksSlotLives: Bool { optimizes }
 }
