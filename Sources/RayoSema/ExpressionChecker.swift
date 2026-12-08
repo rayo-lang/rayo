@@ -421,7 +421,7 @@ struct ExpressionChecker {
         // `_` names no place; it only drops a value, or leaves a parameter unnamed.
         if name == "_" { return noPlace(reporting: rules.error(naming: .underscore, name), at: range) }
 
-        return switch names.lookUp(name, for: .ordinary) {
+        return switch names.lookUp(name, at: range, for: .ordinary) {
         // A local is the place's root.
         case .inScope(.local(let local)):
             localPlace(local, at: range, under: rules, holdsParts: holdsParts)

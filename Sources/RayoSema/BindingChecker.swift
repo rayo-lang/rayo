@@ -134,7 +134,9 @@ struct BindingChecker {
         // A binding may leave its type to its value.
         guard let annotation = binding.type else { return .absent }
         // A name that names no type was reported.
-        guard let type = declarations.resolve(annotation, reporting: errors) else { return .failed }
+        guard let type = declarations.resolve(annotation, insideBodyOf: names.owner, reporting: errors) else {
+            return .failed
+        }
         return .resolved(type, range: annotation.range)
     }
 

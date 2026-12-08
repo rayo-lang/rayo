@@ -112,7 +112,7 @@ struct UntaintedFailureTests {
             let file = Parser.parse("func main() {\n    break\n}").file
             guard case .declaration(.function(let main)) = file.items.first else { return }
             let checker = FileChecker(file, of: .program, for: .host)
-            let body = BodyChecker(file: checker, parameters: [], declaredAs: [], result: .void)
+            let body = BodyChecker(file: checker, parameters: [], declaredAs: [], result: .void, insideBodyOf: nil)
             _ = body.check(main.body)
         }
         #expect(try stoppedForUntaintedFailure(exit))
@@ -122,7 +122,7 @@ struct UntaintedFailureTests {
         let exit = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
             // A body whose single expression failed returns nothing.
             let checker = FileChecker(Parser.parse("").file, of: .program, for: .host)
-            let body = BodyChecker(file: checker, parameters: [], declaredAs: [], result: .int)
+            let body = BodyChecker(file: checker, parameters: [], declaredAs: [], result: .int, insideBodyOf: nil)
             _ = body.statements(returning: nil)
         }
         #expect(try stoppedForUntaintedFailure(exit))

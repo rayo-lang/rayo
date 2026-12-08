@@ -1,11 +1,15 @@
 import RayoCheckedProgram
 import RayoDiagnostics
 import RayoSource
+import RayoSyntax
 
-/// The names a function body sees: its locals and parameters, block by block, the fields of its `self`, the module's
-/// functions and types, and the prelude's that the module leaves free.
+/// The names a function body sees: its locals and parameters, block by block, the fields of its `self`, the static
+/// members of the struct whose body declares it, the module's functions and types, and the prelude's that the module
+/// leaves free.
 final class NameScopes {
     private let file: FileChecker
+    /// The struct whose body declares the function, which `Self` names, or nil for a module's function.
+    let owner: StructID?
     /// The parameter that holds the body's `self`, whose fields the body names by their bare names, or nil where the
     /// body has no `self`. A free function's body has none.
     private let selfParameter: LocalID? = nil
@@ -29,8 +33,9 @@ final class NameScopes {
         let hidden: ScopeEntry?
     }
 
-    init(file: FileChecker) {
+    init(file: FileChecker, insideBodyOf owner: StructID?) {
         self.file = file
+        self.owner = owner
     }
 
     subscript(local: LocalID) -> CheckedLocal {
@@ -57,24 +62,68 @@ final class NameScopes {
         localsInScope[local.index]
     }
 
-    /// Looks `name` up among the body's locals and parameters, innermost block first, among the fields of its
-    /// `self`, and among the module's functions and types. A call gets the module's functions or type where it has
-    /// either; any other use takes the first of the three levels that has the name. A name that reaches a declaration
-    /// that failed taints the body.
-    func lookUp(_ name: String, for use: NameUse) -> NameMatch? {
+    /// Looks `name`, written at `range`, up in the scopes the body sees, the nearest first, as `use` uses it. A name
+    /// that reaches a declaration that failed taints the body.
+    func lookUp(_ name: String, at range: SourceRange, for use: NameUse) -> NameMatch? {
+        if name == Keyword.Self.rawValue { return selfType(at: range) }
+
         // The use picks among the levels, and a level is searched only where the levels before it lack the name, since
         // most names a body uses are its own locals.
         let inScope = entries[name].map { NameMatch.inScope($0) }
-        let match = switch use {
+        let found = switch use {
         // A call skips what can't be called, and no local or field can be, so a function or a type wins even over a
         // local whose declaration failed.
-        case .call: moduleMatch(for: name, use: use) ?? inScope ?? instanceField(named: name)
+        case .call: functionMatch(for: name) ?? inScope ?? instanceField(named: name)
         // A local or parameter shadows the fields of `self`, and both shadow the module's functions and types.
         case .ordinary: inScope ?? instanceField(named: name) ?? moduleMatch(for: name, use: use)
         }
+        let match = found ?? unreachableInstanceMember(named: name, at: range)
 
         if match?.reachesFailedDeclaration == true { file.errors.taints.taint() }
         return match
+    }
+
+    /// The type a bare `name` names here, or nil where it names none, without reporting: the type an ordinary use of
+    /// it finds, and `Self` the body's struct.
+    func type(named name: String) -> RayoType? {
+        if name == Keyword.Self.rawValue { return owner.map { .named(.structure($0)) } }
+        guard entries[name] == nil, instanceField(named: name) == nil,
+              case .type(let type)? = moduleMatch(for: name, use: .ordinary) else { return nil }
+        return type
+    }
+
+    /// The struct that `Self`, written at `range`, names: the one whose body declares the function. Outside every
+    /// type's body, it is reported, and names a type that failed.
+    private func selfType(at range: SourceRange) -> NameMatch {
+        guard let owner else {
+            file.errors.report(.selfOutsideType, at: range)
+            return .failed
+        }
+        return .type(.named(.structure(owner)))
+    }
+
+    /// What a call of `name` finds among the functions: the static functions of the body's struct and the module's
+    /// functions of the name together, among which the call chooses, or the module's type of the name where neither
+    /// has one.
+    private func functionMatch(for name: String) -> NameMatch? {
+        let staticFunctions = owner.map { file.declarations.staticFunctions(named: name, of: $0) } ?? []
+        let moduleMatch = moduleMatch(for: name, use: .call)
+        guard !staticFunctions.isEmpty else { return moduleMatch }
+        return switch moduleMatch {
+        case .functions(let functions)?: .functions(staticFunctions + functions)
+        default: .functions(staticFunctions)
+        }
+    }
+
+    /// Reports `name`, written at `range`, where it names an instance member of the body's struct, which the body of a
+    /// static function can't reach, and gives a failed match. Gives nil where it names none.
+    private func unreachableInstanceMember(named name: String, at range: SourceRange) -> NameMatch? {
+        guard let owner else { return nil }
+        let type = RayoType.named(.structure(owner))
+        guard case .field? = file.declarations.member(named: name, of: type) else { return nil }
+        let code = ErrorCode.instanceMemberInStaticBody(name: name, type: file.declarations.typeName(of: type))
+        file.errors.report(code, at: range)
+        return .failed
     }
 
     /// The local or parameter in scope that `name` names, or nil where none does, without reporting or tainting.

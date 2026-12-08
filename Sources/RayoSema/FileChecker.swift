@@ -107,7 +107,7 @@ final class FileChecker {
         declareUnresolvedTypes()
         types = StructChecker(errors: errors).declare(topLevel.kept, withIDs: typeIDs, in: &declarations)
         declarePrimaryInitializers(of: typeIDs, in: types)
-        main = declareFunctions()
+        main = declareFunctions(withTypeIDs: typeIDs)
     }
 
     /// Declares the prelude's functions, which `signatures` gives, where the file's own types and functions leave
@@ -234,36 +234,65 @@ final class FileChecker {
         }
     }
 
-    /// Declares the file's functions in source order, and returns the first `main` declared, which is where the program
+    /// Declares the file's functions in source order, and the static functions of each struct among them that has an
+    /// ID in `typeIDs`, which follows `topLevel.kept`. Returns the first `main` declared, which is where the program
     /// starts.
-    private func declareFunctions() -> FunctionID? {
+    private func declareFunctions(withTypeIDs typeIDs: [TypeID?]) -> FunctionID? {
         var main: FunctionID?
-        for declaration in topLevel.kept {
+        for (declaration, typeID) in zip(topLevel.kept, typeIDs) {
             switch declaration {
             case .function(let function):
-                guard let id = declareWritten(function), function.name == "main" else { continue }
+                reportStatic(function)
+                guard let id = declareWritten(function, in: .module), function.name == "main" else { continue }
                 // A `main` takes no parameters.
                 if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.range) }
                 main = main ?? id
             case .externFunction(let function):
                 declareExternal(function)
-            case .structure, .failed:
+            case .structure(let structure):
+                guard case .structure(let id)? = typeID else { continue }
+                for case .function(let member) in structure.members where member.isStatic {
+                    _ = declareWritten(member, in: .staticMembers(of: id))
+                }
+            case .failed:
                 continue
             }
         }
         return main
     }
 
-    /// Declares `function`, and returns its ID where calls can reach it by its name.
-    private func declareWritten(_ function: FuncDecl) -> FunctionID? {
-        // Give the function its ID and its signature, and add it to the checker's functions.
+    /// Reports the `static` of `function`, which the file declares outside every type's body. The function is still
+    /// declared, so its calls report nothing more.
+    private func reportStatic(_ function: FuncDecl) {
+        for modifier in function.modifiers where modifier.kind == .static {
+            errors.report(.staticOutsideType, at: modifier.range)
+        }
+    }
+
+    /// Declares `function` in `namespace`, and returns its ID where calls can reach it by its name.
+    private func declareWritten(_ function: FuncDecl, in namespace: FunctionNamespace) -> FunctionID? {
+        // Give the function its ID and its signature, and add it to the checker's functions. A static function is
+        // named after its struct, as an error and the checked program show it.
         let id = nextID
-        let parameters = function.parameters.map(parameter(from:))
-        let signature = Signature(name: function.name, target: .callee(.function(id)), parameters: parameters,
-                                  result: declaredResult(of: function, id))
+        let owner = namespace.owner
+        let parameters = function.parameters.map { parameter(from: $0, insideBodyOf: owner) }
+        let name = owner.map { "\($0.name).\(function.name)" } ?? function.name
+        let signature = Signature(name: name, target: .callee(.function(id)), parameters: parameters,
+                                  result: declaredResult(of: function, id, insideBodyOf: owner), namespace: namespace)
         functions.append(DeclaredFunction(signature: signature, kind: .written(function)))
 
-        return declare(signature, at: function.nameRange) ? id : nil
+        guard let owner else { return declare(signature, at: function.nameRange) ? id : nil }
+        return declareStatic(signature, named: function.name, of: owner, at: function.nameRange) ? id : nil
+    }
+
+    /// Declares the static function `signature` describes as `name` among the struct `owner`'s, whose name the source
+    /// writes at `nameRange`, and returns whether calls can reach it. Reports one that takes arguments as a static
+    /// function before it does, which they can't.
+    private func declareStatic(_ signature: Signature, named name: String, of owner: StructID,
+                               at nameRange: SourceRange) -> Bool {
+        let isDeclared = declarations.declareStatic(signature, named: name, of: owner)
+        if !isDeclared { errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: nameRange) }
+        return isDeclared
     }
 
     /// Declares `function`, a C function that only `unsafe` code calls. Reports a language other than C, a parameter
@@ -316,7 +345,7 @@ final class FileChecker {
     /// a `mutable &T` one borrows it for change, and a `T` one owns it. Reports what rayoc doesn't support in it: a
     /// default value, and the type Void, which leaves the parameter without a type, so that its calls report nothing
     /// more.
-    private func parameter(from parameter: Param) -> Parameter {
+    private func parameter(from parameter: Param, insideBodyOf owner: StructID?) -> Parameter {
         // A default value is reported, since every call writes every argument.
         if let defaultValue = parameter.defaultValue { errors.report(.defaultArgument, at: defaultValue.range) }
 
@@ -326,7 +355,7 @@ final class FileChecker {
         case .borrowed: .borrowed
         case .mutable: .mutable
         }
-        var type = declarations.resolve(parameter.type, reporting: errors)
+        var type = declarations.resolve(parameter.type, insideBodyOf: owner, reporting: errors)
         // A parameter of type Void is reported and keeps no type, since no local holds a Void value.
         if type == .void {
             let code = ErrorCode.voidParameter(name: parameter.name, type: declarations.typeName(of: .void))
@@ -345,7 +374,7 @@ final class FileChecker {
     /// Makes the signature's parameter from one that a C function's declaration writes, as a Rayo function's is made.
     /// A reference, or a type that C can't pass, is reported, and leaves the parameter without a type.
     private func cParameter(from written: Param) -> Parameter {
-        var parameter = parameter(from: written)
+        var parameter = parameter(from: written, insideBodyOf: nil)
         guard let type = parameter.type else { return parameter }
 
         // A reference is named as the source writes it, and any other type by its name.
@@ -364,7 +393,7 @@ final class FileChecker {
     private func cResult(of function: ExternFuncDecl) -> DeclaredResult {
         guard let written = function.result else { return .type(.void) }
         // A written type that names no type was reported where it is written.
-        guard let type = declarations.resolve(written, reporting: errors) else { return .failed }
+        guard let type = declarations.resolve(written, insideBodyOf: nil, reporting: errors) else { return .failed }
         guard type == .void || type.passesToC else {
             errors.report(.unsupportedCType(type: declarations.typeName(of: type)), at: written.range)
             return .failed
@@ -372,8 +401,10 @@ final class FileChecker {
         return .type(type)
     }
 
-    /// The result type that `function`, which is `id`, declares, or `.givenByBody` where its body gives it.
-    private func declaredResult(of function: FuncDecl, _ id: FunctionID) -> DeclaredResult {
+    /// The result type that `function`, which is `id`, declares in the body of the struct `owner` where there is one,
+    /// or `.givenByBody` where its body gives it.
+    private func declaredResult(of function: FuncDecl, _ id: FunctionID, insideBodyOf owner: StructID?)
+        -> DeclaredResult {
         let isMain = function.name == "main"
         // Without `->`, a body that is a single expression gives the result type, except `main`'s; any other
         // function returns Void.
@@ -381,7 +412,7 @@ final class FileChecker {
             return !isMain && function.body.singleExpression != nil ? .givenByBody(id) : .type(.void)
         }
         // A written type that names no type was reported where it is written.
-        guard let type = declarations.resolve(written, reporting: errors) else { return .failed }
+        guard let type = declarations.resolve(written, insideBodyOf: owner, reporting: errors) else { return .failed }
         // A `main` that returns a value is reported.
         if isMain && type != .void {
             errors.report(.mainReturnsNonVoid(type: declarations.typeName(of: .void)), at: written.range)
@@ -466,7 +497,7 @@ final class FileChecker {
     private func checkBody(of function: FuncDecl, as signature: Signature) -> BodyCheck {
         // Give the body a checker of its own.
         let body = BodyChecker(file: self, parameters: function.parameters, declaredAs: signature.parameters,
-                               result: signature.result.type)
+                               result: signature.result.type, insideBodyOf: signature.namespace.owner)
 
         // A function not declared Void, whose body is a single expression, returns the expression's value.
         if signature.result.type != .void, let value = function.body.singleExpression {

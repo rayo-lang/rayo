@@ -7,7 +7,7 @@ private let enemy = """
         static func grunt() -> Self { Self(hp: 10, armor: 0) }
         static func boss(hp: Int) -> Enemy {
             let made: Self = Self(hp: hp, armor: 5)
-            return made
+            return consume made
         }
         static func boss(armor: Int) -> Enemy { Enemy.boss(hp: 300) }
         static func twice(_ e: Self) -> Int { e.hp + e.hp }
@@ -125,7 +125,7 @@ struct StaticFunctionTests {
                 static func f() -> Int { hp }
             }
             """).map(\.description) == [
-            "2:30: error[E0416]: 'hp' is an instance member of 'S', which a static function can't reach",
+            "2:30: error[E0416]: 'hp' is an instance member of S, which a static function can't reach",
         ])
     }
 
@@ -143,13 +143,13 @@ struct StaticFunctionTests {
             let e = Enemy.grunt()
             _ = e.grunt()
             """, beside: enemy) == [
-            "3:9: error[E0417]: 'grunt' is a static member of 'Enemy'; call it on 'Enemy'",
+            "3:5: error[E0417]: 'grunt' is a static member of Enemy; call it on the type, as 'Enemy.grunt'",
         ])
     }
 
     @Test func `a type's member that no static function has is reported`() {
         #expect(errorLines(inMain: "_ = Enemy.spawn()", beside: enemy) == [
-            "2:15: error[E0270]: 'Enemy' has no member 'spawn'",
+            "2:11: error[E0270]: Enemy has no member 'spawn'",
         ])
     }
 

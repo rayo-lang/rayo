@@ -486,6 +486,18 @@ public enum ErrorCode: Sendable, Hashable {
 
     // 413 is unused, and stays so.
 
+    @Code(414, error: "'static' declares a member of a type, so it needs a type's body")
+    case staticOutsideType
+
+    @Code(415, error: "'Self' names the type whose body it's written in, and this is in no type's body")
+    case selfOutsideType
+
+    @Code(416, error: "'{name}' is an instance member of {type}, which a static function can't reach")
+    case instanceMemberInStaticBody(name: String, type: TypeName)
+
+    @Code(417, error: "'{name}' is a static member of {type}; call it on the type, as '{type}.{name}'")
+    case staticMemberThroughValue(name: String, type: TypeName)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")

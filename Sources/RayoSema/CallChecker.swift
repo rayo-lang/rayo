@@ -25,10 +25,16 @@ struct CallChecker {
         case .name(let name):
             call(named: name, at: callee.range, arguments, in: range).map { .typed($0) }
 
-        // A member call calls a method of its base's type. Checking rejects every declaration in a struct's body, so
-        // only a pointer has methods.
+        // A member call through a struct's name calls one of its static functions.
         case .member(let base, let name, let nameRange):
-            memberCall(named: name, at: nameRange, of: base, calledAt: callee.range, passing: arguments, in: range)
+            if case .name(let typeName) = base.kind,
+               case .named(.structure(let id))? = expressions.names.type(named: typeName) {
+                staticCall(named: name, at: nameRange, of: id, passing: arguments, in: range).map { .typed($0) }
+            } else {
+                // Any other member call calls a method of its base's type, which only a pointer has.
+                memberCall(named: name, at: nameRange, of: base, calledAt: callee.range, passing: arguments,
+                           in: range)
+            }
 
         // An implicit member names a member of the type the call's position expects.
         case .implicitMember(let name):
@@ -43,7 +49,7 @@ struct CallChecker {
     /// Checks `name(arguments)`, where the source writes `name` at `nameRange`.
     private func call(named name: String, at nameRange: SourceRange, _ arguments: [Argument],
                       in range: SourceRange) -> CheckedExpr? {
-        switch expressions.names.lookUp(name, for: .call) {
+        switch expressions.names.lookUp(name, at: nameRange, for: .call) {
         // A type's name calls one of the type's initializers.
         case .type(let type):
             typeCall(of: type, named: name, at: nameRange, passing: arguments, in: range)
@@ -104,6 +110,18 @@ struct CallChecker {
         }
     }
 
+    /// Checks `Type.name(arguments)`, written at `range`, with `name` at `nameRange`: a call of the static function
+    /// `name` of the struct `id`.
+    private func staticCall(named name: String, at nameRange: SourceRange, of id: StructID,
+                            passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
+        let candidates = declarations.staticFunctions(named: name, of: id)
+        guard !candidates.isEmpty else {
+            let code = ErrorCode.noSuchMember(type: expressions.typeName(of: .named(.structure(id))), name: name)
+            return reachingNothing(reporting: code, at: nameRange, passing: arguments)
+        }
+        return call(among: candidates, named: "\(id.name).\(name)", passing: arguments, in: range)
+    }
+
     /// Checks `base.name(arguments)`, written at `range`, with `name` at `nameRange` and `base.name` at `calleeRange`:
     /// a pointer's method, or a member that can't be called.
     private func memberCall(named name: String, at nameRange: SourceRange, of base: Expr,
@@ -137,6 +155,9 @@ struct CallChecker {
         let (code, range): (ErrorCode, SourceRange) = switch type {
         // A pointer has methods, so it lacks only this one, as it would lack a property of the name.
         case .pointer: (.noSuchMember(type: typeName, name: name), nameRange)
+        // A struct's static function is called through the struct, not a value of it.
+        case .named(.structure(let id)) where !declarations.staticFunctions(named: name, of: id).isEmpty:
+            (.staticMemberThroughValue(name: name, type: typeName), calleeRange)
         // No other type has a method, so the whole call is in error.
         case .scalar, .void, .named, .array: (.noMethods(type: typeName), calleeRange)
         }
@@ -209,7 +230,8 @@ struct CallChecker {
 
         // The type is resolved as a pointer type's pointee is, which reports Void there too.
         let pointer = TypeExpr.pointer(.named(name, range: nameRange), range: target.range)
-        guard case .pointer(let pointee)? = declarations.resolve(pointer, reporting: errors) else { return nil }
+        let resolved = declarations.resolve(pointer, insideBodyOf: expressions.names.owner, reporting: errors)
+        guard case .pointer(let pointee)? = resolved else { return nil }
         return pointee
     }
 
@@ -432,6 +454,13 @@ struct CallChecker {
         // takes an `Int` as `let x = 1` does.
         let defaulting = remaining.filter { $0.givesDefaultTypes(to: values) }
         if defaulting.count == 1 { return defaulting[0] }
+
+        // Of several still, the one declared nearest the call is the call's, so a struct's static function beats a
+        // program's function in the struct's own bodies.
+        let tied = defaulting.isEmpty ? remaining : defaulting
+        let nearest = tied.map(\.namespace.nearness).min()
+        let nearestTied = tied.filter { $0.namespace.nearness == nearest }
+        if nearestTied.count == 1 { return nearestTied[0] }
 
         // Otherwise an argument that waits for a type fits more than one of the functions.
         errors.report(.ambiguousCall(name: name), at: range)

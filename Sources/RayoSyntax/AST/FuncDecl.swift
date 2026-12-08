@@ -9,4 +9,9 @@ public struct FuncDecl: Sendable {
     public var parameters: [Param]
     public var result: TypeExpr?
     public var body: Block
+
+    /// Whether the function is written `static`, as a type's static member.
+    public var isStatic: Bool {
+        modifiers.contains { $0.kind == .static }
+    }
 }
