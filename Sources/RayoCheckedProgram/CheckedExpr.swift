@@ -8,7 +8,7 @@ public struct CheckedExpr: Sendable {
     /// for change or moves a value out of one. Each expression works it out from its parts, once, so asking is cheap.
     public let mayChangePlaces: Bool
 
-    package init(kind: CheckedExprKind, type: RayoType, range: SourceRange) {
+    public init(kind: CheckedExprKind, type: RayoType, range: SourceRange) {
         self.kind = kind
         self.type = type
         self.range = range
@@ -58,7 +58,7 @@ public struct CheckedBranch: Sendable {
     /// - in a branch no run reaches the end of
     public var value: CheckedExpr?
 
-    package init(statements: [CheckedStmt], value: CheckedExpr?) {
+    public init(statements: [CheckedStmt], value: CheckedExpr?) {
         self.statements = statements
         self.value = value
     }

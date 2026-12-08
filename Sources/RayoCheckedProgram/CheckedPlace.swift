@@ -7,7 +7,7 @@ public struct CheckedPlace: Sendable {
     /// The steps from the root to the place, outermost first; none where the place is the root itself.
     public var steps: [CheckedPlaceStep]
 
-    package init(root: CheckedPlaceRoot, steps: [CheckedPlaceStep] = []) {
+    public init(root: CheckedPlaceRoot, steps: [CheckedPlaceStep] = []) {
         self.root = root
         self.steps = steps
     }
@@ -31,7 +31,7 @@ public struct CheckedPlace: Sendable {
     }
 
     /// The place that `step` leads to from this one.
-    package func appending(_ step: CheckedPlaceStep) -> CheckedPlace {
+    public func appending(_ step: CheckedPlaceStep) -> CheckedPlace {
         CheckedPlace(root: root, steps: steps + [step])
     }
 }

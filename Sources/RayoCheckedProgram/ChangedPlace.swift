@@ -1,18 +1,18 @@
 /// What decides whether code may change a place that starts from a local of the source: the local's kind, and whether
 /// the place is the local whole or a part inside it.
-package struct ChangedPlace {
+public struct ChangedPlace {
     /// The kind of the local the place starts from.
-    package var local: LocalKind
+    private var local: LocalKind
     /// Whether the place is a part inside the local, and not the local whole.
-    package var isPart: Bool
+    private var isPart: Bool
 
-    package init(local: LocalKind, isPart: Bool) {
+    public init(local: LocalKind, isPart: Bool) {
         self.local = local
         self.isPart = isPart
     }
 
     /// The kind of local that refuses `change` of the place, or nil where code may change it so.
-    package func refusal(of change: PlaceChange) -> ReadOnlyLocal? {
+    public func refusal(of change: PlaceChange) -> ReadOnlyLocal? {
         switch local {
         // Each owns its value, or borrows its caller's place for change, so it may change whole or part by part.
         case .var, .parameter(.owned), .parameter(.mutable): nil

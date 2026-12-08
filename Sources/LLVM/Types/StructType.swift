@@ -1,10 +1,10 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM struct type: a named one, which has no fields until it is given them, or one of no name, made of its fields.
 public struct StructType: TypeHandle, Equatable {
-    package let ref: LLVMTypeRef
+    let ref: LLVMTypeRef
 
-    package init(_ ref: LLVMTypeRef) {
+    init(_ ref: LLVMTypeRef) {
         self.ref = ref
     }
 

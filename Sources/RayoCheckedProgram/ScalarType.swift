@@ -16,7 +16,7 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     /// The other name the program wrote for the type, such as `CInt` for Int32, which errors call it by. It is no
     /// part of the type, so a type and its alias are equal. It is one of a closed set of names, kept as a case
     /// rather than as text, so the alias adds a byte to every type the checker carries.
-    package let alias: CIntegerAlias?
+    public let alias: CIntegerAlias?
 
     /// The scalar type called `name` whose values are of `kind`. The prelude's types are the statics below.
     private init(name: String, kind: Kind, alias: CIntegerAlias? = nil) {
@@ -26,7 +26,7 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     }
 
     /// The type, written as `alias`.
-    package func aliased(as alias: CIntegerAlias) -> ScalarType {
+    public func aliased(as alias: CIntegerAlias) -> ScalarType {
         ScalarType(name: name, kind: kind, alias: alias)
     }
 
@@ -112,13 +112,13 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
 
     /// Whether a value of this type converts implicitly to `target`: both are of a fixed width, and `target` holds
     /// every value of this type. `Int` and `UInt` take no part, since their width changes with the target.
-    package func widens(to target: ScalarType) -> Bool {
+    public func widens(to target: ScalarType) -> Bool {
         !hasPointerWidth && !target.hasPointerWidth && target.holdsEveryValue(of: self)
     }
 
     /// Whether this type holds every value of `source`: both are integer types, this one is wider, and it is signed
     /// wherever `source` is.
-    package func holdsEveryValue(of source: ScalarType) -> Bool {
+    public func holdsEveryValue(of source: ScalarType) -> Bool {
         guard case .integer(let width, let isSigned) = kind,
               case .integer(let sourceWidth, let sourceIsSigned) = source.kind else { return false }
         return width > sourceWidth && (isSigned || !sourceIsSigned)

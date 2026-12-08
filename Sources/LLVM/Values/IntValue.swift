@@ -1,11 +1,11 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM integer value of `Width`.
 public struct IntValue<Width: IntegerWidth>: IntegerHandle, Equatable {
-    package let ref: LLVMValueRef
+    let ref: LLVMValueRef
 
     /// Takes `ref` as an integer of `Width`, which it must be.
-    package init(unchecked ref: LLVMValueRef) {
+    init(unchecked ref: LLVMValueRef) {
         self.ref = ref
     }
 

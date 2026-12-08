@@ -1,13 +1,13 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM integer type whose width the type carries, rather than its Swift type, for an integer whose width is known
 /// only once a program says what its types are.
 public struct AnyIntegerType: IntegerTypeHandle, Equatable {
     public typealias Value = AnyIntValue
 
-    package let ref: LLVMTypeRef
+    private let ref: LLVMTypeRef
 
-    package init(_ ref: LLVMTypeRef) {
+    init(_ ref: LLVMTypeRef) {
         self.ref = ref
     }
 

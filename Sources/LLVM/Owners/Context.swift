@@ -1,4 +1,4 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM context, which owns the types and constants made in it and makes the modules and builders that use them.
 /// The types and constants made in it are valid while it lives, and its modules and builders keep it alive.
@@ -9,7 +9,7 @@ public struct Context: ~Copyable {
         owned = OwnedContext()
     }
 
-    package var ref: LLVMContextRef { owned.ref }
+    private var ref: LLVMContextRef { owned.ref }
 
     /// The errors LLVM has reported in the context, in order.
     public var reportedErrors: [String] { owned.errors }

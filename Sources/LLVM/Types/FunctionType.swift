@@ -1,10 +1,10 @@
-package import CLLVM
+internal import CLLVM
 
 /// The LLVM type of a function: what it returns, and the types of its parameters.
 public struct FunctionType: TypeHandle, Equatable {
-    package let ref: LLVMTypeRef
+    let ref: LLVMTypeRef
 
-    package init(_ ref: LLVMTypeRef) {
+    init(_ ref: LLVMTypeRef) {
         self.ref = ref
     }
 

@@ -1,10 +1,10 @@
-package import CLLVM
+internal import CLLVM
 
 /// An instruction of a basic block.
 public struct Instruction: ValueHandle, Equatable {
-    package let ref: LLVMValueRef
+    private let ref: LLVMValueRef
 
-    package init(_ ref: LLVMValueRef) {
+    init(_ ref: LLVMValueRef) {
         self.ref = ref
     }
 

@@ -13,7 +13,7 @@ public enum IRVerifier {
 
     /// The first declaration or operation in `program`, which the ownership stage gave, that breaks a rule the emitter
     /// takes as given, or nil where none does. Those are all its rules but where its accesses end.
-    package static func verifyEmitterRules(_ program: IRProgram) -> IRViolation? {
+    public static func verifyEmitterRules(_ program: IRProgram) -> IRViolation? {
         firstViolation(in: program) { body, declaration throws(IRViolation) in
             try verifySharedRules(in: body, of: declaration, in: program)
             try verifyOwnershipRulesTheEmitterTrusts(in: body, of: declaration)

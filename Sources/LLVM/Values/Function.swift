@@ -1,17 +1,17 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM function, declared or defined in a module, with the type that a call of it names.
 public struct Function: ValueHandle, GlobalValue, Equatable {
-    package let ref: LLVMValueRef
+    let ref: LLVMValueRef
     public let type: FunctionType
 
-    package init(_ ref: LLVMValueRef, type: FunctionType) {
+    init(_ ref: LLVMValueRef, type: FunctionType) {
         self.ref = ref
         self.type = type
     }
 
     /// Takes `ref`, a function of some module, with the type it is declared with.
-    package init(_ ref: LLVMValueRef) {
+    init(_ ref: LLVMValueRef) {
         self.init(ref, type: FunctionType(LLVMGlobalGetValueType(ref)))
     }
 

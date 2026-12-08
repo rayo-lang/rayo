@@ -8,7 +8,7 @@ public struct CallPointers: Hashable, Sendable {
     /// A call that does neither, as a built-in that takes no address.
     public static let none = CallPointers(mayChangePointees: false, mayKeepLentAddresses: false)
 
-    package init(mayChangePointees: Bool, mayKeepLentAddresses: Bool) {
+    public init(mayChangePointees: Bool, mayKeepLentAddresses: Bool) {
         self.mayChangePointees = mayChangePointees
         self.mayKeepLentAddresses = mayKeepLentAddresses
     }
@@ -16,7 +16,7 @@ public struct CallPointers: Hashable, Sendable {
     /// What a function whose parameters are of `parameters` and whose result is a value of `result`, among `types`,
     /// may do through pointers. It may follow a pointer its parameters hold, and keep an address in one that they or
     /// its result hold.
-    package init(ofFunctionTaking parameters: [RayoType], returning result: RayoType, among types: TypeTable) {
+    public init(ofFunctionTaking parameters: [RayoType], returning result: RayoType, among types: TypeTable) {
         let takesPointer = parameters.contains(where: types.holdsPointer)
         self.init(mayChangePointees: takesPointer, mayKeepLentAddresses: takesPointer || types.holdsPointer(result))
     }

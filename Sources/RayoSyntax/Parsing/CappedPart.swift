@@ -1,5 +1,5 @@
 /// A kind of part whose nesting is counted on its own, apart from expressions and blocks, against a cap of its own.
-package enum CappedPart {
+public enum CappedPart {
     /// A struct's body, each struct body inside another a level.
     case structBody
     /// An array type, each array type that is another's element a level: one the source writes, which the parser
@@ -9,5 +9,5 @@ package enum CappedPart {
     /// How many levels deep a part of this kind may nest. Real code writes these a few levels deep. The cap bounds how
     /// deep the parser and the checker recurse through them, and the checker's work of laying out each level of an
     /// array type anew.
-    package var limit: Int { 64 }
+    public var limit: Int { 64 }
 }

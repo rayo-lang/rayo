@@ -1,12 +1,12 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM integer value whose width the value carries, rather than its Swift type, for an integer whose width is
 /// known only once a program says what its types are.
 public struct AnyIntValue: IntegerHandle, Equatable {
-    package let ref: LLVMValueRef
+    private let ref: LLVMValueRef
 
     /// Takes `ref` as an integer, which it must be.
-    package init(unchecked ref: LLVMValueRef) {
+    init(unchecked ref: LLVMValueRef) {
         self.ref = ref
     }
 

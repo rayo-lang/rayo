@@ -1,10 +1,10 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM value of any type.
 public struct AnyValue: ValueHandle, Equatable {
-    package let ref: LLVMValueRef
+    let ref: LLVMValueRef
 
-    package init(_ ref: LLVMValueRef) {
+    init(_ ref: LLVMValueRef) {
         self.ref = ref
     }
 

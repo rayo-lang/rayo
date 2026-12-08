@@ -1,11 +1,11 @@
-package import CLLVM
+internal import CLLVM
 
 /// An LLVM struct or array value, whose fields are read by their index.
 public struct AggregateValue: ValueHandle, Equatable {
-    package let ref: LLVMValueRef
+    let ref: LLVMValueRef
 
     /// Takes `ref` as an aggregate, which it must be.
-    package init(unchecked ref: LLVMValueRef) {
+    init(unchecked ref: LLVMValueRef) {
         self.ref = ref
     }
 

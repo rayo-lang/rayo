@@ -9,7 +9,7 @@ public struct TargetMachine: ~Copyable {
     public let triple: String
     /// LLVM's name for the target it resolved the triple to, such as `x86-64` or `aarch64`. Every spelling of a
     /// processor gives the same name, so `arm64` and `aarch64` both give `aarch64`.
-    package let targetName: String
+    public let targetName: String
     /// Whether the machine compiles for Windows, which its triple names as the operating system.
     public var compilesForWindows: Bool { triple.contains("-windows") }
     /// Whether the machine optimises the machine code it generates. `optimize(_:)` optimises a module's IR either way.
@@ -21,7 +21,7 @@ public struct TargetMachine: ~Copyable {
 
     /// A machine that compiles for `triple`, which must name a target that the host's own registers, such as the
     /// host's processor on another operating system.
-    package init(optimizes: Bool, triple: String) throws(LLVMError) {
+    public init(optimizes: Bool, triple: String) throws(LLVMError) {
         // A host whose target LLVM couldn't register has no machine.
         if let nativeTargetError { throw LLVMError(message: nativeTargetError) }
 

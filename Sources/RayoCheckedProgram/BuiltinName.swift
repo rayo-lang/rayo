@@ -1,5 +1,5 @@
 /// Where a built-in's name lives in the prelude.
-package enum BuiltinName: Hashable {
+public enum BuiltinName: Hashable {
     /// A free function of the prelude, such as `ptr(to:)`.
     case function(String)
     /// An initializer of a prelude type, such as `Int(_: Float)`.
@@ -9,7 +9,7 @@ package enum BuiltinName: Hashable {
     case method(String)
 
     /// The name a call writes to reach the built-in: an initializer's is its type's.
-    package var spelling: String {
+    public var spelling: String {
         switch self {
         case .function(let name), .method(let name): name
         case .initializer(let type): type.description

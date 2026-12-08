@@ -40,13 +40,13 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
     }
 
     /// Whether a value of the type converts implicitly to `target`, as an Int16 widens to an Int32.
-    package func widens(to target: RayoType) -> Bool {
+    public func widens(to target: RayoType) -> Bool {
         guard case .scalar(let source) = self, case .scalar(let targetScalar) = target else { return false }
         return source.widens(to: targetScalar)
     }
 
     /// Whether an `extern(c)` function takes and returns values of the type: an integer, a Bool or a pointer.
-    package var passesToC: Bool {
+    public var passesToC: Bool {
         switch self {
         case .scalar, .pointer: true
         case .void, .named, .array: false

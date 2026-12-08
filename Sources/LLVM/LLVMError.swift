@@ -10,7 +10,7 @@ public struct LLVMError: Error, Equatable {
 }
 
 /// Returns the text of a message LLVM hands back, and disposes of the message.
-package func takeMessage(_ message: UnsafeMutablePointer<CChar>?) -> String {
+func takeMessage(_ message: UnsafeMutablePointer<CChar>?) -> String {
     // LLVM gives no message where it has nothing to say.
     guard let message else { return "" }
     defer { LLVMDisposeMessage(message) }
