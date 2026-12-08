@@ -9,7 +9,7 @@ public struct Context: ~Copyable {
         owned = OwnedContext()
     }
 
-    var ref: LLVMContextRef { owned.ref }
+    private var ref: LLVMContextRef { owned.ref }
 
     /// The errors LLVM has reported in the context, in order.
     public var reportedErrors: [String] { owned.errors }

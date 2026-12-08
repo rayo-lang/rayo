@@ -2,7 +2,7 @@ internal import CLLVM
 
 /// A global variable of a module, which holds a value for the whole of a run.
 public struct GlobalVariable: GlobalValue, Equatable {
-    let ref: LLVMValueRef
+    private let ref: LLVMValueRef
 
     init(_ ref: LLVMValueRef) {
         self.ref = ref

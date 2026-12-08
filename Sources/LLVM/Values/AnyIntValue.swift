@@ -3,7 +3,7 @@ internal import CLLVM
 /// An LLVM integer value whose width the value carries, rather than its Swift type, for an integer whose width is
 /// known only once a program says what its types are.
 public struct AnyIntValue: IntegerHandle, Equatable {
-    let ref: LLVMValueRef
+    private let ref: LLVMValueRef
 
     /// Takes `ref` as an integer, which it must be.
     init(unchecked ref: LLVMValueRef) {

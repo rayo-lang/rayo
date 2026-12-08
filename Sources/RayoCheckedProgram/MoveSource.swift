@@ -13,7 +13,7 @@ public struct MoveSource {
 
     var holder: Holder
     /// Whether the place is an array's element, or lies inside one.
-    var liesInElement: Bool
+    private var liesInElement: Bool
 
     public init(holder: Holder, liesInElement: Bool) {
         self.holder = holder

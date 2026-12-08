@@ -4,7 +4,7 @@ internal import CLLVM
 public struct IntegerType<Width: IntegerWidth>: IntegerTypeHandle, Equatable {
     public typealias Value = IntValue<Width>
 
-    let ref: LLVMTypeRef
+    private let ref: LLVMTypeRef
 
     init(_ ref: LLVMTypeRef) {
         self.ref = ref

@@ -2,7 +2,7 @@ internal import CLLVM
 
 /// An instruction of a basic block.
 public struct Instruction: ValueHandle, Equatable {
-    let ref: LLVMValueRef
+    private let ref: LLVMValueRef
 
     init(_ ref: LLVMValueRef) {
         self.ref = ref

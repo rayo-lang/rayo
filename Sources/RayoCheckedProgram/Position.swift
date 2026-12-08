@@ -95,12 +95,12 @@ public struct ArgumentParameter: Sendable {
     /// The name the call writes for what it calls, such as `show`, `Enemy` or `.init`, for an error to name it by.
     public var callee: String
     public var convention: ParameterConvention
-    var kind: ParameterKind
+    private var kind: ParameterKind
     /// What the parameter does with a value that no local holds, where it is lent its argument.
-    var lentTemporary: LentTemporary
+    private var lentTemporary: LentTemporary
     /// Whether a function of the callee's name, among those whose labels and types the call's arguments fit, borrows
     /// the argument, so that a `&` of it reaches that function.
-    var isBorrowedByOverload: Bool
+    private var isBorrowedByOverload: Bool
 
     public init(callee: String, convention: ParameterConvention, kind: ParameterKind, lentTemporary: LentTemporary,
                  isBorrowedByOverload: Bool) {

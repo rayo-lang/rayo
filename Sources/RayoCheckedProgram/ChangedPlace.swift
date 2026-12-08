@@ -2,9 +2,9 @@
 /// the place is the local whole or a part inside it.
 public struct ChangedPlace {
     /// The kind of the local the place starts from.
-    var local: LocalKind
+    private var local: LocalKind
     /// Whether the place is a part inside the local, and not the local whole.
-    var isPart: Bool
+    private var isPart: Bool
 
     public init(local: LocalKind, isPart: Bool) {
         self.local = local
