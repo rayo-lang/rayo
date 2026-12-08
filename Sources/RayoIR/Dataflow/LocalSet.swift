@@ -12,7 +12,7 @@ package struct LocalSet: Equatable {
 
     /// The most words a set keeps in one array, which a change copies whole: up to this many, that one copy costs less
     /// than the nodes a persistent array allocates, copies and frees for a change.
-    private static let fewWordLimit = 64
+    private static let fewWordLimit = 1024
 
     /// The set of none of the locals of a function that numbers its locals below `localCount`.
     package init(localCount: Int) {

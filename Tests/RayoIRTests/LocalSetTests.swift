@@ -6,7 +6,7 @@ import Testing
 /// spread over several words of the set's bits.
 private let functions = [
     (localCount: 200, spread: [1, 63, 64, 130, 199]),
-    (localCount: 6000, spread: [1, 63, 64, 130, 5000]),
+    (localCount: 70_000, spread: [1, 63, 64, 130, 69_000]),
 ].map { ($0.localCount, $0.spread.map { LocalID(index: $0) }) }
 
 /// A set of `localCount` locals that holds `locals`.
