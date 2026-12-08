@@ -62,8 +62,8 @@ struct DeclarationTests {
     }
 
     @Test func `'mutating' and 'consuming' are modifiers of a function, as 'static' is`() {
-        let file = Parser.parse("struct S {\n    mutating func f() {}\n    consuming func g() {}\n}\nmutating func h() {}")
-            .file
+        let source = "struct S {\n    mutating func f() {}\n    consuming func g() {}\n}\nmutating func h() {}"
+        let file = Parser.parse(source).file
         guard case .structure(let structure)? = file.declarations.first,
               case .function(let topLevel)? = file.declarations.last else {
             Issue.record("expected a struct and a function, found \(file.declarations)")
@@ -75,7 +75,8 @@ struct DeclarationTests {
         #expect(functions.map { $0.modifiers.map(\.kind) } == [[.mutating], [.consuming], [.mutating]])
     }
 
-    @Test func `'self' is a value, a place that '&', 'mutable', 'copy' and 'consume' take, and an assignment's target`() {
+    @Test("'self' is a value, a place that '&', 'mutable', 'copy' and 'consume' take, and an assignment's target")
+    func selfIsAPlace() {
         let source = "func f() {\n    self.hp -= 1\n    self = make()\n    g(&self, mutable self)\n    _ = copy self\n"
             + "    _ = consume self.item\n    _ = self.isAlive()\n}"
         #expect(Parser.parse(source).diagnostics == [])
