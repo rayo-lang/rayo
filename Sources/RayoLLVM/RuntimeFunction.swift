@@ -8,7 +8,7 @@ enum RuntimeFunction: CaseIterable {
     case panic
 
     /// The symbol the program and the runtime name the function by. No other function of a program has one of these:
-    /// neither a Rayo function's mangled symbol nor a C name holds a dot.
+    /// a Rayo function's mangled symbol starts with a `.`, and a C name holds none.
     var symbol: String {
         switch self {
         case .main: "rayo.main"

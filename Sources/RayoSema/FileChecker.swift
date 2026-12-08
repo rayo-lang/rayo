@@ -266,21 +266,13 @@ final class FileChecker {
         return declare(signature, at: function.nameRange) ? id : nil
     }
 
-    /// Declares `function`, a C function that only `unsafe` code calls. Reports a language other than C, a name that
-    /// starts as a Rayo function's symbol does, a parameter or a result that C can't pass, and a C function whose name
-    /// another has, since both would be one C symbol.
+    /// Declares `function`, a C function that only `unsafe` code calls. Reports a language other than C, a parameter
+    /// or a result that C can't pass, and a C function whose name another has, since both would be one C symbol.
     private func declareExternal(_ function: ExternFuncDecl) {
         // C is the one language whose functions Rayo calls. A function in another fails, so it takes no C symbol,
         // and its uses report nothing more.
         guard function.language == "c" else {
             errors.report(.unknownExternLanguage(language: function.language), at: function.languageRange)
-            declarations.declareFailedFunction(named: function.name)
-            return
-        }
-        // Every Rayo function's symbol starts with one prefix, so a C name that starts with it could be one of them.
-        let prefix = FunctionDeclaration.mangledSymbolPrefix
-        guard !function.name.hasPrefix(prefix) else {
-            errors.report(.cSymbolWithRayoPrefix(prefix: prefix), at: function.nameRange)
             declarations.declareFailedFunction(named: function.name)
             return
         }

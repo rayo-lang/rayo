@@ -25,10 +25,6 @@ public struct FunctionDeclaration: Equatable, Sendable {
         module.qualifying(name)
     }
 
-    /// The start of the symbol of every function the source writes, which no C function's name may have, so that no C
-    /// function takes a Rayo function's symbol.
-    public static let mangledSymbolPrefix = "_Y"
-
     /// The name the function is declared by, before its parameters, such as `f`.
     public var baseName: String {
         String(name.prefix { $0 != "(" })

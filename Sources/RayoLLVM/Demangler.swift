@@ -1,7 +1,7 @@
 import RayoCheckedProgram
 
 /// Reads a symbol of Rayo's scheme back into the qualified name of the function it names, as the program's text
-/// writes it, such as `main.f(_: Int)` for `_Y4mainF1f0iE`.
+/// writes it, such as `main.f(_: Int)` for `.Y4mainF1f0iE`.
 struct Demangler {
     /// The most back-references a reading follows one inside another, a guard beside the fence each one sets.
     private static let backReferenceDepthLimit = 64
@@ -20,7 +20,7 @@ struct Demangler {
     }
 
     /// Where a back-reference's offsets count from: just after the prefix.
-    private var origin: Int { FunctionDeclaration.mangledSymbolPrefix.utf8.count }
+    private var origin: Int { Mangler.prefix.utf8.count }
 
     /// The qualified name of the function `symbol` names, or nil where `symbol` doesn't read as the scheme's grammar.
     static func qualifiedName(of symbol: String) -> String? {
@@ -30,7 +30,7 @@ struct Demangler {
 
     /// Reads the whole symbol: the prefix, the module, `F` and the function's name, then its parameters up to `E`.
     private mutating func function() -> String? {
-        guard skip(FunctionDeclaration.mangledSymbolPrefix), let module = module(), skip("F"), let base = name() else {
+        guard skip(Mangler.prefix), let module = module(), skip("F"), let base = name() else {
             return nil
         }
 

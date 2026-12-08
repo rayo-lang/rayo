@@ -21,7 +21,7 @@ struct StackSafetyTests {
         // Windows probes a large frame through `__chkstk` already, and needs an unwind table in every function. Every
         // other host needs the frame probed.
         let defined = module.functions.filter { !$0.isDeclaration }
-        #expect(defined.contains { $0.name == "_Y4mainF6answerE" })
+        #expect(defined.contains { $0.name == ".Y4mainF6answerE" })
         for function in defined {
             #if os(Windows)
             #expect(function.carries(.unwindTable), "\(function.name)")

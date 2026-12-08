@@ -28,13 +28,13 @@ struct MangledSymbolTests {
         try withEmitted(try executable(program)) { module in
             let names = Set(module.functions.map(\.name))
             #expect(names.isSuperset(of: [
-                "_Y4mainF4mainE",
-                "_Y4mainF5print0iE",
-                "_Y4mainF5print0bE",
-                "_Y4mainF4move0RNB_4PairE2toWA3_PcE",
-                "_YStF5print0iE",
-                "_YStF5print0uE",
-                "_YStF5print0bE",
+                ".Y4mainF4mainE",
+                ".Y4mainF5print0iE",
+                ".Y4mainF5print0bE",
+                ".Y4mainF4move0RNB_4PairE2toWA3_PcE",
+                ".YStF5print0iE",
+                ".YStF5print0uE",
+                ".YStF5print0bE",
             ]))
             // No function keeps its qualified name as its symbol.
             #expect(names.allSatisfy { !$0.contains("(") })
@@ -45,7 +45,7 @@ struct MangledSymbolTests {
         try withEmitted(try executable(program)) { module in
             let found = module.alias(named: RuntimeFunction.main.symbol)
             let alias = try #require(found)
-            #expect(alias.aliasee.name == "_Y4mainF4mainE")
+            #expect(alias.aliasee.name == ".Y4mainF4mainE")
         }
     }
 
@@ -67,27 +67,28 @@ struct MangledSymbolTests {
         #expect(try symbol(of: first) != symbol(of: second))
     }
 
-    @Test func `a symbol holds only letters, digits and underscores, which every linker takes unquoted`() throws {
+    @Test func `a symbol starts with a '.', which no identifier holds, and then holds only letters, digits and '_'`()
+        throws {
         let symbols = [
             try symbol(of: "main.move(_: &Pair, to: mutable &[3 of *Int8])"),
             try symbol(of: "std.print(_: Bool)"),
             try symbol(of: "main.f(_x: [0 of [2 of *Pair]], in: *Int32)"),
         ]
         let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
-        #expect(symbols.allSatisfy { $0.allSatisfy(allowed.contains) })
+        #expect(symbols.allSatisfy { $0.first == "." && $0.dropFirst().allSatisfy(allowed.contains) })
     }
 
     @Test(arguments: [
-        ("main.main()", "_Y4mainF4mainE"),
-        ("std.print(_: Int)", "_YStF5print0iE"),
-        ("main.f(_: Int8, _: Int16, _: Int32, _: Int64)", "_Y4mainF1f0c0s0l0qE"),
-        ("main.f(_: UInt8, _: UInt16, _: UInt32, _: UInt64)", "_Y4mainF1f0h0t0m0wE"),
-        ("main.f(_: UInt, _: Bool)", "_Y4mainF1f0u0bE"),
-        ("main.move(_: &Pair, to: mutable &[3 of *Int8])", "_Y4mainF4move0RNB_4PairE2toWA3_PcE"),
-        ("main.f(_x: [0 of [2 of *Pair]], in: *Int32)", "_Y4mainF1f2_xA0_A2_PNB_4PairE2inPlE"),
+        ("main.main()", ".Y4mainF4mainE"),
+        ("std.print(_: Int)", ".YStF5print0iE"),
+        ("main.f(_: Int8, _: Int16, _: Int32, _: Int64)", ".Y4mainF1f0c0s0l0qE"),
+        ("main.f(_: UInt8, _: UInt16, _: UInt32, _: UInt64)", ".Y4mainF1f0h0t0m0wE"),
+        ("main.f(_: UInt, _: Bool)", ".Y4mainF1f0u0bE"),
+        ("main.move(_: &Pair, to: mutable &[3 of *Int8])", ".Y4mainF4move0RNB_4PairE2toWA3_PcE"),
+        ("main.f(_x: [0 of [2 of *Pair]], in: *Int32)", ".Y4mainF1f2_xA0_A2_PNB_4PairE2inPlE"),
         // A struct or an array spelled again is a back-reference to where the symbol spelled it first.
-        ("main.swap(_: mutable &Pair, _: mutable &Pair)", "_Y4mainF4swap0WNB_4PairE0WBc_E"),
-        ("main.g(_: [2 of Int], _: [2 of Int], _: *[2 of Int])", "_Y4mainF1g0A2_i0B8_0PB8_E"),
+        ("main.swap(_: mutable &Pair, _: mutable &Pair)", ".Y4mainF4swap0WNB_4PairE0WBc_E"),
+        ("main.g(_: [2 of Int], _: [2 of Int], _: *[2 of Int])", ".Y4mainF1g0A2_i0B8_0PB8_E"),
     ])
     func `a function's symbol spells its module, name and parameters, and demangles to its qualified name`(
         qualifiedName: String, symbol expected: String,
@@ -97,9 +98,9 @@ struct MangledSymbolTests {
     }
 
     @Test(arguments: [
-        "", "main", "_Y", "_Y4main", "_Y4mainF1fE0", "_Y4mainF1f0zE", "_Y9mainF1fE", "_Y04mainF1fE",
+        "", "main", ".Y", ".Y4main", "_Y4mainF4mainE", ".Y4mainF1fE0", ".Y4mainF1f0zE", ".Y9mainF1fE", ".Y04mainF1fE",
         // A back-reference must point at a production of the kind its place reads, which ends before the `B`.
-        "_Y4mainF1f0B9_E", "_Y4mainF1f0B_E", "_Y4mainF1f0NBz_1SEE", "_YB_F1fE", "_Y4mainF1f0PB8_E",
+        ".Y4mainF1f0B9_E", ".Y4mainF1f0B_E", ".Y4mainF1f0NBz_1SEE", ".YB_F1fE", ".Y4mainF1f0PB8_E",
     ])
     func `a name that isn't a symbol the scheme gives demangles to nothing`(name: String) {
         #expect(Demangler.qualifiedName(of: name) == nil)

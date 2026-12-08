@@ -51,14 +51,14 @@ Compression pays off when generic arguments nest. D added back references in [2.
 
 ## Prefixes the demanglers claim
 
-`llvm::demangle` tries Itanium (one to four `_` before a `Z`), then `_R`, then `_D`, and then removes one leading `_` (as Mach-O adds) and tries again. Microsoft's `?` scheme comes last ([Demangle.cpp](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Demangle/Demangle.cpp)). binutils' `cplus_demangle` recognises Rust's `_R` and `_ZN…17h…E`, then Itanium's `_Z` and `_GLOBAL_`, then `_D`. Ada's `_ada_` and Java's names are handled only when asked for by style ([cplus-dem.c](https://github.com/gcc-mirror/gcc/blob/master/libiberty/cplus-dem.c), [rust-demangle.c](https://github.com/gcc-mirror/gcc/blob/master/libiberty/rust-demangle.c)). Swift's own demangler claims `_T0`, `$S`, `$s`, `$e` (Embedded Swift), each optionally after `_`, and `@__swiftmacro_` ([Demangler.cpp](https://github.com/swiftlang/swift/blob/main/lib/Demangling/Demangler.cpp)). **None of them claims `_Y`.** `llvm-cxxfilt` 23.1 and Xcode's `swift-demangle` both leave `_Y4mainF1f0i2byRN4main4PairEE`, and its Mach-O form `__Y4main…`, unchanged.
+`llvm::demangle` tries Itanium (one to four `_` before a `Z`), then `_R`, then `_D`, and then removes one leading `_` (as Mach-O adds) and tries again. Microsoft's `?` scheme comes last ([Demangle.cpp](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Demangle/Demangle.cpp)). binutils' `cplus_demangle` recognises Rust's `_R` and `_ZN…17h…E`, then Itanium's `_Z` and `_GLOBAL_`, then `_D`. Ada's `_ada_` and Java's names are handled only when asked for by style ([cplus-dem.c](https://github.com/gcc-mirror/gcc/blob/master/libiberty/cplus-dem.c), [rust-demangle.c](https://github.com/gcc-mirror/gcc/blob/master/libiberty/rust-demangle.c)). Swift's own demangler claims `_T0`, `$S`, `$s`, `$e` (Embedded Swift), each optionally after `_`, and `@__swiftmacro_` ([Demangler.cpp](https://github.com/swiftlang/swift/blob/main/lib/Demangling/Demangler.cpp)). **None of them claims `_Y` or `.Y`.** `llvm-cxxfilt` 23.1 and Xcode's `swift-demangle` both leave `.Y4mainF1f0i2byRNB_4PairEE`, and its Mach-O form `_.Y4main…`, unchanged.
 
 ## Implication for Rayo
 
-Rayo's scheme takes Rust v0's character set and back-references, Itanium's and D's identifier encoding, and Swift's labels. It leaves out the parts that cost the others most. For example, `main.f(_: Int, by: &Pair)` is `_Y4mainF1f0i2byRNB_4PairEE`.
+Rayo's scheme takes Rust v0's character set and back-references, Itanium's and D's identifier encoding, and Swift's labels. It leaves out the parts that cost the others most. For example, `main.f(_: Int, by: &Pair)` is `.Y4mainF1f0i2byRNB_4PairEE`.
 
-- **Prefix `_Y`.** C reserves identifiers that begin with an underscore and a capital letter ([C11 §7.1.3](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf)), so conforming C code never defines one. No demangler above claims `_Y`, so none would misread a Rayo symbol as its own.
-- **Only `[A-Za-z0-9_]`.** This is v0's rule, for v0's reason: every text format above takes such a name unquoted. That covers assembler source, GNU ld and ld.lld linker scripts, ld64 export lists, and the DEF files that lld-link and link.exe read. Rayo identifiers are already in that set, so Rayo needs no Punycode yet. If it ever allows Unicode identifiers, Swift's and v0's encoding is the precedent to follow.
+- **Prefix `.Y`.** Itanium's `_Z` and v0's `_R` rest on C reserving names that begin with an underscore and a capital letter ([C11 §7.1.3](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf)), which leaves such a name valid in C all the same. A `.` is valid in no identifier of C, C++, Rust, Swift, Go or Zig, so no name a program declares can be a Rayo symbol. Swift's `$` falls short of that, since GCC and Clang accept `$` in C identifiers. No demangler above claims `.Y`, so none would misread a Rayo symbol as its own.
+- **After the prefix, only `[A-Za-z0-9_]`.** This is v0's rule, for v0's reason: every text format above takes such a name unquoted. The prefix's `.` costs quoting where a symbol is written into a linker script, an export list or a DEF file by hand. Today none is, since every Rayo function's symbol is internal to its object file. Rayo identifiers are already in that set, so Rayo needs no Punycode yet. If it ever allows Unicode identifiers, Swift's and v0's encoding is the precedent to follow.
 - **Length-prefixed identifiers, `0` for no label.** Itanium, D, Swift and v0 all use the decimal-length form, and none of them needs an escape character. An empty identifier marks a parameter without a label, as Swift's `_` placeholder does. It keeps labels and parameters one-to-one, so `f(ab: Int, _: Int)` and `f(a: Int, b: Int)` stay distinct.
 - **Owner, member tag, labelled parameters, `E`.** Rayo overloads on labels, types and borrows (`R`, `W`), so they all go in, as Swift's labels and Itanium's parameters do. `N<module><id>E` has Itanium's terminator, which leaves room for nested types and generic arguments.
 - **No result type.** Rayo doesn't overload on it, as C++ doesn't for plain functions. The `abi_tag` episode shows the cost of leaving it out: a later change to a result type alone keeps the symbol. That is acceptable while Rayo makes no promise across versions.
@@ -103,7 +103,7 @@ Few of these sources measure what compression buys. D's 2.077 cut the average Ph
 
 **Every method above writes its references in `[A-Za-z0-9_]`.** Only the names around them differ: Swift's prefix has a `$`, and MSVC's names need `?`, `@` and `$`.
 
-**Tools and limits ask little of Rayo.** No debugger, profiler or `nm` demangles `_Y`, so a reader sees the raw symbol or `rayoc`'s demangler's output either way. A back-reference makes the raw symbol harder to read by eye, and an abbreviation less so. ELF and Mach-O name a symbol by a 32-bit offset into a string table, and COFF moves any name over 8 bytes there ([ELF.h](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/BinaryFormat/ELF.h), [MachO.h](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/BinaryFormat/MachO.h), [COFF.h](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/BinaryFormat/COFF.h)). CodeView caps a record at 0xFF00 bytes, and LLVM truncates names to fit ([CodeViewDebug.cpp](https://github.com/llvm/llvm-project/blob/main/llvm/lib/CodeGen/AsmPrinter/CodeViewDebug.cpp)). The longest uncompressed symbol below has 212 characters, so for Rayo compression is about size and reading.
+**Tools and limits ask little of Rayo.** No debugger, profiler or `nm` demangles `.Y`, so a reader sees the raw symbol or `rayoc`'s demangler's output either way. A back-reference makes the raw symbol harder to read by eye, and an abbreviation less so. ELF and Mach-O name a symbol by a 32-bit offset into a string table, and COFF moves any name over 8 bytes there ([ELF.h](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/BinaryFormat/ELF.h), [MachO.h](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/BinaryFormat/MachO.h), [COFF.h](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/BinaryFormat/COFF.h)). CodeView caps a record at 0xFF00 bytes, and LLVM truncates names to fit ([CodeViewDebug.cpp](https://github.com/llvm/llvm-project/blob/main/llvm/lib/CodeGen/AsmPrinter/CodeViewDebug.cpp)). The longest uncompressed symbol below has 212 characters, so for Rayo compression is about size and reading.
 
 ### Measurements
 
@@ -148,7 +148,7 @@ Rayo should take Rust v0's byte-offset back-references, together with std abbrev
 **A member's type spelled as a type** lets a parameter of that type refer back to it, as `Rect.union(_: &Rect, _: &Rect)` does. It also gives a member of any type, a scalar included, one form.
 
 ```ebnf
-symbol     = "_Y" owner name generics? parameter* "E" ;
+symbol     = ".Y" owner name generics? parameter* "E" ;
 owner      = module "F"                            (* a module's own function *)
            | type member ;                         (* a function in a type's body, after the type *)
 member     = "S"                                   (* a static function *)
@@ -171,11 +171,11 @@ base-62    = (digit | letter)+ ;                   (* 0-9, then a-z, then A-Z *)
 
 `parameter`, `label`, `reference`, `scalar`, `word`, `text` and `number` stay as they are. Three rules go with the productions:
 
-- **An offset counts bytes from just after `_Y`**, so the `_` that Mach-O adds in front moves no offset.
+- **An offset counts bytes from just after `.Y`**, so the `_` that Mach-O adds in front moves no offset.
 - **A module or type the symbol has spelled before is a back-reference to its first spelling**, unless it is `St`, a scalar, a `G` or one of std's types without arguments, which no reference makes shorter. On the sample, this rule costs one character more than writing a reference only where it is shorter.
 - **Generic parameters are numbered across the declaration**: each enclosing type's, outermost first, then the function's own. A parameter's type is its declared type, and every `generics` holds the instance's arguments.
 
-So `std.List<std.Optional<main.Enemy>>.append(_: std.Optional<main.Enemy>)` is `_YSlISqIN4main5EnemyEEEM6append0G_E`, 35 characters in place of 84. `main.static Rect.union(_: &Rect, _: &Rect)` is `_YN4main4RectES5union0RB_0RB_E`, and `main.f(_: Int, by: &Pair)` is `_Y4mainF1f0i2byRNB_4PairEE`.
+So `std.List<std.Optional<main.Enemy>>.append(_: std.Optional<main.Enemy>)` is `.YSlISqIN4main5EnemyEEEM6append0G_E`, 35 characters in place of 84. `main.static Rect.union(_: &Rect, _: &Rect)` is `.YN4main4RectES5union0RB_0RB_E`, and `main.f(_: Int, by: &Pair)` is `.Y4mainF1f0i2byRNB_4PairEE`.
 
 **Compression changes most non-generic symbols too**: eleven of the sample's twelve differ from their uncompressed form. A member's `4mainT5Enemy` becomes `N4main5EnemyE`, a repeated `4main` becomes `B_`, and `3std` becomes `St`. Nothing depends on the uncompressed spelling, since the scheme promises nothing across versions.
 

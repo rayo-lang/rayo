@@ -214,7 +214,7 @@ Every Rayo function is emitted under a mangled symbol, in a scheme of Rayo's own
 Three kinds of symbol keep names of their own. A C function that a program declares with `extern(c)` is emitted under its C name. The runtime's functions keep the names its LLVM IR gives them, such as `rayo.panic`. The program's `main` takes the runtime's name `rayo.main` as a second name, through an LLVM alias, which is the name the runtime's C entry point calls it by.
 
 ```ebnf
-symbol     = "_Y" module "F" name parameter* "E" ;
+symbol     = ".Y" module "F" name parameter* "E" ;
 module     = word                                  (* main *)
            | "St"                                  (* std *)
            | backref ;
@@ -239,12 +239,12 @@ text       = (letter | "_") (letter | digit | "_")* ;
 number     = "0" | nonzero-digit digit* ;
 ```
 
-So `main.f(_: Int, by: &Pair)` is `_Y4mainF1f0i2byRNB_4PairEE`, `std.print(_: Bool)` is `_YStF5print0bE`, and `main.swap(_: mutable &Pair, _: mutable &Pair)` is `_Y4mainF4swap0WNB_4PairE0WBc_E`.
+So `main.f(_: Int, by: &Pair)` is `.Y4mainF1f0i2byRNB_4PairEE`, `std.print(_: Bool)` is `.YStF5print0bE`, and `main.swap(_: mutable &Pair, _: mutable &Pair)` is `.Y4mainF4swap0WNB_4PairE0WBc_E`.
 
-- **The prefix `_Y`** is an underscore and a capital, which C reserves for its implementation, and which no other language's demangler claims. An `extern(c)` function whose name starts with it is an error, so no C function takes a Rayo function's symbol.
-- **A symbol holds only letters, digits and `_`**, which every assembler, linker script, export list and DEF file the toolchain's linkers read takes unquoted. A Rayo identifier holds only those characters, and never starts with a digit, so its length tells where it ends.
+- **The prefix `.Y`** starts with a `.`, which no identifier holds in Rayo, C, C++, Rust, Swift, Go or Zig. So no function a program declares by its name, an `extern(c)` one included, and no C function a library defines, ever takes a Rayo function's symbol. No other language's demangler claims the prefix.
+- **After the prefix, a symbol holds only letters, digits and `_`**. A Rayo identifier holds only those characters, and never starts with a digit, so its length tells where it ends. A linker script, an export list or a DEF file written by hand quotes a symbol, since `.` means something there; the linker and LLVM take it as it is.
 - **What a symbol encodes** is what tells functions apart: the module, the name, and each parameter's label, reference and type. The result type is left out, since no two functions of one module differ only in it. A struct is named by its module as well as its name, so two modules' structs of one name are two types.
-- **A module or a type that the symbol spelled already is a back-reference**, `B` and the offset in bytes, counted from just after `_Y`, where it was first spelled. Std and the scalar types take no back-reference, since their spellings are as short. The offset always points before the `B`, at the production its place reads, so the compiler reads a symbol without a table, and a wrong offset spoils only its own reference. A reading through a back-reference stops at its `B`, so no back-reference leads back to itself.
+- **A module or a type that the symbol spelled already is a back-reference**, `B` and the offset in bytes, counted from just after `.Y`, where it was first spelled. Std and the scalar types take no back-reference, since their spellings are as short. The offset always points before the `B`, at the production its place reads, so the compiler reads a symbol without a table, and a wrong offset spoils only its own reference. A reading through a back-reference stops at its `B`, so no back-reference leads back to itself.
 
 **A later construct takes a production of its own, whose spelling the scheme fixes now**, so that it changes no symbol that holds none of it:
 

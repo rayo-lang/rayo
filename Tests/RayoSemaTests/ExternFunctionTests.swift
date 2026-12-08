@@ -99,12 +99,10 @@ struct ExternFunctionTests {
         ])
     }
 
-    @Test func `an 'extern(c)' function whose name starts as a Rayo function's symbol does is an error`() {
-        let reported = diagnostics(program("extern(c) func _Y4mainF1fE() -> Int\nfunc f() -> Int { 1 }",
-                                           main: "_ = unsafe _Y4mainF1fE()"))
-        #expect(reported.map(\.description) == [
-            "1:16: error[E0413]: an 'extern(c)' function's name can't start with '_Y', as Rayo's own symbols do",
-        ])
+    @Test func `an 'extern(c)' function may take any C name, since no Rayo function's symbol is one`() {
+        let source = program("extern(c) func _Y4mainF1fE() -> Int\nfunc f() -> Int { 1 }",
+                             main: "_ = unsafe _Y4mainF1fE()\n_ = f()")
+        #expect(diagnostics(source).map(\.description) == [])
     }
 
     @Test func `an 'extern' function in another language takes no C symbol from a C function of its name`() {

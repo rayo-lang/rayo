@@ -3,6 +3,10 @@ import RayoCheckedProgram
 /// Spells each Rayo function as the symbol its object code knows it by, in Rayo's own scheme. A module or a type that
 /// the symbol has spelled already is spelled again as a back-reference to where it was first spelled.
 struct Mangler {
+    /// The start of every symbol of the scheme. No identifier holds a `.`, so no C function's name, nor any other
+    /// language's, is ever a Rayo function's symbol.
+    static let prefix = ".Y"
+
     /// The symbol so far, after its prefix, from whose start a back-reference counts.
     private var spelled = ""
     /// Where in the symbol each module was first spelled, but std, which has a spelling of its own.
@@ -10,11 +14,11 @@ struct Mangler {
     /// Where in the symbol each type was first spelled, but the scalars, which each take one letter.
     private var types: [RayoType: Int] = [:]
 
-    /// The symbol of `function`, a function the source writes, such as `_Y4mainF1f0iE` for `main.f(_: Int)`.
+    /// The symbol of `function`, a function the source writes, such as `.Y4mainF1f0iE` for `main.f(_: Int)`.
     static func symbol(of function: FunctionDeclaration) -> String {
         var mangler = Mangler()
         mangler.spell(function)
-        return FunctionDeclaration.mangledSymbolPrefix + mangler.spelled
+        return prefix + mangler.spelled
     }
 
     /// Spells the module, `F` and the function's name, then each parameter's label, reference and type, then `E`.

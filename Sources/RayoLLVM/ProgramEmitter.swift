@@ -112,7 +112,7 @@ struct ProgramEmitter: ~Copyable {
         return DeclaredFunction(function: llvmFunction, signature: signature)
     }
 
-    /// Declares the function `id` by its mangled symbol, such as `_Y4mainF1f0iE`. The program's `main` takes the
+    /// Declares the function `id` by its mangled symbol, such as `.Y4mainF1f0iE`. The program's `main` takes the
     /// signature the runtime's C entry point runs it by, and the runtime's name for it as a second name.
     private func declare(
         _ id: FunctionID, of executable: IRExecutable, using lowering: SignatureLowering,

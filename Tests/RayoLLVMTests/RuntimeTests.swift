@@ -38,7 +38,7 @@ struct RuntimeTests {
 
         // The object defines `answer()`, and exports only the C entry point.
         let objectCode = try compile(program, for: .debug)
-        #expect(try symbols(["--defined-only"], in: objectCode).contains { $0.hasSuffix("_Y4mainF6answerE") })
+        #expect(try symbols(["--defined-only"], in: objectCode).contains { $0.hasSuffix(".Y4mainF6answerE") })
         #expect(try symbols(["--extern-only", "--defined-only"], in: objectCode).map(\.cSymbol) == ["main"])
     }
 
