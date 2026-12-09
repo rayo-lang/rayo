@@ -88,7 +88,7 @@ struct LayoutTests {
     }
 
     @Test func `a struct's layout is kept once it is worked out, with those of the structs its fields hold`() throws {
-        // `Other` lies in neither, so it isn't laid out.
+        // `Other` lies in neither `Outer` nor `Hit`, so asking for `Outer` doesn't lay it out.
         let table = try types("""
             struct Outer(var hit: Hit)
             struct Hit(var crit: Bool, var damage: Int, let team: Bool)
