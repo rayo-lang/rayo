@@ -17,4 +17,4 @@ Start a fresh reviewer agent on the pull request. Fix every finding that blocks 
 
 ## Hand back
 
-Report the pull request and its approved head to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make, or when the pull request can't open yet. When they send you back, because a slot opened, CI failed, or the pull request conflicts with or falls behind its base, open or fix it and take what changed through the same reviewer again. A rebase that changes no commit needs only CI on its new head.
+Report the pull request and its approved head to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make. When they send you back, because CI failed or the pull request conflicts with or falls behind its base, fix it and take what changed through the same reviewer again. A rebase that changes no commit needs only CI on its new head.

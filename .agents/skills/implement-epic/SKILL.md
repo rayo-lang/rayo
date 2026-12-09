@@ -16,11 +16,11 @@ The epic is executable when it has sub-issues and every open one is triaged, as 
 
 The **frontier** is every open sub-issue whose blockers are all closed, that no lane holds, and that no one else has claimed. For each free lane, claim the next issue on the frontier that is ready for an agent, and start a new implementer for it, in the background and in a worktree of its own, with the prompt `/implement <issue URL>` and nothing else.
 
-A new issue always gets a new implementer: continue one only about its own pull request. Keep the lanes within the repo's limit on open pull requests, and count the free slots again on each hand-back. When no lane is running and none can start while sub-issues stay open, tell the user what each open one waits on, and stop.
+A new issue always gets a new implementer: continue one only about its own pull request. When no lane is running and none can start while sub-issues stay open, tell the user what each open one waits on, and stop.
 
 ## 3. Merge
 
-An implementer hands back once its pull request's review approves. Merge it as the repo's rules say. When it can't merge, because CI fails or it conflicts with or falls behind the main branch, send it back to its implementer. When it hands back a pull request that can't open yet, send it back once a slot is free. When it hands back a decision for the user, such as a decline its reviewer rejected, ask the user and pass the answer on in their words.
+An implementer hands back once its pull request's review approves. Merge it as the repo's rules say. When it can't merge, because CI fails or it conflicts with or falls behind the main branch, send it back to its implementer. When it hands back a decision for the user, such as a decline its reviewer rejected, ask the user and pass the answer on in their words.
 
 Once it merges, check its sub-issue closed, remove the lane's worktree, and fill the lane again.
 
