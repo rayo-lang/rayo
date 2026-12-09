@@ -10,7 +10,8 @@ public enum Lowering {
             bodies[id] = lower(body, returning: program.functions[id].result)
         }
 
-        return IRProgram(types: program.types, functions: program.functions, bodies: bodies, main: program.main)
+        return IRProgram(types: program.types, functions: program.functions, bodies: bodies, main: program.main,
+                         laws: program.laws)
     }
 
     /// Lowers `body`, the body of a function whose result type is `result`.

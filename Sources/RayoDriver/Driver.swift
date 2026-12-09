@@ -6,11 +6,20 @@ public enum Driver {
     static let usage = """
         usage: rayo check <file>
                rayo build|run [--debug | --release] [--linker=lld | --linker=platform] <file>
+               rayo verify [--unwind=<n>] [--timeout=<s> | --timeout=none] <file>
 
         commands:
           check    check the file and report its errors and warnings
           build    compile the file to an executable beside it, named after it
           run      compile the file and run it
+          verify   prove each of the file's laws with the solver RAYO_SOLVER names, or else the first of
+                   bitwuzla and z3 on the search path, and report the inputs that make a run of one fail
+
+        verification:
+          --unwind=<n>  follow each loop and call <n> deep, 16 unless named
+          --timeout=<s> give the solver <s> seconds for each check, 10 unless named
+          --timeout=none
+                        let the solver take as long as each check needs
 
         build modes:
           --debug    integer overflow panics, and the program isn't optimised
@@ -25,7 +34,7 @@ public enum Driver {
         """
 
     private enum Command: String {
-        case check, build, run
+        case check, build, run, verify
     }
 
     /// What the arguments ask `rayo` to do.
@@ -33,6 +42,10 @@ public enum Driver {
         var command: Command
         var mode: BuildMode
         var linker: Linker
+        /// How deep a verification follows loops and calls, and how long its solver takes over each check, a count of
+        /// seconds or `none`, where the arguments name them.
+        var unwind: Int?
+        var timeout: String?
         var path: String
 
         init(_ arguments: [String]) throws(CommandLineError) {
@@ -46,8 +59,19 @@ public enum Driver {
             // Read each option of a build before the file, each at most once.
             var mode: BuildMode?
             var linker: Linker?
+            var unwind: Int?
+            var timeout: String?
             while operands.count > 1, let option = operands.first {
-                if let newMode = BuildMode(rawValue: option), mode == nil {
+                if command == .verify {
+                    // A verification builds nothing, so it takes only its limits, each once.
+                    if let newUnwind = Self.count(in: option, named: "--unwind"), unwind == nil {
+                        unwind = newUnwind
+                    } else if let newTimeout = Self.timeLimit(in: option), timeout == nil {
+                        timeout = newTimeout
+                    } else {
+                        throw .usage
+                    }
+                } else if let newMode = BuildMode(rawValue: option), mode == nil {
                     // A build mode says how the program is built.
                     mode = newMode
                 } else if let name = Self.value(of: option, named: "--linker"), linker == nil {
@@ -66,12 +90,28 @@ public enum Driver {
             self.command = command
             self.mode = mode ?? .release
             self.linker = linker ?? .lld
+            self.unwind = unwind
+            self.timeout = timeout
             self.path = path
         }
 
         /// Whether `operand` is one of `rayo`'s options, which leaves the arguments without a file.
         private static func isOption(_ operand: String) -> Bool {
             BuildMode(rawValue: operand) != nil || operand == "--linker" || value(of: operand, named: "--linker") != nil
+                || count(in: operand, named: "--unwind") != nil || timeLimit(in: operand) != nil
+        }
+
+        /// The time limit `option` gives, where it is `--timeout=N` for a positive `N`, or `--timeout=none`, as it
+        /// spells it.
+        private static func timeLimit(in option: String) -> String? {
+            if option == "--timeout=none" { return "none" }
+            return count(in: option, named: "--timeout").map(String.init)
+        }
+
+        /// The count `option` gives, where it is `name=N` for a positive `N`.
+        private static func count(in option: String, named name: String) -> Int? {
+            guard let value = value(of: option, named: name), let count = Int(value), count > 0 else { return nil }
+            return count
         }
 
         /// The value `option` gives, when it is `name=value`.
@@ -145,6 +185,8 @@ public enum Driver {
             case .check: try await check()
             case .build: try await build()
             case .run: try await runProgram()
+            case .verify:
+                try await toolchain.verify(invocation.path, unwind: invocation.unwind, timeout: invocation.timeout)
             }
         }
 

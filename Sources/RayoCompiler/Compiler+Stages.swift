@@ -16,9 +16,10 @@ extension Compiler {
     /// its errors to `errors`. It gives the IR the emitter receives, or nil when the file isn't UTF-8 text.
     static func frontEnd(
         _ path: String, readFile: (String) -> [UInt8]?, prelude: [UInt8] = Std.prelude, for target: Target = .host,
-        errors: inout [Diagnostic],
+        keepingLaws: Bool = false, errors: inout [Diagnostic],
     ) throws(CompilationError) -> (program: IRProgram, mainMayHaveFailed: Bool)? {
-        let checked = try checkedProgram(path, readFile: readFile, prelude: prelude, for: target, errors: &errors)
+        let checked = try checkedProgram(path, readFile: readFile, prelude: prelude, for: target,
+                                         keepingLaws: keepingLaws, errors: &errors)
         guard let checked else { return nil }
         return (ir(of: checked.program, errors: &errors), checked.mainMayHaveFailed)
     }
@@ -36,13 +37,13 @@ extension Compiler {
     /// or nil when either file isn't UTF-8 text.
     static func checkedProgram(
         _ path: String, readFile: (String) -> [UInt8]?, prelude: [UInt8] = Std.prelude, for target: Target = .host,
-        errors: inout [Diagnostic],
+        keepingLaws: Bool = false, errors: inout [Diagnostic],
     ) throws(CompilationError) -> (program: CheckedProgram, mainMayHaveFailed: Bool)? {
         let source = try source(at: path, readFile: readFile)
         let tree = syntaxTree(of: source, in: .compiled, errors: &errors)
         let preludeTree = syntaxTree(of: prelude, in: preludeFile, errors: &errors)
         guard let tree, let preludeTree else { return nil }
-        return checked(tree, seeing: preludeTree, for: target, errors: &errors)
+        return checked(tree, seeing: preludeTree, for: target, keepingLaws: keepingLaws, errors: &errors)
     }
 
     /// Lowers `checked` to Rayo IR, and runs the ownership checks on it, adding their errors to `errors`. It gives the
@@ -74,9 +75,10 @@ extension Compiler {
     /// holds only the functions `main` reaches, and no body for a function whose body is tainted, so the stages after
     /// this one skip both.
     private static func checked(
-        _ file: SourceFile, seeing prelude: SourceFile, for target: Target, errors: inout [Diagnostic],
+        _ file: SourceFile, seeing prelude: SourceFile, for target: Target, keepingLaws: Bool,
+        errors: inout [Diagnostic],
     ) -> (program: CheckedProgram, mainMayHaveFailed: Bool) {
-        let checked = Checker.check(file, seeing: prelude, for: target)
+        let checked = Checker.check(file, seeing: prelude, for: target, keepingLaws: keepingLaws)
         errors += checked.diagnostics
         return (checked.program, checked.mainMayHaveFailed)
     }

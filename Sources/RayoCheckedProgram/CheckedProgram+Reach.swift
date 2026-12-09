@@ -1,10 +1,11 @@
 extension CheckedProgram {
-    /// The program without the functions that no run of it reaches: it keeps `main`, and each function that a kept
-    /// body calls, whichever module declares it, and drops the rest. A library, which has no `main`, keeps none.
-    public func withoutUnreachedFunctions() -> CheckedProgram {
-        // `main` is reached, and so is each function a reached body calls.
+    /// The program without the functions that no run of it reaches: it keeps `main`, the laws where `keepingLaws`
+    /// says, and each function that a kept body calls, whichever module declares it, and drops the rest. A library,
+    /// which has no `main`, keeps only its laws, where they are kept. A program whose laws are dropped has none.
+    public func withoutUnreachedFunctions(keepingLaws: Bool = false) -> CheckedProgram {
+        // `main` is reached, and so is each law a verification starts at, and each function a reached body calls.
         var reached: Set<FunctionID> = []
-        var unvisited = main.map { [$0] } ?? []
+        var unvisited = (main.map { [$0] } ?? []) + (keepingLaws ? laws : [])
         while let id = unvisited.popLast() {
             guard reached.insert(id).inserted else { continue }
             bodies[id]?.statements.forEach { $0.addCalledFunctions(to: &unvisited) }
@@ -15,6 +16,7 @@ extension CheckedProgram {
             program.functions.drop(id)
         }
         program.bodies = bodies.filter { reached.contains($0.key) }
+        program.laws = keepingLaws ? laws : []
         return program
     }
 }

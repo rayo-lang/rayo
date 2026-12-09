@@ -67,7 +67,7 @@ extension Parser {
         }
     }
 
-    /// `modifier* 'func' …`, `'extern' …` or `'struct' …`.
+    /// `modifier* 'func' …`, `'law' 'func' …`, `'extern' …` or `'struct' …`.
     private mutating func parseDeclaration() throws(DeclarationFailure) -> Declaration {
         // Modifiers begin a function, so a `func` must follow them.
         let modifiers = parseFuncModifiers()
@@ -78,6 +78,10 @@ extension Parser {
         return if consume(.func) {
             // A `func` is followed by a function's name, parameters, result and body.
             .function(try parseFunction(modifiers: modifiers))
+        } else if current.kind == .identifier(Self.lawWord), peek().isKeyword(.func) {
+            // `law` is a word of its own only before `func`, so a program may still name a value `law`. A modifier
+            // before it has already been reported as wanting a `func` next, since a law is no type's member.
+            .function(try parseLaw())
         } else if consume(.extern) {
             // An `extern` is followed by a function's language, then its `func`, name, parameters and result.
             .externFunction(try parseExternFunction())
@@ -122,6 +126,18 @@ extension Parser {
 
         guard let function = header.declaration(body: body) else { throw header.failure(body: body) }
         return function
+    }
+
+    /// The word that marks a function as a law, before its `func`.
+    static let lawWord = "law"
+
+    /// At `law`, before its `func`: a function as `parseFunction` reads it, marked as a law.
+    private mutating func parseLaw() throws(DeclarationFailure) -> FuncDecl {
+        _ = advance()
+        _ = advance()
+        var law = try parseFunction(modifiers: [])
+        law.isLaw = true
+        return law
     }
 
     /// After the `extern`: `'(' identifier ')' 'func' identifier '(' parameters ')' ('->' type)?`. A body after the

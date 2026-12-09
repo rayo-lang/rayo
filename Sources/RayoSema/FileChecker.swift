@@ -26,6 +26,8 @@ final class FileChecker {
     private(set) var types = TypeTable.empty
     /// The file's first `main`, once its functions are declared.
     private(set) var main: FunctionID?
+    /// The file's laws, in the order it declares them, once its functions are declared.
+    private(set) var laws: [FunctionID] = []
     private var bodies: [FunctionID: BodyCheck] = [:]
     /// The functions whose bodies are being checked.
     private var checking: Set<FunctionID> = []
@@ -58,7 +60,7 @@ final class FileChecker {
         let program = FileChecker(file, of: .program, for: target)
         program.declare()
         let std = checkedPrelude(prelude, numberingFunctionsFrom: program.functions.count, for: target)
-        program.declarePrelude(std.calledSignatures)
+        program.declarePrelude(std.calledSignatures + Builtin.conditionChecks.map(Signature.init(of:)))
         program.checkCFunctions(beside: std.cFunctions)
         program.checkBodies()
         return (program, std)
@@ -241,6 +243,10 @@ final class FileChecker {
         var main: FunctionID?
         for (declaration, typeID) in zip(topLevel.kept, typeIDs) {
             switch declaration {
+            case .function(let function) where function.isLaw:
+                // A law is declared as any function is, and only verification starts at it.
+                laws.append(nextID)
+                _ = declareWritten(function, in: .module)
             case .function(let function):
                 reportModifiers(of: function)
                 guard let id = declareWritten(function, in: .module), function.name == "main" else { continue }

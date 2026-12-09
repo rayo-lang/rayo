@@ -28,6 +28,15 @@ struct Toolchain {
         try await runCompiler(["--check", "--", path])
     }
 
+    /// Has `rayoc` verify the laws of the source file at `path`, within the limits named, and gives what it gave: its
+    /// report, its errors, and an exit code that fails where any law isn't proved.
+    func verify(_ path: String, unwind: Int?, timeout: String?) async throws(CommandError) -> CommandResult {
+        guard Self.isExecutableFile(compiler) else { throw .failed("can't find rayoc at '\(compiler.path)'") }
+        let limits = (unwind.map { ["--unwind=\($0)"] } ?? []) + (timeout.map { ["--timeout=\($0)"] } ?? [])
+        let run = try await runSendingOutput(compiler, arguments: ["--verify"] + limits + ["--", path])
+        return CommandResult(exitCode: run.termination.exitCode, output: run.output, errors: run.errors)
+    }
+
     /// Has `rayoc` compile the source file at `path` to object code in `mode`, and runs `body` on the object file,
     /// which is removed once `body` ends. Returns what `body` returns, and what `rayoc` wrote to its standard error,
     /// where `output` captures it.

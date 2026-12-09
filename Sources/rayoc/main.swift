@@ -80,7 +80,8 @@ _ = _setmode(standardOutput, _O_BINARY)
 _ = _setmode(standardError, _O_BINARY)
 #endif
 
-let result = Compiler.run(Array(CommandLine.arguments.dropFirst()), readFile: readFile, writeFile: writeFile)
+let result = Compiler.run(Array(CommandLine.arguments.dropFirst()), readFile: readFile, writeFile: writeFile,
+                          solve: solve)
 writeAll(result.standardOutput, to: standardOutput)
 writeAll(result.errors, to: standardError)
 exit(result.exitCode)

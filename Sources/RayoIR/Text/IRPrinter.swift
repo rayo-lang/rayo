@@ -150,7 +150,7 @@ public enum IRPrinter {
     private static func text(of callee: Callee, in program: IRProgram) -> String {
         let name = callee.name(in: program.functions)
         return switch callee {
-        case .builtin(.conversion): "builtin \(quoted(name))"
+        case .builtin(.conversion), .builtin(.assert), .builtin(.assume): "builtin \(quoted(name))"
         case .builtin(.address), .builtin(.advanced), .builtin(.distance): "builtin \(name)"
         case .builtin(.cast(_, let target)): "builtin \(name) -> \(RayoType.pointer(target))"
         case .function(let id): quoted(program.functions[id].qualifiedName)

@@ -12,11 +12,17 @@ public struct CheckedProgram: Sendable {
     public var bodies: [FunctionID: CheckedBody]
     /// The file's first `main`, which a run of the program starts at, or nil for a library, which has none.
     public var main: FunctionID?
+    /// The file's laws, in the order it declares them, which verification starts at.
+    public var laws: [FunctionID]
 
-    public init(types: TypeTable, functions: FunctionTable, bodies: [FunctionID: CheckedBody], main: FunctionID?) {
+    public init(
+        types: TypeTable, functions: FunctionTable, bodies: [FunctionID: CheckedBody], main: FunctionID?,
+        laws: [FunctionID] = [],
+    ) {
         self.types = types
         self.functions = functions
         self.bodies = bodies
         self.main = main
+        self.laws = laws
     }
 }

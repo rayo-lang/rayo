@@ -35,6 +35,17 @@ extension FunctionEmitter {
         case .cast:
             let pointer = whole(value(of: arguments[0], with: program.builder), with: program.builder)
             keep(pointer, in: destination, with: program.builder)
+
+        // An assertion panics where its condition is false.
+        case .assert:
+            let condition = whole(value(of: arguments[0], with: program.builder), with: program.builder)
+            guard let truth = AnyIntValue(condition) else { preconditionFailure("the verifier passes 'assert' a Bool") }
+            let isFalse = program.builder.compare(.equal, truth, types.format(of: .bool).constant(0))
+            panics.panic(if: isFalse, .assertionFailed, at: range, in: program)
+
+        // An assumption only limits what a verifier considers, so a run takes it as given, and does nothing.
+        case .assume:
+            break
         }
     }
 

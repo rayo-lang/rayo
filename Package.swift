@@ -185,13 +185,14 @@ let package = Package(
                 ),
             ],
         ),
+        .target(name: "RayoVerify", dependencies: ["RayoCheckedProgram", "RayoIR", "RayoSource"]),
         .target(
             name: "RayoLLVM",
             dependencies: ["LLVM", "RayoCheckedProgram", "RayoIR", "RayoRuntime", "RayoSource"],
         ),
         .target(name: "RayoCompiler", dependencies: [
             "RayoDiagnostics", "RayoSyntax", "RayoSema", "RayoCheckedProgram", "RayoIR", "RayoOwnership", "RayoLLVM",
-            "RayoSource", "RayoStd",
+            "RayoSource", "RayoStd", "RayoVerify",
         ]),
         .executableTarget(name: "rayoc", dependencies: ["RayoCompiler"]),
         .target(name: "RayoDriver", dependencies: [

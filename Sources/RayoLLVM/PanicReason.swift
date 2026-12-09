@@ -4,4 +4,5 @@ enum PanicReason: String {
     case divisionByZero = "division by zero"
     case remainderByZero = "remainder by zero"
     case indexOutOfRange = "index out of range"
+    case assertionFailed = "assertion failed"
 }

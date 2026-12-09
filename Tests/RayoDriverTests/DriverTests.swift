@@ -33,6 +33,12 @@ struct DriverTests {
         ["build", "--release"], ["check", "--debug"], ["--check", "a.rayo"], ["-o", "a.o", "a.rayo"],
         ["check", "--warnings-as-errors", "a.rayo"], ["build", "--warnings-as-errors", "a.rayo"],
         ["run", "--warnings-as-errors", "a.rayo"],
+        ["verify"], ["verify", "--debug", "a.rayo"], ["verify", "--unwind=0", "a.rayo"],
+        ["verify", "--unwind=x", "a.rayo"],
+        ["verify", "--unwind=2", "--unwind=3", "a.rayo"], ["run", "--unwind=2", "a.rayo"],
+        ["verify", "--timeout=0", "a.rayo"], ["verify", "--timeout=never", "a.rayo"],
+        ["verify", "--timeout=none", "--timeout=2", "a.rayo"], ["verify", "--unwind=none", "a.rayo"],
+        ["run", "--timeout=none", "a.rayo"],
     ])
     func usage(arguments: [String]) async {
         let result = await Driver.run(arguments, compiler: noCompiler)
@@ -50,6 +56,14 @@ struct DriverTests {
     @Test("a command that has to compile fails without its rayoc", arguments: ["check", "build", "run"])
     func compilerMissing(command: String) async {
         #expect(await Driver.run([command, "a.rayo"], compiler: noCompiler) ==
+            CommandResult(exitCode: 1, output: "", errors: "rayo: can't find rayoc at '\(noCompiler.path)'\n"))
+    }
+
+    @Test(arguments: [
+        ["verify", "a.rayo"], ["verify", "--unwind=3", "--timeout=5", "a.rayo"], ["verify", "--timeout=none", "a.rayo"],
+    ])
+    func `a verification within any limits it takes fails without its rayoc`(arguments: [String]) async {
+        #expect(await Driver.run(arguments, compiler: noCompiler) ==
             CommandResult(exitCode: 1, output: "", errors: "rayo: can't find rayoc at '\(noCompiler.path)'\n"))
     }
 

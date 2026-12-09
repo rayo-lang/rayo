@@ -17,6 +17,10 @@ public enum Builtin: Hashable, Sendable {
     /// `cast(to: T.self)` of a pointer to a value of type `from`, which gives a pointer to a value of type `to`, `T`,
     /// at the same address.
     case cast(from: RayoType, to: RayoType)
+    /// `assert(_:)`, which panics where its Bool is false. A verifier proves that no input to a law makes it panic.
+    case assert
+    /// `assume(_:)`, which a run ignores, and which limits a verifier to the inputs that make its Bool true.
+    case assume
 
     /// The name a call writes to reach `ptr(to:)`.
     public static let addressName = "ptr"
@@ -26,6 +30,9 @@ public enum Builtin: Hashable, Sendable {
     public static let distanceName = "distance"
     /// The name a call writes to reach a pointer's `cast(to:)`.
     public static let castName = "cast"
+
+    /// The built-ins that check a Bool, as a law asserts and assumes conditions.
+    public static let conditionChecks: [Builtin] = [.assert, .assume]
 
     /// The built-ins that take scalar types: each type's conversions, from each type in turn.
     public static var scalarBuiltins: [Builtin] {
@@ -50,6 +57,8 @@ public enum Builtin: Hashable, Sendable {
         case .advanced: .method(Self.advancedName)
         case .distance: .method(Self.distanceName)
         case .cast: .method(Self.castName)
+        case .assert: .function("assert")
+        case .assume: .function("assume")
         }
     }
 
@@ -80,6 +89,8 @@ public enum Builtin: Hashable, Sendable {
             ]
         case .cast(let pointee, _):
             [FunctionParameter(label: nil, convention: .owned, type: .pointer(pointee))]
+        case .assert, .assume:
+            [FunctionParameter(label: nil, convention: .owned, type: .bool)]
         }
     }
 
@@ -88,6 +99,7 @@ public enum Builtin: Hashable, Sendable {
         case .conversion(_, let target): .scalar(target)
         case .address(let pointee, _), .advanced(let pointee), .cast(_, let pointee): .pointer(pointee)
         case .distance: .int
+        case .assert, .assume: .void
         }
     }
 
@@ -98,7 +110,7 @@ public enum Builtin: Hashable, Sendable {
         case .address: CallPointers(mayChangePointees: false, mayKeepLentAddresses: true)
         // No other built-in follows a pointer or keeps an address: a pointer's method only computes with the address
         // it is given.
-        case .conversion, .advanced, .distance, .cast: .none
+        case .conversion, .advanced, .distance, .cast, .assert, .assume: .none
         }
     }
 }
