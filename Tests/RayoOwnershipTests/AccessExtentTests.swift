@@ -329,7 +329,7 @@ struct AccessExtentTests {
               begin a0 read %0
               _ = call "main.show(_: &Int)"(a0)
               end a0
-              %0 = add checked read %0, 1
+              %0 = add read %0, 1
               goto bb1
             bb3:
               retire %0

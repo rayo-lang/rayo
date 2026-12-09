@@ -62,9 +62,9 @@ extension FunctionEmitter {
 
         // The bytes between the two are an Int, which overflows as Int arithmetic does, and dividing them by the
         // pointee's size, which checking makes nonzero, rounds toward zero.
-        let bytes = operators.emit(.subtract(.checked), endAddress, startAddress, of: .int, at: range, in: program)
+        let bytes = operators.emit(.subtract, endAddress, startAddress, of: .int, at: range, in: program)
         let size = types.format(of: .int).constant(Int128(types.layout(of: pointee).size)).anyValue
-        let count = operators.emit(.divide(.checked), bytes, size, of: .int, at: range, in: program)
+        let count = operators.emit(.divide, bytes, size, of: .int, at: range, in: program)
         keep(count, in: destination, with: program.builder)
     }
 

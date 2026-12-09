@@ -24,9 +24,9 @@ struct OperatorEmitter {
         let value = format.value(operand)
 
         return switch op {
-        // Negation subtracts an integer from 0, so it overflows for every unsigned integer but 0.
-        case .negate(let mode):
-            emitArithmetic(.subtract, mode, format, format.constant(0), value, at: range, in: program).anyValue
+        // Negation subtracts a signed integer from 0, so it overflows only for the most negative value.
+        case .negate:
+            emitArithmetic(.subtract, format, format.constant(0), value, at: range, in: program).anyValue
 
         // `!` flips a Bool's one bit.
         case .not:
@@ -46,14 +46,14 @@ struct OperatorEmitter {
 
         return switch op {
         // Arithmetic panics where Rayo says it does.
-        case .add(let mode):
-            emitArithmetic(.add, mode, format, left, right, at: range, in: program).anyValue
-        case .subtract(let mode):
-            emitArithmetic(.subtract, mode, format, left, right, at: range, in: program).anyValue
-        case .multiply(let mode):
-            emitArithmetic(.multiply, mode, format, left, right, at: range, in: program).anyValue
-        case .divide(let mode):
-            emitDivision(mode, format, left, right, at: range, in: program).anyValue
+        case .add:
+            emitArithmetic(.add, format, left, right, at: range, in: program).anyValue
+        case .subtract:
+            emitArithmetic(.subtract, format, left, right, at: range, in: program).anyValue
+        case .multiply:
+            emitArithmetic(.multiply, format, left, right, at: range, in: program).anyValue
+        case .divide:
+            emitDivision(format, left, right, at: range, in: program).anyValue
         case .remainder:
             emitRemainder(format, left, right, at: range, in: program).anyValue
 
@@ -124,14 +124,14 @@ struct OperatorEmitter {
         }
     }
 
-    /// Emits `left op right` on two integers of `format`, which panics on overflow where `mode` and the build check
-    /// it, and wraps elsewhere.
+    /// Emits `left op right` on two integers of `format`, which panics on overflow where the build checks it, and
+    /// wraps elsewhere.
     private func emitArithmetic(
-        _ op: OverflowingOperation, _ mode: OverflowMode, _ format: NumberFormat, _ left: AnyIntValue,
-        _ right: AnyIntValue, at range: SourceRange, in program: borrowing ProgramEmitter,
+        _ op: OverflowingOperation, _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue,
+        at range: SourceRange, in program: borrowing ProgramEmitter,
     ) -> AnyIntValue {
         // Where overflow isn't checked, the plain instruction wraps.
-        guard mode.panics(in: program.build) else { return emitWrapping(op, left, right, with: program.builder) }
+        guard program.build.checksOverflow else { return emitWrapping(op, left, right, with: program.builder) }
 
         // Where it is, the intrinsic for the operands' signedness flags an overflow beside the result, and an
         // overflow panics. The intrinsic returns a pair of an integer and a Bool, so its call always gives one.
@@ -155,26 +155,26 @@ struct OperatorEmitter {
 
     /// Emits `left / right` on two integers of `format`, which panics on a zero divisor.
     private func emitDivision(
-        _ mode: OverflowMode, _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue,
-        at range: SourceRange, in program: borrowing ProgramEmitter,
+        _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue, at range: SourceRange,
+        in program: borrowing ProgramEmitter,
     ) -> AnyIntValue {
         panic(ifZero: right, of: format, .divisionByZero, at: range, in: program)
 
         // No unsigned quotient overflows.
         guard format.signedness == .signed else { return program.builder.unsignedDivide(left, right) }
-        return emitSignedDivision(mode, format, left, right, at: range, in: program)
+        return emitSignedDivision(format, left, right, at: range, in: program)
     }
 
     /// Emits `left / right` on two signed integers of `format`, whose divisor isn't zero, which panics on the most
-    /// negative value divided by -1 where `mode` and the build check overflow; elsewhere, that quotient wraps.
+    /// negative value divided by -1 where the build checks overflow; elsewhere, that quotient wraps.
     private func emitSignedDivision(
-        _ mode: OverflowMode, _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue,
-        at range: SourceRange, in program: borrowing ProgramEmitter,
+        _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue, at range: SourceRange,
+        in program: borrowing ProgramEmitter,
     ) -> AnyIntValue {
         let isMinusOne = program.builder.compare(.equal, right, format.constant(-1))
 
         // Where overflow is checked, the most negative value divided by -1, the one quotient that overflows, panics.
-        if mode.panics(in: program.build) {
+        if program.build.checksOverflow {
             let isMin = program.builder.compare(.equal, left, mostNegative(of: format))
             panics.panic(if: program.builder.and(isMin, isMinusOne), .overflow, at: range, in: program)
         }
@@ -231,9 +231,8 @@ struct OperatorEmitter {
         let predicate: IntegerPredicate = switch op {
         case .equal: .equal
         case .notEqual: .notEqual
-        // Checking lets no operator but `==` and `!=` take pointers.
         case .add, .subtract, .multiply, .divide, .remainder, .less, .lessEqual, .greater, .greaterEqual:
-            preconditionFailure("the IR gives '\(op)' an operand of a pointer type")
+            preconditionFailure("checking gives pointers to no operator but '==' and '!='")
         }
         return builder.compare(predicate, left, right).anyValue
     }
@@ -243,13 +242,6 @@ struct OperatorEmitter {
                        at range: SourceRange, in program: borrowing ProgramEmitter) {
         let isZero = program.builder.compare(.equal, value, format.constant(0))
         panics.panic(if: isZero, reason, at: range, in: program)
-    }
-}
-
-private extension OverflowMode {
-    /// Whether an operation in this mode panics on overflow in `build`, where otherwise it wraps.
-    func panics(in build: Build) -> Bool {
-        self == .checked && build.checksOverflow
     }
 }
 

@@ -18,7 +18,7 @@ bb0:
 bb1:
   goto bb2
 bb2:
-  %0 @4:9-4:10 = add checked read %0 @4:9-4:10, 1 @4:9-4:10
+  %0 @4:9-4:10 = add read %0 @4:9-4:10, 1 @4:9-4:10
   declare %1
   declare %3
   declare %4
@@ -32,7 +32,7 @@ bb3:
   %8 @9:11-9:18 = call "main.half(_: Int)"(read %0 @9:16-9:17) @9:11-9:18
   declare %9
   %9 @9:21-9:31 = call "main.pick(_: Bool)"(true) @9:21-9:31
-  %7 @9:11-9:31 = add checked read %8 @9:11-9:18, read %9 @9:21-9:31 @9:11-9:31
+  %7 @9:11-9:31 = add read %8 @9:11-9:18, read %9 @9:21-9:31 @9:11-9:31
   _ = call "std.print(_: Int)"(read %7 @9:11-9:31) @9:5-9:32
   return
 bb4:
@@ -85,7 +85,7 @@ bb2:
 bb3:
   %1 @12:9-12:13 = operand read %2 @12:16-12:59 @12:16-12:59
   declare %5
-  %5 @13:12-13:20 = divide checked read %1 @13:12-13:16, 2 @13:12-13:20
+  %5 @13:12-13:20 = divide read %1 @13:12-13:16, 2 @13:12-13:20
   return read %5 @13:12-13:20
 bb4:
   goto bb3

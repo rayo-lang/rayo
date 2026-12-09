@@ -1,14 +1,13 @@
 import RayoCheckedProgram
 
 extension IRBinaryOperator {
-    /// The IR operator that the checked `op` lowers to, whose arithmetic checks overflow. `op` is neither `&&` nor
-    /// `||`, which lower to branches.
+    /// The IR operator that the checked `op` lowers to. `op` is neither `&&` nor `||`, which lower to branches.
     init(_ op: CheckedBinaryOperator) {
         self = switch op {
-        case .add: .add(.checked)
-        case .subtract: .subtract(.checked)
-        case .multiply: .multiply(.checked)
-        case .divide: .divide(.checked)
+        case .add: .add
+        case .subtract: .subtract
+        case .multiply: .multiply
+        case .divide: .divide
         case .remainder: .remainder
         case .equal: .equal
         case .notEqual: .notEqual

@@ -1,34 +1,17 @@
 import RayoCheckedProgram
 
-/// An operator that computes a value from two operands of one type. Arithmetic carries its overflow mode, and the
-/// operands' type says the rest of how the operator computes, such as whether it orders them as signed.
-public enum IRBinaryOperator: Hashable, Sendable, CustomStringConvertible {
-    case add(OverflowMode)
-    case subtract(OverflowMode)
-    case multiply(OverflowMode)
+/// An operator that computes a value from two operands of one type, whose type says how it computes, such as whether
+/// it orders them as signed. Arithmetic panics on overflow where the build checks it, and wraps where it doesn't.
+public enum IRBinaryOperator: Hashable, Sendable {
+    case add
+    case subtract
+    case multiply
     /// Division, which panics when the divisor is zero.
-    case divide(OverflowMode)
+    case divide
     /// The remainder of a division, which takes the dividend's sign, and panics when the divisor is zero. No
     /// remainder overflows: every remainder by -1 is 0.
     case remainder
     case equal, notEqual, less, lessEqual, greater, greaterEqual
-
-    /// The operator as an error names it, such as `+` or `wrapping +`.
-    public var description: String {
-        switch self {
-        case .add(let mode): mode.naming("+")
-        case .subtract(let mode): mode.naming("-")
-        case .multiply(let mode): mode.naming("*")
-        case .divide(let mode): mode.naming("/")
-        case .remainder: "%"
-        case .equal: "=="
-        case .notEqual: "!="
-        case .less: "<"
-        case .lessEqual: "<="
-        case .greater: ">"
-        case .greaterEqual: ">="
-        }
-    }
 
     /// The type of the value the operator gives on operands of `type`.
     public func resultType(on type: RayoType) -> RayoType {

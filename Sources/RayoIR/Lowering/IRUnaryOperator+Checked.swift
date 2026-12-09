@@ -1,10 +1,10 @@
 import RayoCheckedProgram
 
 extension IRUnaryOperator {
-    /// The IR operator that the checked `op` lowers to, whose arithmetic checks overflow.
+    /// The IR operator that the checked `op` lowers to.
     init(_ op: CheckedUnaryOperator) {
         self = switch op {
-        case .negate: .negate(.checked)
+        case .negate: .negate
         case .not: .not
         }
     }
