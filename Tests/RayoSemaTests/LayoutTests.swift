@@ -27,6 +27,20 @@ struct LayoutTests {
         #expect(outer.layout == Layout(size: 32, alignment: 8))
     }
 
+    @Test func `a struct whose body declares functions lies in memory as it does without them`() throws {
+        let plain = try layout(of: "Hit", in: types("struct Hit(var crit: Bool, var damage: Int, let team: Bool)"))
+        let withBody = try layout(of: "Hit", in: types("""
+            struct Hit(var crit: Bool, var damage: Int, let team: Bool) {
+                func isCritical() -> Bool { crit }
+                mutating func double() { damage *= 2 }
+                static func make() -> Self { Self(crit: false, damage: 1, team: true) }
+            }
+            """))
+        #expect(withBody.layoutOrder == plain.layoutOrder)
+        #expect(withBody.fieldOffsets == plain.fieldOffsets)
+        #expect(withBody.layout == plain.layout)
+    }
+
     @Test func `a struct of no fields takes no memory, and adds none to the struct that holds it`() throws {
         let table = try types("struct E\nstruct W(var e: E, var b: Bool)\nstruct Bools(var a: Bool, var b: Bool)")
         #expect(try layout(of: "E", in: table).layout == Layout(size: 0, alignment: 1))

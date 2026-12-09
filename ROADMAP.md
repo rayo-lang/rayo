@@ -107,14 +107,15 @@ v0.6 adds:
 - the struct's fields and methods named in a method's body without `self.`, where an ordinary use takes the nearest of the body's locals and parameters, `self`'s members, the struct's static members and the program's declarations ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members));
 - a call by an unqualified name, which chooses by the overload rules among the struct's methods, its static functions and the program's functions of that name, and in a tie takes a method, then a static function ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members));
 - a receiver given with no mark, which a plain method borrows, a `mutating` one borrows for change under the law of exclusivity, and a `consuming` one moves ([01](docs/spec/01-values-and-ownership/references.md#unmarked-places), [01](docs/spec/01-values-and-ownership/moving-values-out.md#moving-values-out));
-- receivers that are locals, parameters, or fields or elements of either, as `world.boss.takeHit(5)` and `enemies[i].takeHit(5)`;
+- receivers that are locals, parameters, or fields or elements of either, as `world.boss.takeHit(5)` and `enemies[i].takeHit(5)`, and a pointer's pointee, as `unsafe p.pointee.takeHit(5)`;
 - a temporary as the receiver of a plain or a `consuming` method, as `makeEnemy().describe()`;
 - `static func` members, called through the type, as `Enemy.boss(hp: 300)`, whose bodies see the struct's static members and none of its instance members, and `Self` in a struct's body;
 - static and instance members as separate namespaces, and methods that share a name, told apart by their labels and parameter types as free functions are ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#functions-and-closures));
 - the compile error for a `mutating` call on a place that isn't changeable, such as a `let` local, a `&T` parameter or `self` in a plain method ([01](docs/spec/01-values-and-ownership/bindings.md#changeable-places));
 - the compile error for a `consuming` call on a place that can't be moved from, such as an element, a `&T` or `mutable &T` parameter, or `self` in a plain or `mutating` method ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from));
 - the compile error for a `mutating` call on a temporary, which names the temporary, says that changing it does nothing since it is dropped at the end of its statement, and says to store it in a `var` ([01](docs/spec/01-values-and-ownership/bindings.md#temporaries-are-read-only));
-- the compile error for two methods that differ only in how they take `self`, and the ones for an instance member reached through the type and a static member reached through a value ([04](docs/spec/04-types/collections.md#mutating-and-consuming-methods), [05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members)).
+- the compile errors for two methods that differ only in how they take `self`, and for a field and a method of one name ([04](docs/spec/04-types/collections.md#mutating-and-consuming-methods), [05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members));
+- the compile errors for an instance member reached through the type and a static member reached through a value ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members)).
 
 ## v0.7: enums and `when`
 

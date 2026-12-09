@@ -198,9 +198,11 @@ extension FunctionLowering {
         _ arguments: [CheckedArgument], keepingAddresses keepsAddresses: Bool,
     ) -> [CallArgument] {
         // Every argument is evaluated, left to right, before any of the call's accesses begins: they begin together
-        // as the call begins, in the order of the arguments.
+        // as the call begins, in the order of the arguments. A value read for an argument is read before then, where
+        // the call lends a place for change, so that place may hold what the value was read from.
+        let lendsForChange = arguments.contains(where: \.lendsForChange)
         let changesFollow = anyFollows(arguments.map(\.mayChangePlaces))
-        let evaluated = zip(arguments, changesFollow).map { evaluate($0, readBeforeChanges: $1) }
+        let evaluated = zip(arguments, changesFollow).map { evaluate($0, readBeforeChanges: $1 || lendsForChange) }
         return evaluated.map { argument in
             switch argument {
             case .value(let operand): .operand(operand)
@@ -370,5 +372,12 @@ private enum EvaluatedArgument {
     static func borrowing(_ operand: Operand) -> EvaluatedArgument {
         guard case .read(let place, let range) = operand else { return .value(operand) }
         return .place(place, at: range, .read)
+    }
+}
+
+private extension CheckedArgument {
+    /// Whether the call lends a place for change for the argument, through an access that begins with the call.
+    var lendsForChange: Bool {
+        if case .mutable = self { true } else { false }
     }
 }

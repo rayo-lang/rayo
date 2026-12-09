@@ -54,9 +54,10 @@ struct CallChecker {
         case .type(let type):
             typeCall(of: type, named: name, at: nameRange, passing: arguments, in: range)
 
-        // The name's functions are the call's candidates.
+        // The name's functions are the call's candidates, and a method among them is called on the body's `self`.
         case .functions(let functions):
-            call(among: functions, named: name, passing: arguments, in: range)
+            call(among: functions, named: name, passing: arguments, in: range,
+                 receiver: expressions.names.selfPlace(at: nameRange))
 
         // `ptr(to:)` takes the address of the place its argument names, whose type picks its signatures.
         case .addressBuiltin:
@@ -122,7 +123,13 @@ struct CallChecker {
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
         }
         guard !candidates.isEmpty else {
-            let code = ErrorCode.noSuchMember(type: expressions.typeName(of: .named(.structure(id))), name: name)
+            // A method is called on a value of the struct, and the struct has no other member of the name.
+            let typeName = expressions.typeName(of: .named(.structure(id)))
+            let code: ErrorCode = if declarations.methods(named: name, of: id).isEmpty {
+                .noSuchMember(type: typeName, name: name)
+            } else {
+                .methodThroughType(name: name, type: typeName)
+            }
             return reachingNothing(reporting: code, at: nameRange, passing: arguments)
         }
         let calledName = FunctionNamespace.staticMembers(of: id).signatureName(of: name)
@@ -130,28 +137,69 @@ struct CallChecker {
     }
 
     /// Checks `base.name(arguments)`, written at `range`, with `name` at `nameRange` and `base.name` at `calleeRange`:
-    /// a pointer's method, or a member that can't be called.
+    /// a struct's method, a pointer's method, or a member that can't be called. The base is worked out as a place
+    /// first, which the method then takes as it takes `self`.
     private func memberCall(named name: String, at nameRange: SourceRange, of base: Expr,
                             calledAt calleeRange: SourceRange, passing arguments: [Argument],
                             in range: SourceRange) -> CheckedValue? {
         // A base that failed was reported, and gives no type to find the member in.
-        guard let receiver = expressions.check(base, at: .operand) else {
+        guard let receiver = expressions.place(base, under: expressions) else {
             return reachingNothing(reporting: nil, at: calleeRange, passing: arguments).map { .typed($0) }
         }
 
-        let call = switch declarations.member(named: name, of: receiver.type) {
+        // A struct's value is the receiver of one of its methods.
+        if case .named(.structure(let id)) = receiver.type {
+            return methodCall(named: name, at: nameRange, of: id, on: receiver, calledAt: calleeRange,
+                              passing: arguments, in: range).map { .typed($0) }
+        }
+
+        // Any other type's member is called on the base's value.
+        guard let value = expressions.value(at: receiver, writtenAt: base.range) else {
+            return reachingNothing(reporting: nil, at: calleeRange, passing: arguments).map { .typed($0) }
+        }
+        let call = switch declarations.member(named: name, of: value.type) {
         // A pointer's method takes the pointer the call is made through.
         case .pointerMethod(let method, let pointee)?:
-            pointerMethodCall(method, of: receiver, pointingTo: pointee, passing: arguments, in: range)
+            pointerMethodCall(method, of: value, pointingTo: pointee, passing: arguments, in: range)
         // A property gives a value, which can't be called.
         case .field?, .count?, .pointee?:
             reachingNothing(reporting: .notAFunction(name: name), at: nameRange, passing: arguments)
         // A type's initializers aren't called through a value of the type, and any other member would be a method.
         case .initializers?, nil:
-            missingMethodCall(named: name, at: nameRange, of: receiver.type, calledAt: calleeRange,
+            missingMethodCall(named: name, at: nameRange, of: value.type, calledAt: calleeRange,
                               passing: arguments)
         }
         return call.map { .typed($0) }
+    }
+
+    /// Checks `receiver.name(arguments)`, written at `range`, with `name` at `nameRange` and `receiver.name` at
+    /// `calleeRange`: a call of one of the methods `name` of the struct `id`, on `receiver`. Reports a field, a static
+    /// function or nothing of that name.
+    private func methodCall(named name: String, at nameRange: SourceRange, of id: StructID, on receiver: TypedPlace,
+                            calledAt calleeRange: SourceRange, passing arguments: [Argument],
+                            in range: SourceRange) -> CheckedExpr? {
+        // A function of the name whose declaration failed was reported there, and might have been the one the call
+        // means, so the call fails, tainting its body.
+        if declarations.hasFailedMember(named: name, of: id) {
+            errors.taints.taint()
+            return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
+        }
+        let candidates = declarations.methods(named: name, of: id)
+        if !candidates.isEmpty {
+            return call(among: candidates, named: name, passing: arguments, in: range, receiver: receiver)
+        }
+
+        // Without a method of the name, a field gives a value, a static function is called through the struct, and
+        // the struct has no other member.
+        let typeName = expressions.typeName(of: receiver.type)
+        let (code, codeRange): (ErrorCode, SourceRange) = if declarations.hasField(named: name, of: id) {
+            (.notAFunction(name: name), nameRange)
+        } else if !declarations.staticFunctions(named: name, of: id).isEmpty {
+            (.staticMemberThroughValue(name: name, type: typeName), calleeRange)
+        } else {
+            (.noSuchMember(type: typeName, name: name), nameRange)
+        }
+        return reachingNothing(reporting: code, at: codeRange, passing: arguments)
     }
 
     /// Reports a call of `name`, written at `nameRange`, through a value of `type`, which has no method of that name,
@@ -162,10 +210,7 @@ struct CallChecker {
         let (code, range): (ErrorCode, SourceRange) = switch type {
         // A pointer has methods, so it lacks only this one, as it would lack a property of the name.
         case .pointer: (.noSuchMember(type: typeName, name: name), nameRange)
-        // A struct's static function is called through the struct, not a value of it.
-        case .named(.structure(let id)) where !declarations.staticFunctions(named: name, of: id).isEmpty:
-            (.staticMemberThroughValue(name: name, type: typeName), calleeRange)
-        // No other type has a method, so the whole call is in error.
+        // No other type here has a method, so the whole call is in error.
         case .scalar, .void, .named, .array: (.noMethods(type: typeName), calleeRange)
         }
         return reachingNothing(reporting: code, at: range, passing: arguments)
@@ -309,18 +354,32 @@ struct CallChecker {
         return nil
     }
 
-    /// Checks a call of one of `candidates`, which the source names as `name`, that passes `arguments`.
+    /// Checks a call of one of `candidates`, which the source names as `name`, that passes `arguments`. A method
+    /// among them is called on `receiver`, which a call that can reach one gives.
     private func call(among candidates: [Signature], named name: String, passing arguments: [some CallArgument],
-                      in range: SourceRange) -> CheckedExpr? {
+                      in range: SourceRange, receiver: TypedPlace? = nil) -> CheckedExpr? {
         // A call whose arguments fit no candidate was reported.
         guard let match = match(arguments, among: candidates, named: name, in: range) else { return nil }
         if match.signature.isUnsafe { expressions.requireUnsafe(for: match.signature.labeledName, at: range) }
 
-        // A result type that isn't known was reported in the function that gives it, or here as a cycle.
-        guard let result = expressions.file.result(of: match.signature, calledAt: range) else { return nil }
-        let call = match.signature.target.call(passing: match.arguments, to: match.signature.parameters,
-                                               returning: result, among: declarations.types)
+        // A result type that isn't known was reported in the function that gives it, or here as a cycle, and a
+        // receiver the method can't take as it takes `self` was reported.
+        guard let result = expressions.file.result(of: match.signature, calledAt: range),
+              let target = target(of: match.signature, on: receiver) else { return nil }
+        let call = target.call(passing: match.arguments, to: match.signature.parameters, returning: result,
+                               among: declarations.types)
         return CheckedExpr(kind: call, type: result, range: range)
+    }
+
+    /// What a call of the function `signature` declares does: for a method, a call with `receiver` passed as the
+    /// method takes `self`, or nil after reporting a receiver it can't take so.
+    private func target(of signature: Signature, on receiver: TypedPlace?) -> CallTarget? {
+        guard case .methods(_, let convention) = signature.namespace else { return signature.target }
+        guard let receiver, case .callee(.function(let id)) = signature.target else {
+            preconditionFailure("only a call that names a receiver, or a body with a 'self', reaches a method")
+        }
+        let passed = ReceiverChecker(expressions: expressions).argument(passing: receiver, as: convention)
+        return passed.map { .structMethod(id, receiver: $0, receiverType: receiver.type) }
     }
 
     /// The value of `arguments` where they are one unlabeled integer literal, or nil where they are anything else.

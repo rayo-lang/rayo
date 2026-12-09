@@ -150,6 +150,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(144, error: "'{modifier}' is written more than once")
     case repeatedModifier(modifier: String)
 
+    @Code(145, error: "'self' can't label a parameter or an argument, since it names a method's receiver")
+    case selfLabel
+
     // MARK: Checking
 
     // A checking error takes a number from 201 to 299, then from 401 onwards, since ownership errors hold 301 to 399.
@@ -500,6 +503,34 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(417, error: "'{name}' is a static member of {type}; call it on the type, as '{type}.{name}'")
     case staticMemberThroughValue(name: String, type: TypeName)
+
+    @Code(418, error: "'{first}' and '{second}' differ only in how they take 'self', so no call could tell them apart")
+    case methodsDifferOnlyInSelf(first: String, second: String)
+
+    @Code(419, error: "{type} has a field and a method both called '{name}'")
+    case fieldAndMethodShareName(name: String, type: TypeName)
+
+    @Code(420, error: "'{modifier}' declares a method, so it needs a struct's body")
+    case methodModifierOutsideType(modifier: String)
+
+    @Code(421, error: "'{second}' can't be written with '{first}'")
+    case conflictingModifiers(first: String, second: String)
+
+    @Code(422, error: "'self' names a method's receiver, and this is in no method's body")
+    case selfOutsideMethod
+
+    @Code(423, error: "'self' can't change in a method that isn't 'mutating'; declare the method 'mutating'")
+    case changeOfSelfInPlainMethod
+
+    @Code(424, error: "'{name}' is a method of {type}; call it on a value of the type")
+    case methodThroughType(name: String, type: TypeName)
+
+    @Code(425, error:
+        "calling a method on part of a value that no local holds isn't supported; put the value in a 'let' first")
+    case temporaryPartReceiver
+
+    @Code(426, error: "'self' names a method's receiver, and a static function has none")
+    case selfInStaticFunction
 
     // MARK: Ownership
 

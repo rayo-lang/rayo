@@ -1,5 +1,6 @@
 import RayoCheckedProgram
 import RayoDiagnostics
+import RayoSource
 import RayoSyntax
 
 /// The rules for the place that `mutable` lends for change, which must be changeable, as an assignment's target must.
@@ -26,6 +27,45 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
     /// Refuses a part of a `ref let` as an assignment into it is refused.
     func refusal(toChangeReferenceLet name: String, holdsParts: Bool) -> ErrorCode {
         holdsParts ? .changeOfPartOfLet(name: name) : .mutableOfReferenceLet(name: name)
+    }
+
+    /// The error for lending `lent`, a place worked out already, for change, and where to report it, or nil where it
+    /// may be. A `let` field on the way refuses it first, then its root, as a `mutable` written before it would.
+    func refusal(toLend lent: TypedPlace) -> (ErrorCode, SourceRange)? {
+        // Walk the steps from the root, which a pointee resets, to find a `let` field.
+        var type = rootType(of: lent.place.root)
+        for step in lent.place.steps {
+            switch step {
+            case .field(let index, let range):
+                let field = expressions.file.declarations.types.fields(of: structID(of: type))[index]
+                if field.kind == .let { return (.changeOfLetField(field: field.name), range) }
+                type = field.type
+            case .element:
+                guard case .array(_, let element) = type else { preconditionFailure("an element is an array's") }
+                type = element
+            }
+        }
+
+        // The root refuses the change where a `mutable` of it would.
+        return refusal(toChange: lent.place.root, holdsParts: !lent.place.steps.isEmpty).map {
+            ($0, lent.place.root.range)
+        }
+    }
+
+    /// The type of the value `root` holds.
+    private func rootType(of root: CheckedPlaceRoot) -> RayoType {
+        switch root {
+        case .local(let local, _): expressions.names[local].type
+        case .temporary(let value): value.type
+        case .pointee(let pointer, _):
+            if case .pointer(let pointee) = pointer.type { pointee } else { preconditionFailure("a pointee's pointer") }
+        }
+    }
+
+    /// The struct `type` is, which a field step goes into.
+    private func structID(of type: RayoType) -> StructID {
+        guard case .named(.structure(let id)) = type else { preconditionFailure("a field is a struct's") }
+        return id
     }
 
     /// Refuses a temporary, which dies with its statement, as the address `ptr(to:)` would give of it, and as a change

@@ -12,6 +12,11 @@ extension Declarations {
         }
     }
 
+    /// Whether the struct `id` has a field called `name`.
+    func hasField(named name: String, of id: StructID) -> Bool {
+        types.fields(of: id).contains { $0.name == name }
+    }
+
     /// The member called `name` of a pointer to a value of `pointee`: its `pointee` or one of its methods, which a
     /// pointer to Void lacks, since no value of Void lies at an address.
     private func pointerMember(named name: String, pointingTo pointee: RayoType) -> Member? {

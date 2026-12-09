@@ -91,6 +91,7 @@ The spec starts with an [Introduction](docs/spec/introduction.md), then has one 
 | [`docs/guide/`](docs/guide/) | The guide, which teaches the language chapter by chapter |
 | [`docs/spec/`](docs/spec/) | The complete language specification |
 | [`docs/validation/`](docs/validation/) | The safety argument and hard cases used to check the design |
+| [`docs/toolchain/`](docs/toolchain/) | How `rayoc` names what it writes, such as each function's [symbol](docs/toolchain/symbols.md) |
 | [`docs/`](docs/) | [Why Rayo](docs/why-rayo.md), and the [agent docs](docs/agents/) the project rules point to |
 | [`GLOSSARY.md`](GLOSSARY.md) | The spec's terms, each with a one-sentence description and a link to its definition |
 | [`examples/`](examples/) | [A gameplay module](examples/gameplay/gameplay.rayo), [a platform module](examples/platform/bindings.rayo) that binds a platform SDK's C header and runs the game from `main`, and [a job-parallel simulation](examples/jobs/jobs.rayo) on std's job system, which show the whole language; and each version's [proof program](ROADMAP.md#what-a-version-is), such as v0.1's [combat simulation](examples/v0.1/combat.rayo), which `rayoc` compiles and runs |

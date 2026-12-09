@@ -39,7 +39,7 @@ public struct FunctionDeclaration: Equatable, Sendable {
     public var ownName: String {
         switch owner {
         case .module: baseName
-        case .staticFunction(let id): String(baseName.dropFirst(id.name.count + 1))
+        case .staticFunction(let id), .method(let id): String(baseName.dropFirst(id.name.count + 1))
         }
     }
 

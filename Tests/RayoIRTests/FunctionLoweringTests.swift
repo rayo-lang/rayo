@@ -93,6 +93,23 @@ struct FunctionLoweringTests {
         try expectLowering(of: source, toMatch: "addressed-accesses")
     }
 
+    @Test func `a method lowers to a function that takes its receiver first, as its 'self' convention says`() throws {
+        let source = """
+            func main() {
+                var e = E(hp: 3)
+                e.hit(1)
+                _ = e.alive()
+                _ = e.loot()
+            }
+            struct E(var hp: Int) {
+                func alive() -> Bool { hp > 0 }
+                mutating func hit(_ damage: Int) { hp -= damage }
+                consuming func loot() -> Int { hp }
+            }
+            """
+        try expectLowering(of: source, toMatch: "methods")
+    }
+
     @Test func `the program's table declares each function, by its ID in source order`() throws {
         let source = "func main() {\n    _ = double(1, by: true)\n}\nfunc double(_ n: Int, by: Bool) -> Int { n * 2 }"
         try expectLowering(of: source, toMatch: "functions")

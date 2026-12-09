@@ -13,6 +13,8 @@ struct Declarations {
     private var functions: [String: [Signature]] = [:]
     /// Each struct's static functions, by the name a call writes after the struct's.
     private var staticFunctions: [StructID: [String: [Signature]]] = [:]
+    /// Each struct's methods, by the name a call writes after a value of the struct.
+    private var methods: [StructID: [String: [Signature]]] = [:]
     /// The file's types of every kind.
     var types = NamedTypes()
     /// The primary initializer of each struct that can be laid out.
@@ -50,6 +52,21 @@ struct Declarations {
     /// labels and parameter types it takes, so no call could tell the two apart.
     private static func adding(_ signature: Signature, to others: [Signature]) -> [Signature]? {
         others.contains { $0.takesArguments(like: signature) } ? nil : others + [signature]
+    }
+
+    /// Declares `signature` as the method `name` of the struct `id`, and returns nil, unless a method declared
+    /// already takes arguments with its labels and parameter types, which it returns, and which it isn't declared
+    /// beside, whether or not the two take `self` alike.
+    mutating func declareMethod(_ signature: Signature, named name: String, of id: StructID) -> Signature? {
+        let others = methods[id, default: [:]][name, default: []]
+        if let clash = others.first(where: { $0.takesArguments(like: signature) }) { return clash }
+        methods[id, default: [:]][name] = others + [signature]
+        return nil
+    }
+
+    /// The methods of the struct `id` called `name`.
+    func methods(named name: String, of id: StructID) -> [Signature] {
+        methods[id]?[name] ?? []
     }
 
     /// The static functions of the struct `id` called `name`.

@@ -4,4 +4,6 @@ public enum FunctionOwner: Equatable, Sendable {
     case module
     /// A static function of the struct, which a call reaches through the struct.
     case staticFunction(of: StructID)
+    /// A method of the struct, which takes its receiver as its first parameter, `self`.
+    case method(of: StructID)
 }

@@ -7,19 +7,33 @@ import RayoSyntax
 struct BodyChecker {
     private let expressions: ExpressionChecker
 
-    /// A checker of the body of a function whose result type is `result`, with `parameters`, which `signature`
-    /// declares, as its first locals, reporting what in them can't be declared. The function is a static member of the
-    /// struct `owner` where there is one.
-    init(file: FileChecker, parameters: [Param], declaredAs signature: [Parameter], result: RayoType?,
-         insideBodyOf owner: StructID?) {
+    /// A checker of the body of `function`, which `signature` declares, with a method's `self` and the parameters as
+    /// its first locals, reporting what in them can't be declared.
+    init(file: FileChecker, function: FuncDecl, declaredAs signature: Signature) {
         // Give the body names and a reachability of its own, which every checker it builds shares.
-        let expressions = ExpressionChecker(file: file, names: NameScopes(file: file, insideBodyOf: owner),
-                                            reachability: Reachability(target: file.target),
-                                            jumps: JumpTargets(result: result), isInsideUnsafe: false)
+        let names = NameScopes(file: file, insideBodyOf: signature.namespace.owningStruct)
+        let expressions = ExpressionChecker(file: file, names: names, reachability: Reachability(target: file.target),
+                                            jumps: JumpTargets(result: signature.result.type), isInsideUnsafe: false)
         self.init(expressions: expressions)
 
-        // Declare the parameters in the scope around the body's blocks.
-        bindingChecker.declare(parameters, declaredAs: signature)
+        // Declare a method's `self`, then the parameters, in the scope around the body's blocks.
+        if case .methods(let owner, let receiver) = signature.namespace {
+            names.declareSelf(of: owner, takenAs: receiver, at: function.nameRange)
+        }
+        bindingChecker.declare(function.parameters, declaredAs: signature.parameters)
+    }
+
+    /// The statement that uses a `consuming` method's `self` as its body begins, which takes nothing from it. The word
+    /// `consuming` says the method ends the value, so a method that never reads `self` still uses it. Any other body
+    /// has none.
+    var receiverUse: [CheckedStmt] {
+        let names = expressions.names
+        guard let selfParameter = names.selfParameter, names[selfParameter].kind == .parameter(.owned) else {
+            return []
+        }
+        let local = names[selfParameter]
+        let place = CheckedPlace(root: .local(selfParameter, range: local.range))
+        return [.expression(CheckedExpr(kind: .place(place, .lend), type: local.type, range: local.range))]
     }
 
     /// A checker of statements whose expressions `expressions` checks.

@@ -3,6 +3,13 @@ import RayoDiagnostics
 import RayoSource
 
 extension ExpressionChecker {
+    /// The value of `place`, which the source writes at `range`, as an operand takes it: a temporary's own value, or
+    /// the place's, as a bare place given to an operand gives it.
+    func value(at place: TypedPlace, writtenAt range: SourceRange) -> CheckedExpr? {
+        if place.place.steps.isEmpty, case .temporary(let value) = place.place.root { return value }
+        return given(BarePlace(place: place.place, placeType: place.type, range: range), to: .operand)
+    }
+
     /// `bare` as `position` takes it, with the error the position gives it reported, or nil where the position refuses
     /// it.
     func given(_ bare: BarePlace, to position: Position) -> CheckedExpr? {

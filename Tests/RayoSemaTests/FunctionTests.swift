@@ -159,9 +159,8 @@ struct FunctionTests {
         #expect(coveredText(reported, in: source) == covered)
     }
 
-    // Only a pointer has methods.
+    // Only a pointer and a struct have methods.
     @Test(arguments: [
-        ("e.hit(by: 2)", "Enemy", "e.hit"),
         ("print(e.hp.total())", "Int", "e.hp.total"),
         ("let a = [1, 2]\nprint(a.first())", "[2 of Int]", "a.first"),
     ])
