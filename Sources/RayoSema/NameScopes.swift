@@ -104,20 +104,29 @@ final class NameScopes {
         return .type(.named(.structure(owner)))
     }
 
-    /// The static functions called `name` of the body's struct, or nil where it has none.
+    /// The static functions called `name` of the body's struct, `.failed` where a function of the name failed in its
+    /// body, or nil where it has none.
     private func staticMatch(for name: String) -> NameMatch? {
-        let staticFunctions = owner.map { file.declarations.staticFunctions(named: name, of: $0) } ?? []
+        guard let owner else { return nil }
+        if file.declarations.hasFailedMember(named: name, of: owner) { return .failed }
+        let staticFunctions = file.declarations.staticFunctions(named: name, of: owner)
         return staticFunctions.isEmpty ? nil : .functions(staticFunctions)
     }
 
     /// What a call of `name` finds among the functions. The struct's static functions and the module's functions of
-    /// the name are its candidates together, and the module's type of the name is found where there are none.
+    /// the name are its candidates together, and the module's type of the name is found where there are none. A
+    /// static function of the name that failed fails the call.
     private func functionMatch(for name: String) -> NameMatch? {
         let moduleMatch = moduleMatch(for: name, use: .call)
-        guard case .functions(let staticFunctions)? = staticMatch(for: name) else { return moduleMatch }
-        return switch moduleMatch {
-        case .functions(let functions)?: .functions(staticFunctions + functions)
-        default: .functions(staticFunctions)
+        switch staticMatch(for: name) {
+        // A static function of the name that failed might have been the one the call means.
+        case .failed?:
+            return .failed
+        case .functions(let staticFunctions)?:
+            if case .functions(let functions)? = moduleMatch { return .functions(staticFunctions + functions) }
+            return .functions(staticFunctions)
+        default:
+            return moduleMatch
         }
     }
 

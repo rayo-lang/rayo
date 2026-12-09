@@ -45,6 +45,31 @@ struct StaticFunctionTests {
             """).map(\.description) == [])
     }
 
+    @Test func `two static functions that differ only in a parameter's type are each reached by their own calls`() {
+        #expect(errorLines(inMain: """
+            let a: Int = S.pick(1)
+            let b: Bool = S.pick(true)
+            _ = a
+            _ = b
+            """, beside: """
+            struct S {
+                static func pick(_ x: Int) -> Int { x }
+                static func pick(_ x: Bool) -> Bool { x }
+            }
+            """) == [])
+    }
+
+    @Test func `a static function whose declaration failed reports nothing more where it is called`() {
+        let lines = errorLines(inMain: "_ = Enemy.boss(hp: 1)", beside: """
+            struct Enemy(var hp: Int) {
+                static func boss(hp: ) -> Enemy { Enemy(hp: 1) }
+                static func grunt() -> Enemy { boss(hp: 2) }
+            }
+            """)
+        #expect(lines.count == 1)
+        #expect(lines.allSatisfy { $0.contains("error[E0109]") })
+    }
+
     @Test func `two structs' static functions of one name and signature are each their own struct's`() {
         #expect(diagnostics("""
             func main() {

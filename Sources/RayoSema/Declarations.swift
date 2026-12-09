@@ -19,6 +19,8 @@ struct Declarations {
     private var primaryInitializers: [StructID: Signature] = [:]
     /// The names of the functions whose declarations failed, whose uses report nothing more.
     private var failedFunctions: Set<String> = []
+    /// The names of the functions whose declarations failed in each struct's body, whose uses report nothing more.
+    private var failedMembers: [StructID: Set<String>] = [:]
 
     /// Declarations of a file whose top-level names are `names`, compiled for `target`, holding none of the file's
     /// declarations yet.
@@ -63,6 +65,17 @@ struct Declarations {
     /// Whether the declaration of a function called `name` failed.
     func hasFailedFunction(named name: String) -> Bool {
         failedFunctions.contains(name)
+    }
+
+    /// Declares `name` as the name of a function whose declaration failed in the body of the struct `id`, whose uses
+    /// report nothing more.
+    mutating func declareFailedMember(named name: String, of id: StructID) {
+        failedMembers[id, default: []].insert(name)
+    }
+
+    /// Whether the declaration of a function called `name` failed in the body of the struct `id`.
+    func hasFailedMember(named name: String, of id: StructID) -> Bool {
+        failedMembers[id]?.contains(name) ?? false
     }
 
     /// Declares the function whose signature is `initializer` as the primary initializer of the struct `id`.

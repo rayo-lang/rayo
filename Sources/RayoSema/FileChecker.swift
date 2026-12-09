@@ -254,6 +254,11 @@ final class FileChecker {
                 for case .function(let member) in structure.members where member.isStatic {
                     _ = declareWritten(member, in: .staticMembers(of: id))
                 }
+                // A function of the body that failed to parse might have been the one a call means.
+                for case .failed(let member) in structure.members {
+                    guard case .function = member.parts, let name = member.name else { continue }
+                    declarations.declareFailedMember(named: name, of: id)
+                }
             case .failed:
                 continue
             }

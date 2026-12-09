@@ -115,6 +115,12 @@ struct CallChecker {
     private func staticCall(named name: String, at nameRange: SourceRange, of id: StructID,
                             passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
         let candidates = declarations.staticFunctions(named: name, of: id)
+        // A function of the name whose declaration failed was reported there, and might have been the one the call
+        // means, so the call fails, tainting its body.
+        guard !declarations.hasFailedMember(named: name, of: id) else {
+            errors.taints.taint()
+            return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
+        }
         guard !candidates.isEmpty else {
             let code = ErrorCode.noSuchMember(type: expressions.typeName(of: .named(.structure(id))), name: name)
             return reachingNothing(reporting: code, at: nameRange, passing: arguments)
