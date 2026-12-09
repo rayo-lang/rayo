@@ -1,7 +1,7 @@
+import RayoCheckedProgram
 import RayoDiagnostics
 import RayoIR
 import RayoLLVM
-import RayoSema
 import RayoSyntax
 
 /// The compiler, `rayoc`, which checks a source file, prints what a stage makes of it, or compiles it to object code
