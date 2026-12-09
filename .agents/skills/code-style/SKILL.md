@@ -5,7 +5,7 @@ description: Read before writing, changing or reviewing any code in this repo, e
 
 # Code style
 
-Code a reader takes in at a glance: each stage its own questions, each file one concept, each type one job, each function a few steps a reader can see. Which Swift forms the code uses is the `modern-swift` skill's.
+Code a reader takes in at a glance: each stage its own questions, each file one concept, each type one job, each function a few steps a reader can see.
 
 ## Stages
 
@@ -13,9 +13,9 @@ Code a reader takes in at a glance: each stage its own questions, each file one 
 
 ## Files
 
-- **A file holds one primary type and is named after it.** Its parts stay with it: its kind enum, a case's payload, or a private helper that nothing else stores.
+- **A file holds one primary type and is named after it.** Its parts stay with it, its kind enum, a case's payload or a private helper, when nothing else stores them. A private extension of another type may sit in the file that uses it.
 - **Every other type gets a file of its own**, however small: one that several types store, or one that is only thrown, returned or passed. A family of them shares a directory, such as `AST/`.
-- **A type may spread over `Type+Area.swift` files**, one area of its job each, with its stored properties in `Type.swift`.
+- **A type may spread over `Type+Area.swift` files**, one area of its job or one conformance each, with its stored properties in `Type.swift`.
 
 ## Types
 
@@ -25,8 +25,8 @@ Code a reader takes in at a glance: each stage its own questions, each file one 
 
 **A function does one job, as one of two kinds.** This covers every body: initializers, accessors, subscripts and closures too.
 
-- **An orchestrator** only runs its steps: each line calls a step, binds or tests a step's result or an argument, or returns.
-- **A leaf** does its job with mechanics: it reads and writes its own state and arguments, and calls primitives, its own helpers, or itself on part of its input.
+- **An orchestrator** only runs its steps: each line calls a step, binds or tests a step's result or an argument, or returns. Passing a step values and reading its result's fields count as calling it.
+- **A leaf** does its job with mechanics: it reads and writes its own state and arguments, and calls primitives (standard-library operations, and its own type's members that only read or write its stored state), its own helpers, or itself on part of its input. A body with any line of mechanics is a leaf.
 
 **A body that takes on a second job gets a function extracted**: a block whose opening comment could be a doc comment, mechanics that feed a `switch` handing off to different steps, parallel locals set in the same branches, or a body over the limit. A step takes what its caller already holds, returns what its caller needs in the shape it uses, and says in its result when it fails, so its caller hands the next step a value already tested.
 
@@ -40,12 +40,12 @@ Code a reader takes in at a glance: each stage its own questions, each file one 
 
 ## Limits
 
-**A file holds at most 1000 lines of code, and a function body at most 50**; blank and comment lines don't count. A data table, one declaration per case with no logic, such as an enum of error codes or a test's arguments, is exempt.
+**A file holds at most 1000 lines of code, and a function body at most 50**; blank and comment lines don't count. A data table, one declaration per case with no logic, such as an enum of error codes or a test's arguments, is exempt from these limits, though not from the other rules.
 
 ## Tests
 
-**A test file is named for the behaviour it covers**, such as `MoveTests.swift`, and a helper that several share for what it helps with. Tests check what code gives; how a cost grows is the benchmarks' job.
+**A test file is named for the behaviour its suites cover**, such as `MoveTests.swift`, in place of the Files rule, and a helper that several share for what it helps with. Tests check what code gives; how a cost grows is the benchmarks' job.
 
 ## Before you open a pull request
 
-**Audit every file, type, function and line you add or change against each rule here and in `modern-swift`, and every comment and name against `code-comments`**, and fix what falls short. Code that already breaks a rule is tidied first, in a `refactor` pull request of its own, with your change stacked on it.
+**Audit every file, type, function and line you add or change against each rule here and in `modern-swift`, and every comment and name against `code-comments`**, and fix what falls short. Before you change a file, type or function that already breaks a rule, tidy it in a `refactor` pull request of its own, and open your change on that branch.

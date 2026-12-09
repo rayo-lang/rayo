@@ -36,8 +36,8 @@ description: Read before writing or reviewing Swift in this repo. Says which Swi
 
 ## Control flow and errors
 
-- **A value a `switch` or `if` picks is an expression**, bound with `let`, returned once before it, or the body's one expression, in place of a `var` set in each branch or a `return` in each case. A branch that needs statements is a step to extract.
-- **A function that throws names its error**, `throws(E)`, in place of a bare `throws` or `rethrows`. A `do` that throws is `do throws(E)`, and one `catch` switches on the error, in place of a `catch` per case.
+- **A value a `switch` or `if` picks is an expression**, bound with `let`, returned once before it, or the body's one expression, in place of a `var` set in each branch or a `return` in each case. A branch is one expression or a `throw`; one that needs statements is a step to extract.
+- **A function that throws one kind of error names it**, `throws(E)`, in place of a bare `throws`, and a generic `throws(E)` takes the place of `rethrows`. A `do` whose block holds a `throw` statement is `do throws(E)`, and one `catch` switches on the error, in place of a `catch` per case.
 
 ## Tests
 
