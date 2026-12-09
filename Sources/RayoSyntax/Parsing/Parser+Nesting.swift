@@ -6,7 +6,7 @@ internal import RayoSource
 extension Parser {
     /// Parses, with `parse`, a part one level deeper than the part being parsed, such as an operand or a block.
     mutating func parseNested<Part>(
-        _ parse: (inout Parser) throws(ParseFailure) -> Part,
+        _ parse: borrowing (inout Parser) throws(ParseFailure) -> Part,
     ) throws(ParseFailure) -> Part {
         // A part that would start past the limit is reported before the parser recurses into it, which bounds the
         // parser's own stack.
@@ -25,7 +25,7 @@ extension Parser {
 
     /// `expression`, which the parser has just built, once it is known to nest no deeper than the limit, counted
     /// from the function body or the declaration around it.
-    mutating func checkedDepth(_ expression: Expr) throws(ParseFailure) -> Expr {
+    mutating func checkedDepth(_ expression: consuming Expr) throws(ParseFailure) -> Expr {
         let level = depth + expression.levels
         guard level <= Self.nestingLevelLimit else {
             throw failTooDeep(past: Self.nestingLevelLimit, at: expression.range)
@@ -37,17 +37,18 @@ extension Parser {
     /// Parses, with `parse`, a part of the kind `part` at its opening bracket, a level deeper than the parts of that
     /// kind it lies in.
     mutating func parseNested<Parsed>(
-        _ part: CappedPart, _ parse: (inout Parser) throws(ParseFailure) -> Parsed,
+        _ part: borrowing CappedPart, _ parse: borrowing (inout Parser) throws(ParseFailure) -> Parsed,
     ) throws(ParseFailure) -> Parsed {
         // A part past its cap is reported at its opening bracket, which stays current, so the part is skipped whole.
-        guard self[depthIn: part] < part.limit else { throw failTooDeep(past: part.limit, at: current.range) }
-        self[depthIn: part] += 1
-        defer { self[depthIn: part] -= 1 }
+        guard self[depthIn: copy part] < part.limit else { throw failTooDeep(past: part.limit, at: current.range) }
+        self[depthIn: copy part] += 1
+        defer { self[depthIn: copy part] -= 1 }
         return try parse(&self)
     }
 
     /// How many levels deep, in parts of the kind `part`, the part being parsed lies. It reads and writes with `get`
-    /// and `set`, since a `borrow` or `mutate` accessor can't pick between stored properties.
+    /// and `set`, since a `borrow` or `mutate` accessor can't pick between stored properties, and takes its part as a
+    /// copy, since a subscript can't borrow its index.
     private subscript(depthIn part: CappedPart) -> Int {
         get {
             switch part {
@@ -64,7 +65,7 @@ extension Parser {
     }
 
     /// Reports a part at `range` that nests past `limit`, and returns the failure to throw.
-    private mutating func failTooDeep(past limit: Int, at range: SourceRange) -> ParseFailure {
+    private mutating func failTooDeep(past limit: consuming Int, at range: consuming SourceRange) -> ParseFailure {
         report(.nestingTooDeep(limit: limit), at: range)
         return ParseFailure()
     }

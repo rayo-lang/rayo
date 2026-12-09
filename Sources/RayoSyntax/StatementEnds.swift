@@ -1,10 +1,11 @@
 /// Where statements end: which newlines in a file's tokens end a statement, and which only break a line.
 enum StatementEnds {
     /// Keeps the newlines that end a statement, and drops those that only break a line.
-    static func significantNewlines(_ raw: [Token]) -> [Token] {
+    static func significantNewlines(_ raw: borrowing Span<Token>) -> [Token] {
         var result: [Token] = []
         var brackets: [Punct] = []
-        for (index, token) in raw.enumerated() {
+        for index in raw.indices {
+            let token = raw[index]
             switch token.kind {
             // An opening bracket becomes the innermost one, which decides what a newline inside it means.
             case .punct(let bracket) where [.lparen, .lbracket, .lbrace].contains(bracket):
@@ -33,13 +34,13 @@ enum StatementEnds {
             }
 
             // Keep every token that no test above dropped.
-            result.append(token)
+            result.append(consume token)
         }
         return result
     }
 
     /// Whether a line that ends in `token` runs on into the next line.
-    private static func continuesLine(_ token: Token) -> Bool {
+    private static func continuesLine(_ token: borrowing Token) -> Bool {
         // No token but punctuation runs a line on.
         guard case .punct(let punct) = token.kind else { return false }
         let isArrowOrOpeningBracket = [.arrow, .lparen, .lbracket, .lbrace].contains(punct)
@@ -47,25 +48,25 @@ enum StatementEnds {
     }
 
     /// Whether a line that starts with `token` joins the line above.
-    private static func joinsLine(_ token: Token) -> Bool {
+    private static func joinsLine(_ token: borrowing Token) -> Bool {
         switch token.kind {
         // A `-` starts a negation, which can begin a statement of its own.
         case .punct(.minus):
-            return false
+            false
 
         // A `.`, a binary operator, `->` or `{` can't begin a statement, so it joins the line above, where a `.` takes
         // a member of that line's value and a `{` opens its block; other punctuation, such as `(` or `!`, can begin
         // one.
         case .punct(let punct):
-            return punct.binaryOperator != nil || [.dot, .arrow, .lbrace].contains(punct)
+            punct.binaryOperator != nil || [.dot, .arrow, .lbrace].contains(punct)
 
         // An `else` goes on from the `if` above it.
         case .keyword(.else):
-            return true
+            true
 
         // Any other token begins a statement.
         default:
-            return false
+            false
         }
     }
 }

@@ -10,7 +10,7 @@ extension Parser {
         // `*` makes a pointer to the type after it.
         if consume(.star) {
             let pointee = try parseType()
-            return .pointer(pointee, range: range(from: start))
+            return .pointer(consume pointee, range: range(from: start))
         }
         // `()` is the Void type.
         if consume(.lparen) {
@@ -27,11 +27,11 @@ extension Parser {
 
         // Any other type is named.
         let (name, _) = try expectIdentifier(else: ErrorCode.missingType)
-        return .named(name, range: range(from: start))
+        return .named(consume name, range: range(from: start))
     }
 
     /// At the `[` at `start`: the `[`, the count, `of`, the element's type and the `]`.
-    private mutating func parseArrayType(from start: SourceRange) throws(ParseFailure) -> TypeExpr {
+    private mutating func parseArrayType(from start: borrowing SourceRange) throws(ParseFailure) -> TypeExpr {
         advance()
 
         // The count is an integer literal.
@@ -44,6 +44,6 @@ extension Parser {
 
         let element = try parseType()
         try expect(.rbracket, else: ErrorCode.unclosedArrayType)
-        return .array(count: count, element: element, range: range(from: start))
+        return .array(count: count, element: consume element, range: range(from: start))
     }
 }

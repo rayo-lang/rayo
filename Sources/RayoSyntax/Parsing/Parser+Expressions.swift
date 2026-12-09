@@ -8,7 +8,7 @@ extension Parser {
     }
 
     /// Parses an expression whose binary operators outside parentheses all bind at `minimumLevel` or tighter.
-    private mutating func parseBinary(minimumLevel: Int) throws(ParseFailure) -> Expr {
+    private mutating func parseBinary(minimumLevel: borrowing Int) throws(ParseFailure) -> Expr {
         var left = try parseUnary()
         // An operator takes the tighter ones after it as its right operand, so one level groups from the left.
         while case .punct(let punct) = current.kind, let op = punct.binaryOperator, op.level >= minimumLevel {
@@ -16,7 +16,8 @@ extension Parser {
             let right = try parseNested { parser throws(ParseFailure) in
                 try parser.parseBinary(minimumLevel: op.level + 1)
             }
-            left = try checkedDepth(Expr(kind: .binary(op, left, right), range: left.range.to(right.range)))
+            let covered = left.range.to(right.range)
+            left = try checkedDepth(Expr(kind: .binary(op, consume left, consume right), range: covered))
         }
         return left
     }
@@ -38,7 +39,7 @@ extension Parser {
             let place = try parseNested { parser throws(ParseFailure) in
                 try parser.parseNamedPlace(else: ErrorCode.missingCopiedName)
             }
-            return try checkedDepth(Expr(kind: .copy(place), range: range(from: start)))
+            return try checkedDepth(Expr(kind: .copy(consume place), range: range(from: start)))
         }
 
         // A `consume` takes the local it moves, or a part of it at any depth.
@@ -46,21 +47,21 @@ extension Parser {
             let place = try parseNested { parser throws(ParseFailure) in
                 try parser.parseNamedPlace(else: ErrorCode.missingConsumedName)
             }
-            return try checkedDepth(Expr(kind: .consume(place), range: range(from: start)))
+            return try checkedDepth(Expr(kind: .consume(consume place), range: range(from: start)))
         }
 
         // A `&` takes what it lends: a place that starts from a name, such as a local, a part of one at any depth, or
         // a call's result.
         if consume(.ampersand) {
             let place = try parseNested { parser throws(ParseFailure) in try parser.parseLent() }
-            return try checkedDepth(Expr(kind: .reference(place), range: range(from: start)))
+            return try checkedDepth(Expr(kind: .reference(consume place), range: range(from: start)))
         }
 
         // A `mutable` takes the unary expression after it, as a `-` does. Checking reports an operand that names no
         // place that can change, such as a temporary.
         if consume(.mutable) {
             let operand = try parseNested { parser throws(ParseFailure) in try parser.parseUnary() }
-            return try checkedDepth(Expr(kind: .mutableReference(operand), range: range(from: start)))
+            return try checkedDepth(Expr(kind: .mutableReference(consume operand), range: range(from: start)))
         }
 
         // An `unsafe` takes the unary expression after it, as a `-` does, unless a `{` follows it, which starts an
@@ -68,7 +69,7 @@ extension Parser {
         if current.isKeyword(.unsafe), !startsUnsafeBlock {
             advance()
             let operand = try parseNested { parser throws(ParseFailure) in try parser.parseUnary() }
-            return try checkedDepth(Expr(kind: .unsafe(operand), range: range(from: start)))
+            return try checkedDepth(Expr(kind: .unsafe(consume operand), range: range(from: start)))
         }
 
         // An expression without a `-` or `!` in front is a postfix one.
@@ -79,7 +80,7 @@ extension Parser {
         // A `-` or `!` applies to the unary expression after it.
         advance()
         let operand = try parseNested { parser throws(ParseFailure) in try parser.parseUnary() }
-        return try checkedDepth(Expr(kind: .unary(op, operand), range: range(from: start)))
+        return try checkedDepth(Expr(kind: .unary(op, consume operand), range: range(from: start)))
     }
 
     /// `primary postfix*`, where a postfix is `'.' member`, `'[' expression ']'`, or `'(' arguments ')'` after a name,
@@ -123,14 +124,14 @@ extension Parser {
 
     /// `(identifier | 'self') ('.' member | '[' expression ']')*`: a place that starts from a name, such as
     /// `e.party[i].hp`. A token other than a name first is reported as `error`.
-    private mutating func parseNamedPlace(else error: ErrorCase) throws(ParseFailure) -> Expr {
+    private mutating func parseNamedPlace(else error: borrowing ErrorCase) throws(ParseFailure) -> Expr {
         guard current.startsPlaceName, let name = current.labelSpelling else { throw fail(error) }
-        return try parseParts(of: Expr(kind: .name(name), range: advance().range))
+        return try parseParts(of: Expr(kind: .name(consume name), range: advance().range))
     }
 
     /// After `base`: the parts of it that a place names, each a member after a `.` or an element between `[` and `]`,
     /// such as `.party[i].hp`.
-    private mutating func parseParts(of base: Expr) throws(ParseFailure) -> Expr {
+    private mutating func parseParts(of base: consuming Expr) throws(ParseFailure) -> Expr {
         var value = base
         while true {
             switch current.kind {
@@ -142,22 +143,24 @@ extension Parser {
     }
 
     /// At the `[` that follows `base`: the `[`, the index and the `]`.
-    private mutating func parseElement(of base: Expr) throws(ParseFailure) -> Expr {
+    private mutating func parseElement(of base: consuming Expr) throws(ParseFailure) -> Expr {
         advance()
         let index = try parseNested { parser throws(ParseFailure) in try parser.parseExpression() }
         try expect(.rbracket, else: ErrorCode.unclosedIndex)
-        return try checkedDepth(Expr(kind: .element(base, index: index), range: range(from: base.range)))
+        let covered = range(from: base.range)
+        return try checkedDepth(Expr(kind: .element(consume base, index: consume index), range: covered))
     }
 
     /// After `base`: the members taken of it, each after a `.`.
-    private mutating func parseMembers(of base: Expr) throws(ParseFailure) -> Expr {
+    private mutating func parseMembers(of base: consuming Expr) throws(ParseFailure) -> Expr {
         var value = base
 
         // Each `.` takes a member of the value before it, so `a.b.c` is the `c` of `a.b`.
         while consume(.dot) {
             let (name, nameRange) = try parseMemberName()
-            let member = Expr(kind: .member(value, name: name, nameRange: nameRange), range: value.range.to(nameRange))
-            value = try checkedDepth(member)
+            let covered = value.range.to(nameRange)
+            value = try checkedDepth(Expr(kind: .member(consume value, name: consume name, nameRange: nameRange),
+                                          range: covered))
         }
         return value
     }
@@ -224,20 +227,20 @@ extension Parser {
     }
 
     /// After the `.` at `start`: the implicit member's name.
-    private mutating func parseImplicitMember(from start: SourceRange) throws(ParseFailure) -> Expr {
+    private mutating func parseImplicitMember(from start: borrowing SourceRange) throws(ParseFailure) -> Expr {
         let (name, _) = try parseMemberName()
-        return Expr(kind: .implicitMember(name: name), range: range(from: start))
+        return Expr(kind: .implicitMember(name: consume name), range: range(from: start))
     }
 
     /// At the `(` that follows `callee`: the `(`, the arguments and the `)`.
-    private mutating func parseCall(to callee: Expr) throws(ParseFailure) -> Expr {
+    private mutating func parseCall(to callee: consuming Expr) throws(ParseFailure) -> Expr {
         advance()
         let arguments = try parseList(upTo: .rparen, ifUnclosed: ErrorCode.unclosedArguments) {
             parser throws(ParseFailure) in
             try parser.parseArgument()
         }
-        let call = Expr(kind: .call(callee: callee, arguments: arguments), range: range(from: callee.range))
-        return try checkedDepth(call)
+        let covered = range(from: callee.range)
+        return try checkedDepth(Expr(kind: .call(callee: consume callee, arguments: consume arguments), range: covered))
     }
 
     /// `(label ':')? expression`, where a label may be a keyword.
@@ -245,7 +248,7 @@ extension Parser {
         let start = current.range
         let label = parseArgumentLabel()
         let value = try parseNested { parser throws(ParseFailure) in try parser.parseExpression() }
-        return Argument(label: label, value: value, range: range(from: start))
+        return Argument(label: consume label, value: consume value, range: range(from: start))
     }
 
     /// Parses `label ':'` before an argument's value, when it comes next, and returns the label. `self` is reported,
@@ -260,18 +263,18 @@ extension Parser {
     }
 
     /// After the `[` at `start`: the array literal's elements and the `]`.
-    private mutating func parseArrayLiteral(from start: SourceRange) throws(ParseFailure) -> Expr {
+    private mutating func parseArrayLiteral(from start: borrowing SourceRange) throws(ParseFailure) -> Expr {
         let elements = try parseList(upTo: .rbracket, ifUnclosed: ErrorCode.unclosedArrayLiteral) {
             parser throws(ParseFailure) in
             try parser.parseNested { element throws(ParseFailure) in try element.parseExpression() }
         }
-        return try checkedDepth(Expr(kind: .arrayLiteral(elements), range: range(from: start)))
+        return try checkedDepth(Expr(kind: .arrayLiteral(consume elements), range: range(from: start)))
     }
 
     /// After the `if` at `start`: the `if` as an expression.
-    private mutating func parseIfExpression(from start: SourceRange) throws(ParseFailure) -> Expr {
+    private mutating func parseIfExpression(from start: borrowing SourceRange) throws(ParseFailure) -> Expr {
         let ifExpr = try parseNested { parser throws(ParseFailure) in try parser.parseIf() }
-        return try checkedDepth(Expr(kind: .if(ifExpr), range: range(from: start)))
+        return try checkedDepth(Expr(kind: .if(consume ifExpr), range: range(from: start)))
     }
 
     /// After the `if`: the condition, the block, and the `else` part, when there is one.
@@ -285,13 +288,14 @@ extension Parser {
         let condition = try parseExpression()
         let then = try parseNestedBlock()
         let otherwise = consume(.else) ? try parseElse() : nil
-        return IfExpr(condition: condition, then: then, otherwise: otherwise, levels: deepestLevel - depth + 1)
+        return IfExpr(condition: consume condition, then: consume then, otherwise: consume otherwise,
+                      levels: deepestLevel - depth + 1)
     }
 
     /// After the `unsafe` at `start`: the `unsafe` block as an expression.
-    private mutating func parseUnsafeBlockExpression(from start: SourceRange) throws(ParseFailure) -> Expr {
+    private mutating func parseUnsafeBlockExpression(from start: borrowing SourceRange) throws(ParseFailure) -> Expr {
         let unsafeBlock = try parseNested { parser throws(ParseFailure) in try parser.parseUnsafeBlock() }
-        return try checkedDepth(Expr(kind: .unsafeBlock(unsafeBlock), range: range(from: start)))
+        return try checkedDepth(Expr(kind: .unsafeBlock(consume unsafeBlock), range: range(from: start)))
     }
 
     /// After the `unsafe`: its block.
@@ -302,7 +306,7 @@ extension Parser {
         defer { deepestLevel = max(enclosingDeepest, deepestLevel) }
 
         let block = try parseNestedBlock()
-        return UnsafeBlock(block: block, levels: deepestLevel - depth + 1)
+        return UnsafeBlock(block: consume block, levels: deepestLevel - depth + 1)
     }
 
     /// After the `else`: a block, or an `if` that is the one statement of the block it stands for.
@@ -316,11 +320,11 @@ extension Parser {
             Stmt(kind: .ifStmt(try parser.parseIf()), range: parser.range(from: start))
         }
         // The nested `if` ends with the `}` of its last block, which ends this one too.
-        return Block(statements: [nested], closingBrace: previousRange)
+        return Block(statements: [consume nested], closingBrace: previousRange)
     }
 
     /// After the `(`: an expression in parentheses and the `)`.
-    private mutating func parseParenthesized(from start: SourceRange) throws(ParseFailure) -> Expr {
+    private mutating func parseParenthesized(from start: borrowing SourceRange) throws(ParseFailure) -> Expr {
         let inner = try parseNested { parser throws(ParseFailure) in try parser.parseExpression() }
         try expect(.rparen, else: ErrorCode.unclosedParenthesizedExpression)
         return try checkedDepth(Expr(kind: inner.kind, range: range(from: start), levels: inner.levels + 1))

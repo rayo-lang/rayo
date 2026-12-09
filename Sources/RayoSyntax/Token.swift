@@ -42,26 +42,26 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     public var kind: TokenKind
     public var range: SourceRange
 
-    public init(_ kind: TokenKind, _ range: SourceRange) {
+    public init(_ kind: consuming TokenKind, _ range: consuming SourceRange) {
         self.kind = kind
         self.range = range
     }
 
     public var description: String {
         switch kind {
-        case .identifier(let name): return name
-        case .keyword(let keyword): return keyword.rawValue
-        case .intLiteral(let value): return String(value)
-        case .punct(let punct): return punct.rawValue
-        case .newline: return "newline"
-        case .eof: return "end of file"
-        case .invalid: return "invalid token"
-        case .unexpected(let character): return character
+        case .identifier(let name): name
+        case .keyword(let keyword): keyword.rawValue
+        case .intLiteral(let value): String(value)
+        case .punct(let punct): punct.rawValue
+        case .newline: "newline"
+        case .eof: "end of file"
+        case .invalid: "invalid token"
+        case .unexpected(let character): character
         }
     }
 
-    public func isPunct(_ punct: Punct) -> Bool { kind == .punct(punct) }
-    public func isKeyword(_ keyword: Keyword) -> Bool { kind == .keyword(keyword) }
+    public func isPunct(_ punct: borrowing Punct) -> Bool { kind == .punct(copy punct) }
+    public func isKeyword(_ keyword: borrowing Keyword) -> Bool { kind == .keyword(copy keyword) }
 
     /// Whether the token is a name a place starts from: an identifier, or `self`.
     var startsPlaceName: Bool {
@@ -85,7 +85,7 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     var endsStatement: Bool { kind == .newline || kind == .eof || isPunct(.semicolon) || isPunct(.rbrace) }
 
     /// The depth of brackets after the token, from `depth` before it. A closer that closes nothing leaves it at 0.
-    func bracketDepth(from depth: Int) -> Int {
+    func bracketDepth(from depth: consuming Int) -> Int {
         switch kind {
         case .punct(.lparen), .punct(.lbrace), .punct(.lbracket): depth + 1
         case .punct(.rparen), .punct(.rbrace), .punct(.rbracket): max(depth - 1, 0)

@@ -13,17 +13,17 @@ public indirect enum TypeExpr: Sendable {
 
     public var range: SourceRange {
         switch self {
-        case .named(_, let range), .void(let range), .array(_, _, let range), .pointer(_, let range): return range
+        case .named(_, let range), .void(let range), .array(_, _, let range), .pointer(_, let range): range
         }
     }
 
     /// The type as the source writes it.
     public var spelling: String {
         switch self {
-        case .named(let name, _): return name
-        case .void: return "()"
-        case .array(let count, let element, _): return "[\(count) of \(element.spelling)]"
-        case .pointer(let pointee, _): return "*\(pointee.spelling)"
+        case .named(let name, _): name
+        case .void: "()"
+        case .array(let count, let element, _): "[\(count) of \(element.spelling)]"
+        case .pointer(let pointee, _): "*\(pointee.spelling)"
         }
     }
 }
