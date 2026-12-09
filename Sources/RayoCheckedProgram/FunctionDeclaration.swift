@@ -43,13 +43,6 @@ public struct FunctionDeclaration: Equatable, Sendable {
         }
     }
 
-    /// Whether the function takes parameters of the types `other`'s take, each as `other` takes it, and returns its
-    /// result type, whatever either names itself and its parameters.
-    public func takesAndReturnsTypes(of other: FunctionDeclaration) -> Bool {
-        result == other.result && parameters.map(\.type) == other.parameters.map(\.type)
-            && parameters.map(\.convention) == other.parameters.map(\.convention)
-    }
-
     /// The name of a function called `base`, spelling each parameter's label, convention and type: `f(_: &Int)`.
     public static func name(_ base: String, parameters: [FunctionParameter]) -> String {
         name(base, parameters: parameters.map { (label: $0.label, type: $0.convention.spelling(of: $0.type)) })

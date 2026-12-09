@@ -13,14 +13,6 @@ public enum IRUnaryOperator: Hashable, Sendable, CustomStringConvertible {
         }
     }
 
-    /// The types of the operand the operator takes.
-    public var operandKind: OperandKind {
-        switch self {
-        case .negate: .integer
-        case .not: .bool
-        }
-    }
-
     /// The type of the value the operator gives on an operand of `type`.
     public func resultType(on type: RayoType) -> RayoType {
         switch self {

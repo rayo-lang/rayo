@@ -30,15 +30,6 @@ public enum IRBinaryOperator: Hashable, Sendable, CustomStringConvertible {
         }
     }
 
-    /// The types of the operands the operator takes, both of one type: an integer type for arithmetic and the
-    /// orderings, and any scalar or pointer type for `==` and `!=`.
-    public var operandKind: OperandKind {
-        switch self {
-        case .add, .subtract, .multiply, .divide, .remainder, .less, .lessEqual, .greater, .greaterEqual: .integer
-        case .equal, .notEqual: .equatable
-        }
-    }
-
     /// The type of the value the operator gives on operands of `type`.
     public func resultType(on type: RayoType) -> RayoType {
         switch self {

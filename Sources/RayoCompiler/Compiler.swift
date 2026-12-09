@@ -209,7 +209,7 @@ public enum Compiler {
     ) throws(CompilationError) -> String {
         let checked = try checkedProgram(path, readFile: readFile, errors: &errors)
         // The stages after checking run only for the errors they find, which keep the program from being printed.
-        if let checked { _ = try ir(of: checked.program, errors: &errors) }
+        if let checked { _ = ir(of: checked.program, errors: &errors) }
         return CheckedPrinter.text(of: try accepted(checked, errors: errors).program)
     }
 

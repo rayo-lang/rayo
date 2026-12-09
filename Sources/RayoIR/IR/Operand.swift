@@ -20,36 +20,24 @@ public enum Operand: Equatable, Sendable {
 
     /// Lends `visit` each thing that finding the operand's value does, in turn: nothing for a constant, and otherwise
     /// the reads that finding its place makes, then the read or the move of the place.
-    func forEachEffect<Failure: Error>(_ visit: (Effect) throws(Failure) -> Void) throws(Failure) {
+    func forEachEffect(_ visit: (Effect) -> Void) {
         switch self {
         case .constant:
             break
         case .read(let place, let range):
-            try place.forEachFindingRead(at: range, visit)
-            try visit(.read(place, at: range))
+            place.forEachFindingRead(at: range, visit)
+            visit(.read(place, at: range))
         case .move(let place, let range):
-            try place.forEachFindingRead(at: range, visit)
-            try visit(.move(place, at: range))
+            place.forEachFindingRead(at: range, visit)
+            visit(.move(place, at: range))
         }
     }
 
-    /// The type of the operand's value, in the given body of a program with the given structs. A place the operand
-    /// names must lead only into fields that exist.
+    /// The type of the operand's value, in the given body of a program with the given structs.
     public func type(in body: IRBody, types: TypeTable) -> RayoType {
         switch self {
         case .constant(let constant): constant.type
-        case .read(let place, _), .move(let place, _): Self.type(of: place, in: body, types: types)
-        }
-    }
-
-    /// The type of the value at a place, in the given body of a program with the given structs. Each step into a
-    /// field must name a field that the struct it steps from has.
-    private static func type(of place: Place, in body: IRBody, types: TypeTable) -> RayoType {
-        do {
-            return try place.type(in: body, types: types)
-        } catch {
-            // IR that keeps its types steps only into fields its values have.
-            preconditionFailure("the IR names \(error.part) of a value of type \(error.holder)")
+        case .read(let place, _), .move(let place, _): place.type(in: body, types: types)
         }
     }
 }

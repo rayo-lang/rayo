@@ -61,11 +61,6 @@ struct EffectTests {
         #expect(effects[BlockID(index: 3)].map { $0.map(effectText) } == [[], ["exit"]])
     }
 
-    @Test func `a body's effects fit the body they are built from`() throws {
-        let body = try mainBody(running: "let x = 1\n_ = x")
-        #expect(BodyEffects(body).fits(body))
-    }
-
     @Test func `all of a block's effects are each statement's in turn, then the terminator's`() throws {
         let body = try mainBody(running: "var i = 0\nwhile i < 3 { i += 1 }")
         let effects = BodyEffects(body)
@@ -91,22 +86,7 @@ struct EffectTests {
             "store %0[%3] @9:5-9:9", "begin a0 modify %2", "use a0", "read %0[0] @11:9-11:13", "exit",
         ])
     }
-
-    @Test func `a walk of a block's effects stops at the effect its visit throws at`() throws {
-        let body = try mainBody(running: "let x = 1\n_ = x\n_ = x")
-        var walked: [String] = []
-        #expect(throws: StoppedWalk.self) {
-            try body.blocks[0].forEachEffect { effect throws(StoppedWalk) in
-                walked.append(effectText(effect))
-                if case .read = effect { throw StoppedWalk() }
-            }
-        }
-        #expect(walked == ["declare %0", "store %0 @6:9-6:10", "read %0 @7:9-7:10"])
-    }
 }
-
-/// What a visit throws to stop a walk of effects.
-private struct StoppedWalk: Error {}
 
 /// A program that declares functions for `main` to call, and whose `main` runs `main`, from line 6, each line indented
 /// by four spaces.

@@ -106,7 +106,7 @@ struct OperatorEmitter {
 
     /// The number format of `type`, which must be a scalar type.
     private func format(of type: RayoType) -> NumberFormat {
-        // The verifier passes no IR that gives an operator an operand that isn't a scalar.
+        // Checking gives an operator only scalars and pointers, and pointers never reach here.
         guard case .scalar(let scalar) = type else { preconditionFailure("the IR gives an operator a \(type)") }
         return types.format(of: scalar)
     }
@@ -231,7 +231,7 @@ struct OperatorEmitter {
         let predicate: IntegerPredicate = switch op {
         case .equal: .equal
         case .notEqual: .notEqual
-        // The verifier passes no IR that orders pointers or computes with them.
+        // Checking lets no operator but `==` and `!=` take pointers.
         case .add, .subtract, .multiply, .divide, .remainder, .less, .lessEqual, .greater, .greaterEqual:
             preconditionFailure("the IR gives '\(op)' an operand of a pointer type")
         }

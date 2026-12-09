@@ -115,7 +115,7 @@ extension FunctionEmitter {
             let holder = Address(pointer: places[local.index], type: body.locals[local.index].type)
             guard case .pointer(let pointee) = holder.type,
                   let pointer = PointerValue(whole(.place(holder), with: builder))
-            else { preconditionFailure("the verifier passes no IR that finds the pointee of a non-pointer") }
+            else { preconditionFailure("lowering finds the pointee only of a pointer") }
             return Address(pointer: pointer, type: pointee)
         }
     }
@@ -145,7 +145,7 @@ extension FunctionEmitter {
     /// Emits the load of the index that `local`, a UInt local, holds, and returns it.
     private func index(in local: LocalID, with builder: borrowing Builder) -> AnyIntValue {
         let value = whole(.place(Address(pointer: places[local.index], type: .uint)), with: builder)
-        // The verifier passes no IR that indexes by a local that isn't a UInt.
+        // Lowering indexes only by a UInt local.
         return types.indexFormat.value(value)
     }
 
@@ -172,8 +172,8 @@ extension FunctionEmitter {
     /// Emits the instruction that points at the field at `field`, its place in its struct's declaration, of the
     /// struct at `address`, and returns the field's address.
     func fieldAddress(of field: Int, in address: Address, with builder: borrowing Builder) -> Address {
-        // Point at the element of the struct's LLVM type that holds the field. The verifier passes no IR that steps
-        // into a field of a value that isn't a struct.
+        // Point at the element of the struct's LLVM type that holds the field. Lowering steps into a field only of a
+        // struct.
         let (fieldType, element) = types.fields(of: address.type)[field]
         let pointer = builder.fieldPointer(to: element, of: types.llvmStruct(address.type), at: address.pointer)
         return Address(pointer: pointer, type: fieldType)

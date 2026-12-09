@@ -21,7 +21,7 @@ struct NumberFormat: Equatable {
 
     /// `value`, which must be a value of this format, as LLVM holds one.
     func value(_ value: AnyValue) -> AnyIntValue {
-        // The verifier passes no IR that gives an operation a value of another type.
+        // Checking gives an operation only values of the type it works in.
         guard let integer = AnyIntValue(value), integer.bitWidth == type.bitWidth else {
             preconditionFailure("a value of this format is held as an i\(type.bitWidth)")
         }

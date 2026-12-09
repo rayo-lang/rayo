@@ -6,11 +6,11 @@ extension Terminator {
         return effects
     }
 
-    /// Lends `visit` each of the terminator's effects in turn, and stops where it throws: it finds its operand's
-    /// value, where it has one, and a return then leaves the function.
-    func forEachEffect<Failure: Error>(_ visit: (Effect) throws(Failure) -> Void) throws(Failure) {
-        try operand?.forEachEffect(visit)
+    /// Lends `visit` each of the terminator's effects in turn: it finds its operand's value, where it has one, and a
+    /// return then leaves the function.
+    func forEachEffect(_ visit: (Effect) -> Void) {
+        operand?.forEachEffect(visit)
         guard case .return = self else { return }
-        try visit(.exit)
+        visit(.exit)
     }
 }

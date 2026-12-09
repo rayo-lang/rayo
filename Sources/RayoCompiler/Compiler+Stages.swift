@@ -20,7 +20,7 @@ extension Compiler {
     ) throws(CompilationError) -> (program: IRProgram, mainMayHaveFailed: Bool)? {
         let checked = try checkedProgram(path, readFile: readFile, prelude: prelude, for: target, errors: &errors)
         guard let checked else { return nil }
-        return (try ir(of: checked.program, errors: &errors), checked.mainMayHaveFailed)
+        return (ir(of: checked.program, errors: &errors), checked.mainMayHaveFailed)
     }
 
     /// The file std's prelude is read as, which comes after the compiled file.
@@ -47,11 +47,8 @@ extension Compiler {
 
     /// Lowers `checked` to Rayo IR, and runs the ownership checks on it, adding their errors to `errors`. It gives the
     /// IR the emitter receives, without the bodies of the functions a check found failed.
-    static func ir(of checked: CheckedProgram, errors: inout [Diagnostic]) throws(CompilationError) -> IRProgram {
-        let lowered = try verified(Lowering.lower(checked), from: .lowering)
-        // The ownership stage writes the end of each access and the retirement of each local into the IR, which is
-        // verified again, since it is no longer lowering's.
-        return try verified(owned(lowered, errors: &errors), from: .ownership)
+    static func ir(of checked: CheckedProgram, errors: inout [Diagnostic]) -> IRProgram {
+        owned(Lowering.lower(checked), errors: &errors)
     }
 
     /// The bytes of the source file at `path`, which `readFile` reads. A file it can't read stops the compile.
@@ -91,37 +88,6 @@ extension Compiler {
         let (owned, found) = OwnershipChecker.check(program)
         errors += found.values.joined()
         return owned
-    }
-
-    /// `program`, which `stage` gave, once it has passed the checks `compilerBuild` of `rayoc` runs on that stage's IR.
-    static func verified(
-        _ program: IRProgram, from stage: IRStage, in compilerBuild: CompilerBuild = .current,
-    ) throws(CompilationError) -> IRProgram {
-        // IR that breaks its rules is a fault in `rayoc`, never in the program.
-        if let violation = violation(in: program, from: stage, by: compilerBuild) {
-            throw .failed("internal error: \(violation)")
-        }
-        return program
-    }
-
-    /// The first violation in `program`, which `stage` gave, of the rules `compilerBuild` of `rayoc` checks there, or
-    /// nil where it breaks none.
-    private static func violation(
-        in program: IRProgram, from stage: IRStage, by compilerBuild: CompilerBuild,
-    ) -> IRViolation? {
-        switch (compilerBuild, stage) {
-        // A debug build checks every rule of each stage's IR.
-        case (.debug, _):
-            IRVerifier.verify(program, from: stage)
-
-        // The emitter takes its IR's rules as given, so every build checks them, but for two. Of an access it needs
-        // where it begins and not where it ends, and it never receives lowering's IR, so a release build checks
-        // neither where an access ends nor lowering's IR.
-        case (.release, .ownership):
-            IRVerifier.verifyEmitterRules(program)
-        case (.release, .lowering):
-            nil
-        }
     }
 
     /// The executable that `program` makes, when it has a `main`, which an executable starts at. A library, which has

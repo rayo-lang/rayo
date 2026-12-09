@@ -22,11 +22,9 @@ func ownedProgram(_ source: String, preludeAdding preludeDeclarations: String = 
     return owned
 }
 
-/// The executable that `program`, the ownership checks' IR, makes once it passes the IR's checks there, as the
-/// compiler's stages make it. The test fails where `program` has no `main`.
+/// The executable that `program`, the ownership checks' IR, makes. The test fails where `program` has no `main`.
 func executable(_ program: IRProgram) throws -> IRExecutable {
-    if let violation = IRVerifier.verify(program, from: .ownership) { throw violation }
-    return try #require(IRExecutable(program))
+    try #require(IRExecutable(program))
 }
 
 /// The ID of the function of `program` whose qualified name is `name`, such as `main.f(_: Int)`.

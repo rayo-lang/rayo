@@ -17,26 +17,12 @@ public enum Callee: Hashable, Sendable {
         FunctionDeclaration.name(builtin.name.spelling, parameters: builtin.parameters)
     }
 
-    /// The parameters of what the call calls, in order, where `functions` declares the program's functions.
-    public func parameters(in functions: FunctionTable) -> [FunctionParameter] {
-        switch self {
-        case .builtin(let builtin): builtin.parameters
-        case .function(let id): functions[id].parameters
-        }
-    }
-
     /// The type of the result of what the call calls, where `functions` declares the program's functions.
     public func result(in functions: FunctionTable) -> RayoType {
         switch self {
         case .builtin(let builtin): builtin.result
         case .function(let id): functions[id].result
         }
-    }
-
-    /// What the function or built-in the call calls may do through pointers, where `functions` and `types` declare the
-    /// program's functions and types.
-    public func pointers(in functions: FunctionTable, among types: TypeTable) -> CallPointers {
-        pointers(taking: parameters(in: functions).map(\.type), returning: result(in: functions), among: types)
     }
 
     /// What the function or built-in the call calls may do through pointers, where its parameters are of `parameters`
