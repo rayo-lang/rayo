@@ -207,6 +207,52 @@ The program runtime is the code every Rayo program links besides its own: the C 
 
 Most of the runtime is the same everywhere. What it needs from the platform's C runtime is to ready a run and to write to standard error. That part is in `host-posix.ll` for macOS and Linux and in `host-windows.ll` for Windows, and `rayoc` links in the one for its platform.
 
+## Symbols
+
+Every Rayo function is emitted under a mangled symbol, in a scheme of Rayo's own, so that two functions the language tells apart are two symbols: two modules' functions of one name, and overloads of one name. The symbol spells the function's qualified name, which the Rayo IR's text and the compiler's errors show, and the compiler reads each symbol back into it. What other languages' schemes teach, and what this one takes from them, is in [symbol-mangling.md](docs/research/symbol-mangling.md).
+
+Three kinds of symbol keep names of their own. A C function that a program declares with `extern(c)` is emitted under its C name. The runtime's functions keep the names its LLVM IR gives them, such as `rayo.panic`. The program's `main` takes the runtime's name `rayo.main` as a second name, through an LLVM alias, which is the name the runtime's C entry point calls it by.
+
+```ebnf
+symbol     = ".Y" module "F" name parameter* "E" ;
+module     = word                                  (* main, std *)
+           | backref ;
+name       = word ;                                (* the function's name, before its parameters *)
+parameter  = label reference? type ;
+label      = word | "0" ;                          (* 0 where the parameter has no label *)
+reference  = "R"                                   (* &T *)
+           | "W" ;                                 (* mutable &T *)
+type       = "N" module word generics? "E"         (* a type, by its module, its name and its generic arguments *)
+           | backref ;
+generics   = "I" argument+ "E" ;
+argument   = type
+           | "K" number "_" ;                      (* a value, such as an array's count *)
+backref    = "B" index ;                           (* the module or type the symbol spells at that offset *)
+index      = "_" | base62 "_" ;                    (* _ for 0, and any other offset less one *)
+base62     = (digit | letter)+ ;                   (* 0-9, then a-z, then A-Z *)
+word       = number text ;                         (* 4main: the text's length, then the text *)
+text       = (letter | "_") (letter | digit | "_")* ;
+number     = "0" | nonzero-digit digit* ;
+```
+
+So `main.f(_: Int, by: &Pair)` is `.Y4mainF1f0N3std3IntE2byRNB_4PairEE`, `std.print(_: Bool)` is `.Y3stdF5print0NB_4BoolEE`, and `main.swap(_: mutable &Pair, _: mutable &Pair)` is `.Y4mainF4swap0WNB_4PairE0WBc_E`.
+
+- **The prefix `.Y`** starts with a `.`, which no identifier holds in Rayo, C, C++, Rust, Swift, Go or Zig. So no function a program declares by its name, an `extern(c)` one included, and no C function a library defines, ever takes a Rayo function's symbol. No other language's demangler claims the prefix.
+- **After the prefix, a symbol holds only letters, digits and `_`**. A Rayo identifier holds only those characters, and never starts with a digit, so its length tells where it ends. GNU `as`, GNU ld's and ld.lld's linker scripts and ld64's export lists take such a symbol unquoted, as do the linkers themselves. Only a DEF file for `link.exe` or `lld-link` gives a `.` a meaning, so one written by hand quotes the symbol.
+- **What a symbol encodes** is what tells functions apart: the module, the name, and each parameter's label, reference and type. The result type is left out, since no two functions of one module differ only in it.
+- **Every type is spelled one way**, by the module that declares it, its name and its generic arguments. A struct is the program's. `Int` is std's type of that name, `[3 of Int]` is std's `Array<Int, 3>`, whose arguments are the type `Int` and the value `K3_`, and `*Int` is std's `Pointer<Int>`. So no type has a spelling of its own, and none changes when std declares it in Rayo.
+- **A module or a type that the symbol spelled already is a back-reference**, `B` and the offset in bytes, counted from just after `.Y`, where it was first spelled. The offset always points before the `B`, at the production its place reads, so the compiler reads a symbol without a table, and a wrong offset spoils only its own reference. A reading through a back-reference stops at its `B`, so no back-reference leads back to itself.
+
+**A later construct takes a production of its own, whose spelling the scheme fixes now**, so that it changes no symbol that holds none of it:
+
+- **A function in a type's body** is spelled after its type, in place of the module and `F`: the type as any type is spelled, then `S` for a static function or `M` for a method, then the name. The type can then be back-referenced like any other, such as a method's receiver.
+- **A nested type** spells each enclosing type's name inside `N…E`, outermost first.
+- **A parameter whose type is one of the declaration's generic parameters** spells it as `G` and the parameter's index, written as a back-reference's is, so two functions that one instance would make alike stay two symbols.
+
+A new type of any kind, an enum or one of std's, is named by its module and its name, as every type is, so it needs no production of its own.
+
+The scheme promises nothing across versions of `rayoc`: every function of a program is compiled together, so no symbol of one version needs to match another's. It will once separately compiled libraries need it to.
+
 ## Linking
 
 clang drives every link, so the platform's C startup files, C library and system library paths are the ones it would use for a C program. Which linker it runs is a choice of `rayo build` and `rayo run`:

@@ -18,6 +18,7 @@ A C or C++ program uses a library written in Rayo:
 **`@export(c)` functions get C linkage and no mangling, and their parameters and results must have a C representation** ([below](#c-representations)).
 
 - **The name is a promise.** An exported name shares one namespace with every C symbol the program links or loads. So `@export` on a function is an unverified promise ([10](../10-errors-and-safety/unsafe-code.md#unverified-promises)): nothing else in the program defines that name, and every C caller of it calls this signature. The build fails when two objects it links define one name.
+- **The name is a C identifier**, since C code calls the function by it. So it never takes another Rayo function's symbol, which starts with a `.` that no identifier holds.
 - **Parameters pass in their types' C representations.** A parameter that owns its argument passes the value. A reference parameter passes what its type's representation gives: a pointer, or a pointer and a count. The same holds for `@c func`, the form a callback takes ([below](#callbacks)).
 - **Errors are values.** A function that can fail returns a `Result`, which crosses as the table below gives ([below](#c-representations)), so its failure type needs a C representation too. An error union has none, since the order of its members is left open ([11](../11-compilation-model.md#what-the-language-leaves-open)).
 - **Panics stay in Rayo.** A panic in the body is reported as any panic is ([10](../10-errors-and-safety/panics.md#panics)), and Rayo never unwinds.

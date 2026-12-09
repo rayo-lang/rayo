@@ -108,6 +108,28 @@ public struct Module: ~Copyable {
         return functions
     }
 
+    /// Adds `name` as a second name of `function`, which code may call it by.
+    @discardableResult
+    public func addAlias(named name: String, of function: Function) -> GlobalAlias {
+        GlobalAlias(LLVMAddAlias2(ref, function.type.ref, 0, function.ref, name)!)
+    }
+
+    /// The alias named `name` that the module defines.
+    public func alias(named name: String) -> GlobalAlias? {
+        LLVMGetNamedGlobalAlias(ref, name, name.utf8.count).map(GlobalAlias.init)
+    }
+
+    /// The aliases the module defines, in order.
+    public var aliases: [GlobalAlias] {
+        var aliases: [GlobalAlias] = []
+        var next = LLVMGetFirstGlobalAlias(ref)
+        while let alias = next {
+            aliases.append(GlobalAlias(alias))
+            next = LLVMGetNextGlobalAlias(alias)
+        }
+        return aliases
+    }
+
     /// The global variables the module declares or defines, in order.
     public var globals: [GlobalVariable] {
         var globals: [GlobalVariable] = []
@@ -119,13 +141,16 @@ public struct Module: ~Copyable {
         return globals
     }
 
-    /// Gives every function and global the module defines, but the functions `exported` names and LLVM's own
-    /// globals, a linkage that keeps it out of the symbols the object code exports, so that optimisation can drop what
-    /// nothing uses.
+    /// Gives every function, alias and global the module defines, but the functions and aliases `exported` names and
+    /// LLVM's own globals, a linkage that keeps it out of the symbols the object code exports, so that optimisation can
+    /// drop what nothing uses.
     public func hideDefinitions(except exported: Set<String>) {
-        // Functions become internal, where code in the module still calls them.
+        // Functions and their aliases become internal, where code in the module still calls them.
         for function in functions where isHideable(function) && !exported.contains(function.name) {
             function.setLinkage(.internal)
+        }
+        for alias in aliases where !exported.contains(alias.name) {
+            alias.setLinkage(.internal)
         }
 
         // Globals become private, where code in the module still reads them.

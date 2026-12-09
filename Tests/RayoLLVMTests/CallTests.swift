@@ -35,8 +35,8 @@ struct CallTests {
             """
         let program = try executable(source, preludeAdding: prelude)
         try withEmitted(program) { module in
-            #expect(module.function(named: "main.show(_: Int)") != nil)
-            #expect(module.function(named: "std.show(_: Int)") != nil)
+            #expect(module.function(named: ".Y4mainF4show0N3std3IntEE") != nil)
+            #expect(module.function(named: ".Y3stdF4show0NB_3IntEE") != nil)
         }
         #expect(try run(program) == .init(printed: "11\n21\n"))
     }

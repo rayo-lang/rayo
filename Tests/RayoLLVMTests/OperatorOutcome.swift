@@ -84,7 +84,8 @@ private func outcome(
 ) throws -> OperatorOutcome {
     let source = operatorProgram(expression, taking: operands.count, of: operandType, giving: resultType)
     let program = try ownedProgram(source)
-    let symbol = "main.f(\(Array(repeating: "_: \(operandType)", count: operands.count).joined(separator: ", ")))"
+    let name = "main.f(\(Array(repeating: "_: \(operandType)", count: operands.count).joined(separator: ", ")))"
+    let symbol = try symbol(of: name, in: program)
 
     // Run `f` in this process, exported so that the optimiser keeps it, and read what it came to as the type it gave.
     let jit = try jit(executable(program), in: build, exporting: [symbol])

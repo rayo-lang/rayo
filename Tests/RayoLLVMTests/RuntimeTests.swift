@@ -38,7 +38,7 @@ struct RuntimeTests {
 
         // The object defines `answer()`, and exports only the C entry point.
         let objectCode = try compile(program, for: .debug)
-        #expect(try symbols(["--defined-only"], in: objectCode).contains { $0.hasSuffix("answer()") })
+        #expect(try symbols(["--defined-only"], in: objectCode).contains { $0.hasSuffix(".Y4mainF6answerE") })
         #expect(try symbols(["--extern-only", "--defined-only"], in: objectCode).map(\.cSymbol) == ["main"])
     }
 
@@ -131,10 +131,9 @@ private let settingGuarantee: @convention(c) (UnsafeMutablePointer<ULONG>?) -> I
 }
 #endif
 
-/// The symbols of the runtime functions that `module` declares for its code to call: every one but the program's
-/// `main`.
+/// The symbols of the runtime functions that `module` declares for its code to call.
 private func calledRuntimeFunctions(in module: borrowing Module) -> [String] {
-    module.functions.map(\.name).filter { $0.hasPrefix("rayo.") && $0 != RuntimeFunction.main.symbol }
+    module.functions.map(\.name).filter { $0.hasPrefix("rayo.") }
 }
 
 /// The type a program declares each runtime function with, in `context`, as LLVM IR writes it, by the function's

@@ -25,10 +25,9 @@ public struct FunctionDeclaration: Equatable, Sendable {
         module.qualifying(name)
     }
 
-    /// The symbol the program's object code knows the function by: a C function's C name, and any other function's
-    /// qualified name, so two modules' functions of one name are two symbols.
-    public var symbol: String {
-        if case .external(let symbol) = kind { symbol } else { qualifiedName }
+    /// The name the function is declared by, before its parameters, such as `f`.
+    public var baseName: String {
+        String(name.prefix { $0 != "(" })
     }
 
     /// Whether the function takes parameters of the types `other`'s take, each as `other` takes it, and returns its
