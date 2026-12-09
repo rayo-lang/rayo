@@ -5,8 +5,8 @@ import RayoSemaTestSupport
 import RayoSource
 import Testing
 
-@Suite("The types of IR values")
-struct IRTypeTests {
+@Suite("The type of an operand")
+struct OperandTypeTests {
     @Test func `a read of a field is of the field's type`() throws {
         let program = try lowered("""
             struct Pair(var count: Int, var flag: Bool)
