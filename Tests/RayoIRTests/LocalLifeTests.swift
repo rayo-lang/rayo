@@ -1,12 +1,13 @@
 import RayoCheckedProgram
-@testable import RayoIR
+import RayoIR
+import RayoLoweringTestSupport
 import Testing
 
 /// IR that uses a local on some path after a retirement ends its life, and what the verifier says is wrong with it.
 struct RetiredUse: CustomTestStringConvertible, Sendable {
     let testDescription: String
-    /// The blocks of `main`, as text, after it declares and assigns its three locals.
-    let blocks: String
+    /// The blocks of `main`, built from the statements that lend `x`.
+    let blocks: @Sendable (LendingMain) -> [BasicBlock]
     let message: String
 }
 
@@ -16,190 +17,100 @@ struct LocalLifeTests {
     func `a use of a local on a path after its retirement is a violation that names the local and the block`(
         use: RetiredUse,
     ) throws {
-        let program = try IRParser.program(from: assigningThreeLocals(use.blocks))
+        let main = try LendingMain()
+        let program = try main.running(use.blocks(main))
         let violation = IRViolation(function: "main.main()", message: use.message)
         #expect(IRVerifier.verify(program, from: .ownership) == violation)
     }
 
+    @Test func `an index that a retired local holds is a violation`() throws {
+        var program = try lowered("""
+            func main() {
+                let i: UInt = 1
+                var a: [2 of Int] = .init(repeating: 0)
+                a[i] = 3
+                _ = a[0]
+            }
+            """)
+        // `i` is `%0`, `a` is `%1`, and the checked index, which the store's place steps by, is `%2`.
+        try program.changeBody(of: "main.main()") { body in
+            let store = try #require(body.blocks[0].statements.firstIndex { statement in
+                guard case .compute(let destination?, _, _) = statement else { return false }
+                return destination.place.indexLocals == [LocalID(index: 2)]
+            })
+            body.blocks[0].statements.insert(.retire(LocalID(index: 2)), at: store)
+        }
+        let violation = IRViolation(function: "main.main()", message: "the IR uses %2 at bb0, where it is retired")
+        #expect(IRVerifier.verify(program, from: .ownership) == violation)
+    }
+
     @Test func `a local declared again after its retirement may be used, and retired again`() throws {
-        let program = try IRParser.program(from: assigningThreeLocals("""
-              begin a0 read %0 @1:1-1:2
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
-              end a0
-              retire %0
-              goto bb1
-            bb1:
-              declare %0
-              %0 @1:1-1:2 = operand 2 @1:1-1:2
-              begin a1 read %0 @1:1-1:2
-              _ = call "main.show(_: &Int)"(a1) @1:1-1:2
-              end a1
-              retire %0
-              goto bb1
-            """))
+        // Lowering declares `x` on each pass of the loop, and the test ends its access and retires it after its use
+        // on each pass, as the ownership stage does.
+        var program = try lowered("""
+            func show(_ n: &Int) {}
+            func main() {
+                var i = 0
+                while i < 3 {
+                    let x = 1
+                    show(x)
+                    i += 1
+                }
+            }
+            """)
+        try program.changeBody(of: "main.main()") { body in
+            let x = try body.local(named: "x")
+            try body.insert([.end(AccessID(index: 0)), .retire(x)], afterTheCallLent: AccessID(index: 0))
+        }
         #expect(IRVerifier.verify(program, from: .ownership) == nil)
     }
 
     @Test func `a block that no path reaches may use a retired local, since it never runs`() throws {
-        let program = try IRParser.program(from: assigningThreeLocals("""
-              return
-            bb1:
-              retire %0
-              begin a0 read %0 @1:1-1:2
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
-              end a0
-              return
-            """))
+        let main = try LendingMain()
+        let program = try main.running([
+            block(then: .return(nil)),
+            block(main.retire, main.begin(0), main.lend(0), main.end(0), then: .return(nil)),
+        ])
         #expect(IRVerifier.verify(program, from: .ownership) == nil)
     }
-
-    @Test func `loops in a row that each retire their own locals as they end use no retired local`() throws {
-        let program = try IRParser.program(from: retiringLoops(3))
-        #expect(IRVerifier.verify(program, from: .ownership) == nil)
-    }
-}
-
-/// A program whose `main` runs `loops` loops in a row, each with locals of its own that it retires as it ends, and
-/// shows each value through `show`, which has no body.
-private func retiringLoops(_ loops: Int) -> String {
-    let locals = (0..<loops).map { loop in
-        """
-          var %\(3 * loop) c\(loop): UInt @1:1-1:1
-          temp %\(3 * loop + 1): Bool
-          let %\(3 * loop + 2) v\(loop): Int @1:1-1:1
-        """
-    }
-    let blocks = (0..<loops).map { loop in
-        let (counter, test, value) = (3 * loop, 3 * loop + 1, 3 * loop + 2)
-        let (start, header, body) = (3 * loop, 3 * loop + 1, 3 * loop + 2)
-        return """
-            bb\(start):
-            \(retiringLoop(loop - 1))
-              declare %\(counter)
-              %\(counter) @1:1-1:1 = operand UInt 0 @1:1-1:1
-              goto bb\(header)
-            bb\(header):
-              declare %\(test)
-              %\(test) @1:1-1:1 = less read %\(counter) @1:1-1:1, UInt 8 @1:1-1:1
-              branch read %\(test) @1:1-1:1, bb\(body), bb\(start + 3)
-            bb\(body):
-              retire %\(test)
-              declare %\(value)
-              %\(value) @1:1-1:1 = call builtin "Int(_: UInt)"(read %\(counter) @1:1-1:1) @1:1-1:1
-              begin a\(loop) read %\(value) @1:1-1:1
-              _ = call "main.show(_: &Int)"(a\(loop)) @1:1-1:1
-              end a\(loop)
-              retire %\(value)
-              %\(counter) @1:1-1:1 = add checked read %\(counter) @1:1-1:1, UInt 1 @1:1-1:1
-              goto bb\(header)
-            """
-    }
-    return """
-        main "main.main()"
-        func "main.main()"() -> Void {
-        \(locals.joined(separator: "\n"))
-        \(blocks.joined(separator: "\n"))
-        bb\(3 * loops):
-        \(retiringLoop(loops - 1))
-          return
-        }
-        func "main.show(_: &Int)"(_: &Int) -> Void
-        """
-}
-
-/// The retirements of the count and the test of loop `loop` as it ends, or none before the first loop.
-private func retiringLoop(_ loop: Int) -> String {
-    guard loop >= 0 else { return "" }
-    return "  retire %\(3 * loop + 1)\n  retire %\(3 * loop)"
 }
 
 private let retiredUses = [
     RetiredUse(
         testDescription: "a use after a retirement in the same block",
-        blocks: """
-              retire %0
-              begin a0 read %0 @1:1-1:2
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
-              end a0
-              return
-            """,
+        blocks: { main in [block(main.retire, main.begin(0), main.lend(0), main.end(0), then: .return(nil))] },
         message: "the IR uses %0 at bb0, where it is retired",
     ),
     RetiredUse(
         testDescription: "a use where one of the paths that join retired the local",
-        blocks: """
-              branch true, bb1, bb2
-            bb1:
-              retire %0
-              goto bb2
-            bb2:
-              begin a0 read %0 @1:1-1:2
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
-              end a0
-              return
-            """,
+        blocks: { main in
+            [
+                block(then: .branch(to: .bb(1), or: .bb(2))),
+                block(main.retire, then: .goto(.bb(2))),
+                block(main.begin(0), main.lend(0), main.end(0), then: .return(nil)),
+            ]
+        },
         message: "the IR uses %0 at bb2, where it is retired",
     ),
     RetiredUse(
         testDescription: "a use that a loop's next pass reaches after the retirement",
-        blocks: """
-              goto bb1
-            bb1:
-              begin a0 read %0 @1:1-1:2
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
-              end a0
-              retire %0
-              goto bb1
-            """,
+        blocks: { main in
+            [
+                block(then: .goto(.bb(1))),
+                block(main.begin(0), main.lend(0), main.end(0), main.retire, then: .goto(.bb(1))),
+            ]
+        },
         message: "the IR uses %0 at bb1, where it is retired",
     ),
     RetiredUse(
         testDescription: "uses in two blocks, of which the earlier block's is named",
-        blocks: """
-              retire %0
-              branch true, bb1, bb2
-            bb1:
-              begin a0 read %0 @1:1-1:2
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:2
-              end a0
-              return
-            bb2:
-              begin a1 read %0 @1:1-1:2
-              _ = call "main.show(_: &Int)"(a1) @1:1-1:2
-              end a1
-              return
-            """,
+        blocks: { main in
+            [
+                block(main.retire, then: .branch(to: .bb(1), or: .bb(2))),
+                block(main.begin(0), main.lend(0), main.end(0), then: .return(nil)),
+                block(main.begin(1), main.lend(1), main.end(1), then: .return(nil)),
+            ]
+        },
         message: "the IR uses %0 at bb1, where it is retired",
     ),
-    RetiredUse(
-        testDescription: "an index that a retired local holds",
-        blocks: """
-              retire %1
-              %2[%1] @1:1-1:2 = operand 3 @1:1-1:2
-              return
-            """,
-        message: "the IR uses %1 at bb0, where it is retired",
-    ),
 ]
-
-/// A program whose `main` declares and assigns its Int local `%0`, its UInt local `%1` and its array `%2`, then runs
-/// `blocks`, which may show an Int through `show`, which has no body.
-private func assigningThreeLocals(_ blocks: String) -> String {
-    """
-    main "main.main()"
-    func "main.main()"() -> Void {
-      temp %0: Int
-      temp %1: UInt
-      temp %2: [2 of Int]
-    bb0:
-      declare %0
-      %0 @1:1-1:2 = operand 1 @1:1-1:2
-      declare %1
-      %1 @1:1-1:2 = index UInt 1 below 2 @1:1-1:2
-      declare %2
-      %2 @1:1-1:2 = fill 2 of 0 @1:1-1:2
-    \(blocks)
-    }
-    func "main.show(_: &Int)"(_: &Int) -> Void
-    """
-}

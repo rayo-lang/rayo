@@ -111,14 +111,17 @@ struct FunctionLoweringTests {
         // Lowering keeps both declarations and their IDs, and lowers the one body there is.
         let program = Lowering.lower(checked)
         #expect([bodiless, main] == [FunctionID(index: 0), FunctionID(index: 1)])
-        #expect(program == (try IRParser.program(from: """
+        #expect(IRPrinter.text(of: program) == """
             main "main.main()"
+
             func "main.f()"() -> Void
+
             func "main.main()"() -> Void {
             bb0:
               return
             }
-            """)))
+
+            """)
         #expect(program.definedFunctions.map(\.id) == [main])
     }
 

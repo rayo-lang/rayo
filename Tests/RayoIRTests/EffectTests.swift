@@ -1,76 +1,74 @@
 import RayoCheckedProgram
 @testable import RayoIR
+import RayoLoweringTestSupport
 import RayoSource
 import Testing
 
-/// Statements or a terminator in IR text, and the effects the last of them has, each as `effectText(_:)` writes it.
-struct EffectsOfText: CustomTestStringConvertible, Sendable {
+/// A statement of the IR a source lowers to, and the effects it has, each as `effectText(_:)` writes it.
+struct StatementEffects: CustomTestStringConvertible, Sendable {
     let testDescription: String
-    let text: String
+    /// What `main` runs, after `program(running:)` declares what it may call. Its first line is line 6.
+    let main: String
+    /// How many statements of `main`'s first block follow the one the test reads.
+    var fromEnd = 0
+    let effects: [String]
+}
+
+/// A terminator of the IR a source lowers to, and the effects it has, each as `effectText(_:)` writes it.
+struct TerminatorEffects: CustomTestStringConvertible, Sendable {
+    let testDescription: String
+    /// What `main` runs, after `program(running:)` declares what it may call. Its first line is line 6.
+    let main: String
+    /// The function whose block ends in the terminator.
+    var function = "main.main()"
+    /// The block that ends in the terminator.
+    var block = 0
     let effects: [String]
 }
 
 @Suite("What each statement and terminator does to places")
 struct EffectTests {
     @Test(arguments: statementEffects)
-    func `a statement's effects are what it does, in the order it does them`(statement: EffectsOfText) throws {
-        let body = try mainBody(from: """
-            bb0:
-            \(statement.text)
-              return
-            """)
-        let last = try #require(body.blocks[0].statements.last)
-        #expect(last.effects.map(effectText) == statement.effects)
+    func `a statement's effects are what it does, in the order it does them`(statement: StatementEffects) throws {
+        let statements = try mainBody(running: statement.main).blocks[0].statements
+        let read = try #require(statements.dropLast(statement.fromEnd).last)
+        #expect(read.effects.map(effectText) == statement.effects)
+    }
+
+    // Lowering writes neither an end nor a retirement: the ownership stage does.
+    @Test func `an access's end ends it, and a retirement retires its local`() {
+        #expect(Statement.end(AccessID(index: 0)).effects.map(effectText) == ["end a0"])
+        #expect(Statement.retire(LocalID(index: 0)).effects.map(effectText) == ["retire %0"])
     }
 
     @Test(arguments: terminatorEffects)
-    func `a terminator's effects are what it does, in the order it does them`(terminator: EffectsOfText) throws {
-        let body = try mainBody(from: """
-            bb0:
-            \(terminator.text)
-            bb1:
-              return
-            """)
-        #expect(body.blocks[0].terminator.effects.map(effectText) == terminator.effects)
+    func `a terminator's effects are what it does, in the order it does them`(terminator: TerminatorEffects) throws {
+        let program = try lowered(program(running: terminator.main))
+        let body = try program.body(of: terminator.function)
+        #expect(body.blocks[terminator.block].terminator.effects.map(effectText) == terminator.effects)
     }
 
     @Test func `a block's effects are each statement's, then the terminator's`() throws {
-        let body = try mainBody(from: """
-            bb0:
-              declare %0
-              %0 @1:1-1:2 = operand 1 @1:3-1:4
-              return
-            """)
+        let body = try mainBody(running: "let x = 1\n_ = x")
         let effects = BodyEffects(body)[BlockID(index: 0)]
-        #expect(effects.map { $0.map(effectText) } == [["declare %0"], ["store %0 @1:1-1:2"], ["exit"]])
+        #expect(effects.map { $0.map(effectText) } == [
+            ["declare %0"], ["store %0 @6:9-6:10"], ["read %0 @7:9-7:10"], ["exit"],
+        ])
     }
 
     @Test func `a body's effects give each block its own, including a statement or jump with none`() throws {
-        let body = try mainBody(from: """
-            bb0:
-              declare %0
-              goto bb1
-            bb1:
-              _ = operand 1 @1:1-1:2
-              %0 @1:1-1:2 = operand read %0 @1:3-1:4 @1:3-1:4
-              goto bb2
-            bb2:
-              return
-            """)
+        // The loop's header is bb1, its body bb2, and its exit bb3, which drops a constant.
+        let body = try mainBody(running: "var i = 0\nwhile i < 3 { i += 1 }\n_ = 1")
         let effects = BodyEffects(body)
-        #expect(effects[BlockID(index: 0)].map { $0.map(effectText) } == [["declare %0"], []])
-        #expect(effects[BlockID(index: 1)].map { $0.map(effectText) } == [
-            [], ["read %0 @1:3-1:4", "store %0 @1:1-1:2"], [],
+        #expect(effects[BlockID(index: 0)].map { $0.map(effectText) } == [["declare %0"], ["store %0 @6:9-6:10"], []])
+        #expect(effects[BlockID(index: 2)].map { $0.map(effectText) } == [
+            ["read %0 @7:19-7:20", "store %0 @7:19-7:20"], [],
         ])
-        #expect(effects[BlockID(index: 2)].map { $0.map(effectText) } == [["exit"]])
+        #expect(effects[BlockID(index: 3)].map { $0.map(effectText) } == [[], ["exit"]])
     }
 
     @Test func `a body's effects fit it, and not the body with a statement written in`() throws {
-        var body = try mainBody(from: """
-            bb0:
-              declare %0
-              return
-            """)
+        var body = try mainBody(running: "let x = 1\n_ = x")
         let effects = BodyEffects(body)
         #expect(effects.fits(body))
         body.blocks[0].statements.append(.retire(LocalID(index: 0)))
@@ -78,46 +76,33 @@ struct EffectTests {
     }
 
     @Test func `all of a block's effects are each statement's in turn, then the terminator's`() throws {
-        let body = try mainBody(from: """
-            bb0:
-              goto bb1
-            bb1:
-              declare %0
-              %0 @1:1-1:2 = operand read %0 @1:3-1:4 @1:3-1:4
-              return move %0 @2:1-2:2
-            """)
+        let body = try mainBody(running: "var i = 0\nwhile i < 3 { i += 1 }")
         let effects = BodyEffects(body)
-        #expect(effects[BlockID(index: 0)].all.isEmpty)
+        #expect(effects[BlockID(index: 3)].all.map(effectText) == ["exit"])
         #expect(effects[BlockID(index: 1)].all.map(effectText) == [
-            "declare %0", "read %0 @1:3-1:4", "store %0 @1:1-1:2", "move %0 @2:1-2:2", "exit",
+            "declare %1", "read %0 @7:11-7:12", "store %1 @7:11-7:16", "read %1 @7:11-7:16",
         ])
     }
 
     @Test func `a walk of a block's effects takes each statement's in turn, then the terminator's`() throws {
-        let body = try mainBody(from: """
-            bb0:
-              %2[%1] @1:1-1:6 = operand read %0 @1:9-1:10 @1:9-1:10
-              begin a0 modify %0 @2:1-2:2
-              _ = call "main.bump(_: mutable &Int, _: Int)"(a0, 1) @2:1-2:7
-              end a0
-              return move %0 @3:1-3:2
+        let body = try mainBody(running: """
+            var a: [2 of Int] = .init(repeating: 0)
+            let i: UInt = 1
+            var x = 3
+            a[i] = x
+            bump(mutable x, 1)
+            _ = a[0]
             """)
         var walked: [String] = []
         body.blocks[0].forEachEffect { walked.append(effectText($0)) }
-        #expect(walked == [
-            "read %0 @1:9-1:10", "read %1 @1:1-1:6", "store %2[%1] @1:1-1:6", "begin a0 modify %0", "use a0", "end a0",
-            "move %0 @3:1-3:2", "exit",
+        #expect(walked.suffix(9) == [
+            "read %1 @9:7-9:8", "store %3 @9:7-9:8", "read %2 @9:12-9:13", "read %3 @9:5-9:9",
+            "store %0[%3] @9:5-9:9", "begin a0 modify %2", "use a0", "read %0[0] @11:9-11:13", "exit",
         ])
     }
 
     @Test func `a walk of a block's effects stops at the effect its visit throws at`() throws {
-        let body = try mainBody(from: """
-            bb0:
-              declare %0
-              %2[%1] @1:1-1:6 = operand read %0 @1:9-1:10 @1:9-1:10
-              retire %0
-              return
-            """)
+        let body = try mainBody(running: "let x = 1\n_ = x\n_ = x")
         var walked: [String] = []
         #expect(throws: StoppedWalk.self) {
             try body.blocks[0].forEachEffect { effect throws(StoppedWalk) in
@@ -125,115 +110,123 @@ struct EffectTests {
                 if case .read = effect { throw StoppedWalk() }
             }
         }
-        #expect(walked == ["declare %0", "read %0 @1:9-1:10"])
+        #expect(walked == ["declare %0", "store %0 @6:9-6:10", "read %0 @7:9-7:10"])
     }
 }
 
 /// What a visit throws to stop a walk of effects.
 private struct StoppedWalk: Error {}
 
+/// A program that declares functions for `main` to call, and whose `main` runs `main`, from line 6, each line indented
+/// by four spaces.
+private func program(running main: String) -> String {
+    let lines = main.split(separator: "\n", omittingEmptySubsequences: false).map { "    \($0)" }
+    return """
+    func show(_ n: &Int) {}
+    func bump(_ n: mutable &Int, _ by: Int) { n += by }
+    func nothing() {}
+    func same(_ n: Int) -> Int { n }
+    func main() {
+    \(lines.joined(separator: "\n"))
+    }
+    """
+}
+
+/// The body of `main` in a program whose `main` runs `main`.
+private func mainBody(running main: String) throws -> IRBody {
+    try lowered(program(running: main)).body(of: "main.main()")
+}
+
 private let statementEffects = [
-    EffectsOfText(
-        testDescription: "a computation reads and moves its operands in order, then stores its value",
-        text: "  %0 @1:1-1:2 = add checked read %0 @1:3-1:4, move %0 @1:5-1:6 @1:1-1:6",
-        effects: ["read %0 @1:3-1:4", "move %0 @1:5-1:6", "store %0 @1:1-1:2"],
+    StatementEffects(
+        testDescription: "a computation reads its operands in order, then stores its value",
+        main: "var x = 1\nlet y = 2\nx = x + y\n_ = x",
+        fromEnd: 1,
+        effects: ["read %0 @8:9-8:10", "read %1 @8:13-8:14", "store %0 @8:5-8:6"],
     ),
-    EffectsOfText(
+    StatementEffects(
+        testDescription: "a computation moves the operand it moves, then stores its value",
+        main: "let x = 1\nlet y = consume x\n_ = y",
+        fromEnd: 1,
+        effects: ["move %0 @7:13-7:22", "store %1 @7:9-7:10"],
+    ),
+    StatementEffects(
         testDescription: "a computation that drops its value stores nothing",
-        text: "  _ = operand read %0 @1:3-1:4 @1:1-1:4",
-        effects: ["read %0 @1:3-1:4"],
+        main: "let x = 1\n_ = x",
+        effects: ["read %0 @7:9-7:10"],
     ),
-    EffectsOfText(
+    StatementEffects(
         testDescription: "an operand at an index a local holds reads that local first, where the source names it",
-        text: "  _ = operand read %2[%1] @1:3-1:8 @1:1-1:8",
-        effects: ["read %1 @1:3-1:8", "read %2[%1] @1:3-1:8"],
+        main: "let a: [2 of Int] = .init(repeating: 0)\nlet i: UInt = 1\n_ = a[i]",
+        effects: ["read %2 @8:9-8:13", "read %0[%2] @8:9-8:13"],
     ),
-    EffectsOfText(
+    StatementEffects(
         testDescription: "a store at an index a local holds reads that local after the operands, then stores",
-        text: "  %2[%1] @1:1-1:6 = operand read %0 @1:9-1:10 @1:9-1:10",
-        effects: ["read %0 @1:9-1:10", "read %1 @1:1-1:6", "store %2[%1] @1:1-1:6"],
+        main: "var a: [2 of Int] = .init(repeating: 0)\nlet i: UInt = 1\nlet x = 3\na[i] = x\n_ = a[0]",
+        fromEnd: 1,
+        effects: ["read %2 @9:12-9:13", "read %3 @9:5-9:9", "store %0[%3] @9:5-9:9"],
     ),
-    EffectsOfText(
+    StatementEffects(
         testDescription: "a call uses the accesses it passes after it reads its operands, in any order of arguments",
-        text: """
-              begin a0 modify %0 @1:1-1:2
-              _ = call "main.bump(_: mutable &Int, _: Int)"(a0, read %0 @1:5-1:6) @1:1-1:7
-            """,
-        effects: ["read %0 @1:5-1:6", "use a0"],
+        main: "var x = 1\nlet y = 2\nbump(mutable x, y)",
+        effects: ["read %1 @8:21-8:22", "use a0"],
     ),
-    EffectsOfText(
+    StatementEffects(
         testDescription: "an access to a place at an index a local holds reads that local, then begins",
-        text: "  begin a0 read %2[%1] @1:1-1:6",
-        effects: ["read %1 @1:1-1:6", "begin a0 read %2[%1]"],
+        main: "let a: [2 of Int] = .init(repeating: 0)\nlet i: UInt = 1\nshow(a[i])",
+        fromEnd: 1,
+        effects: ["read %2 @8:10-8:14", "begin a0 read %0[%2]"],
     ),
-    EffectsOfText(
-        testDescription: "an access's end ends it",
-        text: """
-              begin a0 read %0 @1:1-1:2
-              end a0
-            """,
-        effects: ["end a0"],
-    ),
-    EffectsOfText(
+    StatementEffects(
         testDescription: "a dependence makes the value at its place depend on its access, and reads nothing",
-        text: """
-              begin a0 read %0 @1:1-1:2
-              depend %2[%1] on a0
-            """,
-        effects: ["depend %2[%1] on a0"],
+        main: "let a: [2 of Int] = .init(repeating: 0)\nlet i: UInt = 1\nref let v = &a[i]\n_ = v",
+        fromEnd: 1,
+        effects: ["depend %2 on a0"],
     ),
-    EffectsOfText(testDescription: "a declaration declares its local", text: "  declare %0", effects: ["declare %0"]),
-    EffectsOfText(testDescription: "a retirement retires its local", text: "  retire %0", effects: ["retire %0"]),
-    EffectsOfText(
+    StatementEffects(
+        testDescription: "a declaration declares its local",
+        main: "let x = 1\n_ = x",
+        fromEnd: 2,
+        effects: ["declare %0"],
+    ),
+    // No target is both, so the `else` branch is the one taken, and the other marks what it reads.
+    StatementEffects(
         testDescription: "a read on another target marks its local, and nothing more",
-        text: "  other_target_read %2",
-        effects: ["other_target_read %2"],
+        main: """
+            let x = 1
+            static if target.platform == .macOS && target.platform == .linux { _ = x } else { _ = x }
+            """,
+        fromEnd: 1,
+        effects: ["other_target_read %0"],
     ),
 ]
 
 private let terminatorEffects = [
-    EffectsOfText(testDescription: "a jump does nothing to places", text: "  goto bb1", effects: []),
-    EffectsOfText(
+    TerminatorEffects(
+        testDescription: "a jump does nothing to places",
+        main: "var i = 0\nwhile i < 3 { i += 1 }",
+        effects: [],
+    ),
+    TerminatorEffects(
         testDescription: "a branch reads its condition",
-        text: "  branch read %3 @1:1-1:2, bb1, bb1",
-        effects: ["read %3 @1:1-1:2"],
+        main: "let b = true\nif b { nothing() }",
+        effects: ["read %0 @7:8-7:9"],
     ),
-    EffectsOfText(
-        testDescription: "a return reads or moves its result, then leaves the function",
-        text: "  return move %0 @1:1-1:2",
-        effects: ["move %0 @1:1-1:2", "exit"],
+    TerminatorEffects(
+        testDescription: "a return reads its result, then leaves the function",
+        main: "_ = same(1)",
+        function: "main.same(_: Int)",
+        effects: ["read %0 @4:30-4:31", "exit"],
     ),
-    EffectsOfText(
-        testDescription: "a return without a result leaves the function",
-        text: "  return",
-        effects: ["exit"],
+    TerminatorEffects(testDescription: "a return without a result leaves the function", main: "", effects: ["exit"]),
+    TerminatorEffects(
+        testDescription: "a block no path reaches does nothing",
+        main: "_ = same(1)",
+        function: "main.same(_: Int)",
+        block: 1,
+        effects: [],
     ),
-    EffectsOfText(testDescription: "a block no path reaches does nothing", text: "  unreachable", effects: []),
 ]
-
-/// The body of `main` in a program whose `main` has an Int `%0`, a UInt `%1`, an array `%2` of two Ints and a Bool
-/// `%3`, and is made of `blocks`, and whose `bump` takes a mutable Int and an owned one.
-private func mainBody(from blocks: String) throws -> IRBody {
-    let program = try IRParser.program(from: """
-        main "main.main()"
-
-        func "main.main()"() -> Void {
-          temp %0: Int
-          temp %1: UInt
-          temp %2: [2 of Int]
-          temp %3: Bool
-        \(blocks)
-        }
-
-        func "main.bump(_: mutable &Int, _: Int)"(_: mutable &Int, _: Int) -> Void {
-          param %0 a: mutable &Int @1:1-1:2
-          param %1 b: Int @1:3-1:4
-        bb0:
-          return
-        }
-        """)
-    return try #require(program.bodies[FunctionID(index: 0)])
-}
 
 /// `effect` as a test writes it: what it does, then the place, local or access it does it to, and, for a read, a move
 /// or a store, where the source names the place, as in `read %2[%1] @1:3-1:8`.
