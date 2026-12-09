@@ -66,11 +66,14 @@ struct LocalLifeTests {
     }
 
     @Test func `a block that no path reaches may use a retired local, since it never runs`() throws {
-        let main = try LendingMain()
-        let program = try main.running([
-            block(then: .return(nil)),
-            block(main.retire, main.begin(0), main.lend(0), main.end(0), then: .return(nil)),
-        ])
+        // The test ends each access after its use, as the ownership stage does, and retires `x` before its use after
+        // the `return`.
+        var program = try lowered(lendingAfterAReturn)
+        try program.changeBody(of: "main.main()") { body in
+            try body.insert([.end(AccessID(index: 0))], afterTheCallLent: AccessID(index: 0))
+            try body.insert([.end(AccessID(index: 1))], afterTheCallLent: AccessID(index: 1))
+            body.blocks[1].statements.insert(.retire(try body.local(named: "x")), at: 0)
+        }
         #expect(IRVerifier.verify(program, from: .ownership) == nil)
     }
 }
@@ -85,7 +88,7 @@ private let retiredUses = [
         testDescription: "a use where one of the paths that join retired the local",
         blocks: { main in
             [
-                block(then: .branch(to: .bb(1), or: .bb(2))),
+                block(then: .eitherWay(to: .bb(1), or: .bb(2))),
                 block(main.retire, then: .goto(.bb(2))),
                 block(main.begin(0), main.lend(0), main.end(0), then: .return(nil)),
             ]
@@ -106,7 +109,7 @@ private let retiredUses = [
         testDescription: "uses in two blocks, of which the earlier block's is named",
         blocks: { main in
             [
-                block(main.retire, then: .branch(to: .bb(1), or: .bb(2))),
+                block(main.retire, then: .eitherWay(to: .bb(1), or: .bb(2))),
                 block(main.begin(0), main.lend(0), main.end(0), then: .return(nil)),
                 block(main.begin(1), main.lend(1), main.end(1), then: .return(nil)),
             ]

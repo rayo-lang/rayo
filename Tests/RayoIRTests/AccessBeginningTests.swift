@@ -34,7 +34,7 @@ struct AccessBeginningTests {
     @Test func `an access that a second statement begins is a violation`() throws {
         let main = try LendingMain()
         let program = try main.running([
-            block(then: .branch(to: .bb(1), or: .bb(2))),
+            block(then: .eitherWay(to: .bb(1), or: .bb(2))),
             block(main.begin(0), main.end(0), then: .goto(.bb(3))),
             block(main.begin(0), main.end(0), then: .goto(.bb(3))),
             block(then: .return(nil)),
@@ -66,9 +66,11 @@ struct AccessBeginningTests {
     }
 
     @Test func `a use in a later block that every path reaches through the beginning is no violation`() throws {
+        // Lowering begins a call's accesses just before the call, and a `ref let`'s just before its dependence, so
+        // no source uses an access in a later block than its beginning.
         let main = try LendingMain()
         let program = try main.running([
-            block(main.begin(0), then: .branch(to: .bb(1), or: .bb(2))),
+            block(main.begin(0), then: .eitherWay(to: .bb(1), or: .bb(2))),
             block(then: .goto(.bb(2))),
             block(main.lend(0), main.end(0), then: .return(nil)),
         ])
@@ -77,6 +79,7 @@ struct AccessBeginningTests {
     }
 
     @Test func `a use after the access ends is no violation of the rules the emitter trusts`() throws {
+        // The ownership stage ends an access only after its last use, so no source gives a use after its end.
         let main = try LendingMain()
         let program = try main.running([block(main.begin(0), main.end(0), main.lend(0), then: .return(nil))])
         #expect(IRVerifier.verifyEmitterRules(program) == nil)
@@ -127,7 +130,7 @@ private let accessesSomePathHasNotBegun = [
         testDescription: "an access passed to a call that one of two paths hasn't begun",
         blocks: { main in
             [
-                block(then: .branch(to: .bb(1), or: .bb(2))),
+                block(then: .eitherWay(to: .bb(1), or: .bb(2))),
                 block(main.begin(0), then: .goto(.bb(2))),
                 block(main.lend(0), then: .return(nil)),
             ]
@@ -138,7 +141,7 @@ private let accessesSomePathHasNotBegun = [
         testDescription: "a value made to depend on an access that one of two paths hasn't begun",
         blocks: { main in
             [
-                block(then: .branch(to: .bb(1), or: .bb(2))),
+                block(then: .eitherWay(to: .bb(1), or: .bb(2))),
                 block(main.begin(0), then: .goto(.bb(2))),
                 block(main.depend(on: 0), then: .return(nil)),
             ]

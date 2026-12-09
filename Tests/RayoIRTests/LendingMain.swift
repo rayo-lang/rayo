@@ -3,10 +3,12 @@ import RayoIR
 import RayoLoweringTestSupport
 import RayoSource
 
-/// The IR of a program whose `main` assigns its Int `x` and lends it to `show`, which borrows it, and the statements
-/// that lend it, from which a test builds `main`'s blocks. Lowering begins each access just before the call it is
-/// lent to, and leaves its end, and each local's retirement, to the ownership stage, which this target doesn't run. So
-/// no source lowers to blocks that end an access, or that break a rule of where accesses begin and end.
+// Lowering begins each access just before the call it is lent to, and leaves its end, and each local's retirement, to
+// the ownership stage, which this target doesn't run. So no source lowers to blocks that break a rule of where
+// accesses begin and end, or where locals live, and a test builds such blocks from the statements a source lowers to.
+
+/// The IR of a program whose `main` assigns its Int `x` and lends it to `show`, which borrows it. It makes the
+/// statements that lend `x`, from which a test builds `main`'s blocks.
 struct LendingMain {
     /// `main`'s local `x`.
     let x = LocalID(index: 0)
@@ -21,9 +23,10 @@ struct LendingMain {
     init() throws {
         program = try lowered("func show(_ n: &Int) {}\nfunc main() {\n    let x = 1\n    show(x)\n}")
         let statements = try program.body(of: "main.main()").blocks[0].statements
-        guard statements.count == 4, case .begin(_, let access) = statements[2],
-              case .compute(nil, .call(let callee, _), let range) = statements[3]
-        else { throw MissingPart.call }
+        guard statements.count == 4, case .begin(_, let access) = statements[2] else {
+            throw MissingPart.beginning(of: AccessID(index: 0))
+        }
+        guard case .compute(nil, .call(let callee, _), let range) = statements[3] else { throw MissingPart.call }
         assigning = Array(statements.prefix(2))
         self.access = access
         show = (callee, range)
@@ -65,21 +68,14 @@ struct LendingMain {
     }
 }
 
-/// A block that runs `statements`, then ends in `terminator`.
-func block(_ statements: Statement..., then terminator: Terminator) -> BasicBlock {
-    BasicBlock(statements: statements, terminator: terminator)
-}
-
-extension BlockID {
-    /// The block at `index`, which the IR's text names `bb` and the index, as in `bb1`.
-    static func bb(_ index: Int) -> BlockID {
-        BlockID(index: index)
+/// A program whose `main` lends its Int `x` to `show`, which borrows it, then returns, and lends `x` again in a block
+/// that no path reaches.
+let lendingAfterAReturn = """
+    func show(_ n: &Int) {}
+    func main() {
+        let x = 1
+        show(x)
+        return
+        show(x)
     }
-}
-
-extension Terminator {
-    /// A branch on the constant `true`. The paths through a body take either block, whatever the condition.
-    static func branch(to then: BlockID, or otherwise: BlockID) -> Terminator {
-        .branch(.constant(.bool(true)), then: then, otherwise: otherwise)
-    }
-}
+    """

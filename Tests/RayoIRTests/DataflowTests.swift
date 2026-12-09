@@ -280,8 +280,7 @@ private func solve(_ start: EvaluatedOperands, _ source: String) throws -> Dataf
 private func body(of source: String) throws -> IRBody {
     let program = try lowered(source + "\nfunc main() {\n    _ = f(1)\n}")
     #expect(IRVerifier.verify(program, from: .lowering) == nil)
-    let id = try #require(program.functions.ids.first { program.functions[$0].name.hasPrefix("f(") })
-    return try #require(program.bodies[id])
+    return try program.body(of: "main.f(_: Int)")
 }
 
 /// The lines at each point of the block at `index`, which `results` settle on, in the order of the points; nil where

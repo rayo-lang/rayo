@@ -149,27 +149,39 @@ private func returningTrue(_ body: inout IRBody) {
     body.blocks[0].terminator = .return(.constant(.bool(true)))
 }
 
+/// The position, in the first block of `body`, of the statement that begins the access `main` lends `show`.
+private func lendOfTotal(in body: IRBody) throws -> Int {
+    try #require(body.blocks[0].statements.firstIndex { beginning(of: $0) != nil })
+}
+
+/// The access that `statement` begins, or nil where it begins none.
+private func beginning(of statement: Statement) -> Access? {
+    guard case .begin(_, let access) = statement else { return nil }
+    return access
+}
+
 /// Makes `main` store the index it reads `a` at without checking it against `a`'s count.
 private func uncheckingTheIndex(_ body: inout IRBody) throws {
-    let check = try #require(body.blocks[0].statements.firstIndex { statement in
-        guard case .compute(_, .index, _) = statement else { return false }
-        return true
-    })
-    guard case .compute(let index, .index(let operand, _), let range) = body.blocks[0].statements[check] else { return }
-    body.blocks[0].statements[check] = .compute(destination: index, value: .operand(operand), range: range)
+    let check = try #require(body.blocks[0].statements.firstIndex { unchecking($0) != nil })
+    body.blocks[0].statements[check] = try #require(unchecking(body.blocks[0].statements[check]))
+}
+
+/// `statement`, which checks an index, with the index stored unchecked; nil where it checks no index.
+private func unchecking(_ statement: Statement) -> Statement? {
+    guard case .compute(let index, .index(let operand, _), let range) = statement else { return nil }
+    return .compute(destination: index, value: .operand(operand), range: range)
 }
 
 /// Makes `main` retire `total` before the access that lends it to `show` begins.
 private func retiringTotalBeforeItsLend(_ body: inout IRBody) throws {
-    let begin = try #require(body.blocks[0].statements.firstIndex { if case .begin = $0 { true } else { false } })
-    body.blocks[0].statements.insert(.retire(LocalID(index: 0)), at: begin)
+    body.blocks[0].statements.insert(.retire(LocalID(index: 0)), at: try lendOfTotal(in: body))
 }
 
 /// Moves the beginning of the access that lends `total` to `show` into a block of its own, after the block that uses
 /// the access. The entry goes on to it, and it goes back to the use.
 private func beginningTheLendAfterItsUse(_ body: inout IRBody) throws {
     let statements = body.blocks[0].statements
-    let begin = try #require(statements.firstIndex { if case .begin = $0 { true } else { false } })
+    let begin = try lendOfTotal(in: body)
     body.blocks = [
         BasicBlock(statements: Array(statements[..<begin]), terminator: .goto(BlockID(index: 2))),
         BasicBlock(statements: Array(statements[(begin + 1)...]), terminator: body.blocks[0].terminator),
@@ -201,8 +213,7 @@ private let brokenInTheIREveryBuildChecks = [
         stage: .ownership,
         breaking: { body in
             // After the rest of `main`, a second access to `total` modifies it.
-            let lend = try #require(body.blocks[0].statements.first { if case .begin = $0 { true } else { false } })
-            guard case .begin(_, var access) = lend else { return }
+            var access = try #require(beginning(of: body.blocks[0].statements[try lendOfTotal(in: body)]))
             access.kind = .modify
             body.blocks[0].statements += [.begin(AccessID(index: 1), access), .end(AccessID(index: 1))]
         },

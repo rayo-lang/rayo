@@ -22,13 +22,19 @@ struct AccessScopeTests {
     }
 
     @Test func `an access that ends once on every path from its beginning is no violation`() throws {
-        let main = try LendingMain()
-        let program = try main.running([
-            block(main.begin(0), main.lend(0), then: .branch(to: .bb(1), or: .bb(2))),
-            block(main.end(0), then: .goto(.bb(3))),
-            block(main.end(0), then: .goto(.bb(3))),
-            block(then: .return(nil)),
-        ])
+        // The access that `view` depends on begins before the branch, and the test ends it after its last use on
+        // each path, in `bb1` and `bb2`, as the ownership stage does.
+        var program = try lowered("""
+            func main() {
+                let x = 1
+                ref let view = &x
+                if x > 0 { _ = view } else { _ = view }
+            }
+            """)
+        try program.changeBody(of: "main.main()") { body in
+            body.blocks[1].statements.append(.end(AccessID(index: 0)))
+            body.blocks[2].statements.append(.end(AccessID(index: 0)))
+        }
         #expect(IRVerifier.verify(program, from: .ownership) == nil)
     }
 
@@ -57,11 +63,11 @@ struct AccessScopeTests {
     }
 
     @Test func `a block that no path reaches is no violation, whatever its accesses`() throws {
-        let main = try LendingMain()
-        let program = try main.running([
-            block(then: .return(nil)),
-            block(main.begin(0), then: .return(nil)),
-        ])
+        // The test ends the first access, which a path reaches, and leaves the one after the `return` unended.
+        var program = try lowered(lendingAfterAReturn)
+        try program.changeBody(of: "main.main()") { body in
+            try body.insert([.end(AccessID(index: 0))], afterTheCallLent: AccessID(index: 0))
+        }
         #expect(IRVerifier.verify(program, from: .ownership) == nil)
     }
 }
@@ -76,7 +82,7 @@ private let unscopedAccesses = [
         testDescription: "an access ended on one path but not on the other",
         blocks: { main in
             [
-                block(main.begin(0), then: .branch(to: .bb(1), or: .bb(2))),
+                block(main.begin(0), then: .eitherWay(to: .bb(1), or: .bb(2))),
                 block(main.end(0), then: .return(nil)),
                 block(then: .return(nil)),
             ]
@@ -92,7 +98,7 @@ private let unscopedAccesses = [
         testDescription: "an access ended on a path that never began it",
         blocks: { main in
             [
-                block(then: .branch(to: .bb(1), or: .bb(2))),
+                block(then: .eitherWay(to: .bb(1), or: .bb(2))),
                 block(main.begin(0), main.end(0), then: .return(nil)),
                 block(main.end(0), then: .return(nil)),
             ]
@@ -113,7 +119,7 @@ private let unscopedAccesses = [
         testDescription: "a block entered holding an access on one path and not on another",
         blocks: { main in
             [
-                block(main.begin(0), then: .branch(to: .bb(1), or: .bb(2))),
+                block(main.begin(0), then: .eitherWay(to: .bb(1), or: .bb(2))),
                 block(main.end(0), then: .goto(.bb(3))),
                 block(then: .goto(.bb(3))),
                 block(then: .return(nil)),

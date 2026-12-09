@@ -3,8 +3,9 @@ import RayoIR
 import RayoSource
 import Testing
 
-// A verifier's test needs IR that breaks one of the IR's rules, which no stage given a checked program makes, so no
-// source lowers to it. These change lowered IR, so that each such test breaks one rule of IR that source gave.
+// A verifier's test needs IR that breaks one of the IR's rules. Lowering and the ownership stage keep every rule, so
+// no source gives such IR: these helpers change the IR a source lowers to, in Swift, to break the one rule a test
+// checks.
 
 extension IRProgram {
     /// The ID of the function whose qualified name is `name`, such as `main.f(_: Int)`.
@@ -74,11 +75,12 @@ extension IRBody {
         return LocalID(index: index)
     }
 
-    /// Changes the last statement of the entry block, the last that a test's source writes, by `change`.
-    mutating func changeLastStatement(by change: (inout Statement) throws -> Void) throws {
+    /// Changes the last statement of the entry block, the last that a test's source writes, by `change`, which may
+    /// add locals to the body.
+    mutating func changeLastStatement(by change: (inout Statement, inout IRBody) throws -> Void) throws {
         let last = blocks[0].statements.popLast()
         var statement = try #require(last)
-        try change(&statement)
+        try change(&statement, &self)
         blocks[0].statements.append(statement)
     }
 
@@ -140,14 +142,14 @@ extension Statement {
 extension Rvalue {
     /// Replaces, with `operand`, the operand at `index`, in the order the value evaluates its operands. A call's
     /// operand is its argument at `index`.
-    mutating func replaceOperand(_ index: Int, with operand: Operand) {
+    fileprivate mutating func replaceOperand(_ index: Int, with operand: Operand) {
         self = switch self {
         case .operand: .operand(operand)
         case .unary(let op, _): .unary(op, operand)
         case .binary(let op, let left, let right): index == 0 ? .binary(op, operand, right) : .binary(op, left, operand)
         case .call(let callee, let arguments):
-            .call(callee, arguments: arguments.replacing(index, with: .operand(operand)))
-        case .array(let elements, let element): .array(elements.replacing(index, with: operand), of: element)
+            .call(callee, arguments: arguments.replacingElement(at: index, with: .operand(operand)))
+        case .array(let elements, let element): .array(elements.replacingElement(at: index, with: operand), of: element)
         case .filledArray(_, let count): .filledArray(operand, count: count)
         case .index(_, let count): .index(operand, below: count)
         }
@@ -156,7 +158,7 @@ extension Rvalue {
 
 extension Array {
     /// The array with its element at `index` replaced by `element`.
-    func replacing(_ index: Int, with element: Element) -> [Element] {
+    fileprivate func replacingElement(at index: Int, with element: Element) -> [Element] {
         var replaced = self
         replaced[index] = element
         return replaced

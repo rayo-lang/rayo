@@ -52,7 +52,8 @@ struct IllTypedIRTests {
             declaration.parameters[0].type = .int
             declaration.spellNameFromParameters()
         }
-        // Std's functions come after the program's, so the violation is of std's `f`.
+        // Checking refuses a C symbol that two declarations give other types. Std's functions come after the
+        // program's, so the violation is of std's `f`.
         let message = "the IR declares the C function 'std.f(_: Int)' by the symbol 'f', which the C function "
             + "'main.f(_: Int32)' declares with other types"
         let violation = IRViolation(function: "std.f(_: Int)", message: message)
@@ -82,6 +83,7 @@ struct IllTypedIRTests {
 
     @Test func `a primary initializer with a body, or that makes another type than its struct, is a violation`()
         throws {
+        // Lowering gives a primary initializer no body, and checking makes it of its struct.
         let program = try lowered(program(running: "let pair = Pair(count: 1)\n_ = pair.count"))
         let initializer = "main.Pair(count: Int)"
 
@@ -99,6 +101,7 @@ struct IllTypedIRTests {
     }
 
     @Test func `a C function with a body, or that a run starts at, is a violation`() throws {
+        // A C function has no body to lower, and a run starts only at `main`.
         let program = try lowered(program(running: "_ = unsafe f(1)"))
         let f = "main.f(_: Int32)"
         let cFunction = try program.id(of: f)
@@ -185,12 +188,7 @@ extension IRProgram {
     fileprivate mutating func changeLastStatement(
         of function: String = mainFunction, by change: (inout Statement, inout IRBody) throws -> Void,
     ) throws {
-        try changeBody(of: function) { body in
-            let last = body.blocks[0].statements.popLast()
-            var statement = try #require(last)
-            try change(&statement, &body)
-            body.blocks[0].statements.append(statement)
-        }
+        try changeBody(of: function) { try $0.changeLastStatement(by: change) }
     }
 
     /// Changes the terminator of the block of `function` at `index` by `change`, which may add locals to the body.

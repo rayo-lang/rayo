@@ -161,7 +161,7 @@ private let namedElements = [
         testDescription: "an operand that moves the element",
         naming: "_ = a[i]",
         change: { body in
-            try body.changeLastStatement { statement in
+            try body.changeLastStatement { statement, _ in
                 guard case .compute(_, .operand(.read(let place, let range)), _) = statement else {
                     throw MissingPart.computation
                 }
