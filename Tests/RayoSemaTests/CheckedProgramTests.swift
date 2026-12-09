@@ -1,3 +1,4 @@
+import RayoCheckedProgram
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
