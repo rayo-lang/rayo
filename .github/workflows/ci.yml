@@ -345,7 +345,7 @@ jobs:
       # Valgrind runs rayoc about 40 times slower, so these take about two minutes a side.
       # Printing costs little past checking, and a release compile's cost is mostly LLVM's.
       SIZES: 50,100,200
-      STOPS: check,compile-debug
+      STOPS: parse,check,compile-debug
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/linux-toolchain

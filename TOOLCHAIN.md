@@ -79,7 +79,7 @@ python3 Benchmarks/benchmark.py
 python3 Benchmarks/benchmark.py --filter check/
 ```
 
-Each benchmark runs `rayoc` to one stop point over one program, and is named `stop/program-size`, such as `check/loops-800`. `check` runs `rayoc --check`, which runs every check and prints nothing. `emit-checked` and `emit-ir` print the checked program or the IR, and `compile-debug` and `compile-release` compile to object code. What a stop point does past checking costs the difference from `check`, which the script prints as each stage's cost.
+Each benchmark runs `rayoc` to one stop point over one program, and is named `stop/program-size`, such as `check/loops-800`. `parse` runs `rayoc --parse`, which parses the file and std's prelude and prints nothing. `check` runs `rayoc --check`, which runs every check and prints nothing. `emit-checked` and `emit-ir` print the checked program or the IR, and `compile-debug` and `compile-release` compile to object code. Checking costs the difference from `parse`, and what a stop point does past checking the difference from `check`, which the script prints as each stage's cost.
 
 - `loops-M` is a `main` of M copies of a block of two loops over an array of eight structs, each copy with names of its own: 16 M + 5 lines.
 - `ref-let-loops-M` is a `main` of M copies of a block that borrows a `var` with a `ref let`, which stays in scope to the end, and loops three times reading it: 7 M + 2 lines.
@@ -98,7 +98,7 @@ On Linux, `--counter valgrind` has Valgrind's Cachegrind count the instructions 
 The size of the environment and of the arguments, and Swift's random hash seed, each move that count by up to 0.14%. So the script runs a copy of `rayoc` from a temporary directory in `/tmp`, which is also its working directory, with only `SWIFT_DETERMINISTIC_HASHING=1` in its environment. Its count then varies by under 0.002%, from run to run and between builds from two checkouts, even on a virtual machine whose processor counts nothing, so it measures one run. Valgrind runs `rayoc` about 40 times slower, so measure small sizes with it:
 
 ```sh
-python3 Benchmarks/benchmark.py --counter valgrind --sizes 50,100,200 --stops check,compile-debug
+python3 Benchmarks/benchmark.py --counter valgrind --sizes 50,100,200 --stops parse,check,compile-debug
 ```
 
 A baseline is a saved run to compare later runs with. The script names it for the commit it measured, and records what you say the code at that commit is, the machine and how it was measured:
@@ -110,7 +110,7 @@ python3 Benchmarks/benchmark.py --compare 2042c3c1
 
 A comparison fails where a benchmark's instructions rise more than 5% over the baseline's, since the system's count varies by up to 2.8% between runs, or more than 1% under Valgrind; `--threshold` names another. A baseline counted one way is never compared with a run counted the other. Peak memory and wall-clock time are reported, never compared, since peak memory varies by up to 11% between runs of one `rayoc` and wall-clock time with the machine's load.
 
-CI's benchmark job compares each pull request that changes the compiler with its base, both measured in the same job on Linux with the command above. GitHub's runners are virtual machines whose processors count no instructions, so Valgrind counts them there. The job measures only checking and a debug compile: printing costs little past checking, and LLVM's optimisations make most of a release compile's cost.
+CI's benchmark job compares each pull request that changes the compiler with its base, both measured in the same job on Linux with the command above. GitHub's runners are virtual machines whose processors count no instructions, so Valgrind counts them there. The job measures parsing, checking and a debug compile: printing costs little past checking, and LLVM's optimisations make most of a release compile's cost.
 
 ## How rayo and rayoc work together
 
@@ -122,6 +122,7 @@ CI's benchmark job compares each pull request that changes the compiler with its
 
 | Command line | Does |
 | --- | --- |
+| `rayoc --parse [--] <file>` | Parses the file and reports its syntax errors, checking nothing and writing no file |
 | `rayoc --check [--] <file>` | Checks the file, a program or a library, and writes no file |
 | `rayoc --emit=checked [--] <file>` | Checks the file, and prints its checked program as text |
 | `rayoc --emit=ir [--] <file>` | Checks the file, and prints its Rayo IR as text, for a person to read |

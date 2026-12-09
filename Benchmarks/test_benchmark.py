@@ -116,8 +116,9 @@ class RegressionTests(unittest.TestCase):
 
 
 class StageCostTests(unittest.TestCase):
-    def test_what_each_run_does_past_checking_costs_the_difference_from_checking(self):
+    def test_checking_costs_the_difference_from_parsing_and_each_stage_past_it_the_difference_from_checking(self):
         current = {
+            'parse/loops-200': measures(100, 20),
             'check/loops-200': measures(280, 28),
             'emit-checked/loops-200': measures(300, 30),
             'emit-ir/loops-200': measures(330, 30),
@@ -126,7 +127,7 @@ class StageCostTests(unittest.TestCase):
         }
 
         self.assertEqual(stage_costs(current, 'loops-200'), {
-            'printing the checked program': 20, 'printing the IR': 50, 'debug emitting': 620,
+            'checking': 180, 'printing the checked program': 20, 'printing the IR': 50, 'debug emitting': 620,
             'release emitting': 1720,
         })
 
@@ -203,6 +204,7 @@ These rose past the threshold:
 class ArgumentTests(unittest.TestCase):
     def test_stops_names_the_stop_points_to_measure_in_the_order_rayoc_reaches_them(self):
         self.assertEqual(parse_arguments(['--stops', 'compile-debug,check']).stops, ['check', 'compile-debug'])
+        self.assertEqual(parse_arguments(['--stops', 'check,parse']).stops, ['parse', 'check'])
         self.assertEqual(parse_arguments([]).stops, [stop for stop, _ in STOP_POINTS])
 
     def test_a_stop_point_rayoc_has_none_of_is_an_error(self):
