@@ -234,7 +234,7 @@ public struct Lexer: ~Copyable {
             if let byte = peek(), isIdentifierContinue(byte) {
                 // A letter or a digit beyond the radix runs on from the digits; the error covers it and the rest of
                 // the word.
-                skipInvalidDigits(from: byte, radix: radix)
+                invalidDigitError(skippingFrom: byte, radix: radix)
             } else if digits.count == 0 {
                 // A prefix with no digits after it.
                 .missingDigits(prefix: String(decoding: bytes[start.offset..<prefixEnd], as: UTF8.self))
@@ -275,9 +275,9 @@ public struct Lexer: ~Copyable {
         return (value, count, overflowed)
     }
 
-    /// Skips the rest of a word that runs on from a literal's digits at `byte`, a letter or a digit beyond `radix`,
-    /// and returns the error that names it.
-    private mutating func skipInvalidDigits(from byte: borrowing UInt8, radix: borrowing Int) -> ErrorCode {
+    /// The error for a word that runs on from a literal's digits at `byte`, a letter or a digit beyond `radix`, once
+    /// the rest of the word is skipped.
+    private mutating func invalidDigitError(skippingFrom byte: borrowing UInt8, radix: borrowing Int) -> ErrorCode {
         while let next = peek(), isIdentifierContinue(next) { advance() }
         return .invalidDigit(digit: String(UnicodeScalar(copy byte)), base: baseName(of: radix))
     }
@@ -322,10 +322,7 @@ private func isIdentifierStart(_ byte: borrowing UInt8) -> Bool {
 }
 
 private func isIdentifierContinue(_ byte: borrowing UInt8) -> Bool {
-    switch byte {
-    case UInt8(ascii: "0")...UInt8(ascii: "9"): true
-    default: isIdentifierStart(byte)
-    }
+    if isDigit(byte) { true } else { isIdentifierStart(byte) }
 }
 
 private func digitValue(_ byte: borrowing UInt8) -> Int? {

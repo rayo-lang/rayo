@@ -51,7 +51,7 @@ public struct Parser: ~Copyable {
         let (tokens, lexerErrors) = Lexer.tokenize(bytes, in: file)
         guard let tokens else { return (nil, lexerErrors) }
 
-        var parser = Parser(consume bytes, tokens: consume tokens, lexerErrors: consume lexerErrors)
+        var parser = Parser(bytes, tokens: consume tokens, lexerErrors: consume lexerErrors)
         let file = parser.parseFile()
         return (file, parser.diagnostics.inSourceOrder)
     }

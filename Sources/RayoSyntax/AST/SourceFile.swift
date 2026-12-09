@@ -18,11 +18,12 @@ public struct SourceFile: Sendable {
 
     /// The source that `range` covers as one line of Rayo, for an error to name it by: without comments or the
     /// parentheses around the whole, and with a `;` for each newline that ends a statement.
-    public func spelling(of range: consuming SourceRange) -> String {
+    public func spelling(of range: borrowing SourceRange) -> String {
         // The tokens that `range` covers, without the parentheses around them all.
+        let start = range.start.offset
+        let end = range.end.offset
         var covered = tokens.filter { token in
-            token.kind != .eof
-                && range.start.offset <= token.range.start.offset && token.range.end.offset <= range.end.offset
+            token.kind != .eof && start <= token.range.start.offset && token.range.end.offset <= end
         }
         while Self.isParenthesized(covered.span) {
             covered.removeFirst()

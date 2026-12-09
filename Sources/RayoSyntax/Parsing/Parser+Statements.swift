@@ -144,7 +144,7 @@ extension Parser {
             let type = consume(.colon) ? try parseType() : nil
             if kind.refersToPlace, !current.isPunct(.assign) { throw fail(ErrorCode.missingReferencedPlace) }
             let value = consume(.assign) ? try parseExpression() : nil
-            return Binding(name: name, nameRange: nameRange, type: consume type, value: consume value)
+            return Binding(name: consume name, nameRange: nameRange, type: consume type, value: consume value)
         } catch {
             throw StatementFailure(boundNames: boundNames + [name])
         }

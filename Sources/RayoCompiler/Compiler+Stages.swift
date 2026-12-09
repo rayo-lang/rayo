@@ -76,7 +76,7 @@ extension Compiler {
     private static func syntaxTree(
         of source: consuming [UInt8], in file: borrowing SourceFileID, errors: inout [Diagnostic],
     ) -> SourceFile? {
-        let (tree, diagnostics) = Parser.parse(consume source, in: file)
+        let (tree, diagnostics) = Parser.parse(source, in: file)
         errors += diagnostics
         return tree
     }

@@ -47,8 +47,8 @@ extension Parser {
     }
 
     /// How many levels deep, in parts of the kind `part`, the part being parsed lies. It reads and writes with `get`
-    /// and `set`, since a `borrow` or `mutate` accessor can't pick between stored properties, and takes its part as a
-    /// copy, since a subscript can't borrow its index.
+    /// and `set`, since a `borrow` or `mutate` accessor can't pick between stored properties. Its callers hand it a
+    /// copy of a borrowed part, since the compiler fails on a borrowed one where `self` is noncopyable.
     private subscript(depthIn part: CappedPart) -> Int {
         get {
             switch part {
