@@ -208,8 +208,9 @@ struct MangledSymbolTests {
         ".Y4mainF1f0B9_E", ".Y4mainF1f0B_E", ".Y4mainF1f0NBz_1SEE", ".YB_F1fE", ".Y4mainF1f0N3std5ArrayIB8_K1_EEE",
         // A list of generic arguments holds one at least.
         ".Y4mainF1f0N3std5ArrayIEEE",
-        // A module's own function follows `F`, and a static function its struct and `S`.
-        ".YN4main4PairEF1fE", ".Y4mainS1fE",
+        // A module's own function follows `F`, and a static function its struct and `S`, as a method follows its
+        // struct and `M`.
+        ".YN4main4PairEF1fE", ".Y4mainS1fE", ".Y4mainM1fE",
     ])
     func `a name that isn't a symbol the scheme gives demangles to nothing`(name: String) {
         #expect(Demangler.qualifiedName(of: name) == nil)

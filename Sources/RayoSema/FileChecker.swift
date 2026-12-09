@@ -528,18 +528,10 @@ final class FileChecker {
         // The function is named by the types its parameters resolve to, so a C alias written there names the type it
         // stands for, as every later stage does.
         let namespace = function.signature.namespace
-        let parameters = receiverParameter(of: namespace) + function.signature.parameters.compactMap(\.declared)
+        let parameters = namespace.receiverParameter + function.signature.parameters.compactMap(\.declared)
         let name = FunctionDeclaration.name(function.signature.name, parameters: parameters)
         return FunctionDeclaration(name: name, module: module, parameters: parameters, result: result,
                                    kind: function.kind.functionKind, owner: namespace.declaredOwner)
-    }
-
-    /// The parameter that takes a method's receiver, as the checked program declares it: its first, labeled `self`. A
-    /// function of any other namespace has none.
-    private func receiverParameter(of namespace: FunctionNamespace) -> [FunctionParameter] {
-        guard case .methods(let owner, let receiver) = namespace else { return [] }
-        return [FunctionParameter(label: Keyword.`self`.rawValue, convention: receiver,
-                                  type: .named(.structure(owner)))]
     }
 
     /// The body of the function `id`, checked when this first asks for it.

@@ -1,4 +1,5 @@
 import RayoCheckedProgram
+import RayoSyntax
 
 /// Where a function's name is declared. It decides which calls find the function by its bare name, and which one a call
 /// takes when several fit it equally.
@@ -37,6 +38,14 @@ enum FunctionNamespace: Equatable {
         case .staticMembers(let id): .staticFunction(of: id)
         case .methods(let id, _): .method(of: id)
         }
+    }
+
+    /// The parameter that takes a method's receiver, as the checked program declares it: its first, labeled `self`. A
+    /// function of any other namespace has none.
+    var receiverParameter: [FunctionParameter] {
+        guard case .methods(let owner, let receiver) = self else { return [] }
+        let type = RayoType.named(.structure(owner))
+        return [FunctionParameter(label: Keyword.`self`.rawValue, convention: receiver, type: type)]
     }
 
     /// How near a body that sees the namespace is to it, from 0 for the nearest: a struct's methods are nearer to its

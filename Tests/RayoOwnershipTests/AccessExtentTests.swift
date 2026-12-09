@@ -115,8 +115,7 @@ struct AccessExtentTests {
 
     @Test func `a copy for a call that lends its place for change is read before the access, so conflicts with none`()
         throws {
-        // The call takes its second argument as a copy of the place it lends for change, read before its access
-        // begins.
+        // A call reads the operands it copies before the accesses it passes begin.
         let source = """
             func main() {
                 var x = 1
