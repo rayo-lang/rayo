@@ -37,7 +37,7 @@ func "main.E.hit(self: mutable &E, _: Int)"(self: mutable &E, _: Int) -> Void {
   param %0 self: mutable &E @9:19-9:22
   param %1 damage: Int @9:25-9:31
 bb0:
-  %0.0 @9:40-9:42 = subtract checked read %0.0 @9:40-9:42, read %1 @9:46-9:52 @9:40-9:42
+  %0.0 @9:40-9:42 = subtract read %0.0 @9:40-9:42, read %1 @9:46-9:52 @9:40-9:42
   return
 }
 

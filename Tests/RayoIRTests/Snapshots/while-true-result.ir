@@ -20,7 +20,7 @@ bb0:
 bb1:
   goto bb2
 bb2:
-  %1 @7:9-7:10 = add checked read %1 @7:9-7:10, 1 @7:9-7:10
+  %1 @7:9-7:10 = add read %1 @7:9-7:10, 1 @7:9-7:10
   declare %2
   %2 @8:12-8:17 = greater read %1 @8:12-8:13, read %0 @8:16-8:17 @8:12-8:17
   branch read %2 @8:12-8:17, bb4, bb5

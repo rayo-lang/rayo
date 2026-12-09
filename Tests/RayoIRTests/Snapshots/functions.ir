@@ -12,7 +12,7 @@ func "main.double(_: Int, by: Bool)"(_: Int, by: Bool) -> Int {
   temp %2: Int
 bb0:
   declare %2
-  %2 @4:42-4:47 = multiply checked read %0 @4:42-4:43, 2 @4:42-4:47
+  %2 @4:42-4:47 = multiply read %0 @4:42-4:43, 2 @4:42-4:47
   return read %2 @4:42-4:47
 bb1:
   unreachable

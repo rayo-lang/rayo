@@ -18,7 +18,7 @@ struct LocalRetirementTests {
               declare %0
               %0 = operand 1
               declare %1
-              %1 = add checked read %0, 2
+              %1 = add read %0, 2
               retire %0
               begin a0 read %1
               _ = call "main.show(_: &Int)"(a0)
@@ -122,7 +122,7 @@ struct LocalRetirementTests {
               branch read %1, bb2, bb3
             bb2:
               retire %1
-              %0 = add checked read %0, 1
+              %0 = add read %0, 1
               goto bb1
             bb3:
               retire %1

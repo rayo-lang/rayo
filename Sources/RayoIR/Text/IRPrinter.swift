@@ -217,21 +217,19 @@ public enum IRPrinter {
         "\"\(name)\""
     }
 
-    /// The name of a unary operator, with its overflow mode where it has one, such as `negate checked`.
     private static func name(of op: IRUnaryOperator) -> String {
         switch op {
-        case .negate(let mode): "negate \(name(of: mode))"
+        case .negate: "negate"
         case .not: "not"
         }
     }
 
-    /// The name of a binary operator, with its overflow mode where it has one, such as `add wrapping`.
     private static func name(of op: IRBinaryOperator) -> String {
         switch op {
-        case .add(let mode): "add \(name(of: mode))"
-        case .subtract(let mode): "subtract \(name(of: mode))"
-        case .multiply(let mode): "multiply \(name(of: mode))"
-        case .divide(let mode): "divide \(name(of: mode))"
+        case .add: "add"
+        case .subtract: "subtract"
+        case .multiply: "multiply"
+        case .divide: "divide"
         case .remainder: "remainder"
         case .equal: "equal"
         case .notEqual: "notEqual"
@@ -239,13 +237,6 @@ public enum IRPrinter {
         case .lessEqual: "lessEqual"
         case .greater: "greater"
         case .greaterEqual: "greaterEqual"
-        }
-    }
-
-    private static func name(of mode: OverflowMode) -> String {
-        switch mode {
-        case .checked: "checked"
-        case .wrapping: "wrapping"
         }
     }
 }
