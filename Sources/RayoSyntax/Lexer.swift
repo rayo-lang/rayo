@@ -126,8 +126,8 @@ public struct Lexer: ~Copyable {
             return lexNumber(from: start)
         }
         // The longest punctuation that matches wins, so `->` lexes as one token and not as `-` and `>`.
-        for punct in Punct.byLengthDescending where matches(punct.rawValue) {
-            for _ in punct.rawValue.utf8 { advance() }
+        if let (punct, length) = Punct.spellings.longestPrefix(of: bytes.span, from: index) {
+            for _ in 0..<length { advance() }
             return Token(.punct(punct), range(from: start))
         }
         // Any other character starts no token of the language.
@@ -216,9 +216,14 @@ public struct Lexer: ~Copyable {
     /// Lexes a word as a keyword, or else as an identifier.
     private mutating func lexIdentifier(from start: borrowing SourceLocation) -> Token {
         while let byte = peek(), isIdentifierContinue(byte) { advance() }
-        let text = String(decoding: bytes[start.offset..<index], as: UTF8.self)
+        let word = start.offset..<index
+        // A keyword is found from the word's bytes, so only an identifier's text is made into a string.
         let kind: TokenKind =
-            if let keyword = Keyword(rawValue: text) { .keyword(keyword) } else { .identifier(consume text) }
+            if let keyword = Keyword.spellings.exactMatch(of: bytes.span, in: word) {
+                .keyword(keyword)
+            } else {
+                .identifier(String(decoding: bytes[word], as: UTF8.self))
+            }
         return Token(consume kind, range(from: start))
     }
 

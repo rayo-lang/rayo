@@ -36,7 +36,7 @@ public struct Binding: Sendable {
     public var value: Expr?
 }
 
-public enum AssignOperator: String, Sendable, Hashable {
+public enum AssignOperator: String, Sendable, Hashable, CaseIterable {
     case assign = "="
     case add = "+="
     case subtract = "-="
