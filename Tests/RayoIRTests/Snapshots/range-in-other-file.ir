@@ -1,0 +1,13 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+bb0:
+  _ = call "std.show(_: Int)"(1) @2:5-2:12
+  return
+}
+
+func "std.show(_: Int)"(_: Int) -> Void {
+  param %0 n: Int @#1 1:13-1:14
+bb0:
+  return
+}

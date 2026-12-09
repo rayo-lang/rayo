@@ -124,7 +124,7 @@ CI's benchmark job compares each pull request that changes the compiler with its
 | --- | --- |
 | `rayoc --check [--] <file>` | Checks the file, a program or a library, and writes no file |
 | `rayoc --emit=checked [--] <file>` | Checks the file, and prints its checked program as text |
-| `rayoc --emit=ir [--] <file>` | Checks the file, and prints its Rayo IR as text, which reads back into the same IR |
+| `rayoc --emit=ir [--] <file>` | Checks the file, and prints its Rayo IR as text, for a person to read |
 | `rayoc [--debug \| --release] -o <object file> [--] <file>` | Compiles the file, which must have a `main`, to object code for the host, in release mode where no mode is named, and writes it to the object file |
 
 `--` ends the options, so the file after it may be named like one; `rayo` always passes it. A program with only warnings compiles.

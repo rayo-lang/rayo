@@ -9,7 +9,7 @@ public struct ModuleName: Hashable, Sendable, CustomStringConvertible {
     public let description: String
 
     /// The module `name` names, which holds no dot, since a dot ends a module's name in a qualified name.
-    init(_ name: String) {
+    private init(_ name: String) {
         precondition(!name.isEmpty && !name.contains("."), "a module's name is a word, with no dot")
         description = name
     }

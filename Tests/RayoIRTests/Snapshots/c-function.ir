@@ -1,0 +1,11 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+  let %0 n: Int32 @2:9-2:10
+bb0:
+  declare %0
+  %0 @2:9-2:10 = call "main.magnitude(_: Int32)"(Int32 -7) @2:13-2:33
+  return
+}
+
+extern(c, "magnitude") func "main.magnitude(_: Int32)"(_: Int32) -> Int32
