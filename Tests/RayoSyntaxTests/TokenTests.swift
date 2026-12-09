@@ -27,6 +27,12 @@ struct TokenTests {
         #expect(lexed.map(\.kind) == [.identifier("a"), .punct(punct), .identifier("b"), .eof])
     }
 
+    @Test(arguments: Punct.allCases)
+    func `each punctuation lexes as one token at the end of the file`(punct: Punct) {
+        let (lexed, _) = Lexer.tokenize("a\(punct.rawValue)")
+        #expect(lexed.map(\.kind) == [.identifier("a"), .punct(punct), .eof])
+    }
+
     @Test(arguments: Keyword.allCases)
     func `each keyword lexes as a keyword, and a word one letter longer or shorter as an identifier`(
         keyword: Keyword,

@@ -23,7 +23,6 @@ public enum Punct: String, Sendable, CaseIterable {
 
     // Each operator is picked by its case, not found from its spelling, since matching strings costs the lexer and the
     // parser a search on every token they ask about.
-
     var unaryOperator: UnaryOperator? {
         switch self {
         case .minus: .negate

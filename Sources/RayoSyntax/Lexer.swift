@@ -126,7 +126,7 @@ public struct Lexer: ~Copyable {
             return lexNumber(from: start)
         }
         // The longest punctuation that matches wins, so `->` lexes as one token and not as `-` and `>`.
-        if let (punct, length) = Punct.spellings.longestPrefix(of: bytes.span, from: index) {
+        if let (punct, length) = Punct.spellings.longestMatch(of: bytes.span, from: index) {
             for _ in 0..<length { advance() }
             return Token(.punct(punct), range(from: start))
         }

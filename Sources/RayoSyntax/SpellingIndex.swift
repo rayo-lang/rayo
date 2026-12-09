@@ -2,53 +2,94 @@
 /// first, so the lexer finds a case by comparing a few bytes in place of building and matching strings.
 struct SpellingIndex<Spelled: CaseIterable & RawRepresentable & Sendable>: ~Copyable, Sendable
 where Spelled.RawValue == String {
-    /// For each ASCII byte, the cases whose spelling starts with it, longest first, each with its spelling's bytes.
-    private let byFirstByte: [[(spelled: Spelled, spelling: [UInt8])]]
+    /// A case, and where its spelling's bytes sit in `spellingBytes`.
+    private struct Entry: Sendable {
+        let spelled: Spelled
+        let start: Int
+        let count: Int
+    }
+
+    /// The cases, in order of their spelling's first byte, and longest first among those that share it.
+    private let entries: [Entry]
+
+    /// Every case's spelling, one after another.
+    private let spellingBytes: [UInt8]
+
+    /// For each ASCII byte, where its cases start in `entries`, and last the number of entries, so byte `b`'s cases
+    /// sit at `firstEntries[b]..<firstEntries[b + 1]`. It's an array, since each lookup copies an inline one whole.
+    private let firstEntries: [Int]
 
     init() {
-        var groups = Array(repeating: [(spelled: Spelled, spelling: [UInt8])](), count: 128)
-        for spelled in Spelled.allCases {
-            let spelling = Array(spelled.rawValue.utf8)
-            groups[Int(spelling[0])].append((spelled, spelling))
+        // Order the spellings so that the first one a lookup finds to match is the longest.
+        let spellings = Spelled.allCases
+            .map { spelled in (spelled: spelled, bytes: Array(spelled.rawValue.utf8)) }
+            .sorted { Self.isOrdered($0.bytes, before: $1.bytes) }
+
+        // Lay the spellings end to end, and count the cases that start with each byte.
+        var entries: [Entry] = []
+        var spellingBytes: [UInt8] = []
+        var firstEntries = [Int](repeating: 0, count: 129)
+        for (spelled, bytes) in spellings {
+            precondition(bytes.first.map { $0 < 128 } == true, "a spelling must start with an ASCII byte")
+            entries.append(Entry(spelled: spelled, start: spellingBytes.count, count: bytes.count))
+            spellingBytes.append(contentsOf: bytes)
+            firstEntries[Int(bytes[0]) + 1] += 1
         }
-        byFirstByte = groups.map { group in group.sorted { $0.spelling.count > $1.spelling.count } }
+
+        // Each byte's cases start where those of every smaller byte end.
+        for byte in 1...128 { firstEntries[byte] += firstEntries[byte - 1] }
+
+        self.entries = entries
+        self.spellingBytes = spellingBytes
+        self.firstEntries = firstEntries
     }
 
     /// The case with the longest spelling that `bytes` hold from `start`, and that spelling's length, or nil where
     /// none does.
-    func longestPrefix(
+    func longestMatch(
         of bytes: borrowing Span<UInt8>, from start: borrowing Int,
     ) -> (spelled: Spelled, length: Int)? {
-        for candidate in candidates(startingWith: bytes[start])
-        where Self.holds(bytes, candidate.spelling, at: start, upTo: bytes.count) {
-            return (candidate.spelled, candidate.spelling.count)
+        let entries = entries.span
+        for position in positions(startingWith: bytes[start]) {
+            let entry = entries[position]
+            if holds(entry, in: bytes, at: start, upTo: bytes.count) { return (entry.spelled, entry.count) }
         }
         return nil
     }
 
     /// The case that the bytes in `range` spell whole, or nil where none does.
     func exactMatch(of bytes: borrowing Span<UInt8>, in range: borrowing Range<Int>) -> Spelled? {
-        for candidate in candidates(startingWith: bytes[range.lowerBound]) {
-            let isWholeRange = candidate.spelling.count == range.count
-            if isWholeRange, Self.holds(bytes, candidate.spelling, at: range.lowerBound, upTo: range.upperBound) {
-                return candidate.spelled
+        let entries = entries.span
+        for position in positions(startingWith: bytes[range.lowerBound]) {
+            let entry = entries[position]
+            let isWholeRange = entry.count == range.count
+            if isWholeRange, holds(entry, in: bytes, at: range.lowerBound, upTo: range.upperBound) {
+                return entry.spelled
             }
         }
         return nil
     }
 
-    /// The cases whose spelling starts with `byte`, longest first; none where it isn't ASCII.
-    private func candidates(startingWith byte: borrowing UInt8) -> [(spelled: Spelled, spelling: [UInt8])] {
-        byte < 128 ? byFirstByte[Int(copy byte)] : []
+    /// The positions in `entries` of the cases whose spelling starts with `byte`; none where it isn't ASCII.
+    private func positions(startingWith byte: borrowing UInt8) -> Range<Int> {
+        guard byte < 128 else { return 0..<0 }
+        let first = Int(copy byte)
+        return firstEntries[first]..<firstEntries[first + 1]
     }
 
-    /// Whether `bytes` hold `spelling` from `start`, with all of it before `end`.
-    private static func holds(
-        _ bytes: borrowing Span<UInt8>, _ spelling: borrowing [UInt8], at start: borrowing Int,
-        upTo end: borrowing Int,
+    /// Whether `bytes` hold the entry's spelling from `start`, with all of it before `end`.
+    private func holds(
+        _ entry: borrowing Entry, in bytes: borrowing Span<UInt8>, at start: borrowing Int, upTo end: borrowing Int,
     ) -> Bool {
-        guard start + spelling.count <= end else { return false }
-        for index in spelling.indices where bytes[start + index] != spelling[index] { return false }
+        guard start + entry.count <= end else { return false }
+        let spelling = spellingBytes.span
+        for offset in 0..<entry.count where bytes[start + offset] != spelling[entry.start + offset] { return false }
         return true
+    }
+
+    /// Whether spelling `first` comes before `second`: it starts with a smaller byte, or with the same byte and is
+    /// longer.
+    private static func isOrdered(_ first: borrowing [UInt8], before second: borrowing [UInt8]) -> Bool {
+        first.first == second.first ? first.count > second.count : (first.first ?? 0) < (second.first ?? 0)
     }
 }
