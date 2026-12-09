@@ -27,7 +27,7 @@ description: Read before writing Swift that declares a type or a parameter, hand
 ## Storage
 
 - **A heap value with one owner is a `UniqueBox`**, in place of a class that boxes it. A noncopyable recursive type holds its children this way.
-- **A growable buffer is a `UniqueArray`.** An `Array` stands where the buffer is copied, its holder is copyable, or the code needs a literal or a collection algorithm.
+- **A growable buffer is a `UniqueArray`.** An `Array` stands where the buffer is copied, its holder is copyable, or the code needs a literal or a collection member `UniqueArray` lacks, such as `map` or `last`.
 - **A buffer of fixed size is an `InlineArray`, written `[N of T]`**, in place of a tuple of one type.
 - **Contiguous memory is read through a `Span` and written through a `MutableSpan` or an `OutputSpan`**, in place of an unsafe buffer pointer. A function that reads elements by index takes a span its caller makes, since returning one is outside the language. A loop over a local collection, and a single subscript, stay as they are.
-- **Unsafe pointers appear only in calls to C, LLVM or the operating system**, inside the narrowest `withUnsafe…` closure.
+- **Unsafe pointers appear only in calls to C, LLVM or the operating system**: an out-parameter the call fills, a buffer inside the narrowest `withUnsafe…` closure, or the context handed to a new thread.
