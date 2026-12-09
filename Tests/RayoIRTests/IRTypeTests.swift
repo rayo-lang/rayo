@@ -1,5 +1,6 @@
 import RayoCheckedProgram
 import RayoIR
+import RayoLoweringTestSupport
 import RayoSemaTestSupport
 import RayoSource
 import Testing

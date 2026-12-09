@@ -259,6 +259,7 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Tests/SnapshotTesting` | Snapshot testing for other test targets: comparing a test's text with a file kept beside it |
 | `Tests/RayoLLVMTestSupport` | C stand-ins for the runtime's functions and for std's three `print`s in the LLVM tests |
 | `Tests/RayoSemaTestSupport` | The stand-in and empty preludes that checking's and lowering's tests see in place of std's |
+| `Tests/RayoLoweringTestSupport` | The lowering of a test's source to Rayo IR, which the tests of lowering and of each stage after it start from |
 
 ### Where a test goes
 
