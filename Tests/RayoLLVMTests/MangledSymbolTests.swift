@@ -150,7 +150,8 @@ struct MangledSymbolTests {
         // A struct's static function and a program's function of one name, and two structs' static functions.
         ("main.make()", "main.Pair.make()"),
         ("main.Pair.make()", "main.Other.make()"),
-        // A struct's method and its static function of one name, and two structs' methods.
+        // A struct's method and its static function of one name, and two structs' methods. No static function shares a
+        // method's qualified name, since no parameter may be labeled `self`, the method's receiver.
         ("main.Pair.make(self: &Pair)", "main.Pair.make()"),
         ("main.Pair.make(self: &Pair)", "main.Other.make(self: &Other)"),
     ])

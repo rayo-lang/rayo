@@ -248,10 +248,12 @@ extension Parser {
         return Argument(label: label, value: value, range: range(from: start))
     }
 
-    /// Parses `label ':'` before an argument's value, when it comes next, and returns the label.
+    /// Parses `label ':'` before an argument's value, when it comes next, and returns the label. `self` is reported,
+    /// and kept as the label.
     private mutating func parseArgumentLabel() -> String? {
         // A value with no `label:` in front of it has no label.
         guard let spelling = current.labelSpelling, peek().isPunct(.colon) else { return nil }
+        reportSelfLabel()
         advance()
         advance()
         return spelling

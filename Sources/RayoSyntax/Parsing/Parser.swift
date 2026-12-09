@@ -141,6 +141,12 @@ public struct Parser: ~Copyable {
         diagnostics.append(Diagnostic(code, at: range))
     }
 
+    /// Reports the label that comes next where it is `self`. A method's receiver is its first parameter, labeled
+    /// `self`, so a label the source writes as `self` would give another function a method's name.
+    mutating func reportSelfLabel() {
+        if current.isKeyword(.`self`) { report(.selfLabel) }
+    }
+
     /// What the parser found in `token`, as an error names it.
     private func found(_ token: Token) -> FoundToken {
         switch token.kind {

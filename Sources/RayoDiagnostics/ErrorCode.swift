@@ -150,6 +150,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(144, error: "'{modifier}' is written more than once")
     case repeatedModifier(modifier: String)
 
+    @Code(145, error: "'self' can't label a parameter or an argument, since it names a method's receiver")
+    case selfLabel
+
     // MARK: Checking
 
     // A checking error takes a number from 201 to 299, then from 401 onwards, since ownership errors hold 301 to 399.

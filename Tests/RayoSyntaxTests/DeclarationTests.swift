@@ -124,6 +124,17 @@ struct DeclarationTests {
         #expect(function.result?.spelling == "*[2 of Int]")
     }
 
+    @Test(arguments: [
+        ("func f(self p: &Int) {}", "1:8"),
+        ("func main() {\n    f(self: 1)\n}", "2:7"),
+    ])
+    func `'self' labels no parameter and no argument, since it names a method's receiver`(
+        source: String, position: String,
+    ) {
+        let message = "'self' can't label a parameter or an argument, since it names a method's receiver"
+        #expect(Parser.parse(source).diagnostics.map(\.description) == ["\(position): error[E0145]: \(message)"])
+    }
+
     @Test func `an 'extern' function is its language, its name, its parameters and its result, with no body`() {
         let file = Parser.parse("extern(c) func memcpy(_ to: *UInt8, from: *UInt8, _ count: UInt) -> *UInt8").file
         guard case .externFunction(let function)? = file.declarations.first else {

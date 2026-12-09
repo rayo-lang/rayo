@@ -69,7 +69,7 @@ heal(e: mutable boss, by: 10, overcharge: true)     // error: the first argument
 heal(mutable boss, overcharge: true, by: 10)        // error: 'by' comes before 'overcharge'
 ```
 
-A label may be a keyword, as `in` is in `index(of: h, in: handles)` ([12](../12-grammar/lexical.md#lexical)). Three kinds of call differ from a call to a named function:
+A label may be any keyword but `self`, as `in` is in `index(of: h, in: handles)` ([12](../12-grammar/lexical.md#lexical)). Three kinds of call differ from a call to a named function:
 
 - **Subscripts.** A subscript's parameter is unlabeled unless a label is written, so `list[i]` passes `i` to `subscript(i: UInt)`, and `a[as: Tooltip.self]` passes a type to a parameter written `as t`.
 - **Operators.** An operator's parameters take no labels, since `a + b` writes none ([05](../05-protocols-generics-and-closures/operators.md#operators)).

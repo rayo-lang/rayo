@@ -199,10 +199,12 @@ extension Parser {
         )
     }
 
-    /// Parses the label written before a parameter's name, `_` included, when one is.
+    /// Parses the label written before a parameter's name, `_` included, when one is. `self` is reported, and kept as
+    /// the label.
     private mutating func parseWrittenLabel() -> String? {
         // Anything but a word with a name after it is no label.
         guard let spelling = current.labelSpelling, case .identifier = peek().kind else { return nil }
+        reportSelfLabel()
         advance()
         return spelling
     }
