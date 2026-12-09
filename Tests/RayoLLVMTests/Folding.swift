@@ -10,18 +10,32 @@ enum Folding: Equatable {
     case unfolded
 }
 
-/// What a release build's optimiser folds `left op right` to.
-func folding(of op: IRBinaryOperator, _ left: Int64, _ right: Int64) throws -> Folding {
-    // Have the optimiser compute the operator, emitted in `g` on parameters, once it inlines `f`'s call of `g`.
-    var module = try OperatorModule(for: .release)
-    let (operation, _) = module.define("g", on: .ints) { emit, a, b in emit(op, a, b) }
-    let caller = module.defineCall("f", of: operation, left, right)
+/// What a release build's optimiser folds `left op right` to, written on two Ints.
+func folding(of op: String, _ left: Int64, _ right: Int64) throws -> Folding {
+    // Have the optimiser compute the operator, written in `g` on parameters, once it inlines `f`'s call of `g`.
+    let program = try executable("""
+        func g(_ a: Int, _ b: Int) -> Int {
+            a \(op) b
+        }
+        func f() -> Int {
+            g(\(left), \(right))
+        }
+        func main() {
+            _ = f()
+        }
+        """)
+    let programModule = try ProgramModule(for: .release)
+    programModule.emit(program)
     // `g` is exported too, since a hidden `g` would let the optimiser specialise it on one constant first, and
     // rewrite an operation LLVM leaves undefined before it sees the other.
-    try module.ready(exporting: ["f", "g"])
+    let f = "main.f()"
+    try LLVMEmitter.ready(programModule.emitter.module, for: programModule.target,
+                          exporting: [f, "main.g(_: Int, _: Int)"])
 
     // `f` and its instructions belong to the module, so it lives until they have been read.
-    return withExtendedLifetime(module) { folding(returnedBy: caller) }
+    return try withExtendedLifetime(programModule) {
+        folding(returnedBy: try function(named: f, in: programModule.emitter.module))
+    }
 }
 
 /// What the optimiser folds `function`'s result to.

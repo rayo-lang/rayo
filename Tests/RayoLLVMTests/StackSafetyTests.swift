@@ -7,17 +7,11 @@ struct StackSafetyTests {
     func `every function the program and the runtime define makes its frame safely on the host`(build: Build) throws {
         // `main` calls `answer()`, so the program defines a function of its own beside the runtime's.
         let program = try executable("""
-            main "main.main()"
-            func "main.main()"() -> Void {
-              temp %0: Int
-            bb0:
-              %0 @1:1-1:2 = call "main.answer()"() @1:1-1:2
-              _ = call "std.print(_: Int)"(read %0 @1:1-1:2) @1:1-1:2
-              return
+            func main() {
+                print(answer())
             }
-            func "main.answer()"() -> Int {
-            bb0:
-              return 42
+            func answer() -> Int {
+                42
             }
             """)
         let programModule = try ProgramModule(for: build)
@@ -45,13 +39,9 @@ struct StackSafetyTests {
     ) throws {
         // `main` fills an array of 32 MB and prints its last element, so the array stays in its frame.
         let program = try executable("""
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 a: [4000000 of Int] @1:1-1:1
-            bb0:
-              %0 @1:1-1:2 = fill 4000000 of 1 @1:1-1:2
-              \(printInt("%0[3999999]"))
-              return
+            func main() {
+                let a: [4000000 of Int] = .init(repeating: 1)
+                print(a[3999999])
             }
             """)
         let objectCode = try compile(program, for: build)
@@ -94,19 +84,13 @@ struct StackSafetyTests {
 
     /// A `main` with three arrays of 2147483640 bytes, each within the bound on one value, which take about 6 GiB.
     private let sixGiBOfSlots = """
-        main "main.main()"
-        func "main.main()"() -> Void {
-          var %0 a: [268435455 of Int] @1:1-1:1
-          var %1 b: [268435455 of Int] @1:1-1:1
-          var %2 c: [268435455 of Int] @1:1-1:1
-        bb0:
-          %0 @1:1-1:2 = fill 268435455 of 1 @1:1-1:2
-          %1 @1:1-1:2 = fill 268435455 of 2 @1:1-1:2
-          %2 @1:1-1:2 = fill 268435455 of 3 @1:1-1:2
-          \(printInt("%0[268435454]"))
-          \(printInt("%1[0]"))
-          \(printInt("%2[0]"))
-          return
+        func main() {
+            let a: [268435455 of Int] = .init(repeating: 1)
+            let b: [268435455 of Int] = .init(repeating: 2)
+            let c: [268435455 of Int] = .init(repeating: 3)
+            print(a[268435454])
+            print(b[0])
+            print(c[0])
         }
         """
 }

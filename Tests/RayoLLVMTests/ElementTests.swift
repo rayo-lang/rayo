@@ -5,43 +5,30 @@ import Testing
 struct ElementTests {
     @Test(arguments: [Build.debug, .release])
     func `an index outside the array panics at the index, in every build`(build: Build) throws {
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 a: [3 of Int] @1:1-1:1
-              var %1 i: UInt @1:1-1:1
-              temp %2: UInt
-            bb0:
-              %0 @1:1-1:2 = array of Int(1, 2, 3) @1:1-1:2
-              %1 @1:1-1:2 = operand UInt 3 @1:1-1:2
-              _ = call "std.print(_: Int)"(1) @1:1-1:2
-              %2 @1:1-1:2 = index read %1 @1:1-1:2 below 3 @5:19-5:20
-              _ = call "std.print(_: Int)"(read %0[%2] @1:1-1:2) @1:1-1:2
-              return
+        let source = """
+            func main() {
+                let a = [1, 2, 3]
+                let i: UInt = 3
+                print(1)
+                print(a[i])
             }
             """
-        #expect(try run(text, in: build) == .init(printed: "1\n", panic: "main.rayo:5:19: panic: index out of range\n"))
+        let panic = "main.rayo:5:13: panic: index out of range\n"
+        #expect(try run(source, in: build) == .init(printed: "1\n", panic: panic))
     }
 
     @Test(arguments: [Build.debug, .release])
     func `an index inside the array reads and writes the element at it, in every build`(build: Build) throws {
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 a: [3 of Int] @1:1-1:1
-              var %1 i: UInt @1:1-1:1
-              temp %2: UInt
-            bb0:
-              %0 @1:1-1:2 = array of Int(1, 2, 3) @1:1-1:2
-              %1 @1:1-1:2 = operand UInt 2 @1:1-1:2
-              %2 @1:1-1:2 = index read %1 @1:1-1:2 below 3 @1:1-1:2
-              \(printInt("%0[%2]"))
-              %0[%2] @1:1-1:2 = operand 9 @1:1-1:2
-              \(printInt("%0[2]"))
-              return
+        let source = """
+            func main() {
+                var a = [1, 2, 3]
+                let i: UInt = 2
+                print(a[i])
+                a[i] = 9
+                print(a[2])
             }
             """
-        #expect(try run(text, in: build) == .init(printed: "3\n9\n"))
+        #expect(try run(source, in: build) == .init(printed: "3\n9\n"))
     }
 
     @Test(arguments: [Build.debug, .release])
@@ -50,57 +37,36 @@ struct ElementTests {
     ) throws {
         // The element at index 1 changes twice, the second time in place, then the array is passed whole to `total`
         // and moved whole into another local.
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 a: [2 of Int] @1:1-1:1
-              var %1 b: [2 of Int] @1:1-1:1
-              temp %2: UInt
-              temp %3: Int
-            bb0:
-              %0 @1:1-1:2 = array of Int(1, 2) @1:1-1:2
-              %2 @1:1-1:2 = index UInt 1 below 2 @1:1-1:2
-              %0[%2] @1:1-1:2 = operand 7 @1:1-1:2
-              %0[%2] @1:1-1:2 = add checked read %0[%2] @1:1-1:2, 10 @1:1-1:2
-              begin a0 read %0 @1:1-1:2
-              %3 @1:1-1:2 = call "main.total(_: &[2 of Int])"(a0) @1:1-1:2
-              end a0
-              \(printInt("%3"))
-              %1 @1:1-1:2 = operand move %0 @1:1-1:2 @1:1-1:2
-              \(printInt("%1[0]"))
-              \(printInt("%1[1]"))
-              return
+        let source = """
+            func main() {
+                var a = [1, 2]
+                let i: UInt = 1
+                a[i] = 7
+                a[i] += 10
+                print(total(&a))
+                let b = consume a
+                print(b[0])
+                print(b[1])
             }
-            func "main.total(_: &[2 of Int])"(_: &[2 of Int]) -> Int {
-              param %0 a: &[2 of Int] @1:1-1:1
-              temp %1: Int
-            bb0:
-              %1 @1:1-1:2 = add checked read %0[0] @1:1-1:2, read %0[1] @1:1-1:2 @1:1-1:2
-              return read %1 @1:1-1:2
+            func total(_ a: &[2 of Int]) -> Int {
+                a[0] + a[1]
             }
             """
-        #expect(try run(text, in: build) == .init(printed: "18\n1\n17\n"))
+        #expect(try run(source, in: build) == .init(printed: "18\n1\n17\n"))
     }
 
     @Test(arguments: [Build.debug, .release])
     func `an index outside the array panics before the element it would reach is written`(build: Build) throws {
         // The index is checked in the statement before the store whose place leads through it, so the panic comes
         // before the store, and before the print after it.
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 a: [3 of Int] @1:1-1:1
-              var %1 i: UInt @1:1-1:1
-              temp %2: UInt
-            bb0:
-              %0 @1:1-1:2 = array of Int(1, 2, 3) @1:1-1:2
-              %1 @1:1-1:2 = operand UInt 3 @1:1-1:2
-              %2 @1:1-1:2 = index read %1 @1:1-1:2 below 3 @4:5-4:6
-              %0[%2] @1:1-1:2 = operand 9 @1:1-1:2
-              \(printInt("%0[0]"))
-              return
+        let source = """
+            func main() {
+                var a = [1, 2, 3]
+                let i: UInt = 3
+                a[i] = 9
+                print(a[0])
             }
             """
-        #expect(try run(text, in: build) == .init(printed: "", panic: "main.rayo:4:5: panic: index out of range\n"))
+        #expect(try run(source, in: build) == .init(printed: "", panic: "main.rayo:4:7: panic: index out of range\n"))
     }
 }

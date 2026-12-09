@@ -142,6 +142,16 @@ RayoCaughtCall rayo_run_catching_panic(void (*main)(void)) {
     return rayo_call_catching_panic(callMain, (int64_t)(uintptr_t)main, 0);
 }
 
+// Calls the function of one operand at `function`, which comes as an integer so that the call has the shape of every
+// call under test.
+static int64_t callUnary(int64_t function, int64_t operand) {
+    return ((int64_t (*)(int64_t))(uintptr_t)function)(operand);
+}
+
+RayoCaughtCall rayo_call_unary_catching_panic(int64_t (*function)(int64_t), int64_t operand) {
+    return rayo_call_catching_panic(callUnary, (int64_t)(uintptr_t)function, operand);
+}
+
 #ifdef _WIN32
 RayoCaughtCall rayo_run_measuring_stack(void (*main)(void), size_t *stackBytes) {
     ThreadCall threadCall = {.call = {.function = callMain, .left = (int64_t)(uintptr_t)main}, .measures = true};
@@ -216,7 +226,7 @@ static void print(const char *text, int length) {
     current->outcome.outputLength += length;
 }
 
-// Each stand-in below prints its value as std's print does, on a line of its own.
+// Each function below prints its value as std's print does, on a line of its own.
 
 static void printInt(int64_t value) {
     char line[32];
@@ -228,9 +238,8 @@ static void printUInt(uint64_t value) {
     print(line, snprintf(line, sizeof line, "%llu\n", (unsigned long long)value));
 }
 
-// The Bool comes as an `i1`, whose caller may leave the bits above the lowest as they were.
-static void printBool(uint32_t value) {
-    if (value & 1) {
+static void printBool(bool value) {
+    if (value) {
         print("true\n", 5);
     } else {
         print("false\n", 6);

@@ -5,38 +5,25 @@ import Testing
 struct ConversionTests {
     @Test(arguments: [Build.debug, .release])
     func `a conversion of a value the target type holds keeps the value, in every build`(build: Build) throws {
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 u: UInt @1:1-1:1
-              temp %1: Int
-              temp %2: UInt
-            bb0:
-              %0 @1:1-1:2 = operand UInt 7 @1:1-1:2
-              %1 @1:1-1:2 = call builtin "Int(_: UInt)"(read %0 @1:1-1:2) @1:1-1:2
-              %2 @1:1-1:2 = call builtin "UInt(_: Int)"(read %1 @1:1-1:2) @1:1-1:2
-              \(printInt("%1"))
-              \(printUInt("%2"))
-              return
+        let source = """
+            func main() {
+                let u: UInt = 7
+                let i = Int(u)
+                print(i)
+                print(UInt(i))
             }
             """
-        #expect(try run(text, in: build) == .init(printed: "7\n7\n"))
+        #expect(try run(source, in: build) == .init(printed: "7\n7\n"))
     }
 
     @Test func `a conversion of a value the target type can't hold panics where the build checks overflow`() throws {
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 x: Int @1:1-1:1
-              temp %1: UInt
-            bb0:
-              %0 @1:1-1:2 = operand -1 @1:1-1:2
-              %1 @1:1-1:2 = call builtin "UInt(_: Int)"(read %0 @1:1-1:2) @3:9-3:20
-              \(printUInt("%1"))
-              return
+        let source = """
+            func main() {
+                let x = -1
+                print(UInt(x))
             }
             """
-        #expect(try run(text) == .init(printed: "", panic: "main.rayo:3:9: panic: integer overflow\n"))
+        #expect(try run(source) == .init(printed: "", panic: "main.rayo:3:11: panic: integer overflow\n"))
     }
 
     // A debug build declares the panic only where its code may call it.
@@ -44,35 +31,24 @@ struct ConversionTests {
     func `a conversion to a type that holds every value of the source checks nothing, even in a debug build`(
         source: String, target: String,
     ) throws {
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 x: \(source) @1:1-1:1
-              temp %1: \(target)
-            bb0:
-              %0 @1:1-1:2 = operand \(source) 7 @1:1-1:2
-              %1 @1:1-1:2 = call builtin "\(target)(_: \(source))"(read %0 @1:1-1:2) @1:1-1:2
-              return
+        let program = """
+            func main() {
+                let x: \(source) = 7
+                _ = \(target)(x)
             }
             """
-        try withEmitted(executable(text)) { module in
+        try withEmitted(executable(program)) { module in
             #expect(module.function(named: "rayo.panic") == nil)
         }
     }
 
     @Test func `a conversion of a value the target can't hold keeps its bits where overflow isn't checked`() throws {
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 u: UInt @1:1-1:1
-              temp %1: Int
-            bb0:
-              %0 @1:1-1:2 = operand UInt 18446744073709551615 @1:1-1:2
-              %1 @1:1-1:2 = call builtin "Int(_: UInt)"(read %0 @1:1-1:2) @3:9-3:20
-              \(printInt("%1"))
-              return
+        let source = """
+            func main() {
+                let u: UInt = 18446744073709551615
+                print(Int(u))
             }
             """
-        #expect(try run(text, in: .release) == .init(printed: "-1\n"))
+        #expect(try run(source, in: .release) == .init(printed: "-1\n"))
     }
 }

@@ -9,7 +9,7 @@
 #define RAYO_TEST_OUTPUT_CAPACITY 4096
 
 /// What a call of a function under test came to: its value, or the message of the panic that ended it, and the text
-/// it printed through the stand-ins for std's prints before it returned or panicked.
+/// it printed through the C functions that stand in for std's prints before it returned or panicked.
 typedef struct {
     bool panicked;
     int64_t value;
@@ -22,6 +22,9 @@ typedef struct {
 /// Calls `function` with `left` and `right`, and returns its value, or the panic that ends it through
 /// the function at `rayo_test_panic_address()`.
 RayoCaughtCall rayo_call_catching_panic(int64_t (*function)(int64_t, int64_t), int64_t left, int64_t right);
+
+/// Calls `function` with `operand`, and returns what it came to, as `rayo_call_catching_panic` does.
+RayoCaughtCall rayo_call_unary_catching_panic(int64_t (*function)(int64_t), int64_t operand);
 
 /// Calls `main`, a program's entry function, which takes and returns nothing, and returns what it printed and the
 /// panic that ended it, if one did, as `rayo_call_catching_panic` does.
@@ -41,8 +44,9 @@ RayoCaughtCall rayo_run_measuring_stack(void (*main)(void), size_t *stackBytes);
 /// panicked.
 const void *rayo_test_panic_address(void);
 
-/// The addresses of the functions that stand in for std's `print(_: Int)`, `print(_: UInt)` and `print(_: Bool)`:
-/// each adds the line std's function would print to the output of the call that `rayo_call_catching_panic` made.
+/// The addresses of the C functions that the prelude of a program under test prints through, in place of std's
+/// `print(_: Int)`, `print(_: UInt)` and `print(_: Bool)`: each adds the line std's function would print to the output
+/// of the call that `rayo_call_catching_panic` made.
 const void *rayo_test_print_int_address(void);
 const void *rayo_test_print_uint_address(void);
 const void *rayo_test_print_bool_address(void);

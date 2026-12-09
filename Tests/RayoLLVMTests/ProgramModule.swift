@@ -1,5 +1,6 @@
 import LLVM
 import RayoIR
+import RayoLoweringTestSupport
 import RayoSource
 @testable import RayoLLVM
 
@@ -19,7 +20,7 @@ struct ProgramModule: ~Copyable {
         } else {
             try TargetMachine(optimizes: build.optimizes)
         }
-        let sourcePaths = SourcePaths([.compiled: "main.rayo", SourceFileID(index: 1): "other.rayo"])
+        let sourcePaths = SourcePaths([.compiled: "main.rayo", cPrintingPreludeFile: "other.rayo"])
         let emitter = try ProgramEmitter(sourcePaths: sourcePaths, for: target, build: build)
 
         self.emitter = emitter

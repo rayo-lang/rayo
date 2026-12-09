@@ -257,9 +257,9 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Tests/RayoOwnershipTests` | Tests of the ownership checks |
 | `Tests/RayoLLVMTests` | Tests of the code Rayo IR compiles to |
 | `Tests/SnapshotTesting` | Snapshot testing for other test targets: comparing a test's text with a file kept beside it |
-| `Tests/RayoLLVMTestSupport` | C stand-ins for the runtime's functions and for std's three `print`s in the LLVM tests |
+| `Tests/RayoLLVMTestSupport` | C stand-ins for the runtime's functions, the C functions the LLVM tests' prelude prints through, and the calls that catch a panic in the code a test runs |
 | `Tests/RayoSemaTestSupport` | The stand-in and empty preludes that checking's and lowering's tests see in place of std's |
-| `Tests/RayoLoweringTestSupport` | The lowering of a test's source to Rayo IR, which the tests of lowering and of the ownership checks start from |
+| `Tests/RayoLoweringTestSupport` | The lowering of a test's source to Rayo IR, which the tests of lowering, of the ownership checks and of the emitter start from, and the prelude the LLVM tests' programs print through |
 
 ### Where a test goes
 
@@ -274,8 +274,8 @@ Each kind of test has its target, and nearly every test of a target is given the
     - `RayoSemaTests` gives parsing and checking source text, and reads the errors and warnings. It compares the checked program of a source that checks with a snapshot.
     - `RayoIRTests` gives lowering source text that checks, and compares the IR with a snapshot. It gives the IR's verifiers, and the analyses that later stages build on, IR text.
     - `RayoOwnershipTests` gives the ownership checks source text, which it parses, checks and lowers first. It reads the errors they report, at their places in the source, and the IR they give with each access and local ended, as text.
-    - `RayoLLVMTests` gives the emitter IR text, and reads the LLVM module and the object code it makes.
-- **What emitted code does when it runs** goes in `RayoLLVMTests` too. A test gives the emitter IR text and runs the code in the test's own process. It reads what the code printed and the panic that ended it, in a debug and in a release build where the two could differ. The tests of operators are the exception: each emits one operator on the parameters of a function and calls it, since a release build folds an operator whose operands a program writes.
+    - `RayoLLVMTests` gives the emitter the IR of source text, taken through checking, lowering and the ownership checks, and reads the LLVM module and the object code it makes.
+- **What emitted code does when it runs** goes in `RayoLLVMTests` too. A test gives the emitter the IR of source text, as the stages before it give it, and runs the code in the test's own process. Its program sees a prelude whose prints call C functions of the test's own. It reads what the code printed and the panic that ended it, in a debug and in a release build where the two could differ. The tests of operators are the exception: each writes one operator on the parameters of a function and calls that function, since a release build folds an operator whose operands a program writes.
 - **An error that more than one stage takes part in** goes in `RayoCompilerTests`, which gives source text to `rayoc --check` in the test's own process and reads the errors. An ownership error that `rayoc` reports is one, since the program is parsed, checked and lowered before the ownership checks see it; `RayoOwnershipTests` reads the same kind of error from the ownership checks themselves. How one stage's error bears on what the others report is another.
 - **What a program prints, and how it ends, when built and run** goes in `RayoDriverTests`. A test gives source text to `rayo run`, which compiles it with the built `rayoc` and links it with the installed clang and LLD. It reads the program's output, its exit code and its panic, in a debug and in a release build where the two could differ.
 - **What `rayo` and `rayoc` themselves do** goes in the target of each. `RayoCompilerTests` holds `rayoc`'s options, its exit codes, what it prints and the files it writes, and gives the compiler the files it reads. `RayoDriverTests` holds the same for `rayo`, and puts a stand-in in place of `rayoc`, clang or a linker where a test decides what that tool does.

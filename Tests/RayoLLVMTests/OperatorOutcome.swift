@@ -1,7 +1,7 @@
-import LLVM
 @testable import RayoLLVM
 import RayoCheckedProgram
 import RayoIR
+import Testing
 
 /// What an operator came to when its emitted code ran: the value it gave, or the message of the panic it reported.
 enum OperatorOutcome: Equatable {
@@ -10,98 +10,108 @@ enum OperatorOutcome: Equatable {
     case bool(Bool)
     case panic(String)
 
-    /// The panic that an operator at line 3, column 7 of main.rayo, where `OperatorModule.range` starts,
-    /// reports for `reason`.
+    /// The panic that the operator of an operator function, which starts at line 2, column 5, of main.rayo, reports
+    /// for `reason`.
     static func panics(_ reason: String) -> OperatorOutcome {
-        .panic("main.rayo:3:7: panic: \(reason)\n")
+        .panic("main.rayo:2:5: panic: \(reason)\n")
+    }
+
+    /// What a function that returned `bits`, a value of `type`, gave. A Bool, or an integer narrower than 64 bits,
+    /// comes back in the low bits of the register, whose others the function may leave as they were.
+    init(returned bits: Int64, as type: ScalarType) {
+        // Shifting the type's bits to the top and back drops the others, and extends the value as its type says.
+        let unused = Int64(64 - type.bitWidth)
+        self = if !type.isInteger {
+            .bool(bits & 1 != 0)
+        } else if type.isSigned {
+            .int((bits << unused) >> unused)
+        } else {
+            .uint((UInt64(bitPattern: bits) << unused) >> unused)
+        }
     }
 }
 
 /// What `left op right` comes to on two Ints, emitted as `build` does, and run in this process.
-func outcome(of op: IRBinaryOperator, _ left: Int64, _ right: Int64, in build: Build) throws -> OperatorOutcome {
-    try outcome(left, right, on: .ints, in: build) { emit, a, b in emit(op, a, b) }
+func outcome(of op: String, _ left: Int64, _ right: Int64, in build: Build) throws -> OperatorOutcome {
+    try outcome(of: "a \(op) b", on: [left, right], of: .int, giving: resultType(of: op, on: .int), in: build)
 }
 
 /// What `left op right` comes to on two Bools, run in this process.
-func outcome(of op: IRBinaryOperator, _ left: Bool, _ right: Bool) throws -> OperatorOutcome {
-    try outcome(left ? 1 : 0, right ? 1 : 0, on: .bools, in: .debug) { emit, a, b in emit(op, a, b) }
+func outcome(of op: String, _ left: Bool, _ right: Bool) throws -> OperatorOutcome {
+    try outcome(of: "a \(op) b", on: [left ? 1 : 0, right ? 1 : 0], of: .bool, giving: .bool, in: .debug)
 }
 
 /// What `left op right` comes to on two UInts, emitted as `build` does, and run in this process.
-func unsignedOutcome(of op: IRBinaryOperator, _ left: UInt64, _ right: UInt64,
-                     in build: Build) throws -> OperatorOutcome {
-    try outcome(Int64(bitPattern: left), Int64(bitPattern: right), on: .uints, in: build) { emit, a, b in
-        emit(op, a, b)
-    }
-}
-
-/// What `op operand` comes to on a UInt, emitted as `build` does, and run in this process.
-func unsignedOutcome(of op: IRUnaryOperator, _ operand: UInt64, in build: Build) throws -> OperatorOutcome {
-    try outcome(Int64(bitPattern: operand), 0, on: .uints, in: build) { emit, a, _ in emit(op, a) }
-}
-
-/// What converting `value`, an integer of the type `operands` names, to the other integer type comes to, emitted as
-/// `build` does, and run in this process. The outcome gives the converted value's bits as the type converted from.
-func conversionOutcome(of value: Int64, from operands: OperatorModule.Operands,
-                       in build: Build) throws -> OperatorOutcome {
-    try outcome(value, 0, on: operands, in: build) { emit, a, _ in emit.convert(a) }
-}
-
-/// What converting the low bits of `value`, an integer of `source`, to the integer type `target` comes to, emitted as
-/// `build` does, and run in this process. The outcome gives the converted value widened to 64 bits as `target`'s
-/// signedness says, as an Int where `target` is signed and a UInt where it isn't.
-func conversionOutcome(of value: Int64, from source: ScalarType, to target: ScalarType,
-                       in build: Build) throws -> OperatorOutcome {
-    // Emit `f`, and ready the module as the build does.
-    var module = try OperatorModule(for: build)
-    _ = module.defineConversion("f", from: source, to: target)
-    try module.ready(exporting: ["f"])
-
-    // Run `f` in this process, and read its result as the type it converted to.
-    let jit = try InProcessJIT(running: module.takeModule())
-    return switch try jit.call("f", value, 0) {
-    case .returned(let value) where target.isSigned: .int(value)
-    case .returned(let value): .uint(UInt64(bitPattern: value))
-    case .panicked(let message): .panic(message)
-    }
+func unsignedOutcome(of op: String, _ left: UInt64, _ right: UInt64, in build: Build) throws -> OperatorOutcome {
+    let operands = [Int64(bitPattern: left), Int64(bitPattern: right)]
+    return try outcome(of: "a \(op) b", on: operands, of: .uint, giving: resultType(of: op, on: .uint), in: build)
 }
 
 /// What `op operand` comes to on an Int, emitted as `build` does, and run in this process.
-func outcome(of op: IRUnaryOperator, _ operand: Int64, in build: Build) throws -> OperatorOutcome {
-    try outcome(operand, 0, on: .ints, in: build) { emit, a, _ in emit(op, a) }
+func outcome(of op: String, _ operand: Int64, in build: Build) throws -> OperatorOutcome {
+    try outcome(of: "\(op)a", on: [operand], of: .int, giving: .int, in: build)
 }
 
 /// What `op operand` comes to on a Bool, run in this process.
-func outcome(of op: IRUnaryOperator, _ operand: Bool) throws -> OperatorOutcome {
-    try outcome(operand ? 1 : 0, 0, on: .bools, in: .debug) { emit, a, _ in emit(op, a) }
+func outcome(of op: String, _ operand: Bool) throws -> OperatorOutcome {
+    try outcome(of: "\(op)a", on: [operand ? 1 : 0], of: .bool, giving: .bool, in: .debug)
 }
 
-/// What `expression` comes to on an Int in a release build: emitted where overflow isn't checked, optimised as a
-/// release build is, and run on `operand` in this process.
-func releaseOutcome(
-    of operand: Int64,
-    _ expression: (borrowing OperatorModule, AnyValue) -> AnyValue,
+/// What converting the low bits of `value`, an integer of `source`, to the integer type `target` comes to, emitted as
+/// `build` does, and run in this process.
+func conversionOutcome(
+    of value: Int64, from source: ScalarType, to target: ScalarType, in build: Build,
 ) throws -> OperatorOutcome {
-    try outcome(operand, 0, on: .ints, in: .release) { emit, a, _ in expression(emit, a) }
+    try outcome(of: "\(target)(a)", on: [value], of: source, giving: target, in: build)
 }
 
-/// Emits a function of two operands, as `build` does, whose result is the value `expression` makes of them, and
-/// runs it on `left` and `right` in this process.
+/// What `expression`, a Bool written on the Int `a`, comes to in a release build, where overflow isn't checked and
+/// the optimiser runs, on `operand` in this process.
+func releaseOutcome(of operand: Int64, _ expression: String) throws -> OperatorOutcome {
+    try outcome(of: expression, on: [operand], of: .int, giving: .bool, in: .release)
+}
+
+/// The type of the value that the operator `op` gives on two operands of `type`: a comparison's is a Bool.
+private func resultType(of op: String, on type: ScalarType) -> ScalarType {
+    ["==", "!=", "<", "<=", ">", ">="].contains(op) ? .bool : type
+}
+
+/// Emits the function `f` of an operator program, as `build` does, and runs it on `operands`, the bits of values of
+/// `operandType`, in this process.
 private func outcome(
-    _ left: Int64, _ right: Int64, on operands: OperatorModule.Operands, in build: Build,
-    _ expression: (borrowing OperatorModule, AnyValue, AnyValue) -> AnyValue,
+    of expression: String, on operands: [Int64], of operandType: ScalarType, giving resultType: ScalarType,
+    in build: Build,
 ) throws -> OperatorOutcome {
-    // Emit `f`, and ready the module as the build does.
-    var module = try OperatorModule(for: build)
-    let (_, givesBool) = module.define("f", on: operands, expression)
-    try module.ready(exporting: ["f"])
+    let source = operatorProgram(expression, taking: operands.count, of: operandType, giving: resultType)
+    let program = try ownedProgram(source)
+    let symbol = "main.f(\(Array(repeating: "_: \(operandType)", count: operands.count).joined(separator: ", ")))"
 
-    // Run `f` in this process, and read what it came to as the type it gave.
-    let jit = try InProcessJIT(running: module.takeModule())
-    return switch try jit.call("f", left, right) {
-    case .returned(let value) where givesBool: .bool(value != 0)
-    case .returned(let value) where operands == .uints: .uint(UInt64(bitPattern: value))
-    case .returned(let value): .int(value)
+    // Run `f` in this process, exported so that the optimiser keeps it, and read what it came to as the type it gave.
+    let jit = try jit(executable(program), in: build, exporting: [symbol])
+    let call = if operands.count == 1 {
+        try jit.call(symbol, operands[0])
+    } else {
+        try jit.call(symbol, operands[0], operands[1])
+    }
+    return switch call {
+    case .returned(let bits): OperatorOutcome(returned: bits, as: resultType)
     case .panicked(let message): .panic(message)
     }
+}
+
+/// A program whose function `f` takes `count` operands of `operandType`, `a` and then `b`, and returns `expression` of
+/// them, a value of `resultType`, which starts at line 2, column 5. `main` calls `f`, so checking keeps it.
+private func operatorProgram(
+    _ expression: String, taking count: Int, of operandType: ScalarType, giving resultType: ScalarType,
+) -> String {
+    let parameters = ["a", "b"].prefix(count).map { "_ \($0): \(operandType)" }
+    let zeros = Array(repeating: operandType == .bool ? "false" : "0", count: count)
+    return """
+        func f(\(parameters.joined(separator: ", "))) -> \(resultType) {
+            \(expression)
+        }
+        func main() {
+            _ = f(\(zeros.joined(separator: ", ")))
+        }
+        """
 }

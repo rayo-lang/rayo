@@ -3,7 +3,7 @@ import LLVM
 import RayoLLVMTestSupport
 
 /// A module run in this process, with a call to the runtime's `rayo.panic` ending the call that reached it instead of
-/// the process, and each call to one of the stand-in prelude's prints adding to the call's output instead of printing.
+/// the process, and each print of the prelude the tests' programs see adding to the call's output instead of printing.
 /// The C functions the test support defines are there for the module to call.
 struct InProcessJIT: ~Copyable {
     /// What a call came to: the value it returned, or the message of the panic that ended it.
@@ -20,30 +20,33 @@ struct InProcessJIT: ~Copyable {
 
     private let jit: JIT
 
-    /// Takes `module`, which leaves the runtime's functions and the stand-in prelude's undefined.
+    /// Takes `module`, which leaves the runtime's functions and the C functions its prints call undefined.
     init(running module: consuming Module) throws(LLVMError) {
-        // Run `module` in a JIT where `rayo.panic` is the stand-in that ends a call with its message, and each print
-        // is the stand-in that adds to the call's output.
+        // Run `module` in a JIT where `rayo.panic` is the stand-in that ends a call with its message, and each C
+        // function a print calls adds to the call's output.
         let jit = try JIT()
         try jit.define(RuntimeFunction.panic.symbol, at: rayo_test_panic_address())
-        try jit.define("std.print(_: Int)", at: rayo_test_print_int_address())
-        try jit.define("std.print(_: UInt)", at: rayo_test_print_uint_address())
-        try jit.define("std.print(_: Bool)", at: rayo_test_print_bool_address())
+        try jit.define("rayo_test_print_int", at: rayo_test_print_int_address())
+        try jit.define("rayo_test_print_uint", at: rayo_test_print_uint_address())
+        try jit.define("rayo_test_print_bool", at: rayo_test_print_bool_address())
         // A program may call the test's own C functions, as one calls the C library's.
         try jit.define("rayo_test_negated", at: rayo_test_negated_address())
         try jit.add(module)
         self.jit = jit
     }
 
-    /// Runs the function `name`, of type `(i64, i64) -> i64`, on `left` and `right`.
+    /// Runs the function `name`, which takes two scalars and returns one, on the bits of `left` and `right`.
     func call(_ name: String, _ left: Int64, _ right: Int64) throws(LLVMError) -> Call {
         // Compile the function, and call it where a panic ends the call.
         let function = unsafeBitCast(try jit.address(of: name), to: (@convention(c) (Int64, Int64) -> Int64).self)
-        let outcome = rayo_call_catching_panic(function, left, right)
+        return Self.call(from: rayo_call_catching_panic(function, left, right))
+    }
 
-        // A call that returned comes to its value.
-        guard outcome.panicked else { return .returned(outcome.value) }
-        return .panicked(Self.message(of: outcome))
+    /// Runs the function `name`, which takes one scalar and returns one, on the bits of `operand`.
+    func call(_ name: String, _ operand: Int64) throws(LLVMError) -> Call {
+        // Compile the function, and call it where a panic ends the call.
+        let function = unsafeBitCast(try jit.address(of: name), to: (@convention(c) (Int64) -> Int64).self)
+        return Self.call(from: rayo_call_unary_catching_panic(function, operand))
     }
 
     /// Runs the program's entry function, `rayo.main`, which takes and returns nothing.
@@ -64,6 +67,12 @@ struct InProcessJIT: ~Copyable {
     /// The program's entry function, `rayo.main`, compiled.
     private func mainFunction() throws(LLVMError) -> @convention(c) () -> Void {
         unsafeBitCast(try jit.address(of: RuntimeFunction.main.symbol), to: (@convention(c) () -> Void).self)
+    }
+
+    /// What the call of a function under test that `outcome` records came to: its value, or the panic that ended it.
+    private static func call(from outcome: RayoCaughtCall) -> Call {
+        guard outcome.panicked else { return .returned(outcome.value) }
+        return .panicked(message(of: outcome))
     }
 
     /// What the run of a program's entry function that `outcome` records came to.
