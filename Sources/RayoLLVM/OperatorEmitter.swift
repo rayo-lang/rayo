@@ -232,7 +232,7 @@ struct OperatorEmitter {
         case .equal: .equal
         case .notEqual: .notEqual
         case .add, .subtract, .multiply, .divide, .remainder, .less, .lessEqual, .greater, .greaterEqual:
-            preconditionFailure("checking gives pointers to no operator but '==' and '!='")
+            preconditionFailure("checking lets only '==' and '!=' take pointers, not '\(op)'")
         }
         return builder.compare(predicate, left, right).anyValue
     }

@@ -1,7 +1,7 @@
 import RayoCheckedProgram
 
-/// An operator that computes a value from two operands of one type, whose type says how it computes, such as whether
-/// it orders them as signed. Arithmetic panics on overflow where the build checks it, and wraps where it doesn't.
+/// An operator that computes a value from two operands of one type, in the way that type says, such as ordering them
+/// as signed. Arithmetic panics on overflow where the build checks it, and wraps where it doesn't.
 public enum IRBinaryOperator: Hashable, Sendable {
     case add
     case subtract
