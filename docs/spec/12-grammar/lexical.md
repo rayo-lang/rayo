@@ -58,7 +58,7 @@ func index<T: Equatable>(of x: &T, in s: &[T]) -> UInt?    // 'of' and 'in' as t
 let i = index(of: h, in: handles)                           // and before the arguments
 ```
 
-**`self` is the one keyword that labels nothing.** A method takes its receiver as `self` ([05](../05-protocols-generics-and-closures/functions-and-closures.md#functions-and-closures)), so a parameter or an argument labeled `self` would read as a receiver. The compiler rejects both:
+**`self` is the one keyword that labels nothing.** A method takes its receiver as `self` ([05](../05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members)), so a parameter or an argument labeled `self` would read as a receiver. The compiler rejects both:
 
 ```rayo
 static func place(self e: &Enemy) { … }    // error: 'self' can't label a parameter

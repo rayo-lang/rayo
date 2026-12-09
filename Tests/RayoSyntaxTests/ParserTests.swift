@@ -192,6 +192,12 @@ struct ParserErrorTests {
         #expect(errors("func f(a b c: Int) {}") == [.missingParameterType(found: .token("c"))])
     }
 
+    @Test func `'self' labels no argument, since it names a method's receiver`() {
+        let message = "'self' can't label a parameter or an argument, since it names a method's receiver"
+        let diagnostics = Parser.parse("func main() {\n    f(self: 1)\n}").diagnostics
+        #expect(diagnostics.map(\.description) == ["2:7: error[E0145]: \(message)"])
+    }
+
     @Test("a declaration binds one name or several, separated by commas, each with or without a type and a value",
           arguments: [
         "let x", "var x: Int", "let x = 1", "let lo: Int, hi: Int", "var a = 1, b: Bool, c: Int = 2, d",
