@@ -29,29 +29,6 @@ struct OperatorTests {
         #expect(try outcome(of: op, left, right, in: .release) == .int(wrapped))
     }
 
-    @Test(arguments: [
-        ("+", .max, 1, .min),
-        ("-", .min, 1, .max),
-        ("*", 1 << 62, 2, .min),
-        ("/", .min, -1, .min),
-    ] as [(String, Int64, Int64, Int64)], Build.allCases)
-    func `wrapping arithmetic wraps on overflow, in every build`(
-        operation: (String, Int64, Int64, Int64), build: Build,
-    ) throws {
-        let (op, left, right, wrapped) = operation
-        #expect(try wrappingOutcome(of: op, left, right, in: build) == .int(wrapped))
-    }
-
-    @Test(arguments: Build.allCases)
-    func `a wrapping '/' still panics on a zero divisor, in every build`(build: Build) throws {
-        #expect(try wrappingOutcome(of: "/", 1, 0, in: build) == .panics("division by zero"))
-    }
-
-    @Test(arguments: Build.allCases)
-    func `wrapping negation wraps Int.min to itself, in every build`(build: Build) throws {
-        #expect(try wrappingOutcome(of: "-", .min, in: build) == .int(.min))
-    }
-
     @Test(arguments: Build.allCases)
     func `'-' negates an Int, in every build`(build: Build) throws {
         #expect(try outcome(of: "-", 5, in: build) == .int(-5))

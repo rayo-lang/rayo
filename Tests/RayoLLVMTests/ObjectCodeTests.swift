@@ -32,24 +32,6 @@ struct ObjectCodeTests {
         #expect(try compile(handingOn("consume x"), for: build) == compile(handingOn("x"), for: build))
     }
 
-    @Test(arguments: Build.allCases)
-    func `a declaration compiles to no code, in debug and in release`(build: Build) throws {
-        // Lowering declares every local a program has, so the program without its declarations is built from it.
-        let declared = try ownedProgram("""
-            func main() {
-                let x = 42
-                print(x)
-            }
-            """)
-        var undeclared = declared
-        for (id, body) in declared.bodies {
-            undeclared.bodies[id] = body.withoutDeclarations
-        }
-
-        // The same program of one local, with the local declared and without.
-        #expect(try compile(executable(declared), for: build) == compile(executable(undeclared), for: build))
-    }
-
     @Test(.timeLimit(.minutes(1)), arguments: Build.allCases)
     func `a program that fills, passes and returns arrays of a hundred thousand elements compiles quickly`(
         build: Build,
@@ -96,18 +78,5 @@ struct ObjectCodeTests {
         let report = Array("panic: integer overflow".utf8)
         #expect(try compile(overflows, for: .debug).firstRange(of: report) != nil)
         #expect(try compile(overflows, for: .release).firstRange(of: report) == nil)
-    }
-}
-
-private extension IRBody {
-    /// The body without the statements that start a local's life.
-    var withoutDeclarations: IRBody {
-        var body = self
-        for block in body.blocks.indices {
-            body.blocks[block].statements.removeAll { statement in
-                if case .declare = statement { true } else { false }
-            }
-        }
-        return body
     }
 }

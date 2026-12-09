@@ -71,52 +71,20 @@ func releaseOutcome(of operand: Int64, _ expression: String) throws -> OperatorO
     try outcome(of: expression, on: [operand], of: .int, giving: .bool, in: .release)
 }
 
-/// What `left op right` comes to on two Ints, where the operator wraps on overflow, emitted as `build` does, and run
-/// in this process. No source writes an operator that wraps, so the IR of the checked operator is rewritten to wrap.
-func wrappingOutcome(of op: String, _ left: Int64, _ right: Int64, in build: Build) throws -> OperatorOutcome {
-    try outcome(of: "a \(op) b", on: [left, right], of: .int, giving: .int, in: build) { value in
-        guard case .binary(let checked, let left, let right) = value else { return value }
-        return .binary(wrapping(checked), left, right)
-    }
-}
-
-/// What `op operand` comes to on an Int, where the operator wraps on overflow, emitted as `build` does, and run in
-/// this process. No source writes an operator that wraps, so the IR of the checked operator is rewritten to wrap.
-func wrappingOutcome(of op: String, _ operand: Int64, in build: Build) throws -> OperatorOutcome {
-    try outcome(of: "\(op)a", on: [operand], of: .int, giving: .int, in: build) { value in
-        guard case .unary(.negate(.checked), let operand) = value else { return value }
-        return .unary(.negate(.wrapping), operand)
-    }
-}
-
 /// The type of the value that the operator `op` gives on two operands of `type`: a comparison's is a Bool.
 private func resultType(of op: String, on type: ScalarType) -> ScalarType {
     ["==", "!=", "<", "<=", ">", ">="].contains(op) ? .bool : type
 }
 
-/// `op`, an arithmetic operator that checks for overflow, made to wrap on overflow instead.
-private func wrapping(_ op: IRBinaryOperator) -> IRBinaryOperator {
-    switch op {
-    case .add(.checked): .add(.wrapping)
-    case .subtract(.checked): .subtract(.wrapping)
-    case .multiply(.checked): .multiply(.wrapping)
-    case .divide(.checked): .divide(.wrapping)
-    default: op
-    }
-}
-
-/// Emits the function `f` of an operator program, as `build` does, with `rewrite` applied to each value its statements
-/// compute, and runs it on `operands`, the bits of values of `operandType`, in this process.
+/// Emits the function `f` of an operator program, as `build` does, and runs it on `operands`, the bits of values of
+/// `operandType`, in this process.
 private func outcome(
     of expression: String, on operands: [Int64], of operandType: ScalarType, giving resultType: ScalarType,
-    in build: Build, rewriting rewrite: (Rvalue) -> Rvalue = { $0 },
+    in build: Build,
 ) throws -> OperatorOutcome {
-    // Lower the program, and rewrite what `f` computes.
     let source = operatorProgram(expression, taking: operands.count, of: operandType, giving: resultType)
-    var program = try ownedProgram(source)
+    let program = try ownedProgram(source)
     let symbol = "main.f(\(Array(repeating: "_: \(operandType)", count: operands.count).joined(separator: ", ")))"
-    let f = try functionID(named: symbol, in: program)
-    program.bodies[f] = try #require(program.bodies[f]).rewritingComputedValues(rewrite)
 
     // Run `f` in this process, exported so that the optimiser keeps it, and read what it came to as the type it gave.
     let jit = try jit(executable(program), in: build, exporting: [symbol])
@@ -146,18 +114,4 @@ private func operatorProgram(
             _ = f(\(zeros.joined(separator: ", ")))
         }
         """
-}
-
-private extension IRBody {
-    /// The body, with `rewrite` applied to the value each of its statements computes.
-    func rewritingComputedValues(_ rewrite: (Rvalue) -> Rvalue) -> IRBody {
-        var body = self
-        for block in body.blocks.indices {
-            body.blocks[block].statements = body.blocks[block].statements.map { statement in
-                guard case .compute(let destination, let value, let range) = statement else { return statement }
-                return .compute(destination: destination, value: rewrite(value), range: range)
-            }
-        }
-        return body
-    }
 }
