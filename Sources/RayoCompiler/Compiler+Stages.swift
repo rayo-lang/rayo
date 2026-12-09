@@ -97,7 +97,7 @@ extension Compiler {
     static func executable(
         of program: consuming IRProgram, mainMayHaveFailed: borrowing Bool, errors: inout [Diagnostic],
     ) -> IRExecutable? {
-        guard let executable = IRExecutable(program) else {
+        guard let executable = IRExecutable(consume program) else {
             // A function that failed to parse may have been the `main`, so its absence isn't reported. A library is
             // reported at the start of its file, since no line of it is wrong.
             if !mainMayHaveFailed {

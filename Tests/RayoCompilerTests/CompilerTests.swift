@@ -11,7 +11,7 @@ private struct Compiled {
 /// Runs the compiler with `arguments` over the source files `files` holds, where `writable` says whether a file
 /// may be written.
 private func compile(
-    _ arguments: borrowing [String], files: consuming [String: String] = [:], writable: consuming Bool = true,
+    _ arguments: borrowing [String], files: borrowing [String: String] = [:], writable: consuming Bool = true,
 ) -> Compiled {
     var written: [String: [UInt8]] = [:]
     let result = Compiler.run(arguments, readFile: { files[$0].map { Array($0.utf8) } }) { path, bytes in
@@ -228,9 +228,9 @@ struct CompilerTests {
         """,
     ], [["--check", "a.rayo"], ["--emit=checked", "a.rayo"], ["--emit=ir", "a.rayo"], ["-o", "a.o", "a.rayo"]])
     func `a C function of a C symbol another declares with other types fails the run with its one error`(
-        source: String, arguments: [String],
+        source: borrowing String, arguments: borrowing [String],
     ) {
-        let compiled = compile(arguments, files: ["a.rayo": source])
+        let compiled = compile(arguments, files: ["a.rayo": copy source])
         #expect(compiled.result.exitCode == 1)
         #expect(compiled.result.diagnostics.count == 1)
         #expect(compiled.result.errors.split(separator: "\n").count == 1)
@@ -244,7 +244,7 @@ struct CompilerTests {
 
     @Test(arguments: [["--check", "a.rayo"], ["-o", "a.o", "a.rayo"]])
     func `a program's errors fail the run, each as the file's path, the position, the code and the message`(
-        arguments: [String],
+        arguments: borrowing [String],
     ) {
         let compiled = compile(arguments, files: ["a.rayo": "func main() {\n    let = 1\n    x = )\n}"])
         #expect(compiled.result.exitCode == 1)
@@ -274,12 +274,12 @@ struct CompilerTests {
         (["--check", "--", "-o"], [String]()), (["--check", "--", "--"], []), (["-o", "a.o", "--", "--check"], ["a.o"]),
     ])
     func `'--' ends the options, so the file after it may be named like one`(
-        arguments: [String], written: [String],
+        arguments: borrowing [String], written: borrowing [String],
     ) {
         let source = "func main() {}"
         let compiled = compile(arguments, files: ["-o": source, "--": source, "--check": source])
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
-        #expect(Array(compiled.written.keys) == written)
+        #expect(Array(compiled.written.keys) == copy written)
     }
 
     @Test func `a file that isn't UTF-8 is an error`() {

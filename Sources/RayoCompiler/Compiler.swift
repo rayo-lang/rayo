@@ -111,7 +111,7 @@ public enum Compiler {
             // More than one of them, or none, or a mode without `-o`, ask for no one compile.
             default: throw UsageError()
             }
-            self.path = path
+            self.path = consume path
         }
 
         /// Whether `operand` is one of `rayoc`'s options, which leaves the arguments without a file.
@@ -152,7 +152,7 @@ public enum Compiler {
             output = try compile(&diagnostics)
         } catch {
             // A compile that stops is reported with why.
-            return result(of: error, in: path, warnings: diagnostics.inSourceOrder)
+            return result(of: consume error, in: path, warnings: diagnostics.inSourceOrder)
         }
 
         // A compile that runs to its end found no error, since a stop would have ended it, so it succeeds, and shows
@@ -172,17 +172,16 @@ public enum Compiler {
         _ invocation: borrowing Invocation, readFile: borrowing (String) -> [UInt8]?,
         writeFile: borrowing (String, [UInt8]) -> Bool, errors: inout [Diagnostic],
     ) throws(CompilationError) -> String {
-        let path = invocation.path
-        return switch invocation.output {
+        switch invocation.output {
         case .check:
-            try check(path, readFile: readFile, errors: &errors)
+            try check(invocation.path, readFile: readFile, errors: &errors)
         case .dump(.checked):
-            try checkedProgramText(of: path, readFile: readFile, errors: &errors)
+            try checkedProgramText(of: invocation.path, readFile: readFile, errors: &errors)
         case .dump(.ir):
-            try irText(of: path, readFile: readFile, errors: &errors)
+            try irText(of: invocation.path, readFile: readFile, errors: &errors)
         case .objectFile(let objectPath, let build):
-            try writeObjectCode(of: path, to: objectPath, build: build, readFile: readFile, writeFile: writeFile,
-                                errors: &errors)
+            try writeObjectCode(of: invocation.path, to: objectPath, build: build, readFile: readFile,
+                                writeFile: writeFile, errors: &errors)
         }
     }
 
@@ -224,23 +223,24 @@ public enum Compiler {
         let executable = program.flatMap {
             Self.executable(of: $0.program, mainMayHaveFailed: $0.mainMayHaveFailed, errors: &errors)
         }
-        let accepted = try accepted(consume executable, errors: errors)
-        try write(objectCode(of: accepted, build: build, sourcePath: path), to: objectPath, writeFile: writeFile)
+        let acceptedExecutable = try accepted(consume executable, errors: errors)
+        let code = try objectCode(of: acceptedExecutable, build: build, sourcePath: path)
+        try write(consume code, to: objectPath, writeFile: writeFile)
         return ""
     }
 
     /// Returns what `rayoc` gives when a compile of the file at `path` stops with `error`, after finding `warnings`.
     private static func result(
-        of error: borrowing CompilationError, in path: borrowing String, warnings: consuming [Diagnostic],
+        of error: consuming CompilationError, in path: borrowing String, warnings: consuming [Diagnostic],
     ) -> CompilerResult {
-        switch error {
+        switch consume error {
         // Each of the program's errors and warnings is shown at its place in the file.
         case .rejected(let diagnostics):
-            CompilerResult(exitCode: 1, errors: shown(diagnostics, in: path), diagnostics: diagnostics)
+            CompilerResult(exitCode: 1, errors: shown(diagnostics, in: path), diagnostics: consume diagnostics)
         // A reason of rayoc's own is shown as its message, after the warnings found before it.
         case .failed(let message):
             CompilerResult(exitCode: 1, errors: shown(warnings, in: path) + "rayoc: \(message)\n",
-                           diagnostics: warnings)
+                           diagnostics: consume warnings)
         }
     }
 
