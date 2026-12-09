@@ -1,409 +1,343 @@
-import RayoOwnership
-import RayoDiagnostics
-import RayoIR
-import RayoCheckedProgram
 import Testing
 
 @Suite("Where accesses end, and which of them conflict")
 struct AccessExtentTests {
     @Test func `a modify access and a read access of one place, live across one call, conflict`() throws {
-        // As `change(&x, x)` lowers: the modify access is still live where the read access begins.
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 modify %0 @2:3-2:3
-              begin a1 read %0 @2:6-2:6
-              _ = call "main.change(_: mutable &Int, _: &Int)"(a0, a1) @1:1-1:1
-              return
+        // The modify access is still live where the read access begins.
+        let source = """
+            func main() {
+                var x = 1
+                change(mutable x, x)
+            }
             """
-        let expected = Diagnostic(
-            .usedWhileMutablyBorrowed(name: "x", borrowed: "x"), at: at(6), labeling: [.init(.borrowed, at: at(3))],
-        )
-        #expect(try checked(function(blocks)).errors == [expected])
+        #expect(try errors(in: source) == [
+            "3:23: error[E0312]: 'x' can't be used while 'x' is mutably borrowed",
+            "3:20: note: mutably borrowed here",
+        ])
     }
 
     @Test func `accesses to two fields of one value don't conflict, whatever they do`() throws {
-        // As `take(&s.range, s.hit)` lowers.
-        let blocks = """
-            bb0:
-            \(storeShot())
-              begin a0 modify %5.0 @2:3-2:3
-              begin a1 read %5.1 @2:6-2:6
-              _ = call "main.change(_: mutable &Int, _: &Hit)"(a0, a1) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                var s = Shot(range: 1, hit: Hit(damage: 2))
+                change(mutable s.range, s.hit)
+            }
             """
-        #expect(try checked(function(blocks)).errors == [])
+        #expect(try errors(in: source) == [])
     }
 
-    @Test func `accesses to two elements at different indices the IR writes don't conflict, whatever they do`() throws {
-        // As `take(&a[0].damage, a[1])` lowers.
-        let blocks = """
-            bb0:
-              %4 @1:1-1:1 = call "main.Hit(damage: Int)"(7) @1:1-1:1
-              %7 @1:1-1:1 = fill 2 of read %4 @1:1-1:1 @1:1-1:1
-              begin a0 modify %7[0].0 @2:3-2:3
-              begin a1 read %7[1] @2:6-2:6
-              _ = call "main.change(_: mutable &Int, _: &Hit)"(a0, a1) @1:1-1:1
-              return
+    @Test func `accesses to two elements at different indices the source writes don't conflict, whatever they do`()
+        throws {
+        let source = """
+            func main() {
+                var a = [Hit(damage: 1), Hit(damage: 2)]
+                change(mutable a[0].damage, a[1])
+            }
             """
-        #expect(try checked(function(blocks)).errors == [])
+        #expect(try errors(in: source) == [])
     }
 
     @Test(arguments: [
-        ("%7[%8].0", "%7[1]", ErrorCode.usedWhileMutablyBorrowed(name: "a[1]", borrowed: "a")),
-        ("%7[1].0", "%7[%8]", .usedWhileMutablyBorrowed(name: "a", borrowed: "a[1].damage")),
-        ("%7[0].0", "%7[0]", .usedWhileMutablyBorrowed(name: "a[0]", borrowed: "a[0].damage")),
+        ("a[i].damage", "a[1]", "'a[1]' can't be used while 'a' is mutably borrowed"),
+        ("a[1].damage", "a[i]", "'a' can't be used while 'a[1].damage' is mutably borrowed"),
+        ("a[0].damage", "a[0]", "'a[0]' can't be used while 'a[0].damage' is mutably borrowed"),
     ])
-    func `accesses to two elements of one array conflict, unless the IR writes both indices and they differ`(
-        modified: String, read: String, code: ErrorCode,
+    func `accesses to two elements of one array conflict, unless the source writes both indices and they differ`(
+        changed: String, read: String, message: String,
     ) throws {
-        // As `take(&a[i].damage, a[1])` lowers, where the local `%8` holds `i`'s value.
-        let blocks = """
-            bb0:
-              %4 @1:1-1:1 = call "main.Hit(damage: Int)"(7) @1:1-1:1
-              %7 @1:1-1:1 = fill 2 of read %4 @1:1-1:1 @1:1-1:1
-              %8 @1:1-1:1 = index UInt 1 below 2 @1:1-1:1
-              begin a0 modify \(modified) @2:3-2:3
-              begin a1 read \(read) @2:6-2:6
-              _ = call "main.change(_: mutable &Int, _: &Hit)"(a0, a1) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                var a = [Hit(damage: 1), Hit(damage: 2)]
+                let i: UInt = 1
+                change(mutable \(changed), \(read))
+            }
             """
-        let expected = Diagnostic(code, at: at(6), labeling: [.init(.borrowed, at: at(3))])
-        #expect(try checked(function(blocks)).errors == [expected])
+        #expect(try errors(in: source) == ["4:33: error[E0312]: \(message)", "4:20: note: mutably borrowed here"])
     }
 
     @Test func `two read accesses of one place don't conflict`() throws {
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @2:3-2:3
-              begin a1 read %0 @2:6-2:6
-              _ = call "main.g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                let x = 1
+                g(x, x)
+            }
             """
-        #expect(try checked(function(blocks)).errors == [])
+        #expect(try errors(in: source) == [])
     }
 
     @Test(arguments: [
         // An assignment to a value that holds the place, or to a field inside it, changes what the access reads.
-        (
-            "%5 @2:6-2:6 = operand read %5 @1:1-1:1 @1:1-1:1",
-            ErrorCode.changedWhileBorrowed(name: "s", borrowed: "s.hit"),
-        ),
-        ("%5.1.0 @2:6-2:6 = operand 3 @1:1-1:1", .changedWhileBorrowed(name: "s.hit.damage", borrowed: "s.hit")),
+        ("s = Shot(range: 3, hit: Hit(damage: 4))", "4:5: error[E0313]: 's' can't change while 's.hit' is borrowed"),
+        ("s.hit.damage = 3", "4:5: error[E0313]: 's.hit.damage' can't change while 's.hit' is borrowed"),
         // So does a move out of the place.
-        ("%4 @1:1-1:1 = operand move %5.1 @2:6-2:6 @1:1-1:1", .movedWhileBorrowed(name: "s.hit", borrowed: "s.hit")),
+        ("let h = consume s.hit", "4:13: error[E0314]: 's.hit' can't be moved while 's.hit' is borrowed"),
     ])
     func `a change to a place that a live read access overlaps conflicts with it`(
-        change: String, code: ErrorCode,
+        change: String, error: String,
     ) throws {
-        let blocks = """
-            bb0:
-            \(storeShot())
-              begin a0 read %5.1 @2:3-2:3
-              \(change)
-              _ = call "main.take(_: &Int, _: &Hit)"(1, a0) @1:1-1:1
-              return
+        // `r`'s value depends on the borrow of `s.hit`, so the borrow is live until the last read of `r`.
+        let source = """
+            func main() {
+                var s = Shot(range: 1, hit: Hit(damage: 2))
+                ref let r = &s.hit
+                \(change)
+                show(r.damage)
+            }
             """
-        #expect(try checked(function(blocks)).errors == [
-            Diagnostic(code, at: at(6), labeling: [.init(.borrowed, at: at(3))]),
-        ])
-    }
-
-    @Test func `a move inside a call conflicts with a borrow that an access the call passes depends on`() throws {
-        // `r` borrows `h`, so the access to `r.damage` that the call passes keeps the borrow live at the call's move.
-        let blocks = """
-              begin a1 read %1.0 @2:6-2:6
-              _ = call "main.pair(_: &Int, _: Int)"(a1, move %0.0 @2:9-2:9) @1:1-1:1
-            """
-        #expect(try checked(borrowingHit(then: blocks), beside: [pair]).errors == [damageMovedWhileBorrowed])
-    }
-
-    @Test func `a move inside a call conflicts with a borrow that a value the call reads next depends on`() throws {
-        // The call moves `h.damage` out, and then reads `r.damage`, whose value depends on the borrow of `h`.
-        let blocks = """
-              _ = call "main.sum(_: Int, _: Int)"(move %0.0 @2:9-2:9, read %1.0 @1:1-1:1) @1:1-1:1
-            """
-        let sum = (name: "sum(_: Int, _: Int)", text: #"func "main.sum(_: Int, _: Int)"(_: Int, _: Int) -> Void"#)
-        #expect(try checked(borrowingHit(then: blocks), beside: [sum]).errors == [damageMovedWhileBorrowed])
-    }
-
-    @Test func `a move before a call conflicts with a borrow that an access the call passes depends on`() throws {
-        // The same move in a statement of its own, before the access to `r.damage` begins.
-        let blocks = """
-              %2 @1:1-1:1 = operand move %0.0 @2:9-2:9 @1:1-1:1
-              begin a1 read %1.0 @2:6-2:6
-              _ = call "main.pair(_: &Int, _: Int)"(a1, move %2 @1:1-1:1) @1:1-1:1
-            """
-        #expect(try checked(borrowingHit(then: blocks), beside: [pair]).errors == [damageMovedWhileBorrowed])
+        #expect(try errors(in: source) == [error, "3:17: note: borrowed here"])
     }
 
     @Test(arguments: [
-        // The move and the store in one statement, and the move in a statement of its own before the store.
-        "%1.0 @1:1-1:1 = operand move %0.0 @2:9-2:9 @1:1-1:1",
-        """
-        %2 @1:1-1:1 = operand move %0.0 @2:9-2:9 @1:1-1:1
-          %1.0 @1:1-1:1 = operand move %2 @1:1-1:1 @1:1-1:1
-        """,
+        // The access to `r.damage` that the call passes keeps the borrow of `h` live at the call's move.
+        ("pair(r.damage, consume h.damage)", 20),
+        // The call moves `h.damage` out, and then reads `r.damage`, whose value depends on the borrow of `h`.
+        ("sum(consume h.damage, r.damage)", 9),
+        // The same move in a statement of its own, before the access to `r.damage` begins.
+        ("let m = consume h.damage\n    pair(r.damage, m)", 13),
     ])
-    func `a move conflicts with no borrow once a store replaces all that later code reads of the dependent value`(
-        moveAndStore: String,
+    func `a move conflicts with a borrow that a value later code reads depends on`(
+        statements: String, moveColumn: Int,
     ) throws {
-        // The store replaces `r.damage`, the one part of `r` read later, so nothing reads what `r` borrowed of `h`.
-        let blocks = """
-              \(moveAndStore)
-              %2 @1:1-1:1 = operand read %1.0 @1:1-1:1 @1:1-1:1
+        let source = """
+            func main() {
+                var h = Hit(damage: 1)
+                ref let r = &h
+                \(statements)
+            }
+            func pair(_ a: &Int, _ b: Int) { show(b) }
+            func sum(_ a: Int, _ b: Int) { g(a, b) }
             """
-        // The one error is for the value `r` first held, which the store leaves unread. `r` is a `var`, since no
-        // store changes part of a `ref`.
-        let unreadBorrow = Diagnostic(.unreadValue(name: "r"), at: at(1))
-        #expect(try checked(borrowingHit(into: "var", then: blocks)).errors == [unreadBorrow])
+        #expect(try errors(in: source) == [
+            "4:\(moveColumn): error[E0314]: 'h.damage' can't be moved while 'h' is borrowed",
+            "3:17: note: borrowed here",
+        ])
     }
 
     @Test func `a read of a place that a live modify access overlaps conflicts with it`() throws {
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 modify %0 @2:3-2:3
-              %1 @1:1-1:1 = operand read %0 @2:6-2:6 @1:1-1:1
-              _ = call "main.change(_: mutable &Int, _: &Int)"(a0, 1) @1:1-1:1
-              return
+        // The call takes its second argument as a copy, which is read while the modify access is live.
+        let source = """
+            func main() {
+                var x = 1
+                set(mutable x, x)
+            }
+            func set(_ a: mutable &Int, _ b: Int) { a = b }
             """
-        let expected = Diagnostic(
-            .usedWhileMutablyBorrowed(name: "x", borrowed: "x"), at: at(6), labeling: [.init(.borrowed, at: at(3))],
-        )
-        #expect(try checked(function(blocks)).errors == [expected])
+        #expect(try errors(in: source) == [
+            "3:20: error[E0312]: 'x' can't be used while 'x' is mutably borrowed",
+            "3:17: note: mutably borrowed here",
+        ])
     }
 
     @Test func `a change to a place before an access to it begins conflicts with none`() throws {
-        // As `g(x, if x > 0 { x = 2; 1 } else { 3 })` lowers: a branch of the second argument assigns `x` before the
-        // call's accesses begin.
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              %6 @1:1-1:1 = greater read %0 @1:1-1:1, 0 @1:1-1:1
-              branch read %6 @1:1-1:1, bb1, bb2
-            bb1:
-              %0 @2:1-2:1 = operand 2 @1:1-1:1
-              %3 @1:1-1:1 = operand 1 @1:1-1:1
-              goto bb3
-            bb2:
-              %3 @1:1-1:1 = operand 3 @1:1-1:1
-              goto bb3
-            bb3:
-              begin a0 read %0 @2:3-2:3
-              begin a1 read %3 @1:1-1:1
-              _ = call "main.g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
-              return
+        // A branch of the second argument assigns `x` before the call's access to `x` begins.
+        let source = """
+            func main() {
+                var x = 1
+                pair(x, if x > 0 {
+                    x = 2
+                    1
+                } else {
+                    3
+                })
+            }
+            func pair(_ a: &Int, _ b: Int) { show(b) }
             """
-        #expect(try checked(function(blocks)).errors == [])
+        #expect(try errors(in: source) == [])
     }
 
     @Test func `a change after an access's last use, or a store of what its call gives, conflicts with none`() throws {
-        // As `x = double(x)` lowers, then a change to `x` once nothing uses the access.
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @2:3-2:3
-              %0 @2:5-2:5 = call "main.double(_: &Int)"(a0) @1:1-1:1
-              begin a1 read %0 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a1) @1:1-1:1
-              %0 @2:6-2:6 = operand 2 @1:1-1:1
-              begin a2 read %0 @1:1-1:1
-              _ = call "main.g(_: &Int, _: &Int)"(a2, 2) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                var x = 1
+                x = double(x)
+                show(x)
+                x = 2
+                show(x)
+            }
             """
-        #expect(try checked(function(blocks)).errors == [])
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test func `an access that nothing uses ends where it begins, so a change after it conflicts with none`() throws {
+        // No code reads `r`, so the borrow it holds is over before `y` changes.
+        let source = """
+            func main() {
+                var y = 1
+                ref let r = &y
+                y = 2
+                show(y)
+            }
+            """
+        #expect(try errors(in: source) == ["3:13: error[E0308]: the value assigned to 'r' is never read"])
     }
 
     @Test func `an access ends after its last use, the latest begun first`() throws {
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              begin a1 read %0 @1:1-1:1
-              _ = call "main.g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
-              _ = call "main.g(_: &Int, _: &Int)"(1, 2) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                let x = 1
+                let y = 2
+                g(x, x)
+                show(y)
+            }
             """
-        #expect(try ended(blocks) == body(of: """
+        #expect(try ended(in: source) == """
+            func "main.main()"() -> Void {
+              let %0 x: Int
+              let %1 y: Int
             bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              begin a1 read %0 @1:1-1:1
-              _ = call "main.g(_: &Int, _: &Int)"(a0, a1) @1:1-1:1
+              declare %0
+              %0 = operand 1
+              declare %1
+              %1 = operand 2
+              begin a0 read %0
+              begin a1 read %0
+              _ = call "main.g(_: &Int, _: &Int)"(a0, a1)
               end a1
               end a0
-              _ = call "main.g(_: &Int, _: &Int)"(1, 2) @1:1-1:1
+              retire %0
+              begin a2 read %1
+              _ = call "main.show(_: &Int)"(a2)
+              end a2
+              retire %1
               return
-            """))
-    }
-
-    @Test func `an access that nothing uses ends where it begins`() throws {
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              return
-            """
-        #expect(try ended(blocks) == body(of: """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              end a0
-              return
-            """))
+            }
+            """)
     }
 
     @Test func `an access live into one branch only ends there after its use, and as the other branch starts`() throws {
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              branch true, bb1, bb2
-            bb1:
-              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
-              goto bb3
-            bb2:
-              goto bb3
-            bb3:
-              return
+        // `r`'s value depends on the borrow of `x`, `a0`, so the borrow ends where `r` is last read.
+        let source = """
+            func main() {
+                let c = true
+                let x = 1
+                ref let r = &x
+                if c { show(r) }
+            }
             """
-        #expect(try ended(blocks) == body(of: """
+        #expect(try ended(in: source) == """
+            func "main.main()"() -> Void {
+              let %0 c: Bool
+              let %1 x: Int
+              ref %2 r: Int
             bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              branch true, bb1, bb2
+              declare %0
+              %0 = operand true
+              declare %1
+              %1 = operand 1
+              declare %2
+              begin a0 read %1
+              %2 = operand read %1
+              depend %2 on a0
+              branch read %0, bb1, bb2
             bb1:
-              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
+              retire %0
+              begin a1 read %2
+              _ = call "main.show(_: &Int)"(a1)
+              end a1
+              retire %2
               end a0
+              retire %1
               goto bb3
             bb2:
+              retire %0
+              retire %2
               end a0
+              retire %1
               goto bb3
             bb3:
               return
-            """))
+            }
+            """)
     }
 
     @Test func `an access left on the way into a block that other paths enter ends in a block on that way`() throws {
-        // `bb1` also enters `bb2`, having ended the access, so `bb0`'s way into `bb2` gets a block that ends it.
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              branch true, bb1, bb2
-            bb1:
-              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
-              goto bb2
-            bb2:
-              return
+        // The loop's header goes on to the body, which reads `r`, or straight to the code after the loop, which the
+        // `break` goes on to as well. So the header's way there gets a block of its own, `bb5`, that ends the borrow.
+        let source = """
+            func main() {
+                let c = true
+                let x = 1
+                ref let r = &x
+                while c {
+                    show(r)
+                    break
+                }
+            }
             """
-        #expect(try ended(blocks) == body(of: """
+        #expect(try ended(in: source) == """
+            func "main.main()"() -> Void {
+              let %0 c: Bool
+              let %1 x: Int
+              ref %2 r: Int
             bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              branch true, bb1, bb3
-            bb1:
-              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
-              end a0
-              goto bb2
-            bb2:
-              return
-            bb3:
-              end a0
-              goto bb2
-            """))
-    }
-
-    @Test func `an access left on the way back into the first block ends in a block on that way`() throws {
-        // The function's entry enters `bb0` too, without the access, so `bb1`'s way back gets a block that ends it.
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
+              declare %0
+              %0 = operand true
+              declare %1
+              %1 = operand 1
+              declare %2
+              begin a0 read %1
+              %2 = operand read %1
+              depend %2 on a0
               goto bb1
             bb1:
-              begin a0 read %0 @1:1-1:1
-              branch true, bb0, bb2
+              branch read %0, bb2, bb5
             bb2:
-              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
-              return
-            """
-        #expect(try ended(blocks) == body(of: """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              goto bb1
-            bb1:
-              begin a0 read %0 @1:1-1:1
-              branch true, bb3, bb2
-            bb2:
-              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
+              retire %0
+              begin a1 read %2
+              _ = call "main.show(_: &Int)"(a1)
+              end a1
+              retire %2
               end a0
-              return
+              retire %1
+              goto bb3
             bb3:
+              return
+            bb4:
+              goto bb1
+            bb5:
+              retire %0
+              retire %2
               end a0
-              goto bb0
-            """))
+              retire %1
+              goto bb3
+            }
+            """)
     }
 
     @Test func `an access begun in a loop's body ends in the body, on each pass`() throws {
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              goto bb1
-            bb1:
-              branch true, bb2, bb3
-            bb2:
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
-              goto bb1
-            bb3:
-              return
+        let source = """
+            func main() {
+                var n = 0
+                while n < 3 {
+                    show(n)
+                    n += 1
+                }
+            }
             """
-        #expect(try ended(blocks) == body(of: """
+        #expect(try ended(in: source) == """
+            func "main.main()"() -> Void {
+              var %0 n: Int
+              temp %1: Bool
             bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
+              declare %0
+              %0 = operand 0
               goto bb1
             bb1:
-              branch true, bb2, bb3
+              declare %1
+              %1 = less read %0, 3
+              branch read %1, bb2, bb3
             bb2:
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.g(_: &Int, _: &Int)"(a0, 1) @1:1-1:1
+              retire %1
+              begin a0 read %0
+              _ = call "main.show(_: &Int)"(a0)
               end a0
+              %0 = add checked read %0, 1
               goto bb1
             bb3:
+              retire %0
+              retire %1
               return
-            """))
+            }
+            """)
     }
 }
-
-/// A function that stores a new `Hit` in the `var` `h` (`%0`), borrows it at column 3 into `r` (`%1`), which it stores
-/// at column 1 and whose value depends on that borrow, and then runs `statements`, which may use an Int temporary
-/// (`%2`), before it returns. `r` is a `ref`, or a local of the kind `keyword` declares.
-private func borrowingHit(
-    into keyword: String = "ref", then statements: String,
-) -> (name: String, text: String) {
-    let text = """
-        func "main.f()"() -> Void {
-          var %0 h: Hit @1:1-1:1
-          \(keyword) %1 r: Hit @1:1-1:1
-          temp %2: Int
-        bb0:
-          %0 @1:1-1:1 = call "main.Hit(damage: Int)"(1) @1:1-1:1
-          begin a0 read %0 @2:3-2:3
-          %1 @2:1-2:1 = operand read %0 @1:1-1:1 @1:1-1:1
-          depend %1 on a0
-        \(statements)
-          return
-        }
-        """
-    return ("f()", text)
-}
-
-/// The error for a move of `h.damage` at column 9 while the borrow of `h` at column 3 is live.
-private let damageMovedWhileBorrowed = Diagnostic(
-    .movedWhileBorrowed(name: "h.damage", borrowed: "h"), at: at(9), labeling: [.init(.borrowed, at: at(3))],
-)
-
-/// A function without a body that borrows its first argument and takes its second.
-private let pair = (name: "pair(_: &Int, _: Int)", text: #"func "main.pair(_: &Int, _: Int)"(_: &Int, _: Int) -> Void"#)

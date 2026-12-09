@@ -1,222 +1,258 @@
-import RayoCheckedProgram
-import RayoIR
 import Testing
 
 @Suite("Where locals retire")
 struct LocalRetirementTests {
     @Test func `a local retires after its last use`() throws {
-        let blocks = """
-            bb0:
-              declare %0
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              declare %1
-              %1 @1:1-1:1 = add checked read %0 @1:1-1:1, 2 @1:1-1:1
-              begin a0 read %1 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                let x = 1
+                let y = x + 2
+                show(y)
+            }
             """
-        #expect(try ended(blocks) == body(of: """
+        #expect(try ended(in: source) == """
+            func "main.main()"() -> Void {
+              let %0 x: Int
+              let %1 y: Int
             bb0:
               declare %0
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
+              %0 = operand 1
               declare %1
-              %1 @1:1-1:1 = add checked read %0 @1:1-1:1, 2 @1:1-1:1
+              %1 = add checked read %0, 2
               retire %0
-              begin a0 read %1 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
+              begin a0 read %1
+              _ = call "main.show(_: &Int)"(a0)
               end a0
               retire %1
               return
-            """))
+            }
+            """)
     }
 
-    @Test(arguments: [#"builtin ptr(to: mutable &Int)"#, #""main.kept(_: mutable &Int)""#])
+    @Test(arguments: [
+        ("unsafe ptr(to: mutable x)", "builtin ptr(to: mutable &Int)"),
+        ("kept(mutable x)", #""main.kept(_: mutable &Int)""#),
+    ])
     func `a local lent to a call that may keep its address never retires, since a pointer may reach it later`(
-        callee: String,
+        lending: String, callee: String,
     ) throws {
-        let blocks = """
-            bb0:
-              declare %0
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              declare %9
-              begin a0 modify %0 @1:1-1:1 addressed
-              %9 @1:1-1:1 = call \(callee)(a0) @1:1-1:1
-              *%9 @1:1-1:1 = operand 5 @1:1-1:1
-              begin a1 read *%9 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a1) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                var x = 1
+                let p = \(lending)
+                unsafe { p.pointee = 5 }
+                show(unsafe p.pointee)
+            }
             """
-        #expect(try ended(blocks) == body(of: """
+        #expect(try ended(in: source) == """
+            func "main.main()"() -> Void {
+              var %0 x: Int
+              let %1 p: *Int
+              temp %2: *Int
+              temp %3: *Int
             bb0:
               declare %0
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              declare %9
-              begin a0 modify %0 @1:1-1:1 addressed
-              %9 @1:1-1:1 = call \(callee)(a0) @1:1-1:1
+              %0 = operand 1
+              declare %1
+              begin a0 modify %0 addressed
+              %1 = call \(callee)(a0)
               end a0
-              *%9 @1:1-1:1 = operand 5 @1:1-1:1
-              begin a1 read *%9 @1:1-1:1
-              retire %9
-              _ = call "main.show(_: &Int)"(a1) @1:1-1:1
+              declare %2
+              %2 = operand read %1
+              *%2 = operand 5
+              retire %2
+              declare %3
+              %3 = operand read %1
+              retire %1
+              begin a1 read *%3
+              retire %3
+              _ = call "main.show(_: &Int)"(a1)
               end a1
               return
-            """))
+            }
+            """)
     }
 
     @Test func `a local that no code uses retires just after its declaration`() throws {
-        let blocks = """
-            bb0:
-              declare %0
-              declare %1
-              %1 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %1 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                var x: Int
+                let y = 1
+                show(y)
+            }
             """
-        #expect(try ended(blocks) == body(of: """
+        #expect(try ended(in: source) == """
+            func "main.main()"() -> Void {
+              var %0 x: Int
+              let %1 y: Int
             bb0:
               declare %0
               retire %0
               declare %1
-              %1 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %1 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
+              %1 = operand 1
+              begin a0 read %1
+              _ = call "main.show(_: &Int)"(a0)
               end a0
               retire %1
               return
-            """))
+            }
+            """)
     }
 
     @Test func `a local declared in a loop retires on each pass, and one the loop uses retires as it leaves`() throws {
-        // As `var x = 0; while x < 3 { x += 1 }; print(x)` lowers: the condition's temporary is declared in the header.
-        let blocks = """
-            bb0:
-              declare %0
-              %0 @1:1-1:1 = operand 0 @1:1-1:1
-              goto bb1
-            bb1:
-              declare %6
-              %6 @1:1-1:1 = less read %0 @1:1-1:1, 3 @1:1-1:1
-              branch read %6 @1:1-1:1, bb2, bb3
-            bb2:
-              %0 @1:1-1:1 = add checked read %0 @1:1-1:1, 1 @1:1-1:1
-              goto bb1
-            bb3:
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
-              return
+        // The condition's temporary is declared in the loop's header.
+        let source = """
+            func main() {
+                var x = 0
+                while x < 3 { x += 1 }
+                show(x)
+            }
             """
-        #expect(try ended(blocks) == body(of: """
+        #expect(try ended(in: source) == """
+            func "main.main()"() -> Void {
+              var %0 x: Int
+              temp %1: Bool
             bb0:
               declare %0
-              %0 @1:1-1:1 = operand 0 @1:1-1:1
+              %0 = operand 0
               goto bb1
             bb1:
-              declare %6
-              %6 @1:1-1:1 = less read %0 @1:1-1:1, 3 @1:1-1:1
-              branch read %6 @1:1-1:1, bb2, bb3
+              declare %1
+              %1 = less read %0, 3
+              branch read %1, bb2, bb3
             bb2:
-              retire %6
-              %0 @1:1-1:1 = add checked read %0 @1:1-1:1, 1 @1:1-1:1
+              retire %1
+              %0 = add checked read %0, 1
               goto bb1
             bb3:
-              retire %6
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
+              retire %1
+              begin a0 read %0
+              _ = call "main.show(_: &Int)"(a0)
               end a0
               retire %0
               return
-            """))
+            }
+            """)
     }
 
     @Test func `a local left on the way into a block that other paths enter retires in a block on that way`() throws {
-        // `bb0` goes on to `bb1`, which uses `x`, or straight to `bb2`, which `bb1` goes on to as well.
-        let blocks = """
-            bb0:
-              declare %6
-              %6 @1:1-1:1 = operand true @1:1-1:1
-              declare %0
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              branch read %6 @1:1-1:1, bb1, bb2
-            bb1:
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
-              goto bb2
-            bb2:
-              return
+        // The loop's header goes on to the body, which uses `x`, or straight to the code after the loop, which the
+        // `break` goes on to as well. So the header's way there gets a block of its own, `bb5`, that retires `x`.
+        let source = """
+            func main() {
+                let c = true
+                let x = 1
+                while c {
+                    show(x)
+                    break
+                }
+            }
             """
-        #expect(try ended(blocks) == body(of: """
+        #expect(try ended(in: source) == """
+            func "main.main()"() -> Void {
+              let %0 c: Bool
+              let %1 x: Int
             bb0:
-              declare %6
-              %6 @1:1-1:1 = operand true @1:1-1:1
               declare %0
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              branch read %6 @1:1-1:1, bb1, bb3
+              %0 = operand true
+              declare %1
+              %1 = operand 1
+              goto bb1
             bb1:
-              retire %6
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
-              end a0
-              retire %0
-              goto bb2
+              branch read %0, bb2, bb5
             bb2:
-              return
-            bb3:
               retire %0
-              retire %6
-              goto bb2
-            """))
+              begin a0 read %1
+              _ = call "main.show(_: &Int)"(a0)
+              end a0
+              retire %1
+              goto bb3
+            bb3:
+              return
+            bb4:
+              goto bb1
+            bb5:
+              retire %0
+              retire %1
+              goto bb3
+            }
+            """)
     }
 
     @Test func `a local an access reaches retires once the access ends`() throws {
-        let blocks = """
-            bb0:
-              declare %0
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.g(_: &Int, _: &Int)"(a0, 2) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                let x = 1
+                let y = 2
+                g(x, y)
+            }
             """
-        #expect(try ended(blocks) == body(of: """
+        #expect(try ended(in: source) == """
+            func "main.main()"() -> Void {
+              let %0 x: Int
+              let %1 y: Int
             bb0:
               declare %0
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.g(_: &Int, _: &Int)"(a0, 2) @1:1-1:1
+              %0 = operand 1
+              declare %1
+              %1 = operand 2
+              begin a0 read %0
+              begin a1 read %1
+              _ = call "main.g(_: &Int, _: &Int)"(a0, a1)
+              end a1
+              retire %1
               end a0
               retire %0
               return
-            """))
+            }
+            """)
     }
 
     @Test func `a local that no declaration starts never retires`() throws {
-        // `x` holds a value from the start, as a parameter does, so only the print's access ends.
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
-              return
+        // A parameter holds its argument from the start, so only the access that lends it ends.
+        let source = """
+            func main() {
+                f(1)
+            }
+            func f(_ x: Int) {
+                show(x)
+            }
             """
-        #expect(try ended(blocks) == body(of: """
+        #expect(try ended("f(_: Int)", in: source) == """
+            func "main.f(_: Int)"(_: Int) -> Void {
+              param %0 x: Int
             bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
+              begin a0 read %0
+              _ = call "main.show(_: &Int)"(a0)
               end a0
               return
-            """))
+            bb1:
+              return
+            }
+            """)
     }
 
     @Test func `a local that the function's return reads lives until the function returns`() throws {
-        let blocks = """
+        let source = """
+            func main() {
+                let r = f()
+                show(r)
+            }
+            func f() -> Int {
+                let x = 1
+                return x
+            }
+            """
+        #expect(try ended("f()", in: source) == """
+            func "main.f()"() -> Int {
+              let %0 x: Int
             bb0:
               declare %0
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              return read %0 @1:1-1:1
-            """
-        let returning = function(blocks, result: "Int")
-        let written = try program(of: [returning] + callees, from: .ownership).bodies[FunctionID(index: 0)]
-        #expect(try checked(returning).body == written)
+              %0 = operand 1
+              return read %0
+            bb1:
+              unreachable
+            }
+            """)
     }
 }

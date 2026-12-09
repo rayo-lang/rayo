@@ -2,26 +2,33 @@ import RayoCheckedProgram
 import RayoDiagnostics
 import RayoIR
 import RayoOwnership
+import Testing
 
-/// What the ownership stage makes of `function`, checked as the first function of a program beside the `callees` and
-/// `others`, as the pipeline runs the stage: its body with the end of each access and the retirement of each local
-/// written in, or nil where a check fails, and the errors the checks report in it, in source order.
-func checked(
-    _ function: (name: String, text: String), beside others: [(name: String, text: String)] = [],
-) throws -> (body: IRBody?, errors: [Diagnostic]) {
-    let (program, errors) = OwnershipChecker.check(try program(of: [function] + callees + others, from: .lowering))
-    let first = FunctionID(index: 0)
-    return (program.bodies[first], errors[first] ?? [])
+/// What the ownership stage makes of the program of `source`, as the pipeline runs it: the program with the end of each
+/// access and the retirement of each local written into each function that passes every check, and the errors the
+/// checks report, under the ID of each function that has any.
+func checked(_ source: String) throws -> (program: IRProgram, errors: [FunctionID: [Diagnostic]]) {
+    OwnershipChecker.check(try program(of: source))
 }
 
-/// The body of a function of `blocks`, with the locals `function` gives it, once the ownership stage has written the
-/// ends of its accesses and the retirements of its locals into it, or nil where a check fails.
-func ended(_ blocks: String) throws -> IRBody? {
-    try checked(function(blocks)).body
+/// The errors the ownership checks report in `source`, in source order, each as a line of its position, code and
+/// message, then a line for each of its notes, as `rayoc` prints them without the file's path.
+func errors(in source: String) throws -> [String] {
+    let (_, errors) = try checked(source)
+    let byFunction = errors.sorted { $0.key.index < $1.key.index }.flatMap(\.value)
+    return byFunction.inSourceOrder.flatMap { [$0.description] + $0.notes }
 }
 
-/// The body of a function of `blocks`, as the text writes it, which keeps the rules of the IR the ownership stage
-/// gives.
-func body(of blocks: String) throws -> IRBody? {
-    try program(of: [function(blocks)] + callees, from: .ownership).bodies[FunctionID(index: 0)]
+/// The function `name` of `source`, such as `main()`, as the IR's text writes it once the ownership stage has ended
+/// its accesses and retired its locals. The text leaves out source ranges, which bear on neither.
+func ended(_ name: String = "main()", in source: String) throws -> String {
+    let (program, errors) = try checked(source)
+    let function = try program.function(named: name)
+    try #require(errors[function] == nil, "\(errors[function] ?? [])")
+
+    // The function's text runs from its header to the first line that closes it.
+    let lines = IRPrinter.text(of: program).split(separator: "\n")
+    let start = try #require(lines.firstIndex { $0.hasPrefix("func \"main.\(name)\"") })
+    let end = try #require(lines[start...].firstIndex(of: "}"))
+    return lines[start...end].joined(separator: "\n").replacing(/\ @\d+:\d+-\d+:\d+/, with: "")
 }
