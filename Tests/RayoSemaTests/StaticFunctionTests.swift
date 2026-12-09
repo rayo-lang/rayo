@@ -119,7 +119,9 @@ struct StaticFunctionTests {
         let declared = program.functions.ids.map { program.functions[$0] }.filter { $0.module == .program }
         let module = try #require(declared.first { $0.name == "make()" })
         #expect(module.owner == .module)
+        #expect(module.ownName == "make")
         let member = try #require(declared.first { $0.name == "S.make()" })
+        #expect(member.ownName == "make")
         guard case .staticFunction(let owner) = member.owner else {
             Issue.record("S.make() is declared as \(member.owner)")
             return

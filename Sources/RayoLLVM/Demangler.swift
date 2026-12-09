@@ -59,8 +59,8 @@ struct Demangler {
         return .owned
     }
 
-    /// Reads a function's owner and its name. A module's own function follows its module and `F`, and gives its
-    /// name, while a static function follows its struct and `S`, and gives the struct, a `.` and its name.
+    /// Reads a function's owner and its name. A module's function is spelled as its module, `F` and its name; a
+    /// static function as its struct, `S` and its name, which reads back as the struct, a `.` and its name.
     private mutating func ownerAndName() -> (module: String, name: String)? {
         // A module starts with its name's length, and a struct's type with `N`.
         if position < end, Self.isDigit(bytes[position]) {

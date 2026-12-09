@@ -29,9 +29,18 @@ public struct FunctionDeclaration: Equatable, Sendable {
         module.qualifying(name)
     }
 
-    /// The name the function is declared by, before its parameters, such as `f`.
+    /// The name before the parameters, which holds a struct's function's struct, such as `f` or `Enemy.boss`.
     public var baseName: String {
         String(name.prefix { $0 != "(" })
+    }
+
+    /// The name the function's own declaration writes, without its struct's, such as `f`, or `boss` for
+    /// `Enemy.boss`.
+    public var ownName: String {
+        switch owner {
+        case .module: baseName
+        case .staticFunction(let id): String(baseName.dropFirst(id.name.count + 1))
+        }
     }
 
     /// Whether the function takes parameters of the types `other`'s take, each as `other` takes it, and returns its
