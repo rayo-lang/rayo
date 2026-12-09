@@ -1,7 +1,7 @@
 import RayoCheckedProgram
 import RayoSource
 
-/// Writes Rayo IR as text, which `IRParser` reads back into the same program.
+/// Writes Rayo IR as text for a person to read, as `rayoc --emit=ir` prints it.
 ///
 /// The text gives the program's structs, then the function it starts at, then each function, in the order of their
 /// IDs. A function is named by its module and its name, as `main.f(_: Int)`, so two modules' functions of one name
@@ -218,7 +218,7 @@ public enum IRPrinter {
     }
 
     /// The name of a unary operator, with its overflow mode where it has one, such as `negate checked`.
-    static func name(of op: IRUnaryOperator) -> String {
+    private static func name(of op: IRUnaryOperator) -> String {
         switch op {
         case .negate(let mode): "negate \(name(of: mode))"
         case .not: "not"
@@ -226,7 +226,7 @@ public enum IRPrinter {
     }
 
     /// The name of a binary operator, with its overflow mode where it has one, such as `add wrapping`.
-    static func name(of op: IRBinaryOperator) -> String {
+    private static func name(of op: IRBinaryOperator) -> String {
         switch op {
         case .add(let mode): "add \(name(of: mode))"
         case .subtract(let mode): "subtract \(name(of: mode))"
