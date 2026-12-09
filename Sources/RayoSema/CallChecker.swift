@@ -378,8 +378,44 @@ struct CallChecker {
         guard let receiver, case .callee(.function(let id)) = signature.target else {
             preconditionFailure("only a call that names a receiver, or a body with a 'self', reaches a method")
         }
-        let passed = ReceiverChecker(expressions: expressions).argument(passing: receiver, as: convention)
+        let passed = receiverArgument(passing: receiver, as: convention)
         return passed.map { .structMethod(id, receiver: $0, receiverType: receiver.type) }
+    }
+
+    /// What a method's call passes for `receiver`, the place the call is made on, to a method that takes `self` as
+    /// `convention`, or nil after reporting a receiver it can't take so: a place that can't change, for a `mutating`
+    /// method, and a part of a temporary.
+    private func receiverArgument(
+        passing receiver: TypedPlace, as convention: ParameterConvention,
+    ) -> CheckedArgument? {
+        let (place, type) = receiver
+        // A temporary is a receiver whole alone: a part of one is no place a method reaches. A `mutating` call on one
+        // is left to the changeability check below, whose error says why changing a temporary does nothing.
+        if place.liesInTemporary, !place.steps.isEmpty, convention != .mutable {
+            errors.report(.temporaryPartReceiver, at: place.range)
+            return nil
+        }
+
+        switch convention {
+        // A plain method borrows the place, which may be a temporary that ends with the statement.
+        case .borrowed:
+            return .borrowed(CheckedExpr(kind: .place(place, .lend), type: type, range: place.range))
+
+        // A `mutating` method changes the place where it is, so the place must be changeable.
+        case .mutable:
+            let rules = MutablyLentPlaceRules(expressions: expressions, isLentForAddress: false)
+            if let (refusal, range) = rules.refusal(toLend: receiver) {
+                errors.report(refusal, at: range)
+                return nil
+            }
+            return .mutable(place)
+
+        // A `consuming` method takes the value: a temporary's whole, or one moved out of the place, which the
+        // ownership checks refuse where the place can't be moved from.
+        case .owned:
+            if place.steps.isEmpty, case .temporary(let value) = place.root { return .owned(value) }
+            return .owned(CheckedExpr(kind: .consume(place), type: type, range: place.range))
+        }
     }
 
     /// The value of `arguments` where they are one unlabeled integer literal, or nil where they are anything else.
