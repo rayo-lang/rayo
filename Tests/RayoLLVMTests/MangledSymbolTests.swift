@@ -1,25 +1,82 @@
 import LLVM
 import RayoCheckedProgram
 import RayoIR
+import RayoLoweringTestSupport
 @testable import RayoLLVM
 import Testing
 
-/// A program that declares functions whose parameters name every kind of type a symbol spells, beside std's stand-in
+/// A program whose `move` takes a struct, a scalar, an array and a pointer, and which prints through each of std's
 /// prints.
 private let program = """
-    main "main.main()"
-    func "main.main()"() -> Void {
-    bb0:
-      return
+    func main() {
+        let u: UInt = 2
+        print(1)
+        print(u)
+        print(true)
+        var byte: Int8 = 1
+        var buffer: [3 of *Int8] = .init(repeating: unsafe ptr(to: byte))
+        let pair = Pair(a: 1, b: 2)
+        move(&pair, to: mutable buffer)
     }
-    struct Pair {
-      var a: Int
-      var b: Int
+    struct Pair(var a: Int, var b: Int)
+    func move(_ pair: &Pair, to buffer: mutable &[3 of *Int8]) {
+        print(pair.a)
+        _ = buffer[0]
     }
-    init "main.Pair(a: Int, b: Int)"(a: Int, b: Int) -> Pair
-    func "main.print(_: Int)"(_: Int) -> Void
-    func "main.print(_: Bool)"(_: Bool) -> Void
-    func "main.move(_: &Pair, to: mutable &[3 of *Int8])"(_: &Pair, to: mutable &[3 of *Int8]) -> Void
+    """
+
+/// A program whose `main` calls a function of each signature that `symbol(of:)` is asked about, beside the struct
+/// `Pair`. Its own `print`s leave std's `print` of an Int to a std function, `printInStd`, to call.
+private let signatures = """
+    func main() {
+        var n = 1
+        var p = Pair(a: 1, b: 2)
+        var q = Pair(a: 3, b: 4)
+        var int32: Int32 = 1
+        var int8: Int8 = 1
+        var ints: [2 of Int] = [1, 2]
+        printInStd()
+        print(1)
+        print(true)
+        f(a: 1)
+        f(b: 1)
+        f(1)
+        f(&n)
+        f(mutable n)
+        f(ab: 1, 1)
+        f(a: 1, b: 1)
+        f(Pair(a: 1, b: 2), Pair(a: 1, b: 2))
+        f(Pair(a: 1, b: 2), [Pair(a: 1, b: 2)])
+        f(_x: [], in: unsafe ptr(to: int32))
+        f(1, 2, 3, 4, 5, 6, 7, 8)
+        f(1, true)
+        f(1, 2)
+        f(1, by: &p)
+        var buffer: [3 of *Int8] = .init(repeating: unsafe ptr(to: int8))
+        move(&p, to: mutable buffer)
+        swap(mutable p, mutable q)
+        g([1, 2], [3, 4], unsafe ptr(to: ints))
+    }
+    struct Pair(var a: Int, var b: Int)
+    func print(_ x: Int) {}
+    func print(_ x: Bool) {}
+    func f(a: Int) {}
+    func f(b: Int) {}
+    func f(_ x: Int) {}
+    func f(_ x: &Int) {}
+    func f(_ x: mutable &Int) {}
+    func f(ab: Int, _ x: Int) {}
+    func f(a: Int, b: Int) {}
+    func f(_ x: Pair, _ y: Pair) {}
+    func f(_ x: Pair, _ y: [1 of Pair]) {}
+    func f(_x x: [0 of [2 of *Pair]], in y: *Int32) {}
+    func f(_ a: Int8, _ b: Int16, _ c: Int32, _ d: Int64, _ e: UInt8, _ f: UInt16, _ g: UInt32, _ h: UInt64) {}
+    func f(_ x: UInt, _ y: Bool) {}
+    func f(_ x: Int8, _ y: UInt64) {}
+    func f(_ x: Int, by y: &Pair) {}
+    func move(_ pair: &Pair, to buffer: mutable &[3 of *Int8]) {}
+    func swap(_ x: mutable &Pair, _ y: mutable &Pair) {}
+    func g(_ x: [2 of Int], _ y: [2 of Int], _ z: *[2 of Int]) {}
     """
 
 @Suite("The symbol each Rayo function is emitted under")
@@ -29,8 +86,6 @@ struct MangledSymbolTests {
             let names = Set(module.functions.map(\.name))
             #expect(names.isSuperset(of: [
                 ".Y4mainF4mainE",
-                ".Y4mainF5print0N3std3IntEE",
-                ".Y4mainF5print0N3std4BoolEE",
                 ".Y4mainF4move0RNB_4PairE2toWN3std5ArrayINBq_7PointerINBq_4Int8EEEK3_EEE",
                 ".Y3stdF5print0NB_3IntEE",
                 ".Y3stdF5print0NB_4UIntEE",
@@ -71,7 +126,7 @@ struct MangledSymbolTests {
         throws {
         let symbols = [
             try symbol(of: "main.move(_: &Pair, to: mutable &[3 of *Int8])"),
-            try symbol(of: "std.print(_: Bool)"),
+            try symbol(of: "main.print(_: Bool)"),
             try symbol(of: "main.f(_x: [0 of [2 of *Pair]], in: *Int32)"),
             try symbol(of: "main.f(_: Int8, _: Int16, _: Int32, _: Int64, _: UInt8, _: UInt16, _: UInt32, _: UInt64)"),
         ]
@@ -116,18 +171,11 @@ struct MangledSymbolTests {
     }
 }
 
-/// The symbol of the function `qualifiedName` names, which takes the parameters its name spells and returns nothing,
-/// in a program that declares the struct `Pair`.
+/// The symbol of the function `signatures` declares whose qualified name is `qualifiedName`, or of std's print it
+/// names.
 private func symbol(of qualifiedName: String) throws -> String {
-    let parameters = String(qualifiedName.drop { $0 != "(" })
-    let text = """
-        struct Pair {
-          var a: Int
-          var b: Int
-        }
-        func "\(qualifiedName)"\(parameters) -> Void
-        """
-    let program = try IRParser.program(from: text)
-    let function = try #require(program.functions.ids.first.map { program.functions[$0] })
+    let prelude = try cPrintingPrelude(adding: "func printInStd() {\n    print(1)\n}")
+    let declarations = try lowered(signatures, seeing: prelude).functions
+    let function = try #require(declarations.ids.map { declarations[$0] }.first { $0.qualifiedName == qualifiedName })
     return Mangler.symbol(of: function)
 }

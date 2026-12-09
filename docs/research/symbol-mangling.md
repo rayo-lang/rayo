@@ -175,7 +175,7 @@ base-62    = (digit | letter)+ ;                   (* 0-9, then a-z, then A-Z *)
 - **A module or type the symbol has spelled before is a back-reference to its first spelling**, unless it is `St`, a scalar, a `G` or one of std's types without arguments, which no reference makes shorter. On the sample, this rule costs one character more than writing a reference only where it is shorter.
 - **Generic parameters are numbered across the declaration**: each enclosing type's, outermost first, then the function's own. A parameter's type is its declared type, and every `generics` holds the instance's arguments.
 
-So `std.List<std.Optional<main.Enemy>>.append(_: std.Optional<main.Enemy>)` is `.YSlISqIN4main5EnemyEEEM6append0G_E`, 35 characters in place of 84. `main.static Rect.union(_: &Rect, _: &Rect)` is `.YN4main4RectES5union0RB_0RB_E`, and `main.f(_: Int, by: &Pair)` is `.Y4mainF1f0i2byRNB_4PairEE`.
+So `std.List<std.Optional<main.Enemy>>.append(_: std.Optional<main.Enemy>)` is `.YSlISqIN4main5EnemyEEEM6append0G_E`, 35 characters in place of 84. `main.Rect.union(_: &Rect, _: &Rect)` is `.YN4main4RectES5union0RB_0RB_E`, and `main.f(_: Int, by: &Pair)` is `.Y4mainF1f0i2byRNB_4PairEE`.
 
 **Compression changes most non-generic symbols too**: eleven of the sample's twelve differ from their uncompressed form. A member's `4mainT5Enemy` becomes `N4main5EnemyE`, a repeated `4main` becomes `B_`, and `3std` becomes `St`. Nothing depends on the uncompressed spelling, since the scheme promises nothing across versions.
 

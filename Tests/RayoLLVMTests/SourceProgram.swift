@@ -1,5 +1,6 @@
 import RayoCheckedProgram
 import RayoIR
+@testable import RayoLLVM
 import RayoLoweringTestSupport
 import RayoOwnership
 import Testing
@@ -32,4 +33,9 @@ func executable(_ program: IRProgram) throws -> IRExecutable {
 func functionID(named name: String, in program: IRProgram) throws -> FunctionID {
     let id = program.functions.ids.first { program.functions[$0].qualifiedName == name }
     return try #require(id)
+}
+
+/// The symbol the emitter gives the function of `program` whose qualified name is `name`, such as `main.f(_: Int)`.
+func symbol(of name: String, in program: IRProgram) throws -> String {
+    Mangler.symbol(of: program.functions[try functionID(named: name, in: program)])
 }
