@@ -11,12 +11,16 @@ struct Declarations {
     /// The machine the file is compiled for, which decides the types C's integer aliases name.
     private let target: Target
     private var functions: [String: [Signature]] = [:]
+    /// Each struct's static functions, by the name a call writes after the struct's.
+    private var staticFunctions: [StructID: [String: [Signature]]] = [:]
     /// The file's types of every kind.
     var types = NamedTypes()
     /// The primary initializer of each struct that can be laid out.
     private var primaryInitializers: [StructID: Signature] = [:]
     /// The names of the functions whose declarations failed, whose uses report nothing more.
     private var failedFunctions: Set<String> = []
+    /// The names of the functions whose declarations failed in each struct's body, whose uses report nothing more.
+    private var failedMembers: [StructID: Set<String>] = [:]
 
     /// Declarations of a file whose top-level names are `names`, compiled for `target`, holding none of the file's
     /// declarations yet.
@@ -28,11 +32,29 @@ struct Declarations {
     /// Declares `signature`, unless a function with its name, labels and parameter types is declared already, and
     /// returns whether it did.
     mutating func declare(_ signature: Signature) -> Bool {
-        let others = functions[signature.name, default: []]
-        // A function whose labels and parameter types match one declared already isn't declared.
-        guard !others.contains(where: { $0.takesArguments(like: signature) }) else { return false }
-        functions[signature.name] = others + [signature]
+        guard let declared = Self.adding(signature, to: functions[signature.name, default: []]) else { return false }
+        functions[signature.name] = declared
         return true
+    }
+
+    /// Declares `signature` as the static function `name` of the struct `id`, unless one with its name, labels and
+    /// parameter types is declared already, and returns whether it did.
+    mutating func declareStatic(_ signature: Signature, named name: String, of id: StructID) -> Bool {
+        let others = staticFunctions[id, default: [:]][name, default: []]
+        guard let declared = Self.adding(signature, to: others) else { return false }
+        staticFunctions[id, default: [:]][name] = declared
+        return true
+    }
+
+    /// `others`, functions of one name, with `signature` added, or nil where one of them takes arguments with the
+    /// labels and parameter types it takes, so no call could tell the two apart.
+    private static func adding(_ signature: Signature, to others: [Signature]) -> [Signature]? {
+        others.contains { $0.takesArguments(like: signature) } ? nil : others + [signature]
+    }
+
+    /// The static functions of the struct `id` called `name`.
+    func staticFunctions(named name: String, of id: StructID) -> [Signature] {
+        staticFunctions[id]?[name] ?? []
     }
 
     /// Declares `name` as the name of a function whose declaration failed, whose uses report nothing more.
@@ -43,6 +65,17 @@ struct Declarations {
     /// Whether the declaration of a function called `name` failed.
     func hasFailedFunction(named name: String) -> Bool {
         failedFunctions.contains(name)
+    }
+
+    /// Declares `name` as the name of a function whose declaration failed in the body of the struct `id`, whose uses
+    /// report nothing more.
+    mutating func declareFailedMember(named name: String, of id: StructID) {
+        failedMembers[id, default: []].insert(name)
+    }
+
+    /// Whether the declaration of a function called `name` failed in the body of the struct `id`.
+    func hasFailedMember(named name: String, of id: StructID) -> Bool {
+        failedMembers[id]?.contains(name) ?? false
     }
 
     /// Declares the function whose signature is `initializer` as the primary initializer of the struct `id`.
@@ -109,21 +142,34 @@ struct Declarations {
         name == Builtin.addressName && kind(of: name) == nil
     }
 
-    /// The type that `type` names, or nil after reporting a name that names no type, or an array or a pointer that
-    /// can't be.
-    func resolve(_ type: TypeExpr, reporting errors: ErrorList) -> RayoType? {
+    /// The type that `type` names, written in the body of the struct `owner` where there is one, which `Self` names,
+    /// or nil after reporting a name that names no type, or an array or a pointer that can't be.
+    func resolve(_ type: TypeExpr, insideBodyOf owner: StructID?, reporting errors: ErrorList) -> RayoType? {
         switch type {
         // `()` is Void.
         case .void: .void
+        // `Self` names the struct whose body it is written in.
+        case .named(Keyword.Self.rawValue, let range): resolveSelf(insideBodyOf: owner, at: range, reporting: errors)
         // A name names one of the file's types, or one of the prelude's types that no function shadows.
         case .named(let name, let range): resolve(named: name, at: range, reporting: errors)
         // An array holds values of its element's type.
         case .array(let count, let element, let range):
-            resolveArray(of: count, element, at: range, reporting: errors)
+            resolveArray(of: count, element, at: range, insideBodyOf: owner, reporting: errors)
         // A pointer holds the address of a value of its pointee's type.
         case .pointer(let pointee, _):
-            resolvePointer(to: pointee, reporting: errors)
+            resolvePointer(to: pointee, insideBodyOf: owner, reporting: errors)
         }
+    }
+
+    /// The struct `owner`, which `Self`, written at `range`, names in its body, or nil after reporting `Self` outside
+    /// every type's body. A struct that can't be laid out names no type, as its name would.
+    private func resolveSelf(insideBodyOf owner: StructID?, at range: SourceRange,
+                             reporting errors: ErrorList) -> RayoType? {
+        guard let owner else {
+            errors.report(.selfOutsideType, at: range)
+            return nil
+        }
+        return resolve(named: owner.name, at: range, reporting: errors)
     }
 
     /// Whether a value of `type`, which the source gives at `range`, may lie on the stack, reporting it where it is
@@ -144,10 +190,11 @@ struct Declarations {
     /// reporting an element type that names no type or names Void, or an array whose size in bytes doesn't fit in
     /// an Int.
     private func resolveArray(
-        of count: UInt64, _ element: TypeExpr, at range: SourceRange, reporting errors: ErrorList,
+        of count: UInt64, _ element: TypeExpr, at range: SourceRange, insideBodyOf owner: StructID?,
+        reporting errors: ErrorList,
     ) -> RayoType? {
         // An element type that names no type was reported.
-        guard let elementType = resolve(element, reporting: errors) else { return nil }
+        guard let elementType = resolve(element, insideBodyOf: owner, reporting: errors) else { return nil }
         // No element holds a Void value.
         guard elementType != .void else {
             errors.report(.voidElement(type: typeName(of: .void)), at: element.range)
@@ -166,9 +213,11 @@ struct Declarations {
 
     /// The pointer to a value of the type `pointee` names, or nil after reporting a pointee type that names no type or
     /// names Void.
-    private func resolvePointer(to pointee: TypeExpr, reporting errors: ErrorList) -> RayoType? {
+    private func resolvePointer(
+        to pointee: TypeExpr, insideBodyOf owner: StructID?, reporting errors: ErrorList,
+    ) -> RayoType? {
         // A pointee type that names no type was reported.
-        guard let pointeeType = resolve(pointee, reporting: errors) else { return nil }
+        guard let pointeeType = resolve(pointee, insideBodyOf: owner, reporting: errors) else { return nil }
         // No value of Void lies at an address.
         guard pointeeType != .void else {
             errors.report(.voidPointee(type: typeName(of: .void)), at: pointee.range)

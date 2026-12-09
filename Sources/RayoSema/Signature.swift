@@ -10,6 +10,8 @@ struct Signature: CustomStringConvertible {
     var result: DeclaredResult
     /// Whether only `unsafe` code calls the function, as it is for a C function, whose code the compiler can't check.
     var isUnsafe = false
+    /// Where the function's name is declared.
+    var namespace = FunctionNamespace.module
 
     /// The name and the parameters, such as `f(_: Int, by: Bool)`, which tell the function apart from every other.
     var description: String {

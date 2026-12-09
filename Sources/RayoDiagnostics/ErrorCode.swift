@@ -144,6 +144,12 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(142, error: "expected 'if' after 'static', found {found}")
     case missingStaticIf(found: FoundToken)
 
+    @Code(143, error: "expected 'func' after '{modifier}', found {found}")
+    case missingFuncAfterModifier(modifier: String, found: FoundToken)
+
+    @Code(144, error: "'{modifier}' is written more than once")
+    case repeatedModifier(modifier: String)
+
     // MARK: Checking
 
     // A checking error takes a number from 201 to 299, then from 401 onwards, since ownership errors hold 301 to 399.
@@ -482,6 +488,18 @@ public enum ErrorCode: Sendable, Hashable {
     case cSymbolDeclaredByPrelude(name: String, declaration: String)
 
     // 413 is unused, and stays so.
+
+    @Code(414, error: "'static' declares a member of a type, so it needs a type's body")
+    case staticOutsideType
+
+    @Code(415, error: "'Self' names the type whose body it's written in, and this is in no type's body")
+    case selfOutsideType
+
+    @Code(416, error: "'{name}' is an instance member of {type}, which a static function can't reach")
+    case instanceMemberInStaticBody(name: String, type: TypeName)
+
+    @Code(417, error: "'{name}' is a static member of {type}; call it on the type, as '{type}.{name}'")
+    case staticMemberThroughValue(name: String, type: TypeName)
 
     // MARK: Ownership
 

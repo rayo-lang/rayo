@@ -3,7 +3,8 @@ import RayoDiagnostics
 import RayoSyntax
 
 /// Checks a file's structs, whose names are declared already: that their fields have names of their own and types
-/// that hold values, that none contains itself, and that their bodies declare no members, which rayoc doesn't support.
+/// that hold values, that none contains itself, and that their bodies declare only static functions, the one kind of
+/// member rayoc supports.
 /// It declares the table of the structs that can be laid out, with their fields.
 struct StructChecker {
     /// A struct whose declaration took its name, with what checking each of its fields found, in declaration order.
@@ -48,10 +49,11 @@ struct StructChecker {
         var declared: [DeclaredStruct] = []
         for (declaration, id) in zip(topLevel, ids) {
             guard case .structure(let declaration) = declaration else { continue }
-            let fields = checkFields(of: declaration, in: declarations)
+            let structID: StructID? = if case .structure(let structID)? = id { structID } else { nil }
+            let fields = checkFields(of: declaration, declaredIn: structID, in: declarations)
             reportMembers(of: declaration)
-            // A struct with no ID has its fields and members checked, and is declared no further.
-            guard case .structure(let id)? = id else { continue }
+            // A struct with no ID has its fields checked and its members reported, and is declared no further.
+            guard let id = structID else { continue }
             // IDs number the structs that have them in order, so each struct lies at its ID's index.
             precondition(id.index == declared.count, "a declared struct lies at its ID's index")
             declared.append(DeclaredStruct(id: id, declaration: declaration, fields: fields))
@@ -59,24 +61,27 @@ struct StructChecker {
         return declared
     }
 
-    /// Checks the fields of one struct, and returns what checking each found.
-    private func checkFields(of declaration: StructDecl, in declarations: Declarations) -> [CheckedField] {
+    /// Checks the fields of one struct, `id` where it has an ID, and returns what checking each found.
+    private func checkFields(of declaration: StructDecl, declaredIn id: StructID?,
+                             in declarations: Declarations) -> [CheckedField] {
         var names: Set<String> = []
         var fields: [CheckedField] = []
         for field in declaration.fields {
             let hasOwnName = checkName(of: field, besides: &names)
             reportDefault(of: field)
-            fields.append(CheckedField(type: checkType(of: field, in: declarations), hasOwnName: hasOwnName))
+            let type = checkType(of: field, declaredIn: id, in: declarations)
+            fields.append(CheckedField(type: type, hasOwnName: hasOwnName))
         }
         return fields
     }
 
-    /// Reports each member that `declaration`'s body declares, at its name, since rayoc doesn't support a struct's
-    /// members.
+    /// Reports each member that `declaration`'s body declares, at its name, but its static functions, since rayoc
+    /// supports no other member of a struct.
     private func reportMembers(of declaration: StructDecl) {
         for member in declaration.members {
             // A member that failed to parse was reported already.
             if case .failed = member { continue }
+            if case .function(let function) = member, function.isStatic { continue }
             if let nameRange = member.nameRange { errors.report(.unsupportedMember, at: nameRange) }
         }
     }
@@ -100,9 +105,10 @@ struct StructChecker {
         return true
     }
 
-    /// Checks `field`'s type, and returns it, nil where it isn't known. Reports a field with neither a type nor a
-    /// default value, and one whose type holds no value.
-    private func checkType(of field: FieldDecl, in declarations: Declarations) -> RayoType? {
+    /// Checks `field`'s type, written in the header of the struct `id` where it has an ID, and returns it, nil where it
+    /// isn't known. Reports a field with neither a type nor a default value, and one whose type holds no value.
+    private func checkType(of field: FieldDecl, declaredIn id: StructID?, in declarations: Declarations)
+        -> RayoType? {
         // A field that writes no type has none to check.
         guard let written = field.type else {
             // A field with no default value needs its type written; one with a default, which is reported apart,
@@ -114,7 +120,7 @@ struct StructChecker {
         }
 
         // Resolve the written type, which must hold a value.
-        let type = declarations.resolve(written, reporting: errors)
+        let type = declarations.resolve(written, insideBodyOf: id, reporting: errors)
         // A field of type Void would hold no value.
         guard type != .void else {
             errors.report(.voidField(name: field.name, type: declarations.typeName(of: .void)), at: written.range)

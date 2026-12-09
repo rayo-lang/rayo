@@ -22,10 +22,18 @@ struct Mangler {
         return prefix + mangler.spelled
     }
 
-    /// Spells the module, `F` and the function's name, then each parameter's label, reference and type, then `E`.
+    /// Spells the function's owner and its name, then each parameter's label, reference and type, then `E`. A static
+    /// function starts with its struct, spelled as a type, and `S`; any other with its module and `F`.
     private mutating func spell(_ function: FunctionDeclaration) {
-        spell(function.module)
-        spelled += "F" + Self.word(function.baseName)
+        switch function.owner {
+        case .module:
+            spell(function.module)
+            spelled += "F"
+        case .staticFunction(let owner):
+            spell(SpelledType(.named(.structure(owner))))
+            spelled += "S"
+        }
+        spelled += Self.word(function.ownName)
         for parameter in function.parameters {
             spelled += Self.word(parameter.label ?? "") + parameter.convention.mangledCode
             spell(SpelledType(parameter.type))

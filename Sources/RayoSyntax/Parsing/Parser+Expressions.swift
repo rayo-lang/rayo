@@ -192,6 +192,11 @@ extension Parser {
         case .identifier(let name):
             Expr(kind: .name(name), range: advance().range)
 
+        // `Self` is the name of the type whose body it is written in, which a call makes a value of, or whose member a
+        // `.` takes.
+        case .keyword(.Self):
+            Expr(kind: .name(Keyword.Self.rawValue), range: advance().range)
+
         // A `.` with no value before it starts an implicit member.
         case .punct(.dot):
             try parseImplicitMember(from: advance().range)

@@ -1,0 +1,40 @@
+struct Enemy {
+  var hp: Int
+}
+
+main "main.main()"
+
+init "main.Enemy(hp: Int)"(hp: Int) -> Enemy
+
+func "main.main()"() -> Void {
+  expression
+    call "std.print(_: Int)": Void @2:5-2:34
+      value copied: Int @2:11-2:33
+        place temporary .0 @2:11-2:33
+          call "main.Enemy.boss(hp: Int)": Enemy @2:11-2:30
+            integer 300: Int @2:26-2:29
+}
+
+func "main.Enemy.grunt()"() -> Enemy {
+  return
+    call "main.Enemy(hp: Int)": Enemy @5:35-5:47
+      integer 10: Int @5:44-5:46
+}
+
+func "main.Enemy.boss(hp: Int)"(hp: Int) -> Enemy {
+  param %0 hp: Int @6:22-6:24
+  let %1 made: Enemy @7:13-7:17
+  bind %1 @7:13-7:17
+    call "main.Enemy.grunt()": Enemy @7:20-7:27
+  expression
+    consume: Enemy @8:13-8:25
+      place %1 @8:21-8:25
+  return
+    call "main.Enemy(hp: Int)": Enemy @9:16-9:34
+      copy: Int @9:26-9:33
+        place %0 @9:31-9:33
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}

@@ -9,15 +9,19 @@ public struct FunctionDeclaration: Equatable, Sendable {
     public var parameters: [FunctionParameter]
     public var result: RayoType
     public var kind: FunctionKind
+    /// What the function is declared in: its module, or the body of a struct.
+    public var owner: FunctionOwner
 
     public init(
         name: String, module: ModuleName, parameters: [FunctionParameter], result: RayoType, kind: FunctionKind,
+        owner: FunctionOwner,
     ) {
         self.name = name
         self.module = module
         self.parameters = parameters
         self.result = result
         self.kind = kind
+        self.owner = owner
     }
 
     /// The name qualified by the module, such as `main.f(_: Int)`, which no other function of the program has.
@@ -25,9 +29,18 @@ public struct FunctionDeclaration: Equatable, Sendable {
         module.qualifying(name)
     }
 
-    /// The name the function is declared by, before its parameters, such as `f`.
+    /// The name before the parameters, which holds a struct's function's struct, such as `f` or `Enemy.boss`.
     public var baseName: String {
         String(name.prefix { $0 != "(" })
+    }
+
+    /// The name the function's own declaration writes, without its struct's, such as `f`, or `boss` for
+    /// `Enemy.boss`.
+    public var ownName: String {
+        switch owner {
+        case .module: baseName
+        case .staticFunction(let id): String(baseName.dropFirst(id.name.count + 1))
+        }
     }
 
     /// Whether the function takes parameters of the types `other`'s take, each as `other` takes it, and returns its

@@ -8,10 +8,12 @@ struct BodyChecker {
     private let expressions: ExpressionChecker
 
     /// A checker of the body of a function whose result type is `result`, with `parameters`, which `signature`
-    /// declares, as its first locals, reporting what in them can't be declared.
-    init(file: FileChecker, parameters: [Param], declaredAs signature: [Parameter], result: RayoType?) {
+    /// declares, as its first locals, reporting what in them can't be declared. The function is a static member of the
+    /// struct `owner` where there is one.
+    init(file: FileChecker, parameters: [Param], declaredAs signature: [Parameter], result: RayoType?,
+         insideBodyOf owner: StructID?) {
         // Give the body names and a reachability of its own, which every checker it builds shares.
-        let expressions = ExpressionChecker(file: file, names: NameScopes(file: file),
+        let expressions = ExpressionChecker(file: file, names: NameScopes(file: file, insideBodyOf: owner),
                                             reachability: Reachability(target: file.target),
                                             jumps: JumpTargets(result: result), isInsideUnsafe: false)
         self.init(expressions: expressions)

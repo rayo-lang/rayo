@@ -1,3 +1,4 @@
+import RayoDiagnostics
 import Testing
 import RayoSyntax
 
@@ -32,6 +33,48 @@ struct DeclarationTests {
             return
         }
         #expect(structure.members.map(summary(of:)) == ["func f", "struct T", "failed func g"])
+    }
+
+    @Test func `a function written 'static func' carries the modifier, at a file's top level and in a struct's body`() {
+        let file = Parser.parse("static func f() {}\nstruct S {\n    static func g() {}\n    func h() {}\n}").file
+        guard case .function(let topLevel)? = file.declarations.first,
+              case .structure(let structure)? = file.declarations.last else {
+            Issue.record("expected a function and a struct, found \(file.declarations)")
+            return
+        }
+        let functions = [topLevel] + structure.members.compactMap { member -> FuncDecl? in
+            if case .function(let function) = member { function } else { nil }
+        }
+        #expect(functions.map(\.name) == ["f", "g", "h"])
+        #expect(functions.map { $0.modifiers.map(\.kind) } == [[.static], [.static], []])
+        #expect(functions[0].modifiers.map { [$0.range.start.column, $0.range.end.column] } == [[1, 7]])
+    }
+
+    @Test func `a modifier written twice is reported at its repeat, and kept once`() {
+        let (file, diagnostics) = Parser.parse("struct S {\n    static static func f() {}\n}")
+        #expect(diagnostics.map(\.description) == ["2:12: error[E0144]: 'static' is written more than once"])
+        guard case .structure(let structure)? = file.declarations.first,
+              case .function(let function)? = structure.members.first else {
+            Issue.record("expected a struct with a function, found \(file.declarations)")
+            return
+        }
+        #expect(function.modifiers.map(\.kind) == [.static])
+    }
+
+    @Test func `'Self' names a type, and a value that is called or whose member is taken`() throws {
+        let file = Parser.parse("func f(_ a: Self) -> Self { Self.g(Self(x: 1)) }").file
+        guard case .function(let function)? = file.declarations.first else {
+            Issue.record("expected a function, found \(file.declarations)")
+            return
+        }
+        #expect(function.parameters.map(\.type.spelling) == ["Self"])
+        #expect(function.result?.spelling == "Self")
+        guard case .call(let callee, let arguments) = try #require(function.body.singleExpression).kind,
+              case .member(let base, "g", _) = callee.kind, case .name("Self") = base.kind,
+              case .call(let made, _) = arguments[0].value.kind, case .name("Self") = made.kind else {
+            Issue.record("expected 'Self.g(Self(x: 1))', found \(function.body)")
+            return
+        }
     }
 
     @Test func `a parameter's type says whether it borrows its argument, borrows it for change, or owns it`() throws {
