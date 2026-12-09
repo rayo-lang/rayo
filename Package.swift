@@ -227,7 +227,9 @@ let package = Package(
         ]),
         .target(
             name: "RayoLoweringTestSupport",
-            dependencies: ["RayoDiagnostics", "RayoIR", "RayoSema", "RayoSemaTestSupport", "RayoSyntax"],
+            dependencies: [
+                "RayoDiagnostics", "RayoIR", "RayoSema", "RayoSemaTestSupport", "RayoSource", "RayoSyntax",
+            ],
             path: "Tests/RayoLoweringTestSupport",
         ),
         .testTarget(name: "RayoIRTests", dependencies: [
@@ -241,7 +243,7 @@ let package = Package(
         .target(name: "RayoLLVMTestSupport", path: "Tests/RayoLLVMTestSupport"),
         .testTarget(name: "RayoLLVMTests", dependencies: [
             "LLVM", "RayoCheckedProgram", "RayoIR", "RayoLLVM", "RayoLLVMInstall", "RayoLLVMTestSupport",
-            "RayoRuntime", "RayoSource",
+            "RayoLoweringTestSupport", "RayoOwnership", "RayoRuntime", "RayoSource",
         ]),
     ],
 )

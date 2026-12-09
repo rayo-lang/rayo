@@ -11,7 +11,7 @@ import WinSDK
 struct RuntimeTests {
     @Test
     func `a program that panics defines the runtime's panic once and leaves no runtime symbol undefined`() throws {
-        let dividesByZero = try compile(printing("divide checked 1, 0"), for: .debug)
+        let dividesByZero = try compile(executable(dividingByZero), for: .debug)
         #expect(try symbols(["--undefined-only"], in: dividesByZero).filter { $0.contains("rayo.") } == [])
         // The exit code, a private constant, has no symbol of its own in an ELF object, so only the function is
         // counted.
@@ -21,24 +21,18 @@ struct RuntimeTests {
 
     @Test(arguments: Build.allCases)
     func `an object exports only the C entry point, in debug and in release`(build: Build) throws {
-        let objectCode = try compile(printing("operand 42"), for: build)
+        let objectCode = try compile(executable("func main() { print(42) }"), for: build)
         #expect(try symbols(["--extern-only", "--defined-only"], in: objectCode).map(\.cSymbol) == ["main"])
     }
 
     @Test func `a program's own functions are defined in its object, and none is exported`() throws {
         // `main` prints what `answer()` returns, so the object needs `answer()`.
         let program = try executable("""
-            main "main.main()"
-            func "main.main()"() -> Void {
-              temp %0: Int
-            bb0:
-              %0 @1:1-1:2 = call "main.answer()"() @1:1-1:2
-              _ = call "std.print(_: Int)"(read %0 @1:1-1:2) @1:1-1:2
-              return
+            func main() {
+                print(answer())
             }
-            func "main.answer()"() -> Int {
-            bb0:
-              return 42
+            func answer() -> Int {
+                42
             }
             """)
 
@@ -58,17 +52,10 @@ struct RuntimeTests {
 
     @Test func `a module whose code can't panic declares no runtime function, though it calls a function`() throws {
         let callsFunction = try executable("""
-            main "main.main()"
-            func "main.main()"() -> Void {
-            bb0:
-              _ = call "main.f()"() @1:1-1:2
-              return
+            func main() {
+                f()
             }
-
-            func "main.f()"() -> Void {
-            bb0:
-              return
-            }
+            func f() {}
             """)
 
         try withEmitted(callsFunction) { module in
@@ -78,13 +65,10 @@ struct RuntimeTests {
 
     @Test func `a module declares the runtime's panic once, however many operators can panic`() throws {
         let dividesTwice = try executable("""
-            main "main.main()"
-            func "main.main()"() -> Void {
-              temp %0: Int
-            bb0:
-              %0 @1:1-1:2 = divide checked 1, 0 @1:1-1:2
-              %0 @1:1-1:2 = divide checked 2, 0 @1:1-1:2
-              return
+            func main() {
+                let zero = 0
+                _ = 1 / zero
+                _ = 2 / zero
             }
             """)
 
@@ -106,7 +90,7 @@ struct RuntimeTests {
     }
 
     @Test func `a release build drops the runtime code a program doesn't call, and a debug build keeps it`() throws {
-        let empty = try executable(emptyMain)
+        let empty = try executable("func main() {}")
 
         // A program that calls nothing in the runtime keeps the runtime's panic in debug, and none of it in release.
         let panic = RuntimeFunction.panic.symbol
@@ -128,6 +112,14 @@ struct RuntimeTests {
     }
     #endif
 }
+
+/// A program that divides by zero, so its code calls the runtime's panic.
+private let dividingByZero = """
+    func main() {
+        let zero = 0
+        print(1 / zero)
+    }
+    """
 
 #if os(Windows)
 /// Stands in for the C runtime's `_setmode`, and changes no stream's mode.

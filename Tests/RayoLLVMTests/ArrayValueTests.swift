@@ -4,155 +4,119 @@ import Testing
 @Suite("Running an array literal")
 struct ArrayLiteralTests {
     @Test func `an array of scalars holds its elements in order`() throws {
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 a: [3 of Int] @1:1-1:1
-              var %1 b: [2 of Bool] @1:1-1:1
-            bb0:
-              %0 @1:1-1:2 = array of Int(4, 5, 6) @1:1-1:2
-              %1 @1:1-1:2 = array of Bool(false, true) @1:1-1:2
-              \(printInt("%0[0]"))
-              \(printInt("%0[1]"))
-              \(printInt("%0[2]"))
-              \(printBool("%1[0]"))
-              \(printBool("%1[1]"))
-              return
+        let source = """
+            func main() {
+                let a = [4, 5, 6]
+                let b = [false, true]
+                print(a[0])
+                print(a[1])
+                print(a[2])
+                print(b[0])
+                print(b[1])
             }
             """
-        #expect(try run(text) == .init(printed: "4\n5\n6\nfalse\ntrue\n"))
+        #expect(try run(source) == .init(printed: "4\n5\n6\nfalse\ntrue\n"))
     }
 
     @Test func `an array of structs holds a copy of each`() throws {
-        let text = programStructs + """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 p: Pair @1:1-1:1
-              var %1 t: Trio @1:1-1:1
-              var %2 pairs: [2 of Pair] @1:1-1:1
-              var %3 trios: [2 of Trio] @1:1-1:1
-            bb0:
-              %0 @1:1-1:2 = call "main.Pair(a: Int, b: Int)"(1, 2) @1:1-1:2
-              %1 @1:1-1:2 = call "main.Trio(a: Int, b: Int, c: Bool)"(3, 4, true) @1:1-1:2
-              %2 @1:1-1:2 = array of Pair(read %0 @1:1-1:2, read %0 @1:1-1:2) @1:1-1:2
-              %3 @1:1-1:2 = array of Trio(read %1 @1:1-1:2, move %1 @1:1-1:2) @1:1-1:2
-              %2[0].0 @1:1-1:2 = operand 9 @1:1-1:2
-              \(printInt("%2[0].0"))
-              \(printInt("%2[1].0"))
-              \(printInt("%2[1].1"))
-              \(printInt("%3[1].1"))
-              \(printBool("%3[1].2"))
-              return
+        let source = """
+            func main() {
+                let p = Pair(a: 1, b: 2)
+                let t = Trio(a: 3, b: 4, c: true)
+                var pairs = [copy p, copy p]
+                let trios = [copy t, consume t]
+                pairs[0].a = 9
+                print(pairs[0].a)
+                print(pairs[1].a)
+                print(pairs[1].b)
+                print(trios[1].b)
+                print(trios[1].c)
             }
             """
-        #expect(try run(text) == .init(printed: "9\n1\n2\n4\ntrue\n"))
+        #expect(try run(source + programStructs) == .init(printed: "9\n1\n2\n4\ntrue\n"))
     }
 
     @Test func `an array of arrays holds each inner array whole`() throws {
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 row: [2 of Int] @1:1-1:1
-              var %1 grid: [2 of [2 of Int]] @1:1-1:1
-            bb0:
-              %0 @1:1-1:2 = array of Int(1, 2) @1:1-1:2
-              %1 @1:1-1:2 = array of [2 of Int](read %0 @1:1-1:2, read %0 @1:1-1:2) @1:1-1:2
-              %1[1][0] @1:1-1:2 = operand 3 @1:1-1:2
-              \(printInt("%1[0][0]"))
-              \(printInt("%1[0][1]"))
-              \(printInt("%1[1][0]"))
-              \(printInt("%1[1][1]"))
-              return
+        let source = """
+            func main() {
+                let row = [1, 2]
+                var grid = [copy row, copy row]
+                grid[1][0] = 3
+                print(grid[0][0])
+                print(grid[0][1])
+                print(grid[1][0])
+                print(grid[1][1])
             }
             """
-        #expect(try run(text) == .init(printed: "1\n2\n3\n2\n"))
+        #expect(try run(source) == .init(printed: "1\n2\n3\n2\n"))
     }
 
     @Test func `an empty array stores nothing, and the program goes on`() throws {
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 a: [0 of Int] @1:1-1:1
-            bb0:
-              %0 @1:1-1:2 = array of Int() @1:1-1:2
-              _ = call "std.print(_: Int)"(1) @1:1-1:2
-              return
+        let source = """
+            func main() {
+                let a: [0 of Int] = []
+                _ = consume a
+                print(1)
             }
             """
-        #expect(try run(text) == .init(printed: "1\n"))
+        #expect(try run(source) == .init(printed: "1\n"))
     }
 
     @Test(arguments: [Build.debug, .release])
     func `an array whose elements read the array itself is built from the elements as they were`(build: Build) throws {
         // The array swaps its first two elements, so one built in place would read an element it had just written.
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 a: [3 of Int] @1:1-1:1
-            bb0:
-              %0 @1:1-1:2 = array of Int(1, 2, 3) @1:1-1:2
-              %0 @1:1-1:2 = array of Int(read %0[1] @1:1-1:2, read %0[0] @1:1-1:2, 9) @1:1-1:2
-              \(printInt("%0[0]"))
-              \(printInt("%0[1]"))
-              \(printInt("%0[2]"))
-              return
+        let source = """
+            func main() {
+                var a = [1, 2, 3]
+                a = [a[1], a[0], 9]
+                print(a[0])
+                print(a[1])
+                print(a[2])
             }
             """
-        #expect(try run(text, in: build) == .init(printed: "2\n1\n9\n"))
+        #expect(try run(source, in: build) == .init(printed: "2\n1\n9\n"))
     }
 }
 
 @Suite("Running an array filled with copies of one value")
 struct FilledArrayTests {
     @Test func `a filled array holds the value in each element, and a change to one leaves the others`() throws {
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 a: [3 of Int] @1:1-1:1
-            bb0:
-              %0 @1:1-1:2 = fill 3 of 7 @1:1-1:2
-              %0[1] @1:1-1:2 = operand 8 @1:1-1:2
-              \(printInt("%0[0]"))
-              \(printInt("%0[1]"))
-              \(printInt("%0[2]"))
-              return
+        let source = """
+            func main() {
+                var a: [3 of Int] = .init(repeating: 7)
+                a[1] = 8
+                print(a[0])
+                print(a[1])
+                print(a[2])
             }
             """
-        #expect(try run(text) == .init(printed: "7\n8\n7\n"))
+        #expect(try run(source) == .init(printed: "7\n8\n7\n"))
     }
 
     @Test func `an array filled with a struct holds a copy of it in each element`() throws {
-        let text = programStructs + """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 t: Trio @1:1-1:1
-              var %1 trios: [2 of Trio] @1:1-1:1
-            bb0:
-              %0 @1:1-1:2 = call "main.Trio(a: Int, b: Int, c: Bool)"(1, 2, true) @1:1-1:2
-              %1 @1:1-1:2 = fill 2 of read %0 @1:1-1:2 @1:1-1:2
-              %1[0].1 @1:1-1:2 = operand 5 @1:1-1:2
-              \(printInt("%1[0].1"))
-              \(printInt("%1[1].0"))
-              \(printInt("%1[1].1"))
-              \(printBool("%1[1].2"))
-              \(printInt("%0.1"))
-              return
+        let source = """
+            func main() {
+                let t = Trio(a: 1, b: 2, c: true)
+                var trios: [2 of Trio] = .init(repeating: copy t)
+                trios[0].b = 5
+                print(trios[0].b)
+                print(trios[1].a)
+                print(trios[1].b)
+                print(trios[1].c)
+                print(t.b)
             }
             """
-        #expect(try run(text) == .init(printed: "5\n1\n2\ntrue\n2\n"))
+        #expect(try run(source + programStructs) == .init(printed: "5\n1\n2\ntrue\n2\n"))
     }
 
     @Test func `an array filled with no copies stores nothing, and the program goes on`() throws {
-        let text = """
-            main "main.main()"
-            func "main.main()"() -> Void {
-              var %0 a: [0 of Int] @1:1-1:1
-            bb0:
-              %0 @1:1-1:2 = fill 0 of 7 @1:1-1:2
-              _ = call "std.print(_: Int)"(1) @1:1-1:2
-              return
+        let source = """
+            func main() {
+                let a: [0 of Int] = .init(repeating: 7)
+                _ = consume a
+                print(1)
             }
             """
-        #expect(try run(text) == .init(printed: "1\n"))
+        #expect(try run(source) == .init(printed: "1\n"))
     }
 }

@@ -23,8 +23,9 @@ RULES = [
     # Nothing after semantic checking sees syntax: the checked program, and every stage that reads it, take only what
     # the checker resolved. Only the checker and the pipeline that runs it read syntax, as the manifest says, and so
     # do the tests of the syntax, of checking and of the pipeline. Lowering's tests may import it too, since they
-    # parse the programs they lower, and so may the stand-in prelude that checking's and lowering's tests share, and
-    # the lowering of a test's source that the tests of lowering and of the ownership checks share.
+    # parse the programs they lower, and so may the stand-in prelude that checking's and lowering's tests share,
+    # the lowering of a test's source that the tests of lowering, of the ownership checks and of the emitter share, and
+    # the prelude the LLVM tests' programs print through.
     ImportRule('RayoSyntax', allowed=[
         'Sources/RayoSema', 'Sources/RayoCompiler', 'Tests/RayoSyntaxTests', 'Tests/RayoSemaTests',
         'Tests/RayoSemaTestSupport', 'Tests/RayoLoweringTestSupport', 'Tests/RayoIRTests', 'Tests/RayoCompilerTests',
