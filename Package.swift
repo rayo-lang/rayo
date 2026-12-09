@@ -225,12 +225,17 @@ let package = Package(
         .testTarget(name: "RayoDriverTests", dependencies: [
             "rayo", "rayoc", "tool-stand-in", "RayoDriver", "RayoLLVMInstall", "RayoRuntime", "ToolStandIn",
         ]),
+        .target(
+            name: "RayoLoweringTestSupport",
+            dependencies: ["RayoDiagnostics", "RayoIR", "RayoSema", "RayoSemaTestSupport", "RayoSyntax"],
+            path: "Tests/RayoLoweringTestSupport",
+        ),
         .testTarget(name: "RayoIRTests", dependencies: [
-            "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoSema", "RayoSemaTestSupport", "RayoSource",
+            "RayoCheckedProgram", "RayoIR", "RayoLoweringTestSupport", "RayoSemaTestSupport", "RayoSource",
             "RayoSyntax", "SnapshotTesting",
         ], exclude: ["Snapshots"]),
         .testTarget(name: "RayoOwnershipTests", dependencies: [
-            "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoOwnership", "RayoSource",
+            "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoLoweringTestSupport", "RayoOwnership",
         ]),
         .testTarget(name: "LLVMTests", dependencies: ["LLVM"]),
         .target(name: "RayoLLVMTestSupport", path: "Tests/RayoLLVMTestSupport"),

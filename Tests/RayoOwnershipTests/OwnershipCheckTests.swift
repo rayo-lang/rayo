@@ -1,152 +1,141 @@
 import Testing
-import RayoDiagnostics
-import RayoIR
-import RayoOwnership
-import RayoCheckedProgram
 
 @Suite("Running the ownership checks over a program")
 struct OwnershipCheckTests {
     @Test
     func `a use of a borrowed parameter after a move out of it isn't reported again as a use after a move`() throws {
-        let blocks = """
-            bb0:
-              _ = operand move %0 @2:1-2:1 @1:1-1:1
-              begin a0 read %0 @2:2-2:2
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                let n = 1
+                f(n)
+            }
+            func f(_ n: &Int) {
+                _ = consume n
+                show(n)
+            }
             """
-        #expect(try checked(takingInt(blocks)).errors == [Diagnostic(.moveFromParameter(name: "n"), at: at(1))])
+        #expect(try errors(in: source) == [
+            "6:9: error[E0301]: can't move the borrowed parameter 'n'; write 'copy' before it to take a copy",
+        ])
     }
 
     @Test func `a 'let' assigned twice isn't reported again for the first value, which no code reads`() throws {
-        let blocks = """
-            bb0:
-              declare %2
-              %2 @2:1-2:1 = operand 1 @1:1-1:1
-              %2 @2:2-2:2 = operand 2 @1:1-1:1
-              begin a0 read %2 @2:3-2:3
-              _ = call "main.show(_: &Int)"(a0) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                let k: Int
+                k = 1
+                k = 2
+                show(k)
+            }
             """
-        #expect(try checked(function(blocks)).errors == [Diagnostic(.letAssignedTwice(name: "k"), at: at(2))])
+        #expect(try errors(in: source) == ["4:5: error[E0306]: 'k' is a 'let', so it can't be assigned again"])
     }
 
     @Test func `a use of a local that holds no value isn't reported again for conflicting accesses`() throws {
-        // As `change(&x, x)` lowers, where nothing has assigned `x`.
-        let blocks = """
-            bb0:
-              begin a0 modify %0 @2:3-2:3
-              begin a1 read %0 @2:6-2:6
-              _ = call "main.change(_: mutable &Int, _: &Int)"(a0, a1) @1:1-1:1
-              return
+        let source = """
+            func main() {
+                var x: Int
+                change(mutable x, x)
+            }
             """
         // Both accesses use `x` with the same cause, so only the first is reported.
-        #expect(try checked(function(blocks)).errors == [Diagnostic(.usedUninitialized(name: "x"), at: at(3))])
+        #expect(try errors(in: source) == ["3:20: error[E0304]: 'x' isn't initialized"])
     }
 
     @Test func `a function whose accesses conflict isn't checked for values no code reads`() throws {
-        // As `change(&x, x)` lowers, then `y = 1`, which no code reads.
-        let blocks = """
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 modify %0 @2:3-2:3
-              begin a1 read %0 @2:6-2:6
-              _ = call "main.change(_: mutable &Int, _: &Int)"(a0, a1) @1:1-1:1
-              %1 @2:9-2:9 = operand 1 @1:1-1:1
-              return
+        // No code reads `y`.
+        let source = """
+            func main() {
+                var x = 1
+                change(mutable x, x)
+                let y = 1
+            }
             """
-        let expected = Diagnostic(
-            .usedWhileMutablyBorrowed(name: "x", borrowed: "x"), at: at(6), labeling: [.init(.borrowed, at: at(3))],
-        )
-        #expect(try checked(function(blocks)).errors == [expected])
+        #expect(try errors(in: source) == [
+            "3:23: error[E0312]: 'x' can't be used while 'x' is mutably borrowed",
+            "3:20: note: mutably borrowed here",
+        ])
     }
 
     @Test func `a function a check fails has no body, and one that passes has its accesses' ends written in`() throws {
-        let failing = function("bb0:\n  %1 @2:5-2:5 = operand 1 @1:1-1:1\n  return", named: "failing()")
-        let passing = function("""
+        // No code reads `y`.
+        let source = """
+            func main() {
+                failing()
+                passing()
+            }
+            func failing() {
+                let y = 1
+            }
+            func passing() {
+                let x = 1
+                show(x)
+            }
+            """
+        let (program, errors) = try checked(source)
+        let failing = try program.function(named: "failing()")
+        #expect(errors.mapValues { $0.map(\.description) } == [
+            failing: ["6:9: error[E0308]: the value assigned to 'y' is never read"],
+        ])
+        #expect(program.bodies[failing] == nil)
+        #expect(try ended("passing()", in: source) == """
+            func "main.passing()"() -> Void {
+              let %0 x: Int
             bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.double(_: &Int)"(a0) @1:1-1:1
-              return
-            """, named: "passing()")
-        let ended = function("""
-            bb0:
-              %0 @1:1-1:1 = operand 1 @1:1-1:1
-              begin a0 read %0 @1:1-1:1
-              _ = call "main.double(_: &Int)"(a0) @1:1-1:1
+              declare %0
+              %0 = operand 1
+              begin a0 read %0
+              _ = call "main.show(_: &Int)"(a0)
               end a0
+              retire %0
               return
-            """, named: "passing()")
-
-        let (checked, errors) = OwnershipChecker.check(try program(of: [failing, passing] + callees, from: .lowering))
-        let expected = try program(of: [failing, ended] + callees, from: .ownership)
-        #expect(errors == [FunctionID(index: 0): [Diagnostic(.unreadValue(name: "y"), at: at(5))]])
-        #expect(checked.bodies[FunctionID(index: 0)] == nil)
-        #expect(checked.bodies[FunctionID(index: 1)] == expected.bodies[FunctionID(index: 1)])
+            }
+            """)
     }
 
-    @Test
-    func `each function's errors come under its ID, in source order, and a function without any has none`() throws {
-        // The first function's errors come after the second's in the source, and its own are out of order.
-        let late = function("""
-            bb0:
-              %0 @2:7-2:7 = operand 1 @1:1-1:1
-              %1 @2:6-2:6 = operand 1 @1:1-1:1
-              return
-            """, named: "late()")
-        let early = function("bb0:\n  %0 @2:5-2:5 = operand 1 @1:1-1:1\n  return", named: "early()")
-        let clean = function("bb0:\n  return", named: "clean()")
-
-        let (_, reported) = OwnershipChecker.check(try program(of: [late, early, clean], from: .lowering))
-        #expect(reported.mapValues { $0.map(\.range.start.column) } == [
-            FunctionID(index: 0): [6, 7], FunctionID(index: 1): [5],
+    @Test func `each function's errors come under its ID, in source order, and a function without any has none`()
+        throws {
+        // No code reads `a` or `b`. The outer `if`'s `else` lowers to a block before the inner `if`'s, so the IR has
+        // the stores to them out of order.
+        let source = """
+            func main() {
+                early()
+                late()
+                clean()
+            }
+            func early() {
+                let y = 1
+            }
+            func late() {
+                let c = true
+                if c {
+                    if c { let a = 1 }
+                } else {
+                    let b = 2
+                }
+            }
+            func clean() {}
+            """
+        let (program, errors) = try checked(source)
+        #expect(errors.mapValues { $0.map(\.description) } == [
+            try program.function(named: "early()"): ["7:9: error[E0308]: the value assigned to 'y' is never read"],
+            try program.function(named: "late()"): [
+                "12:20: error[E0308]: the value assigned to 'a' is never read",
+                "14:13: error[E0308]: the value assigned to 'b' is never read",
+            ],
         ])
     }
 
     @Test func `a function of turns that each work out a new value from the old one passes every check`() throws {
-        let (_, errors) = OwnershipChecker.check(try program(of: [longFunction(rounds: 3)] + callees, from: .lowering))
-        #expect(errors.isEmpty)
+        #expect(try errors(in: turns(3)) == [])
     }
 }
 
-/// The function `long()`, which takes `rounds` turns, four statements each, at storing in `s` (`%0`) a new value
-/// worked out from the old one through a `let` and a temporary of the turn's own, then prints `s`.
-private func longFunction(rounds: Int) -> (name: String, text: String) {
-    let locals = (0..<rounds).map { round in
-        "  let %\(2 * round + 1) x\(round): Int @1:1-1:1\n  temp %\(2 * round + 2): Int"
+/// A `main` that takes `rounds` turns at storing in `s` a new value worked out from the old one through a `let` of the
+/// turn's own, then shows `s`.
+private func turns(_ rounds: Int) -> String {
+    let turns = (0..<rounds).map { round in
+        "    let x\(round) = double(s) + \(round)\n    s = x\(round)"
     }
-    let statements = (0..<rounds).map { round in
-        let (value, temporary) = (2 * round + 1, 2 * round + 2)
-        return """
-              begin a\(round) read %0 @1:1-1:1
-              %\(temporary) @1:1-1:1 = call "main.double(_: &Int)"(a\(round)) @1:1-1:1
-              %\(value) @1:1-1:1 = add checked move %\(temporary) @1:1-1:1, \(round) @1:1-1:1
-              %0 @1:1-1:1 = operand move %\(value) @1:1-1:1 @1:1-1:1
-            """
-    }
-    let text = """
-        func "main.long()"() -> Void {
-          var %0 s: Int @1:1-1:1
-        \(locals.joined(separator: "\n"))
-        bb0:
-          %0 @1:1-1:1 = operand 0 @1:1-1:1
-        \(statements.joined(separator: "\n"))
-          begin a\(rounds) read %0 @1:1-1:1
-          _ = call "main.show(_: &Int)"(a\(rounds)) @1:1-1:1
-          return
-        }
-        """
-    return ("long()", text)
-}
-
-/// The function `f(_: &Int)`, made of `blocks`, whose one local is `n` (`%0`), a borrowed Int parameter.
-private func takingInt(_ blocks: String) -> (name: String, text: String) {
-    let text = """
-        func "main.f(_: &Int)"(_: &Int) -> Void {
-          param %0 n: &Int @1:1-1:1
-        \(blocks)
-        }
-        """
-    return ("f(_: &Int)", text)
+    return "func main() {\n    var s = 0\n\(turns.joined(separator: "\n"))\n    show(s)\n}"
 }

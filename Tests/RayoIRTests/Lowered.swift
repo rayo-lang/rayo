@@ -1,29 +1,10 @@
 import RayoCheckedProgram
-import RayoDiagnostics
 import RayoIR
-import RayoSema
+import RayoLoweringTestSupport
 import RayoSemaTestSupport
-import RayoSource
 import RayoSyntax
 import SnapshotTesting
 import Testing
-
-/// The diagnostics of a test's source that the parser or the checker rejected.
-struct RejectedSource: Error {
-    let diagnostics: [Diagnostic]
-}
-
-/// Parses `source`, checks it where it sees `prelude` in place of std's, and lowers it, throwing a `RejectedSource`
-/// where the parser or the checker rejects it.
-func lowered(_ source: String, seeing prelude: SourceFile = emptyPrelude) throws(RejectedSource) -> IRProgram {
-    let (file, syntaxErrors) = Parser.parse(source)
-    guard syntaxErrors.isEmpty else { throw RejectedSource(diagnostics: syntaxErrors) }
-
-    let (program, checkErrors, _) = Checker.check(file, seeing: prelude, for: .host)
-    guard checkErrors.isEmpty else { throw RejectedSource(diagnostics: checkErrors) }
-
-    return Lowering.lower(program)
-}
 
 /// Lowers `source`, which sees `prelude` in place of std's, and expects the IR's text to be the snapshot `name.ir`, to
 /// read back as IR that prints as the same text, and to keep the rules of the IR that lowering gives.

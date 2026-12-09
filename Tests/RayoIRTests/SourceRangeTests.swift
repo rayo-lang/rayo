@@ -1,4 +1,5 @@
 import RayoIR
+import RayoLoweringTestSupport
 import RayoSource
 import RayoSemaTestSupport
 import Testing
