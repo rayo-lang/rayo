@@ -11,7 +11,7 @@ private struct Compiled {
 /// Runs the compiler with `arguments` over the source files `files` holds, where `writable` says whether a file
 /// may be written.
 private func compile(
-    _ arguments: [String], files: [String: String] = [:], writable: Bool = true,
+    _ arguments: borrowing [String], files: borrowing [String: String] = [:], writable: consuming Bool = true,
 ) -> Compiled {
     var written: [String: [UInt8]] = [:]
     let result = Compiler.run(arguments, readFile: { files[$0].map { Array($0.utf8) } }) { path, bytes in
@@ -20,7 +20,7 @@ private func compile(
         written[path] = bytes
         return true
     }
-    return Compiled(result: result, written: written)
+    return Compiled(result: consume result, written: consume written)
 }
 
 /// The name of the C library's function that std's prelude writes to a file through on the host.
@@ -32,7 +32,7 @@ private let hostWrite = "write"
 
 /// Whether `bytes` start as an object file for the host does: a 64-bit Mach-O file, an ELF one, or a COFF one for
 /// the host's architecture.
-private func isObjectFile(_ bytes: [UInt8]) -> Bool {
+private func isObjectFile(_ bytes: borrowing [UInt8]) -> Bool {
     let machO: [UInt8] = [0xCF, 0xFA, 0xED, 0xFE]
     let elf: [UInt8] = [0x7F, 0x45, 0x4C, 0x46]
     // A COFF object file has no magic number; it starts with the machine it is for, little-endian: 0xAA64 for
@@ -53,8 +53,8 @@ struct CompilerTests {
     }
 
     @Test(arguments: ["func double(_ n: Int) -> Int { n * 2 }", ""])
-    func `'--check' checks a file without 'main' as a library`(source: String) {
-        let library = compile(["--check", "lib.rayo"], files: ["lib.rayo": source])
+    func `'--check' checks a file without 'main' as a library`(source: borrowing String) {
+        let library = compile(["--check", "lib.rayo"], files: ["lib.rayo": copy source])
         #expect(library.result == CompilerResult(exitCode: 0, errors: ""))
     }
 
@@ -150,9 +150,9 @@ struct CompilerTests {
     }
 
     @Test(arguments: ["--emit=checked", "--emit=ir"])
-    func `'--emit' prints nothing for a file that doesn't check, and reports its errors`(option: String) {
+    func `'--emit' prints nothing for a file that doesn't check, and reports its errors`(option: borrowing String) {
         let source = "func main() {\n    let x = 1\n    let y = consume x\n    print(x)\n}"
-        let compiled = compile([option, "a.rayo"], files: ["a.rayo": source])
+        let compiled = compile([copy option, "a.rayo"], files: ["a.rayo": source])
         #expect(compiled.result.exitCode == 1)
         #expect(compiled.result.diagnostics.map(\.code) == [.usedAfterMove(name: "x")])
         #expect(compiled.result.standardOutput.isEmpty)
@@ -166,7 +166,7 @@ struct CompilerTests {
     }
 
     @Test(arguments: [[], ["--debug"], ["--release"]])
-    func `'-o' makes no object code of a file without 'main', which is a library`(mode: [String]) {
+    func `'-o' makes no object code of a file without 'main', which is a library`(mode: borrowing [String]) {
         let compiled = compile(mode + ["-o", "lib.o", "lib.rayo"],
                                files: ["lib.rayo": "func double(_ n: Int) -> Int { n * 2 }"])
         #expect(compiled.result.exitCode == 1)
@@ -180,7 +180,9 @@ struct CompilerTests {
     }
 
     @Test(arguments: [[], ["--debug"], ["--release"]])
-    func `'-o' writes the file's object code to the path it names, in either build mode`(mode: [String]) throws {
+    func `'-o' writes the file's object code to the path it names, in either build mode`(
+        mode: borrowing [String],
+    ) throws {
         let compiled = compile(mode + ["-o", "a.o", "a.rayo"], files: ["a.rayo": "func main() { print(1) }"])
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
         #expect(Array(compiled.written.keys) == ["a.o"])
@@ -226,9 +228,9 @@ struct CompilerTests {
         """,
     ], [["--check", "a.rayo"], ["--emit=checked", "a.rayo"], ["--emit=ir", "a.rayo"], ["-o", "a.o", "a.rayo"]])
     func `a C function of a C symbol another declares with other types fails the run with its one error`(
-        source: String, arguments: [String],
+        source: borrowing String, arguments: borrowing [String],
     ) {
-        let compiled = compile(arguments, files: ["a.rayo": source])
+        let compiled = compile(arguments, files: ["a.rayo": copy source])
         #expect(compiled.result.exitCode == 1)
         #expect(compiled.result.diagnostics.count == 1)
         #expect(compiled.result.errors.split(separator: "\n").count == 1)
@@ -242,7 +244,7 @@ struct CompilerTests {
 
     @Test(arguments: [["--check", "a.rayo"], ["-o", "a.o", "a.rayo"]])
     func `a program's errors fail the run, each as the file's path, the position, the code and the message`(
-        arguments: [String],
+        arguments: borrowing [String],
     ) {
         let compiled = compile(arguments, files: ["a.rayo": "func main() {\n    let = 1\n    x = )\n}"])
         #expect(compiled.result.exitCode == 1)
@@ -272,12 +274,12 @@ struct CompilerTests {
         (["--check", "--", "-o"], [String]()), (["--check", "--", "--"], []), (["-o", "a.o", "--", "--check"], ["a.o"]),
     ])
     func `'--' ends the options, so the file after it may be named like one`(
-        arguments: [String], written: [String],
+        arguments: borrowing [String], written: borrowing [String],
     ) {
         let source = "func main() {}"
         let compiled = compile(arguments, files: ["-o": source, "--": source, "--check": source])
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
-        #expect(Array(compiled.written.keys) == written)
+        #expect(Array(compiled.written.keys) == copy written)
     }
 
     @Test func `a file that isn't UTF-8 is an error`() {
@@ -314,7 +316,7 @@ struct CompilerTests {
         ["--warnings-as-errors", "--check", "a.rayo"], ["--check", "--warnings-as-errors", "a.rayo"],
         ["--warnings-as-errors", "-o", "a.o", "a.rayo"], ["--warnings-as-errors", "--emit=ir", "a.rayo"],
     ])
-    func `arguments that name no one compile print the usage, and write nothing`(arguments: [String]) {
+    func `arguments that name no one compile print the usage, and write nothing`(arguments: borrowing [String]) {
         let compiled = compile(arguments, files: ["a.rayo": "func main() {}", "b.rayo": "func main() {}"])
         #expect(compiled.result.exitCode == 2)
         #expect(compiled.result.errors.hasPrefix("usage: rayoc --check [--] <file>\n"))
