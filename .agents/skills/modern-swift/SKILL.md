@@ -37,7 +37,7 @@ struct OwnedModule: ~Copyable {
 
 ## Parameters and locals
 
-**Every parameter names its convention: `borrowing` when the function reads it, `consuming` when it stores or ends it, `inout` when it changes it in place.** A `borrowing` parameter is never copied behind the code's back: where the body needs a copy, it writes `copy x`, and a loop over a borrowed array runs over its span or over `copy xs`.
+**Every parameter names its convention: `borrowing` when the function reads it, `consuming` when it stores or ends it, `inout` when it changes it in place.** A `borrowing` parameter is never copied behind the code's back: where the body needs a copy, it writes `copy x`, and a loop over a borrowed array runs over its span's indices or over `copy xs`.
 
 **A local handed on at its last use is handed with `consume x`**, so it moves instead of being copied, and the compiler rejects any later use.
 
@@ -102,7 +102,7 @@ var registers: [4 of Int] = .init(repeating: 0)
 **Contiguous storage is read through a `Span`** (`array.span`, `string.utf8.span`, `string.utf8Span`), in place of `withUnsafeBufferPointer`, and written through a `MutableSpan` or an `OutputSpan` (`Array(capacity:initializingWith:)`, `UniqueArray(capacity:initializingWith:)`, `withTemporaryAllocation`), in place of `Array(unsafeUninitializedCapacity:)` and unsafe scratch buffers.
 
 - **A function that reads a run of elements by index takes a `Span`, and its caller makes it**, so one function serves an `Array`, a `UniqueArray` and an `InlineArray` alike. One that loops over the elements, or uses a `Sequence` or `Collection` member, takes the collection `borrowing`. A function can't return a span, since that takes `@_lifetime`, which is outside the language.
-- **A span is bound where it is used**: to a `let` before a loop runs over it, and a mutable span to a `var` before it is written through. A loop over a collection's elements, and a single `xs[i]`, which already writes in place, stay as they are.
+- **A span is bound where it is used**: to a `let` before a loop runs over it, and a mutable span to a `var` before it is written through. A loop over a local collection's elements, and a single `xs[i]`, which already writes in place, stay as they are.
 
 ```swift
 func sum(_ values: borrowing Span<Int>) -> Int {
