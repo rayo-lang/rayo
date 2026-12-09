@@ -85,7 +85,7 @@ public enum Compiler {
                 } else if option == "-o", objectFile == nil, operands.count > 1, let path = operands.first,
                           !Self.isOption(path) {
                     // `-o` takes the operand after it as the object file's path.
-                    objectFile = path
+                    objectFile = consume path
                     operands = operands.dropFirst()
                 } else {
                     // An option rayoc doesn't take, or one given twice, asks for no compile.
@@ -107,7 +107,7 @@ public enum Compiler {
             // `--emit` alone prints a dump; a build mode would change no dump.
             case (false, let dump?, nil) where build == nil: .dump(dump)
             // `-o` alone writes the file's object code, in release mode unless a mode is named.
-            case (false, nil, let objectFile?): .objectFile(path: objectFile, build: build ?? .release)
+            case (false, nil, let objectFile?): .objectFile(path: consume objectFile, build: build ?? .release)
             // More than one of them, or none, or a mode without `-o`, ask for no one compile.
             default: throw UsageError()
             }
@@ -224,8 +224,8 @@ public enum Compiler {
             Self.executable(of: $0.program, mainMayHaveFailed: $0.mainMayHaveFailed, errors: &errors)
         }
         let acceptedExecutable = try accepted(consume executable, errors: errors)
-        let code = try objectCode(of: acceptedExecutable, build: build, sourcePath: path)
-        try write(consume code, to: objectPath, writeFile: writeFile)
+        try write(objectCode(of: acceptedExecutable, build: build, sourcePath: path), to: objectPath,
+                  writeFile: writeFile)
         return ""
     }
 

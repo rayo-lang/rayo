@@ -20,7 +20,7 @@ private func compile(
         written[path] = bytes
         return true
     }
-    return Compiled(result: result, written: written)
+    return Compiled(result: consume result, written: consume written)
 }
 
 /// The name of the C library's function that std's prelude writes to a file through on the host.
