@@ -100,7 +100,7 @@ struct ProgramEmitter: ~Copyable {
 
     /// Declares `function`, a C function that a library the program links defines, by its C name, `symbol`, with the
     /// signature that the target's C calling convention gives it. Where another module declared a C function of that
-    /// symbol already, with the same types, as the IR's rules make it, the two are one LLVM function.
+    /// symbol already, with the same types, as checking makes it, the two are one LLVM function.
     private func declareC(
         _ function: FunctionDeclaration, as symbol: String, using lowering: SignatureLowering,
     ) -> DeclaredFunction {

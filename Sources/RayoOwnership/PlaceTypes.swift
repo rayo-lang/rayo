@@ -52,11 +52,6 @@ struct PlaceTypes {
 
     /// The type of the value at `place`.
     func type(of place: Place) -> RayoType {
-        do {
-            return try place.type(in: body, types: types)
-        } catch {
-            // Lowering steps only into parts its values have.
-            preconditionFailure("the IR names \(error.part) of a value of type \(error.holder)")
-        }
+        place.type(in: body, types: types)
     }
 }

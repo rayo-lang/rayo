@@ -2,7 +2,7 @@ import RayoCheckedProgram
 
 /// A step from a place to a part of the value it holds. Steps into fields order as the fields' declarations do, and
 /// come before steps into elements.
-public enum PlaceStep: Hashable, Comparable, Sendable, CustomStringConvertible {
+public enum PlaceStep: Hashable, Comparable, Sendable {
     /// Steps into a struct's field, by its place in its struct's declaration.
     case field(Int)
     /// Steps into an array's element at an index the IR writes, which lies below the array's count.
@@ -11,29 +11,15 @@ public enum PlaceStep: Hashable, Comparable, Sendable, CustomStringConvertible {
     /// checked against the array's count.
     case elementAt(LocalID)
 
-    /// The step as an error names it, such as `field 0`, `element 2` or `element at %3`.
-    public var description: String {
-        switch self {
-        case .field(let index): "field \(index)"
-        case .element(let index): "element \(index)"
-        case .elementAt(let local): "element at %\(local.index)"
-        }
-    }
-
-    /// The type of the part the step leads into from a value of type `holder`, in `body`, a body of a program whose
-    /// structs `types` holds. Nil where such a value has no such part: a field its struct doesn't declare, an element
-    /// past an array's end, an element at an index that a local other than a UInt holds, or a part of a value of any
-    /// other type.
-    public func type(from holder: RayoType, in body: IRBody, types: TypeTable) -> RayoType? {
+    /// The type of the part the step leads into from a value of type `holder`, in a program whose structs `types`
+    /// holds.
+    func type(from holder: RayoType, types: TypeTable) -> RayoType {
         switch (self, holder) {
-        case (.field(let index), .named(.structure(let id))):
-            types[id].fields.indices.contains(index) ? types[id].fields[index].type : nil
-        case (.element(let index), .array(let count, let element)):
-            (0..<count).contains(index) ? element : nil
-        case (.elementAt(let local), .array(_, let element)):
-            body.locals[local.index].type == .uint ? element : nil
+        case (.field(let index), .named(.structure(let id))): types[id].fields[index].type
+        case (.element, .array(_, let element)), (.elementAt, .array(_, let element)): element
+        // Lowering steps into a field only of a struct, and into an element only of an array.
         case (.field, _), (.element, _), (.elementAt, _):
-            nil
+            preconditionFailure("the IR steps into a part of \(holder), which has none")
         }
     }
 

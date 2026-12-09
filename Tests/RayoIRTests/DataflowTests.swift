@@ -131,23 +131,6 @@ struct DataflowTests {
         #expect(visited.map(\.lines) == expected)
     }
 
-    @Test(arguments: [
-        (DataflowDirection.forward, [2, 3, 4], [Set(), Set([2]), Set([2, 3])]),
-        (DataflowDirection.backward, [4, 3, 2], [Set(), Set([4]), Set([3, 4])]),
-    ])
-    func `a walk of effects lends each effect once, with the state just before it in the analysis's direction`(
-        direction: DataflowDirection, lines: [Int], expected: [Set<Int>],
-    ) throws {
-        let results = try solve(EvaluatedOperands(direction: direction), twoReadsAndAReturn)
-        var visited: [(line: Int, lines: Set<Int>)] = []
-        results.walkEffects(of: BlockID(index: 0)) { effect, state in
-            guard case .read(_, let range) = effect else { return }
-            visited.append((range.start.line, state.lines))
-        }
-        #expect(visited.map(\.line) == lines)
-        #expect(visited.map(\.lines) == expected)
-    }
-
     // Each statement reads, and the return reads and then leaves the function, so the block has four effects.
     @Test(arguments: [
         (DataflowDirection.forward, [0, 1, 2, 3, 4], [[], [2], [2, 3], [2, 3, 4], [2, 3, 4]]),
@@ -279,7 +262,6 @@ private func solve(_ start: EvaluatedOperands, _ source: String) throws -> Dataf
 /// The body of the function `f`, which takes an Int `x`, that `source` declares. A `main` that calls it follows.
 private func body(of source: String) throws -> IRBody {
     let program = try lowered(source + "\nfunc main() {\n    _ = f(1)\n}")
-    #expect(IRVerifier.verify(program, from: .lowering) == nil)
     return try program.body(of: "main.f(_: Int)")
 }
 

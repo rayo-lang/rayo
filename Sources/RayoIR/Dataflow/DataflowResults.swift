@@ -52,30 +52,6 @@ public struct DataflowResults<State: DataflowState> {
         return true
     }
 
-    /// Walks `block` from its boundary in the analysis's direction, and lends `visit` each effect in turn, with the
-    /// state just before the walk crosses it. Returns whether a state reaches the block; stops where `visit` throws.
-    @discardableResult
-    @inlinable public func walkEffects<Failure: Error>(
-        of block: BlockID, visit: (_ effect: Effect, _ state: State) throws(Failure) -> Void,
-    ) throws(Failure) -> Bool {
-        guard var state = boundaryStates[block.index] else { return false }
-        let crossings = effects[block].all
-
-        switch state.direction {
-        case .forward:
-            for effect in crossings {
-                try visit(effect, state)
-                state.apply(effect, in: function)
-            }
-        case .backward:
-            for effect in crossings.reversed() {
-                try visit(effect, state)
-                state.apply(effect, in: function)
-            }
-        }
-        return true
-    }
-
     /// Walks `block` from its boundary in the analysis's direction, and lends `visit` the state before the block's
     /// first effect and after each of its effects in turn, with the number of its effects that come before the state.
     /// Returns whether a state reaches the block; where none does, it visits nothing.

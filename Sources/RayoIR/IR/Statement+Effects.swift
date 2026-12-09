@@ -6,34 +6,34 @@ extension Statement {
         return effects
     }
 
-    /// Lends `visit` each of the statement's effects in turn, and stops where it throws.
-    public func forEachEffect<Failure: Error>(_ visit: (Effect) throws(Failure) -> Void) throws(Failure) {
+    /// Lends `visit` each of the statement's effects in turn.
+    public func forEachEffect(_ visit: (Effect) -> Void) {
         switch self {
         case .compute(let destination, let value, _):
-            try Self.forEachEffect(computing: value, storingIn: destination, visit)
+            Self.forEachEffect(computing: value, storingIn: destination, visit)
         // An access finds its place where it begins.
         case .begin(let id, let access):
-            try access.place.forEachFindingRead(at: access.range, visit)
-            try visit(.begin(id, access))
-        case .end(let id): try visit(.end(id))
-        case .depend(let place, let id): try visit(.depend(place, on: id))
-        case .declare(let local): try visit(.declare(local))
-        case .retire(let local): try visit(.retire(local))
-        case .otherTargetRead(let local): try visit(.otherTargetRead(local))
+            access.place.forEachFindingRead(at: access.range, visit)
+            visit(.begin(id, access))
+        case .end(let id): visit(.end(id))
+        case .depend(let place, let id): visit(.depend(place, on: id))
+        case .declare(let local): visit(.declare(local))
+        case .retire(let local): visit(.retire(local))
+        case .otherTargetRead(let local): visit(.otherTargetRead(local))
         }
     }
 
     /// Lends `visit` what a computation of `value` does, storing it in `destination` where it has one: it finds its
     /// operands' values and runs, holding the accesses a call passes, before it finds its destination and stores the
     /// value there.
-    private static func forEachEffect<Failure: Error>(
-        computing value: Rvalue, storingIn destination: Destination?, _ visit: (Effect) throws(Failure) -> Void,
-    ) throws(Failure) {
-        try value.forEachOperand { operand throws(Failure) in try operand.forEachEffect(visit) }
-        try value.forEachAccess { access throws(Failure) in try visit(.use(access)) }
+    private static func forEachEffect(
+        computing value: Rvalue, storingIn destination: Destination?, _ visit: (Effect) -> Void,
+    ) {
+        value.forEachOperand { operand in operand.forEachEffect(visit) }
+        value.forEachAccess { access in visit(.use(access)) }
 
         guard let destination else { return }
-        try destination.place.forEachFindingRead(at: destination.range, visit)
-        try visit(.store(destination))
+        destination.place.forEachFindingRead(at: destination.range, visit)
+        visit(.store(destination))
     }
 }

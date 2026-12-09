@@ -30,7 +30,7 @@ public struct FunctionDeclaration: Equatable, Sendable {
     }
 
     /// The name before the parameters, which holds a struct's function's struct, such as `f` or `Enemy.boss`.
-    public var baseName: String {
+    private var baseName: String {
         String(name.prefix { $0 != "(" })
     }
 
@@ -41,13 +41,6 @@ public struct FunctionDeclaration: Equatable, Sendable {
         case .module: baseName
         case .staticFunction(let id), .method(let id): String(baseName.dropFirst(id.name.count + 1))
         }
-    }
-
-    /// Whether the function takes parameters of the types `other`'s take, each as `other` takes it, and returns its
-    /// result type, whatever either names itself and its parameters.
-    public func takesAndReturnsTypes(of other: FunctionDeclaration) -> Bool {
-        result == other.result && parameters.map(\.type) == other.parameters.map(\.type)
-            && parameters.map(\.convention) == other.parameters.map(\.convention)
     }
 
     /// The name of a function called `base`, spelling each parameter's label, convention and type: `f(_: &Int)`.

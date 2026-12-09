@@ -227,7 +227,7 @@ struct FunctionEmitter {
         // A branch picks, on the condition's value, between the LLVM blocks made for its two targets.
         case .branch(let operand, let then, let otherwise):
             let value = read(operand, with: program.builder)
-            // The verifier passes no IR that branches on a value that isn't a Bool.
+            // Checking takes only a Bool as a condition.
             guard let condition = IntValue<I1>(value) else { preconditionFailure("the IR branches on a non-Bool") }
             program.builder.branch(if: condition, then: blocks[then.index], else: blocks[otherwise.index])
 

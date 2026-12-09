@@ -6,8 +6,7 @@ import RayoSyntax
 import SnapshotTesting
 import Testing
 
-/// Lowers `source`, which sees `prelude` in place of std's, and expects the IR's text to be the snapshot `name.ir`, and
-/// the IR to keep the rules of the IR that lowering gives.
+/// Lowers `source`, which sees `prelude` in place of std's, and expects the IR's text to be the snapshot `name.ir`.
 func expectLowering(
     of source: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
     sourceLocation: Testing.SourceLocation = #_sourceLocation,
@@ -15,11 +14,10 @@ func expectLowering(
     let program = try lowered(source, seeing: prelude)
     let text = IRPrinter.text(of: program)
     Snapshot("\(name).ir").expect(text, sourceLocation: sourceLocation)
-    #expect(IRVerifier.verify(program, from: .lowering) == nil, sourceLocation: sourceLocation)
 }
 
 /// Lowers a `main` whose body is `body`, which sees `prelude` in place of std's, and expects the IR's text to be the
-/// snapshot `name.ir`, and the IR to keep the rules of the IR that lowering gives.
+/// snapshot `name.ir`.
 func expectLowering(
     ofMain body: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
     sourceLocation: Testing.SourceLocation = #_sourceLocation,

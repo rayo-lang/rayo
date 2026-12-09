@@ -55,21 +55,17 @@ public struct Place: Hashable, Sendable {
     /// Every analysis walks the effects of each place it meets, and most places make no such read, so the walk is
     /// inlined where it is lent `visit`, and reads the steps in place, with no array of `indexLocals` made for each.
     @inline(always)
-    func forEachFindingRead<Failure: Error>(
-        at range: SourceRange, _ visit: (Effect) throws(Failure) -> Void,
-    ) throws(Failure) {
-        if case .pointee(let pointer) = root { try visit(.read(Place(root: .local(pointer)), at: range)) }
-        for case .elementAt(let local) in steps { try visit(.read(Place(root: .local(local)), at: range)) }
+    func forEachFindingRead(at range: SourceRange, _ visit: (Effect) -> Void) {
+        if case .pointee(let pointer) = root { visit(.read(Place(root: .local(pointer)), at: range)) }
+        for case .elementAt(let local) in steps { visit(.read(Place(root: .local(local)), at: range)) }
     }
 
     /// The type of the value at the place in `body`, a body of a program whose structs `types` holds, and which holds
-    /// the place's root. Throws the first step that leads into a part the value it steps from doesn't have.
-    public func type(in body: IRBody, types: TypeTable) throws(UnfitStep) -> RayoType {
-        var type = try root.type(in: body)
+    /// the place's root.
+    public func type(in body: IRBody, types: TypeTable) -> RayoType {
+        var type = root.type(in: body)
         for step in steps {
-            // A step must lead into a part of the value it steps from.
-            guard let part = step.type(from: type, in: body, types: types) else { throw UnfitStep(step, from: type) }
-            type = part
+            type = step.type(from: type, types: types)
         }
         return type
     }
@@ -99,15 +95,18 @@ public enum PlaceRoot: Hashable, Sendable {
     /// The memory at the address that the local, a pointer, holds, which the compiler doesn't track.
     case pointee(of: LocalID)
 
-    /// The type of the value at the root in `body`. Throws where it is the pointee of a local that holds no pointer.
-    func type(in body: IRBody) throws(UnfitStep) -> RayoType {
+    /// The type of the value at the root in `body`.
+    func type(in body: IRBody) -> RayoType {
         switch self {
         case .local(let local):
-            return body.locals[local.index].type
+            body.locals[local.index].type
+        // Lowering finds a place at an address only through a local that holds a pointer.
         case .pointee(let pointer):
-            let holder = body.locals[pointer.index].type
-            guard case .pointer(let pointee) = holder else { throw UnfitStep(pointeeFrom: holder) }
-            return pointee
+            if case .pointer(let pointee) = body.locals[pointer.index].type {
+                pointee
+            } else {
+                preconditionFailure("the IR finds a place at the address a non-pointer holds")
+            }
         }
     }
 }
