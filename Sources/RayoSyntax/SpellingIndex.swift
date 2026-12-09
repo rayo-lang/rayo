@@ -20,17 +20,22 @@ where Spelled.RawValue == String {
     private let firstEntries: [Int]
 
     init() {
+        // Check that each spelling starts with an ASCII byte, the bytes the table has a range for.
+        let spellings = Spelled.allCases.map { spelled in (spelled: spelled, bytes: Array(spelled.rawValue.utf8)) }
+        for (_, bytes) in spellings {
+            guard let first = bytes.first, first < 128 else {
+                preconditionFailure("a spelling must start with an ASCII byte")
+            }
+        }
+
         // Order the spellings so that the first one a lookup finds to match is the longest.
-        let spellings = Spelled.allCases
-            .map { spelled in (spelled: spelled, bytes: Array(spelled.rawValue.utf8)) }
-            .sorted { Self.isOrdered($0.bytes, before: $1.bytes) }
+        let orderedSpellings = spellings.sorted { Self.isOrdered($0.bytes, before: $1.bytes) }
 
         // Lay the spellings end to end, and count the cases that start with each byte.
         var entries: [Entry] = []
         var spellingBytes: [UInt8] = []
         var firstEntries = [Int](repeating: 0, count: 129)
-        for (spelled, bytes) in spellings {
-            precondition(bytes.first.map { $0 < 128 } == true, "a spelling must start with an ASCII byte")
+        for (spelled, bytes) in orderedSpellings {
             entries.append(Entry(spelled: spelled, start: spellingBytes.count, count: bytes.count))
             spellingBytes.append(contentsOf: bytes)
             firstEntries[Int(bytes[0]) + 1] += 1
@@ -88,8 +93,8 @@ where Spelled.RawValue == String {
     }
 
     /// Whether spelling `first` comes before `second`: it starts with a smaller byte, or with the same byte and is
-    /// longer.
+    /// longer. Neither spelling is empty.
     private static func isOrdered(_ first: borrowing [UInt8], before second: borrowing [UInt8]) -> Bool {
-        first.first == second.first ? first.count > second.count : (first.first ?? 0) < (second.first ?? 0)
+        first[0] == second[0] ? first.count > second.count : first[0] < second[0]
     }
 }
