@@ -30,7 +30,7 @@ public struct FunctionDeclaration: Equatable, Sendable {
     }
 
     /// The name before the parameters, which holds a struct's function's struct, such as `f` or `Enemy.boss`.
-    public var baseName: String {
+    private var baseName: String {
         String(name.prefix { $0 != "(" })
     }
 
