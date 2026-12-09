@@ -231,8 +231,8 @@ let package = Package(
             path: "Tests/RayoLoweringTestSupport",
         ),
         .testTarget(name: "RayoIRTests", dependencies: [
-            "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoLoweringTestSupport", "RayoSema",
-            "RayoSemaTestSupport", "RayoSource", "RayoSyntax", "SnapshotTesting",
+            "RayoCheckedProgram", "RayoIR", "RayoLoweringTestSupport", "RayoSemaTestSupport", "RayoSource",
+            "RayoSyntax", "SnapshotTesting",
         ], exclude: ["Snapshots"]),
         .testTarget(name: "RayoOwnershipTests", dependencies: [
             "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoLoweringTestSupport", "RayoOwnership",

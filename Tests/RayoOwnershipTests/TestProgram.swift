@@ -3,11 +3,7 @@ import RayoIR
 import RayoLoweringTestSupport
 import Testing
 
-/// The declarations that follow each test's source: the structs `Shot` and `Hit`, and functions that borrow their
-/// arguments. `double` gives back twice its argument, `change` may change its first, and `kept` gives back a pointer to
-/// the place it is lent, which it may keep.
-///
-/// They come after the test's source, so the lines a test's errors are on are the lines of its own text.
+/// The structs and functions each test's source may use. They follow the source, so its errors keep its own lines.
 private let declarations = """
     struct Shot(var range: Int, var hit: Hit)
     struct Hit(var damage: Int)
