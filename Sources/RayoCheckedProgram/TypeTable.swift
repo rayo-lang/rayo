@@ -11,7 +11,7 @@ public struct TypeTable: Equatable, Sendable {
     /// The layout of each struct laid out so far, which every copy of the table shares.
     private let layouts = StructLayouts()
 
-    /// The table of `structs`, each of which checked, indexed by `StructID`.
+    /// The table of `structs`, each of which checked, so none contains itself, indexed by `StructID`.
     public init(structs: [StructType]) {
         entries = structs
     }
@@ -113,13 +113,13 @@ public struct TypeTable: Equatable, Sendable {
         }
     }
 
-    /// The layout of the struct `type`, or nil where its size doesn't fit in an Int.
+    /// The layout of the struct `type`, or nil where its size doesn't fit in an Int. No struct holds itself by value,
+    /// so the recursion through its fields ends.
     private func structLayoutIfFits(_ type: RayoType) -> StructLayout? {
         // A struct laid out already keeps its layout.
         if let known = layouts.cache.withLock({ $0[type] }) { return known }
 
-        // Lay out the fields first, since a field's layout is its type's. Checking refuses a struct that contains
-        // itself, so the recursion ends. A field too large to lay out makes the struct too large.
+        // Lay out the fields first, since a field's layout is its type's; one too large makes the struct too large.
         var fields: [Layout] = []
         for field in self.fields(of: type) {
             guard let layout = layoutIfFits(field.type) else { return nil }

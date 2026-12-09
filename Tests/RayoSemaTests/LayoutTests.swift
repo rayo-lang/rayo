@@ -88,7 +88,12 @@ struct LayoutTests {
     }
 
     @Test func `a struct's layout is kept once it is worked out, with those of the structs its fields hold`() throws {
-        let table = try types("struct Outer(var hit: Hit)\nstruct Hit(var crit: Bool, var damage: Int, let team: Bool)")
+        // `Other` lies in neither, so it isn't laid out.
+        let table = try types("""
+            struct Outer(var hit: Hit)
+            struct Hit(var crit: Bool, var damage: Int, let team: Bool)
+            struct Other(var count: Int)
+            """)
         let outer = RayoType.named(.structure(StructID(index: 0, name: "Outer")))
         let hit = RayoType.named(.structure(StructID(index: 1, name: "Hit")))
 
