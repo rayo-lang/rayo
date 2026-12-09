@@ -65,18 +65,4 @@ public enum Rvalue: Equatable, Sendable {
         guard case .call(_, let arguments) = self else { return }
         for case .access(let access) in arguments { visit(access) }
     }
-
-    /// The type of the value the operation makes, in the given body of a program with the given structs and
-    /// functions. The operands must have the types the operation takes.
-    public func type(in body: IRBody, types: TypeTable, functions: FunctionTable) -> RayoType {
-        switch self {
-        case .operand(let operand): operand.type(in: body, types: types)
-        case .unary(let op, let operand): op.resultType(on: operand.type(in: body, types: types))
-        case .binary(let op, let left, _): op.resultType(on: left.type(in: body, types: types))
-        case .call(let callee, _): callee.result(in: functions)
-        case .array(let elements, let element): .array(count: elements.count, element: element)
-        case .filledArray(let value, let count): .array(count: count, element: value.type(in: body, types: types))
-        case .index: .uint
-        }
-    }
 }
