@@ -17,14 +17,6 @@ public enum Callee: Hashable, Sendable {
         FunctionDeclaration.name(builtin.name.spelling, parameters: builtin.parameters)
     }
 
-    /// The type of the result of what the call calls, where `functions` declares the program's functions.
-    public func result(in functions: FunctionTable) -> RayoType {
-        switch self {
-        case .builtin(let builtin): builtin.result
-        case .function(let id): functions[id].result
-        }
-    }
-
     /// What the function or built-in the call calls may do through pointers, where its parameters are of `parameters`
     /// and its result is a value of `result`, among `types`.
     public func pointers(taking parameters: [RayoType], returning result: RayoType, among types: TypeTable)

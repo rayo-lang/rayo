@@ -1,5 +1,3 @@
-import RayoCheckedProgram
-
 /// An operator that computes a value from two operands of one type, in the way that type says, such as ordering them
 /// as signed. Arithmetic panics on overflow where the build checks it, and wraps where it doesn't.
 public enum IRBinaryOperator: Hashable, Sendable {
@@ -12,12 +10,4 @@ public enum IRBinaryOperator: Hashable, Sendable {
     /// remainder overflows: every remainder by -1 is 0.
     case remainder
     case equal, notEqual, less, lessEqual, greater, greaterEqual
-
-    /// The type of the value the operator gives on operands of `type`.
-    public func resultType(on type: RayoType) -> RayoType {
-        switch self {
-        case .add, .subtract, .multiply, .divide, .remainder: type
-        case .equal, .notEqual, .less, .lessEqual, .greater, .greaterEqual: .bool
-        }
-    }
 }
