@@ -462,7 +462,7 @@ final class FileChecker {
         let parameters = function.signature.parameters.compactMap(\.declared)
         let name = FunctionDeclaration.name(function.signature.name, parameters: parameters)
         return FunctionDeclaration(name: name, module: module, parameters: parameters, result: result,
-                                   kind: function.kind.functionKind)
+                                   kind: function.kind.functionKind, owner: function.signature.namespace.declaredOwner)
     }
 
     /// The body of the function `id`, checked when this first asks for it.

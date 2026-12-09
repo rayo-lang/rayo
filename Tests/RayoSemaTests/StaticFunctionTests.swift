@@ -1,4 +1,8 @@
+import RayoCheckedProgram
 import RayoDiagnostics
+import RayoSema
+import RayoSemaTestSupport
+import RayoSyntax
 import Testing
 
 /// `Enemy`, with two static functions that make one through `Self`, and one that overloads `boss` by its label.
@@ -74,6 +78,26 @@ struct StaticFunctionTests {
                 static func make() -> Int { 2 }
             }
             """).map(\.description) == [])
+    }
+
+    @Test func `a static function is declared as its struct's, and a function of one name as its module's`() throws {
+        let source = """
+            func main() {}
+            func make() -> Int { 1 }
+            struct S {
+                static func make() -> Int { 2 }
+            }
+            """
+        let program = Checker.check(Parser.parse(source).file, seeing: standInPrelude, for: .host).program
+        let declared = program.functions.ids.map { program.functions[$0] }.filter { $0.module == .program }
+        let module = try #require(declared.first { $0.name == "make()" })
+        #expect(module.owner == .module)
+        let member = try #require(declared.first { $0.name == "S.make()" })
+        guard case .staticFunction(let owner) = member.owner else {
+            Issue.record("S.make() is declared as \(member.owner)")
+            return
+        }
+        #expect(owner.name == "S")
     }
 
     @Test func `with a static function and a program's function that fit a call equally, the call takes the first`() {

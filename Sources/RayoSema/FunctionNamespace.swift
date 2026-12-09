@@ -13,6 +13,14 @@ enum FunctionNamespace: Equatable {
         if case .staticMembers(let id) = self { id } else { nil }
     }
 
+    /// What the checked program declares a function of the namespace in.
+    var declaredOwner: FunctionOwner {
+        switch self {
+        case .module: .module
+        case .staticMembers(let id): .staticFunction(of: id)
+        }
+    }
+
     /// How near a body that sees the namespace is to it, from 0 for the nearest: a struct's static members are nearer
     /// to its own bodies than the module's functions are.
     var nearness: Int {

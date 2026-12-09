@@ -36,6 +36,22 @@ struct CheckedProgramTests {
             """, toMatch: "functions", seeing: standInPrelude)
     }
 
+    @Test func `a struct's static function is named after the struct, and calls reach it`() throws {
+        try expectChecking(of: """
+            func main() {
+                print(Enemy.boss(hp: 300).hp)
+            }
+            struct Enemy(var hp: Int) {
+                static func grunt() -> Self { Self(hp: 10) }
+                static func boss(hp: Int) -> Enemy {
+                    let made = grunt()
+                    _ = consume made
+                    return Enemy(hp: copy hp)
+                }
+            }
+            """, toMatch: "static-functions", seeing: standInPrelude)
+    }
+
     @Test func `a function whose parameters the source writes with C aliases is named by the types they name`() throws {
         try expectChecking(of: """
             func main() {

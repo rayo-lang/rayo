@@ -9,15 +9,19 @@ public struct FunctionDeclaration: Equatable, Sendable {
     public var parameters: [FunctionParameter]
     public var result: RayoType
     public var kind: FunctionKind
+    /// What the function is declared in: its module, or the body of a struct.
+    public var owner: FunctionOwner
 
     public init(
         name: String, module: ModuleName, parameters: [FunctionParameter], result: RayoType, kind: FunctionKind,
+        owner: FunctionOwner,
     ) {
         self.name = name
         self.module = module
         self.parameters = parameters
         self.result = result
         self.kind = kind
+        self.owner = owner
     }
 
     /// The name qualified by the module, such as `main.f(_: Int)`, which no other function of the program has.
