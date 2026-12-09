@@ -30,6 +30,7 @@ struct MethodDeclarationTests {
     @Test func `a method whose declaration failed reports nothing more where a value or the type calls it`() {
         let lines = errorLines(inMain: "let e = Enemy(hp: 1)\n_ = e.boss(hp: 1)\n_ = Enemy.boss(hp: 1)", beside: """
             struct Enemy(var hp: Int) {
+                func boss() -> Int { 1 }
                 func boss(hp: ) -> Int { 1 }
                 func grunt() -> Int { boss(hp: 2) }
             }
