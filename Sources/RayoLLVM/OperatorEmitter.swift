@@ -106,7 +106,7 @@ struct OperatorEmitter {
 
     /// The number format of `type`, which must be a scalar type.
     private func format(of type: RayoType) -> NumberFormat {
-        // Checking gives an operator only scalars and pointers, and pointers never reach here.
+        // Checking gives an operator only scalars and pointers, and `emit` compares pointers before it asks this.
         guard case .scalar(let scalar) = type else { preconditionFailure("the IR gives an operator a \(type)") }
         return types.format(of: scalar)
     }

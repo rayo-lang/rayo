@@ -18,7 +18,8 @@ public enum PlaceStep: Hashable, Comparable, Sendable {
         case (.field(let index), .named(.structure(let id))): types[id].fields[index].type
         case (.element, .array(_, let element)), (.elementAt, .array(_, let element)): element
         // Lowering steps into a field only of a struct, and into an element only of an array.
-        case (.field, _), (.element, _), (.elementAt, _): preconditionFailure("the IR steps into a part of \(holder)")
+        case (.field, _), (.element, _), (.elementAt, _):
+            preconditionFailure("the IR steps into a part of \(holder), which has none")
         }
     }
 

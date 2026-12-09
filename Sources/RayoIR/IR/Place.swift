@@ -99,13 +99,14 @@ public enum PlaceRoot: Hashable, Sendable {
     func type(in body: IRBody) -> RayoType {
         switch self {
         case .local(let local):
-            return body.locals[local.index].type
+            body.locals[local.index].type
+        // Lowering finds a place at an address only through a local that holds a pointer.
         case .pointee(let pointer):
-            // Lowering finds a place at an address only through a local that holds a pointer.
-            guard case .pointer(let pointee) = body.locals[pointer.index].type else {
+            if case .pointer(let pointee) = body.locals[pointer.index].type {
+                pointee
+            } else {
                 preconditionFailure("the IR finds a place at the address a non-pointer holds")
             }
-            return pointee
         }
     }
 }

@@ -115,7 +115,7 @@ extension FunctionEmitter {
             let holder = Address(pointer: places[local.index], type: body.locals[local.index].type)
             guard case .pointer(let pointee) = holder.type,
                   let pointer = PointerValue(whole(.place(holder), with: builder))
-            else { preconditionFailure("lowering finds the pointee only of a pointer") }
+            else { preconditionFailure("the IR finds the pointee of a non-pointer") }
             return Address(pointer: pointer, type: pointee)
         }
     }

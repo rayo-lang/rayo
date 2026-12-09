@@ -6,8 +6,8 @@ instructions it runs, its peak memory, which the system reports for the process,
     python3 Benchmarks/benchmark.py --compare 2042c3c1                 # fails where instructions rose past 5%
 
 Each benchmark runs `rayoc` to one of the points it stops at. `--check` runs every check, from parsing through
-lowering and the ownership checks to verifying the IR, and prints nothing; `--emit=checked` and `--emit=ir` run the same
-and print the checked program or the IR; and a debug and a release compile go on to object code. A stage past checking
+lowering to the ownership checks, and prints nothing; `--emit=checked` and `--emit=ir` run the same and print the
+checked program or the IR; and a debug and a release compile go on to object code. A stage past checking
 costs the difference from `--check`, and a check whose cost grows faster than the program shows in how `--check` grows;
 a profiler then finds which check it is.
 

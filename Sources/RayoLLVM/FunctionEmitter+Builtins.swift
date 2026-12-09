@@ -46,7 +46,7 @@ extension FunctionEmitter {
     ) {
         guard let start = PointerValue(whole(value(of: pointer, with: builder), with: builder)),
               let steps = AnyIntValue(whole(value(of: count, with: builder), with: builder))
-        else { preconditionFailure("checking passes 'advanced(by:)' a pointer and an Int") }
+        else { preconditionFailure("the IR gives 'advanced(by:)' a non-pointer or a non-Int") }
         let moved = builder.elementPointer(to: steps, of: types.llvmType(pointee), at: start)
         keep(moved.anyValue, in: destination, with: builder)
     }
@@ -71,7 +71,7 @@ extension FunctionEmitter {
     /// The address that the pointer `argument` passes, as an Int.
     private func address(passedBy argument: CallArgument, with builder: borrowing Builder) -> AnyValue {
         guard let pointer = PointerValue(whole(value(of: argument, with: builder), with: builder)) else {
-            preconditionFailure("checking passes a pointer where a pointer's method takes one")
+            preconditionFailure("the IR gives a pointer's method a non-pointer")
         }
         return builder.address(of: pointer, as: types.format(of: .int).type).anyValue
     }
