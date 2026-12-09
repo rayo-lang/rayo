@@ -257,7 +257,7 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Tests/RayoOwnershipTests` | Tests of the ownership checks |
 | `Tests/RayoLLVMTests` | Tests of the code Rayo IR compiles to |
 | `Tests/SnapshotTesting` | Snapshot testing for other test targets: comparing a test's text with a file kept beside it |
-| `Tests/RayoLLVMTestSupport` | C stand-ins for the runtime's functions and for std's three `print`s in the LLVM tests |
+| `Tests/RayoLLVMTestSupport` | C stand-ins for the runtime's functions, the C functions the LLVM tests' prelude prints through, and the calls that catch a panic in the code a test runs |
 | `Tests/RayoSemaTestSupport` | The stand-in and empty preludes that checking's and lowering's tests see in place of std's |
 | `Tests/RayoLoweringTestSupport` | The lowering of a test's source to Rayo IR, which the tests of lowering, of the ownership checks and of the emitter start from, and the prelude the LLVM tests' programs print through |
 

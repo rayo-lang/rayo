@@ -4,9 +4,9 @@ import RayoLoweringTestSupport
 import RayoOwnership
 import Testing
 
-/// The executable the compiler's stages give the emitter for `source`, beside a prelude whose prints the in-process
-/// JIT stands in for, with `preludeDeclarations` added to it. A panic in the program's own code names `main.rayo`, and
-/// one in `preludeDeclarations` names `other.rayo`.
+/// The executable the compiler's stages give the emitter for `source`, beside a prelude whose prints call C functions
+/// the test support defines, with `preludeDeclarations` added to it. A panic in the program's own code names
+/// `main.rayo`, and one in `preludeDeclarations` names `other.rayo`.
 func executable(_ source: String, preludeAdding preludeDeclarations: String = "") throws -> IRExecutable {
     try executable(ownedProgram(source, preludeAdding: preludeDeclarations))
 }
