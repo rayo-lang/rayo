@@ -1,0 +1,33 @@
+---
+name: modern-swift
+description: Read before writing Swift that declares a type or a parameter, hands out a stored property, or works on a buffer or a pointer. Says which of Swift 6.4's ownership forms code uses by default, and when the plain form stands instead.
+---
+
+# Modern Swift
+
+**Code uses Swift 6.4's ownership forms by default, so that copies, reference counting and heap allocation happen only where the code asks for them.** The plain form stands only in the cases each rule names.
+
+## Types
+
+- **A type is `~Copyable`**, unless the code needs two copies of one value: an array or a tuple holds it, or a protocol or generic it is used with requires `Copyable`.
+- **A class stands only for shared mutable identity, inheritance or a weak reference.** A value with an identity is a noncopyable struct that each step takes `inout`, and one that must be released releases it in its `deinit`.
+- **A `consuming` method that hands the value on ends it with `discard self`**, which needs stored properties that are all trivial.
+- **A noncopyable value leaves an optional through `take()`**, and is read with a `switch` over the borrowed optional, since `map` can't reach it.
+
+## Parameters and locals
+
+- **Every parameter names its convention**: `borrowing` to read it, `consuming` to keep or end it, `inout` to change it. A borrowed parameter's copies are written `copy x`, and a loop over a borrowed array runs over its span's indices or over `copy xs`.
+- **A local handed on at its last use is handed with `consume x`.**
+
+## Access
+
+- **A computed property that returns a stored value reads it with `borrow`, and writes it with `mutate` when callers write it**, in place of `get` and `set`. A class's `var`, and a property that computes a new value, keep `get` and `set`.
+- **A place reached more than once through a lookup is held in a `MutableRef`**, and a variable's value is named again through a `Ref`, without a copy.
+
+## Storage
+
+- **A heap value with one owner is a `UniqueBox`**, in place of a class that boxes it. A noncopyable recursive type holds its children this way.
+- **A growable buffer is a `UniqueArray`.** An `Array` stands where the buffer is copied, its holder is copyable, or the code needs a literal or a collection member `UniqueArray` lacks, such as `map` or `last`.
+- **A buffer of fixed size is an `InlineArray`, written `[N of T]`**, in place of a tuple of one type.
+- **Contiguous memory is read through a `Span` and written through a `MutableSpan` or an `OutputSpan`**, in place of an unsafe buffer pointer. A function that reads elements by index takes a span its caller makes, since returning one is outside the language. A loop over a local collection, and a single subscript, stay as they are.
+- **Unsafe pointers appear only in calls to C, LLVM or the operating system**: an out-parameter the call fills, a buffer inside the narrowest `withUnsafe…` closure, or the context handed to a new thread.
