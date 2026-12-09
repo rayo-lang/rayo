@@ -1,0 +1,33 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+  var %0 a: [4 of Int] @2:9-2:10
+  let %1 p: *Int @4:13-4:14
+  let %2 q: *Int @5:13-5:14
+  let %3 bytes: *UInt8 @7:13-7:18
+  let %4 gap: Int @8:13-8:16
+  let %5 held: **Int @9:13-9:17
+  temp %6: *Int
+  temp %7: *Int
+bb0:
+  declare %0
+  %0 @2:9-2:10 = fill 4 of 0 @2:25-2:44
+  declare %1
+  begin a0 modify %0[0] @4:33-4:37 addressed
+  %1 @4:13-4:14 = call builtin ptr(to: mutable &Int)(a0) @4:17-4:38
+  declare %2
+  %2 @5:13-5:14 = call builtin advanced(_: *Int, by: Int)(read %1 @5:17-5:18, 2) @5:17-5:34
+  declare %6
+  %6 @6:9-6:10 = operand read %2 @6:9-6:10 @6:9-6:10
+  declare %7
+  %7 @6:21-6:22 = operand read %1 @6:21-6:22 @6:21-6:22
+  *%6 @6:9-6:18 = add checked read *%7 @6:21-6:30, 5 @6:21-6:34
+  declare %3
+  %3 @7:13-7:18 = call builtin cast(_: *Int) -> *UInt8(read %2 @7:21-7:22) @7:21-7:43
+  declare %4
+  %4 @8:13-8:16 = call builtin distance(_: *Int, to: *Int)(read %1 @8:19-8:20, read %2 @8:34-8:35) @8:19-8:36
+  declare %5
+  begin a1 read %1 @9:28-9:29 addressed
+  %5 @9:13-9:17 = call builtin ptr(to: &*Int)(a1) @9:20-9:30
+  return
+}
