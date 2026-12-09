@@ -88,6 +88,11 @@ struct StaticIfTests {
         #expect(errors(source) == expected)
     }
 
+    @Test func `'static' in a struct's body before anything but 'func' says what it expected`() {
+        let diagnostics = Parser.parse("struct S {\n    static if a {}\n}").diagnostics
+        #expect(diagnostics.map(\.description) == ["2:12: error[E0143]: expected 'func' after 'static', found 'if'"])
+    }
+
     @Test func `a 'static if' whose condition fails to parse keeps its branches, and is reported`() {
         let source = "static if a == {\n    func f() {}\n} else {\n    func g() {}\n}"
         let (file, diagnostics) = Parser.parse(source)

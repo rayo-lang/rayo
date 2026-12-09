@@ -29,6 +29,19 @@ struct StructLoweringTests {
                            toMatch: "struct-value")
     }
 
+    @Test func `a static function is named after its struct, and a call through the struct reaches it`() throws {
+        let source = """
+            func main() {
+                let e = Enemy.grunt()
+                _ = consume e
+            }
+            struct Enemy(var hp: Int) {
+                static func grunt() -> Self { Enemy(hp: 10) }
+            }
+            """
+        try expectLowering(of: source, toMatch: "static-function")
+    }
+
     @Test func `a field used as an operand is read where it lies in its local`() throws {
         let body = "let e = Enemy(hp: 1, armor: 2)\nprint(-e.armor)\nprint(e.hp)"
         try expectLowering(withEnemy: body, toMatch: "field-read", seeing: standInPrelude)

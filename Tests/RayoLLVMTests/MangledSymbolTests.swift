@@ -148,6 +148,7 @@ struct MangledSymbolTests {
         let symbols = [
             try symbol(of: "main.move(_: &Pair, to: mutable &[3 of *Int8])"),
             try symbol(of: "main.print(_: Bool)"),
+            try symbol(of: "main.Pair.add(_: &Pair)"),
             try symbol(of: "main.f(_x: [0 of [2 of *Pair]], in: *Int32)"),
             try symbol(of: "main.f(_: Int8, _: Int16, _: Int32, _: Int64, _: UInt8, _: UInt16, _: UInt32, _: UInt64)"),
         ]

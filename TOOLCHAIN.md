@@ -209,7 +209,7 @@ Most of the runtime is the same everywhere. What it needs from the platform's C 
 
 ## Symbols
 
-Every Rayo function is emitted under a mangled symbol, in a scheme of Rayo's own, so that two functions the language tells apart are two symbols: two modules' functions of one name, and overloads of one name. The symbol spells the function's qualified name, which the Rayo IR's text and the compiler's errors show, and the compiler reads each symbol back into it. What other languages' schemes teach, and what this one takes from them, is in [symbol-mangling.md](docs/research/symbol-mangling.md).
+Every Rayo function is emitted under a mangled symbol, in a scheme of Rayo's own, so that two functions the language tells apart are two symbols. Two modules' functions of one name differ, and so do overloads of one name, and a struct's static function and a function of its name outside the struct. The symbol spells the function's qualified name, which the Rayo IR's text and the compiler's errors show, and the compiler reads each symbol back into it. What other languages' schemes teach, and what this one takes from them, is in [symbol-mangling.md](docs/research/symbol-mangling.md).
 
 Three kinds of symbol keep names of their own. A C function that a program declares with `extern(c)` is emitted under its C name. The runtime's functions keep the names its LLVM IR gives them, such as `rayo.panic`. The program's `main` takes the runtime's name `rayo.main` as a second name, through an LLVM alias, which is the name the runtime's C entry point calls it by.
 

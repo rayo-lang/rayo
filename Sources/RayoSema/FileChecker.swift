@@ -279,7 +279,7 @@ final class FileChecker {
         // Give the function its ID and its signature, and add it to the checker's functions. A static function is
         // named after its struct, as an error and the checked program show it.
         let id = nextID
-        let owner = namespace.owner
+        let owner = namespace.owningStruct
         let parameters = function.parameters.map { parameter(from: $0, insideBodyOf: owner) }
         let signature = Signature(name: namespace.signatureName(of: function.name), target: .callee(.function(id)),
                                   parameters: parameters, result: declaredResult(of: function, id, insideBodyOf: owner),
@@ -502,7 +502,7 @@ final class FileChecker {
     private func checkBody(of function: FuncDecl, as signature: Signature) -> BodyCheck {
         // Give the body a checker of its own.
         let body = BodyChecker(file: self, parameters: function.parameters, declaredAs: signature.parameters,
-                               result: signature.result.type, insideBodyOf: signature.namespace.owner)
+                               result: signature.result.type, insideBodyOf: signature.namespace.owningStruct)
 
         // A function not declared Void, whose body is a single expression, returns the expression's value.
         if signature.result.type != .void, let value = function.body.singleExpression {

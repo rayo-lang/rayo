@@ -52,7 +52,7 @@ struct DeclarationTests {
 
     @Test func `a modifier written twice is reported at its repeat, and kept once`() {
         let (file, diagnostics) = Parser.parse("struct S {\n    static static func f() {}\n}")
-        #expect(diagnostics.map(\.code) == [.repeatedModifier(modifier: "static")])
+        #expect(diagnostics.map(\.description) == ["2:12: error[E0144]: 'static' is written more than once"])
         guard case .structure(let structure)? = file.declarations.first,
               case .function(let function)? = structure.members.first else {
             Issue.record("expected a struct with a function, found \(file.declarations)")

@@ -9,14 +9,14 @@ enum FunctionNamespace: Equatable {
     case staticMembers(of: StructID)
 
     /// The struct whose body declares the function, or nil for a module's function.
-    var owner: StructID? {
+    var owningStruct: StructID? {
         if case .staticMembers(let id) = self { id } else { nil }
     }
 
     /// The name a signature gives a function of the namespace called `name`, as a call through its struct writes it,
     /// such as `Enemy.grunt`.
     func signatureName(of name: String) -> String {
-        owner.map { "\($0.name).\(name)" } ?? name
+        owningStruct.map { "\($0.name).\(name)" } ?? name
     }
 
     /// What the checked program declares a function of the namespace in.
