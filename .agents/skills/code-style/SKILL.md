@@ -176,41 +176,7 @@ private func found(_ token: Token) -> FoundToken {
 }
 ```
 
-**Ownership is in the types.**
-
-- **A `~Copyable` struct takes the place of a class wherever one owner holds the value at a time.** That covers a value whose identity matters, such as a cursor, a builder or a table that each step updates in turn, and one that must be released, such as an LLVM handle, whose `deinit` releases it. A step that updates such a value takes it `inout` for the length of the call, in place of holding a reference to a shared instance. A class stays only where a struct can't stand in for it: several holders keep one instance at once and each sees the others' changes, a type inherits, or a reference is `weak`.
-- **A `consuming` method that hands the value on ends it with `discard self`**, which a type allows only when its stored properties are all trivial, such as handles and integers: a `String`, array or class field rules it out.
-- **A function takes a noncopyable value `borrowing`** when it only reads it, and `consuming` when it keeps or ends it. A copyable parameter keeps the default convention: `borrowing` on one forbids even the copy a `for` loop over it makes.
-- **`consume x` marks the last use of a local that must not be used after it**, such as a noncopyable value or a buffer handed to its owner, so the compiler rejects any later use.
-- **A computed property that hands out a stored value reads it with a `borrow` accessor**, in place of `get`, and, when callers write it, writes it with a `mutate` accessor, in place of `set`. `borrow` pairs with `mutate` alone. The accessor returns a stored property of the struct or enum itself, a class's `let`, another property with such accessors, or a global `let`; a class's `var` keeps `get` and `set`.
-- **`MutableRef(&value)` holds one place for several updates**, such as `MutableRef(&counts[key, default: 0])`, in place of a lookup per update; `Ref(value)` reads one the same way.
-- **A noncopyable type can't be a tuple's element, an `Array`'s element or `CustomStringConvertible`.** A buffer of them is a `UniqueArray`, and `Optional.take()` moves one out of an optional. A recursive enum whose values are copied or stored in arrays, such as a syntax tree, stays `indirect` and copyable.
-
-```swift
-/// An LLVM module this compiler owns, disposed of when its owner is done with it.
-struct OwnedModule: ~Copyable {
-    private let ref: LLVMModuleRef
-
-    init(_ ref: LLVMModuleRef) { self.ref = ref }
-
-    deinit { LLVMDisposeModule(ref) }
-
-    /// Hands the module to an owner that disposes of it in its turn, such as an execution engine.
-    consuming func release() -> LLVMModuleRef {
-        let ref = self.ref
-        discard self
-        return ref
-    }
-}
-```
-
-**Memory goes through spans and the unique types.**
-
-- **Contiguous storage is read through a `Span`** (`array.span`, `string.utf8.span`, `string.utf8Span`), in place of `withUnsafeBufferPointer`, and written through a `MutableSpan` or an `OutputSpan` (`Array(capacity:initializingWith:)`, `withTemporaryAllocation`), in place of `Array(unsafeUninitializedCapacity:)` and unsafe scratch buffers.
-- **A span is bound where it is used**: a span to a `let` before a `for` loop runs over it, and a mutable span to a `var` before it is written through. A run of reads or writes that would otherwise go through an unsafe buffer goes through such a binding; a loop over an array's elements, and a single `xs[i]`, which already writes in place, stay as they are.
-- **A function takes a span as a parameter, and its caller makes it**, since returning one takes `@_lifetime`, which is outside the language.
-- **A heap value with one owner is a `UniqueBox`**, in place of a `final class` that boxes it, and a growable buffer with one owner a `UniqueArray`. A buffer of fixed size is an `InlineArray`, written `[N of T]`, in place of a tuple of one type.
-- **Unsafe pointers appear only in calls to a C API, LLVM's or the operating system's**: an out-parameter the call fills, a buffer held inside the narrowest `withUnsafe…` closure, or, held the same way, the context a call that starts a thread hands to it.
+**Ownership and memory follow the `modern-swift` skill**: load it before writing a type, a parameter, an accessor, a buffer or a pointer.
 
 **Errors are typed.** A function that throws one kind of error names it, as in `throws(ParseFailure)`, in place of a bare `throws`, and a generic `throws(E)` takes the place of `rethrows`. A `do` whose block holds a `throw` statement is `do throws(E)`, so its `catch` gets `E` rather than `any Error`; a block that only `try`s calls that throw `E` gets `E` already. One `catch` that switches on the error takes the place of a `catch` per case, which the compiler doesn't check for exhaustiveness.
 
@@ -252,7 +218,7 @@ Audit every file, type and function you add or change against this list, and fix
 - **Every function** is an orchestrator or a leaf, with each property under [Functions](#functions), and is within the limits.
 - **Every body** with more than one step runs its steps as blocks separated by a blank line, and a reader can follow each leaf's steps and cases, with a comment wherever the lines alone don't say them.
 - **Every line** does one thing and fits in 120 columns.
-- **Every construct** is the form a rule under [Swift](#swift) names, in place of the one it replaces, and no target enables a language feature (`enableExperimentalFeature`, `enableUpcomingFeature`).
+- **Every construct** is the form a rule under [Swift](#swift) or in `modern-swift` names, in place of the one it replaces, each plain form `modern-swift` covers stands only in a case it names, and no target enables a language feature (`enableExperimentalFeature`, `enableUpcomingFeature`).
 - **Every comment and name** passes the `code-comments` skill's audit.
 
 **Before you change a file, type or function that already breaks a rule, split or tidy it in a `refactor` pull request of its own**, and stack your change on it: open your change with the refactor's branch as its base. A reviewer audits the same list, one file, type and function at a time.
