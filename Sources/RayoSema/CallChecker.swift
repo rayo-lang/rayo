@@ -183,6 +183,13 @@ struct CallChecker {
             return call(among: candidates, named: name, passing: arguments, in: range, receiver: receiver)
         }
 
+        // A function of the name whose declaration failed was reported there, and might have been the one the call
+        // means, so the call fails, tainting its body.
+        if declarations.hasFailedMember(named: name, of: id) {
+            errors.taints.taint()
+            return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
+        }
+
         // Without a method of the name, a field gives a value, a static function is called through the struct, and
         // the struct has no other member.
         let typeName = expressions.typeName(of: receiver.type)

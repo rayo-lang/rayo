@@ -27,6 +27,17 @@ struct MethodDeclarationTests {
         ])
     }
 
+    @Test func `a method whose declaration failed reports nothing more where a value or the type calls it`() {
+        let lines = errorLines(inMain: "let e = Enemy(hp: 1)\n_ = e.boss(hp: 1)\n_ = Enemy.boss(hp: 1)", beside: """
+            struct Enemy(var hp: Int) {
+                func boss(hp: ) -> Int { 1 }
+                func grunt() -> Int { boss(hp: 2) }
+            }
+            """)
+        #expect(lines.count == 1)
+        #expect(lines.allSatisfy { $0.contains("error[E0109]") })
+    }
+
     @Test func `a field and a method of one name are reported, while a field and a static function aren't`() {
         #expect(errorLines(inStructBody: "    func hp() -> Int { 1 }\n    static func armor() -> Int { 2 }") == [
             "2:10: error[E0419]: S has a field and a method both called 'hp'",
