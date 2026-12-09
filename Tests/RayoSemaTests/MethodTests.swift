@@ -114,7 +114,7 @@ struct MethodBodyTests {
     }
 
     @Test func `with a program's function of the name, a static function's body calls it, not the method`() {
-        // Only the program's function gives the `Int` the static function returns.
+        // The program's function returns `Int` and the method `Bool`, so a call of the method would be a type error.
         let source = """
             func isAlive() -> Int { 0 }
             struct S(var hp: Int) {

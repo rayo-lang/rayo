@@ -29,7 +29,9 @@ private let modes = [["--debug"], ["--release"]]
 
 struct MethodTests {
     @Test(arguments: modes)
-    func `a struct's methods, declared in any order, call one declared after them and themselves`(mode: [String]) {
+    func `a struct's plain, 'mutating' and 'consuming' methods, declared in any order, call later ones and themselves`(
+        mode: [String],
+    ) {
         let declarations = """
             struct Counter(var n: Int) {
                 consuming func total() -> Int { doubled() + n }
@@ -260,29 +262,26 @@ struct ReceiverTests {
     }
 
     @Test(arguments: modes)
-    func `a 'mutating' method changes an owning parameter, its field and its element; a 'consuming' one takes a field`(
-        mode: [String],
-    ) {
+    func `a 'mutating' method changes an owning parameter, and a 'var' field and an element of one`(mode: [String]) {
         let declarations = enemy + "\n" + """
-            struct World(var boss: Enemy, var other: Enemy)
-            struct Party(var leader: Enemy, var members: [2 of Enemy])
+            struct World(var boss: Enemy, var enemies: [2 of Enemy])
             func hitOwned(_ e: Enemy) -> Int {
                 e.takeHit(4)
                 return e.hp
             }
-            func hitParty(_ p: Party) -> Int {
-                p.leader.takeHit(4)
-                p.members[1].takeHit(3)
-                return p.leader.hp + p.members[0].hp + p.members[1].hp
+            func hitWorld(_ w: World) {
+                w.boss.takeHit(4)
+                w.enemies[1].takeHit(3)
+                print(w.boss.hp)
+                print(w.enemies[0].hp)
+                print(w.enemies[1].hp)
             }
-            func lootBoss(_ w: World) -> Int { w.boss.loot() }
             """
         let body = """
             print(hitOwned(Enemy.grunt()))
-            print(hitParty(Party(leader: Enemy.grunt(), members: [Enemy.grunt(), Enemy.grunt()])))
-            print(lootBoss(World(boss: Enemy.boss(hp: 20), other: Enemy.grunt())))
+            hitWorld(World(boss: Enemy.grunt(), enemies: [Enemy.grunt(), Enemy.grunt()]))
             """
-        #expect(output(of: body, beside: declarations, mode: mode) == printing("6", "23", "25"))
+        #expect(output(of: body, beside: declarations, mode: mode) == printing("6", "6", "10", "7"))
     }
 
     @Test(arguments: modes)
@@ -340,6 +339,7 @@ struct ReceiverTests {
         let declarations = enemy + "\n" + """
             struct World(var boss: Enemy, var other: Enemy)
             func lootOwned(_ e: Enemy) -> Int { e.loot() }
+            func lootBoss(_ w: World) -> Int { w.boss.loot() }
             """
         let body = """
             let e = Enemy.grunt()
@@ -347,8 +347,9 @@ struct ReceiverTests {
             print(lootOwned(Enemy.grunt()))
             let w = World(boss: Enemy.boss(hp: 20), other: Enemy.grunt())
             print(w.boss.loot())
+            print(lootBoss(World(boss: Enemy.boss(hp: 30), other: Enemy.grunt())))
             """
-        #expect(output(of: body, beside: declarations, mode: mode) == printing("11", "11", "25"))
+        #expect(output(of: body, beside: declarations, mode: mode) == printing("11", "11", "25", "35"))
     }
 
     @Test(arguments: modes)
@@ -376,6 +377,7 @@ struct ReceiverTests {
                 return count
             }
             """
+        // The receiver's index takes the first tick, so `enemies[0]` takes the second tick's 2 as its damage.
         let body = """
             var boss = Enemy.boss(hp: 30)
             boss.takeHit(boss.hp - 10)

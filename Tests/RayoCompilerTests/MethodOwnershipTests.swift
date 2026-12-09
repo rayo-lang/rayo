@@ -23,7 +23,7 @@ private func errorLines(inMain body: String, beside declarations: String = enemy
 }
 
 /// The message of the error for moving out of the borrowed parameter `name`.
-private func movingBorrowed(_ name: String) -> String {
+private func movingBorrowedMessage(_ name: String) -> String {
     "can't move the borrowed parameter '\(name)'; write 'copy' before it to take a copy"
 }
 
@@ -84,7 +84,7 @@ struct MethodOwnershipTests {
         let declarations = enemy + "\nfunc take(_ held: \(type)) -> Int { held.loot() }"
         let body = "var e = Enemy(hp: 1, armor: 0)\n_ = take(\(type.hasPrefix("mutable") ? "mutable " : "")e)"
         #expect(errorLines(inMain: body, beside: declarations).filter { $0.contains("error[") }
-            == ["\(position): error[E0301]: \(movingBorrowed("held"))"])
+            == ["\(position): error[E0301]: \(movingBorrowedMessage("held"))"])
     }
 
     @Test(arguments: [("func", "6:20"), ("mutating func", "6:29")])
@@ -93,13 +93,13 @@ struct MethodOwnershipTests {
     ) {
         let declarations = "struct S(var hp: Int) {\n    \(declaration) f() { _ = consume self }\n}"
         #expect(errorLines(inMain: "var s = S(hp: 1)\ns.f()", beside: declarations)
-            == ["\(position): error[E0301]: \(movingBorrowed("self"))"])
+            == ["\(position): error[E0301]: \(movingBorrowedMessage("self"))"])
     }
 
     @Test func `a bare call of a 'consuming' method in a plain method is the error for moving 'self'`() {
         let declarations = "struct S(var hp: Int) {\n    consuming func end() {}\n    func f() { end() }\n}"
         #expect(errorLines(inMain: "let s = S(hp: 1)\ns.f()", beside: declarations)
-            == ["7:16: error[E0301]: \(movingBorrowed("self"))"])
+            == ["7:16: error[E0301]: \(movingBorrowedMessage("self"))"])
     }
 
     @Test func `a 'consuming' method that never reads 'self' compiles`() {
@@ -107,15 +107,12 @@ struct MethodOwnershipTests {
         #expect(errorLines(inMain: "Ticket(id: 1).use()", beside: declarations) == [])
     }
 
-    @Test(arguments: [
-        ("boss.absorb(boss)", "3:13: error[E0312]: 'boss' can't be used while 'boss' is mutably borrowed"),
-        ("boss.swapHp(mutable boss)", "3:21: error[E0312]: 'boss' can't be used while 'boss' is mutably borrowed"),
-    ])
-    func `a 'mutating' call that also lends its receiver is the exclusivity error`(call: String, error: String) {
-        #expect(errorLines(inMain: "var boss = Enemy(hp: 1, armor: 0)\n\(call)") == [error])
+    @Test func `a 'mutating' call that also lends its receiver for change is the exclusivity error`() {
+        #expect(errorLines(inMain: "var boss = Enemy(hp: 1, armor: 0)\nboss.swapHp(mutable boss)")
+            == ["3:21: error[E0312]: 'boss' can't be used while 'boss' is mutably borrowed"])
     }
 
-    @Test func `a receiver lent beside an argument of the same place is the error an argument would be`() {
+    @Test func `a 'mutating' call that also lends its receiver is the error an argument of the same place would be`() {
         let declarations = enemy + "\nfunc absorb(_ e: mutable &Enemy, _ other: &Enemy) { e.hp += other.hp }"
         let body = "var boss = Enemy(hp: 1, armor: 0)\nboss.absorb(boss)\nabsorb(mutable boss, boss)"
         #expect(errorLines(inMain: body, beside: declarations) == [
