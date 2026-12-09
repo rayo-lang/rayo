@@ -5,7 +5,7 @@ description: Read before writing Swift that declares a type or a parameter, hand
 
 # Modern Swift
 
-**Code uses these forms by default, so that copies, reference counting and heap allocation happen only where the code asks for them. The plain form, such as a class, an `Array` or a copyable struct, stands only where the form can't express what the code does**, and each entry below names those cases. A reviewer asks of each plain form which case forces it.
+**Code uses these forms by default, so that copies, reference counting and heap allocation happen only where the code asks for them. The plain form, such as a class, an `Array` or a copyable struct, stands only where the form can't express what the code does**, and each entry below names those cases.
 
 ## Owners
 
@@ -33,7 +33,7 @@ struct OwnedModule: ~Copyable {
 }
 ```
 
-**A noncopyable value is moved out of an optional with `optional.take()`, which leaves `nil`, and read with a `borrowing switch` over `.some` and `.none`.**
+**A noncopyable value is moved out of an optional with `optional.take()`, which leaves `nil`, and read with a `switch` over the borrowed optional, which borrows its payload**, as `depth(of:)` under [Storage](#storage) does.
 
 ## Parameters and locals
 
@@ -42,8 +42,8 @@ struct OwnedModule: ~Copyable {
 **A local handed on at its last use is handed with `consume x`**, so it moves instead of being copied, and the compiler rejects any later use.
 
 ```swift
-func store(_ name: consuming String, into names: inout [String]) {
-    names.append(name)
+func store(_ name: consuming String, into names: inout UniqueArray<String>) {
+    names.append(consume name)
 }
 
 store(consume name, into: &names)
@@ -51,7 +51,7 @@ store(consume name, into: &names)
 
 ## Access
 
-**A computed property that hands out a stored value reads it with a `borrow` accessor and writes it with a `mutate` accessor**, in place of the copy a `get` returns and a `set`. `borrow` pairs with `mutate` alone. The accessor returns a stored property of the struct or enum itself, a class's `let`, another property with such accessors, or a global `let`; a class's `var`, and a property that computes a new value, keep `get` and `set`.
+**A computed property that hands out a stored value reads it with a `borrow` accessor**, in place of the copy a `get` returns, and, when callers write it, writes it with a `mutate` accessor, in place of `set`. `borrow` pairs with `mutate` alone. The accessor returns a stored property of the struct or enum itself, a class's `let`, another property with such accessors, or a global `let`; a class's `var`, and a property that computes a new value, keep `get` and `set`.
 
 ```swift
 var items: UniqueArray<Int> {
@@ -60,7 +60,7 @@ var items: UniqueArray<Int> {
 }
 ```
 
-**A place reached more than once through a lookup is held in a `MutableRef(&place)`**, in place of a lookup per use. **A second name for a value a variable holds is a `Ref(value)`**, in place of a `let` that copies it; a subscript's result is a temporary, which a `Ref` can't hold.
+**A place reached more than once through a lookup is held in a `MutableRef(&place)`**, in place of a lookup per use. **A second name for a value a variable holds is a `Ref(value)`**, in place of a `let` that copies it. A subscript's result is a temporary copy, so a `Ref` to it saves nothing; a looked-up value read more than once is bound with `let`.
 
 ```swift
 var count = MutableRef(&counts[word, default: 0])
@@ -72,6 +72,7 @@ count.value += 1
 **A heap value with one owner is a `UniqueBox`**, in place of a `final class` that boxes it. A recursive type holds its children this way; it stays an `indirect` copyable enum only where its values are copied, as a syntax tree's are.
 
 ```swift
+/// A binary tree of integers, each node owning its children.
 struct Tree: ~Copyable {
     var value: Int
     var left: UniqueBox<Tree>?
@@ -90,21 +91,21 @@ func depth(of child: borrowing UniqueBox<Tree>?) -> Int {
 }
 ```
 
-**A buffer whose size is fixed when the code is written is an `InlineArray`, written `[N of T]`**, in place of a tuple of one type or an `Array` of a fixed count. A copy of it copies all `N` elements, so it is passed `borrowing` or `inout`.
+**A buffer whose size is fixed when the code is written is an `InlineArray`, written `[N of T]`**, in place of a tuple of one type or an `Array` of a fixed count. A copy of it copies all `N` elements.
 
 ```swift
 var registers: [4 of Int] = .init(repeating: 0)
 ```
 
-**A growable buffer is a `UniqueArray`.** An `Array` stands only where the code copies the buffer, its holder must stay copyable, or it needs what `UniqueArray` lacks: an array literal, or a `Sequence` or `Collection` algorithm such as `map`, `filter`, `sorted` or `first(where:)`.
+**A growable buffer is a `UniqueArray`.** An `Array` stands only where the code copies the buffer, its holder must stay copyable, or it needs what `UniqueArray` lacks: an array literal, or a `Sequence` or `Collection` member such as `map`, `filter`, `sorted`, `enumerated()` or `last`.
 
 **Contiguous storage is read through a `Span`** (`array.span`, `string.utf8.span`, `string.utf8Span`), in place of `withUnsafeBufferPointer`, and written through a `MutableSpan` or an `OutputSpan` (`Array(capacity:initializingWith:)`, `UniqueArray(capacity:initializingWith:)`, `withTemporaryAllocation`), in place of `Array(unsafeUninitializedCapacity:)` and unsafe scratch buffers.
 
-- **A function that reads a run of elements takes a `Span`, and its caller makes it**, so one function serves an `Array`, a `UniqueArray` and an `InlineArray` alike. A function can't return a span, since that takes `@_lifetime`, which is outside the language.
-- **A span is bound where it is used**: to a `let` before a loop runs over it, and a mutable span to a `var` before it is written through.
+- **A function that reads a run of elements by index takes a `Span`, and its caller makes it**, so one function serves an `Array`, a `UniqueArray` and an `InlineArray` alike. One that loops over the elements, or uses a `Sequence` or `Collection` member, takes the collection `borrowing`. A function can't return a span, since that takes `@_lifetime`, which is outside the language.
+- **A span is bound where it is used**: to a `let` before a loop runs over it, and a mutable span to a `var` before it is written through. A loop over a collection's elements, and a single `xs[i]`, which already writes in place, stay as they are.
 
 ```swift
-func sum(_ values: Span<Int>) -> Int {
+func sum(_ values: borrowing Span<Int>) -> Int {
     var total = 0
     for i in values.indices { total += values[i] }
     return total

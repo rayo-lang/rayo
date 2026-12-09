@@ -44,7 +44,7 @@ These rules cover every body: functions, initializers, accessors, subscripts and
 This orchestrator runs three steps, and tests each result before the next:
 
 ```swift
-func compile(_ source: [UInt8]) -> (program: IRProgram?, diagnostics: [Diagnostic]) {
+func compile(_ source: borrowing [UInt8]) -> (program: IRProgram?, diagnostics: [Diagnostic]) {
     let (file, syntaxErrors) = parse(source)
     guard syntaxErrors.isEmpty else { return (nil, syntaxErrors) }
 
@@ -77,7 +77,7 @@ A tidy function also has:
 This leaf builds a loop in four steps, and runs them as one block, so a reader rebuilds the steps from the lines:
 
 ```swift
-private mutating func lowerWhile(_ condition: CheckedExpr, _ body: [CheckedStmt]) {
+private mutating func lowerWhile(_ condition: borrowing CheckedExpr, _ body: borrowing [CheckedStmt]) {
     let header = newBlock()
     let bodyBlock = newBlock()
     let exit = newBlock()
@@ -93,7 +93,7 @@ private mutating func lowerWhile(_ condition: CheckedExpr, _ body: [CheckedStmt]
 The same leaf, with its steps set apart, and the steps that aren't plain from their lines said:
 
 ```swift
-private mutating func lowerWhile(_ condition: CheckedExpr, _ body: [CheckedStmt]) {
+private mutating func lowerWhile(_ condition: borrowing CheckedExpr, _ body: borrowing [CheckedStmt]) {
     let header = newBlock()
     let bodyBlock = newBlock()
     let exit = newBlock()
@@ -118,7 +118,7 @@ This leaf drops the newlines that only break a line. Its doc comment says that m
 
 ```swift
 /// Keeps the newlines that end a statement, and drops those that only break a line.
-static func significantNewlines(_ raw: [Token]) -> [Token] {
+static func significantNewlines(_ raw: borrowing [Token]) -> [Token] {
     var result: [Token] = []
     var brackets: [Punct] = []
     for (index, token) in raw.enumerated() {
@@ -167,7 +167,7 @@ static func significantNewlines(_ raw: [Token]) -> [Token] {
 
 ```swift
 /// Describes the token the parser found, the way an error message names it.
-private func found(_ token: Token) -> FoundToken {
+private func found(_ token: borrowing Token) -> FoundToken {
     switch token.kind {
     case .newline: .newline
     case .eof: .endOfFile
