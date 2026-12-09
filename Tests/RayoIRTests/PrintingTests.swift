@@ -1,8 +1,5 @@
-import RayoIR
-import RayoLoweringTestSupport
 import RayoSource
 import RayoSyntax
-import SnapshotTesting
 import Testing
 
 @Suite("Printing the IR")
@@ -22,6 +19,10 @@ struct PrintingTests {
             extern(c) func magnitude(_ x: Int32) -> Int32
             """
         try expectLowering(of: source, toMatch: "c-function")
+    }
+
+    @Test func `a conversion is printed as a call of a built-in, named by its signature`() throws {
+        try expectLowering(ofMain: "let u: UInt = 3\nlet n = Int(u)", toMatch: "conversion")
     }
 
     @Test func `a pointer type, a place at a pointer's address, and a pointer's methods are printed`() throws {
