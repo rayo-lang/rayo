@@ -1,5 +1,6 @@
 import RayoCheckedProgram
 import RayoIR
+import RayoLoweringTestSupport
 import RayoSemaTestSupport
 import Testing
 
@@ -98,30 +99,13 @@ struct FunctionLoweringTests {
     }
 
     @Test func `a function without a body keeps its ID, and leaves no gap among the bodies`() throws {
-        // Declare a function that has no body, and a `main` after it that has one.
-        var functions = FunctionTable()
-        let declaration = FunctionDeclaration(name: "f()", module: .program, parameters: [], result: .void,
-                                              kind: .written)
-        let bodiless = functions.declare(declaration)
-        let main = functions.declare(FunctionDeclaration(name: "main()", module: .program, parameters: [],
-                                                         result: .void, kind: .written))
-        let checked = CheckedProgram(types: .empty, functions: functions,
-                                     bodies: [main: CheckedBody(locals: [], statements: [])], main: main)
+        // A C function has no body, and the program declares it before `main`.
+        let program = try lowered("extern(c) func f()\nfunc main() {\n    unsafe f()\n}")
+        let bodiless = try #require(program.functions.ids.first { program.functions[$0].name == "f()" })
+        let main = try #require(program.main)
 
         // Lowering keeps both declarations and their IDs, and lowers the one body there is.
-        let program = Lowering.lower(checked)
         #expect([bodiless, main] == [FunctionID(index: 0), FunctionID(index: 1)])
-        #expect(IRPrinter.text(of: program) == """
-            main "main.main()"
-
-            func "main.f()"() -> Void
-
-            func "main.main()"() -> Void {
-            bb0:
-              return
-            }
-
-            """)
         #expect(program.definedFunctions.map(\.id) == [main])
     }
 

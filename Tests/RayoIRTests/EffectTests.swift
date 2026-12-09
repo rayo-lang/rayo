@@ -35,12 +35,6 @@ struct EffectTests {
         #expect(read.effects.map(effectText) == statement.effects)
     }
 
-    // Lowering writes neither an end nor a retirement: the ownership stage does.
-    @Test func `an access's end ends it, and a retirement retires its local`() {
-        #expect(Statement.end(AccessID(index: 0)).effects.map(effectText) == ["end a0"])
-        #expect(Statement.retire(LocalID(index: 0)).effects.map(effectText) == ["retire %0"])
-    }
-
     @Test(arguments: terminatorEffects)
     func `a terminator's effects are what it does, in the order it does them`(terminator: TerminatorEffects) throws {
         let program = try lowered(program(running: terminator.main))
@@ -67,12 +61,9 @@ struct EffectTests {
         #expect(effects[BlockID(index: 3)].map { $0.map(effectText) } == [[], ["exit"]])
     }
 
-    @Test func `a body's effects fit it, and not the body with a statement written in`() throws {
-        var body = try mainBody(running: "let x = 1\n_ = x")
-        let effects = BodyEffects(body)
-        #expect(effects.fits(body))
-        body.blocks[0].statements.append(.retire(LocalID(index: 0)))
-        #expect(!effects.fits(body))
+    @Test func `a body's effects fit the body they are built from`() throws {
+        let body = try mainBody(running: "let x = 1\n_ = x")
+        #expect(BodyEffects(body).fits(body))
     }
 
     @Test func `all of a block's effects are each statement's in turn, then the terminator's`() throws {

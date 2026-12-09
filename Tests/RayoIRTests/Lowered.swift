@@ -39,4 +39,10 @@ extension IRProgram {
         guard let body = bodies[FunctionID(index: index)] else { preconditionFailure("function \(index) has no body") }
         return body
     }
+
+    /// The body of the function whose qualified name is `name`, such as `main.f(_: Int)`.
+    func body(of name: String) throws -> IRBody {
+        let id = try #require(functions.ids.first { functions[$0].qualifiedName == name })
+        return try #require(bodies[id])
+    }
 }
