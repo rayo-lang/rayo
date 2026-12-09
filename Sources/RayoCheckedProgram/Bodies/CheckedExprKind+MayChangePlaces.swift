@@ -26,33 +26,3 @@ extension CheckedExprKind {
         }
     }
 }
-
-extension CheckedBranch {
-    /// Whether running the branch may change a place: it runs a statement, or its value may.
-    var mayChangePlaces: Bool {
-        !statements.isEmpty || value?.mayChangePlaces == true
-    }
-}
-
-extension CheckedPlace {
-    /// Whether naming the place may change a place: its root's value, the pointer it lies at, or an index in it may.
-    var mayChangePlaces: Bool {
-        switch root {
-        case .temporary(let value), .pointee(let value, _): if value.mayChangePlaces { return true }
-        case .local: break
-        }
-        return steps.contains { step in
-            if case .element(let index, _, _) = step { index.mayChangePlaces } else { false }
-        }
-    }
-}
-
-extension CheckedArgument {
-    /// Whether passing the argument may change a place: a place lent for change does, and a value may.
-    public var mayChangePlaces: Bool {
-        switch self {
-        case .mutable: true
-        case .borrowed(let value), .owned(let value): value.mayChangePlaces
-        }
-    }
-}
