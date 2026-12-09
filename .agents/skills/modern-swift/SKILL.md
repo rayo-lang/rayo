@@ -41,4 +41,4 @@ description: Read before writing or reviewing Swift in this repo. Says which Swi
 
 ## Tests
 
-- **Tests use Swift Testing**: a raw identifier names each test, `#require` unwraps, `#expect(throws:)` returns the error to check, and an exit test checks a trap.
+- **Tests use Swift Testing, and a raw identifier names each test.**
