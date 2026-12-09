@@ -72,7 +72,7 @@ struct CompilerTests {
     @Test func `the usage names '--parse'`() {
         let usage = compile([]).result.errors
         #expect(usage.contains("rayoc --parse [--] <file>\n"))
-        #expect(usage.contains("--parse "))
+        #expect(usage.contains("  --parse         parse the file"))
     }
 
     @Test func `'--emit=ir' prints the Rayo IR of a file that checks, and writes nothing`() {
@@ -295,9 +295,10 @@ struct CompilerTests {
         #expect(Array(compiled.written.keys) == copy written)
     }
 
-    @Test func `a file that isn't UTF-8 is an error`() {
+    @Test(arguments: [["--parse", "a.rayo"], ["--check", "a.rayo"]])
+    func `a file that isn't UTF-8 is an error`(arguments: borrowing [String]) {
         let source = String(decoding: Array("func main() {\n    print(1) // é".utf8) + [0xFF], as: UTF8.self)
-        let result = Compiler.run(["--check", "a.rayo"], readFile: { _ in Array(source.utf8.dropLast(3)) + [0xFF] }) {
+        let result = Compiler.run(arguments, readFile: { _ in Array(source.utf8.dropLast(3)) + [0xFF] }) {
             _, _ in true
         }
         #expect(result.exitCode == 1)
@@ -335,7 +336,7 @@ struct CompilerTests {
     func `arguments that name no one compile print the usage, and write nothing`(arguments: borrowing [String]) {
         let compiled = compile(arguments, files: ["a.rayo": "func main() {}", "b.rayo": "func main() {}"])
         #expect(compiled.result.exitCode == 2)
-        #expect(compiled.result.errors.hasPrefix("usage: rayoc --check [--] <file>\n"))
+        #expect(compiled.result.errors.hasPrefix("usage: rayoc --parse [--] <file>\n"))
         #expect(compiled.written.isEmpty)
     }
 }

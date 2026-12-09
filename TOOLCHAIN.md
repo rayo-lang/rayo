@@ -110,7 +110,7 @@ python3 Benchmarks/benchmark.py --compare 2042c3c1
 
 A comparison fails where a benchmark's instructions rise more than 5% over the baseline's, since the system's count varies by up to 2.8% between runs, or more than 1% under Valgrind; `--threshold` names another. A baseline counted one way is never compared with a run counted the other. Peak memory and wall-clock time are reported, never compared, since peak memory varies by up to 11% between runs of one `rayoc` and wall-clock time with the machine's load.
 
-CI's benchmark job compares each pull request that changes the compiler with its base, both measured in the same job on Linux with the command above. GitHub's runners are virtual machines whose processors count no instructions, so Valgrind counts them there. The job measures only checking and a debug compile: printing costs little past checking, and LLVM's optimisations make most of a release compile's cost.
+CI's benchmark job compares each pull request that changes the compiler with its base, both measured in the same job on Linux with the command above. GitHub's runners are virtual machines whose processors count no instructions, so Valgrind counts them there. The job measures parsing, checking and a debug compile: printing costs little past checking, and LLVM's optimisations make most of a release compile's cost.
 
 ## How rayo and rayoc work together
 
@@ -122,8 +122,8 @@ CI's benchmark job compares each pull request that changes the compiler with its
 
 | Command line | Does |
 | --- | --- |
-| `rayoc --check [--] <file>` | Checks the file, a program or a library, and writes no file |
 | `rayoc --parse [--] <file>` | Parses the file and reports its syntax errors, checking nothing and writing no file |
+| `rayoc --check [--] <file>` | Checks the file, a program or a library, and writes no file |
 | `rayoc --emit=checked [--] <file>` | Checks the file, and prints its checked program as text |
 | `rayoc --emit=ir [--] <file>` | Checks the file, and prints its Rayo IR as text, for a person to read |
 | `rayoc [--debug \| --release] -o <object file> [--] <file>` | Compiles the file, which must have a `main`, to object code for the host, in release mode where no mode is named, and writes it to the object file |

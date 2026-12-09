@@ -4,18 +4,18 @@ import RayoIR
 import RayoLLVM
 import RayoSyntax
 
-/// The compiler, `rayoc`, which checks a source file, prints what a stage makes of it, or compiles it to object code
-/// for the host.
+/// The compiler, `rayoc`, which parses or checks a source file, prints what a stage makes of it, or compiles it to
+/// object code for the host.
 public enum Compiler {
     static let usage = """
-        usage: rayoc --check [--] <file>
-               rayoc --parse [--] <file>
+        usage: rayoc --parse [--] <file>
+               rayoc --check [--] <file>
                rayoc --emit=checked|ir [--] <file>
                rayoc [--debug | --release] -o <object file> [--] <file>
 
         options:
-          --check         check the file and report its errors and warnings, writing nothing
           --parse         parse the file and report its syntax errors, checking nothing and writing nothing
+          --check         check the file and report its errors and warnings, writing nothing
           --emit=checked  check the file, and print its checked program
           --emit=ir       check the file, and print its Rayo IR
           -o              compile the file to object code for the host, and write it to the object file
@@ -172,8 +172,8 @@ public enum Compiler {
                               standardOutput: consume output)
     }
 
-    /// Checks the source file `invocation` names, and writes its object code when it asks for that, adding the
-    /// program's errors and warnings to `errors`. Returns what `rayoc` prints to its standard output: the dump
+    /// Parses or checks the source file `invocation` names, and writes its object code when it asks for that, adding
+    /// the program's errors and warnings to `errors`. Returns what `rayoc` prints to its standard output: the dump
     /// `invocation` asks for, or nothing.
     ///
     /// Each stage skips only what an earlier stage found failed, and the compile ends on the program's errors only
