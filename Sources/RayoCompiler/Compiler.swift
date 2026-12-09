@@ -9,11 +9,13 @@ import RayoSyntax
 public enum Compiler {
     static let usage = """
         usage: rayoc --check [--] <file>
+               rayoc --parse [--] <file>
                rayoc --emit=checked|ir [--] <file>
                rayoc [--debug | --release] -o <object file> [--] <file>
 
         options:
           --check         check the file and report its errors and warnings, writing nothing
+          --parse         parse the file and report its syntax errors, checking nothing and writing nothing
           --emit=checked  check the file, and print its checked program
           --emit=ir       check the file, and print its Rayo IR
           -o              compile the file to object code for the host, and write it to the object file
@@ -30,6 +32,8 @@ public enum Compiler {
     private struct Invocation: ~Copyable {
         /// What a run of `rayoc` makes of the source file.
         enum Output: ~Copyable {
+            /// Nothing: the file is only parsed.
+            case parse
             /// Nothing: the file is only checked.
             case check
             /// What a stage makes of the file, printed once the file checks.
@@ -63,6 +67,7 @@ public enum Compiler {
 
         init(_ arguments: borrowing [String]) throws(UsageError) {
             // Read each option before the file, each at most once.
+            var parses = false
             var checks = false
             var dump: Dump?
             var objectFile: String?
@@ -73,6 +78,9 @@ public enum Compiler {
                 if option == "--" {
                     // `--` ends the options, so the operand after it is the file, whatever it is named.
                     optionsEnded = true
+                } else if option == "--parse", !parses {
+                    // `--parse` asks for the file to be parsed only.
+                    parses = true
                 } else if option == "--check", !checks {
                     // `--check` asks for the file to be checked only.
                     checks = true
@@ -101,13 +109,15 @@ public enum Compiler {
 
             // Decide what the run makes of the file. The path is stored only after, since a noncopyable value can't
             // be left half initialized where the decision throws.
-            output = switch (checks, dump, objectFile) {
+            output = switch (parses, checks, dump, objectFile) {
+            // `--parse` alone parses the file; a build mode would change no parse.
+            case (true, false, nil, nil) where build == nil: .parse
             // `--check` alone checks the file; a build mode would change no check.
-            case (true, nil, nil) where build == nil: .check
+            case (false, true, nil, nil) where build == nil: .check
             // `--emit` alone prints a dump; a build mode would change no dump.
-            case (false, let dump?, nil) where build == nil: .dump(dump)
+            case (false, false, let dump?, nil) where build == nil: .dump(dump)
             // `-o` alone writes the file's object code, in release mode unless a mode is named.
-            case (false, nil, let objectFile?): .objectFile(path: consume objectFile, build: build ?? .release)
+            case (false, false, nil, let objectFile?): .objectFile(path: consume objectFile, build: build ?? .release)
             // More than one of them, or none, or a mode without `-o`, ask for no one compile.
             default: throw UsageError()
             }
@@ -116,7 +126,7 @@ public enum Compiler {
 
         /// Whether `operand` is one of `rayoc`'s options, which leaves the arguments without a file.
         private static func isOption(_ operand: borrowing String) -> Bool {
-            ["--check", "-o", "--"].contains(operand) || Dump(option: operand) != nil
+            ["--parse", "--check", "-o", "--"].contains(operand) || Dump(option: operand) != nil
                 || Build(option: operand) != nil
         }
     }
@@ -173,6 +183,8 @@ public enum Compiler {
         writeFile: borrowing (String, [UInt8]) -> Bool, errors: inout [Diagnostic],
     ) throws(CompilationError) -> String {
         switch invocation.output {
+        case .parse:
+            try parse(invocation.path, readFile: readFile, errors: &errors)
         case .check:
             try check(invocation.path, readFile: readFile, errors: &errors)
         case .dump(.checked):
@@ -183,6 +195,15 @@ public enum Compiler {
             try writeObjectCode(of: invocation.path, to: objectPath, build: build, readFile: readFile,
                                 writeFile: writeFile, errors: &errors)
         }
+    }
+
+    /// Parses the source file at `path`, and std's prelude beside it as every compile does, and prints nothing.
+    private static func parse(
+        _ path: borrowing String, readFile: borrowing (String) -> [UInt8]?, errors: inout [Diagnostic],
+    ) throws(CompilationError) -> String {
+        let trees = try syntaxTrees(path, readFile: readFile, errors: &errors)
+        _ = try accepted(consume trees, errors: errors)
+        return ""
     }
 
     /// Checks the source file at `path`, and prints nothing.

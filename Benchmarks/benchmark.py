@@ -5,11 +5,12 @@ instructions it runs, its peak memory, which the system reports for the process,
     python3 Benchmarks/benchmark.py --save --code 'main, as merged'    # saves the results as the commit's baseline
     python3 Benchmarks/benchmark.py --compare 2042c3c1                 # fails where instructions rose past 5%
 
-Each benchmark runs `rayoc` to one of the points it stops at. `--check` runs every check, from parsing through
-lowering to the ownership checks, and prints nothing; `--emit=checked` and `--emit=ir` run the same and print the
-checked program or the IR; and a debug and a release compile go on to object code. A stage past checking
-costs the difference from `--check`, and a check whose cost grows faster than the program shows in how `--check` grows;
-a profiler then finds which check it is.
+Each benchmark runs `rayoc` to one of the points it stops at. `--parse` parses the file and std's prelude, and prints
+nothing; `--check` goes on through every check, from the checker through lowering to the ownership checks;
+`--emit=checked` and `--emit=ir` run the same and print the checked program or the IR; and a debug and a release
+compile go on to object code. Checking costs the difference from `--parse`, a stage past checking the difference from
+`--check`, and a check whose cost grows faster than the program shows in how `--check` grows; a profiler then finds
+which check it is.
 
 A baseline is named by the commit it measured, and records what the code there is, the machine, the build and how each
 measure was taken. A comparison fails where the median instructions of a benchmark rose past the threshold over the
@@ -23,7 +24,7 @@ by under 0.002% between runs, even on a virtual machine whose processor counts n
 leaves out only the smallest rises. CI counts so, since GitHub's runners count nothing, and Valgrind runs rayoc about
 40 times slower, so CI measures small programs:
 
-    python3 Benchmarks/benchmark.py --counter valgrind --sizes 50,100,200 --stops check,compile-debug
+    python3 Benchmarks/benchmark.py --counter valgrind --sizes 50,100,200 --stops parse,check,compile-debug
 """
 
 import argparse
@@ -46,6 +47,7 @@ UNCOUNTED = "This machine didn't count the instructions rayoc retired, so nothin
 
 # The points rayoc stops at, each with the arguments that stop it there. A dump is written to /dev/null.
 STOP_POINTS = [
+    ('parse', ['--parse']),
     ('check', ['--check']),
     ('emit-checked', ['--emit=checked']),
     ('emit-ir', ['--emit=ir']),
@@ -53,9 +55,10 @@ STOP_POINTS = [
     ('compile-release', ['--release', '-o', '{object}']),
 ]
 
-# What each stage costs: the stop point after it, less the stop point before it. Every stop point runs every check
-# first, so each stage past them is measured from `--check`.
+# What each stage costs: the stop point after it, less the stop point before it. Every stop point past `--check` runs
+# every check first, so each stage past checking is measured from `--check`.
 STAGES = [
+    ('checking', 'check', 'parse'),
     ('printing the checked program', 'emit-checked', 'check'),
     ('printing the IR', 'emit-ir', 'check'),
     ('debug emitting', 'compile-debug', 'check'),

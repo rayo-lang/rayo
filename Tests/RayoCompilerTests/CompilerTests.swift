@@ -63,6 +63,18 @@ struct CompilerTests {
         #expect(wrong.result.diagnostics.map(\.code) == [.notDeclared(name: "x")])
     }
 
+    @Test func `'--parse' parses the file and checks nothing, so a file whose only errors are type errors passes`() {
+        let compiled = compile(["--parse", "a.rayo"], files: ["a.rayo": "func main() {\n    print(nope)\n}"])
+        #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
+        #expect(compiled.written.isEmpty)
+    }
+
+    @Test func `the usage names '--parse'`() {
+        let usage = compile([]).result.errors
+        #expect(usage.contains("rayoc --parse [--] <file>\n"))
+        #expect(usage.contains("--parse "))
+    }
+
     @Test func `'--emit=ir' prints the Rayo IR of a file that checks, and writes nothing`() {
         let compiled = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": "func main() {\n    print(1)\n}"])
         #expect(compiled.result.exitCode == 0 && compiled.result.errors.isEmpty)
@@ -242,7 +254,7 @@ struct CompilerTests {
         #expect(compiled.result.errors == "a.rayo:2:11: error[E0206]: 'nope' isn't declared\n")
     }
 
-    @Test(arguments: [["--check", "a.rayo"], ["-o", "a.o", "a.rayo"]])
+    @Test(arguments: [["--parse", "a.rayo"], ["--check", "a.rayo"], ["-o", "a.o", "a.rayo"]])
     func `a program's errors fail the run, each as the file's path, the position, the code and the message`(
         arguments: borrowing [String],
     ) {
@@ -272,12 +284,13 @@ struct CompilerTests {
 
     @Test(arguments: [
         (["--check", "--", "-o"], [String]()), (["--check", "--", "--"], []), (["-o", "a.o", "--", "--check"], ["a.o"]),
+        (["--parse", "--", "--parse"], []),
     ])
     func `'--' ends the options, so the file after it may be named like one`(
         arguments: borrowing [String], written: borrowing [String],
     ) {
         let source = "func main() {}"
-        let compiled = compile(arguments, files: ["-o": source, "--": source, "--check": source])
+        let compiled = compile(arguments, files: ["-o": source, "--": source, "--check": source, "--parse": source])
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
         #expect(Array(compiled.written.keys) == copy written)
     }
@@ -315,6 +328,9 @@ struct CompilerTests {
         ["--emit=ir", "--emit=checked", "a.rayo"], ["--emit=ir", "--debug", "a.rayo"], ["--emit=ir"],
         ["--warnings-as-errors", "--check", "a.rayo"], ["--check", "--warnings-as-errors", "a.rayo"],
         ["--warnings-as-errors", "-o", "a.o", "a.rayo"], ["--warnings-as-errors", "--emit=ir", "a.rayo"],
+        ["--parse"], ["--check", "--parse"], ["--parse", "--parse", "a.rayo"], ["--parse", "--check", "a.rayo"],
+        ["--check", "--parse", "a.rayo"], ["--parse", "--emit=ir", "a.rayo"], ["--parse", "-o", "a.o", "a.rayo"],
+        ["--parse", "--debug", "a.rayo"],
     ])
     func `arguments that name no one compile print the usage, and write nothing`(arguments: borrowing [String]) {
         let compiled = compile(arguments, files: ["a.rayo": "func main() {}", "b.rayo": "func main() {}"])

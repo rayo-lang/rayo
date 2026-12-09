@@ -38,11 +38,22 @@ extension Compiler {
         _ path: borrowing String, readFile: borrowing (String) -> [UInt8]?, prelude: borrowing [UInt8] = Std.prelude,
         for target: borrowing Target = .host, errors: inout [Diagnostic],
     ) throws(CompilationError) -> (program: CheckedProgram, mainMayHaveFailed: Bool)? {
+        let trees = try syntaxTrees(path, readFile: readFile, prelude: prelude, errors: &errors)
+        guard let trees else { return nil }
+        return checked(trees.file, seeing: trees.prelude, for: target, errors: &errors)
+    }
+
+    /// Parses the file at `path` and std's `prelude`, adding the syntax errors of both to `errors`. It gives their
+    /// syntax trees, or nil when either file isn't UTF-8 text.
+    static func syntaxTrees(
+        _ path: borrowing String, readFile: borrowing (String) -> [UInt8]?, prelude: borrowing [UInt8] = Std.prelude,
+        errors: inout [Diagnostic],
+    ) throws(CompilationError) -> (file: SourceFile, prelude: SourceFile)? {
         let source = try source(at: path, readFile: readFile)
         let tree = syntaxTree(of: source, in: .compiled, errors: &errors)
         let preludeTree = syntaxTree(of: prelude, in: preludeFile, errors: &errors)
         guard let tree, let preludeTree else { return nil }
-        return checked(tree, seeing: preludeTree, for: target, errors: &errors)
+        return (tree, preludeTree)
     }
 
     /// Lowers `checked` to Rayo IR, and runs the ownership checks on it, adding their errors to `errors`. It gives the
