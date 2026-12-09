@@ -1,9 +1,11 @@
 ---
 name: modern-swift
-description: Read before writing Swift that declares a type or a parameter, hands out a stored property, or works on a buffer or a pointer. Says which of Swift 6.4's ownership forms code uses by default, and when the plain form stands instead.
+description: Read before writing or reviewing Swift in this repo. Says which Swift 6.4 forms code uses: the ownership forms by default and when the plain form stands instead, `switch` and `if` as expressions, typed errors, and Swift Testing.
 ---
 
 # Modern Swift
+
+**Code is written in the newest Swift that Swift 6.4 compiles, in the Swift 6 language mode, using only what plain `swift build` compiles**: no experimental or upcoming feature flag, and no underscored name.
 
 **Code uses Swift 6.4's ownership forms by default, so that copies, reference counting and heap allocation happen only where the code asks for them.** The plain form stands only in the cases each rule names.
 
@@ -31,3 +33,12 @@ description: Read before writing Swift that declares a type or a parameter, hand
 - **A buffer of fixed size is an `InlineArray`, written `[N of T]`**, in place of a tuple of one type.
 - **Contiguous memory is read through a `Span` and written through a `MutableSpan` or an `OutputSpan`**, in place of an unsafe buffer pointer. A function that reads elements by index takes a span its caller makes, since returning one is outside the language. A loop over a local collection, and a single subscript, stay as they are.
 - **Unsafe pointers appear only in calls to C, LLVM or the operating system**: an out-parameter the call fills, a buffer inside the narrowest `withUnsafe…` closure, or the context handed to a new thread.
+
+## Control flow and errors
+
+- **A value a `switch` or `if` picks is an expression**, bound with `let`, returned once before it, or the body's one expression, in place of a `var` set in each branch or a `return` in each case. A branch that needs statements is a step to extract.
+- **A function that throws names its error**, `throws(E)`, in place of a bare `throws` or `rethrows`. A `do` that throws is `do throws(E)`, and one `catch` switches on the error, in place of a `catch` per case.
+
+## Tests
+
+- **Tests use Swift Testing**: a raw identifier names each test, `#require` unwraps, `#expect(throws:)` returns the error to check, and an exit test checks a trap.
