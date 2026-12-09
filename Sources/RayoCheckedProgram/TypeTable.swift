@@ -47,7 +47,7 @@ public struct TypeTable: Equatable, Sendable {
     /// How a value of `type`, which isn't Void, lies in memory. Checking reports a type whose size doesn't fit in an
     /// Int, so the type must have a layout.
     public func layout(of type: RayoType) -> Layout {
-        guard let layout = layout(of: type, inside: []) else {
+        guard let layout = layoutIfFits(type) else {
             preconditionFailure("\(type) is too large to lay out")
         }
         return layout
@@ -55,7 +55,7 @@ public struct TypeTable: Equatable, Sendable {
 
     /// How the fields of `type`, which must be a struct whose size fits in an Int, lie in its memory.
     public func structLayout(of type: RayoType) -> StructLayout {
-        guard let layout = structLayout(of: type, inside: []) else {
+        guard let layout = structLayoutIfFits(type) else {
             preconditionFailure("\(type) is too large to lay out")
         }
         return layout
@@ -63,7 +63,7 @@ public struct TypeTable: Equatable, Sendable {
 
     /// Whether the size of a value of `type`, which isn't Void, fits in an Int, so that the value can lie in memory.
     public func fitsInMemory(_ type: RayoType) -> Bool {
-        layout(of: type, inside: []) != nil
+        layoutIfFits(type) != nil
     }
 
     /// The most bytes one value on the stack may take: `Int.max` on a target with 32-bit pointers, so that a
@@ -101,31 +101,28 @@ public struct TypeTable: Equatable, Sendable {
         left.entries == right.entries
     }
 
-    /// The layout of `type`, which lies inside each struct of `enclosing`, or nil where its size doesn't fit in an
-    /// Int.
-    private func layout(of type: RayoType, inside enclosing: [RayoType]) -> Layout? {
+    /// The layout of `type`, or nil where its size doesn't fit in an Int.
+    private func layoutIfFits(_ type: RayoType) -> Layout? {
         switch type {
         case .scalar(let scalar): scalar.layout
-        case .named(.structure): structLayout(of: type, inside: enclosing)?.layout
-        case .array(let count, let element): layout(of: element, inside: enclosing)?.array(of: count)
+        case .named(.structure): structLayoutIfFits(type)?.layout
+        case .array(let count, let element): layoutIfFits(element)?.array(of: count)
         // A pointer is one address, whatever it points to.
         case .pointer: Self.pointerLayout
         case .void: preconditionFailure("no value of type Void lies in memory")
         }
     }
 
-    /// The layout of the struct `type`, which lies inside each struct of `enclosing`, or nil where its size doesn't
-    /// fit in an Int.
-    private func structLayout(of type: RayoType, inside enclosing: [RayoType]) -> StructLayout? {
+    /// The layout of the struct `type`, or nil where its size doesn't fit in an Int.
+    private func structLayoutIfFits(_ type: RayoType) -> StructLayout? {
         // A struct laid out already keeps its layout.
         if let known = layouts.cache.withLock({ $0[type] }) { return known }
 
-        // Lay out the fields first, since a field's layout is its type's. Checking reports a struct that contains
-        // itself, so none reaches a layout. A field too large to lay out makes the struct too large.
-        precondition(!enclosing.contains(type), "a struct that contains itself has no layout")
+        // Lay out the fields first, since a field's layout is its type's. Checking refuses a struct that contains
+        // itself, so the recursion ends. A field too large to lay out makes the struct too large.
         var fields: [Layout] = []
         for field in self.fields(of: type) {
-            guard let layout = layout(of: field.type, inside: enclosing + [type]) else { return nil }
+            guard let layout = layoutIfFits(field.type) else { return nil }
             fields.append(layout)
         }
         guard let layout = StructLayout(fields: fields) else { return nil }

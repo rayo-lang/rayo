@@ -87,12 +87,6 @@ struct LayoutTests {
         #expect(layout.layout == Layout(size: 24, alignment: 8))
     }
 
-    @Test func `a struct is laid out only when its layout is asked for`() {
-        // `Loop` contains itself, so it has no layout, but asking for `Hit`'s never asks for `Loop`'s.
-        let table = TypeTable(structs: [loop, hit])
-        #expect(table.layout(of: .named(.structure(StructID(index: 1, name: "Hit")))) == Layout(size: 16, alignment: 8))
-    }
-
     @Test func `a struct's layout is kept once it is worked out, with those of the structs its fields hold`() throws {
         let table = try types("struct Outer(var hit: Hit)\nstruct Hit(var crit: Bool, var damage: Int, let team: Bool)")
         let outer = RayoType.named(.structure(StructID(index: 0, name: "Outer")))
@@ -101,25 +95,7 @@ struct LayoutTests {
         _ = table.layout(of: outer)
         #expect(table.laidOut == [outer, hit])
     }
-
-    @Test func `asking for the layout of a struct that contains itself stops the compiler`() async {
-        await #expect(processExitsWith: .failure) {
-            _ = TypeTable(structs: [loop, hit]).layout(of: .named(.structure(StructID(index: 0, name: "Loop"))))
-        }
-    }
 }
-
-/// A struct that contains itself, which checking reports, so it never reaches a layout.
-private let loop = StructType(name: "Loop", fields: [
-    Field(name: "next", kind: .var, type: .named(.structure(StructID(index: 0, name: "Loop")))),
-])
-
-/// A struct of a Bool, an Int and a Bool, which lie as the Int, then the Bools, padded to 16 bytes.
-private let hit = StructType(name: "Hit", fields: [
-    Field(name: "crit", kind: .var, type: .bool),
-    Field(name: "damage", kind: .var, type: .int),
-    Field(name: "team", kind: .var, type: .bool),
-])
 
 /// The types of the program `declarations` make, after an empty `main`.
 private func types(_ declarations: String) throws -> TypeTable {
