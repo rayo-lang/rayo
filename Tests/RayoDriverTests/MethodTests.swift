@@ -29,9 +29,13 @@ private let modes = [["--debug"], ["--release"]]
 
 struct MethodTests {
     @Test(arguments: modes)
-    func `a struct's methods, declared in any order, call one declared after them and themselves`(mode: [String]) {
+    func `a struct's plain, 'mutating' and 'consuming' methods, declared in any order, call later ones and themselves`(
+        mode: [String],
+    ) {
         let declarations = """
             struct Counter(var n: Int) {
+                consuming func total() -> Int { doubled() + n }
+                mutating func bump() { n = tripled() }
                 func doubled() -> Int { tripled() - n }
                 func tripled() -> Int { n * 3 }
                 func sum(_ k: Int) -> Int {
@@ -40,8 +44,8 @@ struct MethodTests {
                 }
             }
             """
-        let body = "let c = Counter(n: 4)\nprint(c.doubled())\nprint(c.sum(4))"
-        #expect(output(of: body, beside: declarations, mode: mode) == printing("8", "10"))
+        let body = "var c = Counter(n: 4)\nprint(c.doubled())\nprint(c.sum(4))\nc.bump()\nprint(c.total())"
+        #expect(output(of: body, beside: declarations, mode: mode) == printing("8", "10", "36"))
     }
 
     @Test(arguments: modes)
@@ -198,14 +202,18 @@ struct MethodTests {
 
 struct ReceiverTests {
     @Test(arguments: modes)
-    func `a plain method is called on locals, parameters, a 'ref let', and their fields and elements`(
+    func `a plain method borrows locals, parameters, a 'ref let', and their fields and elements, which stay usable`(
         mode: [String],
     ) {
         let declarations = enemy + "\n" + """
             struct World(var boss: Enemy, var enemies: [2 of Enemy])
-            func viaRef(_ e: &Enemy, _ w: &World) -> Bool { e.isAlive() && w.boss.isAlive() }
-            func viaMutable(_ e: mutable &Enemy, _ w: mutable &World) -> Bool {
-                e.isAlive() && w.enemies[1].isAlive()
+            func viaRef(_ e: &Enemy, _ w: &World) {
+                print(e.isAlive() && w.boss.isAlive() && w.enemies[0].isAlive())
+                print(e.hp + w.boss.hp + w.enemies[0].hp)
+            }
+            func viaMutable(_ e: mutable &Enemy, _ w: mutable &World) {
+                print(e.isAlive() && w.boss.isAlive() && w.enemies[1].isAlive())
+                print(e.hp + w.boss.hp + w.enemies[1].hp)
             }
             func viaOwned(_ e: Enemy) -> Bool {
                 let alive = e.isAlive()
@@ -221,13 +229,14 @@ struct ReceiverTests {
             print(a.isAlive() && b.isAlive() && r.isAlive())
             print(w.boss.isAlive())
             print(w.enemies[1].isAlive())
-            print(viaRef(a, w))
-            print(viaMutable(mutable b, mutable w))
+            viaRef(a, w)
+            viaMutable(mutable b, mutable w)
             print(viaOwned(Enemy.grunt()))
             print(a.isAlive())
+            print(r.hp + b.hp)
             """
         #expect(output(of: body, beside: declarations, mode: mode)
-            == printing("true", "true", "false", "true", "false", "true", "true"))
+            == printing("true", "true", "false", "true", "21", "false", "11", "true", "true", "20"))
     }
 
     @Test(arguments: modes)
@@ -253,22 +262,26 @@ struct ReceiverTests {
     }
 
     @Test(arguments: modes)
-    func `a 'mutating' method changes an owning parameter, and a 'consuming' one takes a field of one`(
-        mode: [String],
-    ) {
+    func `a 'mutating' method changes an owning parameter, and a 'var' field and an element of one`(mode: [String]) {
         let declarations = enemy + "\n" + """
-            struct World(var boss: Enemy, var other: Enemy)
+            struct World(var boss: Enemy, var enemies: [2 of Enemy])
             func hitOwned(_ e: Enemy) -> Int {
                 e.takeHit(4)
                 return e.hp
             }
-            func lootBoss(_ w: World) -> Int { w.boss.loot() }
+            func hitWorld(_ w: World) {
+                w.boss.takeHit(4)
+                w.enemies[1].takeHit(3)
+                print(w.boss.hp)
+                print(w.enemies[0].hp)
+                print(w.enemies[1].hp)
+            }
             """
         let body = """
             print(hitOwned(Enemy.grunt()))
-            print(lootBoss(World(boss: Enemy.boss(hp: 20), other: Enemy.grunt())))
+            hitWorld(World(boss: Enemy.grunt(), enemies: [Enemy.grunt(), Enemy.grunt()]))
             """
-        #expect(output(of: body, beside: declarations, mode: mode) == printing("6", "25"))
+        #expect(output(of: body, beside: declarations, mode: mode) == printing("6", "6", "10", "7"))
     }
 
     @Test(arguments: modes)
@@ -326,6 +339,7 @@ struct ReceiverTests {
         let declarations = enemy + "\n" + """
             struct World(var boss: Enemy, var other: Enemy)
             func lootOwned(_ e: Enemy) -> Int { e.loot() }
+            func lootBoss(_ w: World) -> Int { w.boss.loot() }
             """
         let body = """
             let e = Enemy.grunt()
@@ -333,8 +347,9 @@ struct ReceiverTests {
             print(lootOwned(Enemy.grunt()))
             let w = World(boss: Enemy.boss(hp: 20), other: Enemy.grunt())
             print(w.boss.loot())
+            print(lootBoss(World(boss: Enemy.boss(hp: 30), other: Enemy.grunt())))
             """
-        #expect(output(of: body, beside: declarations, mode: mode) == printing("11", "11", "25"))
+        #expect(output(of: body, beside: declarations, mode: mode) == printing("11", "11", "25", "35"))
     }
 
     @Test(arguments: modes)
@@ -356,7 +371,23 @@ struct ReceiverTests {
     func `the receiver is worked out first, and its borrow begins with the call, after the arguments are read`(
         mode: [String],
     ) {
-        let body = "var boss = Enemy.boss(hp: 30)\nboss.takeHit(boss.hp - 10)\nprint(boss.hp)"
-        #expect(output(of: body, mode: mode) == printing("10"))
+        let declarations = enemy + "\n" + """
+            func tick(_ count: mutable &Int) -> Int {
+                count += 1
+                return count
+            }
+            """
+        // The receiver's index takes the first tick, so `enemies[0]` takes the second tick's 2 as its damage.
+        let body = """
+            var boss = Enemy.boss(hp: 30)
+            boss.takeHit(boss.hp - 10)
+            print(boss.hp)
+            var count = 0
+            var enemies = [Enemy.grunt(), Enemy.grunt()]
+            enemies[UInt(tick(mutable count)) - 1].takeHit(tick(mutable count))
+            print(enemies[0].hp)
+            print(enemies[1].hp)
+            """
+        #expect(output(of: body, beside: declarations, mode: mode) == printing("10", "8", "10"))
     }
 }
