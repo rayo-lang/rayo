@@ -15,6 +15,9 @@ private func grouping(of expression: String) throws -> String {
 /// The source a test parsed doesn't hold the function of one `_ =` statement it writes.
 private struct NotADrop: Error {}
 
+/// The source a test parsed doesn't hold the function of one assignment it writes.
+private struct NotAnAssignment: Error {}
+
 /// `expression` as source text, with each operator and its operands in parentheses.
 private func grouped(_ expression: Expr) -> String {
     switch expression.kind {
@@ -45,6 +48,26 @@ private func grouped(_ argument: Argument) -> String {
 }
 
 struct PrecedenceTests {
+    @Test(arguments: BinaryOperator.allCases)
+    func `each binary operator parses as itself`(op: BinaryOperator) throws {
+        #expect(try grouping(of: "a \(op.rawValue) b") == "(a \(op.rawValue) b)")
+    }
+
+    @Test(arguments: UnaryOperator.allCases)
+    func `each prefix operator parses as itself`(op: UnaryOperator) throws {
+        #expect(try grouping(of: "\(op.rawValue) a") == "(\(op.rawValue) a)")
+    }
+
+    @Test(arguments: AssignOperator.allCases)
+    func `each assignment operator parses as itself`(op: AssignOperator) throws {
+        let (file, diagnostics) = Parser.parse("func f() {\n    a \(op.rawValue) 1\n}")
+        try #require(diagnostics.isEmpty, "\(diagnostics)")
+        guard case .function(let function)? = file.declarations.first else { throw NotAnAssignment() }
+        let statement = try #require(function.body.statements.first)
+        guard case .assign(_, let parsed, _) = statement.kind else { throw NotAnAssignment() }
+        #expect(parsed == op)
+    }
+
     @Test(arguments: [
         ("2 + 3 * 4", "(2 + (3 * 4))"), ("2 * 3 + 4", "((2 * 3) + 4)"), ("10 - 4 - 3", "((10 - 4) - 3)"),
         ("(2 + 3) * 4", "((2 + 3) * 4)"), ("20 % 6 / 2", "((20 % 6) / 2)"), ("24 / 4 / 2", "((24 / 4) / 2)"),

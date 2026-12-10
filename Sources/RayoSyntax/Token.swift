@@ -1,9 +1,11 @@
 public import RayoSource
 
 /// Reserved words. Other words, such as `borrows`, lex as identifiers.
-public enum Keyword: String, Sendable {
+public enum Keyword: String, Sendable, CaseIterable {
     case `let`, `var`, `func`, `struct`, `if`, `else`, `while`, `break`, `continue`, `return`, copy, `true`, `false`
     case consume, consuming, `self`, `Self`, mutable, mutating, ref, unsafe, extern, `static`
+
+    static let spellings = SpellingIndex<Keyword>()
 }
 
 /// Punctuation and operators. The lexer takes the longest match.
@@ -17,11 +19,48 @@ public enum Punct: String, Sendable, CaseIterable {
     case andAnd = "&&", orOr = "||"
     case plusAssign = "+=", minusAssign = "-=", starAssign = "*=", slashAssign = "/=", percentAssign = "%="
 
-    static let byLengthDescending: [Punct] = Punct.allCases.sorted { $0.rawValue.utf8.count > $1.rawValue.utf8.count }
+    static let spellings = SpellingIndex<Punct>()
 
-    var unaryOperator: UnaryOperator? { UnaryOperator(rawValue: rawValue) }
-    var binaryOperator: BinaryOperator? { BinaryOperator(rawValue: rawValue) }
-    var assignOperator: AssignOperator? { AssignOperator(rawValue: rawValue) }
+    // Each operator is picked by its case, not found from its spelling, since matching strings costs the lexer and the
+    // parser a search on every token they ask about.
+    var unaryOperator: UnaryOperator? {
+        switch self {
+        case .minus: .negate
+        case .bang: .not
+        default: nil
+        }
+    }
+
+    var binaryOperator: BinaryOperator? {
+        switch self {
+        case .plus: .add
+        case .minus: .subtract
+        case .star: .multiply
+        case .slash: .divide
+        case .percent: .remainder
+        case .equal: .equal
+        case .notEqual: .notEqual
+        case .less: .less
+        case .lessEqual: .lessEqual
+        case .greater: .greater
+        case .greaterEqual: .greaterEqual
+        case .andAnd: .and
+        case .orOr: .or
+        default: nil
+        }
+    }
+
+    var assignOperator: AssignOperator? {
+        switch self {
+        case .assign: .assign
+        case .plusAssign: .add
+        case .minusAssign: .subtract
+        case .starAssign: .multiply
+        case .slashAssign: .divide
+        case .percentAssign: .remainder
+        default: nil
+        }
+    }
 }
 
 public enum TokenKind: Sendable, Hashable {

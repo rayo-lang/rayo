@@ -21,6 +21,28 @@ struct TokenTests {
         #expect(tokens("a>b") == ["a", ">", "b"])
     }
 
+    @Test(arguments: Punct.allCases)
+    func `each punctuation lexes as one token, however close the words around it`(punct: Punct) {
+        let (lexed, _) = Lexer.tokenize("a\(punct.rawValue)b")
+        #expect(lexed.map(\.kind) == [.identifier("a"), .punct(punct), .identifier("b"), .eof])
+    }
+
+    @Test(arguments: Punct.allCases)
+    func `each punctuation lexes as one token at the end of the file`(punct: Punct) {
+        let (lexed, _) = Lexer.tokenize("a\(punct.rawValue)")
+        #expect(lexed.map(\.kind) == [.identifier("a"), .punct(punct), .eof])
+    }
+
+    @Test(arguments: Keyword.allCases)
+    func `each keyword lexes as a keyword, and a word one letter longer or shorter as an identifier`(
+        keyword: Keyword,
+    ) {
+        let longer = keyword.rawValue + "s"
+        let shorter = String(keyword.rawValue.dropLast())
+        let (lexed, _) = Lexer.tokenize("\(keyword.rawValue) \(longer) \(shorter)")
+        #expect(lexed.map(\.kind) == [.keyword(keyword), .identifier(longer), .identifier(shorter), .eof])
+    }
+
     @Test func `a '.' is a token of its own, between a value and its member`() {
         #expect(tokens("e.hp.max") == ["e", ".", "hp", ".", "max"])
     }
