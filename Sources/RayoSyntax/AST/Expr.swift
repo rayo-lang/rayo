@@ -8,11 +8,12 @@ public struct Expr: Sendable {
     let levels: Int
 
     /// An expression of `kind` over `range`, as deep as its parts make it.
-    init(kind: ExprKind, range: SourceRange) {
-        self.init(kind: kind, range: range, levels: kind.levels)
+    init(kind: consuming ExprKind, range: consuming SourceRange) {
+        let levels = kind.levels
+        self.init(kind: kind, range: range, levels: levels)
     }
 
-    init(kind: ExprKind, range: SourceRange, levels: Int) {
+    init(kind: consuming ExprKind, range: consuming SourceRange, levels: consuming Int) {
         self.kind = kind
         self.range = range
         self.levels = levels

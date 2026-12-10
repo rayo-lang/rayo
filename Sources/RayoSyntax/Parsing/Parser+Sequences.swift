@@ -8,9 +8,9 @@ extension Parser {
     /// caller. An item that fails is skipped, and its error stays reported; `failed` gives what the sequence keeps in
     /// its place, from how it failed and the source it covers, or nil where it keeps nothing.
     mutating func parseLines<T, Failure: Error>(
-        ifUnended unended: ErrorCase,
-        _ item: (inout Parser) throws(Failure) -> T,
-        ifFailed failed: (Failure, SourceRange) -> T?,
+        ifUnended unended: borrowing ErrorCase,
+        _ item: borrowing (inout Parser) throws(Failure) -> T,
+        ifFailed failed: borrowing (Failure, SourceRange) -> T?,
     ) -> [T] {
         var items: [T] = []
         skipSeparators()
@@ -27,7 +27,7 @@ extension Parser {
                 // An item that failed is skipped, up to its end, and kept as `failed` says. The item covers at least
                 // its first token, which it either read or the skipping did.
                 recover()
-                if let kept = failed(error, range(from: start)) { items.append(kept) }
+                if let kept = failed(error, range(from: start)) { items.append(consume kept) }
             }
             skipSeparators()
         }
@@ -37,8 +37,8 @@ extension Parser {
     /// After an opening bracket: parses items separated by commas, with an optional trailing comma, and `closing`, the
     /// bracket that closes it.
     mutating func parseList<T>(
-        upTo closing: Punct, ifUnclosed unclosed: ErrorCase,
-        _ item: (inout Parser) throws(ParseFailure) -> T,
+        upTo closing: borrowing Punct, ifUnclosed unclosed: borrowing ErrorCase,
+        _ item: borrowing (inout Parser) throws(ParseFailure) -> T,
     ) throws(ParseFailure) -> [T] {
         var items: [T] = []
         while !current.isPunct(closing) {
@@ -53,8 +53,8 @@ extension Parser {
     /// After the `(` of a declaration's header: parses its comma-separated parameters or fields into `items`, and the
     /// `)`. An item that fails is kept as a failed one, and the parser goes on to the next.
     mutating func parseHeaderList<T: Sendable>(
-        into items: inout [HeaderItem<T>], ifUnclosed unclosed: ErrorCase,
-        _ item: (inout Parser) throws(ParseFailure) -> T,
+        into items: inout [HeaderItem<T>], ifUnclosed unclosed: borrowing ErrorCase,
+        _ item: borrowing (inout Parser) throws(ParseFailure) -> T,
     ) throws(ParseFailure) {
         while !current.isPunct(.rparen) {
             let start = position
@@ -73,7 +73,7 @@ extension Parser {
 
     /// Skips the rest of a failed header item, which began at the token at `start`, up to the comma or `)` after it.
     /// A `{` stops it only where the list's `)` isn't ahead, since then the `{` may begin the body.
-    private mutating func skipFailedItem(openedSince start: Int) {
+    private mutating func skipFailedItem(openedSince start: borrowing Int) {
         let open = bracketsLeftOpen(since: start)
         let listClosesAhead = closingParenthesisAhead(insideBrackets: open) != nil
         let stops: [Punct] = listClosesAhead ? [.comma, .rparen] : [.comma, .rparen, .lbrace]
@@ -95,7 +95,7 @@ extension Parser {
 
     /// How many tokens past the current one the `)` at its level comes, or nil where the declaration ends first. `open`
     /// counts the brackets the current token is inside, which close before that level.
-    private func closingParenthesisAhead(insideBrackets open: Int = 0) -> Int? {
+    private func closingParenthesisAhead(insideBrackets open: consuming Int = 0) -> Int? {
         var depth = open
         var ahead = 0
         while true {
@@ -111,7 +111,7 @@ extension Parser {
 
     /// Skips the rest of an item that failed, up to the newline or `;` that ends it, the `}` after it, the end of the
     /// file, or one of `stops` outside the item's brackets. `open` counts those it opened before it failed.
-    mutating func recover(upTo stops: [Punct] = [], insideBrackets open: Int = 0) {
+    mutating func recover(upTo stops: borrowing [Punct] = [], insideBrackets open: consuming Int = 0) {
         var depth = open
         while !atEnd {
             // Outside the item's brackets, the end of its statement or one of `stops` ends it.

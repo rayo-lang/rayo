@@ -32,7 +32,7 @@ extension Parser {
         } else {
             try parseNonDeclaration()
         }
-        return Stmt(kind: kind, range: range(from: start))
+        return Stmt(kind: consume kind, range: range(from: start))
     }
 
     /// Consumes the words that start a declaration, when they come next, and gives the kind they declare: a `let`'s
@@ -116,15 +116,15 @@ extension Parser {
         let target = try parseExpression()
         // An expression that no assignment operator follows is the whole statement.
         guard case .punct(let punct) = current.kind, let op = punct.assignOperator else {
-            return .expression(target)
+            return .expression(consume target)
         }
         advance()
-        return .assign(target: target, op: op, value: try parseExpression())
+        return .assign(target: consume target, op: op, value: try parseExpression())
     }
 
     /// After the words that start a declaration of `kind`: `binding (',' binding)*`. A failure carries the names bound
     /// before it.
-    private mutating func parseBindings(of kind: DeclarationKind) throws(StatementFailure) -> [Binding] {
+    private mutating func parseBindings(of kind: borrowing DeclarationKind) throws(StatementFailure) -> [Binding] {
         var bindings = [try parseBinding(of: kind, after: [])]
         while consume(.comma) { bindings.append(try parseBinding(of: kind, after: bindings)) }
         return bindings
@@ -132,18 +132,19 @@ extension Parser {
 
     /// `identifier (':' type)? ('=' expression)?`, after the bindings `bound` of the same declaration of `kind`. A
     /// binding that refers to a place needs its `=` and the place. A binding that fails after its name still binds it.
-    private mutating func parseBinding(of kind: DeclarationKind, after bound: [Binding]) throws(StatementFailure)
-        -> Binding {
+    private mutating func parseBinding(
+        of kind: borrowing DeclarationKind, after bound: borrowing [Binding],
+    ) throws(StatementFailure) -> Binding {
         let boundNames = bound.map(\.name)
         guard let (name, nameRange) = try? expectIdentifier(else: ErrorCode.missingBindingName) else {
-            throw StatementFailure(boundNames: boundNames)
+            throw StatementFailure(boundNames: consume boundNames)
         }
 
-        do {
+        do throws(ParseFailure) {
             let type = consume(.colon) ? try parseType() : nil
             if kind.refersToPlace, !current.isPunct(.assign) { throw fail(ErrorCode.missingReferencedPlace) }
             let value = consume(.assign) ? try parseExpression() : nil
-            return Binding(name: name, nameRange: nameRange, type: type, value: value)
+            return Binding(name: consume name, nameRange: nameRange, type: consume type, value: consume value)
         } catch {
             throw StatementFailure(boundNames: boundNames + [name])
         }

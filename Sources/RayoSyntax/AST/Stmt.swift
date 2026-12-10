@@ -47,12 +47,12 @@ public enum AssignOperator: String, Sendable, Hashable {
     /// The binary operator a compound assignment applies.
     public var binary: BinaryOperator? {
         switch self {
-        case .assign: return nil
-        case .add: return .add
-        case .subtract: return .subtract
-        case .multiply: return .multiply
-        case .divide: return .divide
-        case .remainder: return .remainder
+        case .assign: nil
+        case .add: .add
+        case .subtract: .subtract
+        case .multiply: .multiply
+        case .divide: .divide
+        case .remainder: .remainder
         }
     }
 }

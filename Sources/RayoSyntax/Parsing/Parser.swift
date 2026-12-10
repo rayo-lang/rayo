@@ -30,13 +30,13 @@ public struct Parser: ~Copyable {
 
     /// A parser of `bytes`, held as UTF-8, which lex to `tokens`, at the first token, with the lexer's errors,
     /// `lexerErrors`, as the first diagnostics.
-    private init(_ bytes: [UInt8], tokens: [Token], lexerErrors: [Diagnostic]) {
+    private init(_ bytes: consuming [UInt8], tokens: consuming [Token], lexerErrors: consuming [Diagnostic]) {
         self.bytes = bytes
         self.tokens = tokens
         diagnostics = lexerErrors
     }
 
-    public static func parse(_ source: String) -> (file: SourceFile, diagnostics: [Diagnostic]) {
+    public static func parse(_ source: borrowing String) -> (file: SourceFile, diagnostics: [Diagnostic]) {
         let (file, diagnostics) = parse(Array(source.utf8))
         // A string is UTF-8, so it always parses to a file.
         guard let file else { preconditionFailure("a string is UTF-8") }
@@ -46,12 +46,12 @@ public struct Parser: ~Copyable {
     /// Parses `bytes`, read from `file`, with the lexer's and the parser's diagnostics in source order. Bytes that
     /// aren't UTF-8 can't be read as text at all, and parse to no file.
     public static func parse(
-        _ bytes: [UInt8], in file: SourceFileID = .compiled,
+        _ bytes: consuming [UInt8], in file: borrowing SourceFileID = .compiled,
     ) -> (file: SourceFile?, diagnostics: [Diagnostic]) {
         let (tokens, lexerErrors) = Lexer.tokenize(bytes, in: file)
         guard let tokens else { return (nil, lexerErrors) }
 
-        var parser = Parser(bytes, tokens: tokens, lexerErrors: lexerErrors)
+        var parser = Parser(bytes, tokens: consume tokens, lexerErrors: consume lexerErrors)
         let file = parser.parseFile()
         return (file, parser.diagnostics.inSourceOrder)
     }
@@ -64,15 +64,15 @@ public struct Parser: ~Copyable {
 
     var atStatementEnd: Bool { current.endsStatement }
 
-    func peek(_ ahead: Int = 1) -> Token {
+    func peek(_ ahead: borrowing Int = 1) -> Token {
         tokens[min(position + ahead, tokens.count - 1)]
     }
 
     /// The range from the start of `start` to the end of the token before the current one.
-    func range(from start: SourceRange) -> SourceRange { start.to(previousRange) }
+    func range(from start: borrowing SourceRange) -> SourceRange { start.to(previousRange) }
 
     /// How many brackets the tokens from the one at `start` up to the current one open and leave unclosed.
-    func bracketsLeftOpen(since start: Int) -> Int {
+    func bracketsLeftOpen(since start: borrowing Int) -> Int {
         tokens[start..<position].reduce(0) { depth, token in token.bracketDepth(from: depth) }
     }
 
@@ -85,14 +85,14 @@ public struct Parser: ~Copyable {
         return token
     }
 
-    mutating func consume(_ punct: Punct) -> Bool {
+    mutating func consume(_ punct: borrowing Punct) -> Bool {
         // Any other token stays current.
         guard current.isPunct(punct) else { return false }
         advance()
         return true
     }
 
-    mutating func consume(_ keyword: Keyword) -> Bool {
+    mutating func consume(_ keyword: borrowing Keyword) -> Bool {
         // Any other token stays current.
         guard current.isKeyword(keyword) else { return false }
         advance()
@@ -100,13 +100,13 @@ public struct Parser: ~Copyable {
     }
 
     @discardableResult
-    mutating func expect(_ punct: Punct, else error: ErrorCase) throws(ParseFailure) -> Token {
+    mutating func expect(_ punct: borrowing Punct, else error: borrowing ErrorCase) throws(ParseFailure) -> Token {
         // Any other token is reported as `error`.
         guard current.isPunct(punct) else { throw fail(error) }
         return advance()
     }
 
-    mutating func expectIdentifier(else error: ErrorCase) throws(ParseFailure) -> (String, SourceRange) {
+    mutating func expectIdentifier(else error: borrowing ErrorCase) throws(ParseFailure) -> (String, SourceRange) {
         // Any other token is reported as `error`.
         guard case .identifier(let name) = current.kind else { throw fail(error) }
         return (name, advance().range)
@@ -114,7 +114,7 @@ public struct Parser: ~Copyable {
 
     /// Reports `error` at the current token, or the unexpected character the token is, and returns the failure to
     /// throw. A token the lexer reported already is reported no second time.
-    mutating func fail(_ error: ErrorCase) -> ParseFailure {
+    mutating func fail(_ error: borrowing ErrorCase) -> ParseFailure {
         switch current.kind {
         // A malformed literal is the lexer's error, reported already, so nothing more is.
         case .invalid:
@@ -132,12 +132,12 @@ public struct Parser: ~Copyable {
     }
 
     /// Reports `code` at the current token.
-    mutating func report(_ code: ErrorCode) {
+    mutating func report(_ code: consuming ErrorCode) {
         report(code, at: current.range)
     }
 
     /// Reports `code` at `range`.
-    mutating func report(_ code: ErrorCode, at range: SourceRange) {
+    mutating func report(_ code: consuming ErrorCode, at range: consuming SourceRange) {
         diagnostics.append(Diagnostic(code, at: range))
     }
 
@@ -148,7 +148,7 @@ public struct Parser: ~Copyable {
     }
 
     /// What the parser found in `token`, as an error names it.
-    private func found(_ token: Token) -> FoundToken {
+    private func found(_ token: borrowing Token) -> FoundToken {
         switch token.kind {
         case .newline: .newline
         case .eof: .endOfFile

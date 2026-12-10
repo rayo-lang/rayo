@@ -2,7 +2,7 @@ public import RayoDiagnostics
 public import RayoSource
 
 /// Turns UTF-8 source into tokens, keeping only the newlines that end statements.
-public struct Lexer {
+public struct Lexer: ~Copyable {
     private let bytes: [UInt8]
     /// The file the bytes are read from, which each range the lexer gives lies in.
     private let file: SourceFileID
@@ -11,16 +11,16 @@ public struct Lexer {
     private var column = 1
     public private(set) var diagnostics: [Diagnostic] = []
 
-    public init(_ source: String) {
+    public init(_ source: borrowing String) {
         self.init(Array(source.utf8))
     }
 
-    public init(_ bytes: [UInt8], in file: SourceFileID = .compiled) {
+    public init(_ bytes: consuming [UInt8], in file: consuming SourceFileID = .compiled) {
         self.bytes = bytes
         self.file = file
     }
 
-    public static func tokenize(_ source: String) -> (tokens: [Token], diagnostics: [Diagnostic]) {
+    public static func tokenize(_ source: borrowing String) -> (tokens: [Token], diagnostics: [Diagnostic]) {
         let (tokens, diagnostics) = tokenize(Array(source.utf8))
         // A string is UTF-8, so it always lexes to tokens.
         guard let tokens else { preconditionFailure("a string is UTF-8") }
@@ -30,18 +30,18 @@ public struct Lexer {
     /// The tokens of `bytes`, read from `file`, or nil when they aren't UTF-8, and so can't be read as text at all,
     /// with the errors the lexer finds.
     public static func tokenize(
-        _ bytes: [UInt8], in file: SourceFileID = .compiled,
+        _ bytes: borrowing [UInt8], in file: borrowing SourceFileID = .compiled,
     ) -> (tokens: [Token]?, diagnostics: [Diagnostic]) {
-        var lexer = Lexer(bytes, in: file)
+        var lexer = Lexer(copy bytes, in: copy file)
         let raw = lexer.lexAll()
-        return (raw.map(StatementEnds.significantNewlines), lexer.diagnostics)
+        return (raw.map { tokens in StatementEnds.significantNewlines(tokens.span) }, lexer.diagnostics)
     }
 
     /// Lexes the whole file into tokens that end with `.eof`. A file that isn't UTF-8 lexes to nil, with one error at
     /// its first invalid byte.
     mutating func lexAll() -> [Token]? {
         // A file that isn't UTF-8 has no characters to lex, so its one error points at the first byte that breaks it.
-        if let invalid = Self.firstInvalidByte(in: bytes) {
+        if let invalid = Self.firstInvalidByte(in: bytes.span) {
             while index < invalid { advance() }
             let start = location
             advance()
@@ -64,33 +64,23 @@ public struct Lexer {
     }
 
     /// The offset of the first byte in `bytes` that isn't valid UTF-8, or nil if they all are.
-    private static func firstInvalidByte(in bytes: [UInt8]) -> Int? {
-        var iterator = bytes.makeIterator()
-        var parser = Unicode.UTF8.ForwardParser()
-        var offset = 0
-        while true {
-            switch parser.parseScalar(from: &iterator) {
-            // A valid character moves the offset past its bytes.
-            case .valid(let scalar):
-                offset += scalar.count
-
-            // Every byte was valid.
-            case .emptyInput:
-                return nil
-
-            // The character at the offset is the first invalid one.
-            case .error:
-                return offset
-            }
+    private static func firstInvalidByte(in bytes: borrowing Span<UInt8>) -> Int? {
+        do throws(UTF8.ValidationError) {
+            _ = try UTF8Span(validating: copy bytes)
+            return nil
+        } catch {
+            return error.byteOffsets.lowerBound
         }
     }
 
     private var location: SourceLocation { SourceLocation(line: line, column: column, offset: index) }
 
     /// The range of the file from `start` to the current location.
-    private func range(from start: SourceLocation) -> SourceRange { SourceRange(start, location, in: file) }
+    private func range(from start: borrowing SourceLocation) -> SourceRange {
+        SourceRange(copy start, location, in: file)
+    }
 
-    private func peek(_ ahead: Int = 0) -> UInt8? {
+    private func peek(_ ahead: borrowing Int = 0) -> UInt8? {
         let position = index + ahead
         return position < bytes.count ? bytes[position] : nil
     }
@@ -108,7 +98,7 @@ public struct Lexer {
         index += 1
     }
 
-    private mutating func report(_ code: ErrorCode, from start: SourceLocation) {
+    private mutating func report(_ code: consuming ErrorCode, from start: borrowing SourceLocation) {
         diagnostics.append(Diagnostic(code, at: range(from: start)))
     }
 
@@ -146,7 +136,7 @@ public struct Lexer {
 
     /// Lexes the character at `start`, all of its UTF-8 bytes, as one unexpected token. A `"` takes the rest of its
     /// quoted text on the line with it.
-    private mutating func lexUnexpectedCharacter(from start: SourceLocation) -> Token {
+    private mutating func lexUnexpectedCharacter(from start: borrowing SourceLocation) -> Token {
         // Take the character's continuation bytes with its first.
         advance()
         while let byte = peek(), byte & 0xC0 == 0x80 { advance() }
@@ -155,7 +145,7 @@ public struct Lexer {
         // A `"` skips its quoted text, so that a bracket inside the quotes can't end the block the parser skips to
         // when it reports the `"`.
         if character == "\"" { skipQuotedText() }
-        return Token(.unexpected(character), range(from: start))
+        return Token(.unexpected(consume character), range(from: start))
     }
 
     /// Skips to just past the closing `"` on this line, a `\"` aside, or to the end of the line if there is none.
@@ -170,7 +160,7 @@ public struct Lexer {
     }
 
     /// Whether the bytes from the current one on start with `text`.
-    private func matches(_ text: String) -> Bool {
+    private func matches(_ text: borrowing String) -> Bool {
         var position = index
         for byte in text.utf8 {
             // The text runs past the end of the bytes, or differs from them here.
@@ -224,59 +214,72 @@ public struct Lexer {
     }
 
     /// Lexes a word as a keyword, or else as an identifier.
-    private mutating func lexIdentifier(from start: SourceLocation) -> Token {
+    private mutating func lexIdentifier(from start: borrowing SourceLocation) -> Token {
         while let byte = peek(), isIdentifierContinue(byte) { advance() }
         let text = String(decoding: bytes[start.offset..<index], as: UTF8.self)
-        let kind: TokenKind = Keyword(rawValue: text).map { .keyword($0) } ?? .identifier(text)
-        return Token(kind, range(from: start))
+        let kind: TokenKind =
+            if let keyword = Keyword(rawValue: text) { .keyword(keyword) } else { .identifier(consume text) }
+        return Token(consume kind, range(from: start))
     }
 
     /// Lexes an integer literal in base 10, or after a `0x`, `0b` or `0o` prefix in base 16, 2 or 8. A malformed
     /// literal reports an error and lexes as `.invalid`.
-    private mutating func lexNumber(from start: SourceLocation) -> Token {
+    private mutating func lexNumber(from start: borrowing SourceLocation) -> Token {
         let radix = skipRadixPrefix()
         let prefixEnd = index
-
-        // Read the digits into a 64-bit value, noting whether it overflowed.
-        var value: UInt64 = 0
-        var overflow = false
-        var digits = 0
-        while let byte = peek() {
-            // An underscore separates digits and adds nothing to the value.
-            if byte == UInt8(ascii: "_") { advance(); continue }
-            // The literal ends at the first byte that isn't a digit of its radix.
-            guard let digit = digitValue(byte), digit < radix else { break }
-            let (product, multiplyOverflowed) = value.multipliedReportingOverflow(by: UInt64(radix))
-            let (sum, addOverflowed) = product.addingReportingOverflow(UInt64(digit))
-            overflow = overflow || multiplyOverflowed || addOverflowed
-            value = sum
-            digits += 1
-            advance()
-        }
+        let digits = readDigits(radix: radix)
 
         // Find what, if anything, is wrong with the literal.
-        let error: ErrorCode?
-        // A letter or a digit beyond the radix runs on from the digits; the error covers it and the rest of the word.
-        if let byte = peek(), isIdentifierContinue(byte) {
-            while let next = peek(), isIdentifierContinue(next) { advance() }
-            error = .invalidDigit(digit: String(UnicodeScalar(byte)), base: baseName(of: radix))
-        } else if digits == 0 {
-            // A prefix with no digits after it.
-            error = .missingDigits(prefix: String(decoding: bytes[start.offset..<prefixEnd], as: UTF8.self))
-        } else if overflow {
-            // A value too big for 64 bits.
-            error = .literalExceeds64Bits
-        } else {
-            // A well-formed literal.
-            error = nil
-        }
+        let error: ErrorCode? =
+            if let byte = peek(), isIdentifierContinue(byte) {
+                // A letter or a digit beyond the radix runs on from the digits; the error covers it and the rest of
+                // the word.
+                invalidDigitError(skippingFrom: byte, radix: radix)
+            } else if digits.count == 0 {
+                // A prefix with no digits after it.
+                .missingDigits(prefix: String(decoding: bytes[start.offset..<prefixEnd], as: UTF8.self))
+            } else if digits.overflowed {
+                // A value too big for 64 bits.
+                .literalExceeds64Bits
+            } else {
+                // A well-formed literal.
+                nil
+            }
 
         // A malformed literal lexes as `.invalid`, so the parser reports no second error for it.
         if let error {
             report(error, from: start)
             return Token(.invalid, range(from: start))
         }
-        return Token(.intLiteral(value), range(from: start))
+        return Token(.intLiteral(digits.value), range(from: start))
+    }
+
+    /// Reads the digits of a literal in `radix` into a 64-bit value: the value, how many digits there are, and
+    /// whether the value overflowed.
+    private mutating func readDigits(radix: borrowing Int) -> (value: UInt64, count: Int, overflowed: Bool) {
+        var value: UInt64 = 0
+        var overflowed = false
+        var count = 0
+        while let byte = peek() {
+            // An underscore separates digits and adds nothing to the value.
+            if byte == UInt8(ascii: "_") { advance(); continue }
+            // The literal ends at the first byte that isn't a digit of its radix.
+            guard let digit = digitValue(byte), digit < radix else { break }
+            let (product, multiplyOverflowed) = value.multipliedReportingOverflow(by: UInt64(copy radix))
+            let (sum, addOverflowed) = product.addingReportingOverflow(UInt64(digit))
+            overflowed = overflowed || multiplyOverflowed || addOverflowed
+            value = sum
+            count += 1
+            advance()
+        }
+        return (value, count, overflowed)
+    }
+
+    /// The error for a word that runs on from a literal's digits at `byte`, a letter or a digit beyond `radix`, once
+    /// the rest of the word is skipped.
+    private mutating func invalidDigitError(skippingFrom byte: borrowing UInt8, radix: borrowing Int) -> ErrorCode {
+        while let next = peek(), isIdentifierContinue(next) { advance() }
+        return .invalidDigit(digit: String(UnicodeScalar(copy byte)), base: baseName(of: radix))
     }
 
     /// Moves past a `0x`, `0b` or `0o` prefix, and returns the radix it names, or 10 where there is none.
@@ -299,10 +302,10 @@ public struct Lexer {
     }
 }
 
-private func isDigit(_ byte: UInt8) -> Bool { byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9") }
+private func isDigit(_ byte: borrowing UInt8) -> Bool { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) }
 
 /// The name of the base an integer literal in `radix` is written in, as an error names it, such as `binary`.
-private func baseName(of radix: Int) -> String {
+private func baseName(of radix: borrowing Int) -> String {
     switch radix {
     case 2: "binary"
     case 8: "octal"
@@ -311,18 +314,22 @@ private func baseName(of radix: Int) -> String {
     }
 }
 
-private func isIdentifierStart(_ byte: UInt8) -> Bool {
-    (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z")) || (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z"))
-        || byte == UInt8(ascii: "_")
+private func isIdentifierStart(_ byte: borrowing UInt8) -> Bool {
+    switch byte {
+    case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "_"): true
+    default: false
+    }
 }
 
-private func isIdentifierContinue(_ byte: UInt8) -> Bool { isIdentifierStart(byte) || isDigit(byte) }
+private func isIdentifierContinue(_ byte: borrowing UInt8) -> Bool {
+    if isDigit(byte) { true } else { isIdentifierStart(byte) }
+}
 
-private func digitValue(_ byte: UInt8) -> Int? {
+private func digitValue(_ byte: borrowing UInt8) -> Int? {
     switch byte {
-    case UInt8(ascii: "0")...UInt8(ascii: "9"): return Int(byte - UInt8(ascii: "0"))
-    case UInt8(ascii: "a")...UInt8(ascii: "f"): return Int(byte - UInt8(ascii: "a")) + 10
-    case UInt8(ascii: "A")...UInt8(ascii: "F"): return Int(byte - UInt8(ascii: "A")) + 10
-    default: return nil
+    case UInt8(ascii: "0")...UInt8(ascii: "9"): Int(byte - UInt8(ascii: "0"))
+    case UInt8(ascii: "a")...UInt8(ascii: "f"): Int(byte - UInt8(ascii: "a")) + 10
+    case UInt8(ascii: "A")...UInt8(ascii: "F"): Int(byte - UInt8(ascii: "A")) + 10
+    default: nil
     }
 }

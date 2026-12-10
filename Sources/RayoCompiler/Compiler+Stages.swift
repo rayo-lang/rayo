@@ -50,8 +50,8 @@ extension Compiler {
         errors: inout [Diagnostic],
     ) throws(CompilationError) -> (file: SourceFile, prelude: SourceFile)? {
         let source = try source(at: path, readFile: readFile)
-        let tree = syntaxTree(of: source, in: .compiled, errors: &errors)
-        let preludeTree = syntaxTree(of: prelude, in: preludeFile, errors: &errors)
+        let tree = syntaxTree(of: consume source, in: .compiled, errors: &errors)
+        let preludeTree = syntaxTree(of: copy prelude, in: preludeFile, errors: &errors)
         guard let tree, let preludeTree else { return nil }
         return (tree, preludeTree)
     }
@@ -74,7 +74,7 @@ extension Compiler {
     /// Parses `source`, read as `file`, into its syntax tree, and adds its syntax errors to `errors`. The tree keeps
     /// what failed to parse, so the stages after this one check the rest; a source that isn't UTF-8 makes no tree.
     private static func syntaxTree(
-        of source: borrowing [UInt8], in file: borrowing SourceFileID, errors: inout [Diagnostic],
+        of source: consuming [UInt8], in file: borrowing SourceFileID, errors: inout [Diagnostic],
     ) -> SourceFile? {
         let (tree, diagnostics) = Parser.parse(source, in: file)
         errors += diagnostics

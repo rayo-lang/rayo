@@ -10,7 +10,7 @@ public struct SourceFile: Sendable {
     /// The source's tokens, in order, which leave out its spaces and comments.
     private let tokens: [Token]
 
-    init(items: [FileItem], source: [UInt8], tokens: [Token]) {
+    init(items: consuming [FileItem], source: consuming [UInt8], tokens: consuming [Token]) {
         self.items = items
         self.source = source
         self.tokens = tokens
@@ -18,13 +18,14 @@ public struct SourceFile: Sendable {
 
     /// The source that `range` covers as one line of Rayo, for an error to name it by: without comments or the
     /// parentheses around the whole, and with a `;` for each newline that ends a statement.
-    public func spelling(of range: SourceRange) -> String {
+    public func spelling(of range: borrowing SourceRange) -> String {
         // The tokens that `range` covers, without the parentheses around them all.
+        let start = range.start.offset
+        let end = range.end.offset
         var covered = tokens.filter { token in
-            token.kind != .eof
-                && range.start.offset <= token.range.start.offset && token.range.end.offset <= range.end.offset
+            token.kind != .eof && start <= token.range.start.offset && token.range.end.offset <= end
         }
-        while Self.isParenthesized(covered) {
+        while Self.isParenthesized(covered.span) {
             covered.removeFirst()
             covered.removeLast()
         }
@@ -52,7 +53,7 @@ public struct SourceFile: Sendable {
 
     /// Whether the spelling puts a space between `previous` and `next`: where the source has a gap between them,
     /// except just inside `( )` or `[ ]`, before a `,` or a `;`, and before a member's `.` that starts its own line.
-    private static func isSpaced(_ previous: Token, _ next: Token) -> Bool {
+    private static func isSpaced(_ previous: borrowing Token, _ next: borrowing Token) -> Bool {
         let hasGap = previous.range.end.offset < next.range.start.offset
         let opensBracket = previous.isPunct(.lparen) || previous.isPunct(.lbracket)
         let closesBracket = next.isPunct(.rparen) || next.isPunct(.rbracket)
@@ -62,7 +63,7 @@ public struct SourceFile: Sendable {
 
     /// Whether `next` is a member's `.` that starts its own line, after `previous` ends the value it is a member of.
     /// A `.` after anything else, such as a `,`, starts an implicit member, and keeps its space.
-    private static func startsMemberLine(_ previous: Token, _ next: Token) -> Bool {
+    private static func startsMemberLine(_ previous: borrowing Token, _ next: borrowing Token) -> Bool {
         guard next.isPunct(.dot), previous.range.end.line < next.range.start.line else { return false }
         return switch previous.kind {
         case .identifier, .intLiteral, .keyword(.self), .keyword(.true), .keyword(.false): true
@@ -72,15 +73,15 @@ public struct SourceFile: Sendable {
     }
 
     /// Whether `tokens` start with a `(` that the last of them closes.
-    private static func isParenthesized(_ tokens: [Token]) -> Bool {
+    private static func isParenthesized(_ tokens: borrowing Span<Token>) -> Bool {
         guard tokens.count >= 2, tokens[0].isPunct(.lparen), tokens[tokens.count - 1].isPunct(.rparen) else {
             return false
         }
         // The first `(` is closed where the depth of parentheses first falls back to zero.
         var depth = 0
-        for (index, token) in tokens.enumerated() {
-            if token.isPunct(.lparen) { depth += 1 }
-            if token.isPunct(.rparen) { depth -= 1 }
+        for index in tokens.indices {
+            if tokens[index].isPunct(.lparen) { depth += 1 }
+            if tokens[index].isPunct(.rparen) { depth -= 1 }
             if depth == 0 { return index == tokens.count - 1 }
         }
         return false
