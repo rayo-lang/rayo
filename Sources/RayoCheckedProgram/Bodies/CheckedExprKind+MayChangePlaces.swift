@@ -20,7 +20,7 @@ extension CheckedExprKind {
         case .if(let condition, let then, let otherwise):
             condition.mayChangePlaces || then.mayChangePlaces || otherwise.mayChangePlaces
         case .block(let statements, let value):
-            !statements.isEmpty || value.mayChangePlaces
+            !statements.isEmpty || value?.mayChangePlaces == true
         case .arrayLiteral(let elements):
             elements.contains(where: \.mayChangePlaces)
         }

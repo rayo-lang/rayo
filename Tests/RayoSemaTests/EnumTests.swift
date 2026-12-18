@@ -6,6 +6,17 @@ import RayoSyntax
 import Testing
 
 struct EnumTests {
+    @Test func `a match whose arms all leave has no result type to infer`() {
+        let source = """
+            enum E { case a, b }
+            func f(_ e: E) {
+                let x = when e { .a { return } .b { return } }
+                _ = x
+            }
+            """
+        #expect(errors(source) == [.matchLeavesEveryArm])
+    }
+
     @Test(arguments: [
         ("_ e: &E", "e", "'copy e' or '&e'"),
         ("_ e: mutable &E", "e", "'copy e', '&e' or 'mutable e'"),

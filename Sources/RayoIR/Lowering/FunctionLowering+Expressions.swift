@@ -26,10 +26,10 @@ extension FunctionLowering {
         case .if(let condition, let then, let otherwise) where destination == nil || borrowsPlaces:
             lowerIf(condition, then, otherwise, into: destination, borrowsPlaces: borrowsPlaces)
 
-        // A block runs its statements, then computes its value where the block's would go.
+        // A block that exits in its statements never writes a result.
         case .block(let statements, let value):
             lower(statements)
-            compute(value, into: destination, borrowsPlaces: borrowsPlaces)
+            if let value { compute(value, into: destination, borrowsPlaces: borrowsPlaces) }
 
         // Any other value is one operation, whose operands are computed first.
         default:
@@ -78,11 +78,11 @@ extension FunctionLowering {
         // Any other value, an `if`, a copy or a consume included, is computed into a temporary, from where it is read.
         // So a copy is made, and a move made, where the source writes it: a later operand that changes the copied
         // place leaves the copy as it was, and one that uses the consumed place finds it moved.
-        case .copy, .consume, .unary, .binary, .call, .if, .arrayLiteral, .filledArray:
+        case .copy, .consume, .unary, .binary, .call, .if, .arrayLiteral, .filledArray, .block(_, nil):
             .read(Place(root: .local(temporary(holding: expr))), at: expr.range)
         // A block's value is its operand, after its statements, so a place it ends in is read where the operation
         // that uses the block reads it.
-        case .block(let statements, let value):
+        case .block(let statements, let value?):
             operand(of: value, after: statements)
         }
     }
@@ -343,7 +343,7 @@ private extension CheckedExpr {
     var isReadWhereUsed: Bool {
         switch kind {
         case .place(_, .copy), .place(_, .move): true
-        case .block(_, let value): value.isReadWhereUsed
+        case .block(_, let value): value?.isReadWhereUsed == true
         default: false
         }
     }
@@ -354,7 +354,7 @@ private extension CheckedExpr {
         switch kind {
         case .place(_, .borrow): true
         case .if(_, let then, let otherwise): [then.value, otherwise.value].contains { $0?.borrowsPlaces == true }
-        case .block(_, let value): value.borrowsPlaces
+        case .block(_, let value): value?.borrowsPlaces == true
         default: false
         }
     }

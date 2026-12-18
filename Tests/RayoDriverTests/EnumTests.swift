@@ -226,6 +226,30 @@ struct EnumTests {
         #expect(run(source) == CommandResult(exitCode: 0, output: "7\n", errors: ""))
     }
 
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a when whose arms all return fits the function result`(mode: consuming [String]) {
+        let source = """
+            enum Choice { case left, right }
+            func pick(_ choice: Choice) -> Int {
+                when choice { .left { return 1 } .right { return 2 } }
+            }
+            func score(_ choice: Choice) -> Int {
+                return when choice { .left { return 3 } else { return 4 } }
+            }
+            func constant(_ choice: Choice) -> Int {
+                when choice { else { return 5 } }
+            }
+            func main() {
+                print(pick(.left))
+                print(pick(.right))
+                print(score(.left))
+                print(score(.right))
+                print(constant(.left))
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "1\n2\n3\n4\n5\n", errors: ""))
+    }
+
     @Test func `when expressions preserve loop exits and return from the surrounding function`() {
         let source = """
             enum Action { case skip, add(Int), stop, finish }

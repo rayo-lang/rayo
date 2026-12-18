@@ -389,11 +389,15 @@ struct WhenChecker: ~Copyable {
             let value = IfValue(condition: condition, then: branch, otherwise: tail, range: range, in: declarations)
             tail = IfValue.Branch(statements: [], end: .value(.waiting(value)))
         }
-        if let value = tail.end.value {
-            return .waiting(BlockValue(statements: prefix + tail.statements, value: value, range: range))
+
+        let statements = prefix + tail.statements
+        return switch tail.end {
+        case .value(let value):
+            .waiting(BlockValue(statements: statements, value: value, range: range))
+        case .leaves:
+            .waiting(ExitingMatch(statements: statements, range: range))
+        case .void:
+            .typed(CheckedExpr(kind: .block(statements: statements, value: nil), type: .void, range: range))
         }
-        let empty = IfValue.Branch(statements: [], end: .void(at: range))
-        let value = IfValue(condition: truth, then: tail, otherwise: empty, range: range, in: declarations)
-        return .waiting(BlockValue(statements: prefix, value: .waiting(value), range: range))
     }
 }

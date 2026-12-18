@@ -189,6 +189,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(327, error: "enums without cases aren't supported yet")
     case unsupportedEmptyEnum
 
+    @Code(328, error: "every arm of 'when' exits, so there is no value to infer a type from")
+    case matchLeavesEveryArm
+
     // MARK: Checking
 
     // A checking error takes a number from 201 to 299, then from 401 onwards, since ownership errors hold 301 to 399.
