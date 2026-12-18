@@ -189,6 +189,39 @@ struct CompilerTests {
         #expect(!text.contains(#"std.print(_: Bool)"#))
     }
 
+    @Test(arguments: ["--emit=checked", "--emit=ir"])
+    func `dumps show enum cases with their tags and payloads alongside ordinary structs`(option: borrowing String) {
+        let source = """
+            enum Terrain { case road, mud }
+            enum Event {
+                case stride(Terrain, sprint: Bool)
+                case snare(armed: Bool)
+                case dusk
+            }
+            struct Target(let bounty: Int)
+            func main() {}
+            """
+        let result = compile([copy option, "a.rayo"], files: ["a.rayo": source]).result
+        #expect(result.exitCode == 0)
+        #expect(result.standardOutput.hasPrefix("""
+            enum Terrain [tag UInt8] {
+              case 0 road
+              case 1 mud
+            }
+
+            enum Event [tag UInt8] {
+              case 0 stride(Terrain, sprint: Bool)
+              case 1 snare(armed: Bool)
+              case 2 dusk
+            }
+
+            struct Target {
+              let bounty: Int
+            }
+
+            """))
+    }
+
     @Test func `'--emit=checked' prints the checked program of a file that checks, and writes nothing`() {
         let compiled = compile(["--emit=checked", "a.rayo"], files: ["a.rayo": "func main() {\n    print(1)\n}"])
         #expect(compiled.result.exitCode == 0 && compiled.result.errors.isEmpty)

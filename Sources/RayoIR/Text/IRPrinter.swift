@@ -3,7 +3,7 @@ import RayoSource
 
 /// Writes Rayo IR as text for a person to read, as `rayoc --emit=ir` prints it.
 ///
-/// The text gives the program's structs, then the function it starts at, then each function, in the order of their
+/// The text lists structs and enums, then the entry point, then each function in the order of their
 /// IDs. A function is named by its module and its name, as `main.f(_: Int)`, so two modules' functions of one name
 /// are two. Its parameters are written as the source writes them, each with its label and its type, after `&` or
 /// `mutable &` where the parameter borrows its argument. A struct's primary initializer is declared with `init`, and
@@ -45,8 +45,7 @@ import RayoSource
 public enum IRPrinter {
     /// `program` as text.
     public static func text(of program: IRProgram) -> String {
-        // Structs and the function a run starts at come before the functions, which name them.
-        var sections = program.types.structs.map(text(of:))
+        var sections = program.types.structs.map { $0.declarationLines.joined(separator: "\n") + "\n" }
         if let main = program.main { sections.append("main \(quoted(program.functions[main].qualifiedName))\n") }
 
         // Each function, in the order of its ID.
@@ -54,23 +53,6 @@ public enum IRPrinter {
             sections.append(text(of: program.functions[id], body: program.bodies[id], in: program))
         }
         return sections.joined(separator: "\n")
-    }
-
-    /// Each field or case gets a line in declaration order.
-    private static func text(of type: StructType) -> String {
-        if let cases = type.cases {
-            let tag = EnumCase.tagType(forCount: cases.count)
-            let lines = cases.enumerated().map { index, item in
-                let parts = zip(item.labels, item.fields).map { label, field in
-                    (label.map { "\($0): " } ?? "") + type.fields[field].type.description
-                }
-                let payload = parts.isEmpty ? "" : "(" + parts.joined(separator: ", ") + ")"
-                return "  case \(index) \(item.name)\(payload)\n"
-            }
-            return "enum \(type.name) [tag \(tag)] {\n\(lines.joined())}\n"
-        }
-        let fields = type.fields.map { "  \($0.kind.rawValue) \($0.name): \($0.type)\n" }.joined()
-        return "struct \(type.name) {\n\(fields)}\n"
     }
 
     /// A function's declaration, followed, where it has a body, by its locals and its blocks.

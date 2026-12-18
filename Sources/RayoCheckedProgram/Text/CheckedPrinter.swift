@@ -1,20 +1,18 @@
 import RayoSource
 
-/// Writes a checked program as text, for a reader to see what checking made of the source.
+/// Prints the program after name resolution and type checking, before lowering to IR.
 ///
-/// The text gives the program's structs, then the function a run starts at, then each function, in the order of
-/// their IDs, each named by its module and its name, with its locals and then its statements. A struct's primary
-/// initializer is declared with `init`, and has no body. Each statement and expression starts a line, and the
-/// expressions and places it holds follow, indented under it. An expression's line ends in its type and its source
-/// range, written `line:column-line:column` after an `@`:
+/// Struct and enum declarations come first, followed by the entry point and the functions it reaches.
+/// Each function lists its locals before its statements. Indentation shows how expressions nest.
+/// Each expression ends with its type and source range.
 ///
 /// ```
 /// func "main.main()"() -> Void {
 ///   let %0 x: Int
 ///   bind %0 @2:9-2:10
 ///     binary add: Int @2:13-2:18
-///       int 1: Int @2:13-2:14
-///       int 2: Int @2:17-2:18
+///       integer 1: Int @2:13-2:14
+///       integer 2: Int @2:17-2:18
 /// }
 /// ```
 public struct CheckedPrinter: ~Copyable {
@@ -25,19 +23,17 @@ public struct CheckedPrinter: ~Copyable {
         self.program = program
     }
 
-    /// `program` as text.
+    /// Returns the text printed by `rayoc --emit=checked`.
     public static func text(of program: CheckedProgram) -> String {
         var printer = CheckedPrinter(program)
         printer.writeProgram()
         return printer.lines.map { $0 + "\n" }.joined()
     }
 
-    /// Writes the structs, the function a run starts at, and each function, a blank line between each two.
     private mutating func writeProgram() {
         for type in program.types.structs {
-            lines.append("struct \(type.name) {")
-            lines += type.fields.map { "  \($0.kind.rawValue) \($0.name): \($0.type)" }
-            lines += ["}", ""]
+            lines += type.declarationLines
+            lines.append("")
         }
         if let main = program.main {
             lines += ["main \(quoted(program.functions[main].qualifiedName))", ""]
