@@ -17,7 +17,7 @@ description: Use when writing or reviewing names, API documentation, inline comm
 
 - Try a clearer name, condition or type first.
 - Explain a non-obvious rule, ordering constraint or failure mode immediately above the lines it governs.
-- Introduce a block only when its purpose is hard to infer from the calls inside it.
+- Follow `code-style` for section boundaries. Describe each step in the language of the task and avoid narrating individual statements.
 - Update or remove stale comments wherever you change code.
 
 ## Wording

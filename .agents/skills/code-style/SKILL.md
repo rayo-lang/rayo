@@ -1,6 +1,6 @@
 ---
 name: code-style
-description: Use when writing or reviewing code to organize files, functions, blocks and lines.
+description: Use when writing or reviewing code to organize files and split functions into logical sections with a short comment above each one.
 ---
 
 # Code style
@@ -19,8 +19,21 @@ description: Use when writing or reviewing code to organize files, functions, bl
 - A function that coordinates steps calls them in order, checks their results and passes values on.
 - Keep the mechanics of each step in its own function, close to the data it reads or changes.
 - Extract a step when a branch prepares data and dispatches work, or when several branches update the same group of locals.
-- Separate distinct steps with one blank line. Keep the lines of a single step together.
+- Extract a repeated sequence on its third use when all three sites implement the same rule.
+- Remove unused parameters, unreachable cases and checks for states the types already exclude.
 - Give a complex expression a named intermediate value when the order of operations is hard to follow.
+
+## Sections within a function
+
+See [a short function with three steps](REFERENCE.md).
+
+- Divide every multi-step body into sections by purpose, even when the whole body fits in ten lines.
+- Start **every section**, including the first, with a short `//` sentence describing what that step accomplishes.
+- Leave exactly one blank line between sections. Keep each description directly above the lines it covers.
+- Start a new section when the purpose changes, such as moving from checking inputs to building a result.
+- Apply the same rule inside initializers, closures, loops, branches and test bodies that contain several steps.
+- Keep a single operation together. A wrapped call, a single expression or a simple dispatch needs no artificial split.
+- Read just the section descriptions in order. They should explain the function's flow without having to read its statements.
 
 ## Limits
 
