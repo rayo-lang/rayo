@@ -6,6 +6,13 @@ struct PlaceTypes {
     let body: IRBody
     let types: TypeTable
 
+    /// A mutable match pointer always refers to its binding. User pointers can point anywhere.
+    func tracked(_ place: consuming Place) -> Place? {
+        guard case .pointee(let pointer) = place.root else { return consume place }
+        guard let binding = body.mutableBindings[pointer] else { return nil }
+        return Place(root: .local(binding), steps: place.steps)
+    }
+
     /// The fields of the struct at `place`. Lowering steps into a field only of a struct, so the place must hold one.
     func fields(ofStructAt place: Place) -> [Field] {
         types.fields(of: type(of: place))

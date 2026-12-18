@@ -2,6 +2,60 @@ import RayoDiagnostics
 import Testing
 
 struct EnumTests {
+    @Test func `moving a mutable payload names the borrowed binding`() {
+        let source = """
+            enum E { case n(Int) }
+            func main() {
+                var e = E.n(1)
+                when mutable e { .n(x) { let y = consume x; print(y) } }
+            }
+            """
+        #expect(errors(source).contains(.moveFromReference(name: "x")))
+    }
+
+    @Test func `a mutable payload cannot also be read by the same call`() {
+        let source = """
+            enum E { case n(Int) }
+            func add(_ a: mutable &Int, _ b: &Int) { a += b }
+            func main() {
+                var e = E.n(1)
+                when mutable e { .n(x) { add(mutable x, x) } }
+            }
+            """
+        #expect(errors(source).contains(.usedWhileMutablyBorrowed(name: "x", borrowed: "x")))
+    }
+
+    @Test func `a nested mutable match keeps its subject exclusive`() {
+        let source = """
+            enum E { case n(Int), box }
+            enum Outer { case wrap(E) }
+            func main() {
+                var e = Outer.wrap(.n(1))
+                when mutable e {
+                    .wrap(inner) {
+                        when mutable inner {
+                            .n(x) { inner = .box; x += 1 }
+                            .box {}
+                        }
+                    }
+                }
+            }
+            """
+        #expect(errors(source).contains(.usedWhileMutablyBorrowed(name: "inner", borrowed: "inner")))
+    }
+
+    @Test func `distinct mutable payload fields can be lent together`() {
+        let source = """
+            enum E { case pair(Int, Int) }
+            func add(_ a: mutable &Int, _ b: &Int) { a += b }
+            func main() {
+                var e = E.pair(1, 2)
+                when mutable e { .pair(x, y) { add(mutable x, y) } }
+            }
+            """
+        #expect(errors(source).isEmpty)
+    }
+
     @Test func `a guard cannot change the borrowed subject of a consuming match`() {
         let source = """
             enum Mode { case off, on(Int) }

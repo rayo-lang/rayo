@@ -47,10 +47,12 @@ struct DependencyState: DataflowState {
             guard let local = place.local else { preconditionFailure("only a 'ref let's local depends on an access") }
             localDependencies[local.index].formUnion(dependencies(of: id).union([id]))
 
-        // An access depends on what its place's value depends on, since the code reaches that value through it. The
-        // compiler tracks no dependence of a value at a pointer's address.
+        // A reborrow through a match pointer keeps the access that supplied the pointer alive.
         case .begin(let id, let access):
-            accessDependencies[id.index] = access.place.local.map(dependencies(of:)) ?? []
+            switch access.place.root {
+            case .local(let local), .pointee(let local):
+                accessDependencies[id.index] = dependencies(of: local)
+            }
 
         // A value stored in a whole local replaces the old one and what it depended on; one stored in a part of it,
         // or at a pointer's address, leaves what the rest of the local's value depends on.

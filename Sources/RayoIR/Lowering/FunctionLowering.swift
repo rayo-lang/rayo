@@ -11,7 +11,7 @@ struct FunctionLowering: ~Copyable {
 
     var builder: FunctionBuilder
     /// A match lends a mutable place once, including the computation of any index in it.
-    var mutablePlaces: [LocalID: Place] = [:]
+    var mutablePointers: [LocalID: LocalID] = [:]
     /// The loops around the code being lowered, innermost last.
     var loops: [Loop] = []
 
@@ -24,6 +24,8 @@ struct FunctionLowering: ~Copyable {
     consuming func body(returning result: RayoType) -> IRBody {
         // End the last block, which a run reaches only in a Void function: the checker makes others return first.
         builder.end(with: result == .void ? .return(nil) : .unreachable)
-        return builder.body()
+        var body = builder.body()
+        for (binding, pointer) in mutablePointers { body.mutableBindings[pointer] = binding }
+        return body
     }
 }

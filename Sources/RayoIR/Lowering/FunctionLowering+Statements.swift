@@ -67,11 +67,7 @@ extension FunctionLowering {
     private mutating func lowerDeclaration(of local: LocalID, at range: SourceRange, givenBy value: CheckedExpr?) {
         if let value, case .place(let source, .lendForChange) = value.kind {
             let borrowed = place(of: source)
-            // Parts of the match subject already lie inside its exclusive access.
-            if let root = source.local, mutablePlaces[root] != nil {
-                mutablePlaces[local] = borrowed
-                return
-            }
+            // A nested match reborrows its payload and keeps the enclosing match live.
             let access = builder.begin(Access(.modify, to: borrowed, at: range))
             let pointer = builder.newTemporary(.pointer(value.type))
             let address = Place(root: .local(pointer))
@@ -79,7 +75,7 @@ extension FunctionLowering {
             let addressOfSubject = Rvalue.call(callee, arguments: [.access(access)])
             builder.emit(addressOfSubject, into: Destination(address, at: range), range: range)
             builder.emit(.depend(address, on: access))
-            mutablePlaces[local] = Place(root: .pointee(of: pointer))
+            mutablePointers[local] = pointer
             return
         }
         builder.emit(.declare(local))

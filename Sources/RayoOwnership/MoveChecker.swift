@@ -25,11 +25,15 @@ enum MoveChecker {
     /// The error at `effect` where it moves a value out of a place that can't give it up, or nil where it doesn't.
     private static func error(at effect: Effect, in places: PlaceTypes) -> Diagnostic? {
         // Only a move takes a value out of its place, and one out of a place that can give its value up is allowed.
-        guard case .move(let place, let range) = effect else { return nil }
-        // Nothing moves out of the memory at a pointer's address, whatever the place inside it.
-        guard let local = place.local else { return Diagnostic(.moveFromPointee, at: range) }
+        guard case .move(let storage, let range) = effect else { return nil }
+        guard let place = places.tracked(storage), let local = place.local else {
+            return Diagnostic(.moveFromPointee, at: range)
+        }
+
+        // A mutable payload can change its value but the enum still owns it.
         let root = places.body.locals[local.index]
-        let source = MoveSource(holder: root.holder, liesInElement: place.steps.contains(where: \.isElement))
+        let holder: MoveSource.Holder = storage.local == nil ? .local(.refLet) : root.holder
+        let source = MoveSource(holder: holder, liesInElement: place.steps.contains(where: \.isElement))
         guard !source.allowsMove else { return nil }
 
         // The error names an element by the array it lies in.
@@ -39,7 +43,8 @@ enum MoveChecker {
         }
 
         // Any other place that can't give its value up lies in a local of the source that doesn't own its value.
-        guard case .source(let local, let kind, _, _) = root, let name = places.sourceName(of: place) else {
+        guard case .source(let local, _, _, _) = root, case .local(let kind) = holder,
+              let name = places.sourceName(of: place) else {
             preconditionFailure("a temporary owns its value, and a local of the source names each place inside it")
         }
 
