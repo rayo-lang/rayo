@@ -16,8 +16,8 @@ struct ChangedPlace {
     /// The kind of local that refuses `change` of the place, or nil where code may change it so.
     func refusal(of change: PlaceChange) -> ReadOnlyLocal? {
         switch local {
-        // Each owns its value, or borrows its caller's place for change, so it may change whole or part by part.
-        case .var, .parameter(.owned), .parameter(.mutable): nil
+        // Each owns its value or borrows a place for change, so it may change whole or part by part.
+        case .var, .refVar, .parameter(.owned), .parameter(.mutable): nil
         case .parameter(.borrowed): .borrowedParameter
         case .ownedPayload: givesWholeValue(change) ? .ownedPayload : nil
         // A store gives a `let` or a `ref let` its value whole, and the initialization check says which stores may.

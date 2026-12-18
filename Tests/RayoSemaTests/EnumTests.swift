@@ -6,6 +6,47 @@ import RayoSyntax
 import Testing
 
 struct EnumTests {
+    @Test func `a nested match can borrow or copy a mutable payload but cannot consume it`() {
+        let source = """
+            enum Inner { case n(Int) }
+            enum Outer { case item(Inner) }
+            func f(_ e: mutable &Outer) {
+                when mutable e { .item(i) { when i { .n(x) { _ = x } } } }
+            }
+            """
+        let marks = PlaceMarks("i", mayMove: false, mayLend: true, mayLendForChange: true)
+        #expect(errors(source) == [.bareEnumSubject(marks: marks)])
+    }
+
+    @Test func `a match whose arms all leave has no result type to infer`() {
+        let source = """
+            enum E { case a, b }
+            func f(_ e: E) {
+                let x = when e { .a { return } .b { return } }
+                _ = x
+            }
+            """
+        #expect(errors(source) == [.matchLeavesEveryArm])
+    }
+
+    @Test(arguments: [
+        ("_ e: &E", "e", "'copy e' or '&e'"),
+        ("_ e: mutable &E", "e", "'copy e', '&e' or 'mutable e'"),
+        ("_ e: E", "e", "'consume e', 'copy e', '&e' or 'mutable e'"),
+        ("_ a: mutable &[2 of E]", "a[0]", "'copy a[0]', '&a[0]' or 'mutable a[0]'"),
+        ("_ b: mutable &Box", "b.e", "'copy b.e' or '&b.e'"),
+    ])
+    func `a bare match suggests only marks the subject accepts`(
+        parameter: consuming String, subject: consuming String, marks: consuming String,
+    ) {
+        let source = """
+            enum E { case on(Int), off }
+            struct Box(let e: E)
+            func f(\(parameter)) { when \(subject) { .on(_) {} .off {} } }
+            """
+        #expect(errors(source).map(\.message) == ["write \(marks) as the subject of 'when'"])
+    }
+
     @Test func `repeated names are invalid even in a later alternative`() {
         let source = """
             enum E { case one(Int), pair(Int, Int) }
@@ -33,7 +74,8 @@ struct EnumTests {
             }
             """
         let issues = diagnostics(source)
-        #expect(issues.map(\.code) == [.bareEnumSubject])
+        let marks = PlaceMarks("e", mayMove: false, mayLend: false)
+        #expect(issues.map(\.code) == [.bareEnumSubject(marks: marks)])
         #expect(coveredText(issues, in: source) == ["e"])
     }
 

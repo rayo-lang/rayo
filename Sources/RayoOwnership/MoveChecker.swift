@@ -2,13 +2,9 @@ import RayoCheckedProgram
 import RayoDiagnostics
 import RayoIR
 
-/// Checks that a program moves no value out of a place that can't give it up: a parameter whose value is its caller's,
-/// a `ref let`, whose value is the place's it refers to, an array's element, which its array holds for as long as the
-/// array holds a value, or the place at a pointer's address, whose value the compiler doesn't track.
+/// Checks that each move takes a value from a place the program owns and can leave empty.
 enum MoveChecker {
-    /// Reports each move out of a parameter whose value is its caller's, out of a `ref let`, out of an array's
-    /// element, out of a place at a pointer's address, or out of a part inside any of them, in every block of the body
-    /// whose places `places` gives the types of, whether or not a path reaches it.
+    /// Reports invalid moves in every block, including those no path reaches.
     static func errors(in places: PlaceTypes) -> [Diagnostic] {
         var errors: [Diagnostic] = []
         for block in places.body.blocks {
@@ -30,10 +26,8 @@ enum MoveChecker {
             return Diagnostic(.moveFromPointee, at: range)
         }
 
-        // A mutable payload can change its value but the enum still owns it.
         let root = places.body.locals[local.index]
-        let holder: MoveSource.Holder = storage.local == nil ? .local(.refLet) : root.holder
-        let source = MoveSource(holder: holder, liesInElement: place.steps.contains(where: \.isElement))
+        let source = MoveSource(holder: root.holder, liesInElement: place.steps.contains(where: \.isElement))
         guard !source.allowsMove else { return nil }
 
         // The error names an element by the array it lies in.
@@ -43,7 +37,7 @@ enum MoveChecker {
         }
 
         // Any other place that can't give its value up lies in a local of the source that doesn't own its value.
-        guard case .source(let local, _, _, _) = root, case .local(let kind) = holder,
+        guard case .source(let local, let kind, _, _) = root,
               let name = places.sourceName(of: place) else {
             preconditionFailure("a temporary owns its value, and a local of the source names each place inside it")
         }
@@ -60,8 +54,8 @@ enum MoveChecker {
         // A parameter that doesn't own its value can't give it up.
         case .parameter:
             part.map { .moveFieldFromParameter(field: $0, parameter: local) } ?? .moveFromParameter(name: local)
-        // Nor can a `ref let`, whose value is the place's it refers to.
-        case .refLet:
+        // A reference can never give up the value it refers to.
+        case .refLet, .refVar:
             part.map { .moveFieldFromReference(field: $0, local: local) } ?? .moveFromReference(name: local)
         case .let, .var, .ownedPayload:
             preconditionFailure("a 'let' or a 'var' owns its value")

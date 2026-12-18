@@ -171,8 +171,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(321, error: "'when' leaves out {cases}")
     case missingCases(cases: String)
 
-    @Code(322, error: "write '&', 'mutable', 'consume' or 'copy' before the enum place")
-    case bareEnumSubject
+    @Code(322, error: "write {marks} as the subject of 'when'")
+    case bareEnumSubject(marks: PlaceMarks)
 
     @Code(323, error: "the pattern doesn't match a case of '{name}'")
     case invalidPattern(name: String)
@@ -188,6 +188,9 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(327, error: "enums without cases aren't supported yet")
     case unsupportedEmptyEnum
+
+    @Code(328, error: "every arm of 'when' exits, so there is no value to infer a type from")
+    case matchLeavesEveryArm
 
     // MARK: Checking
 

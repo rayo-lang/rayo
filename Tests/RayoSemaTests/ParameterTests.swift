@@ -93,7 +93,7 @@ struct ParameterTests {
 
     // A bare `mutable &T` given to a `&T` reborrows, as `&r` does, so it isn't a shared reference.
     @Test(arguments: [
-        (LocalKind.refLet, true), (.parameter(.borrowed), true), (.parameter(.mutable), false),
+        (LocalKind.refLet, true), (.refVar, false), (.parameter(.borrowed), true), (.parameter(.mutable), false),
         (.parameter(.owned), false), (.let, false), (.var, false),
     ])
     func `a 'ref let' and a parameter that borrows its argument hold a shared reference, and no other local does`(

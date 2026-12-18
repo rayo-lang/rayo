@@ -65,7 +65,7 @@ private extension CheckedExpr {
             otherwise.addCalledFunctions(to: &called)
         case .block(let statements, let value):
             statements.forEach { $0.addCalledFunctions(to: &called) }
-            value.addCalledFunctions(to: &called)
+            value?.addCalledFunctions(to: &called)
         case .arrayLiteral(let elements):
             elements.forEach { $0.addCalledFunctions(to: &called) }
         }

@@ -159,7 +159,7 @@ struct WhenChecker: ~Copyable {
             }
             return held(consume owned, kind: .let)
         case .waiting(let mutable as MutablyLentPlace):
-            return held(mutable.placeExpression, kind: .var)
+            return held(mutable.placeExpression, kind: .refVar)
         case .waiting(let borrow as LentPlace):
             if borrow.place.liesInTemporary {
                 guard var temporary = held(borrow.placeExpression(as: .lend), kind: .let) else { return nil }
@@ -167,10 +167,19 @@ struct WhenChecker: ~Copyable {
                 return temporary
             }
             return held(borrow.placeExpression(as: .borrow), kind: .refLet)
+        case .waiting(let bare as BarePlace):
+            let position = Position.matchSubject(borrowAllowed(for: bare.place))
+            guard let settled = expressions.given(bare, to: position) else { return nil }
+            return held(consume settled, kind: .let)
         default:
-            guard let settled = expressions.settled(value, toward: nil, at: .matchSubject) else { return nil }
+            guard let settled = expressions.settled(value, toward: nil, at: .matchSubject(.none)) else { return nil }
             return held(consume settled, kind: .let)
         }
+    }
+
+    private func borrowAllowed(for place: borrowing CheckedPlace) -> Position.MatchBorrow {
+        let rules = MutablyLentPlaceRules(expressions: expressions, isLentForAddress: false)
+        return rules.refusal(toLend: place) == nil ? .mutable : .shared
     }
 
     private func held(_ value: consuming CheckedExpr, kind: consuming LocalKind) -> Subject? {
@@ -323,7 +332,7 @@ struct WhenChecker: ~Copyable {
 
         let use: PlaceUse = switch kind {
         case .refLet: .borrow
-        case .var: .lendForChange
+        case .refVar: .lendForChange
         default: .move
         }
         var owner: Subject?
@@ -366,25 +375,36 @@ struct WhenChecker: ~Copyable {
     private func joined(
         _ branches: consuming [(CheckedExpr, IfValue.Branch)], prefix: consuming [CheckedStmt],
     ) -> CheckedValue? {
-        guard var tail = branches.last?.1 else { return nil }
-        for (condition, branch) in branches.dropLast().reversed() {
+        guard let result = folded(consume branches) else { return nil }
+        let statements = prefix + result.statements
+        return switch result.end {
+        case .value(let value):
+            .waiting(BlockValue(statements: consume statements, value: consume value, range: range))
+        case .leaves:
+            .waiting(ExitingMatch(statements: consume statements, range: range))
+        case .void:
+            .typed(CheckedExpr(kind: .block(statements: consume statements, value: nil), type: .void, range: range))
+        }
+    }
+
+    /// Build the match from the last arm back so each failed test leads to the remaining arms.
+    private func folded(_ branches: consuming [(CheckedExpr, IfValue.Branch)]) -> IfValue.Branch? {
+        var remaining = consume branches
+        guard var tail = remaining.popLast()?.1 else { return nil }
+        while let (condition, branch) = remaining.popLast() {
             // A suffix in which all paths leave cannot constrain the type of an earlier arm.
             if !branch.end.isReached && !tail.end.isReached {
                 let yes = CheckedBranch(statements: branch.statements, value: nil)
                 let no = CheckedBranch(statements: tail.statements, value: nil)
-                let kind = CheckedExprKind.if(condition: condition, then: yes, otherwise: no)
-                let exit = CheckedExpr(kind: kind, type: .void, range: range)
-                tail = IfValue.Branch(statements: [.expression(exit)], end: .leaves)
+                let kind = CheckedExprKind.if(condition: consume condition, then: consume yes, otherwise: consume no)
+                let exit = CheckedExpr(kind: consume kind, type: .void, range: range)
+                tail = IfValue.Branch(statements: [.expression(consume exit)], end: .leaves)
                 continue
             }
-            let value = IfValue(condition: condition, then: branch, otherwise: tail, range: range, in: declarations)
-            tail = IfValue.Branch(statements: [], end: .value(.waiting(value)))
+            let value = IfValue(condition: consume condition, then: consume branch, otherwise: consume tail,
+                                range: range, in: declarations)
+            tail = IfValue.Branch(statements: [], end: .value(.waiting(consume value)))
         }
-        if let value = tail.end.value {
-            return .waiting(BlockValue(statements: prefix + tail.statements, value: value, range: range))
-        }
-        let empty = IfValue.Branch(statements: [], end: .void(at: range))
-        let value = IfValue(condition: truth, then: tail, otherwise: empty, range: range, in: declarations)
-        return .waiting(BlockValue(statements: prefix, value: .waiting(value), range: range))
+        return consume tail
     }
 }

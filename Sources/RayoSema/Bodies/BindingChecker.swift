@@ -217,7 +217,7 @@ private extension CheckedExpr {
         case .if(_, let then, let otherwise):
             [then, otherwise].flatMap { $0.value?.handedPlaces ?? [] }
         case .block(_, let value):
-            value.handedPlaces
+            value?.handedPlaces ?? []
         case .integerLiteral, .boolLiteral, .copy, .consume, .arrayCount, .unary, .binary, .call, .arrayLiteral,
              .filledArray:
             []
