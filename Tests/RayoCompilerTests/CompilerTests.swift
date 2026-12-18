@@ -72,6 +72,28 @@ struct CompilerTests {
         #expect(isObjectFile(files.written["game.o"] ?? []))
     }
 
+    @Test(arguments: ["--emit=checked", "--emit=ir"])
+    func `nested matches identify each case and its own payload in both dumps`(option: borrowing String) {
+        let source = """
+            enum Inner { case idle, hit(Int) }
+            enum Outer { case empty, other(Bool), wrap(Inner) }
+            func main() {
+                let event = Outer.wrap(.hit(3))
+                when &event {
+                    .wrap(.hit(n)) where n > 0 { print(n) }
+                    else {}
+                }
+            }
+            """
+        let result = compile([copy option, "a.rayo"], files: ["a.rayo": source]).result
+        #expect(result.errors.isEmpty)
+        #expect(result.standardOutput.contains("is_case .wrap"))
+        #expect(result.standardOutput.contains("is_case .hit"))
+        #expect(!result.standardOutput.contains(".discriminant"))
+        #expect(result.standardOutput.contains(".wrap[0]"))
+        #expect(result.standardOutput.contains(".hit[0]"))
+    }
+
     @Test(arguments: [["--parse"], ["--check"], ["--emit=checked"], ["--emit=ir"], ["-o", "a.o"]])
     func `only parsing stops before ownership errors block output`(options: borrowing [String]) {
         let source = """

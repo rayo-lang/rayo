@@ -32,6 +32,8 @@ public indirect enum CheckedExprKind: Sendable {
     /// The count of the array a place holds, a UInt that the array's type fixes. It uses the array, which must hold
     /// a value, but loads none of it, and what naming the place does still runs, such as a call that gives its root.
     case arrayCount(CheckedPlace, count: Int)
+    /// Tests the active case without reading or taking its payload.
+    case isCase(CheckedPlace, EnumCaseID)
     case unary(CheckedUnaryOperator, CheckedExpr)
     case binary(CheckedBinaryOperator, CheckedExpr, CheckedExpr)
     /// A call of the callee with the arguments, and what the callee may do through pointers.

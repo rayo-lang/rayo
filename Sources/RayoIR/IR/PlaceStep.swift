@@ -5,6 +5,10 @@ import RayoCheckedProgram
 public enum PlaceStep: Hashable, Comparable, Sendable {
     /// Steps into a struct's field, by its place in its struct's declaration.
     case field(Int)
+    /// The active case, independent of its payload.
+    case discriminant
+    /// A position within one case, after the match has selected it.
+    case payload(EnumCaseID, Int)
     /// Steps into an array's element at an index the IR writes, which lies below the array's count.
     case element(Int)
     /// Steps into an array's element at the index a UInt local holds, which an `index` operation that stored it
@@ -15,17 +19,21 @@ public enum PlaceStep: Hashable, Comparable, Sendable {
     /// holds.
     func type(from holder: RayoType, types: TypeTable) -> RayoType {
         switch (self, holder) {
-        case (.field(let index), .named(.structure(let id))): types[id].fields[index].type
-        case (.element, .array(_, let element)), (.elementAt, .array(_, let element)): element
+        case (.field(let index), .named(.structure(let id))): return types[id].fields[index].type
+        case (.discriminant, .named(.structure(let id))):
+            guard let cases = types[id].cases else { preconditionFailure("only an enum has a discriminant") }
+            return .scalar(EnumCase.tagType(forCount: cases.count))
+        case (.payload(let variant, let position), .named(.structure(let id))):
+            let type = types[id]
+            return type.fields[type.payloadField(of: variant, at: position)].type
+        case (.element, .array(_, let element)), (.elementAt, .array(_, let element)): return element
         // Lowering steps into a field only of a struct, and into an element only of an array.
-        case (.field, _), (.element, _), (.elementAt, _):
+        case (.field, _), (.discriminant, _), (.payload, _), (.element, _), (.elementAt, _):
             preconditionFailure("the IR steps into a part of \(holder), which has none")
         }
     }
 
-    /// Whether the step may lead into the same part as `other` does, from one value. Two fields are one part where
-    /// they are one field, and so are two elements at indices the IR writes. An element at an index a local holds
-    /// may be any element.
+    /// Compares steps within the same layout. An index held in a local may select any element.
     func mayLeadToSamePart(as other: PlaceStep) -> Bool {
         switch (self, other) {
         case (.elementAt, .element), (.elementAt, .elementAt), (.element, .elementAt): true

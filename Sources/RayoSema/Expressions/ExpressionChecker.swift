@@ -411,7 +411,7 @@ struct ExpressionChecker {
             temporary(holding: value)?.place
         }
         guard let place else { return nil }
-        let field = place.appending(.field(0, range: value.range))
+        let field = place.appending(.discriminant(range: value.range))
         return CheckedExpr(kind: .place(field, .lend), type: .scalar(tag), range: value.range)
     }
 

@@ -309,10 +309,11 @@ struct EnumTests {
             func main() {
                 let last = Wide.c256
                 print(last != .c0)
+                when last { .c0 { print(0) } .c256 { print(1) } else { print(2) } }
                 unsafe { print(Int(ptr(to: last).cast(to: UInt16.self).pointee)) }
             }
             """
-        #expect(run(source) == CommandResult(exitCode: 0, output: "true\n256\n", errors: ""))
+        #expect(run(source) == CommandResult(exitCode: 0, output: "true\n1\n256\n", errors: ""))
     }
 
     @Test func `a single empty case can be matched for its effect`() {

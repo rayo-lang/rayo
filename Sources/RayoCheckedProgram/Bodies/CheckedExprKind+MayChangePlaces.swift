@@ -7,7 +7,7 @@ extension CheckedExprKind {
             false
         case .place(let place, let use):
             use == .move || use == .lendForChange || place.mayChangePlaces
-        case .copy(let place), .arrayCount(let place, _):
+        case .copy(let place), .arrayCount(let place, _), .isCase(let place, _):
             place.mayChangePlaces
         case .consume:
             true

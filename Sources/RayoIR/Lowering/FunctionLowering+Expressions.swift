@@ -78,7 +78,7 @@ extension FunctionLowering {
         // Any other value, an `if`, a copy or a consume included, is computed into a temporary, from where it is read.
         // So a copy is made, and a move made, where the source writes it: a later operand that changes the copied
         // place leaves the copy as it was, and one that uses the consumed place finds it moved.
-        case .copy, .consume, .unary, .binary, .call, .if, .arrayLiteral, .filledArray, .block(_, nil):
+        case .copy, .consume, .isCase, .unary, .binary, .call, .if, .arrayLiteral, .filledArray, .block(_, nil):
             .read(Place(root: .local(temporary(holding: expr))), at: expr.range)
         // A block's value is its operand, after its statements, so a place it ends in is read where the operation
         // that uses the block reads it.
@@ -109,6 +109,8 @@ extension FunctionLowering {
     private mutating func step(_ step: CheckedPlaceStep) -> PlaceStep {
         switch step {
         case .field(let index, _): .field(index)
+        case .discriminant: .discriminant
+        case .payload(let variant, let index, _): .payload(variant, index)
         case .element(let index, let count, _): elementStep(at: index, below: count)
         }
     }
@@ -157,6 +159,8 @@ extension FunctionLowering {
         // a block, which runs its statements first.
         case .integerLiteral, .boolLiteral, .place, .arrayCount, .binary(.and, _, _), .binary(.or, _, _), .if, .block:
             .operand(operand(of: expr))
+        case .isCase(let subject, let variant):
+            .isCase(place(of: subject), variant, at: expr.range)
         // A copy reads the place it copies, whatever its position does with the value.
         case .copy(let place):
             .operand(.read(self.place(of: place), at: expr.range))

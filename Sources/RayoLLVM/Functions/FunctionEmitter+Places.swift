@@ -131,6 +131,14 @@ extension FunctionEmitter {
             // A field lies inside the value that holds it.
             case .field(let field):
                 address = fieldAddress(of: field, in: address, with: builder)
+            case .discriminant:
+                address = fieldAddress(of: 0, in: address, with: builder)
+            case .payload(let variant, let index):
+                guard case .named(.structure(let id)) = address.type else {
+                    preconditionFailure("only an enum has a payload")
+                }
+                let field = types.table[id].payloadField(of: variant, at: index)
+                address = fieldAddress(of: field, in: address, with: builder)
 
             // An element lies inside the array that holds it, at an index the IR writes or one a local holds.
             case .element(let index):

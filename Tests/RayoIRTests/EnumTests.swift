@@ -1,8 +1,51 @@
+import RayoCheckedProgram
 import RayoIR
 import RayoLoweringTestSupport
 import Testing
 
 struct EnumTests {
+    @Test func `a nested match tests discriminants before borrowing the selected payload`() throws {
+        let program = try lowered("""
+            enum Inner { case idle, hit(Int) }
+            enum Outer { case miss(Bool), wrap(Inner) }
+            func main() {
+                let e = Outer.wrap(.hit(5))
+                when &e { .wrap(.hit(n)) { _ = copy n } else {} }
+            }
+            """)
+        let body = try program.body(of: "main.main()")
+        let wrap = EnumCaseID(index: 1, name: "wrap")
+        let hit = EnumCaseID(index: 1, name: "hit")
+        let inner = PlaceStep.payload(wrap, 0)
+        let number = PlaceStep.payload(hit, 0)
+        var reads: [[PlaceStep]] = []
+        var borrows: [[PlaceStep]] = []
+        for block in body.blocks {
+            block.forEachEffect { effect in
+                switch effect {
+                case .read(let place, _) where !place.steps.isEmpty: reads.append(place.steps)
+                case .begin(_, let access) where !access.place.steps.isEmpty: borrows.append(access.place.steps)
+                default: break
+                }
+            }
+        }
+        #expect(reads.contains([.discriminant]))
+        #expect(reads.contains([inner, .discriminant]))
+        #expect(borrows == [[inner, number]])
+    }
+
+    @Test func `payloads of distinct cases may alias even when their nested fields differ`() {
+        let first = EnumCaseID(index: 0, name: "first")
+        let second = EnumCaseID(index: 1, name: "second")
+        let root = Place(root: .local(LocalID(index: 0)))
+        let a = root.appending(.payload(first, 0))
+        let b = root.appending(.payload(second, 0))
+        #expect(a.appending(.field(0)).mayOverlap(b.appending(.field(1))))
+        #expect(!a.mayOverlap(root.appending(.payload(first, 1))))
+        #expect(!a.mayOverlap(root.appending(.discriminant)))
+        #expect(!a.mustContain(b))
+    }
+
     @Test func `nested grouped patterns share a single copy of the innermost body`() throws {
         let nested = (0..<5).reduce("record()") { body, _ in "when e { .a, .b { \(body) } }" }
         let program = try lowered("""

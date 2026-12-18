@@ -40,6 +40,8 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
                 let field = expressions.file.declarations.types.fields(of: structID(of: type))[index]
                 if field.kind == .let { return (.changeOfLetField(field: field.name), range) }
                 type = field.type
+            case .payload, .discriminant:
+                preconditionFailure("a mutable match lends its bindings through locals")
             case .element:
                 guard case .array(_, let element) = type else { preconditionFailure("an element is an array's") }
                 type = element

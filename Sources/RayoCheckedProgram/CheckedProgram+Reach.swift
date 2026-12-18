@@ -46,7 +46,8 @@ private extension CheckedExpr {
         switch kind {
         case .integerLiteral, .boolLiteral:
             break
-        case .place(let place, _), .copy(let place), .consume(let place), .arrayCount(let place, _):
+        case .place(let place, _), .copy(let place), .consume(let place), .arrayCount(let place, _),
+             .isCase(let place, _):
             place.addCalledFunctions(to: &called)
         case .unary(_, let operand), .filledArray(let operand):
             operand.addCalledFunctions(to: &called)

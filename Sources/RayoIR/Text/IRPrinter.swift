@@ -121,6 +121,8 @@ public enum IRPrinter {
         switch value {
         case .operand(let operand):
             "operand \(text(of: operand))"
+        case .isCase(let subject, let variant, _):
+            "is_case .\(variant.name) \(text(of: subject))"
         case .unary(let op, let operand):
             "\(name(of: op)) \(text(of: operand))"
         case .binary(let op, let left, let right):
@@ -186,6 +188,8 @@ public enum IRPrinter {
         let steps = place.steps.map { step in
             switch step {
             case .field(let index): ".\(index)"
+            case .discriminant: ".discriminant"
+            case .payload(let variant, let index): ".\(variant.name)[\(index)]"
             case .element(let index): "[\(index)]"
             case .elementAt(let local): "[%\(local.index)]"
             }

@@ -1,3 +1,4 @@
+import RayoCheckedProgram
 import RayoIR
 import Testing
 
@@ -29,9 +30,10 @@ struct EnumLifetimeTests {
 
         let transfer: [Event] = subject == "consume pair" ? [.movePair, .retirePair] : []
         let ignored: [Event] = subject == "consume pair" ? transfer : [.retirePair]
+        let hits = EnumCaseID(index: 0, name: "hits")
         #expect(paths == [
-            transfer + [.movePart([.field(1)]), .retirePair, .retireHit("first")],
-            transfer + [.movePart([.field(2)]), .retirePair, .retireHit("second")],
+            transfer + [.movePart([.payload(hits, 0)]), .retirePair, .retireHit("first")],
+            transfer + [.movePart([.payload(hits, 1)]), .retirePair, .retireHit("second")],
             ignored,
         ])
     }

@@ -169,6 +169,13 @@ struct FunctionEmitter {
         // An operand's value is copied as it is.
         case .operand(let operand):
             copyValue(of: operand, into: destination, with: program.builder)
+        case .isCase(let subject, let variant, _):
+            let tag = address(of: subject.appending(.discriminant), with: program.builder)
+            guard case .scalar(let scalar) = tag.type else { preconditionFailure("an enum tag is an integer") }
+            let expected = types.format(of: scalar).constant(Int128(variant.index)).anyValue
+            let actual = whole(.place(tag), with: program.builder)
+            let matches = operators.emit(.equal, actual, expected, of: tag.type, at: range, in: program)
+            keep(matches, in: destination, with: program.builder)
 
         // An operator computes on its operands' values, as their type says.
         case .unary(let op, let operand):
