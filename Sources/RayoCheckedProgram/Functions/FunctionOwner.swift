@@ -1,9 +1,9 @@
-/// What a function is declared in: its module, or the body of a struct.
+/// Where a function is declared and whether it needs an instance.
 public enum FunctionOwner: Equatable, Sendable {
-    /// One of the module's own functions.
+    /// The module declares the function outside any type.
     case module
-    /// A static function of the struct, which a call reaches through the struct.
+    /// A call uses the struct or enum name to select the function.
     case staticFunction(of: StructID)
-    /// A method of the struct, which takes its receiver as its first parameter, `self`.
+    /// A method takes the instance as its first argument, `self`.
     case method(of: StructID)
 }

@@ -1,15 +1,14 @@
-/// What a program declares of a function: how a call reaches it, and what kind of function it is.
+/// A function's name, parameter types, return type, and place in the program.
 public struct FunctionDeclaration: Equatable, Sendable {
-    /// The function's name and parameters, such as `f(_: Int)`, which an error shows it by, and which no other
-    /// function of its module has.
+    /// Error messages include the parameter labels and types to distinguish overloads.
     public var name: String
-    /// The module that declares the function: `main` for a program's own functions, and `std` for std's.
+    /// The program's functions belong to `main` and the standard library's to `std`.
     public var module: ModuleName
-    /// The parameters, in order.
+    /// Parameters appear in declaration order.
     public var parameters: [FunctionParameter]
     public var result: RayoType
     public var kind: FunctionKind
-    /// What the function is declared in: its module, or the body of a struct.
+    /// The module, struct, or enum that declares the function.
     public var owner: FunctionOwner
 
     public init(
@@ -24,18 +23,17 @@ public struct FunctionDeclaration: Equatable, Sendable {
         self.owner = owner
     }
 
-    /// The name qualified by the module, such as `main.f(_: Int)`, which no other function of the program has.
+    /// Adding the module name makes the name unique across the program.
     public var qualifiedName: String {
         module.qualifying(name)
     }
 
-    /// The name before the parameters, which holds a struct's function's struct, such as `f` or `Enemy.boss`.
+    /// The name without the parameter list, keeping the type name in `Enemy.boss`.
     private var baseName: String {
         String(name.prefix { $0 != "(" })
     }
 
-    /// The name the function's own declaration writes, without its struct's, such as `f`, or `boss` for
-    /// `Enemy.boss`.
+    /// The name alone, such as `boss` in `Enemy.boss`.
     public var ownName: String {
         switch owner {
         case .module: baseName
@@ -43,35 +41,31 @@ public struct FunctionDeclaration: Equatable, Sendable {
         }
     }
 
-    /// The name of a function called `base`, spelling each parameter's label, convention and type: `f(_: &Int)`.
+    /// Formats the name with each parameter's label, ownership, and type, as in `f(_: &Int)`.
     public static func name(_ base: String, parameters: [FunctionParameter]) -> String {
         name(base, parameters: parameters.map { (label: $0.label, type: $0.convention.spelling(of: $0.type)) })
     }
 
-    /// The name of a function called `base`, given each parameter's label and its type as already spelled, such as
-    /// `&Int`.
+    /// Formats the name using the supplied type spellings, including any ownership markers.
     public static func name(_ base: String, parameters: [(label: String?, type: String)]) -> String {
         let parameterList = parameters.map { "\($0.label ?? "_"): \($0.type)" }.joined(separator: ", ")
         return "\(base)(\(parameterList))"
     }
 }
 
-/// What kind of function a declaration declares.
+/// How the program provides a function's implementation.
 public enum FunctionKind: Equatable, Sendable {
-    /// A function the source writes.
+    /// The Rayo source defines the function body.
     case written
-    /// A struct's primary initializer, which the struct declares with no body: it takes each field's value, owned,
-    /// in the order the struct declares its fields, and makes the struct of them.
+    /// The compiler builds the struct from owned arguments in field order.
     case primaryInitializer(StructID)
+    /// The compiler builds an enum value from the case tag and any payload.
+    /// Tags start at zero and follow declaration order, so moving a case can change its tag.
     case enumCase(StructID, tag: Int)
-    /// A C function that the program declares with `extern(c)` and a linked library defines. Calls reach it by its C
-    /// name, `symbol`, in the target's C calling convention, and pass it only integers, Bools and pointers. Two
-    /// modules may each declare a C function of one symbol, with the same types, which is one function to C.
+    /// A linked library provides the C function. Modules that declare the same C name and types share it.
     case external(symbol: String)
 
-    /// The words the program's text starts the declaration with: `func` for a function the source writes, `init` for
-    /// a primary initializer, and, for a C function, `extern(c, "symbol") func`, which states its symbol, since no
-    /// rule gives it from the function's name.
+    /// The text that starts the printed declaration. For a C function, this includes its C name.
     public var keyword: String {
         switch self {
         case .written: "func"

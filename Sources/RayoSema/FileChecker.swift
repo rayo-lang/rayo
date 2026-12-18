@@ -634,25 +634,25 @@ final class FileChecker {
     }
 }
 
-/// A function as the checker declares it: what a call needs to know about it, and where its body comes from.
+/// The signature used to check calls and the information needed to check the function itself.
 private struct DeclaredFunction {
-    /// Where a declared function's body comes from.
+    /// How the checker finds the function body or determines that it needs none.
     enum Kind {
-        /// A function the source writes, whose declaration holds its body.
+        /// The checker reads the body from the Rayo declaration.
         case written(FuncDecl)
-        /// The primary initializer of a struct, which has no body.
+        /// The struct's fields supply the initializer's parameters.
         case primaryInitializer(StructID)
+        /// The case's payload supplies the parameters. Its position in the enum gives it a zero-based tag.
         case enumCase(StructID, tag: Int)
-        /// A C function the source declares, whose body a linked library holds.
+        /// A linked library supplies the body of the C function.
         case external(ExternFuncDecl)
 
-        /// The kind the checked program gives the function.
+        /// Keeps the details needed to compile calls after type checking.
         var functionKind: FunctionKind {
             switch self {
             case .written: .written
             case .primaryInitializer(let id): .primaryInitializer(id)
             case .enumCase(let id, let tag): .enumCase(id, tag: tag)
-            // A C function's symbol is its C name, which the declaration writes.
             case .external(let declaration): .external(symbol: declaration.name)
             }
         }
