@@ -8,27 +8,24 @@ import RayoSource
 import RayoStd
 import RayoSyntax
 
-extension Compilation where Value == Compiler.Trees {
-    consuming func checkSemantics(for target: consuming Target = .host) -> Compilation<Compiler.Checked> {
+extension Compilation where Value == ParsedProgram {
+    consuming func check(
+        for target: consuming Target = .host, requiringMain: consuming Bool = false,
+    ) -> Compilation<CheckedProgram> {
         then { trees, errors in
             let checked = Checker.check(trees.file, seeing: trees.prelude, for: target)
             errors += checked.diagnostics
-            return ProgramResult(program: checked.program, mainMayHaveFailed: checked.mainMayHaveFailed)
+            // A failed declaration may already explain the missing entry point.
+            if requiringMain && checked.program.main == nil && !checked.mainMayHaveFailed {
+                let start = SourceLocation(line: 1, column: 1, offset: 0)
+                errors.append(Diagnostic(.noMain, at: SourceRange(start, start)))
+            }
+            return checked.program
         }
-    }
-
-    /// The common path for checking, printing IR and building an object file.
-    consuming func frontEnd(for target: consuming Target = .host) -> Compilation<Compiler.Lowered> {
-        checkSemantics(for: consume target)
-            .then(Compiler.lowerAndCheckOwnership)
     }
 }
 
 extension Compiler {
-    typealias Trees = (file: SourceFile, prelude: SourceFile)
-    typealias Checked = ProgramResult<CheckedProgram>
-    typealias Lowered = ProgramResult<IRProgram>
-
     static let preludeFile = SourceFileID(index: 1)
 
     static func sourcePaths(compiling path: borrowing String) -> SourcePaths {
@@ -38,13 +35,14 @@ extension Compiler {
     /// Parse both files even if one is invalid so diagnostics include both sources.
     static func parse(
         _ path: borrowing String, readFile: borrowing (String) -> [UInt8]?, prelude: consuming [UInt8] = Std.prelude,
-    ) throws(CompilationError) -> Compilation<Trees> {
+    ) throws(CompilationError) -> Compilation<ParsedProgram> {
         let source = try source(at: path, readFile: readFile)
         var errors: [Diagnostic] = []
         let file = syntaxTree(of: consume source, in: .compiled, errors: &errors)
         let standard = syntaxTree(of: consume prelude, in: preludeFile, errors: &errors)
         guard let file, let standard else { return Compilation(value: nil, diagnostics: consume errors) }
-        return Compilation(value: (consume file, consume standard), diagnostics: consume errors)
+        let parsed = ParsedProgram(file: consume file, prelude: consume standard)
+        return Compilation(value: consume parsed, diagnostics: consume errors)
     }
 
     /// The bytes of the source file at `path`, which `readFile` reads. A file it can't read stops the compile.
@@ -52,7 +50,7 @@ extension Compiler {
         at path: borrowing String, readFile: borrowing (String) -> [UInt8]?,
     ) throws(CompilationError) -> [UInt8] {
         // A file that can't be read leaves nothing to compile.
-        guard let source = readFile(path) else { throw .failed("can't read '\(path)'") }
+        guard let source = readFile(path) else { throw .cannotRead(copy path) }
         return source
     }
 
@@ -65,24 +63,14 @@ extension Compiler {
         return tree
     }
 
-    /// Ownership checks run even when the caller wants to print the earlier checked program.
-    static func lowerAndCheckOwnership(_ checked: borrowing Checked, errors: inout [Diagnostic]) -> Lowered {
-        let ir = Lowering.lower(checked.program)
+    /// Lower the checked program to IR and end each access at its last use.
+    static func lowerAndCheckOwnership(
+        _ checked: borrowing CheckedProgram, errors: inout [Diagnostic],
+    ) -> IRProgram {
+        let ir = Lowering.lower(checked)
         let (owned, found) = OwnershipChecker.check(ir)
         errors += found.values.joined()
-        return Lowered(program: consume owned, mainMayHaveFailed: checked.mainMayHaveFailed)
-    }
-
-    /// Only object files need an entry point. A failed declaration may already explain why `main` is missing.
-    static func requireMain(_ lowered: consuming Lowered, errors: inout [Diagnostic]) -> IRExecutable? {
-        guard let executable = IRExecutable(lowered.program) else {
-            if !lowered.mainMayHaveFailed {
-                let start = SourceLocation(line: 1, column: 1, offset: 0)
-                errors.append(Diagnostic(.noMain, at: SourceRange(start, start)))
-            }
-            return nil
-        }
-        return consume executable
+        return consume owned
     }
 
     /// Emit object code for the host, using the source and prelude paths for debug information.
@@ -94,7 +82,7 @@ extension Compiler {
                                               build: build)
         } catch {
             // LLVM fails only through a fault in rayoc or in LLVM, never one in the program.
-            throw .failed("internal error: \(error.message)")
+            throw .emissionFailed(error.message)
         }
     }
 
@@ -102,7 +90,6 @@ extension Compiler {
     static func write(
         _ objectCode: borrowing [UInt8], to path: borrowing String, writeFile: borrowing (String, [UInt8]) -> Bool,
     ) throws(CompilationError) {
-        // A file that can't be written leaves the compile without its result.
-        guard writeFile(path, objectCode) else { throw .failed("can't write '\(path)'") }
+        guard writeFile(path, objectCode) else { throw .cannotWrite(copy path) }
     }
 }

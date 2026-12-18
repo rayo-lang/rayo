@@ -27,16 +27,16 @@ struct PreludeTests {
     ) throws {
         var errors: [Diagnostic] = []
         let checked = try Compiler.parse("main.rayo", readFile: callsEachPrint)
-            .checkSemantics(for: target)
+            .check(for: target)
             .accepted(reporting: &errors)
         let compiled = try Compiler.parse("main.rayo", readFile: callsEachPrint)
-            .frontEnd(for: target)
+            .validate(for: target)
             .accepted(reporting: &errors)
         #expect(errors.isEmpty)
 
         // Checking drops each function `main` doesn't reach, so the program reaches each body of the prelude, and no
         // stage after checking finds one failed.
-        let checkedBodies = Set(checked.program.bodies.keys)
-        #expect(Set(compiled.program.bodies.keys) == checkedBodies)
+        let checkedBodies = Set(checked.bodies.keys)
+        #expect(Set(compiled.bodies.keys) == checkedBodies)
     }
 }

@@ -1,4 +1,5 @@
 import Testing
+import RayoCheckedProgram
 @testable import RayoDiagnostics
 @testable import RayoCompiler
 import RayoIR
@@ -26,15 +27,36 @@ private func emptyMain(_ path: String) -> [UInt8]? {
 /// place of std's.
 private func compiledCallingF(beside prelude: String, for target: Target) -> CompilerResult {
     let callsF: (String) -> [UInt8]? = { _ in Array("func main() {\n    f()\n}".utf8) }
-    return Compiler.result(compiling: "a.rayo") { errors throws(CompilationError) in
-        _ = try Compiler.parse("a.rayo", readFile: callsF, prelude: Array(prelude.utf8))
-            .frontEnd(for: target)
-            .accepted(reporting: &errors)
-        return ""
+    return Compiler.result(compiling: "a.rayo", writeFile: { _, _ in false }) { () throws(CompilationError) in
+        try Compiler.parse("a.rayo", readFile: callsF, prelude: Array(prelude.utf8))
+            .validate(for: target)
     }
 }
 
 struct PipelineTests {
+    @Test func `semantic checking yields a checked program before ownership checking rejects a use after move`() throws {
+        let source = """
+            func main() {
+                let x = 1
+                _ = consume x
+                print(x)
+            }
+            """
+        let parsed = try Compiler.parse("main.rayo", readFile: { _ in Array(source.utf8) })
+        let checked: Compilation<CheckedProgram> = parsed.check()
+        #expect(checked.diagnostics.isEmpty)
+        let lowered = checked.then(Compiler.lowerAndCheckOwnership)
+        #expect(lowered.diagnostics.map(\.code) == [.usedAfterMove(name: "x")])
+    }
+
+    @Test func `the checked dump keeps the checked program after ownership checking`() throws {
+        var errors: [Diagnostic] = []
+        let parsed: Compilation<ParsedProgram> = try Compiler.parse("main.rayo", readFile: emptyMain)
+        let program = try parsed.checkedDump().accepted(reporting: &errors)
+        #expect(program.bodies.count == 1)
+        #expect(errors.isEmpty)
+    }
+
     @Test func `a successful stage returns its result`() throws {
         var errors: [Diagnostic] = []
         let value = try Compilation(value: ">", diagnostics: []).accepted(reporting: &errors)
@@ -76,12 +98,10 @@ struct PipelineTests {
     }
 
     @Test func `a warning is shown as one, and doesn't fail the compile`() {
-        let result = Compiler.result(compiling: "a.rayo") { errors throws(CompilationError) in
-            _ = try Compiler.parse("a.rayo", readFile: emptyMain)
-                .frontEnd()
+        let result = Compiler.result(compiling: "a.rayo", writeFile: { _, _ in false }) { () throws(CompilationError) in
+            try Compiler.parse("a.rayo", readFile: emptyMain)
+                .validate()
                 .validating { _, found in found.append(warning(on: 1)) }
-                .accepted(reporting: &errors)
-            return ""
         }
         #expect(result.exitCode == 0)
         #expect(result.diagnostics == [warning(on: 1)])
@@ -93,10 +113,10 @@ struct PipelineTests {
     }
 
     @Test func `the warnings found before rayoc can't go on are shown before why`() {
-        let result = Compiler.result(compiling: "a.rayo") { errors throws(CompilationError) in
-            errors.append(warning(on: 2))
-            try Compiler.write([], to: "a.o") { _, _ in false }
-            return ""
+        let result = Compiler.result(compiling: "a.rayo", writeFile: { _, _ in false }) { () throws(CompilationError) in
+            try Compiler.parse("a.rayo", readFile: emptyMain)
+                .objectFile(at: "a.o", build: .release)
+                .validating { _, found in found.append(warning(on: 2)) }
         }
         #expect(result.exitCode == 1)
         #expect(result.errors.hasPrefix("a.rayo:2:1: warning[E0201]: "))
@@ -170,7 +190,7 @@ struct PipelineTests {
     }
 
     @Test func `a file that can't be read stops the compile with why`() {
-        #expect(throws: CompilationError.failed("can't read 'a.rayo'")) {
+        #expect(throws: CompilationError.cannotRead("a.rayo")) {
             _ = try Compiler.parse("a.rayo", readFile: { _ in nil })
         }
     }

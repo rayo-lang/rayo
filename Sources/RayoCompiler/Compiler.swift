@@ -1,10 +1,7 @@
-import RayoCheckedProgram
 import RayoDiagnostics
-import RayoIR
 import RayoLLVM
 
-/// The compiler, `rayoc`, which parses or checks a source file, prints what a stage makes of it, or compiles it to
-/// object code for the host.
+/// The `rayoc` command-line compiler for a single Rayo source file.
 public enum Compiler {
     package static let usage = """
         usage: rayoc --parse [--] <file>
@@ -61,91 +58,59 @@ public enum Compiler {
         // Compile the file as the arguments ask, on a thread whose stack lets every stage recurse through the deepest
         // expression the parser accepts.
         let compiled = StageThread.run {
-            result(compiling: invocation.path) { errors throws(CompilationError) in
-                try compile(invocation, readFile: readFile, writeFile: writeFile, errors: &errors)
+            result(compiling: invocation.path, writeFile: writeFile) { () throws(CompilationError) in
+                try compile(invocation, readFile: readFile)
             }
         }
-        return compiled ?? result(of: .failed("can't start a thread to compile on"), in: invocation.path, warnings: [])
+        return compiled ?? result(of: .cannotStartThread, in: invocation.path, warnings: [])
     }
 
-    /// Returns what `rayoc` gives when `compile` compiles the source file at `path`, adding the program's errors and
-    /// warnings to the list it's given, and returns what `rayoc` prints to its standard output.
+    /// Parse the source and run the stages required by the selected output.
+    private static func compile(
+        _ invocation: borrowing CompilerInvocation, readFile: borrowing (String) -> [UInt8]?,
+    ) throws(CompilationError) -> any CompilationResult & ~Copyable {
+        let parsed = try parse(invocation.path, readFile: readFile)
+        return switch invocation.output {
+        case .parse: parsed
+        case .check: parsed.validate()
+        case .dump(.checked): parsed.checkedDump()
+        case .dump(.ir): parsed.irDump()
+        case .objectFile(let path, let build): parsed.objectFile(at: copy path, build: copy build)
+        }
+    }
+
+    /// Only a successful compile may print a dump or write an object file.
     static func result(
-        compiling path: borrowing String, _ compile: borrowing (inout [Diagnostic]) throws(CompilationError) -> String,
+        compiling path: borrowing String, writeFile: borrowing (String, [UInt8]) -> Bool,
+        _ compile: borrowing () throws(CompilationError) -> any CompilationResult & ~Copyable,
     ) -> CompilerResult {
         var diagnostics: [Diagnostic] = []
-        let output: String
         do {
-            output = try compile(&diagnostics)
+            let output = try compile().accepted(reporting: &diagnostics)
+            let warnings = diagnostics.inSourceOrder
+            var result = CompilerResult(exitCode: 0, errors: shown(warnings, in: path), diagnostics: consume warnings)
+            try output.deliver(to: &result, sourcePath: path, writeFile: writeFile)
+            return consume result
         } catch {
-            // A compile that stops is reported with why.
             return result(of: consume error, in: path, warnings: diagnostics.inSourceOrder)
         }
-
-        // A compile that runs to its end found no error, since a stop would have ended it, so it succeeds, and shows
-        // the warnings it found.
-        let warnings = diagnostics.inSourceOrder
-        return CompilerResult(exitCode: 0, errors: shown(warnings, in: path), diagnostics: consume warnings,
-                              standardOutput: consume output)
     }
 
-    /// Runs the requested compiler stages and collects their errors and warnings in `errors`.
-    /// After an error, later stages still check the parts they can, but the compiler produces no dump or object file.
-    ///
-    /// - Returns: The requested dump, or an empty string for parsing, checking, or writing an object file.
-    private static func compile(
-        _ invocation: borrowing CompilerInvocation,
-        readFile: borrowing (String) -> [UInt8]?,
-        writeFile: borrowing (String, [UInt8]) -> Bool, errors: inout [Diagnostic],
-    ) throws(CompilationError) -> String {
-        let parsed = try parse(invocation.path, readFile: readFile)
-
-        switch invocation.output {
-        case .parse:
-            _ = try parsed.accepted(reporting: &errors)
-
-        case .check:
-            _ = try parsed
-                .frontEnd()
-                .accepted(reporting: &errors)
-
-        case .dump(.checked):
-            let checked = try parsed
-                .checkSemantics()
-                .validating(with: lowerAndCheckOwnership)
-                .accepted(reporting: &errors)
-            return CheckedPrinter.text(of: checked.program)
-
-        case .dump(.ir):
-            let ir = try parsed
-                .frontEnd()
-                .accepted(reporting: &errors)
-            return IRPrinter.text(of: ir.program)
-
-        case .objectFile(let objectPath, let build):
-            let executable = try parsed
-                .frontEnd()
-                .then(requireMain)
-                .accepted(reporting: &errors)
-            let bytes = try objectCode(of: executable, build: build, sourcePath: invocation.path)
-            try write(bytes, to: objectPath, writeFile: writeFile)
-        }
-        return ""
-    }
-
-    /// Returns what `rayoc` gives when a compile of the file at `path` stops with `error`, after finding `warnings`.
+    /// Show warnings before the failure that stopped the compiler.
     private static func result(
         of error: consuming CompilationError, in path: borrowing String, warnings: consuming [Diagnostic],
     ) -> CompilerResult {
+        let message: String
         switch consume error {
-        // Each of the program's errors and warnings is shown at its place in the file.
         case .rejected(let diagnostics):
-            CompilerResult(exitCode: 1, errors: shown(diagnostics, in: path), diagnostics: consume diagnostics)
-        // A reason of rayoc's own is shown as its message, after the warnings found before it.
-        case .failed(let message):
-            CompilerResult(exitCode: 1, errors: shown(warnings, in: path) + "rayoc: \(message)\n",
-                           diagnostics: consume warnings)
+            return CompilerResult(exitCode: 1, errors: shown(diagnostics, in: path), diagnostics: consume diagnostics)
+        case .cannotStartThread: message = "can't start a thread to compile on"
+        case .cannotRead(let file): message = "can't read '\(file)'"
+        case .cannotWrite(let file): message = "can't write '\(file)'"
+        case .emissionFailed(let reason): message = "internal error: \(reason)"
         }
+        return CompilerResult(exitCode: 1, errors: shown(warnings, in: path) + "rayoc: \(message)\n",
+                              diagnostics: consume warnings)
     }
 
     /// `diagnostics` of a compile of the file at `path`, as `rayoc` shows them: a line for each, at its place in its

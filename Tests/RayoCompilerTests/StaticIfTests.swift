@@ -13,7 +13,7 @@ private let targets = [
 /// program sees std's prelude, whose own `static if` takes each target's branch too.
 private func errors(_ source: String, for target: Target) throws -> [ErrorCode] {
     let compiled = try Compiler.parse("main.rayo", readFile: { _ in Array(source.utf8) })
-        .frontEnd(for: target)
+        .validate(for: target)
     return compiled.diagnostics.inSourceOrder.map(\.code)
 }
 
