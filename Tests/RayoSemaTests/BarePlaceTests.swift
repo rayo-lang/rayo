@@ -36,14 +36,14 @@ private let everyPosition: [Position] = ParameterKind.allCases.flatMap { kind in
 } + [
     .ownerDeclaration(keyword: "let"), .ownerDeclaration(keyword: "var"), .referenceDeclaration,
     .mutableReferenceDeclaration, .unnamedDeclaration, .assignment, .drop, .returned, .arrayElement, .statement,
-    .operand,
+    .operand, .matchSubject,
 ]
 
 /// A position's case, without its payload. The switch names every case of `Position`, so a case added to it fails to
 /// compile here until it is named, and a test then checks that `everyPosition` lists it.
 private enum PositionCase: CaseIterable {
     case argument, ownerDeclaration, referenceDeclaration, mutableReferenceDeclaration, unnamedDeclaration
-    case assignment, drop, returned, arrayElement, statement, operand
+    case assignment, drop, returned, arrayElement, statement, operand, matchSubject
 
     init(_ position: Position) {
         self = switch position {
@@ -58,6 +58,7 @@ private enum PositionCase: CaseIterable {
         case .arrayElement: .arrayElement
         case .statement: .statement
         case .operand: .operand
+        case .matchSubject: .matchSubject
         }
     }
 }
@@ -72,7 +73,7 @@ private enum PositionCase: CaseIterable {
     @Test(arguments: [
         argument(.owned), argument(.owned, of: .repeatedElement),
         .ownerDeclaration(keyword: "let"), .ownerDeclaration(keyword: "var"), .unnamedDeclaration, .assignment, .drop,
-        .returned, .arrayElement, .statement, .operand,
+        .returned, .arrayElement, .statement, .operand, .matchSubject,
     ] as [Position])
     func `is copied where a position takes or reads its value`(_ position: Position) {
         #expect(position.taking(boss(.int)) == PlaceTaking(use: .copy))

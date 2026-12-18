@@ -27,6 +27,7 @@ extension Declarations {
 
     /// The member of the struct `id` called `name`: one of its fields, or its primary initializer.
     private func structMember(named name: String, of id: StructID) -> Member? {
+        guard id.kind == .structure else { return nil }
         if name == Member.initializerName { return .initializers(.primary(id)) }
         let fields = types.fields(of: id)
         return fields.firstIndex { $0.name == name }.map { .field(index: $0, fields[$0]) }

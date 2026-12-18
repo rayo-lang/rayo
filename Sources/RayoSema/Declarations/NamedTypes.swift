@@ -71,6 +71,11 @@ struct NamedTypes {
         return table.layout(of: type).size > 0
     }
 
+    func cases(of id: borrowing StructID) -> [EnumCase]? {
+        guard !hasFailed(named: id.name) else { return nil }
+        return table?[id].cases
+    }
+
     /// The fields of the struct `id`, which must be laid out, in the order it declares them.
     func fields(of id: StructID) -> [Field] {
         // The checker lays out the types before it checks a body, which alone asks for fields.

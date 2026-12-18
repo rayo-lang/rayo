@@ -92,7 +92,8 @@ extension FunctionLowering {
     /// order of its steps. The root's value is read, so a place that an `if`'s branch gives keeps its value.
     mutating func place(of place: CheckedPlace) -> Place {
         let root: PlaceRoot = switch place.root {
-        case .local(let local, _): .local(local)
+        case .local(let local, _):
+            if let pointer = mutablePointers[local] { .pointee(of: pointer) } else { .local(local) }
         case .temporary(let value): .local(temporary(holding: value))
         case .pointee(let pointer, _): .pointee(of: temporary(holding: pointer))
         }

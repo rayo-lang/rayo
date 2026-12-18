@@ -89,7 +89,7 @@ extension Parser {
         recover(upTo: [.lbrace])
     }
 
-    private mutating func skipSeparators() {
+    mutating func skipSeparators() {
         while current.kind == .newline || current.isPunct(.semicolon) { advance() }
     }
 

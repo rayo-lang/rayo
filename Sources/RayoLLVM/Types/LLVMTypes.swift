@@ -91,6 +91,7 @@ struct LLVMTypes {
 
     /// The scalars of an array of `count` values of `element`: each element's in turn, each lying inside its element.
     private func scalars(ofArrayOf count: Int, _ element: RayoType) -> [Scalar] {
+        guard count > 0 else { return [] }
         // An element with no scalars leaves none to list, however many elements there are, so they aren't walked.
         let elementScalars = scalars(of: element)
         guard !elementScalars.isEmpty else { return [] }
@@ -106,28 +107,47 @@ struct LLVMTypes {
         switch type {
         case .scalar, .pointer: 1
         case .void: 0
-        case .named(.structure): table.fields(of: type).reduce(0) { $0.addingSaturated(scalarCount(of: $1.type)) }
+        case .named(.structure(let id)):
+            // Overlapping payloads must travel in a slot. Splitting them would read inactive cases.
+            if id.kind == .enumeration(hasPayload: true) { Int.max }
+            else { table.fields(of: type).reduce(0) { $0.addingSaturated(scalarCount(of: $1.type)) } }
         case .array(let count, let element): count.multipliedSaturated(by: scalarCount(of: element))
         }
     }
 
-    /// The type of each field of `type`, which must be a struct, in the order the struct declares them, and the
-    /// index of the element of the struct's LLVM type that holds it.
+    /// Each field's type and LLVM element index, in declaration order.
     func fields(of type: RayoType) -> [(type: RayoType, element: Int)] {
-        // The elements hold the fields in the order they lie in memory, so each field's element is its place there.
-        let fields = table.fields(of: type)
-        var elements = Array(repeating: 0, count: fields.count)
-        for (element, field) in table.structLayout(of: type).layoutOrder.enumerated() {
-            elements[field] = element
-        }
-        return zip(fields, elements).map { ($0.type, $1) }
+        fieldMap(of: type).fields
     }
 
-    /// The elements of the LLVM type of `type`, a struct: its fields in the order they lie in memory, then the bytes
-    /// that pad its end, if any. The struct is packed, so LLVM puts no padding between them, and each field lies at
-    /// the table's offset.
+    /// Build the mapping once so field accesses and the LLVM type use the same element boundaries.
+    private func fieldMap(of value: borrowing RayoType) -> FieldMap {
+        let type = copy value
+        if let cached = structs.fieldMaps[type] { return cached }
+        let fields = table.fields(of: type)
+        let layout = table.structLayout(of: type)
+        let isEnum = if case .named(.structure(let id)) = type, case .enumeration = id.kind { true } else { false }
+
+        var indices = Array(repeating: 0, count: fields.count)
+        var starts: [Int] = []
+        for field in layout.layoutOrder {
+            let offset = layout.fieldOffsets[field]
+            if !isEnum || starts.last != offset { starts.append(offset) }
+            indices[field] = starts.count - 1
+        }
+
+        let mapping = FieldMap(fields: zip(fields, indices).map { ($0.type, $1) }, starts: consume starts)
+        structs.fieldMaps[type] = mapping
+        return mapping
+    }
+
+    /// LLVM packs the elements so their addresses match the offsets chosen by the type checker.
     private func elements(of type: RayoType) -> [any TypeHandle] {
         let layout = table.structLayout(of: type)
+        if case .named(.structure(let id)) = type, case .enumeration = id.kind {
+            let offsets = fieldMap(of: type).starts + [layout.layout.size]
+            return zip(offsets, offsets.dropFirst()).map { maker.arrayType(of: int8, count: $1 - $0) }
+        }
         let fields = table.fields(of: type)
         var elements: [any TypeHandle] = layout.layoutOrder.map { llvmType(fields[$0].type) }
 
@@ -151,7 +171,14 @@ private extension Int {
     }
 }
 
-/// The LLVM struct types an `LLVMTypes` has made, shared by its copies so that each struct gets one.
+/// Each field selects an LLVM element. Cases can share an element when their fields start at the same byte.
+private struct FieldMap {
+    let fields: [(type: RayoType, element: Int)]
+    let starts: [Int]
+}
+
+/// Copies of LLVMTypes share the same LLVM types and field mappings.
 private final class StructTypes {
+    var fieldMaps: [RayoType: FieldMap] = [:]
     var made: [RayoType: LLVM.StructType] = [:]
 }

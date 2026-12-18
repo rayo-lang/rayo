@@ -29,7 +29,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(103, error: "the '}' has no matching '{'")
     case unmatchedBrace
 
-    @Code(104, error: "expected 'func', 'struct' or 'extern' to begin a declaration, found {found}")
+    @Code(104, error: "expected 'func', 'struct', 'enum' or 'extern' to begin a declaration, found {found}")
     case missingDeclaration(found: FoundToken)
 
     @Code(105, error: "expected a newline or ';' after the declaration, found {found}")
@@ -152,6 +152,42 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(145, error: "'self' can't label a parameter or an argument, since it names a method's receiver")
     case selfLabel
+
+    @Code(146, error: "expected the enum's name, found {found}")
+    case missingEnumName(found: FoundToken)
+
+    @Code(147, error: "expected a case name, found {found}")
+    case missingCaseName(found: FoundToken)
+
+    @Code(148, error: "expected ')' to close the payload, found {found}")
+    case unclosedPayload(found: FoundToken)
+
+    @Code(149, error: "omit the parentheses for a case pattern without payloads")
+    case emptyCasePattern
+
+    @Code(320, error: "'when' needs an enum value")
+    case requiresEnum
+
+    @Code(321, error: "'when' leaves out {cases}")
+    case missingCases(cases: String)
+
+    @Code(322, error: "write '&', 'mutable', 'consume' or 'copy' before the enum place")
+    case bareEnumSubject
+
+    @Code(323, error: "the pattern doesn't match a case of '{name}'")
+    case invalidPattern(name: String)
+
+    @Code(324, error: "patterns of one arm must bind the same names with the same types")
+    case differentBindings
+
+    @Code(325, error: "case '{name}' carries no payload, so remove the parentheses")
+    case calledEmptyCase(name: String)
+
+    @Code(326, error: "the payload name '{name}' can't be reassigned")
+    case reassignedPayload(name: String)
+
+    @Code(327, error: "enums without cases aren't supported yet")
+    case unsupportedEmptyEnum
 
     // MARK: Checking
 

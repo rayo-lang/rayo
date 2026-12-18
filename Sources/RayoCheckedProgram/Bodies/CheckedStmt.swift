@@ -6,6 +6,8 @@ public enum CheckedStmt: Sendable {
     /// A declaration of the local, which the source names at the range. It gives the new local its first value, or
     /// leaves it without one until it is assigned.
     case binding(LocalID, at: SourceRange, CheckedExpr?)
+    /// Keep a match subject borrowed on every path out of its guard, including early exits.
+    case guardScope(subject: CheckedPlace, statements: [CheckedStmt])
     case assign(CheckedPlace, CheckedExpr)
     case compoundAssign(CheckedPlace, CheckedBinaryOperator, CheckedExpr)
     /// Runs the body for as long as the condition holds. Where the condition always holds, the loop never ends by

@@ -94,6 +94,7 @@ struct ProgramEmitter: ~Copyable {
         switch executable.program.functions[id].kind {
         case .written: .function(declare(id, of: executable, using: lowering, runtimeDeclarations: runtimeDeclarations))
         case .primaryInitializer(let structID): .primaryInitializer(structID)
+        case .enumCase(let id, let tag): .enumCase(id, tag: tag)
         case .external(let symbol): .function(declareC(executable.program.functions[id], as: symbol, using: lowering))
         }
     }

@@ -98,7 +98,12 @@ struct ExpressionChecker {
 
         // A member gives a property of the value its base names: a field's place, or a value such as an array's count.
         case .member(let base, let name, let nameRange):
-            member(named: name, at: nameRange, of: base, in: expr.range, under: self, holdsParts: false)
+            if let type = enumType(ofCase: name, on: base) {
+                ImplicitMember(name: name, nameRange: nameRange, arguments: nil, range: expr.range)
+                    .settled(toward: type, by: self).map { .typed($0) }
+            } else {
+                member(named: name, at: nameRange, of: base, in: expr.range, under: self, holdsParts: false)
+            }
 
         // A call reaches one of the functions its callee names, or one of the initializers of the type it names. A
         // call of an implicit member waits for its position to give the type whose member it calls.
@@ -133,6 +138,8 @@ struct ExpressionChecker {
         // position as the `if` does.
         case .if(let ifExpr):
             IfChecker(expressions: self).value(of: ifExpr, in: expr.range).map { .waiting($0) }
+        case .when(let match):
+            WhenChecker(expressions: self, range: expr.range).value(of: match)
 
         // `unsafe` before an expression is an `unsafe` block around it, which runs no statements.
         case .unsafe(let operand):
@@ -373,7 +380,39 @@ struct ExpressionChecker {
         let settledRight = settled(right, toward: left.type, at: .operand)
         // An operand that failed was reported.
         guard let settledLeft, let settledRight else { return nil }
+        if checkedOp == .equal || checkedOp == .notEqual, settledLeft.type == settledRight.type,
+           case .named(.structure(let id)) = settledLeft.type, let cases = file.declarations.types.cases(of: id),
+           settledLeft.type.isImplicitlyCopyable || isEmptyCase(leftExpr, among: cases)
+               || isEmptyCase(rightExpr, among: cases) {
+            let tag = EnumCase.tagType(forCount: cases.count)
+            guard let lhs = tagValue(of: settledLeft, as: tag), let rhs = tagValue(of: settledRight, as: tag)
+            else { return nil }
+            return .typed(CheckedExpr(kind: .binary(checkedOp, lhs, rhs), type: .bool, range: range))
+        }
         return binary(checkedOp, settledLeft, settledRight, spelled: op.rawValue, in: range).map { .typed($0) }
+    }
+
+    private func isEmptyCase(_ expression: borrowing Expr, among cases: borrowing [EnumCase]) -> Bool {
+        switch expression.kind {
+        case .implicitMember(let name):
+            cases.contains { $0.name == name && $0.fields.isEmpty }
+        case .member(let base, let name, _):
+            if case .name(let type) = base.kind, names.type(named: type) != nil {
+                cases.contains { $0.name == name && $0.fields.isEmpty }
+            } else { false }
+        default: false
+        }
+    }
+
+    private func tagValue(of value: consuming CheckedExpr, as tag: consuming ScalarType) -> CheckedExpr? {
+        let place: CheckedPlace? = if case .place(let source, .lend) = value.kind {
+            source
+        } else {
+            temporary(holding: value)?.place
+        }
+        guard let place else { return nil }
+        let field = place.appending(.field(0, range: value.range))
+        return CheckedExpr(kind: .place(field, .lend), type: .scalar(tag), range: value.range)
     }
 
     /// Checks an expression that names a place, such as `e.stats.hp` or `e.party[i]`, under the rules of the position
@@ -390,6 +429,13 @@ struct ExpressionChecker {
         return (CheckedPlace(root: .temporary(held)), held.type)
     }
 
+    /// A qualified case such as `State.idle` produces a value even when it starts a longer expression.
+    private func enumType(ofCase name: borrowing String, on base: borrowing Expr) -> RayoType? {
+        guard case .name(let owner) = base.kind, case .named(.structure(let id))? = names.type(named: owner),
+              file.declarations.types.cases(of: id)?.contains(where: { $0.name == name }) == true else { return nil }
+        return .named(.structure(id))
+    }
+
     /// Checks an expression that names a place under the given rules. The flag says whether the place goes on into
     /// a field or an element of it, as the base of a longer place does.
     private func place(_ expr: Expr, under rules: some PlaceRules, holdsParts: Bool) -> TypedPlace? {
@@ -397,7 +443,11 @@ struct ExpressionChecker {
         // A member names a field of the place its base names, or a value property, whose value the rules may let a
         // place hold.
         case .member(let base, let name, let nameRange):
-            memberPlace(named: name, at: nameRange, of: base, in: expr.range, under: rules, holdsParts: holdsParts)
+            if enumType(ofCase: name, on: base) != nil {
+                rules.root(expr, holdsParts: holdsParts)
+            } else {
+                memberPlace(named: name, at: nameRange, of: base, in: expr.range, under: rules, holdsParts: holdsParts)
+            }
 
         // An element steps into an element of the place its base names.
         case .element(let base, let index):

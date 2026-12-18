@@ -56,8 +56,19 @@ public enum IRPrinter {
         return sections.joined(separator: "\n")
     }
 
-    /// A struct's declaration, a line for each field.
+    /// Each field or case gets a line in declaration order.
     private static func text(of type: StructType) -> String {
+        if let cases = type.cases {
+            let tag = EnumCase.tagType(forCount: cases.count)
+            let lines = cases.enumerated().map { index, item in
+                let parts = zip(item.labels, item.fields).map { label, field in
+                    (label.map { "\($0): " } ?? "") + type.fields[field].type.description
+                }
+                let payload = parts.isEmpty ? "" : "(" + parts.joined(separator: ", ") + ")"
+                return "  case \(index) \(item.name)\(payload)\n"
+            }
+            return "enum \(type.name) [tag \(tag)] {\n\(lines.joined())}\n"
+        }
         let fields = type.fields.map { "  \($0.kind.rawValue) \($0.name): \($0.type)\n" }.joined()
         return "struct \(type.name) {\n\(fields)}\n"
     }

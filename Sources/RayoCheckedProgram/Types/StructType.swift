@@ -1,10 +1,13 @@
-/// A struct that a program declares: its name, and its stored fields in the order the declaration gives them.
+/// A named aggregate. An enum stores its tag first and groups its payload fields by case.
 public struct StructType: Equatable, Sendable {
     public var name: String
     public var fields: [Field]
 
-    public init(name: String, fields: [Field]) {
-        self.name = name
-        self.fields = fields
+    public let cases: [EnumCase]?
+
+    public init(name: consuming String, fields: consuming [Field], cases: consuming [EnumCase]? = nil) {
+        self.cases = consume cases
+        self.name = consume name
+        self.fields = consume fields
     }
 }

@@ -221,6 +221,10 @@ final class FileChecker {
     /// A struct that can't be laid out has none, since no call reaches it.
     private func declarePrimaryInitializers(of ids: [TypeID?], in types: TypeTable) {
         for case .structure(let id)? in ids where !declarations.types.hasFailed(named: id.name) {
+            if let cases = types[id].cases {
+                declareCases(cases, of: id, in: types)
+                continue
+            }
             // The initializer takes each field's value, owned and labeled by its name, and makes the struct.
             let initializer = nextID
             let parameters = types[id].fields.map { field in
@@ -231,6 +235,25 @@ final class FileChecker {
                                       result: .type(.named(.structure(id))))
             functions.append(DeclaredFunction(signature: signature, kind: .primaryInitializer(id)))
             declarations.declarePrimaryInitializer(signature, of: id)
+        }
+    }
+
+    private func declareCases(
+        _ cases: borrowing [EnumCase], of owner: borrowing StructID, in types: borrowing TypeTable,
+    ) {
+        let id = copy owner
+        let namespace = FunctionNamespace.staticMembers(of: id)
+        for (tag, item) in cases.enumerated() {
+            let parameters = zip(item.labels, item.fields).map { label, field in
+                let part = FunctionParameter(label: label, convention: .owned, type: types[id].fields[field].type)
+                return Parameter(part, of: .function, lentTemporary: .unsupported)
+            }
+            let signature = Signature(
+                name: namespace.signatureName(of: item.name), target: .callee(.function(nextID)),
+                parameters: parameters, result: .type(.named(.structure(id))), namespace: namespace,
+            )
+            functions.append(DeclaredFunction(signature: signature, kind: .enumCase(id, tag: tag)))
+            _ = declarations.declareStatic(signature, named: item.name, of: id)
         }
     }
 
@@ -249,14 +272,15 @@ final class FileChecker {
                 main = main ?? id
             case .externFunction(let function):
                 declareExternal(function)
-            case .structure(let structure):
-                // A struct that can't be laid out has no value to call a method on, so its members aren't declared.
+            case .structure, .enumeration:
+                let members = declaration.members
+                // A type that can't be laid out has no value to call a method on.
                 guard case .structure(let id)? = typeID, !declarations.types.hasFailed(named: id.name) else { continue }
-                for case .function(let member) in structure.members {
+                for case .function(let member) in members {
                     _ = declareWritten(member, in: namespace(of: member, in: id))
                 }
                 // A function of the body that failed to parse might have been the one a call means.
-                for case .failed(let member) in structure.members {
+                for case .failed(let member) in members {
                     guard case .function = member.parts, let name = member.name else { continue }
                     declarations.declareFailedMember(named: name, of: id)
                 }
@@ -515,7 +539,7 @@ final class FileChecker {
         case .function(let function): function.name == "main"
         case .failed(let failed):
             if case .function = failed.parts { failed.name == nil || failed.name == "main" } else { false }
-        case .externFunction, .structure: false
+        case .externFunction, .structure, .enumeration: false
         }
     }
 
@@ -555,7 +579,7 @@ final class FileChecker {
         // A function the source writes has the body its declaration holds.
         case .written(let declaration): checkBody(of: declaration, as: function.signature)
         // A primary initializer has no body, and makes its struct.
-        case .primaryInitializer(let id): BodyCheck(result: .named(.structure(id)), body: nil)
+        case .primaryInitializer(let id), .enumCase(let id, _): BodyCheck(result: .named(.structure(id)), body: nil)
         // A C function's body is C's, and its declaration gives its result type.
         case .external: BodyCheck(result: function.signature.result.type, body: nil)
         }
@@ -610,23 +634,25 @@ final class FileChecker {
     }
 }
 
-/// A function as the checker declares it: what a call needs to know about it, and where its body comes from.
+/// The signature used to check calls and the information needed to check the function itself.
 private struct DeclaredFunction {
-    /// Where a declared function's body comes from.
+    /// How the checker finds the function body or determines that it needs none.
     enum Kind {
-        /// A function the source writes, whose declaration holds its body.
+        /// The checker reads the body from the Rayo declaration.
         case written(FuncDecl)
-        /// The primary initializer of a struct, which has no body.
+        /// The struct's fields supply the initializer's parameters.
         case primaryInitializer(StructID)
-        /// A C function the source declares, whose body a linked library holds.
+        /// The case's payload supplies the parameters. Its position in the enum gives it a zero-based tag.
+        case enumCase(StructID, tag: Int)
+        /// A linked library supplies the body of the C function.
         case external(ExternFuncDecl)
 
-        /// The kind the checked program gives the function.
+        /// Keeps the details needed to compile calls after type checking.
         var functionKind: FunctionKind {
             switch self {
             case .written: .written
             case .primaryInitializer(let id): .primaryInitializer(id)
-            // A C function's symbol is its C name, which the declaration writes.
+            case .enumCase(let id, let tag): .enumCase(id, tag: tag)
             case .external(let declaration): .external(symbol: declaration.name)
             }
         }

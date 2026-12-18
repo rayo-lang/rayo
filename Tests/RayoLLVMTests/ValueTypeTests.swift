@@ -4,6 +4,31 @@ import Testing
 
 @Suite("The LLVM types of values")
 struct ValueTypeTests {
+    @Test func `a zero length array passes no scalars even when its element contains many`() throws {
+        try withTypes(of: []) { types in
+            let element = RayoType.array(count: 1024, element: .int)
+            #expect(types.scalars(of: .array(count: 0, element: element)).isEmpty)
+        }
+    }
+
+    @Test func `overlapping enum fields share one LLVM element at each byte offset`() throws {
+        let state = StructType(name: "State", fields: [
+            Field(name: "tag", kind: .let, type: .scalar(.uint8)),
+            Field(name: "flag", kind: .var, type: .bool),
+            Field(name: "count", kind: .var, type: .int),
+            Field(name: "other", kind: .var, type: .int),
+        ], cases: [
+            EnumCase(name: "pair", labels: [nil, nil], startingAt: 1),
+            EnumCase(name: "single", labels: [nil], startingAt: 3),
+        ])
+        let id = StructID(index: 0, name: "State", kind: .enumeration(hasPayload: true))
+        let type = RayoType.named(.structure(id))
+        try withTypes(of: [state]) { types in
+            #expect(types.fields(of: type).map(\.element) == [0, 2, 1, 1])
+            #expect(types.llvmType(type).text == "%State = type <{ [8 x i8], [8 x i8], [8 x i8] }>")
+        }
+    }
+
     @Test(arguments: [(RayoType.int, UInt32(64)), (RayoType.bool, UInt32(1))])
     func `an Int is held in a 64-bit integer, and a Bool in a 1-bit one`(type: RayoType, width: UInt32) throws {
         try withTypes(of: []) { types in

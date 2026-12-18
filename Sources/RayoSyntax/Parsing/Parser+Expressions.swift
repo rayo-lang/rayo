@@ -215,6 +215,8 @@ extension Parser {
         // An `if` gives the value of the branch that runs.
         case .keyword(.if):
             try parseIfExpression(from: advance().range)
+        case .keyword(.when):
+            try parseWhenExpression(from: advance().range)
 
         // An `unsafe` before a `{` starts an `unsafe` block, which gives the value of the expression it ends in.
         case .keyword(.unsafe):

@@ -37,7 +37,7 @@ struct IfChecker {
     }
 
     /// Checks `block` as a branch of an `if` used for its value, leaving the value it ends in unsettled.
-    private func branch(_ block: Block) -> IfValue.Branch? {
+    func branch(_ block: Block) -> IfValue.Branch? {
         // A branch that no run gets through gives no value; it is checked as a statement's branch.
         guard expressions.reachability.canComplete(block) else {
             return IfValue.Branch(statements: bodyChecker.check(block), end: .leaves)
@@ -80,12 +80,29 @@ struct IfChecker {
             return settled(value, expecting: valueExpected).flatMap { expressions.taken($0, by: expected.position) }
         }
 
-        // Both branches settle, so each one's errors are reported, before either failure fails the `if`.
-        let then = settled(value.then, expecting: expected)
-        let otherwise = settled(value.otherwise, expecting: expected)
+        // A flat `when` can produce hundreds of nested alternatives. Check them in source order
+        // without using a stack frame for each arm, even after an earlier branch failed.
+        var pending: [(IfValue, CheckedBranch?)] = []
+        var current = value
+        while case .value(.waiting(let next as IfValue)) = current.otherwise.end {
+            pending.append((current, settled(current.then, expecting: expected)))
+            current = next
+        }
+
+        let then = settled(current.then, expecting: expected)
+        let otherwise = settled(current.otherwise, expecting: expected)
         guard let then, let otherwise else { return nil }
-        let kind = CheckedExprKind.if(condition: value.condition, then: then, otherwise: otherwise)
-        return CheckedExpr(kind: kind, type: expected.type, range: value.range)
+
+        // Rebuild the checked branches from the last alternative back to the first.
+        var kind = CheckedExprKind.if(condition: current.condition, then: then, otherwise: otherwise)
+        var result = CheckedExpr(kind: kind, type: expected.type, range: current.range)
+        for (outer, branch) in pending.reversed() {
+            guard let branch else { return nil }
+            let tail = CheckedBranch(statements: outer.otherwise.statements, value: consume result)
+            kind = .if(condition: outer.condition, then: branch, otherwise: consume tail)
+            result = CheckedExpr(kind: kind, type: expected.type, range: outer.range)
+        }
+        return result
     }
 
     /// Settles `branch`'s end to the type `expected` names.

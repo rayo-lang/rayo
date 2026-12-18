@@ -102,6 +102,7 @@ extension ChangeablePlaceRules {
         case .borrowedParameter?:
             .changeOfBorrowedParameter(name: declared.name, type: expressions.typeName(of: declared.type))
         case .let?: refusal(toChangeLet: declared.name)
+        case .ownedPayload?: .reassignedPayload(name: declared.name)
         case .refLet?: refusal(toChangeReferenceLet: declared.name, holdsParts: holdsParts)
         }
     }

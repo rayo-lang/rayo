@@ -1,0 +1,90 @@
+// Run the same pursuit twice. A live snare costs the hunter one stride.
+// Each stride prints the remaining gap. The last two lines of each run tell whether
+// the hunter caught the target, then give the bounty or the distance left at dusk.
+
+func main() {
+    let start = Pursuit.begin(bounty: 50, gap: 15)
+    var route: [7 of Event] = [
+        .stride(.road, sprint: true),
+        .snare(armed: true),
+        .stride(.road, sprint: false),
+        .stride(.mud, sprint: true),
+        .stride(.bridge, sprint: false),
+        .dusk,
+        .stride(.road, sprint: true),
+    ]
+
+    report(copy start, route)
+    when mutable route[1] {
+        .snare(armed) { armed = false }
+        else {}
+    }
+    report(consume start, route)
+}
+
+enum Terrain { case road, bridge, mud }
+
+enum Event {
+    case stride(Terrain, sprint: Bool)
+    case snare(armed: Bool)
+    case dusk
+}
+
+struct Target(let bounty: Int)
+
+enum Pursuit {
+    case chasing(Target, gap: Int)
+    case caught(Target)
+
+    static func begin(bounty: Int, gap: Int) -> Self {
+        .chasing(Target(bounty: bounty), gap: gap)
+    }
+
+    func distance() -> Int {
+        when &self {
+            .chasing(_, gap) { gap }
+            .caught(_) { 0 }
+        }
+    }
+}
+
+// The guard inspects the gap before either arm takes the target.
+func advance(_ state: Pursuit, by steps: Int) -> Pursuit {
+    when consume state {
+        .chasing(target, gap) where gap <= steps { .caught(consume target) }
+        .chasing(target, gap) { .chasing(consume target, gap: gap - steps) }
+        .caught(target) { .caught(consume target) }
+    }
+}
+
+func run(_ initial: Pursuit, _ route: &[7 of Event]) -> Pursuit {
+    var state = consume initial
+    var trapped = false
+    var i: UInt = 0
+    while i < route.count {
+        i += 1
+        let steps = when &route[i - 1] {
+            .snare(armed) { trapped = armed; continue }
+            .dusk { break }
+            .stride(.mud, _) { 2 }
+            .stride(.road, true), .stride(.bridge, true) { 6 }
+            .stride(.road, false), .stride(.bridge, false) { 4 }
+        }
+        if trapped {
+            trapped = false
+            continue
+        }
+        state = advance(consume state, by: steps)
+        let remaining = state.distance()
+        print(remaining)
+        if remaining == 0 { break }
+    }
+    return consume state
+}
+
+func report(_ start: Pursuit, _ route: &[7 of Event]) {
+    when run(consume start, route) {
+        .caught(target) { print(true); print(target.bounty) }
+        .chasing(_, gap) { print(false); print(gap) }
+    }
+}

@@ -1,13 +1,13 @@
 public import RayoSource
 
+/// A parsed expression and the span of source text it covers.
 public struct Expr: Sendable {
     public var kind: ExprKind
     public var range: SourceRange
-    /// How many levels deep the expression nests: none without parts, and one more than its deepest part otherwise.
-    /// A pair of parentheses is a level too, though the tree keeps no node for it.
+    /// Nesting depth includes parentheses even though the tree has no separate nodes for them.
     let levels: Int
 
-    /// An expression of `kind` over `range`, as deep as its parts make it.
+    /// Computes the nesting depth from the expression's parts.
     init(kind: consuming ExprKind, range: consuming SourceRange) {
         let levels = kind.levels
         self.init(kind: kind, range: range, levels: levels)
@@ -21,7 +21,7 @@ public struct Expr: Sendable {
 }
 
 private extension ExprKind {
-    /// How many levels deep an expression of this kind nests, one more than its deepest part.
+    /// An expression with no children has depth zero. Each enclosing expression adds one level.
     var levels: Int {
         switch self {
         case .intLiteral, .negativeIntLiteral, .boolLiteral, .name, .implicitMember:
@@ -37,49 +37,53 @@ private extension ExprKind {
             elements.isEmpty ? 0 : elements.reduce(0) { deepest, element in max(deepest, element.levels) } + 1
         case .if(let ifExpr):
             ifExpr.levels
+        case .when(let match):
+            match.levels
         case .unsafeBlock(let unsafeBlock):
             unsafeBlock.levels
         }
     }
 }
 
+/// The form of an expression and the parts the parser keeps for it.
 public indirect enum ExprKind: Sendable {
-    /// The literal's digits.
+    /// The unsigned value of an integer literal.
     case intLiteral(UInt64)
-    /// `-digits`: a `-` with no operator between it and a literal, which is one literal with the negated
-    /// value, so that `-9223372036854775808` is `Int.min` though `9223372036854775808` doesn't fit in an `Int`.
+    /// Stores the magnitude as an unsigned number because the magnitude of `Int.min` exceeds `Int.max`.
     case negativeIntLiteral(UInt64)
+    /// A literal `true` or `false`.
     case boolLiteral(Bool)
+    /// An unqualified name, such as `state`.
     case name(String)
-    /// `callee(arguments)`, where the callee is a name, a member or an implicit member.
+    /// A call keeps the expression being called and its arguments in source order.
     case call(callee: Expr, arguments: [Argument])
-    /// `value.name`: the member `name` of the value.
+    /// A member with an explicit base, such as `State.idle` or `player.state`.
     case member(Expr, name: String, nameRange: SourceRange)
-    /// `.name`: the member `name` of the type its position expects.
+    /// A member such as `.idle` whose type comes from context.
     case implicitMember(name: String)
+    /// A prefix operator and its operand.
     case unary(UnaryOperator, Expr)
+    /// A binary operator with its left operand first and its right operand second.
     case binary(BinaryOperator, Expr, Expr)
-    /// `value[index]`: the element at `index` of the array `value`.
+    /// An indexed access such as `items[i]`.
     case element(Expr, index: Expr)
-    /// `copy place`: the value of a local, or of a part of one at any depth, which the place keeps. `place` is a
-    /// name, a member of a place, or an element of one.
+    /// `copy` leaves the original value available.
     case copy(Expr)
-    /// `consume place`: the value moved out of a local, or out of a part of one at any depth, which then holds no
-    /// value until it is assigned again. `place` is a name, a member of a place, or an element of one.
+    /// `consume` moves the value out. Its source must receive a new value before it can be read again.
     case consume(Expr)
-    /// `&place`: a shared reference to what `place` names, which borrows it. `place` is a postfix expression that
-    /// starts from a name: a name, a call, or a member or an element of either.
+    /// `&` borrows a value for reading.
     case reference(Expr)
-    /// `mutable place`: a mutable reference to what `place` names, which borrows it for change. `place` is any unary
-    /// expression, and checking reports one that names no place that can change, such as a temporary or a `&`.
+    /// `mutable` requests exclusive access. The checker verifies that the operand can be changed.
     case mutableReference(Expr)
-    /// An `if` whose value is that of the branch that runs.
+    /// An `if` gets its value from the branch that runs.
     case `if`(IfExpr)
+    /// A `when` takes its value from the first matching arm. A false `where` guard skips that arm.
+    case when(WhenExpr)
     /// `unsafe operand`: the operand, whose code the compiler takes on trust.
     case unsafe(Expr)
-    /// An `unsafe` block whose value is that of the expression it ends in.
+    /// An `unsafe` block gets its value from its final expression.
     case unsafeBlock(UnsafeBlock)
-    /// `[elements]`: an array literal, whose elements are in the order the source writes them.
+    /// An array literal keeps its elements in source order.
     case arrayLiteral([Expr])
 }
 

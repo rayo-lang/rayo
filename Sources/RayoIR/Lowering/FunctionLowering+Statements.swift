@@ -17,6 +17,13 @@ extension FunctionLowering {
         case .binding(let local, let range, let value):
             lowerDeclaration(of: local, at: range, givenBy: value)
 
+        case .guardScope(let subject, let statements):
+            let place = place(of: subject)
+            guardSubjects.append((place, subject.range, loops.count))
+            lower(statements)
+            guardSubjects.removeLast()
+            keepAlive(place, at: subject.range)
+
         // An assignment computes its value into its place.
         case .assign(let target, let value):
             compute(value, into: Destination(place(of: target), at: target.range))
@@ -65,11 +72,34 @@ extension FunctionLowering {
 
     /// Starts the life of `local`, which the source declares at `range`, and stores `value` in it when there is one.
     private mutating func lowerDeclaration(of local: LocalID, at range: SourceRange, givenBy value: CheckedExpr?) {
+        if let value, case .place(let source, .lendForChange) = value.kind {
+            let borrowed = place(of: source)
+            // A nested match reborrows its payload and keeps the enclosing match live.
+            let access = builder.begin(Access(.modify, to: borrowed, at: range))
+            let pointer = mutablePointer(for: local, to: value.type)
+            let address = Place(root: .local(pointer))
+            let callee = Callee.builtin(.address(of: value.type, lent: .mutable))
+            let addressOfSubject = Rvalue.call(callee, arguments: [.access(access)])
+            builder.emit(addressOfSubject, into: Destination(address, at: range), range: range)
+            builder.emit(.depend(address, on: access))
+            return
+        }
         builder.emit(.declare(local))
 
         // A local declared without a value holds none until it is assigned.
         guard let value else { return }
         compute(value, into: Destination(Place(root: .local(local)), at: range))
+    }
+
+    /// All alternatives of a grouped arm initialize the same pointer on separate control flow paths.
+    private mutating func mutablePointer(for local: consuming LocalID, to type: consuming RayoType) -> LocalID {
+        if let pointer = mutablePointers[local] {
+            builder.emit(.declare(pointer))
+            return pointer
+        }
+        let pointer = builder.newTemporary(.pointer(consume type))
+        mutablePointers[local] = pointer
+        return pointer
     }
 
     /// Leaves the function with `value`.
@@ -78,9 +108,20 @@ extension FunctionLowering {
         jump(with: .return(result))
     }
 
+    /// Reading the hidden subject extends its borrow through the last operation of the guard.
+    private mutating func keepAlive(_ place: consuming Place, at range: consuming SourceRange) {
+        builder.emit(.operand(.read(consume place, at: range)), into: nil, range: range)
+    }
+
     /// Ends the current block with `terminator`, which jumps away from it, and goes on in a block of its own that no
     /// path reaches, where the code after the jump is lowered.
     private mutating func jump(with terminator: Terminator) {
+        // A return leaves all guards. A break or continue may stay inside an outer guard.
+        for subject in guardSubjects.reversed() {
+            if case .goto = terminator, subject.loopDepth < loops.count { break }
+            keepAlive(subject.place, at: subject.range)
+        }
+
         let unreached = builder.newBlock()
         builder.end(with: terminator, continuingIn: unreached)
     }

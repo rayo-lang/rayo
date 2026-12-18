@@ -4,6 +4,51 @@ import Testing
 
 @Suite("The LLVM types a program is emitted with")
 struct EmittedTypeTests {
+    @Test(arguments: [(256, "i8"), (257, "i16")])
+    func `the last case determines the width of a plain enum argument and result`(
+        count: consuming Int, width: consuming String,
+    ) throws {
+        let cases = (0..<count).map { "item\($0)" }.joined(separator: ", ")
+        let source = """
+            enum Code { case \(cases) }
+            func echo(_ code: Code) -> Code { code }
+            func main() { _ = echo(Code.item0) }
+            """
+        let expected = consume width
+        try withEmitted(executable(source)) { module in
+            let signature = try signature(of: "main.echo(_: Code)", in: module)
+            #expect(signature.parameters.map(\.text) == [expected])
+            #expect(signature.result.text == expected)
+        }
+    }
+
+    @Test func `a struct containing a payload enum passes and returns through pointers`() throws {
+        let source = """
+            enum Mode { case off, on(Int) }
+            struct Box(let mode: Mode)
+            func echo(_ box: Box) -> Box { consume box }
+            func main() { _ = echo(Box(mode: .off)) }
+            """
+        try withEmitted(executable(source)) { module in
+            let signature = try signature(of: "main.echo(_: Box)", in: module)
+            #expect(signature.parameters.map(\.text) == ["ptr", "ptr"])
+            #expect(signature.result.text == "void")
+        }
+    }
+
+    @Test func `a plain enum passes and returns as its tag`() throws {
+        let source = """
+            enum Mode { case easy, hard }
+            func echo(_ mode: Mode) -> Mode { mode }
+            func main() { _ = echo(Mode.easy) }
+            """
+        try withEmitted(executable(source)) { module in
+            let signature = try signature(of: "main.echo(_: Mode)", in: module)
+            #expect(signature.parameters.map(\.text) == ["i8"])
+            #expect(signature.result.text == "i8")
+        }
+    }
+
     @Test(arguments: [("Int", "if b { n } else { 0 }", "i64"), ("Bool", "if n > 0 { b } else { false }", "i1")])
     func `a function's signature holds its parameters and result in their types`(
         result: String, body: String, resultText: String,

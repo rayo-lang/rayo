@@ -7,6 +7,8 @@ public struct IRBody: Equatable, Sendable {
     public var locals: [IRLocal]
     /// The blocks, indexed by `BlockID`; the first is the entry.
     public var blocks: [BasicBlock]
+    /// Each compiler-created pointer for a mutable match refers to one binding for its entire lifetime.
+    public internal(set) var mutableBindings: [LocalID: LocalID] = [:]
 
     public init(locals: [IRLocal], blocks: [BasicBlock]) {
         self.locals = locals

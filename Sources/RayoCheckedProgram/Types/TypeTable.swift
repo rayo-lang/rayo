@@ -125,7 +125,13 @@ public struct TypeTable: Equatable, Sendable {
             guard let layout = layoutIfFits(field.type) else { return nil }
             fields.append(layout)
         }
-        guard let layout = StructLayout(fields: fields) else { return nil }
+        guard case .named(.structure(let id)) = type else { return nil }
+        let computed = if let cases = self[id].cases {
+            StructLayout(fields: fields, cases: cases)
+        } else {
+            StructLayout(fields: fields)
+        }
+        guard let layout = computed else { return nil }
 
         // Two threads that lay out one struct at once work out the same layout, so either may keep it.
         layouts.cache.withLock { $0[type] = layout }

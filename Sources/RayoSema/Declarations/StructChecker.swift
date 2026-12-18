@@ -1,21 +1,24 @@
 import RayoCheckedProgram
 import RayoDiagnostics
 import RayoSyntax
+import RayoSource
 
-/// Checks a file's structs, whose names are declared already: that their fields have names of their own and types
-/// that hold values, that none contains itself, and that their bodies declare only functions, the one kind of member
-/// rayoc supports.
-/// It declares the table of the structs that can be laid out, with their fields.
+/// Checks structs and enums together so a cycle through fields and payloads is caught before layout.
 struct StructChecker {
     /// A struct whose declaration took its name, with what checking each of its fields found, in declaration order.
     private struct DeclaredStruct {
         var id: StructID
-        var declaration: StructDecl
+        var nameRange: SourceRange
+        var writtenTypes: [TypeExpr?]
         var fields: [CheckedField]
+        var cases: [EnumCase]?
+        var hasValidNames = true
     }
 
     /// What checking a field's declaration found.
     private struct CheckedField {
+        var name: String
+        var kind: Field.Kind
         /// The type, or nil where it isn't known.
         var type: RayoType?
         /// Whether the name is neither `_` nor another field's.
@@ -48,15 +51,20 @@ struct StructChecker {
     ) -> [DeclaredStruct] {
         var declared: [DeclaredStruct] = []
         for (declaration, id) in zip(topLevel, ids) {
-            guard case .structure(let declaration) = declaration else { continue }
             let structID: StructID? = if case .structure(let structID)? = id { structID } else { nil }
+            if case .enumeration(let type) = declaration {
+                if let checked = checkEnum(type, id: structID, in: declarations) { declared.append(checked) }
+                continue
+            }
+            guard case .structure(let declaration) = declaration else { continue }
             let fields = checkFields(of: declaration, declaredIn: structID, in: declarations)
-            reportMembers(of: declaration)
+            reportMembers(declaration.members)
             // A struct with no ID has its fields checked and its members reported, and is declared no further.
             guard let id = structID else { continue }
             // IDs number the structs that have them in order, so each struct lies at its ID's index.
             precondition(id.index == declared.count, "a declared struct lies at its ID's index")
-            declared.append(DeclaredStruct(id: id, declaration: declaration, fields: fields))
+            declared.append(DeclaredStruct(id: id, nameRange: declaration.nameRange,
+                                           writtenTypes: declaration.fields.map(\.type), fields: fields))
         }
         return declared
     }
@@ -70,15 +78,52 @@ struct StructChecker {
             let hasOwnName = checkName(of: field, besides: &names)
             reportDefault(of: field)
             let type = checkType(of: field, declaredIn: id, in: declarations)
-            fields.append(CheckedField(type: type, hasOwnName: hasOwnName))
+            fields.append(CheckedField(name: field.name, kind: kind(of: field), type: type, hasOwnName: hasOwnName))
         }
         return fields
     }
 
-    /// Reports each member that `declaration`'s body declares, at its name, but its functions, since rayoc supports
-    /// no other member of a struct.
-    private func reportMembers(of declaration: StructDecl) {
-        for member in declaration.members {
+    private func checkEnum(
+        _ type: borrowing EnumDecl, id: consuming StructID?, in declarations: borrowing Declarations
+    ) -> DeclaredStruct? {
+        reportMembers(type.members)
+        if type.cases.isEmpty { errors.report(.unsupportedEmptyEnum, at: type.nameRange) }
+        let tag = EnumCase.tagType(forCount: type.cases.count)
+        var fields = [CheckedField(name: "$tag", kind: .let, type: .scalar(tag), hasOwnName: true)]
+        var written: [TypeExpr?] = [nil]
+        var names: Set<String> = []
+        var cases: [EnumCase] = []
+        var hasValidNames = true
+        for item in type.cases {
+            if !names.insert(item.name).inserted {
+                errors.report(.alreadyDeclared(name: item.name), at: item.nameRange)
+                hasValidNames = false
+            }
+            if !errors.isNaming(item.name, at: item.nameRange) { hasValidNames = false }
+            cases.append(EnumCase(name: item.name, labels: item.payload.map(\.label), startingAt: fields.count))
+            var labels: Set<String> = []
+            for part in item.payload {
+                if let label = part.label, !labels.insert(label).inserted {
+                    errors.report(.alreadyDeclared(name: label), at: part.type.range)
+                    hasValidNames = false
+                }
+                let resolved = declarations.resolve(part.type, insideBodyOf: id, reporting: errors)
+                if resolved == .void {
+                    let code = ErrorCode.voidField(name: item.name, type: declarations.typeName(of: .void))
+                    errors.report(code, at: part.type.range)
+                }
+                written.append(part.type)
+                fields.append(CheckedField(name: "$\(fields.count)", kind: .var,
+                                           type: resolved == .void ? nil : resolved, hasOwnName: true))
+            }
+        }
+        guard let id else { return nil }
+        return DeclaredStruct(id: id, nameRange: type.nameRange, writtenTypes: consume written,
+                              fields: consume fields, cases: consume cases, hasValidNames: hasValidNames)
+    }
+
+    private func reportMembers(_ members: borrowing [Declaration]) {
+        for member in copy members {
             // A member that failed to parse was reported already.
             if case .failed = member { continue }
             if case .function = member { continue }
@@ -134,12 +179,14 @@ struct StructChecker {
     /// any depth, which is reported, and each that contains one of those.
     private func failedStructs(among structs: [DeclaredStruct]) -> Set<StructID> {
         // A field that failed was reported where it is written.
-        let withFailedFields = structs.filter { $0.fields.contains { $0.type == nil || !$0.hasOwnName } }
+        let withFailedFields = structs.filter { type in
+            !type.hasValidNames || type.fields.contains { $0.type == nil || !$0.hasOwnName }
+        }
 
         // A struct that contains itself is reported at its name.
         let containingItself = structs.filter { contained(in: $0, among: structs).contains($0.id.index) }
         for structure in containingItself {
-            errors.report(.containsItself(name: structure.id.name), at: structure.declaration.nameRange)
+            errors.report(.containsItself(name: structure.id.name), at: structure.nameRange)
         }
 
         // A struct that contains one that failed fails with it, and reports nothing more.
@@ -179,18 +226,18 @@ struct StructChecker {
     /// large because of a struct it holds was reported at that struct.
     private func reportTooLarge(_ structure: DeclaredStruct, laidOutIn table: TypeTable) {
         var everyFieldFits = true
-        for (declaration, checked) in zip(structure.declaration.fields, structure.fields) {
+        for (declaration, checked) in zip(structure.writtenTypes, structure.fields) {
             // A struct whose declaration didn't fail knows each field's type.
             guard let type = checked.type, !table.fitsInMemory(type) else { continue }
             everyFieldFits = false
-            if case .array = type, table.fitsInMemory(innermostElement(of: type)), let written = declaration.type {
+            if case .array = type, table.fitsInMemory(innermostElement(of: type)), let written = declaration {
                 errors.report(.arrayTooLarge, at: written.range)
             }
         }
 
         // Fields that each fit can still be too large together.
         if everyFieldFits {
-            errors.report(.structTooLarge(name: structure.id.name), at: structure.declaration.nameRange)
+            errors.report(.structTooLarge(name: structure.id.name), at: structure.nameRange)
         }
     }
 
@@ -215,11 +262,11 @@ struct StructChecker {
 
     /// The type `structure` makes, or nil where the type of one of its fields isn't known.
     private func type(of structure: DeclaredStruct) -> StructType? {
-        let fields = zip(structure.declaration.fields, structure.fields).compactMap { field, checked in
-            checked.type.map { Field(name: field.name, kind: kind(of: field), type: $0) }
+        let fields = structure.fields.compactMap { field in
+            field.type.map { Field(name: field.name, kind: field.kind, type: $0) }
         }
         // A field whose type isn't known is left out, so the struct has fewer fields than it declares.
         guard fields.count == structure.fields.count else { return nil }
-        return StructType(name: structure.id.name, fields: fields)
+        return StructType(name: structure.id.name, fields: fields, cases: structure.cases)
     }
 }

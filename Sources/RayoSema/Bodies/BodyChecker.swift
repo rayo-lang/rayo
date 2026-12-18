@@ -93,6 +93,10 @@ struct BodyChecker {
         case .declaration(let kind, let bindings):
             return bindings.map { bindingChecker.check($0, declaredWith: kind) }
         case .expression(let expr):
+            if case .when(let match) = expr.kind {
+                let checker = WhenChecker(expressions: expressions, range: expr.range)
+                return checker.statement(match)?.map(Optional.some) ?? [nil]
+            }
             return [checkUnused(expr).map { .expression($0) }]
         case .drop(let value):
             return [checkDropped(value).map { .expression($0) }]

@@ -1,0 +1,243 @@
+import RayoCheckedProgram
+import RayoDiagnostics
+import RayoSema
+import RayoSemaTestSupport
+import RayoSyntax
+import Testing
+
+struct EnumTests {
+    @Test func `repeated names are invalid even in a later alternative`() {
+        let source = """
+            enum E { case one(Int), pair(Int, Int) }
+            func f(_ e: &E) { when &e { .one(x), .pair(x, x) { _ = x } } }
+            """
+        #expect(errors(source) == [.alreadyDeclared(name: "x")])
+    }
+
+    @Test func `a struct subject needs an enum diagnostic even when written bare`() {
+        let source = "struct S(let n: Int)\nfunc f(_ s: &S) { when s { else {} } }"
+        #expect(errors(source) == [.requiresEnum])
+    }
+
+    @Test(arguments: [
+        "if flag { e } else { copy e }",
+        "when flagValue { .a { copy e } .b { e } }",
+        "unsafe { e }",
+    ])
+    func `each branch of a match subject needs its own ownership mark`(subject: consuming String) {
+        let source = """
+            enum E { case on(Int), off }
+            enum Flag { case a, b }
+            func f(_ e: &E, _ flag: Bool, _ flagValue: Flag) {
+                when (\(subject)) { .on(n) { _ = n } .off {} }
+            }
+            """
+        let issues = diagnostics(source)
+        #expect(issues.map(\.code) == [.bareEnumSubject])
+        #expect(coveredText(issues, in: source) == ["e"])
+    }
+
+    @Test func `a grouped arm reports a body error only once`() {
+        let source = """
+            enum E { case a(Int), b(Int) }
+            func f(_ e: &E) { when &e { .a(n), .b(n) { _ = n; _ = missing } } }
+            """
+        #expect(errors(source) == [.notDeclared(name: "missing")])
+    }
+
+    @Test func `a wrong result in one arm does not hide errors in later arms`() {
+        let source = """
+            enum E { case a, b, c }
+            func f(_ e: E) -> Int { when e { .a { true } .b { 1 } .c { false } } }
+            """
+        let issues = diagnostics(source)
+        let mismatch = ErrorCode.typeMismatch(expected: "Int", found: "Bool")
+        #expect(issues.map(\.code) == [mismatch, mismatch])
+        #expect(coveredText(issues, in: source) == ["true", "false"])
+    }
+
+    @Test func `an expected enum result resolves implicit cases in each arm`() {
+        let source = """
+            enum Mode { case start, stop }
+            enum Action { case set(Int), clear }
+            func choose(_ m: Mode) -> Action {
+                when m { .start { .set(1) } .stop { .clear } }
+            }
+            """
+        #expect(errors(source) == [])
+    }
+
+    @Test(arguments: ["==", "!="])
+    func `two payload enum variables cannot compare by tag alone`(op: consuming String) {
+        let source = """
+            enum Result { case pending, done(Int) }
+            func same(_ a: &Result, _ b: &Result) -> Bool { a \(op) b }
+            """
+        let expected = ErrorCode.incomparable(op: consume op, type: "Result")
+        #expect(errors(source) == [expected])
+    }
+
+    @Test func `missing cases point to the subject in declaration order`() {
+        let source = """
+            enum State { case waiting, active(Int), paused, done }
+            func f(_ state: &State) {
+                when &state {
+                    .active(n) where n > 0 {}
+                    .done {}
+                }
+            }
+            """
+        let issues = diagnostics(source)
+        #expect(issues.map(\.code) == [.missingCases(cases: ".waiting, .active, .paused")])
+        #expect(coveredText(issues, in: source) == ["&state"])
+    }
+
+    @Test func `a binding does not leak into the next arm`() {
+        let source = """
+            enum E { case value(Int), empty }
+            func f(_ e: &E) -> Int { when &e { .value(x) { x } .empty { x } } }
+            """
+        #expect(errors(source) == [.notDeclared(name: "x")])
+    }
+
+    @Test func `one missing byte literal leaves a case uncovered`() {
+        let patterns = (0...255).map { ".byte(\($0)) {}" }
+        let header = "enum E { case byte(UInt8) }\nfunc f(_ e: &E) { when &e { "
+        let complete = header + patterns.joined(separator: " ") + " } }"
+        let incomplete = header + patterns.dropLast().joined(separator: " ") + " } }"
+        #expect(errors(complete) == [])
+        #expect(errors(incomplete) == [.missingCases(cases: ".byte")])
+    }
+
+    @Test func `a match expression checks every byte result against its return type`() {
+        let arms = (0...255).map { ".byte(\($0)) { \(255 - $0) }" }.joined(separator: " ")
+        let source = "enum E { case byte(UInt8) }\nfunc f(_ e: &E) -> UInt8 { when &e { \(arms) } }"
+        #expect(errors(source) == [])
+    }
+
+    @Test(arguments: [
+        ("enum Empty {}", ErrorCode.unsupportedEmptyEnum),
+        ("enum Empty { func value() -> Int { 1 } }", .unsupportedEmptyEnum),
+        ("enum E { case a, a }", .alreadyDeclared(name: "a")),
+        ("enum E { case a(n: Int, n: Bool) }", .alreadyDeclared(name: "n")),
+        ("enum E { case a(Void) }", .voidField(name: "a", type: "Void")),
+        ("enum E { case a(E) }", .containsItself(name: "E")),
+        ("enum E { case a([2 of E]) }", .containsItself(name: "E")),
+        ("func f() { when 1 { else {} } }", .requiresEnum),
+    ])
+    func `invalid enums and subjects report the exact cause`(source: consuming String, expected: consuming ErrorCode) {
+        let actual = errors(consume source)
+        let wanted = [consume expected]
+        #expect(actual == wanted)
+    }
+
+    @Test(arguments: [
+        ("E.off()", ErrorCode.calledEmptyCase(name: "off")),
+        (".off()", .calledEmptyCase(name: "off")),
+        ("E.on(1)", .argumentLabel(expected: .label("n"), found: .none)),
+        (".on(wrong: 1)", .argumentLabel(expected: .label("n"), found: .label("wrong"))),
+        (".on(n: true)", .typeMismatch(expected: "Int", found: "Bool")),
+        ("E.on(n: true)", .typeMismatch(expected: "Int", found: "Bool")),
+        (".unknown", .noSuchMember(type: "E", name: "unknown")),
+    ])
+    func `case constructors check names labels and payload types`(
+        value: consuming String, expected: consuming ErrorCode,
+    ) {
+        let source = "enum E { case off, on(n: Int) }\nfunc f() -> E { \(value) }"
+        let wanted = [consume expected]
+        #expect(errors(source) == wanted)
+    }
+
+    @Test(arguments: [
+        (".unknown", ErrorCode.invalidPattern(name: "E")),
+        ("Other.off", .invalidPattern(name: "E")),
+        (".on(wrong: _)", .invalidPattern(name: "E")),
+        (".on(_, _)", .invalidPattern(name: "E")),
+        (".off(_)", .invalidPattern(name: "E")),
+        (".on(.off)", .invalidPattern(name: "Int")),
+        (".pair(x, x)", .alreadyDeclared(name: "x")),
+        (".on(x), .flag(x)", .differentBindings),
+        (".on(x), .on(y)", .differentBindings),
+        (".on(x) where x", .typeMismatch(expected: "Bool", found: "Int")),
+    ])
+    func `patterns check the case payload bindings and guard`(
+        pattern: consuming String, expected: consuming ErrorCode,
+    ) {
+        let source = """
+            enum Other { case off }
+            enum E { case off, on(n: Int), flag(Bool), pair(Int, Int) }
+            func f(_ e: &E) { when &e { \(pattern) {} else {} } }
+            """
+        let wanted = [consume expected]
+        #expect(errors(source) == wanted)
+    }
+
+    @Test(arguments: Array(0...15))
+    func `only all four boolean pairs cover the case`(mask: consuming Int) {
+        let pairs = ["false, false", "false, true", "true, false", "true, true"]
+        let arms = pairs.indices.filter { mask & (1 << $0) != 0 }.map { ".pair(\(pairs[$0])) {}" }
+        let source = """
+            enum E { case pair(Bool, Bool), empty }
+            func f(_ e: &E) { when &e { .empty {} \(arms.joined(separator: " ")) } }
+            """
+        let expected: [ErrorCode] = mask == 15 ? [] : [.missingCases(cases: ".pair")]
+        #expect(errors(source) == expected)
+    }
+
+    @Test(arguments: [
+        (".off {} .pair(_, true) {} .pair(true, _) {} .pair(false, false) {}", [ErrorCode]()),
+        (".off {} .pair(true, _) {} .pair(_, false) {}", [.missingCases(cases: ".pair")]),
+        (".pair {}", [.missingCases(cases: ".off")]),
+        (".pair where true {} .off where false {}", [.missingCases(cases: ".off, .pair")]),
+        (".pair(false, _) {} .pair(false, _) {} .off {}", [.missingCases(cases: ".pair")]),
+        ("E.off, E.pair {}", []),
+        ("else {}", []),
+    ])
+    func `coverage combines wildcards and excludes guarded arms`(
+        arms: consuming String, expected: consuming [ErrorCode],
+    ) {
+        let source = "enum E { case off, pair(Bool, Bool) }\nfunc f(_ e: &E) { when &e { \(arms) } }"
+        let wanted = consume expected
+        #expect(errors(source) == wanted)
+    }
+
+    @Test(arguments: [
+        (1, ScalarType.uint8), (256, .uint8), (257, .uint16), (65536, .uint16), (65537, .uint32),
+        (4294967296, .uint32), (4294967297, .uint64),
+    ])
+    func `the tag fits the highest zero based index`(count: consuming Int, expected: consuming ScalarType) {
+        let wanted = consume expected
+        #expect(EnumCase.tagType(forCount: count) == wanted)
+    }
+
+    @Test func `nested cases and complementary boolean literals together cover a payload`() {
+        let source = """
+            enum Flag { case off, on(Bool) }
+            enum Event { case flag(Flag), stop }
+            func code(_ event: &Event) -> Int {
+                when &event {
+                    .flag(.off), .stop { 0 }
+                    .flag(.on(false)) { 1 }
+                    .flag(.on(true)) { 2 }
+                }
+            }
+            """
+        #expect(errors(source) == [])
+    }
+
+    @Test func `enum cases share payload space after the tag`() {
+        let source = """
+            enum State { case idle, chase(Int), hit(amount: Int, critical: Bool) }
+            struct Player(let state: State)
+            """
+        let checked = Checker.check(Parser.parse(source).file, seeing: standInPrelude, for: .host)
+        #expect(checked.diagnostics.isEmpty)
+        guard let state = checked.program.types.structs.first(where: { $0.name == "Player" })?.fields.first else {
+            Issue.record("expected the player to store a state")
+            return
+        }
+        let layout = checked.program.types.layout(of: state.type)
+        #expect(layout.size == 24)
+        #expect(layout.alignment == 8)
+    }
+}

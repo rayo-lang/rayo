@@ -68,26 +68,20 @@ extension Parser {
         }
     }
 
-    /// `modifier* 'func' …`, `'extern' …` or `'struct' …`.
-    private mutating func parseDeclaration() throws(DeclarationFailure) -> Declaration {
+    /// A function or type declaration.
+    mutating func parseDeclaration() throws(DeclarationFailure) -> Declaration {
         // Modifiers begin a function, so a `func` must follow them.
         let modifiers = parseFuncModifiers()
         if let last = modifiers.last, !current.isKeyword(.func) {
             throw failedDeclaration { ErrorCode.missingFuncAfterModifier(modifier: last.kind.rawValue, found: $0) }
         }
 
-        return if consume(.func) {
-            // A `func` is followed by a function's name, parameters, result and body.
-            .function(try parseFunction(modifiers: consume modifiers))
-        } else if consume(.extern) {
-            // An `extern` is followed by a function's language, then its `func`, name, parameters and result.
-            .externFunction(try parseExternFunction())
-        } else if consume(.struct) {
-            // A `struct` is followed by a struct's name, its header of fields, and its body.
-            .structure(try parseStruct())
-        } else {
-            // Any other token begins no declaration.
-            throw failedDeclaration(reporting: ErrorCode.missingDeclaration)
+        return switch current.kind {
+        case .keyword(.func): .function(try parseFunction(modifiers: consume modifiers))
+        case .keyword(.extern): .externFunction(try parseExternFunction())
+        case .keyword(.struct): .structure(try parseStruct())
+        case .keyword(.enum): .enumeration(try parseEnum())
+        default: throw failedDeclaration(reporting: ErrorCode.missingDeclaration)
         }
     }
 
@@ -112,9 +106,9 @@ extension Parser {
         return modifiers
     }
 
-    /// After the `func`: `identifier '(' parameters ')' ('->' type)? block`, of a function written with `modifiers`. A
-    /// function whose header fails still has its body parsed, where a `{` comes next, and throws what it read.
+    /// Parses a function starting at `func`. A malformed header still allows recovery at the opening brace.
     private mutating func parseFunction(modifiers: consuming [FuncModifier]) throws(DeclarationFailure) -> FuncDecl {
+        advance()
         let header = parseFunctionHeader(modifiers: modifiers)
 
         // After a header whose rest was skipped, only a `{` begins the body. A body that fails is reported, and kept
@@ -124,9 +118,9 @@ extension Parser {
         return try header.declaration(body: consume body)
     }
 
-    /// After the `extern`: `'(' identifier ')' 'func' identifier '(' parameters ')' ('->' type)?`. A body after the
-    /// header is reported, and the function is kept without it.
+    /// Parses an `extern` declaration and reports any body that follows its header.
     private mutating func parseExternFunction() throws(DeclarationFailure) -> ExternFuncDecl {
+        advance()
         // A language that fails leaves the rest of the header skipped, with no name read.
         guard let language = parseExternLanguage() else {
             skipHeader()
@@ -221,9 +215,9 @@ extension Parser {
         return nil
     }
 
-    /// After the `struct`: `identifier ('(' fields ')')? ('{' declarations '}')?`. A struct whose header fails still
-    /// has its body parsed, where a `{` comes next, and throws what it read.
+    /// Parses a struct starting at `struct`, recovering at the body if the header is malformed.
     private mutating func parseStruct() throws(DeclarationFailure) -> StructDecl {
+        advance()
         let header = parseStructHeader()
 
         // A struct may leave its body out. A body that fails is reported, and kept as none.
