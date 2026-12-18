@@ -25,8 +25,13 @@ public enum Position: Sendable {
     /// A value that is only read where it stands: an operand, a condition, an index, the value of a compound
     /// assignment, or the value a place starts from.
     case operand
-    /// A value matched by `when`. Each branch that supplies it must say how it takes a payload enum.
-    case matchSubject
+    /// A direct subject can lend its place. A branch that supplies the subject must produce a value.
+    case matchSubject(MatchBorrow)
+
+    /// The strongest borrow a match accepts from its subject.
+    public enum MatchBorrow: Sendable {
+        case none, shared, mutable
+    }
 
     /// What the position does with `place`, written bare there, and the error it reports where the source must write
     /// a mark before the place.
@@ -84,9 +89,9 @@ public enum Position: Sendable {
             place.owned { .unmarkedReturnedPlace(type: place.typeName(), marks: $0) }
         case .arrayElement:
             place.owned { .unmarkedArrayElement(type: place.typeName(), marks: $0) }
-        case .matchSubject:
+        case .matchSubject(let borrow):
             if case .named(.structure(let id)) = place.type, id.kind == .enumeration(hasPayload: true) {
-                PlaceTaking(use: .move, error: PlaceError(.bareEnumSubject))
+                place.owned(lendable: borrow != .none, mutable: borrow == .mutable) { .bareEnumSubject(marks: $0) }
             } else {
                 place.copiedOrLent
             }
@@ -177,10 +182,11 @@ private extension GivenPlace {
 
     /// The place as a position takes it that owns what it takes: a copy of its value where its type is implicitly
     /// copyable, and otherwise the error `code` gives for the marks that fit, since nothing written says whether to
-    /// copy the value or move it. `&` fits where the flag says lending the place reaches a function that borrows it.
-    func owned(lendable: Bool = false, as code: (PlaceMarks) -> ErrorCode) -> PlaceTaking {
+    /// copy the value or move it. A position that also accepts borrows names the ones that fit.
+    func owned(lendable: consuming Bool = false, mutable: consuming Bool = false,
+               as code: (PlaceMarks) -> ErrorCode) -> PlaceTaking {
         guard !type.isImplicitlyCopyable else { return PlaceTaking(use: .copy) }
-        let marks = PlaceMarks(spelling(), mayMove: source.allowsMove, mayLend: lendable)
+        let marks = PlaceMarks(spelling(), mayMove: source.allowsMove, mayLend: lendable, mayLendForChange: mutable)
         return PlaceTaking(use: .move, error: PlaceError(code(marks)))
     }
 }

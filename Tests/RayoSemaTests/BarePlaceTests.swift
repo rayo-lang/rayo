@@ -36,7 +36,7 @@ private let everyPosition: [Position] = ParameterKind.allCases.flatMap { kind in
 } + [
     .ownerDeclaration(keyword: "let"), .ownerDeclaration(keyword: "var"), .referenceDeclaration,
     .mutableReferenceDeclaration, .unnamedDeclaration, .assignment, .drop, .returned, .arrayElement, .statement,
-    .operand, .matchSubject,
+    .operand, .matchSubject(.none), .matchSubject(.shared), .matchSubject(.mutable),
 ]
 
 /// A position's case, without its payload. The switch names every case of `Position`, so a case added to it fails to
@@ -73,7 +73,7 @@ private enum PositionCase: CaseIterable {
     @Test(arguments: [
         argument(.owned), argument(.owned, of: .repeatedElement),
         .ownerDeclaration(keyword: "let"), .ownerDeclaration(keyword: "var"), .unnamedDeclaration, .assignment, .drop,
-        .returned, .arrayElement, .statement, .operand, .matchSubject,
+        .returned, .arrayElement, .statement, .operand, .matchSubject(.shared),
     ] as [Position])
     func `is copied where a position takes or reads its value`(_ position: Position) {
         #expect(position.taking(boss(.int)) == PlaceTaking(use: .copy))

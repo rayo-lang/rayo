@@ -167,10 +167,19 @@ struct WhenChecker: ~Copyable {
                 return temporary
             }
             return held(borrow.placeExpression(as: .borrow), kind: .refLet)
+        case .waiting(let bare as BarePlace):
+            let position = Position.matchSubject(borrowAllowed(for: bare))
+            guard let settled = expressions.given(bare, to: position) else { return nil }
+            return held(consume settled, kind: .let)
         default:
-            guard let settled = expressions.settled(value, toward: nil, at: .matchSubject) else { return nil }
+            guard let settled = expressions.settled(value, toward: nil, at: .matchSubject(.none)) else { return nil }
             return held(consume settled, kind: .let)
         }
+    }
+
+    private func borrowAllowed(for bare: consuming BarePlace) -> Position.MatchBorrow {
+        let rules = MutablyLentPlaceRules(expressions: expressions, isLentForAddress: false)
+        return rules.refusal(toLend: (bare.place, bare.placeType)) == nil ? .mutable : .shared
     }
 
     private func held(_ value: consuming CheckedExpr, kind: consuming LocalKind) -> Subject? {
