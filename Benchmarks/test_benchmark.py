@@ -270,6 +270,15 @@ class ComparisonTests(unittest.TestCase):
 
 
 class ProgramTests(unittest.TestCase):
+    def test_the_module_keeps_the_same_source_and_declaration_order_across_thirty_files(self):
+        sources = dict(programs([200]))
+        files = sources['small-functions-30-files-200']
+        self.assertEqual(len(files), 30)
+        self.assertEqual(''.join(files), small_functions(200))
+        self.assertTrue(all('func sum' in file for file in files))
+        self.assertIn('print(sum199(3))', files[0])
+        self.assertIn('func sum199(', files[-1])
+
     def test_each_program_has_the_lines_its_description_gives(self):
         self.assertEqual(len(loops(10).splitlines()), 16 * 10 + 5)
         self.assertEqual(len(ref_let_loops(10).splitlines()), 7 * 10 + 2)
@@ -297,6 +306,7 @@ class ProgramTests(unittest.TestCase):
             'straight-line-2000', 'if-sum-400', 'if-sum-800', 'if-nest-200', 'if-nest-400', 'loop-nest-200',
             'loop-nest-400', 'loop-call-nest-200', 'loop-call-nest-400', 'if-chain-200', 'if-chain-400',
             'small-functions-200', 'small-functions-400',
+            'small-functions-30-files-200', 'small-functions-30-files-400',
         ])
 
 

@@ -1,5 +1,5 @@
 import RayoLLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import Testing
 
 /// Each operator here is written on the parameters of a function of its own, which the test calls in its own process.

@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -7,7 +7,7 @@ import RayoSyntax
 /// members of the struct whose body declares it, the module's functions and types, and the prelude's that the module
 /// leaves free.
 final class NameScopes {
-    private let file: FileChecker
+    private let module: ModuleChecker
     /// The struct whose body declares the function, which `Self` names, or nil for a module's function.
     let owner: StructID?
     /// The parameter that holds the body's `self`, whose fields the body names by their bare names, or nil where the
@@ -33,8 +33,8 @@ final class NameScopes {
         let hidden: ScopeEntry?
     }
 
-    init(file: FileChecker, insideBodyOf owner: StructID?) {
-        self.file = file
+    init(module: ModuleChecker, insideBodyOf owner: StructID?) {
+        self.module = module
         self.owner = owner
     }
 
@@ -82,7 +82,7 @@ final class NameScopes {
         }
         let match = found ?? unreachableInstanceMember(named: name, at: range)
 
-        if match?.reachesFailedDeclaration == true { file.errors.taints.taint() }
+        if match?.reachesFailedDeclaration == true { module.errors.taints.taint() }
         return match
     }
 
@@ -99,7 +99,7 @@ final class NameScopes {
     /// type's body, it is reported, and names a type that failed.
     private func selfType(at range: SourceRange) -> NameMatch {
         guard let owner else {
-            file.errors.report(.selfOutsideType, at: range)
+            module.errors.report(.selfOutsideType, at: range)
             return .failed
         }
         return .type(.named(.structure(owner)))
@@ -107,7 +107,7 @@ final class NameScopes {
 
     /// Reports `self`, written at `range` outside every type's body, and gives a failed match.
     private func selfOutsideMethod(at range: SourceRange) -> NameMatch {
-        file.errors.report(.selfOutsideMethod, at: range)
+        module.errors.report(.selfOutsideMethod, at: range)
         return .failed
     }
 
@@ -115,15 +115,15 @@ final class NameScopes {
     /// body, or nil where it has none.
     private func staticMatch(for name: String) -> NameMatch? {
         guard let owner else { return nil }
-        if file.declarations.hasFailedMember(named: name, of: owner) { return .failed }
-        let staticFunctions = file.declarations.staticFunctions(named: name, of: owner)
+        if module.declarations.hasFailedMember(named: name, of: owner) { return .failed }
+        let staticFunctions = module.declarations.staticFunctions(named: name, of: owner)
         return staticFunctions.isEmpty ? nil : .functions(staticFunctions)
     }
 
     /// The methods called `name` of the body's `self`, or none where the body has no `self`.
     private func methods(named name: String) -> [Signature] {
         guard selfParameter != nil, let owner else { return [] }
-        return file.declarations.methods(named: name, of: owner)
+        return module.declarations.methods(named: name, of: owner)
     }
 
     /// What a call of `name` finds among the functions. The methods of the body's `self`, its struct's static
@@ -147,7 +147,7 @@ final class NameScopes {
     /// the body of a static function can't reach, and gives a failed match. Gives nil where it names none.
     private func unreachableInstanceMember(named name: String, at range: SourceRange) -> NameMatch? {
         guard let owner, selfParameter == nil else { return nil }
-        let declarations = file.declarations
+        let declarations = module.declarations
         let isInstanceMember = declarations.hasField(named: name, of: owner)
             || !declarations.methods(named: name, of: owner).isEmpty
         let typeName = declarations.typeName(of: .named(.structure(owner)))
@@ -160,7 +160,7 @@ final class NameScopes {
         }
 
         guard let code else { return nil }
-        file.errors.report(code, at: range)
+        module.errors.report(code, at: range)
         return .failed
     }
 
@@ -215,7 +215,7 @@ final class NameScopes {
     /// is the one instance member a struct has.
     private func instanceField(named name: String) -> NameMatch? {
         guard let selfParameter,
-              case .field(let index, let field)? = file.declarations.member(named: name, of: self[selfParameter].type)
+              case .field(let index, let field)? = module.declarations.member(named: name, of: self[selfParameter].type)
         else { return nil }
         return .instanceField(selfParameter: selfParameter, index: index, field)
     }
@@ -224,7 +224,7 @@ final class NameScopes {
     /// where the module has neither, nil when there is none. Where both have the name, a call finds the functions, and
     /// any other use the kind the name belongs to.
     private func moduleMatch(for name: String, use: NameUse) -> NameMatch? {
-        let declarations = file.declarations
+        let declarations = module.declarations
         let functions = declarations.functions(named: name)
         let declaredFunctions = functions.isEmpty ? nil : NameMatch.functions(functions)
         let declaredType = declarations.types.type(named: name).map(NameMatch.type)
@@ -233,7 +233,7 @@ final class NameScopes {
 
         // A call finds the functions, so a function whose name a type took still answers its calls; any other use
         // finds the type first where the type declares the name first.
-        let findsTypeFirst = use == .ordinary && file.declarations.kind(of: name) == .type
+        let findsTypeFirst = use == .ordinary && module.declarations.kind(of: name) == .type
         let moduleMatch = findsTypeFirst ? typeMatch ?? functionMatch : functionMatch ?? typeMatch
         return moduleMatch ?? declarations.preludeType(named: name).map(NameMatch.type)
             ?? (declarations.reachesAddressBuiltin(named: name) ? .addressBuiltin : nil)
@@ -256,7 +256,7 @@ final class NameScopes {
     private func isDeclared(_ name: String, reportingRedeclarationAt range: SourceRange) -> Bool {
         // A name in no enclosing block is free, even where a function has it.
         guard entries[name] != nil else { return false }
-        file.errors.report(.alreadyDeclared(name: name), at: range)
+        module.errors.report(.alreadyDeclared(name: name), at: range)
         return true
     }
 }

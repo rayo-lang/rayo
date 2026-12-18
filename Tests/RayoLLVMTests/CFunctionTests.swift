@@ -1,5 +1,5 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 @testable import RayoLLVM
 import Testing

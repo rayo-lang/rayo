@@ -1,5 +1,5 @@
 @testable import RayoSema
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSyntax
 import Testing
 

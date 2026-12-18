@@ -1,30 +1,28 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
 
-/// Checks a file's structs, then its functions, each once. A function whose body gives its result type is checked
-/// when a call first needs that type, so a call may come before the function it calls.
-final class FileChecker {
+/// Resolves declarations across all files in a module before checking their function bodies.
+final class ModuleChecker {
     let errors = ErrorList()
     private(set) var declarations: Declarations
-    private let file: SourceFile
-    /// The module the file's declarations belong to, which qualifies each function's symbol.
-    private let module: ModuleName
-    /// The machine the file is compiled for, which decides the branch each `static if` takes.
+    private let module: ParsedModule
+    private let allowsEntryPoint: Bool
+    /// The machine the module is compiled for, which decides the branch each `static if` takes.
     let target: Target
-    /// The file's declarations that the target keeps, and those of each `static if` whose condition failed.
+    /// The module's declarations that the target keeps, and those of each `static if` whose condition failed.
     private let topLevel: TopLevelDeclarations
-    /// The ID of the file's first function. The program numbers its modules' functions in one sequence, so a later
+    /// The ID of the module's first function. The program numbers its modules' functions in one sequence, so a later
     /// module's start after an earlier one's.
     private let firstFunction: Int
     /// The functions the checker declares, in the order of their IDs, from `firstFunction` on.
     private var functions: [DeclaredFunction] = []
-    /// The functions a call reaches by their names, in the order the file declares them.
+    /// The functions a call reaches by their names, in the order the module declares them.
     private var calledByName: [FunctionID] = []
-    /// The file's structs, once they are declared.
+    /// The module's structs, once they are declared.
     private(set) var types = TypeTable.empty
-    /// The file's first `main`, once its functions are declared.
+    /// The module's first `main`, once its functions are declared.
     private(set) var main: FunctionID?
     private var bodies: [FunctionID: BodyCheck] = [:]
     /// The functions whose bodies are being checked.
@@ -42,21 +40,22 @@ final class FileChecker {
         var body: CheckedBody?
     }
 
-    /// A C function the file declares: its signature, and its declaration as the source writes it.
+    /// A C function the module declares: its signature, and its declaration as the source writes it.
     private struct CFunction {
         var id: FunctionID
         var signature: Signature
         var declaration: ExternFuncDecl
     }
 
-    /// The checker of `file`, a program's own module, compiled for `target`, and the checker of `prelude`, std's
-    /// prelude, once each has checked every body. The program sees the prelude's declarations where its own leave
-    /// them free, and the prelude sees its own alone. The program's functions are numbered first, then the prelude's.
-    static func checkedProgram(
-        _ file: SourceFile, beside prelude: SourceFile, for target: Target,
-    ) -> (program: FileChecker, prelude: FileChecker) {
-        let program = FileChecker(file, of: .program, for: target)
+    /// Check the prelude in isolation, then make its functions available to the input module.
+    static func checkedModule(
+        _ module: ParsedModule, beside prelude: ParsedModule, for target: Target, as kind: ProductKind? = nil,
+    ) -> (module: ModuleChecker, prelude: ModuleChecker) {
+        // Reserve local function IDs before numbering dependencies.
+        let program = ModuleChecker(module, for: target, as: kind)
         program.declare()
+
+        // Make the prelude visible only after resolving its own declarations in isolation.
         let std = checkedPrelude(prelude, numberingFunctionsFrom: program.functions.count, for: target)
         program.declarePrelude(std.calledSignatures)
         program.checkCFunctions(beside: std.cFunctions)
@@ -64,25 +63,29 @@ final class FileChecker {
         return (program, std)
     }
 
-    /// The checker of `file`, std's prelude, compiled for `target`, once it has checked every body, numbering its
+    /// The checker of `module`, std's prelude, compiled for `target`, once it has checked every body, numbering its
     /// functions from `firstFunction` on. The prelude sees its own declarations and the built-ins alone.
     private static func checkedPrelude(
-        _ file: SourceFile, numberingFunctionsFrom firstFunction: Int, for target: Target,
-    ) -> FileChecker {
-        let prelude = FileChecker(file, of: .std, numberingFunctionsFrom: firstFunction, for: target)
+        _ module: ParsedModule, numberingFunctionsFrom firstFunction: Int, for target: Target,
+    ) -> ModuleChecker {
+        let prelude = ModuleChecker(module, numberingFunctionsFrom: firstFunction, for: target, as: .library)
         prelude.declare()
         prelude.checkBodies()
         return prelude
     }
 
-    /// A checker of `file`, whose declarations belong to `module`, compiled for `target`, which numbers its functions
-    /// from `firstFunction` on.
-    init(_ file: SourceFile, of module: ModuleName, numberingFunctionsFrom firstFunction: Int = 0, for target: Target) {
-        self.file = file
+    /// Collect the module's top-level names before resolving any references.
+    init(
+        _ module: ParsedModule, numberingFunctionsFrom firstFunction: Int = 0,
+        for target: Target, as kind: ProductKind? = nil,
+    ) {
+        // Collect declarations from all source files in a single namespace.
         self.module = module
+        allowsEntryPoint = kind != .library
         self.firstFunction = firstFunction
         self.target = target
-        topLevel = TopLevelDeclarations(of: file.items, for: target, reporting: errors)
+        topLevel = TopLevelDeclarations(of: module.files.flatMap(\.items), for: target, reporting: errors)
+
         // Kept declarations come first, so they give a name its kind before a declaration in a failed `static if` does.
         declarations = Declarations(names: TopLevelNames(of: topLevel.kept + topLevel.unresolved), for: target)
 
@@ -100,8 +103,8 @@ final class FileChecker {
         }
     }
 
-    /// Declares every struct and function of the file. Every type's name is declared before any struct's fields are
-    /// checked, since a field's type may name a struct declared further down the file.
+    /// Declares every struct and function of the module. Every type's name is declared before any struct's fields are
+    /// checked, since a field's type may name a struct declared further down the module.
     private func declare() {
         let typeIDs = TypeNameChecker(errors: errors).declare(topLevel.kept, in: &declarations)
         declareUnresolvedTypes()
@@ -110,14 +113,14 @@ final class FileChecker {
         main = declareFunctions(withTypeIDs: typeIDs)
     }
 
-    /// Declares the prelude's functions, which `signatures` gives, where the file's own types and functions leave
+    /// Declares the prelude's functions, which `signatures` gives, where the module's own types and functions leave
     /// them free.
     private func declarePrelude(_ signatures: [Signature]) {
         declarations.declarePrelude(signatures)
     }
 
-    /// Reports each C function of the file whose name the prelude declares, among `preludeCFunctions`, as a C function
-    /// with other types. Both are one C symbol, which takes one set of types, so the file's fails, and the calls of
+    /// Reports each C function of the module whose name the prelude declares, among `preludeCFunctions`, as a C function
+    /// with other types. Both are one C symbol, which takes one set of types, so the module's fails, and the calls of
     /// its name report nothing more.
     private func checkCFunctions(beside preludeCFunctions: [String: CFunction]) {
         for (name, own) in cFunctions {
@@ -138,12 +141,12 @@ final class FileChecker {
         return FunctionDeclaration.name(function.name, parameters: parameters) + result
     }
 
-    /// Checks the body of each function the file declares; a file without a `main` is a library, checked the same.
+    /// Checks the body of each function the module declares.
     private func checkBodies() {
         for index in functions.indices { _ = body(of: id(at: index)) }
     }
 
-    /// The signature of each function the file declares that a call reaches by its name, with its result type known.
+    /// The signature of each function the module declares that a call reaches by its name, with its result type known.
     /// A function whose declaration failed is left out, since no call can use it.
     private var calledSignatures: [Signature] {
         calledByName.compactMap { id in
@@ -154,7 +157,7 @@ final class FileChecker {
         }
     }
 
-    /// Each function of the file, in the order of its ID: its declaration, nil where it failed, and its body, nil
+    /// Each function of the module, in the order of its ID: its declaration, nil where it failed, and its body, nil
     /// where it has none or it is tainted. Only once every body is checked is each one's taint known.
     var checkedFunctions: [(declaration: FunctionDeclaration?, body: CheckedBody?)] {
         functions.indices.map { index in
@@ -166,17 +169,17 @@ final class FileChecker {
         }
     }
 
-    /// The ID of the function at `index` of the file's own.
+    /// The ID of the function at `index` of the module's own.
     private func id(at index: Int) -> FunctionID {
         FunctionID(index: firstFunction + index)
     }
 
-    /// The function `id`, which the file declares.
+    /// The function `id`, which the module declares.
     private func function(_ id: FunctionID) -> DeclaredFunction {
         functions[id.index - firstFunction]
     }
 
-    /// The ID the next function the file declares takes.
+    /// The ID the next function the module declares takes.
     private var nextID: FunctionID {
         id(at: functions.count)
     }
@@ -257,7 +260,7 @@ final class FileChecker {
         }
     }
 
-    /// Declares the file's functions in source order, and the static functions and methods of each struct among them
+    /// Declares the module's functions in source order, and the static functions and methods of each struct among them
     /// that has an ID in `typeIDs`, which follows `topLevel.kept`. Returns the first `main` declared, which is where
     /// the program starts.
     private func declareFunctions(withTypeIDs typeIDs: [TypeID?]) -> FunctionID? {
@@ -266,7 +269,9 @@ final class FileChecker {
             switch declaration {
             case .function(let function):
                 reportModifiers(of: function)
-                guard let id = declareWritten(function, in: .module), function.name == "main" else { continue }
+                guard let id = declareWritten(function, in: .module), allowsEntryPoint, function.name == "main" else {
+                    continue
+                }
                 // A `main` takes no parameters.
                 if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.range) }
                 main = main ?? id
@@ -291,7 +296,7 @@ final class FileChecker {
         return main
     }
 
-    /// Reports each modifier of `function`, which the file declares outside every type's body, where only a member
+    /// Reports each modifier of `function`, which the module declares outside every type's body, where only a member
     /// takes one. The function is still declared, so its calls report nothing more.
     private func reportModifiers(of function: FuncDecl) {
         for modifier in function.modifiers {
@@ -497,7 +502,7 @@ final class FileChecker {
     /// or `.givenByBody` where its body gives it.
     private func declaredResult(of function: FuncDecl, _ id: FunctionID, insideBodyOf owner: StructID?)
         -> DeclaredResult {
-        let isMain = function.name == "main"
+        let isMain = allowsEntryPoint && owner == nil && function.name == "main"
         // Without `->`, a body that is a single expression gives the result type, except `main`'s; any other
         // function returns Void.
         guard let written = function.result else {
@@ -519,12 +524,14 @@ final class FileChecker {
 
     /// The source text that `range` covers, on one line, for an error to name it by.
     func spelling(of range: SourceRange) -> String {
-        file.spelling(of: range)
+        module.spelling(of: range)
     }
 
     /// Report a missing entry point unless an earlier error could have hidden its declaration.
     func requireMain() {
-        guard main == nil, !mainMayHaveFailed else { return }
+        guard main == nil, !mainMayHaveFailed else {
+            return
+        }
         let start = SourceLocation(line: 1, column: 1, offset: 0)
         errors.report(.noMain, at: SourceRange(start, start))
     }
@@ -560,7 +567,7 @@ final class FileChecker {
         let namespace = function.signature.namespace
         let parameters = namespace.receiverParameter + function.signature.parameters.compactMap(\.declared)
         let name = FunctionDeclaration.name(function.signature.name, parameters: parameters)
-        return FunctionDeclaration(name: name, module: module, parameters: parameters, result: result,
+        return FunctionDeclaration(name: name, module: module.name, parameters: parameters, result: result,
                                    kind: function.kind.functionKind, owner: namespace.declaredOwner)
     }
 
@@ -595,7 +602,7 @@ final class FileChecker {
     /// that `signature` declares.
     private func checkBody(of function: FuncDecl, as signature: Signature) -> BodyCheck {
         // Give the body a checker of its own.
-        let body = BodyChecker(file: self, function: function, declaredAs: signature)
+        let body = BodyChecker(module: self, function: function, declaredAs: signature)
 
         // A function not declared Void, whose body is a single expression, returns the expression's value.
         if signature.result.type != .void, let value = function.body.singleExpression {

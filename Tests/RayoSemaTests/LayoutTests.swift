@@ -1,4 +1,4 @@
-@testable import RayoCheckedProgram
+@testable import RayoCheckedModule
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
@@ -138,9 +138,9 @@ struct LayoutTests {
 /// The types of the program `declarations` make, after an empty `main`.
 private func types(_ declarations: String) throws -> TypeTable {
     let file = Parser.parse("func main() {}\n" + declarations).file
-    let checked = Checker.check(file, seeing: standInPrelude, for: .host)
+    let checked = Checker.check(.init([file]), seeing: .init([standInPrelude], named: .std), for: .host)
     #expect(checked.diagnostics.isEmpty)
-    return checked.program.types
+    return checked.module.types
 }
 
 /// The layout of the struct `name` among `table`'s structs.

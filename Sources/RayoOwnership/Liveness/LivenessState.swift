@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 
 /// Which locals, and which parts inside them, hold a value that some code reads later, at a point.

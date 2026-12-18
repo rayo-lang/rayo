@@ -1,38 +1,44 @@
-/// Compiles one Rayo source file at a time.
+/// Compiles a set of source files as one module.
 public enum Compiler {
-    /// Reads the source and writes any requested object code through the same file system.
+    /// Reads the inputs and writes any requested object code through the same file system.
     public static func run(
         _ invocation: borrowing CompilerInvocation, files: inout some FileSystem & ~Copyable,
     ) -> CompilerResult {
         // Run the stages on a stack large enough for deeply nested expressions.
+        let paths = sourcePaths(compiling: invocation.paths)
         let compiled = StageThread.run { () -> CompilerResult in
-            // Stop before parsing if the source is unavailable.
-            guard let source = files.read(invocation.path) else {
-                return .failure(.cannotRead, in: invocation.path)
+            // Keep the inputs in file ID order.
+            var sources: [[UInt8]] = []
+            for path in invocation.paths {
+                guard let bytes = files.read(path) else {
+                    return .failure(.cannotRead(path), in: paths)
+                }
+                sources.append(bytes)
             }
 
-            // Check the diagnostics before delivering the requested output.
-            return compile(consume source, for: invocation.output)
-                .finish(sourcePath: invocation.path, files: &files)
+            // Deliver output only after checking the diagnostics.
+            return compile(consume sources, for: invocation).finish(paths: paths, files: &files)
         }
 
         // A missing result means the worker thread never started.
-        return compiled ?? .failure(.cannotStartThread, in: invocation.path)
+        return compiled ?? .failure(.cannotStartThread, in: paths)
     }
 
     private static func compile(
-        _ source: consuming [UInt8], for output: borrowing CompilerInvocation.Output,
+        _ sources: consuming [[UInt8]], for invocation: borrowing CompilerInvocation,
     ) -> any CompilationResult & ~Copyable {
-        // Parse the user's source file alongside the standard library prelude bundled with `rayoc`.
-        let parsed = parse(consume source)
+        // Parse all files into one module.
+        let parsed = parse(consume sources, named: invocation.moduleName)
+        let kind = invocation.product
 
         // Run only the stages needed for this output.
-        return switch output {
+        return switch invocation.output {
         case .parse: parsed
-        case .check: parsed.validate()
-        case .dump(.checked): parsed.checkedDump()
-        case .dump(.ir): parsed.irDump()
-        case .objectFile(let path, let build): parsed.objectFile(at: copy path, build: copy build)
+        case .check: parsed.validate(as: kind)
+        case .dump(.checked): parsed.checkedDump(as: kind)
+        case .dump(.ir): parsed.irDump(as: kind)
+        case .objectFile(let path, let build):
+            parsed.objectFile(at: copy path, build: copy build, as: kind ?? .executable)
         }
     }
 }

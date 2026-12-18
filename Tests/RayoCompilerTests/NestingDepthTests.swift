@@ -102,14 +102,14 @@ private func run(_ output: CompilerInvocation.Output, on source: String) -> Comp
 }
 
 /// The outputs tested for every shape at the nesting limit.
-private let everyOutputButTheCheckedProgram: [CompilerInvocation.Output] = [
+private let everyOutputButTheCheckedModule: [CompilerInvocation.Output] = [
     .check, .dump(.ir), .objectFile(path: "main.o", build: .debug), .objectFile(path: "main.o", build: .release),
 ]
 
 /// The compiles of code as deep as the limit that the tests run: each shape through every stage, and a sum and
 /// parentheses printed as the checked program too. The checked program indents each level, so its text grows with the
 /// square of the depth, to hundreds of megabytes for each shape but parentheses: a sum stands for the rest.
-private let compilesAtTheLimit = Shape.allCases.flatMap { shape in everyOutputButTheCheckedProgram.map { (shape, $0) } }
+private let compilesAtTheLimit = Shape.allCases.flatMap { shape in everyOutputButTheCheckedModule.map { (shape, $0) } }
     + [(Shape.sum, .dump(.checked)), (Shape.parentheses, .dump(.checked))]
 
 /// One level more than the limit.
@@ -246,7 +246,7 @@ private let typePlaces = [
 ]
 
 struct ArrayTypeNestingTests {
-    @Test(arguments: everyOutputButTheCheckedProgram + [.dump(.checked)])
+    @Test(arguments: everyOutputButTheCheckedModule + [.dump(.checked)])
     private func `every stage takes an array type as deep as the limit`(output: CompilerInvocation.Output) {
         let result = run(output, on: nestedArray(levels: arrayTypeLimit))
         #expect(result.exitCode == 0, "\(result.errors)")
@@ -309,13 +309,13 @@ private let literalsPastTheLimit = [
 ]
 
 struct ArrayLiteralNestingTests {
-    @Test(arguments: everyOutputButTheCheckedProgram + [.dump(.checked)])
+    @Test(arguments: everyOutputButTheCheckedModule + [.dump(.checked)])
     private func `every stage takes a literal as deep as the limit with no type written`(output: CompilerInvocation.Output) {
         let result = run(output, on: programBinding(literalAtTheLimit))
         #expect(result.exitCode == 0, "\(result.errors)")
     }
 
-    @Test(arguments: everyOutputButTheCheckedProgram)
+    @Test(arguments: everyOutputButTheCheckedModule)
     private func `a literal takes a parameter's type as deep as the limit`(output: CompilerInvocation.Output) {
         let function = "func f(xs: \(nestedArrayType(levels: arrayTypeLimit))) { _ = consume xs }\n"
         let source = function + "func main() {\n    f(xs: \(literalAtTheLimit))\n}\n"
@@ -323,7 +323,7 @@ struct ArrayLiteralNestingTests {
         #expect(result.exitCode == 0, "\(result.errors)")
     }
 
-    @Test(arguments: everyOutputButTheCheckedProgram)
+    @Test(arguments: everyOutputButTheCheckedModule)
     private func `a literal no element gives a type takes an annotation's type as deep as the limit`(
         output: CompilerInvocation.Output,
     ) {

@@ -1,37 +1,34 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSyntax
 
-/// Resolves the names and checks the types of a parsed file, beside std's prelude.
+/// Resolves names and types across the files of a module.
 public enum Checker {
-    /// Checks every declaration in the source file and the prelude. An executable must declare its own `main`.
-    /// Diagnostics from both files retain their original locations.
-    ///
-    /// The checked program holds only the functions `main` reaches, from either file, and a body for each of those
-    /// whose body isn't tainted. Every function is checked, so one that `main` doesn't reach still reports its errors.
-    /// The program's functions come first, then the prelude's. The prelude's bodies see the prelude's names alone, so
-    /// nothing of `file` changes what they mean.
+    /// Check every declaration before selecting the functions needed for emission.
+    /// With no product specified, a top-level `main` is optional but must be a valid entry point.
     public static func check(
-        _ file: SourceFile, seeing prelude: SourceFile, for target: Target, as kind: borrowing ProgramKind = .library,
-    ) -> (program: CheckedProgram, diagnostics: [Diagnostic]) {
-        let (program, std) = FileChecker.checkedProgram(file, beside: prelude, for: target)
-        switch kind {
-        case .library: break
-        case .executable: program.requireMain()
+        _ source: ParsedModule, seeing prelude: ParsedModule, for target: Target, as kind: ProductKind? = nil,
+    ) -> (module: CheckedModule, diagnostics: [Diagnostic]) {
+        // Check the module against the prelude and enforce the requested entry point policy.
+        let (local, dependency) = ModuleChecker.checkedModule(source, beside: prelude, for: target, as: kind)
+        if kind == .executable {
+            local.requireMain()
         }
 
-        // A struct of the prelude would take an ID that one of the program's has, since each module numbers its own.
-        precondition(std.types.structs.isEmpty, "std's prelude declares no struct")
+        // Structure IDs are still local to each module, so only the source module may define structures.
+        precondition(dependency.types.structs.isEmpty, "std's prelude declares no struct")
 
-        let functions = program.checkedFunctions + std.checkedFunctions
-        let checked = self.program(of: functions, types: program.types, main: program.main).withoutUnreachedFunctions()
-        return (checked, (program.errors.list + std.errors.list).inSourceOrder)
+        // Keep the dependency's function IDs after the local IDs so calls resolve across modules.
+        let functions = local.checkedFunctions + dependency.checkedFunctions
+        let module = checkedModule(named: source.name, functions: functions, types: local.types, main: local.main)
+        return (module, (local.errors.list + dependency.errors.list).inSourceOrder)
     }
 
-    /// The checked program of `functions`, in the order of their IDs, with `types` and `main`.
-    private static func program(
-        of functions: [(declaration: FunctionDeclaration?, body: CheckedBody?)], types: TypeTable, main: FunctionID?,
-    ) -> CheckedProgram {
+    private static func checkedModule(
+        named name: ModuleName, functions: [(declaration: FunctionDeclaration?, body: CheckedBody?)],
+        types: TypeTable, main: FunctionID?,
+    ) -> CheckedModule {
+        // Reserve a slot even for a failed declaration so later IDs keep their meaning.
         var table = FunctionTable()
         var bodies: [FunctionID: CheckedBody] = [:]
         for (index, function) in functions.enumerated() {
@@ -41,6 +38,8 @@ public enum Checker {
             precondition(id.index == index, "a checked function keeps its ID")
             bodies[id] = function.body
         }
-        return CheckedProgram(types: types, functions: table, bodies: bodies, main: main)
+
+        // Hand the resolved signatures and usable bodies to the next stage.
+        return CheckedModule(name: name, types: types, functions: table, bodies: bodies, main: main)
     }
 }

@@ -1,9 +1,9 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
-/// Rayo IR: a checked program as a control-flow graph of basic blocks over numbered locals, which code
-/// generation works from.
-public struct IRProgram: Equatable, Sendable {
-    /// The program's structs, laid out.
+/// A module whose functions are expressed as basic blocks over numbered locals.
+public struct IRModule: Equatable, Sendable {
+    public let name: ModuleName
+    /// The memory layout of each type in the module.
     public var types: TypeTable
     public var functions: FunctionTable
     /// The body of each function that has one, and that no stage has found an error in.
@@ -11,7 +11,10 @@ public struct IRProgram: Equatable, Sendable {
     /// The function a run of the program starts at, or nil for a library, which has none.
     public var main: FunctionID?
 
-    public init(types: TypeTable, functions: FunctionTable, bodies: [FunctionID: IRBody], main: FunctionID?) {
+    public init(
+        name: ModuleName, types: TypeTable, functions: FunctionTable, bodies: [FunctionID: IRBody], main: FunctionID?,
+    ) {
+        self.name = name
         self.types = types
         self.functions = functions
         self.bodies = bodies

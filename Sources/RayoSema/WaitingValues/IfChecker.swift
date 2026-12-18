@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -8,7 +8,7 @@ import RayoSyntax
 struct IfChecker {
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.file.errors }
+    private var errors: ErrorList { expressions.module.errors }
     private var bodyChecker: BodyChecker { BodyChecker(expressions: expressions) }
 
     /// Checks `ifExpr`, which the source gives at `range`, on its own: its condition, and each branch's statements,
@@ -32,7 +32,7 @@ struct IfChecker {
             expressions.reportSettlingErrors(of: [then?.end.value, otherwise?.end.value])
             return nil
         }
-        let declarations = expressions.file.declarations
+        let declarations = expressions.module.declarations
         return IfValue(condition: condition, then: then, otherwise: otherwise, range: range, in: declarations)
     }
 
@@ -63,7 +63,7 @@ struct IfChecker {
     /// one rule for values side by side picks for its branches, reporting each branch of another type. Each branch's
     /// value stands in `position`, the `if`'s. Reports an `if` whose branches give no type.
     func settled(_ value: IfValue, toward type: RayoType?, at position: Position) -> CheckedExpr? {
-        if let type, value.canSettle(to: type, in: expressions.file.declarations) {
+        if let type, value.canSettle(to: type, in: expressions.module.declarations) {
             return settled(value, expecting: Expectation(type, at: position))
         }
         guard let ruled = value.ruledType else { return reportNoType(of: value) }

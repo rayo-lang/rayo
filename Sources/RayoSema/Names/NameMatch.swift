@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// What an unqualified name stands for where a function body uses it.
 enum NameMatch {

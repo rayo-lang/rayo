@@ -21,7 +21,8 @@ func diagnostics(
     _ source: String, besidePrelude prelude: SourceFile = standInPrelude, for target: Target = .host,
 ) -> [Diagnostic] {
     let (file, syntaxErrors) = Parser.parse(source)
-    return (syntaxErrors + Checker.check(file, seeing: prelude, for: target).diagnostics).inSourceOrder
+    let checked = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: target)
+    return (syntaxErrors + checked.diagnostics).inSourceOrder
 }
 
 /// The errors and warnings that `body`, as `main`'s body, reports, each as its position, code and message.

@@ -4,18 +4,32 @@ import RayoSource
 
 /// Compiles Rayo IR to object code for the host, through LLVM.
 public enum LLVMEmitter {
-    /// The object code of `executable` and the program runtime, compiled for `build` and ready to link into an
-    /// executable for the host. A panic names the file it happens in by its path in `sourcePaths`.
+    /// Emit one host object file with the symbols required by its callers.
     public static func objectCode(
-        for executable: IRExecutable, sourcePaths: SourcePaths, build: Build,
+        for product: BuildProduct, sourcePaths: SourcePaths, build: Build,
     ) throws(LLVMError) -> [UInt8] {
+        // Only an executable needs the runtime's C entry point.
         let target = try TargetMachine(optimizes: build.optimizes)
-        let program = try ProgramEmitter(sourcePaths: sourcePaths, for: target, build: build)
+        let emitter = try ModuleEmitter(sourcePaths: sourcePaths, for: target, build: build,
+                                        includeEntryPoint: product.main != nil)
+        emitter.emit(product)
 
-        program.emit(executable)
-        let module = try program.linkedModule()
-        try ready(module, for: target, exporting: [Runtime.entryPoint])
+        // Keep runtime support and dependency definitions local to the object.
+        let module = try emitter.linkedModule()
+        try ready(module, for: target, exporting: exports(of: product))
         return try writeObjectCode(of: module, for: target)
+    }
+
+    private static func exports(of product: BuildProduct) -> Set<String> {
+        switch product {
+        case .executable:
+            return [Runtime.entryPoint]
+        case .library(let module):
+            return Set(module.definedFunctions.compactMap { id, _ in
+                let function = module.functions[id]
+                return function.module == module.name ? Mangler.symbol(of: function) : nil
+            })
+        }
     }
 
     /// Readies `module` to compile as `target`'s build: hides every definition but the functions `exported` names

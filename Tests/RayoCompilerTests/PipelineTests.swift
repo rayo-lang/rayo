@@ -1,5 +1,5 @@
 import Testing
-import RayoCheckedProgram
+import RayoCheckedModule
 @testable import RayoDiagnostics
 @testable import RayoCompiler
 import RayoIR
@@ -25,9 +25,10 @@ private let emptyMain = Array("func main() {}".utf8)
 private func compiledCallingF(beside prelude: String, for target: Target) -> CompilerResult {
     var files = InMemoryFileSystem()
     let source = Array("func main() {\n    f()\n}".utf8)
-    return Compiler.parse(source, prelude: Array(prelude.utf8))
-        .validate(for: target)
-        .finish(sourcePath: "a.rayo", files: &files)
+    return Compiler.parse([source])
+        .check(for: target, prelude: Array(prelude.utf8))
+        .then(Compiler.lowerAndCheckOwnership)
+        .finish(paths: Compiler.sourcePaths(compiling: ["a.rayo"]), files: &files)
 }
 
 struct PipelineTests {
@@ -39,8 +40,8 @@ struct PipelineTests {
                 print(x)
             }
             """
-        let parsed = Compiler.parse(Array(source.utf8))
-        let checked: Compilation<CheckedProgram> = parsed.check()
+        let parsed = Compiler.parse([Array(source.utf8)])
+        let checked: Compilation<CheckedModule> = parsed.check()
         #expect(checked.diagnostics.isEmpty)
         let lowered = checked.then(Compiler.lowerAndCheckOwnership)
         #expect(lowered.diagnostics.map(\.code) == [.usedAfterMove(name: "x")])
@@ -48,7 +49,7 @@ struct PipelineTests {
 
     @Test func `the checked dump keeps the checked program after ownership checking`() throws {
         var errors: [Diagnostic] = []
-        let parsed: Compilation<ParsedProgram> = Compiler.parse(emptyMain)
+        let parsed: Compilation<ParsedModule> = Compiler.parse([emptyMain])
         let program = try parsed.checkedDump().accepted(reporting: &errors)
         #expect(program.bodies.count == 1)
         #expect(errors.isEmpty)
@@ -96,14 +97,14 @@ struct PipelineTests {
 
     @Test func `a warning is shown as one, and doesn't fail the compile`() {
         var files = InMemoryFileSystem()
-        let result = Compiler.parse(emptyMain)
+        let result = Compiler.parse([emptyMain])
             .validate()
             .validating { _, found in found.append(warning(on: 1)) }
-            .finish(sourcePath: "a.rayo", files: &files)
+            .finish(paths: Compiler.sourcePaths(compiling: ["a.rayo"]), files: &files)
         #expect(result.exitCode == 0)
         #expect(result.diagnostics == [warning(on: 1)])
         #expect(result.errors == """
-            a.rayo:1:1: warning[E0201]: the file has no 'main' function, so it can't be built into an \
+            a.rayo:1:1: warning[E0201]: the module has no 'main' function, so it can't be built into an \
             executable or run
 
             """)
@@ -111,10 +112,10 @@ struct PipelineTests {
 
     @Test func `the warnings found before rayoc can't go on are shown before why`() {
         var files = InMemoryFileSystem(writable: false)
-        let result = Compiler.parse(emptyMain)
-            .objectFile(at: "a.o", build: .release)
+        let result = Compiler.parse([emptyMain])
+            .objectFile(at: "a.o", build: .release, as: .executable)
             .validating { _, found in found.append(warning(on: 2)) }
-            .finish(sourcePath: "a.rayo", files: &files)
+            .finish(paths: Compiler.sourcePaths(compiling: ["a.rayo"]), files: &files)
         #expect(files.readPaths.isEmpty)
         #expect(result.exitCode == 1)
         #expect(result.errors.hasPrefix("a.rayo:2:1: warning[E0201]: "))

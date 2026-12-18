@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// Writes Rayo IR as text for a person to read, as `rayoc --emit=ir` prints it.
@@ -43,7 +43,7 @@ import RayoSource
 /// destination's and its operands'.
 public enum IRPrinter {
     /// `program` as text.
-    public static func text(of program: IRProgram) -> String {
+    public static func text(of program: IRModule) -> String {
         var sections = program.types.structs.map { $0.declarationLines.joined(separator: "\n") + "\n" }
         if let main = program.main { sections.append("main \(quoted(program.functions[main].qualifiedName))\n") }
 
@@ -55,7 +55,7 @@ public enum IRPrinter {
     }
 
     /// A function's declaration, followed, where it has a body, by its locals and its blocks.
-    private static func text(of function: FunctionDeclaration, body: IRBody?, in program: IRProgram) -> String {
+    private static func text(of function: FunctionDeclaration, body: IRBody?, in program: IRModule) -> String {
         let parameters = function.parameters.map(\.description).joined(separator: ", ")
         let header = "\(function.kind.keyword) \(quoted(function.qualifiedName))(\(parameters)) -> \(function.result)"
         guard let body else { return header + "\n" }
@@ -79,7 +79,7 @@ public enum IRPrinter {
         }
     }
 
-    private static func text(of statement: Statement, in program: IRProgram) -> String {
+    private static func text(of statement: Statement, in program: IRModule) -> String {
         switch statement {
         case .declare(let local):
             "declare %\(local.index)"
@@ -116,7 +116,7 @@ public enum IRPrinter {
         return "\(text(of: destination.place)) \(text(of: destination.range))"
     }
 
-    private static func text(of value: Rvalue, in program: IRProgram) -> String {
+    private static func text(of value: Rvalue, in program: IRModule) -> String {
         switch value {
         case .operand(let operand):
             "operand \(text(of: operand))"
@@ -141,7 +141,7 @@ public enum IRPrinter {
     /// takes values of any type, such as `ptr(to:)`, has its parameters written out after its name, unquoted, as a
     /// declaration writes them, such as `builtin ptr(to: mutable &Int)`, and a cast, whose parameters don't fix its
     /// result, has its result after them, such as `builtin cast(_: *Int) -> *UInt8`.
-    private static func text(of callee: Callee, in program: IRProgram) -> String {
+    private static func text(of callee: Callee, in program: IRModule) -> String {
         let name = callee.name(in: program.functions)
         return switch callee {
         case .builtin(.conversion): "builtin \(quoted(name))"

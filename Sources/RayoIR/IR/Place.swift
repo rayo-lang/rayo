@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// A local, or the place at the address a local holds, or a part of either that steps from it lead to. Two places are

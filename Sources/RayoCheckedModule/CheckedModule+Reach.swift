@@ -1,15 +1,22 @@
-extension CheckedProgram {
-    /// The program without the functions that no run of it reaches: it keeps `main`, and each function that a kept
-    /// body calls, whichever module declares it, and drops the rest. A library, which has no `main`, keeps none.
-    public func withoutUnreachedFunctions() -> CheckedProgram {
-        // `main` is reached, and so is each function a reached body calls.
+extension CheckedModule {
+    /// Keep the functions called from the entry point. A library can have callers outside this build.
+    public func withoutUnreachedFunctions() -> CheckedModule {
+        guard let main else {
+            return reachable(from: functions.ids.filter { functions[$0].module == name })
+        }
+        return reachable(from: [main])
+    }
+
+    private func reachable(from roots: [FunctionID]) -> CheckedModule {
+        // Follow calls across module boundaries, visiting each body once.
         var reached: Set<FunctionID> = []
-        var unvisited = main.map { [$0] } ?? []
+        var unvisited = roots
         while let id = unvisited.popLast() {
             guard reached.insert(id).inserted else { continue }
             bodies[id]?.statements.forEach { $0.addCalledFunctions(to: &unvisited) }
         }
 
+        // Preserve IDs so references in retained bodies stay valid.
         var program = self
         for id in functions.ids where !reached.contains(id) {
             program.functions.drop(id)

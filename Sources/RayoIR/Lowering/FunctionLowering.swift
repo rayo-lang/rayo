@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// Lowers one function's body, statements and expressions alike, into its control-flow graph, and makes the IR

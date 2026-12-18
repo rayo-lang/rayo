@@ -6,8 +6,10 @@ public enum ProgramRuntime {
     public static let panicExitCode: Int32 = 101
 
     /// The runtime's LLVM IR files for the host, in the syntax of the LLVM release `rayoc` builds against.
-    public static let files: [File] = [
-        File(name: "entry.ll", llvmIR: PackageResources.entry_ll),
+    public static let files = [File(name: "entry.ll", llvmIR: PackageResources.entry_ll)] + support
+
+    /// Panic handling and host services shared by executables and libraries.
+    public static let support: [File] = [
         File(name: "panic.ll", llvmIR: PackageResources.panic_ll),
         host,
     ]

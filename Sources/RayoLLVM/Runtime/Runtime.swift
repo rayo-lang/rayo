@@ -13,12 +13,13 @@ struct Runtime: ~Copyable {
     /// module of that context, the constant the runtime reads.
     init(
         in context: borrowing Context, for program: borrowing Module, functionAttributes: [FunctionAttribute],
+        includeEntryPoint: Bool,
     ) throws(LLVMError) {
         // Link the runtime's files together, in a module of their own for the program's target, so that it links
         // into the program's.
         let runtime = context.makeModule(named: "runtime")
         Self.matchTarget(of: runtime, to: program)
-        for file in ProgramRuntime.files {
+        for file in includeEntryPoint ? ProgramRuntime.files : ProgramRuntime.support {
             let parsed = try context.parseModule(file.llvmIR, named: file.name)
             Self.matchTarget(of: parsed, to: program)
             try runtime.link(parsed)

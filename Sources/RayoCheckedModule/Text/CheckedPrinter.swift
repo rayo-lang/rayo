@@ -16,15 +16,15 @@ import RayoSource
 /// }
 /// ```
 public struct CheckedPrinter: ~Copyable {
-    private let program: CheckedProgram
+    private let program: CheckedModule
     private var lines: [String] = []
 
-    private init(_ program: CheckedProgram) {
+    private init(_ program: CheckedModule) {
         self.program = program
     }
 
     /// Returns the text printed by `rayoc --emit=checked`.
-    public static func text(of program: CheckedProgram) -> String {
+    public static func text(of program: CheckedModule) -> String {
         var printer = CheckedPrinter(program)
         printer.writeProgram()
         return printer.lines.map { $0 + "\n" }.joined()

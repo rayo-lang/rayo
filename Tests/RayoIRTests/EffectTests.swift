@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 @testable import RayoIR
 import RayoLoweringTestSupport
 import RayoSource

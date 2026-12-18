@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -136,12 +136,12 @@ extension UntypedValue: TypeWaitingValue {
 
     /// Settles the value to `type` where it can settle to it, and to its default type where it can't or `type` is nil.
     func settled(toward type: RayoType?, by expressions: ExpressionChecker) -> CheckedExpr? {
-        let errors = expressions.file.errors
+        let errors = expressions.module.errors
         let defaultType = RayoType.scalar(Self.integerDefault)
 
         // A position that expects an integer type settles the value to it, and one that gives no type settles it to
         // the default. A literal that type can't hold is reported, and keeps its value, since the value has that type.
-        guard let type, !canSettle(to: type, in: expressions.file.declarations) else {
+        guard let type, !canSettle(to: type, in: expressions.module.declarations) else {
             let settledType = type ?? defaultType
             return settled(to: settledType, named: expressions.typeName(of: settledType), reporting: errors)
         }

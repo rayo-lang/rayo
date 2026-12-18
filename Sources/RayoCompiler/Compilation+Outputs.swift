@@ -1,30 +1,36 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import RayoLLVM
 import RayoSema
 
-extension Compilation where Value == ParsedProgram {
+extension Compilation where Value == ParsedModule {
     /// Ownership checks need IR, so checking also produces the IR used by later stages.
-    consuming func validate(for target: consuming Target = .host) -> Compilation<IRProgram> {
-        check(for: consume target)
+    consuming func validate(for target: consuming Target = .host, as kind: ProductKind? = nil) -> Compilation<IRModule> {
+        check(for: consume target, as: kind)
             .then(Compiler.lowerAndCheckOwnership)
     }
 
     /// Ownership errors block the dump even though it shows the program before lowering.
-    consuming func checkedDump() -> Compilation<CheckedProgram> {
-        check()
+    consuming func checkedDump(as kind: ProductKind? = nil) -> Compilation<CheckedModule> {
+        check(as: kind)
             .validating(with: Compiler.lowerAndCheckOwnership)
     }
 
-    consuming func irDump() -> Compilation<IRDump> {
-        validate()
+    consuming func irDump(as kind: ProductKind? = nil) -> Compilation<IRDump> {
+        validate(as: kind)
             .then { ir, _ in IRDump(program: copy ir) }
     }
 
-    consuming func objectFile(at path: consuming String, build: consuming Build) -> Compilation<ObjectFile> {
-        check(as: .executable)
-            .then(Compiler.lowerAndCheckOwnership)
-            .then { ir, _ in IRExecutable(ir) }
-            .then { executable, _ in ObjectFile(executable: copy executable, path: copy path, build: copy build) }
+    consuming func objectFile(
+        at path: consuming String, build: consuming Build, as kind: ProductKind,
+    ) -> Compilation<ObjectFile> {
+        validate(as: kind)
+            .then { ir, _ -> BuildProduct? in
+                switch kind {
+                case .executable: IRExecutable(ir).map(BuildProduct.executable)
+                case .library: .library(ir)
+                }
+            }
+            .then { product, _ in ObjectFile(product: product, path: copy path, build: copy build) }
     }
 }

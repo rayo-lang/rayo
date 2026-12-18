@@ -43,6 +43,77 @@ private func isObjectFile(_ bytes: borrowing [UInt8]) -> Bool {
 }
 
 struct CompilerTests {
+    @Test func `a missing second input names its own path`() {
+        var files = InMemoryFileSystem(["start.rayo": Array("func main() {}".utf8)])
+        let invocation = CompilerInvocation(path: "start.rayo", additionalFiles: ["missing.rayo"], output: .check)
+
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.errors == "rayoc: can't read 'missing.rayo'\n")
+    }
+
+    @Test func `a named library keeps declarations on both sides of main`() {
+        var files = InMemoryFileSystem([
+            "a.rayo": Array("func first() {}\nfunc main(_ x: Int) -> Int { x }".utf8),
+            "b.rayo": Array("func last() {}".utf8),
+        ])
+        let invocation = CompilerInvocation(
+            path: "a.rayo", additionalFiles: ["b.rayo"], moduleName: .init("games"),
+            product: .library, output: .dump(.ir),
+        )
+
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.errors.isEmpty)
+        #expect(result.standardOutput.contains("games.first("))
+        #expect(result.standardOutput.contains("games.main("))
+        #expect(result.standardOutput.contains("games.last("))
+    }
+
+    @Test(arguments: Build.allCases)
+    func `a library accepts an ordinary main in object output`(build: Build) throws {
+        // A library may give main an ordinary parameter and result.
+        var files = InMemoryFileSystem([
+            "games.rayo": Array("func main(_ n: Int) -> Int { n }\nfunc score() -> Int { 42 }".utf8),
+        ])
+        let invocation = CompilerInvocation(
+            path: "games.rayo", moduleName: .init("games"), product: .library,
+            output: .objectFile(path: "games.o", build: build),
+        )
+
+        // Emission must succeed without an entry point.
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.errors.isEmpty)
+        let bytes = try #require(files.written["games.o"])
+        #expect(isObjectFile(bytes))
+    }
+
+    @Test func `a module resolves a call before the file declaring its type and function`() {
+        // Put the entry point first to exercise forward lookup across files.
+        var files = InMemoryFileSystem([
+            "start.rayo": Array("func main() { print(score(Player(hp: 5))) }".utf8),
+            "player.rayo": Array("struct Player(let hp: Int)\nfunc score(_ p: Player) -> Int { p.hp }".utf8),
+        ])
+        let invocation = CompilerInvocation(path: "start.rayo", additionalFiles: ["player.rayo"], output: .dump(.ir))
+
+        // The call and its target must survive lowering in the same module.
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.errors.isEmpty)
+        #expect(result.standardOutput.contains("main.score("))
+        #expect(files.readPaths == ["start.rayo", "player.rayo"])
+    }
+
+    @Test func `diagnostics use the file and position of the failing declaration`() {
+        var files = InMemoryFileSystem([
+            "start.rayo": Array("func main() { helper() }".utf8),
+            "helper.rayo": Array("func helper() {\n    print(missing)\n}".utf8),
+        ])
+        let invocation = CompilerInvocation(path: "start.rayo", additionalFiles: ["helper.rayo"], output: .check)
+
+        // An error in a sibling file belongs to that file even when called from the entry point.
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.exitCode == 1)
+        #expect(result.errors.hasPrefix("helper.rayo:2:11: error[E0206]"))
+    }
+
     @Test(arguments: CompilerInvocation.Dump.allCases)
     func `nested matches identify each case and its own payload in both dumps`(dump: CompilerInvocation.Dump) {
         let source = """
@@ -261,7 +332,7 @@ struct CompilerTests {
         #expect(compiled.result.exitCode == 1)
         #expect(compiled.result.diagnostics.map(\.code) == [.noMain])
         #expect(compiled.result.errors == """
-            lib.rayo:1:1: error[E0201]: the file has no 'main' function, so it can't be built into \
+            lib.rayo:1:1: error[E0201]: the module has no 'main' function, so it can't be built into \
             an executable or run
 
             """)

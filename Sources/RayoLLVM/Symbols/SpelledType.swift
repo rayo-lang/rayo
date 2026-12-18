@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// A type as a symbol names it: by the module that declares it, its name and its generic arguments. Every type is
 /// spelled so, a scalar, an array and a pointer among them, as std declares them.
@@ -13,19 +13,18 @@ struct SpelledType: Hashable {
     var name: String
     var arguments: [Argument]
 
-    /// `type` as a symbol names it: a scalar as std's type of its name, `[3 of Int]` as std's `Array<Int, 3>`, `*Int`
-    /// as std's `Pointer<Int>`, and a struct as the program's type of its name.
-    init(_ type: RayoType) {
+    /// Built-in types belong to std. User-defined types belong to the module declaring the function.
+    init(_ type: RayoType, in module: ModuleName) {
         switch type {
         case .scalar(let scalar):
             self.init(module: .std, name: scalar.name, arguments: [])
         case .array(let count, let element):
-            self.init(module: .std, name: Self.arrayName, arguments: [.type(SpelledType(element)), .value(count)])
+            let item = SpelledType(element, in: module)
+            self.init(module: .std, name: Self.arrayName, arguments: [.type(item), .value(count)])
         case .pointer(let pointee):
-            self.init(module: .std, name: Self.pointerName, arguments: [.type(SpelledType(pointee))])
-        // Only a program's own module declares structs.
+            self.init(module: .std, name: Self.pointerName, arguments: [.type(SpelledType(pointee, in: module))])
         case .named(let id):
-            self.init(module: .program, name: id.name, arguments: [])
+            self.init(module: module, name: id.name, arguments: [])
         case .void:
             preconditionFailure("no parameter is of type Void")
         }

@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// A function's result type, as its declaration gives it.
 enum DeclaredResult {

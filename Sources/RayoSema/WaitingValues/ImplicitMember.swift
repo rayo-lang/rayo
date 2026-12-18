@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 
@@ -72,7 +72,7 @@ extension ImplicitMember: TypeWaitingValue {
 private struct ImplicitMemberChecker {
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.file.errors }
+    private var errors: ErrorList { expressions.module.errors }
 
     /// Settles `member` to the member of `type` it names, reporting it where `type` is nil or has no such member.
     func settled(_ member: ImplicitMember, toward type: RayoType?) -> CheckedExpr? {
@@ -80,7 +80,7 @@ private struct ImplicitMemberChecker {
         guard let type else {
             return failed(member, reporting: .implicitMemberWithoutType(name: member.name), at: member.nameRange)
         }
-        let declarations = expressions.file.declarations
+        let declarations = expressions.module.declarations
         if let signature = member.caseSignature(in: type, among: declarations) {
             if signature.parameters.isEmpty && member.arguments != nil {
                 return failed(member, reporting: .calledEmptyCase(name: member.name))
@@ -93,7 +93,7 @@ private struct ImplicitMemberChecker {
             return failed(member, reporting: code, at: member.nameRange)
         }
 
-        switch expressions.file.declarations.member(named: member.name, of: type) {
+        switch expressions.module.declarations.member(named: member.name, of: type) {
         // The type's initializers make a value of it.
         case .initializers(let initializers)?:
             return initializerCall(member, of: initializers)

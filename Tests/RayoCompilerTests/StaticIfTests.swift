@@ -12,7 +12,7 @@ private let targets = [
 /// The errors the compiler's front end reports for `source` where it compiles for `target`, in source order. The
 /// program sees std's prelude, whose own `static if` takes each target's branch too.
 private func errors(_ source: String, for target: Target) -> [ErrorCode] {
-    let compiled = Compiler.parse(Array(source.utf8))
+    let compiled = Compiler.parse([Array(source.utf8)])
         .validate(for: target)
     return compiled.diagnostics.inSourceOrder.map(\.code)
 }

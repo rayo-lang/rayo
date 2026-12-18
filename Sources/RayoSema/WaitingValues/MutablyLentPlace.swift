@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// `mutable place`, checked on its own: the place it lends for change, the type of the value the place holds, and

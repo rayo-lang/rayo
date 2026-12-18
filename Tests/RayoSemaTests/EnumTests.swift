@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
@@ -272,13 +272,14 @@ struct EnumTests {
             enum State { case idle, chase(Int), hit(amount: Int, critical: Bool) }
             struct Player(let state: State)
             """
-        let checked = Checker.check(Parser.parse(source).file, seeing: standInPrelude, for: .host)
+        let input = ParsedModule([Parser.parse(source).file])
+        let checked = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host)
         #expect(checked.diagnostics.isEmpty)
-        guard let state = checked.program.types.structs.first(where: { $0.name == "Player" })?.fields.first else {
+        guard let state = checked.module.types.structs.first(where: { $0.name == "Player" })?.fields.first else {
             Issue.record("expected the player to store a state")
             return
         }
-        let layout = checked.program.types.layout(of: state.type)
+        let layout = checked.module.types.layout(of: state.type)
         #expect(layout.size == 24)
         #expect(layout.alignment == 8)
     }

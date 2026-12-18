@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import RayoLoweringTestSupport
 import Testing
@@ -18,7 +18,7 @@ private let declarations = """
     """
 
 /// The program of `source`, followed by the declarations every test sees, parsed, checked and lowered.
-func program(of source: String) throws -> IRProgram {
+func program(of source: String) throws -> IRModule {
     do {
         return try lowered(source + "\n" + declarations)
     } catch {
@@ -28,7 +28,7 @@ func program(of source: String) throws -> IRProgram {
     }
 }
 
-extension IRProgram {
+extension IRModule {
     /// The ID of the function `name` of the test's source, such as `main()` or `f(_: &Int)`.
     func function(named name: String) throws -> FunctionID {
         try #require(functions.ids.first { functions[$0].qualifiedName == "main.\(name)" })

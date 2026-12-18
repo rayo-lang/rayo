@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// A set of a function's locals, for the state of a dataflow analysis, as a bit for each local. A set of many locals
 /// keeps its bits in a persistent array, so the copies a walk through a function makes share the words none of them

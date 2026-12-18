@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// A place that the source writes on its own, such as `boss` or `e.stats`, checked on its own: the place, the type of

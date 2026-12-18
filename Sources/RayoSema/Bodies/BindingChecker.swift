@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -42,8 +42,8 @@ struct BindingChecker {
     let expressions: ExpressionChecker
 
     private var names: NameScopes { expressions.names }
-    private var errors: ErrorList { expressions.file.errors }
-    private var declarations: Declarations { expressions.file.declarations }
+    private var errors: ErrorList { expressions.module.errors }
+    private var declarations: Declarations { expressions.module.declarations }
 
     /// Declares `parameters`, which `signature` declares, as the function's first locals, in order.
     func declare(_ parameters: [Param], declaredAs signature: [Parameter]) {
@@ -92,7 +92,7 @@ struct BindingChecker {
     /// branch of an `if` declares, which ends with the branch while the `ref let` lives on.
     private func reportEndedPlaces(of value: CheckedExpr, referredToBy binding: String) {
         for handed in value.handedPlaces where !names.isInScope(handed.local) {
-            let place = expressions.file.spelling(of: handed.place.range)
+            let place = expressions.module.spelling(of: handed.place.range)
             errors.report(.referenceOutlivesPlace(binding: binding, place: place), at: handed.place.range)
         }
     }

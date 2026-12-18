@@ -31,7 +31,7 @@ struct ReadinessTests {
     }
 
     /// Defines `twice() -> void` in `program`'s module.
-    private func defineTwice(in program: borrowing ProgramEmitter) {
+    private func defineTwice(in program: borrowing ModuleEmitter) {
         let type = program.context.functionType(returning: program.context.voidType, taking: [])
         let twice = program.module.addFunction(named: "twice", type: type)
         program.builder.position(atEndOf: program.context.appendBlock(named: "entry", to: twice))

@@ -1,21 +1,21 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
 
-/// The names a function body sees beyond its own locals: the file's own types and functions, and the prelude's
+/// The names a function body sees beyond its own locals: the module's own types and functions, and the prelude's
 /// functions and types that none of them shadows.
 struct Declarations {
-    /// The file's top-level names, known before any of its declarations is declared.
+    /// The module's top-level names, known before any of its declarations is declared.
     private let names: TopLevelNames
-    /// The machine the file is compiled for, which decides the types C's integer aliases name.
+    /// The machine the module is compiled for, which decides the types C's integer aliases name.
     private let target: Target
     private var functions: [String: [Signature]] = [:]
     /// Each struct's static functions, by the name a call writes after the struct's.
     private var staticFunctions: [StructID: [String: [Signature]]] = [:]
     /// Each struct's methods, by the name a call writes after a value of the struct.
     private var methods: [StructID: [String: [Signature]]] = [:]
-    /// The file's types of every kind.
+    /// The module's types of every kind.
     var types = NamedTypes()
     /// The primary initializer of each struct that can be laid out.
     private var primaryInitializers: [StructID: Signature] = [:]
@@ -24,7 +24,7 @@ struct Declarations {
     /// The names of the functions whose declarations failed in each struct's body, whose uses report nothing more.
     private var failedMembers: [StructID: Set<String>] = [:]
 
-    /// Declarations of a file whose top-level names are `names`, compiled for `target`, holding none of the file's
+    /// Declarations of a module whose top-level names are `names`, compiled for `target`, holding none of the module's
     /// declarations yet.
     init(names: TopLevelNames, for target: Target) {
         self.names = names
@@ -100,16 +100,16 @@ struct Declarations {
         primaryInitializers[id] = initializer
     }
 
-    /// Declares the prelude's functions of `signatures`, except those the file's own declarations shadow.
+    /// Declares the prelude's functions of `signatures`, except those the module's own declarations shadow.
     mutating func declarePrelude(_ signatures: [Signature]) {
-        // A type of the file shadows every prelude function of its name. A function of the file shadows only the one
+        // A type of the module shadows every prelude function of its name. A function of the module shadows only the one
         // it takes arguments like, which `declare` leaves out, and overloads the rest.
         for signature in signatures where kind(of: signature.name) != .type {
             _ = declare(signature)
         }
     }
 
-    /// The kind of the file's declarations that `name` belongs to, nil when no type or function of the file has it.
+    /// The kind of the module's declarations that `name` belongs to, nil when no type or function of the module has it.
     func kind(of name: String) -> TopLevelNames.Kind? {
         names.kind(of: name)
     }
@@ -129,22 +129,22 @@ struct Declarations {
     }
 
     /// The prelude type called `name`, one of C's integer aliases among them, or nil where no prelude type has the
-    /// name or a type or a function of the file shadows it.
+    /// name or a type or a function of the module shadows it.
     func preludeType(named name: String) -> RayoType? {
         guard kind(of: name) == nil else { return nil }
         return RayoType.prelude(named: name) ?? CIntegerAlias(rawValue: name).map { .scalar($0.type(on: target)) }
     }
 
-    /// The name an error gives `type`, which tells a prelude type apart from the file's declaration of its name.
+    /// The name an error gives `type`, which tells a prelude type apart from the module's declaration of its name.
     func typeName(of type: RayoType) -> TypeName {
-        // A C alias is the program's own spelling, and resolves only where nothing of the file shadows it.
+        // A C alias is the program's own spelling, and resolves only where nothing of the module shadows it.
         if case .scalar(let scalar) = type, let alias = scalar.alias { return .named(alias.rawValue) }
         let name = type.description
 
         return switch type {
-        // A named type is the file's own, so its name alone tells it apart.
+        // A named type is the module's own, so its name alone tells it apart.
         case .named: .named(name)
-        // A prelude type is shadowed where a type or a function of the file has its name.
+        // A prelude type is shadowed where a type or a function of the module has its name.
         case .scalar, .void: kind(of: name) == nil ? .named(name) : .shadowedPrelude(name)
         // An array is named by its count and its element's name.
         case .array(let count, let element): .named("[\(count) of \(typeName(of: element))]")
@@ -153,7 +153,7 @@ struct Declarations {
         }
     }
 
-    /// Whether `name` reaches the prelude's `ptr(to:)`: it is its name, and no type or function of the file shadows
+    /// Whether `name` reaches the prelude's `ptr(to:)`: it is its name, and no type or function of the module shadows
     /// it.
     func reachesAddressBuiltin(named name: String) -> Bool {
         name == Builtin.addressName && kind(of: name) == nil
@@ -167,7 +167,7 @@ struct Declarations {
         case .void: .void
         // `Self` names the struct whose body it is written in.
         case .named(Keyword.Self.rawValue, let range): resolveSelf(insideBodyOf: owner, at: range, reporting: errors)
-        // A name names one of the file's types, or one of the prelude's types that no function shadows.
+        // A name names one of the module's types, or one of the prelude's types that no function shadows.
         case .named(let name, let range): resolve(named: name, at: range, reporting: errors)
         // An array holds values of its element's type.
         case .array(let count, let element, let range):
@@ -243,10 +243,10 @@ struct Declarations {
         return .pointer(pointeeType)
     }
 
-    /// Resolves `name` to one of the file's types or one of the prelude's types that no function shadows, or
+    /// Resolves `name` to one of the module's types or one of the prelude's types that no function shadows, or
     /// reports that `name`, written at `range`, names neither, and returns nil.
     private func resolve(named name: String, at range: SourceRange, reporting errors: ErrorList) -> RayoType? {
-        // A type of the file shadows the prelude's type of its name. One that failed names no type, and taints the body
+        // A type of the module shadows the prelude's type of its name. One that failed names no type, and taints the body
         // that names it, which reports nothing more. A type that can't be laid out has a type, which no stage after
         // checking can use, so it names none either.
         if types.isDeclared(name) {
@@ -256,7 +256,7 @@ struct Declarations {
             }
             return type
         }
-        // A function shadows it too, though it names no type. The file's names are known before any is declared, so
+        // A function shadows it too, though it names no type. The module's names are known before any is declared, so
         // a type written before the function is declared, such as a field's, is shadowed as well. Such a name, and
         // one that no prelude type has, names no type, and is reported where it is written.
         guard let resolved = preludeType(named: name) else {

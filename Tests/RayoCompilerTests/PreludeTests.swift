@@ -23,10 +23,10 @@ struct PreludeTests {
         target: Target,
     ) throws {
         var errors: [Diagnostic] = []
-        let checked = try Compiler.parse(callsEachPrint)
+        let checked = try Compiler.parse([callsEachPrint])
             .check(for: target)
             .accepted(reporting: &errors)
-        let compiled = try Compiler.parse(callsEachPrint)
+        let compiled = try Compiler.parse([callsEachPrint])
             .validate(for: target)
             .accepted(reporting: &errors)
         #expect(errors.isEmpty)

@@ -8,7 +8,7 @@ import RayoSyntax
 /// for its `main`, which the stages after checking would go on to check, or nil where it declares no `main`.
 private func checked(_ source: String) -> (errors: [ErrorCode], mainHasBody: Bool?) {
     let (file, syntaxErrors) = Parser.parse(source)
-    let (program, checkErrors) = Checker.check(file, seeing: standInPrelude, for: .host)
+    let (program, checkErrors) = Checker.check(.init([file]), seeing: .init([standInPrelude], named: .std), for: .host)
     let main = program.functions.ids.first { program.functions[$0].name == "main()" }
     return ((syntaxErrors + checkErrors).inSourceOrder.map(\.code), main.map { program.bodies[$0] != nil })
 }
@@ -17,8 +17,8 @@ struct ErrorContainmentTests {
     @Test func `only executable checking requires a main in the source file`() {
         let file = Parser.parse("func helper() {}").file
         let prelude = Parser.parse("func main() {}").file
-        let library = Checker.check(file, seeing: prelude, for: .host, as: .library)
-        let executable = Checker.check(file, seeing: prelude, for: .host, as: .executable)
+        let library = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: .host, as: .library)
+        let executable = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: .host, as: .executable)
         #expect(library.diagnostics.isEmpty)
         #expect(executable.diagnostics.map(\.code) == [.noMain])
     }
@@ -96,7 +96,8 @@ struct ErrorContainmentTests {
     func `an executable reports missing main only when earlier errors cannot explain its absence`(
         source: String, reportsMissingMain: Bool,
     ) {
-        let checked = Checker.check(Parser.parse(source).file, seeing: standInPrelude, for: .host, as: .executable)
+        let input = ParsedModule([Parser.parse(source).file])
+        let checked = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host, as: .executable)
         #expect(checked.diagnostics.contains { $0.code == .noMain } == reportsMissingMain)
     }
 }

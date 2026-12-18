@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -34,14 +34,14 @@ struct InitializerChecker {
 
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.file.errors }
+    private var errors: ErrorList { expressions.module.errors }
 
     /// Checks a call that makes a struct, such as `Enemy(hp: 100, armor: 5)`, and returns the checked call, or nil
     /// when it has a mistake, which is reported. Each argument is matched to the field it gives a value for, so that
     /// an error about it names the field. Every argument is checked, even when the call as a whole doesn't fit.
     func checkCall(making id: StructID, passing arguments: [some CallArgument],
                    in range: SourceRange) -> CheckedExpr? {
-        let fields = expressions.file.declarations.types.fields(of: id)
+        let fields = expressions.module.declarations.types.fields(of: id)
 
         // Match each argument to its field, and check its value against the field's type.
         let given = fieldsGiven(by: arguments, among: fields, of: id)
@@ -51,10 +51,10 @@ struct InitializerChecker {
 
         // A call that fails any of these was reported.
         guard let values, hasEveryField, isInOrder, given.allSatisfy(\.isLabeledRight) else { return nil }
-        let initializer = expressions.file.declarations.primaryInitializer(of: id)
+        let initializer = expressions.module.declarations.primaryInitializer(of: id)
         let type = RayoType.named(.structure(id))
         let call = initializer.target.call(passing: values, to: initializer.parameters,
-                                           returning: type, among: expressions.file.declarations.types)
+                                           returning: type, among: expressions.module.declarations.types)
         return CheckedExpr(kind: call, type: type, range: range)
     }
 

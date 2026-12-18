@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// A method of a pointer, which the compiler gives, and which takes the pointer before the call's arguments.
 enum PointerMethod: CaseIterable {

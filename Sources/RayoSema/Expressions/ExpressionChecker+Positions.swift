@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 
@@ -36,12 +36,12 @@ extension ExpressionChecker {
     /// temporary the source writes at `temporary`, reporting what the position can't take of it.
     private func takesValue(at range: SourceRange, inTemporaryAt temporary: SourceRange,
                             by position: Position) -> Bool {
-        switch position.takingValue(heldBy: { file.spelling(of: temporary) }) {
+        switch position.takingValue(heldBy: { module.spelling(of: temporary) }) {
         case .takes(let error):
-            if let error { file.errors.report(error, at: range) }
+            if let error { module.errors.report(error, at: range) }
             return true
         case .refused(let error):
-            file.errors.report(error, at: temporary)
+            module.errors.report(error, at: temporary)
             return false
         }
     }
@@ -52,7 +52,7 @@ extension ExpressionChecker {
             if case .element = $0 { true } else { false }
         }
         let source = MoveSource(holder: holder(of: place), liesInElement: liesInElement)
-        return GivenPlace(type: type, source: source, spelling: { file.spelling(of: place.range) },
+        return GivenPlace(type: type, source: source, spelling: { module.spelling(of: place.range) },
                           typeName: { typeName(of: type) })
     }
 
@@ -68,9 +68,9 @@ extension ExpressionChecker {
     /// Reports `error` at `range`, keeping the body's meaning where the error says it does.
     private func report(_ error: PlaceError, at range: SourceRange) {
         if error.keepsMeaning {
-            file.errors.reportKeepingMeaning(error.code, at: range)
+            module.errors.reportKeepingMeaning(error.code, at: range)
         } else {
-            file.errors.report(error.code, at: range)
+            module.errors.report(error.code, at: range)
         }
     }
 
@@ -164,7 +164,7 @@ extension ExpressionChecker {
     /// Reports `code` at `range`, where a position refuses the value the source writes there, and returns nil in its
     /// place.
     private func refused(_ code: ErrorCode, at range: SourceRange) -> CheckedExpr? {
-        file.errors.report(code, at: range)
+        module.errors.report(code, at: range)
         return nil
     }
 }

@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
@@ -13,13 +13,14 @@ private func expectChecking(
 ) throws {
     let (file, syntaxErrors) = Parser.parse(source)
     try #require(syntaxErrors.isEmpty, "\(syntaxErrors)", sourceLocation: sourceLocation)
-    let (program, checkErrors) = Checker.check(file, seeing: prelude, for: .host)
+    let (program, checkErrors) = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: .host)
     try #require(checkErrors.isEmpty, "\(checkErrors)", sourceLocation: sourceLocation)
-    Snapshot("\(name).checked").expect(CheckedPrinter.text(of: program), sourceLocation: sourceLocation)
+    let executable = program.withoutUnreachedFunctions()
+    Snapshot("\(name).checked").expect(CheckedPrinter.text(of: executable), sourceLocation: sourceLocation)
 }
 
 @Suite("The checked program of each construct")
-struct CheckedProgramTests {
+struct CheckedModuleTests {
     @Test func `a function's parameters are its first locals, and a call names the function it resolves to`() throws {
         try expectChecking(of: """
             func main() {

@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 extension IRBody {
     /// The access each statement that begins one begins, by its ID.

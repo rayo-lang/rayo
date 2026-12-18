@@ -144,11 +144,11 @@ let package = Package(
         .target(name: "RayoSource"),
         .target(name: "RayoDiagnostics", dependencies: ["RayoDiagnosticsMacros", "RayoSource"]),
         .target(name: "RayoSyntax", dependencies: ["RayoDiagnostics", "RayoSource"]),
-        .target(name: "RayoCheckedProgram", dependencies: ["RayoDiagnostics", "RayoSource"]),
-        .target(name: "RayoSema", dependencies: ["RayoCheckedProgram", "RayoDiagnostics", "RayoSource", "RayoSyntax"]),
-        .target(name: "RayoIR", dependencies: ["RayoCheckedProgram", "RayoSource"]),
+        .target(name: "RayoCheckedModule", dependencies: ["RayoDiagnostics", "RayoSource"]),
+        .target(name: "RayoSema", dependencies: ["RayoCheckedModule", "RayoDiagnostics", "RayoSource", "RayoSyntax"]),
+        .target(name: "RayoIR", dependencies: ["RayoCheckedModule", "RayoSource"]),
         .target(name: "RayoOwnership", dependencies: [
-            "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoSource",
+            "RayoCheckedModule", "RayoDiagnostics", "RayoIR", "RayoSource",
         ]),
         .systemLibrary(name: "CLLVM"),
         .target(name: "CLLVMInstall", cSettings: [
@@ -188,13 +188,13 @@ let package = Package(
         ),
         .target(
             name: "RayoLLVM",
-            dependencies: ["LLVM", "RayoCheckedProgram", "RayoIR", "RayoRuntime", "RayoSource"],
+            dependencies: ["LLVM", "RayoCheckedModule", "RayoIR", "RayoRuntime", "RayoSource"],
         ),
         .target(name: "RayoCLI", dependencies: [
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
         .target(name: "RayoCompiler", dependencies: [
-            "RayoDiagnostics", "RayoSyntax", "RayoSema", "RayoCheckedProgram", "RayoIR", "RayoOwnership", "RayoLLVM",
+            "RayoDiagnostics", "RayoSyntax", "RayoSema", "RayoCheckedModule", "RayoIR", "RayoOwnership", "RayoLLVM",
             "RayoSource", "RayoStd",
         ]),
         .executableTarget(name: "rayoc", dependencies: [
@@ -219,7 +219,7 @@ let package = Package(
         .testTarget(
             name: "RayoSemaTests",
             dependencies: [
-                "RayoCheckedProgram", "RayoDiagnostics", "RayoSema", "RayoSemaTestSupport", "RayoSyntax",
+                "RayoCheckedModule", "RayoDiagnostics", "RayoSema", "RayoSemaTestSupport", "RayoSyntax",
                 "SnapshotTesting",
             ],
             exclude: ["Snapshots"],
@@ -241,16 +241,16 @@ let package = Package(
             path: "Tests/RayoLoweringTestSupport",
         ),
         .testTarget(name: "RayoIRTests", dependencies: [
-            "RayoCheckedProgram", "RayoIR", "RayoLoweringTestSupport", "RayoSemaTestSupport", "RayoSource",
+            "RayoCheckedModule", "RayoIR", "RayoLoweringTestSupport", "RayoSemaTestSupport", "RayoSource",
             "RayoSyntax", "SnapshotTesting",
         ], exclude: ["Snapshots"]),
         .testTarget(name: "RayoOwnershipTests", dependencies: [
-            "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoLoweringTestSupport", "RayoOwnership",
+            "RayoCheckedModule", "RayoDiagnostics", "RayoIR", "RayoLoweringTestSupport", "RayoOwnership",
         ]),
         .testTarget(name: "LLVMTests", dependencies: ["LLVM"]),
         .target(name: "RayoLLVMTestSupport", path: "Tests/RayoLLVMTestSupport"),
         .testTarget(name: "RayoLLVMTests", dependencies: [
-            "LLVM", "RayoCheckedProgram", "RayoIR", "RayoLLVM", "RayoLLVMInstall", "RayoLLVMTestSupport",
+            "LLVM", "RayoCheckedModule", "RayoIR", "RayoLLVM", "RayoLLVMInstall", "RayoLLVMTestSupport",
             "RayoLoweringTestSupport", "RayoOwnership", "RayoRuntime", "RayoSource",
         ]),
     ],

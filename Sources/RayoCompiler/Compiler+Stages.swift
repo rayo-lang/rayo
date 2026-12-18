@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoIR
 import RayoLLVM
@@ -8,54 +8,58 @@ import RayoSource
 import RayoStd
 import RayoSyntax
 
-extension Compilation where Value == ParsedProgram {
+extension Compilation where Value == ParsedModule {
     consuming func check(
-        for target: consuming Target = .host, as kind: borrowing ProgramKind = .library,
-    ) -> Compilation<CheckedProgram> {
-        then { trees, errors in
-            let checked = Checker.check(trees.file, seeing: trees.prelude, for: target, as: kind)
+        for target: consuming Target = .host, as kind: ProductKind? = nil, prelude: [UInt8] = Std.prelude,
+    ) -> Compilation<CheckedModule> {
+        then { module, errors in
+            // The standard library has its own scope and the next file ID after the module's inputs.
+            let (file, diagnostics) = Parser.parse(prelude, in: SourceFileID(index: module.files.count))
+            errors += diagnostics
+            guard let file else {
+                return nil
+            }
+
+            // Resolve declarations across all input files before selecting the functions to lower.
+            let standard = ParsedModule([file], named: .std)
+            let checked = Checker.check(module, seeing: standard, for: target, as: kind)
             errors += checked.diagnostics
-            return checked.program
+            return checked.module.withoutUnreachedFunctions()
         }
     }
 }
 
 extension Compiler {
-    static let preludeFile = SourceFileID(index: 1)
-
-    static func sourcePaths(compiling path: borrowing String) -> SourcePaths {
-        SourcePaths([.compiled: copy path, preludeFile: Std.preludePath])
+    static func sourcePaths(compiling paths: [String]) -> SourcePaths {
+        let all = paths + [Std.preludePath]
+        return SourcePaths(Dictionary(uniqueKeysWithValues: all.enumerated().map {
+            (SourceFileID(index: $0.offset), $0.element)
+        }))
     }
 
-    static func parse(
-        _ source: consuming [UInt8], prelude: consuming [UInt8] = Std.prelude,
-    ) -> Compilation<ParsedProgram> {
-        // Parse the user's source file and the embedded standard library prelude,
-        // collecting diagnostics from each.
+    static func parse(_ sources: consuming [[UInt8]], named name: ModuleName = .main) -> Compilation<ParsedModule> {
+        // Assign file IDs in the same order as the paths used for diagnostics.
         var errors: [Diagnostic] = []
-        let file = syntaxTree(of: consume source, in: .compiled, errors: &errors)
-        let standard = syntaxTree(of: consume prelude, in: preludeFile, errors: &errors)
+        var files: [SourceFile] = []
+        for (index, bytes) in sources.enumerated() {
+            let (file, diagnostics) = Parser.parse(bytes, in: SourceFileID(index: index))
+            errors += diagnostics
+            if let file {
+                files.append(file)
+            }
+        }
 
-        // Combine the source and prelude syntax trees into a program for semantic checking.
-        guard let file, let standard else {
+        // Checking needs a syntax tree for every input file.
+        guard files.count == sources.count else {
             return Compilation(value: nil, diagnostics: consume errors)
         }
-        let parsed = ParsedProgram(file: consume file, prelude: consume standard)
-        return Compilation(value: consume parsed, diagnostics: consume errors)
-    }
-
-    /// Syntax errors leave a partial tree for later checks. Invalid UTF-8 leaves no tree.
-    private static func syntaxTree(
-        of source: consuming [UInt8], in file: borrowing SourceFileID, errors: inout [Diagnostic],
-    ) -> SourceFile? {
-        let (tree, diagnostics) = Parser.parse(source, in: file)
-        errors += diagnostics
-        return tree
+        let module = ParsedModule(consume files, named: name)
+        return Compilation(value: consume module, diagnostics: consume errors)
     }
 
     static func lowerAndCheckOwnership(
-        _ checked: borrowing CheckedProgram, errors: inout [Diagnostic],
-    ) -> IRProgram {
+        _ checked: borrowing CheckedModule, errors: inout [Diagnostic],
+    ) -> IRModule {
         // Make the program's control flow explicit for ownership checking.
         let ir = Lowering.lower(checked)
 
@@ -67,11 +71,10 @@ extension Compiler {
 
     /// Emit object code for the host, using the source and prelude paths for debug information.
     static func objectCode(
-        of executable: borrowing IRExecutable, build: borrowing Build, sourcePath: borrowing String,
+        of product: borrowing BuildProduct, build: borrowing Build, paths: borrowing SourcePaths,
     ) throws(CompilationError) -> [UInt8] {
         do {
-            return try LLVMEmitter.objectCode(for: executable, sourcePaths: sourcePaths(compiling: sourcePath),
-                                              build: build)
+            return try LLVMEmitter.objectCode(for: product, sourcePaths: copy paths, build: build)
         } catch {
             // LLVM fails only through a fault in rayoc or in LLVM, never one in the program.
             throw .emissionFailed(error.message)

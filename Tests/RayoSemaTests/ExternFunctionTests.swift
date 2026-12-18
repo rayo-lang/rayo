@@ -1,5 +1,5 @@
 import Testing
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
@@ -145,9 +145,10 @@ struct ExternFunctionTests {
     ) {
         let (prelude, declarations, main, kept) = rejection
         let source = Parser.parse(program(declarations, main: main)).file
-        let checked = Checker.check(source, seeing: prelude, for: target)
+        let checked = Checker.check(.init([source]), seeing: .init([prelude], named: .std), for: target)
         #expect(checked.diagnostics.count == 1)
-        let declared = checked.program.functions.ids.map { checked.program.functions[$0] }
+        let executable = checked.module.withoutUnreachedFunctions()
+        let declared = executable.functions.ids.map { executable.functions[$0] }
         let cFunctions = declared.filter { if case .external = $0.kind { true } else { false } }
         #expect(cFunctions.map(\.qualifiedName) == [kept])
     }

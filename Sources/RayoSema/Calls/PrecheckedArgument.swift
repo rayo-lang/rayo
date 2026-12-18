@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// An argument of a call whose value was checked on its own before the call chose what it reaches: its label, its

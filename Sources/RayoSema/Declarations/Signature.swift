@@ -1,7 +1,7 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// A function's name, its parameters' labels, conventions and types, and its result type: everything a call is
-/// checked against, apart from the function's body. Each function the file declares has one, and so does each
+/// checked against, apart from the function's body. Each function the module declares has one, and so does each
 /// struct's primary initializer, each of the prelude's built-ins, and an array's `init(repeating:)`.
 struct Signature: CustomStringConvertible {
     var name: String

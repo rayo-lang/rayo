@@ -64,6 +64,7 @@ PROGRAM_DESCRIPTIONS = [
     'if-chain-M: a main of M ifs in a row, each testing a var and storing in it: M + 4 lines',
     'small-functions-M: a main that prints the result of a call to each of M functions, each summing in a loop: '
     '11 M + 2 lines',
+    'small-functions-30-files-M: the same source split across 30 files at function boundaries, for M >= 30',
 ]
 
 
@@ -154,8 +155,13 @@ def if_chain(count):
 def small_functions(count):
     """A `main` that prints the result of a call to each of `count` functions, each of which sums in a loop, so each
     function adds the same small body."""
+    return small_function_files(count, 1)[0]
+
+
+def small_function_files(count, files):
+    """Put main first and spread whole functions evenly across the module in declaration order."""
     calls = ''.join(f'    print(sum{n}(3))\n' for n in range(count))
-    bodies = ''.join(f'''
+    bodies = [f'''
 func sum{n}(_ count: Int) -> Int {{
     var total = 0
     var i = 0
@@ -165,8 +171,10 @@ func sum{n}(_ count: Int) -> Int {{
     }}
     return total
 }}
-''' for n in range(count))
-    return f'func main() {{\n{calls}}}\n{bodies}'
+''' for n in range(count)]
+    parts = [''.join(bodies[i * count // files:(i + 1) * count // files]) for i in range(files)]
+    parts[0] = f'func main() {{\n{calls}}}\n' + parts[0]
+    return parts
 
 
 def programs(sizes):
@@ -182,7 +190,10 @@ def programs(sizes):
     made += [(f'loop-call-nest-{size}', loop_call_nest(size)) for size in sizes]
     made += [(f'if-chain-{size}', if_chain(size)) for size in sizes]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
-    return made
+    modules = [(name, [source]) for name, source in made]
+    modules += [(f'small-functions-30-files-{size}', small_function_files(size, 30))
+                for size in sizes if size >= 30]
+    return modules
 
 
 def counted(instructions):
@@ -299,19 +310,23 @@ def measure_all(rayoc, sources, options):
     results = {}
     with scratch_directory() as directory:
         rayoc = copied_rayoc(rayoc, directory)
-        for program, source in sources:
-            path = os.path.join(directory, f'{program}-0.rayo')
-            with open(path, 'w', encoding='utf-8') as f:
-                f.write(source)
+        for program, files in sources:
+            # Submit all inputs together so the compiler checks one module per measurement.
+            paths = []
+            for index, source in enumerate(files):
+                path = os.path.join(directory, f'{program}-{index}.rayo')
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(source)
+                paths.append(path)
 
             for stop, arguments in STOP_POINTS:
                 name = f'{stop}/{program}'
                 if stop not in options.stops or (options.filter and options.filter not in name):
                     continue
                 filled = [argument.format(object=os.path.join(directory, 'out.o')) for argument in arguments]
-                measured = [measure_once([rayoc, *filled, path], directory) for _ in range(options.runs)]
+                measured = [measure_once([rayoc, *filled, *paths], directory) for _ in range(options.runs)]
                 results[name] = median_measures(measured)
-                results[name]['workload'] = workload_id([source], arguments)
+                results[name]['workload'] = workload_id(files, arguments)
                 print(row(name, results[name]), flush=True)
     return results
 

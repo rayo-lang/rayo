@@ -1,11 +1,11 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import RayoSource
 
 /// Emits a program into an LLVM module of its own, which it owns with the context the module is made in, the builder
 /// that adds to it, and the runtime its code calls.
-struct ProgramEmitter: ~Copyable {
+struct ModuleEmitter: ~Copyable {
     let context = Context()
     let module: Module
     let builder: Builder
@@ -25,7 +25,9 @@ struct ProgramEmitter: ~Copyable {
     /// Makes an empty module named after the compiled file of `sourcePaths`, configured to compile as `target` does,
     /// with the runtime parsed beside it. Throws where `target`'s pointers aren't the size that every pointer's layout
     /// takes.
-    init(sourcePaths: SourcePaths, for target: borrowing TargetMachine, build: Build) throws(LLVMError) {
+    init(
+        sourcePaths: SourcePaths, for target: borrowing TargetMachine, build: Build, includeEntryPoint: Bool = true,
+    ) throws(LLVMError) {
         module = context.makeModule(named: sourcePaths[.compiled])
         builder = context.makeBuilder()
         target.configure(module)
@@ -38,7 +40,8 @@ struct ProgramEmitter: ~Copyable {
         }
 
         let functionAttributes = Self.functionAttributes(for: target)
-        runtime = try Runtime(in: context, for: module, functionAttributes: functionAttributes)
+        runtime = try Runtime(in: context, for: module, functionAttributes: functionAttributes,
+                              includeEntryPoint: includeEntryPoint)
         self.functionAttributes = functionAttributes
         cArgumentExtension = CArgumentExtension(targetName: target.targetName)
         // Beside its slots, a fixed frame holds the registers a function saves and the values it spills, which take
@@ -59,14 +62,14 @@ struct ProgramEmitter: ~Copyable {
         return module
     }
 
-    /// Defines the program's functions in the module, its structs as named LLVM types. `executable` must keep the
+    /// Defines the program's functions in the module, its structs as named LLVM types. `product` must keep the
     /// IR's types.
-    func emit(_ executable: IRExecutable) {
-        let program = executable.program
+    func emit(_ product: BuildProduct) {
+        let program = product.module
         let lowering = SignatureLowering(types: LLVMTypes(program.types, in: context))
         let runtimeDeclarations = RuntimeDeclarations(lowering: lowering, in: context)
         let callTargets = Dictionary(uniqueKeysWithValues: program.functions.ids.map {
-            ($0, target(of: $0, in: executable, using: lowering, runtimeDeclarations: runtimeDeclarations))
+            ($0, target(of: $0, in: product, using: lowering, runtimeDeclarations: runtimeDeclarations))
         })
 
         // Emit the bodies once every function is declared, so a body can call a function that comes after it.
@@ -88,14 +91,14 @@ struct ProgramEmitter: ~Copyable {
     /// What a call of the function `id` reaches: a function the module declares for it, or, for a primary
     /// initializer, the struct its calls build in place.
     private func target(
-        of id: FunctionID, in executable: IRExecutable, using lowering: SignatureLowering,
+        of id: FunctionID, in product: BuildProduct, using lowering: SignatureLowering,
         runtimeDeclarations: RuntimeDeclarations,
     ) -> CallTarget {
-        switch executable.program.functions[id].kind {
-        case .written: .function(declare(id, of: executable, using: lowering, runtimeDeclarations: runtimeDeclarations))
+        switch product.module.functions[id].kind {
+        case .written: .function(declare(id, of: product, using: lowering, runtimeDeclarations: runtimeDeclarations))
         case .primaryInitializer(let structID): .primaryInitializer(structID)
         case .enumCase(let id, let tag): .enumCase(id, tag: tag)
-        case .external(let symbol): .function(declareC(executable.program.functions[id], as: symbol, using: lowering))
+        case .external(let symbol): .function(declareC(product.module.functions[id], as: symbol, using: lowering))
         }
     }
 
@@ -116,11 +119,11 @@ struct ProgramEmitter: ~Copyable {
     /// Declares the function `id` by its mangled symbol, such as `.Y4mainF1f0N3std3IntEE`. The program's `main`
     /// takes the signature the runtime's C entry point runs it by, and the runtime's name for it as a second name.
     private func declare(
-        _ id: FunctionID, of executable: IRExecutable, using lowering: SignatureLowering,
+        _ id: FunctionID, of product: BuildProduct, using lowering: SignatureLowering,
         runtimeDeclarations: RuntimeDeclarations,
     ) -> DeclaredFunction {
-        let function = executable.program.functions[id]
-        let isMain = id == executable.main
+        let function = product.module.functions[id]
+        let isMain = id == product.main
 
         // Checking passes only a `main` that takes nothing and returns nothing, the signature the runtime runs it by.
         let signature = if isMain {

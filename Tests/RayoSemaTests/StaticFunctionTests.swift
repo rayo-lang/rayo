@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
@@ -115,8 +115,9 @@ struct StaticFunctionTests {
                 static func make() -> Int { 2 }
             }
             """
-        let program = Checker.check(Parser.parse(source).file, seeing: standInPrelude, for: .host).program
-        let declared = program.functions.ids.map { program.functions[$0] }.filter { $0.module == .program }
+        let input = ParsedModule([Parser.parse(source).file])
+        let program = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host).module
+        let declared = program.functions.ids.map { program.functions[$0] }.filter { $0.module == .main }
         let module = try #require(declared.first { $0.name == "make()" })
         #expect(module.owner == .module)
         #expect(module.ownName == "make")

@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSyntax
 
 /// Where a function's name is declared. It decides which calls find the function by its bare name, and which one a call

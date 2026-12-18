@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -8,8 +8,8 @@ struct WhenChecker: ~Copyable {
     let expressions: ExpressionChecker
     let range: SourceRange
     private var names: NameScopes { expressions.names }
-    private var declarations: Declarations { expressions.file.declarations }
-    private var errors: ErrorList { expressions.file.errors }
+    private var declarations: Declarations { expressions.module.declarations }
+    private var errors: ErrorList { expressions.module.errors }
 
     /// The place inspected by the tests and how a selected arm takes its parts.
     private struct Subject {

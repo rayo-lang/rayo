@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSyntax
 import RayoSource
@@ -27,7 +27,7 @@ struct StructChecker {
 
     let errors: ErrorList
 
-    /// Checks the fields and members of each struct among `topLevel`, the file's top-level declarations, declares the
+    /// Checks the fields and members of each struct among `topLevel`, the module's top-level declarations, declares the
     /// table of the types they make, and returns it. `ids` gives the ID of the type each of them declares, nil for a
     /// struct whose name couldn't be declared. A struct that can't be laid out is declared as such, and makes no type.
     func declare(_ topLevel: [Declaration], withIDs ids: [TypeID?], in declarations: inout Declarations) -> TypeTable {

@@ -1,6 +1,6 @@
 import RayoSyntax
 
-/// The declarations a file keeps for its target: those outside every `static if`, and those of each branch the target
+/// The declarations a module keeps for its target: those outside every `static if`, and those of each branch the target
 /// takes, in source order. It also holds the declarations of each `static if` with a condition that failed, which keeps
 /// no branch, so that their names can be declared as failed, and their uses report nothing more.
 struct TopLevelDeclarations {

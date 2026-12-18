@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// Consecutive arms that can share one read of a match subject's discriminant.
 /// A guard or nested pattern ends the run so its tests execute only on the original path.

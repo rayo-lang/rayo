@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// The function bodies of a check that are tainted, and so have no body in the checked program.
 ///

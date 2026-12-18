@@ -81,7 +81,7 @@ python3 Benchmarks/benchmark.py
 python3 Benchmarks/benchmark.py --filter check/
 ```
 
-Each benchmark runs `rayoc` to one stop point over one program, and is named `stop/program-size`, such as `check/loops-800`. `parse` runs `rayoc --parse`, which parses the file and the prelude and prints nothing. `check` runs `rayoc --check`, which runs every check and prints nothing. `emit-checked` and `emit-ir` print the checked program or the IR, and `compile-debug` and `compile-release` compile to object code. Checking costs the difference from `parse`, and what a stop point does past checking the difference from `check`, which the script prints as each stage's cost.
+Each benchmark runs `rayoc` to one stop point over one program, and is named `stop/program-size`, such as `check/loops-800`. `parse` runs `rayoc --parse`, which parses the input files and prints nothing. `check` runs `rayoc --check`, which runs every check and prints nothing. `emit-checked` and `emit-ir` print the checked program or the IR, and `compile-debug` and `compile-release` compile to object code. Checking costs the difference from `parse`, and what a stop point does past checking the difference from `check`, which the script prints as each stage's cost.
 
 - `loops-M` is a `main` of M copies of a block of two loops over an array of eight structs, each copy with names of its own: 16 M + 5 lines.
 - `ref-let-loops-M` is a `main` of M copies of a block that borrows a `var` with a `ref let`, which stays in scope to the end, and loops three times reading it: 7 M + 2 lines.
@@ -92,6 +92,7 @@ Each benchmark runs `rayoc` to one stop point over one program, and is named `st
 - `loop-call-nest-D` is a `main` of D loops, each in the body of the loop around it, the innermost printing the result of D calls, each an argument of the call around it: 7 lines.
 - `if-chain-M` is a `main` of M `if`s in a row, each testing a `var` and storing in it, so each adds the same few blocks: M + 4 lines.
 - `small-functions-M` is a `main` that prints the result of a call to each of M functions, each summing in a loop, so each adds the same small body: 11 M + 2 lines.
+- `small-functions-30-files-M` splits the same source across 30 files at function boundaries. One invocation checks all files together. This workload runs for sizes of at least 30.
 
 The default sizes are 200, 400, 800 and 1600. Each size sets M and D. Straight lines use N = 5M and sums use T = 2M. Use `--sizes` to change them and `--stops` to select operations.
 
@@ -120,19 +121,23 @@ CI measures the pull request and its base in the same Linux job. It compares onl
 
 `rayo` runs the `clang` and the host's LLD (`ld64.lld`, `ld.lld` or `lld-link`, with `.exe` on Windows) that are beside it, so a toolchain that bundles them runs its own. Each tool that isn't beside it, as with a `rayo` run from its build directory, runs from the LLVM `rayo` was built against ([LLVM](#llvm)). A tool the link needs that is in neither place stops it, and the error names each place it looked. On macOS and Linux, a `rayo` reached through a symbolic link looks beside the file the link names, so a link to a toolchain's `rayo` runs that toolchain's `rayoc`, clang and LLD.
 
-`rayoc` takes one source file, and writes no file but its object code. It prints to its standard output only what `--emit` asks for:
+`rayoc` compiles one or more files as a single module. Declarations can refer to each other in any file order. `--module-name games` sets the name used in dumps and object symbols. The default is `main`.
+
+Use `rayoc --library --module-name games -o games.o player.rayo score.rayo` to produce a library object. A library can declare an ordinary function named `main` with parameters and a result. All its functions are available to callers. Only executable builds add the runtime entry point and discard functions unreachable from `main`.
+
+`--library` also applies to checks and dumps. Without it, those commands accept a missing `main` and check its entry point signature when present.
 
 | Command line | Does |
 | --- | --- |
-| `rayoc --parse [--] <file>` | Parses the file and reports its syntax errors, checking nothing and writing no file |
-| `rayoc --check [--] <file>` | Checks the file, a program or a library, and writes no file |
-| `rayoc --emit=checked [--] <file>` | Checks the file, and prints its checked program as text |
-| `rayoc --emit=ir [--] <file>` | Checks the file, and prints its Rayo IR as text, for a person to read |
-| `rayoc [--debug \| --release] -o <object file> [--] <file>` | Compiles the file, which must have a `main`, to object code for the host, in release mode where no mode is named, and writes it to the object file |
+| `rayoc --parse [--] <file> ...` | Parses each file and reports syntax errors, checking nothing and writing no file |
+| `rayoc --check [--] <file> ...` | Checks the module and writes no file |
+| `rayoc --emit=checked [--] <file> ...` | Checks the module and prints its resolved declarations and bodies as text |
+| `rayoc --emit=ir [--] <file> ...` | Checks the module and prints its Rayo IR as text, for a person to read |
+| `rayoc [--debug \| --release] -o <object file> [--] <file> ...` | Writes a host object file. The defaults are executable output and release mode. Executable output requires `main` |
 
 `--` ends the options, so the file after it may be named like one; `rayo` always passes it. A program with only warnings compiles.
 
-`rayoc` exits with 0 when it checked, printed or compiled the file, 1 when the program has errors or is a library given to `-o`, or `rayoc` couldn't go on, and 2 when the arguments name no compile. It writes the program's errors and warnings, each followed by a `note:` line for each place it labels, or why it stopped, to its standard error, and `rayo` passes on what it writes there as it is.
+`rayoc` exits with 0 when it checked, printed or compiled the file, 1 when the module has errors or compilation fails, and 2 when the arguments name no compile. It writes the program's errors and warnings, each followed by a `note:` line for each place it labels, or why it stopped, to its standard error, and `rayo` passes on what it writes there as it is.
 
 ## LLVM
 
@@ -235,7 +240,7 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Sources/RayoDiagnostics` | Diagnostics, and the macros that build the table of diagnostic codes |
 | `Sources/RayoDiagnosticsMacros` | Those macros' implementation |
 | `Sources/RayoSyntax` | The parsing of source text into a syntax tree |
-| `Sources/RayoCheckedProgram` | The checked program, which semantic checking gives and every later stage reads |
+| `Sources/RayoCheckedModule` | The resolved declarations and typed bodies of a module |
 | `Sources/RayoSema` | The semantic checking of a syntax tree, which gives the checked program |
 | `Sources/RayoIR` | Rayo IR, and the lowering of a checked program to it |
 | `Sources/RayoOwnership` | The ownership checks over Rayo IR |

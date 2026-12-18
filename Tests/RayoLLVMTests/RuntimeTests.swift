@@ -1,7 +1,7 @@
 import LLVM
 import Testing
 @testable import RayoLLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoRuntime
 #if os(Windows)
 import RayoLLVMTestSupport

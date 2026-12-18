@@ -1,6 +1,8 @@
+import RayoCheckedModule
 import RayoLLVM
+import RayoSema
 
-/// A source file and the single operation requested from `rayoc`.
+/// The files in one module and the operation requested from `rayoc`.
 public struct CompilerInvocation: ~Copyable {
     public enum Output: Sendable {
         /// Stop after parsing and report syntax errors.
@@ -22,10 +24,18 @@ public struct CompilerInvocation: ~Copyable {
     }
 
     let output: Output
-    let path: String
+    let paths: [String]
+    let moduleName: ModuleName
+    let product: ProductKind?
 
-    public init(path: consuming String, output: consuming Output) {
-        self.path = consume path
+    /// Compile the listed files together. Object output defaults to an executable.
+    public init(
+        path: consuming String, additionalFiles: consuming [String] = [], moduleName: consuming ModuleName = .main,
+        product: ProductKind? = nil, output: consuming Output,
+    ) {
+        paths = [consume path] + additionalFiles
+        self.moduleName = consume moduleName
+        self.product = product
         self.output = consume output
     }
 }
