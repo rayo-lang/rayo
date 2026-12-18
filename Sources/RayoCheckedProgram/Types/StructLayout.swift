@@ -1,62 +1,66 @@
-/// How a struct's fields lie in its memory: each at a multiple of its alignment, with no padding but at the end.
+/// The size, alignment, and field positions of a struct or enum.
 public struct StructLayout: Hashable, Sendable {
     public var layout: Layout
-    /// The fields, by their places in the declaration, in the order they lie in memory.
+    /// Field indices in memory order. Enum fields at the same address keep their declaration order.
     public var layoutOrder: [Int]
-    /// Each field's offset from the start of the struct, in bytes, indexed by its place in the declaration.
+    /// Byte offsets indexed by declaration order. An enum's tag is field zero.
     public var fieldOffsets: [Int]
-    /// The bytes after the last field, which pad the struct's size to a multiple of its alignment.
+    /// Extra bytes at the end that keep consecutive values aligned in an array.
     public var endPadding: Int
 
-    /// Each case starts at the same aligned address after the tag. Round the union up to its strictest alignment.
+    /// All cases share the same space after the tag. Each case arranges its fields like a struct.
     init?(fields: borrowing [Layout], cases: borrowing [EnumCase]) {
-        let alignment = fields.map(\.alignment).max() ?? 1
-        var offsets = [0]
-        var size = 0
-        for variant in copy cases {
-            guard let payload = StructLayout(fields: Array(fields[variant.fields])) else { return nil }
-            guard payload.layout.size <= Int.max - alignment else { return nil }
-            size = max(size, payload.layout.size)
-            offsets += payload.fieldOffsets.map { $0 + alignment }
+        let alignment = fields.lazy.map(\.alignment).max() ?? 1
+        guard let tag = fields.first, let payloadStart = Self.aligned(tag.size, to: alignment) else { return nil }
+
+        var offsets = Array(repeating: 0, count: fields.count)
+        var end = payloadStart
+        for item in copy cases where !item.fields.isEmpty {
+            guard let payload = StructLayout(fields: Array(fields[item.fields])) else { return nil }
+            let (payloadEnd, overflow) = payloadStart.addingReportingOverflow(payload.layout.size)
+            guard !overflow else { return nil }
+
+            end = max(end, payloadEnd)
+            for (field, offset) in zip(item.fields, payload.fieldOffsets) {
+                offsets[field] = payloadStart + offset
+            }
         }
-        let (rounded, overflow) = size.addingReportingOverflow(alignment - 1)
-        guard !overflow else { return nil }
-        let (total, tooLarge) = (rounded / alignment * alignment).addingReportingOverflow(alignment)
-        guard !tooLarge else { return nil }
-        layout = Layout(size: total, alignment: alignment)
-        fieldOffsets = consume offsets
-        layoutOrder = Array(fields.indices)
-        endPadding = total - alignment - size
+
+        let order = offsets.indices.sorted { offsets[$0] < offsets[$1] }
+        self.init(order: consume order, offsets: consume offsets, end: end, alignment: alignment)
     }
 
-    /// Lays out the fields of a struct, whose layouts `fields` gives in declaration order, or fails where the
-    /// struct's size doesn't fit in an Int.
-    init?(fields: [Layout]) {
-        // Order the fields by decreasing alignment, and those of one alignment as the declaration does.
-        layoutOrder = fields.indices.sorted { first, second in
-            (fields[second].alignment, first) < (fields[first].alignment, second)
-        }
-
-        // Place each field where the field before it ends.
+    /// Place the fields with the strictest alignment first so no gaps are needed between fields.
+    init?(fields: borrowing [Layout]) {
+        let order = fields.indices.sorted { fields[$0].alignment > fields[$1].alignment }
         var offsets = Array(repeating: 0, count: fields.count)
         var end = 0
-        for field in layoutOrder {
-            // Each size before is a multiple of an alignment at least this field's, and alignments are powers of
-            // two, so the end is already the first multiple of the field's alignment: no padding lies between fields.
-            precondition(end % fields[field].alignment == 0, "a field lies at a multiple of its alignment")
+        for field in order {
+            precondition(end.isMultiple(of: fields[field].alignment))
             offsets[field] = end
-            let (fieldEnd, overflowed) = end.addingReportingOverflow(fields[field].size)
-            if overflowed { return nil }
-            end = fieldEnd
+            let (next, overflow) = end.addingReportingOverflow(fields[field].size)
+            guard !overflow else { return nil }
+            end = next
         }
-        fieldOffsets = offsets
 
-        // Align the struct to its most-aligned field, and pad its end to that, which fails only where the end lies
-        // that close to the largest Int. An empty struct takes no memory, and lies at any address.
-        let alignment = fields.map(\.alignment).max() ?? 1
-        let (padded, overflowed) = end.addingReportingOverflow(alignment - 1)
-        if overflowed { return nil }
-        layout = Layout(size: padded / alignment * alignment, alignment: alignment)
-        endPadding = layout.size - end
+        let alignment = order.first.map { fields[$0].alignment } ?? 1
+        self.init(order: consume order, offsets: consume offsets, end: end, alignment: alignment)
+    }
+
+    /// Pad the value to its alignment, failing if its size exceeds what an Int can hold.
+    private init?(order: consuming [Int], offsets: consuming [Int], end: borrowing Int, alignment: borrowing Int) {
+        guard let size = Self.aligned(end, to: alignment) else { return nil }
+        layout = Layout(size: size, alignment: copy alignment)
+        layoutOrder = consume order
+        fieldOffsets = consume offsets
+        endPadding = size - end
+    }
+
+    /// Returns the first aligned byte at or after the given offset.
+    private static func aligned(_ offset: borrowing Int, to alignment: borrowing Int) -> Int? {
+        let remainder = offset % alignment
+        let padding = remainder == 0 ? 0 : alignment - remainder
+        let (result, overflow) = offset.addingReportingOverflow(padding)
+        return overflow ? nil : result
     }
 }

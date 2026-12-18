@@ -5,6 +5,39 @@ import RayoSyntax
 import Testing
 
 struct LayoutTests {
+    @Test func `the final padding of an enum must fit in memory`() {
+        let fields = [Layout(size: 1, alignment: 1), Layout(size: 8, alignment: 8),
+                      Layout(size: Int.max - 8, alignment: 1)]
+        let cases = [
+            EnumCase(name: "word", labels: [nil], startingAt: 1),
+            EnumCase(name: "bytes", labels: [nil], startingAt: 2),
+        ]
+        #expect(StructLayout(fields: fields, cases: cases) == nil)
+    }
+
+    @Test func `enum fields follow their byte offsets even when cases share storage`() throws {
+        let byte = Layout(size: 1, alignment: 1)
+        let word = Layout(size: 8, alignment: 8)
+        let bytes = Layout(size: 17, alignment: 1)
+        let cases = [
+            EnumCase(name: "pair", labels: [nil, nil], startingAt: 1),
+            EnumCase(name: "bytes", labels: [nil], startingAt: 3),
+        ]
+        let result = try #require(StructLayout(fields: [byte, byte, word, bytes], cases: cases))
+
+        #expect(result.fieldOffsets == [0, 16, 8, 8])
+        #expect(result.layoutOrder == [0, 2, 3, 1])
+        #expect(result.layout == Layout(size: 32, alignment: 8))
+        #expect(result.endPadding == 7)
+    }
+
+    @Test func `an enum must fit both the tag and its largest payload`() {
+        let tag = Layout(size: 1, alignment: 1)
+        let payload = Layout(size: Int.max, alignment: 1)
+        let item = EnumCase(name: "bytes", labels: [nil], startingAt: 1)
+        #expect(StructLayout(fields: [tag, payload], cases: [item]) == nil)
+    }
+
     @Test("a struct's fields lie in memory by decreasing alignment, fields of one alignment in declaration order")
     func layoutOrder() throws {
         let hit = try layout(of: "Hit", in: types("struct Hit(var crit: Bool, var damage: Int, let team: Bool)"))

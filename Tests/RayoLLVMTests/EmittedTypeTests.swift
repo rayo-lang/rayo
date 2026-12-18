@@ -4,6 +4,20 @@ import Testing
 
 @Suite("The LLVM types a program is emitted with")
 struct EmittedTypeTests {
+    @Test func `a struct containing a payload enum passes and returns through pointers`() throws {
+        let source = """
+            enum Mode { case off, on(Int) }
+            struct Box(let mode: Mode)
+            func echo(_ box: Box) -> Box { consume box }
+            func main() { _ = echo(Box(mode: .off)) }
+            """
+        try withEmitted(executable(source)) { module in
+            let signature = try signature(of: "main.echo(_: Box)", in: module)
+            #expect(signature.parameters.map(\.text) == ["ptr", "ptr"])
+            #expect(signature.result.text == "void")
+        }
+    }
+
     @Test func `a plain enum passes and returns as its tag`() throws {
         let source = """
             enum Mode { case easy, hard }
