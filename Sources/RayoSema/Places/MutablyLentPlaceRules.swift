@@ -29,13 +29,12 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
         holdsParts ? .changeOfPartOfLet(name: name) : .mutableOfReferenceLet(name: name)
     }
 
-    /// The error for lending `lent`, a place worked out already, for change, and where to report it, or nil where it
-    /// may be. A `let` field on the way refuses it first, then its root, as a `mutable` written before it would.
-    func refusal(toLend lent: TypedPlace) -> (ErrorCode, SourceRange)? {
+    /// Returns the reason a mutable borrow fails, checking immutable fields before the root.
+    func refusal(toLend place: borrowing CheckedPlace) -> (ErrorCode, SourceRange)? {
         // Walk the steps from the root, which a pointee resets, to find a `let` field.
-        var type = rootType(of: lent.place.root)
-        for step in lent.place.steps {
-            switch step {
+        var type = rootType(of: place.root)
+        for step in place.steps.indices {
+            switch place.steps[step] {
             case .field(let index, let range):
                 let field = expressions.file.declarations.types.fields(of: structID(of: type))[index]
                 if field.kind == .let { return (.changeOfLetField(field: field.name), range) }
@@ -47,8 +46,8 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
         }
 
         // The root refuses the change where a `mutable` of it would.
-        return refusal(toChange: lent.place.root, holdsParts: !lent.place.steps.isEmpty).map {
-            ($0, lent.place.root.range)
+        return refusal(toChange: place.root, holdsParts: !place.steps.isEmpty).map {
+            ($0, place.root.range)
         }
     }
 

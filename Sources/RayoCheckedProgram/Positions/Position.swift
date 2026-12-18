@@ -184,7 +184,7 @@ private extension GivenPlace {
     /// copyable, and otherwise the error `code` gives for the marks that fit, since nothing written says whether to
     /// copy the value or move it. A position that also accepts borrows names the ones that fit.
     func owned(lendable: consuming Bool = false, mutable: consuming Bool = false,
-               as code: (PlaceMarks) -> ErrorCode) -> PlaceTaking {
+               as code: borrowing (PlaceMarks) -> ErrorCode) -> PlaceTaking {
         guard !type.isImplicitlyCopyable else { return PlaceTaking(use: .copy) }
         let marks = PlaceMarks(spelling(), mayMove: source.allowsMove, mayLend: lendable, mayLendForChange: mutable)
         return PlaceTaking(use: .move, error: PlaceError(code(marks)))

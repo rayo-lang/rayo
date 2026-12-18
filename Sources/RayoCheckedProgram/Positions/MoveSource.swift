@@ -28,8 +28,8 @@ public struct MoveSource {
         return switch holder {
         // A temporary owns what it holds, and so do a `let`, a `var` and a parameter that owns its argument.
         case .temporary, .local(.let), .local(.var), .local(.ownedPayload), .local(.parameter(.owned)): true
-        // A `ref let` and a borrowing parameter hold a value that another place owns.
-        case .local(.refLet), .local(.parameter(.borrowed)), .local(.parameter(.mutable)): false
+        // Borrowing a place for change still leaves the value with its owner.
+        case .local(.refLet), .local(.refVar), .local(.parameter(.borrowed)), .local(.parameter(.mutable)): false
         // The compiler can't tell whether the memory at an address holds a value, so nothing would say that a move
         // left none there.
         case .pointee: false

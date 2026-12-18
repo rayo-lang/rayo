@@ -408,7 +408,7 @@ struct CallChecker {
         // A `mutating` method changes the place where it is, so the place must be changeable.
         case .mutable:
             let rules = MutablyLentPlaceRules(expressions: expressions, isLentForAddress: false)
-            if let (refusal, range) = rules.refusal(toLend: receiver) {
+            if let (refusal, range) = rules.refusal(toLend: place) {
                 errors.report(refusal, at: range)
                 return nil
             }

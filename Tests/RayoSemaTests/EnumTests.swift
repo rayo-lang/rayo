@@ -6,6 +6,18 @@ import RayoSyntax
 import Testing
 
 struct EnumTests {
+    @Test func `a nested match can borrow or copy a mutable payload but cannot consume it`() {
+        let source = """
+            enum Inner { case n(Int) }
+            enum Outer { case item(Inner) }
+            func f(_ e: mutable &Outer) {
+                when mutable e { .item(i) { when i { .n(x) { _ = x } } } }
+            }
+            """
+        let marks = PlaceMarks("i", mayMove: false, mayLend: true, mayLendForChange: true)
+        #expect(errors(source) == [.bareEnumSubject(marks: marks)])
+    }
+
     @Test func `a match whose arms all leave has no result type to infer`() {
         let source = """
             enum E { case a, b }
