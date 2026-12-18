@@ -8,6 +8,7 @@ extension Parser {
     }
 
     mutating func parseEnum() throws(DeclarationFailure) -> EnumDecl {
+        advance()
         do throws(ParseFailure) {
             let (name, range) = try expectIdentifier(else: ErrorCode.missingEnumName)
             let items = try parseNested(.structBody) { parser throws(ParseFailure) in
