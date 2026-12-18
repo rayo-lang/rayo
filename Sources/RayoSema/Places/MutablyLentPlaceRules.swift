@@ -33,8 +33,9 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
     func refusal(toLend place: borrowing CheckedPlace) -> (ErrorCode, SourceRange)? {
         // Walk the steps from the root, which a pointee resets, to find a `let` field.
         var type = rootType(of: place.root)
-        for step in place.steps.indices {
-            switch place.steps[step] {
+        let steps = place.steps.span
+        for step in steps.indices {
+            switch steps[step] {
             case .field(let index, let range):
                 let field = expressions.file.declarations.types.fields(of: structID(of: type))[index]
                 if field.kind == .let { return (.changeOfLetField(field: field.name), range) }
@@ -46,7 +47,7 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
         }
 
         // The root refuses the change where a `mutable` of it would.
-        return refusal(toChange: place.root, holdsParts: !place.steps.isEmpty).map {
+        return refusal(toChange: place.root, holdsParts: !steps.isEmpty).map {
             ($0, place.root.range)
         }
     }
