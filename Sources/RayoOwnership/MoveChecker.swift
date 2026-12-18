@@ -16,7 +16,10 @@ enum MoveChecker {
                 if let diagnostic = error(at: effect, in: places) { errors.append(diagnostic) }
             }
         }
-        return errors
+        // A single consuming match moves its subject on each path that selects an arm.
+        guard errors.count > 1 else { return errors }
+        var reported: Set<Diagnostic> = []
+        return errors.filter { reported.insert($0).inserted }
     }
 
     /// The error at `effect` where it moves a value out of a place that can't give it up, or nil where it doesn't.

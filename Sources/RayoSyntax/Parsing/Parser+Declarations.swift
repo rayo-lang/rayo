@@ -68,8 +68,8 @@ extension Parser {
         }
     }
 
-    /// `modifier* 'func' …`, `'extern' …` or `'struct' …`.
-    private mutating func parseDeclaration() throws(DeclarationFailure) -> Declaration {
+    /// A function or type declaration.
+    mutating func parseDeclaration() throws(DeclarationFailure) -> Declaration {
         // Modifiers begin a function, so a `func` must follow them.
         let modifiers = parseFuncModifiers()
         if let last = modifiers.last, !current.isKeyword(.func) {
@@ -85,6 +85,8 @@ extension Parser {
         } else if consume(.struct) {
             // A `struct` is followed by a struct's name, its header of fields, and its body.
             .structure(try parseStruct())
+        } else if consume(.enum) {
+            .enumeration(try parseEnum())
         } else {
             // Any other token begins no declaration.
             throw failedDeclaration(reporting: ErrorCode.missingDeclaration)

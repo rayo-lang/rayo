@@ -9,6 +9,7 @@ private func summary(of declaration: Declaration) -> String {
     case .function: "func" + name
     case .externFunction: "extern func" + name
     case .structure: "struct" + name
+    case .enumeration: "enum" + name
     case .failed(let failed):
         switch failed.parts {
         case .function: "failed func" + name

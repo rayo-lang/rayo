@@ -116,6 +116,10 @@ struct CallChecker {
     private func staticCall(named name: String, at nameRange: SourceRange, of id: StructID,
                             passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
         let candidates = declarations.staticFunctions(named: name, of: id)
+        if declarations.types.cases(of: id)?.contains(where: { $0.name == name && $0.fields.isEmpty }) == true,
+           candidates.count == 1 {
+            return reachingNothing(reporting: .calledEmptyCase(name: name), at: nameRange, passing: arguments)
+        }
         // A function of the name whose declaration failed was reported there, and might have been the one the call
         // means, so the call fails, tainting its body.
         guard !declarations.hasFailedMember(named: name, of: id) else {
@@ -356,7 +360,7 @@ struct CallChecker {
 
     /// Checks a call of one of `candidates`, which the source names as `name`, that passes `arguments`. A method
     /// among them is called on `receiver`, which a call that can reach one gives.
-    private func call(among candidates: [Signature], named name: String, passing arguments: [some CallArgument],
+    func call(among candidates: [Signature], named name: String, passing arguments: [some CallArgument],
                       in range: SourceRange, receiver: TypedPlace? = nil) -> CheckedExpr? {
         // A call whose arguments fit no candidate was reported.
         guard let match = match(arguments, among: candidates, named: name, in: range) else { return nil }

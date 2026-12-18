@@ -37,6 +37,8 @@ private extension ExprKind {
             elements.isEmpty ? 0 : elements.reduce(0) { deepest, element in max(deepest, element.levels) } + 1
         case .if(let ifExpr):
             ifExpr.levels
+        case .when(let match):
+            match.levels
         case .unsafeBlock(let unsafeBlock):
             unsafeBlock.levels
         }
@@ -75,6 +77,7 @@ public indirect enum ExprKind: Sendable {
     case mutableReference(Expr)
     /// An `if` whose value is that of the branch that runs.
     case `if`(IfExpr)
+    case when(WhenExpr)
     /// `unsafe operand`: the operand, whose code the compiler takes on trust.
     case unsafe(Expr)
     /// An `unsafe` block whose value is that of the expression it ends in.

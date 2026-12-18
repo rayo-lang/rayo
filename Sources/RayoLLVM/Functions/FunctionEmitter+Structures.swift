@@ -7,7 +7,8 @@ extension FunctionEmitter {
     /// Emits the instructions that build a value of the struct `id` in `destination`, from `arguments`, the arguments
     /// of a call of its primary initializer, which pass the values of its fields in the order it declares them.
     func build(
-        _ id: StructID, from arguments: [CallArgument], into destination: Place?, with builder: borrowing Builder,
+        _ id: StructID, tag: Int? = nil, from arguments: [CallArgument], into destination: Place?,
+        with builder: borrowing Builder,
     ) {
         let fields = arguments.map { value(of: $0, with: builder) }
 
@@ -19,8 +20,17 @@ extension FunctionEmitter {
         let address = address(of: destination, with: builder)
         let readsDestination = anyOf(arguments, overlaps: destination)
         let target = readsDestination ? newTemporarySlot(of: address.type, with: builder) : address
+        let start: Int
+        if let tag, let cases = types.table[id].cases {
+            let scalar = EnumCase.tagType(forCount: cases.count)
+            let value = types.format(of: scalar).constant(Int128(tag)).anyValue
+            copy(.constant(value, .scalar(scalar)), to: fieldAddress(of: 0, in: target, with: builder), with: builder)
+            start = cases[tag].fields.lowerBound
+        } else {
+            start = 0
+        }
         for (index, field) in fields.enumerated() {
-            copy(field, to: fieldAddress(of: index, in: target, with: builder), with: builder)
+            copy(field, to: fieldAddress(of: start + index, in: target, with: builder), with: builder)
         }
 
         // A struct built in a new slot is copied into its destination once every field is read, and the slot's life

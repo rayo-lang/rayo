@@ -21,6 +21,10 @@ struct BranchUses {
         add(branch, hiding: [], runsWhole: true)
     }
 
+    init(of condition: borrowing Expr) {
+        add(copy condition, hiding: [])
+    }
+
     /// Adds what `block` does, where `hidden` holds the names that blocks around it, inside the branch, declare, and
     /// `runsWhole` says whether every run through the branch runs the whole block.
     private mutating func add(_ block: Block, hiding hidden: Set<String>, runsWhole: Bool) {

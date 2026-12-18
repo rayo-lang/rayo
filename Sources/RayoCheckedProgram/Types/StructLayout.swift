@@ -8,6 +8,27 @@ public struct StructLayout: Hashable, Sendable {
     /// The bytes after the last field, which pad the struct's size to a multiple of its alignment.
     public var endPadding: Int
 
+    /// Each case starts at the same aligned address after the tag. Round the union up to its strictest alignment.
+    init?(fields: borrowing [Layout], cases: borrowing [EnumCase]) {
+        let alignment = fields.map(\.alignment).max() ?? 1
+        var offsets = [0]
+        var size = 0
+        for variant in copy cases {
+            guard let payload = StructLayout(fields: Array(fields[variant.fields])) else { return nil }
+            guard payload.layout.size <= Int.max - alignment else { return nil }
+            size = max(size, payload.layout.size)
+            offsets += payload.fieldOffsets.map { $0 + alignment }
+        }
+        let (rounded, overflow) = size.addingReportingOverflow(alignment - 1)
+        guard !overflow else { return nil }
+        let (total, tooLarge) = (rounded / alignment * alignment).addingReportingOverflow(alignment)
+        guard !tooLarge else { return nil }
+        layout = Layout(size: total, alignment: alignment)
+        fieldOffsets = consume offsets
+        layoutOrder = Array(fields.indices)
+        endPadding = total - alignment - size
+    }
+
     /// Lays out the fields of a struct, whose layouts `fields` gives in declaration order, or fails where the
     /// struct's size doesn't fit in an Int.
     init?(fields: [Layout]) {

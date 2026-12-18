@@ -63,6 +63,7 @@ public enum FunctionKind: Equatable, Sendable {
     /// A struct's primary initializer, which the struct declares with no body: it takes each field's value, owned,
     /// in the order the struct declares its fields, and makes the struct of them.
     case primaryInitializer(StructID)
+    case enumCase(StructID, tag: Int)
     /// A C function that the program declares with `extern(c)` and a linked library defines. Calls reach it by its C
     /// name, `symbol`, in the target's C calling convention, and pass it only integers, Bools and pointers. Two
     /// modules may each declare a C function of one symbol, with the same types, which is one function to C.
@@ -75,6 +76,7 @@ public enum FunctionKind: Equatable, Sendable {
         switch self {
         case .written: "func"
         case .primaryInitializer: "init"
+        case .enumCase: "case"
         case .external(let symbol): "extern(c, \"\(symbol)\") func"
         }
     }

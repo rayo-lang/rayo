@@ -54,13 +54,12 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
     }
 
     /// Whether the type is implicitly copyable: a value of it that a position takes from a place is copied, and the
-    /// place keeps its value, with no `copy` written. A scalar type is, and so is a pointer, one machine value. An
-    /// array never is, and a struct is only by listing the conformance, which a struct declaration can't, so no struct
-    /// is.
+    /// place keeps its value, with no `copy` written. Scalars, pointers and enums without payloads qualify.
     public var isImplicitlyCopyable: Bool {
         switch self {
         case .scalar, .pointer: true
-        case .void, .named, .array: false
+        case .named(.structure(let id)): id.kind == .enumeration(hasPayload: false)
+        case .void, .array: false
         }
     }
 }

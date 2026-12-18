@@ -33,6 +33,8 @@ extension FunctionEmitter {
             call(function, passing: arguments, into: destination, with: builder)
         case .primaryInitializer(let id):
             build(id, from: arguments, into: destination, with: builder)
+        case .enumCase(let id, let tag):
+            build(id, tag: tag, from: arguments, into: destination, with: builder)
         }
     }
 

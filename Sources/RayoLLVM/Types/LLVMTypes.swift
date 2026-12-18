@@ -106,7 +106,10 @@ struct LLVMTypes {
         switch type {
         case .scalar, .pointer: 1
         case .void: 0
-        case .named(.structure): table.fields(of: type).reduce(0) { $0.addingSaturated(scalarCount(of: $1.type)) }
+        case .named(.structure(let id)):
+            // Overlapping payloads must travel in a slot. Splitting them would read inactive cases.
+            if id.kind == .enumeration(hasPayload: true) { Int.max }
+            else { table.fields(of: type).reduce(0) { $0.addingSaturated(scalarCount(of: $1.type)) } }
         case .array(let count, let element): count.multipliedSaturated(by: scalarCount(of: element))
         }
     }
@@ -116,6 +119,11 @@ struct LLVMTypes {
     func fields(of type: RayoType) -> [(type: RayoType, element: Int)] {
         // The elements hold the fields in the order they lie in memory, so each field's element is its place there.
         let fields = table.fields(of: type)
+        if case .named(.structure(let id)) = type, case .enumeration = id.kind {
+            let offsets = table.structLayout(of: type).fieldOffsets
+            let indices = Dictionary(uniqueKeysWithValues: Set(offsets).sorted().enumerated().map { ($1, $0) })
+            return zip(fields, offsets).map { ($0.type, indices[$1]!) }
+        }
         var elements = Array(repeating: 0, count: fields.count)
         for (element, field) in table.structLayout(of: type).layoutOrder.enumerated() {
             elements[field] = element
@@ -128,6 +136,11 @@ struct LLVMTypes {
     /// the table's offset.
     private func elements(of type: RayoType) -> [any TypeHandle] {
         let layout = table.structLayout(of: type)
+        if case .named(.structure(let id)) = type, case .enumeration = id.kind {
+            // One byte range per distinct field address lets different cases share the same storage.
+            let offsets = Set(layout.fieldOffsets).sorted() + [layout.layout.size]
+            return zip(offsets, offsets.dropFirst()).map { maker.arrayType(of: int8, count: $1 - $0) }
+        }
         let fields = table.fields(of: type)
         var elements: [any TypeHandle] = layout.layoutOrder.map { llvmType(fields[$0].type) }
 

@@ -4,6 +4,19 @@ import Testing
 
 @Suite("The LLVM types a program is emitted with")
 struct EmittedTypeTests {
+    @Test func `a plain enum passes and returns as its tag`() throws {
+        let source = """
+            enum Mode { case easy, hard }
+            func echo(_ mode: Mode) -> Mode { mode }
+            func main() { _ = echo(Mode.easy) }
+            """
+        try withEmitted(executable(source)) { module in
+            let signature = try signature(of: "main.echo(_: Mode)", in: module)
+            #expect(signature.parameters.map(\.text) == ["i8"])
+            #expect(signature.result.text == "i8")
+        }
+    }
+
     @Test(arguments: [("Int", "if b { n } else { 0 }", "i64"), ("Bool", "if n > 0 { b } else { false }", "i1")])
     func `a function's signature holds its parameters and result in their types`(
         result: String, body: String, resultText: String,

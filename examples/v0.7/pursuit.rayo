@@ -1,0 +1,21 @@
+enum State {
+    case idle, stunned
+    case chase(Int)
+
+    func speed() -> Int {
+        when &self {
+            .idle, .stunned { 0 }
+            .chase(t) where t > 5 { 10 }
+            .chase(_) { 4 }
+        }
+    }
+}
+
+func main() {
+    let states: [4 of State] = [.idle, .chase(7), .stunned, .chase(2)]
+    var i: UInt = 0
+    while i < states.count {
+        print(states[i].speed())
+        i += 1
+    }
+}

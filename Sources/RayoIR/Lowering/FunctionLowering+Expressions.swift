@@ -97,7 +97,7 @@ extension FunctionLowering {
         case .pointee(let pointer, _): .pointee(of: temporary(holding: pointer))
         }
 
-        var lowered = Place(root: root)
+        var lowered = place.local.flatMap { mutablePlaces[$0] } ?? Place(root: root)
         for step in place.steps {
             lowered = lowered.appending(self.step(step))
         }

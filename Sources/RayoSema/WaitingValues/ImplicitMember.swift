@@ -18,11 +18,11 @@ struct ImplicitMember {
         arguments?.map(\.value) ?? []
     }
 
-    /// Whether a position that expects `type` takes an implicit member, which only an array's does: of the
-    /// language's implicit members, rayoc builds only an array's `.init(repeating:)`, so another type's are reported
-    /// as unsupported rather than looked up.
+    /// Whether an expected type can supply an array initializer or enum case.
     static func isSupported(in type: RayoType) -> Bool {
-        if case .array = type { true } else { false }
+        if case .named(.structure(let id)) = type, case .enumeration = id.kind { return true }
+        if case .array = type { return true }
+        return false
     }
 }
 
@@ -36,6 +36,14 @@ extension ImplicitMember: TypeWaitingValue {
     /// Whether the member makes a value of `type`, among whose members `declarations` finds it: a call of one of the
     /// type's initializers whose labels and parameter types the call's arguments fit.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
+        if case .named(.structure(let id)) = type,
+           let item = declarations.types.cases(of: id)?.first(where: { $0.name == name }) {
+            guard item.labels.isEmpty == (arguments == nil) else { return false }
+            return declarations.staticFunctions(named: name, of: id).first.map {
+                $0.takesLabels((arguments ?? []).map(\.label)) &&
+                $0.takes(argumentValues, in: declarations, where: { _ in true })
+            } ?? false
+        }
         guard Self.isSupported(in: type), let arguments,
               case .initializers(.overloads(let candidates))? = declarations.member(named: name, of: type)
         else { return false }
@@ -56,7 +64,7 @@ extension ImplicitMember: TypeWaitingValue {
 }
 
 /// Settles an implicit member to the member it names of the type its position expects, as the type's members give
-/// it. Only an array has implicit members, and the one it has is `.init(repeating: value)`, a call of its initializer.
+/// it. The expected type supplies the enum case or array initializer.
 private struct ImplicitMemberChecker {
     let expressions: ExpressionChecker
 
@@ -68,7 +76,16 @@ private struct ImplicitMemberChecker {
         guard let type else {
             return failed(member, reporting: .implicitMemberWithoutType(name: member.name), at: member.nameRange)
         }
-        // A type other than an array has no implicit members.
+        let declarations = expressions.file.declarations
+        if case .named(.structure(let id)) = type,
+           let item = declarations.types.cases(of: id)?.first(where: { $0.name == member.name }),
+           let signature = declarations.staticFunctions(named: member.name, of: id).first {
+            if item.labels.isEmpty && member.arguments != nil {
+                return failed(member, reporting: .calledEmptyCase(name: member.name))
+            }
+            return CallChecker(expressions: expressions).call(among: [signature], named: member.name,
+                                                              passing: member.arguments ?? [], in: member.range)
+        }
         guard ImplicitMember.isSupported(in: type) else {
             let code = ErrorCode.unsupportedImplicitMember(type: expressions.typeName(of: type))
             return failed(member, reporting: code, at: member.nameRange)

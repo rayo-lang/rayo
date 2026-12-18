@@ -81,6 +81,7 @@ final class Reachability {
         switch expr.kind {
         // An `if` completes when a run gets through it.
         case .if(let ifExpr): canComplete(ifExpr)
+        case .when(let match): canComplete(match.subject) && match.arms.contains { canComplete($0.body) }
         // `&&` and `||` evaluate their right operand on some runs only, so their left operand decides.
         case .binary(.and, let left, _), .binary(.or, let left, _): canComplete(left)
         // Every other expression evaluates each of its operands.

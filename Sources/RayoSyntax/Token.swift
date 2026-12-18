@@ -2,6 +2,7 @@ public import RayoSource
 
 /// Reserved words. Other words, such as `borrows`, lex as identifiers.
 public enum Keyword: String, Sendable, CaseIterable {
+    case `enum`, `case`, when, `where`
     case `let`, `var`, `func`, `struct`, `if`, `else`, `while`, `break`, `continue`, `return`, copy, `true`, `false`
     case consume, consuming, `self`, `Self`, mutable, mutating, ref, unsafe, extern, `static`
 

@@ -65,6 +65,23 @@ extension FunctionLowering {
 
     /// Starts the life of `local`, which the source declares at `range`, and stores `value` in it when there is one.
     private mutating func lowerDeclaration(of local: LocalID, at range: SourceRange, givenBy value: CheckedExpr?) {
+        if let value, case .place(let source, .lendForChange) = value.kind {
+            let borrowed = place(of: source)
+            // Parts of the match subject already lie inside its exclusive access.
+            if let root = source.local, mutablePlaces[root] != nil {
+                mutablePlaces[local] = borrowed
+                return
+            }
+            let access = builder.begin(Access(.modify, to: borrowed, at: range))
+            let pointer = builder.newTemporary(.pointer(value.type))
+            let address = Place(root: .local(pointer))
+            let callee = Callee.builtin(.address(of: value.type, lent: .mutable))
+            let addressOfSubject = Rvalue.call(callee, arguments: [.access(access)])
+            builder.emit(addressOfSubject, into: Destination(address, at: range), range: range)
+            builder.emit(.depend(address, on: access))
+            mutablePlaces[local] = Place(root: .pointee(of: pointer))
+            return
+        }
         builder.emit(.declare(local))
 
         // A local declared without a value holds none until it is assigned.

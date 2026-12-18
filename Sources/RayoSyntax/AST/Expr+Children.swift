@@ -13,6 +13,7 @@ extension Expr {
         case .call(let callee, let arguments): [.expression(callee)] + arguments.map { .expression($0.value) }
         case .arrayLiteral(let elements): elements.map(SyntaxChild.expression)
         case .if(let ifExpr): ifExpr.children
+        case .when(let match): match.children
         case .unsafeBlock(let unsafeBlock): [.block(unsafeBlock.block)]
         }
     }

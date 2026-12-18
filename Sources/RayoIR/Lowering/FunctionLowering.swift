@@ -10,6 +10,8 @@ struct FunctionLowering: ~Copyable {
     }
 
     var builder: FunctionBuilder
+    /// A match lends a mutable place once, including the computation of any index in it.
+    var mutablePlaces: [LocalID: Place] = [:]
     /// The loops around the code being lowered, innermost last.
     var loops: [Loop] = []
 
