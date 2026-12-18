@@ -87,6 +87,7 @@ struct StructChecker {
         _ type: borrowing EnumDecl, id: consuming StructID?, in declarations: borrowing Declarations
     ) -> DeclaredStruct? {
         reportMembers(type.members)
+        if type.cases.isEmpty { errors.report(.unsupportedEmptyEnum, at: type.nameRange) }
         let tag = EnumCase.tagType(forCount: type.cases.count)
         var fields = [CheckedField(name: "$tag", kind: .let, type: .scalar(tag), hasOwnName: true)]
         var written: [TypeExpr?] = [nil]

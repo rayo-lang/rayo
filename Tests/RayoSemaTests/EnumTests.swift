@@ -6,6 +6,8 @@ import Testing
 
 struct EnumTests {
     @Test(arguments: [
+        "enum Empty {}",
+        "enum Empty { func value() -> Int { 1 } }",
         "enum E { case a() }",
         "enum E { case a, a }",
         "enum E { case a(n: Int, n: Bool) }",

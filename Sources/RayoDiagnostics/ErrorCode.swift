@@ -186,6 +186,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(326, error: "the payload name '{name}' can't be reassigned")
     case reassignedPayload(name: String)
 
+    @Code(327, error: "enums without cases aren't supported yet")
+    case unsupportedEmptyEnum
+
     // MARK: Checking
 
     // A checking error takes a number from 201 to 299, then from 401 onwards, since ownership errors hold 301 to 399.
