@@ -11,6 +11,8 @@ struct ObjectFile: CompilerOutput {
         to result: inout CompilerResult, sourcePath: borrowing String, files: inout some FileSystem & ~Copyable,
     ) throws(CompilationError) {
         let bytes = try Compiler.objectCode(of: executable, build: build, sourcePath: sourcePath)
-        guard files.write(bytes, to: path) else { throw .cannotWrite(path) }
+        guard files.write(bytes, to: path) else {
+            throw .cannotWrite(path)
+        }
     }
 }

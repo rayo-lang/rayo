@@ -37,7 +37,9 @@ extension Compiler {
         let standard = syntaxTree(of: consume prelude, in: preludeFile, errors: &errors)
 
         // Combine the source and prelude syntax trees into a program for semantic checking.
-        guard let file, let standard else { return Compilation(value: nil, diagnostics: consume errors) }
+        guard let file, let standard else {
+            return Compilation(value: nil, diagnostics: consume errors)
+        }
         let parsed = ParsedProgram(file: consume file, prelude: consume standard)
         return Compilation(value: consume parsed, diagnostics: consume errors)
     }

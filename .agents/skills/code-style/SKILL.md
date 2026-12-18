@@ -35,6 +35,11 @@ See [a short function with three steps](REFERENCE.md).
 - Keep a single operation together. A wrapped call, a single expression or a simple dispatch needs no artificial split.
 - Read just the section descriptions in order. They should explain the function's flow without having to read its statements.
 
+## Guard statements
+
+- Always put the body of `guard … else` on its own indented lines, even for a single `return`, `throw`, `break` or `continue`.
+- Keep the opening brace beside `else` and put the closing brace on its own line aligned with `guard`.
+
 ## Limits
 
 - Keep lines within 120 columns and express one idea per line.

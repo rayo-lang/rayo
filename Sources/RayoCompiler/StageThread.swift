@@ -37,7 +37,9 @@ enum StageThread {
                 StageThread.runWork(at: context)
                 return 0
             }
-            guard let thread = CreateThread(nil, SIZE_T(stackSize), start, context, flags, nil) else { return false }
+            guard let thread = CreateThread(nil, SIZE_T(stackSize), start, context, flags, nil) else {
+                return false
+            }
             WaitForSingleObject(thread, INFINITE)
             CloseHandle(thread)
             return true
@@ -45,17 +47,23 @@ enum StageThread {
             var attributes = pthread_attr_t()
             pthread_attr_init(&attributes)
             defer { pthread_attr_destroy(&attributes) }
-            guard pthread_attr_setstacksize(&attributes, stackSize) == 0 else { return false }
+            guard pthread_attr_setstacksize(&attributes, stackSize) == 0 else {
+                return false
+            }
 
             // Glibc's thread is a number; Darwin's and Musl's is a pointer, which is set once the thread starts.
             #if canImport(Glibc)
             var thread = pthread_t()
             let code = pthread_create(&thread, &attributes, { StageThread.runWork(at: $0); return nil }, context)
-            guard code == 0 else { return false }
+            guard code == 0 else {
+                return false
+            }
             #else
             var started: pthread_t?
             let code = pthread_create(&started, &attributes, { StageThread.runWork(at: $0); return nil }, context)
-            guard code == 0, let thread = started else { return false }
+            guard code == 0, let thread = started else {
+                return false
+            }
             #endif
             pthread_join(thread, nil)
             return true
