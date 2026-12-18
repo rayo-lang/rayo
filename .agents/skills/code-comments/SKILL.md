@@ -16,8 +16,8 @@ description: Use when writing or reviewing names, API documentation, inline comm
 ## Inline comments
 
 - Try a clearer name, condition or type first.
-- Explain a non-obvious rule, ordering constraint or failure mode immediately above the lines it governs.
-- Follow `code-style` for section boundaries. Describe each step in the language of the task and avoid narrating individual statements.
+- Follow `code-style` for section boundaries. Start each section comment with what the code does in the normal flow.
+- Mention an edge case only where the code handles it and the reader needs the explanation.
 - Update or remove stale comments wherever you change code.
 
 ## Wording
