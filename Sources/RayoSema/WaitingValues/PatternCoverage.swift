@@ -4,13 +4,13 @@ enum PatternCoverage {
     case choice(Int128, of: Int128, parts: [PatternCoverage])
 
     /// Specialize the first constrained column for each choice. An unmentioned choice can only match a wildcard.
-    static func coversAll(_ rows: [[Self]]) -> Bool {
+    static func coversAll(_ rows: borrowing [[Self]]) -> Bool {
         guard let first = rows.first else { return false }
         guard !first.isEmpty else { return true }
         var defaults: [[Self]] = []
         var groups: [Int128: [[Self]]] = [:]
         var count: Int128 = 0
-        for row in rows {
+        for row in copy rows {
             let rest = Array(row.dropFirst())
             switch row[0] {
             case .any: defaults.append(rest)

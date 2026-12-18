@@ -58,7 +58,7 @@ enum MoveChecker {
         // Nor can a `ref let`, whose value is the place's it refers to.
         case .refLet:
             part.map { .moveFieldFromReference(field: $0, local: local) } ?? .moveFromReference(name: local)
-        case .let, .var:
+        case .let, .var, .ownedPayload:
             preconditionFailure("a 'let' or a 'var' owns its value")
         }
     }

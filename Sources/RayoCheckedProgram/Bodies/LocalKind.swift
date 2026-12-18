@@ -7,6 +7,8 @@ public enum LocalKind: Equatable, Sendable {
     case refLet
     /// A local assigned any number of times.
     case `var`
+    /// An owned pattern binding can change in place but cannot be rebound.
+    case ownedPayload
     /// A parameter, which holds the caller's argument as its convention takes it.
     case parameter(ParameterConvention)
 
@@ -16,6 +18,7 @@ public enum LocalKind: Equatable, Sendable {
         case .let: "let"
         case .refLet: "ref"
         case .var: "var"
+        case .ownedPayload: "payload"
         case .parameter: "param"
         }
     }
@@ -24,7 +27,7 @@ public enum LocalKind: Equatable, Sendable {
     public var holdsSharedReference: Bool {
         switch self {
         case .refLet, .parameter(.borrowed): true
-        case .let, .var, .parameter(.owned), .parameter(.mutable): false
+        case .let, .var, .ownedPayload, .parameter(.owned), .parameter(.mutable): false
         }
     }
 

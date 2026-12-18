@@ -2,12 +2,12 @@ import LLVM
 import RayoCheckedProgram
 import RayoIR
 
-/// Structs, which a call of their primary initializer builds in its destination one field at a time.
+/// Builds structs and enum cases in their destination.
 extension FunctionEmitter {
-    /// Emits the instructions that build a value of the struct `id` in `destination`, from `arguments`, the arguments
-    /// of a call of its primary initializer, which pass the values of its fields in the order it declares them.
+    /// Writes only the active case's payload when a tag selects a variant.
     func build(
-        _ id: StructID, tag: Int? = nil, from arguments: [CallArgument], into destination: Place?,
+        _ id: consuming StructID, tag: consuming Int? = nil, from arguments: consuming [CallArgument],
+        into destination: consuming Place?,
         with builder: borrowing Builder,
     ) {
         let fields = arguments.map { value(of: $0, with: builder) }

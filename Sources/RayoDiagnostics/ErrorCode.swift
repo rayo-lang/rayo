@@ -162,6 +162,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(148, error: "expected ')' to close the payload, found {found}")
     case unclosedPayload(found: FoundToken)
 
+    @Code(149, error: "omit the parentheses for a case pattern without payloads")
+    case emptyCasePattern
+
     @Code(320, error: "'when' needs an enum value")
     case requiresEnum
 
@@ -179,6 +182,9 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(325, error: "case '{name}' carries no payload, so remove the parentheses")
     case calledEmptyCase(name: String)
+
+    @Code(326, error: "the payload name '{name}' can't be reassigned")
+    case reassignedPayload(name: String)
 
     // MARK: Checking
 

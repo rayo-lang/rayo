@@ -238,7 +238,8 @@ final class FileChecker {
         }
     }
 
-    private func declareCases(_ cases: borrowing [EnumCase], of id: StructID, in types: borrowing TypeTable) {
+    private func declareCases(_ cases: borrowing [EnumCase], of owner: borrowing StructID, in types: borrowing TypeTable) {
+        let id = copy owner
         let namespace = FunctionNamespace.staticMembers(of: id)
         for (tag, item) in cases.enumerated() {
             let parameters = zip(item.labels, item.fields).map { label, field in

@@ -38,12 +38,14 @@ struct EnumTests {
     @Test(arguments: [
         ("when &s { .off {} .on(x) where x > 0 {} }", ErrorCode.missingCases(cases: ".on")),
         ("when s { .off {} .on(_) {} }", .bareEnumSubject),
+        ("when &s { .on(x) where x > 0 { let x = 1; print(x) } else {} }", .alreadyDeclared(name: "x")),
+        ("when consume s { .off {} .on(x) { x = 2 } }", .reassignedPayload(name: "x")),
         ("when &s { .off, .on(x) {} }", .differentBindings),
         ("when mutable s { .off {} .on(_) {} }", .mutableOfLet(name: "s")),
         ("when &s { .on(s) { print(s) } else {} }", .alreadyDeclared(name: "s")),
         ("when &s { .on(x) { let n = consume x; print(n) } else {} }", .moveFromReference(name: "x")),
     ])
-    func `invalid matches identify the broken rule`(body: String, expected: ErrorCode) {
+    func `invalid matches identify the broken rule`(body: consuming String, expected: consuming ErrorCode) {
         let source = """
             enum Mode { case off, on(Int) }
             func main() {

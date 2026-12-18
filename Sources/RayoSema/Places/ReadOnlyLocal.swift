@@ -6,4 +6,6 @@ enum ReadOnlyLocal: Equatable, Sendable {
     case `let`
     /// A `ref let`, which changes only as its declaration's store gives it its value whole.
     case refLet
+    /// An owned payload permits field changes but cannot be replaced as a whole.
+    case ownedPayload
 }

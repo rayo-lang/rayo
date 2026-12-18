@@ -12,6 +12,7 @@ struct StructChecker {
         var writtenTypes: [TypeExpr?]
         var fields: [CheckedField]
         var cases: [EnumCase]?
+        var hasValidNames = true
     }
 
     /// What checking a field's declaration found.
@@ -91,18 +92,19 @@ struct StructChecker {
         var written: [TypeExpr?] = [nil]
         var names: Set<String> = []
         var cases: [EnumCase] = []
+        var hasValidNames = true
         for item in type.cases {
             if !names.insert(item.name).inserted {
                 errors.report(.alreadyDeclared(name: item.name), at: item.nameRange)
-                fields[0].hasOwnName = false
+                hasValidNames = false
             }
-            if !errors.isNaming(item.name, at: item.nameRange) { fields[0].hasOwnName = false }
+            if !errors.isNaming(item.name, at: item.nameRange) { hasValidNames = false }
             cases.append(EnumCase(name: item.name, labels: item.payload.map(\.label), startingAt: fields.count))
             var labels: Set<String> = []
             for part in item.payload {
                 if let label = part.label, !labels.insert(label).inserted {
                     errors.report(.alreadyDeclared(name: label), at: part.type.range)
-                    fields[0].hasOwnName = false
+                    hasValidNames = false
                 }
                 let resolved = declarations.resolve(part.type, insideBodyOf: id, reporting: errors)
                 if resolved == .void {
@@ -116,7 +118,7 @@ struct StructChecker {
         }
         guard let id else { return nil }
         return DeclaredStruct(id: id, nameRange: type.nameRange, writtenTypes: consume written,
-                              fields: consume fields, cases: consume cases)
+                              fields: consume fields, cases: consume cases, hasValidNames: hasValidNames)
     }
 
     private func reportMembers(_ members: borrowing [Declaration]) {
@@ -176,7 +178,9 @@ struct StructChecker {
     /// any depth, which is reported, and each that contains one of those.
     private func failedStructs(among structs: [DeclaredStruct]) -> Set<StructID> {
         // A field that failed was reported where it is written.
-        let withFailedFields = structs.filter { $0.fields.contains { $0.type == nil || !$0.hasOwnName } }
+        let withFailedFields = structs.filter { type in
+            !type.hasValidNames || type.fields.contains { $0.type == nil || !$0.hasOwnName }
+        }
 
         // A struct that contains itself is reported at its name.
         let containingItself = structs.filter { contained(in: $0, among: structs).contains($0.id.index) }

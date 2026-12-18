@@ -2,6 +2,32 @@ import RayoDriver
 import Testing
 
 struct EnumTests {
+    @Test func borrowedTemporaryLivesThroughSelectedArm() {
+        let source = """
+            enum Mode { case on(Int) }
+            func make() -> Mode { .on(3) }
+            func main() {
+                when &make() { .on(n) { print(n) } }
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "3\n", errors: ""))
+    }
+
+    @Test func `an owned payload can change its fields and lend them for change`() {
+        let source = """
+            struct Target(var id: Int)
+            enum State { case chase(Target) }
+            func bump(_ t: mutable &Target) { t.id += 1 }
+            func main() {
+                let s = State.chase(Target(id: 4))
+                when consume s {
+                    .chase(t) { t.id += 2; bump(mutable t); print(t.id) }
+                }
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "7\n", errors: ""))
+    }
+
     @Test func `when expressions preserve loop exits and return from the surrounding function`() {
         let source = """
             enum Action { case skip, add(Int), stop, finish }
@@ -131,7 +157,7 @@ struct EnumTests {
     }
 
     @Test(arguments: [["--debug"], ["--release"]])
-    func `cases store their declaration index and share an aligned payload`(mode: [String]) {
+    func `cases store their declaration index and share an aligned payload`(mode: consuming [String]) {
         let source = """
             enum State { case idle, chase(Int), hit(amount: Int, critical: Bool) }
             func main() {

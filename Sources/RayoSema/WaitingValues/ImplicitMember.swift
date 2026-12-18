@@ -19,9 +19,9 @@ struct ImplicitMember {
     }
 
     /// Whether an expected type can supply an array initializer or enum case.
-    static func isSupported(in type: RayoType) -> Bool {
-        if case .named(.structure(let id)) = type, case .enumeration = id.kind { return true }
-        if case .array = type { return true }
+    static func isSupported(in type: borrowing RayoType) -> Bool {
+        if case .named(.structure(let id)) = copy type, case .enumeration = id.kind { return true }
+        if case .array = copy type { return true }
         return false
     }
 }
@@ -33,16 +33,18 @@ extension ImplicitMember: TypeWaitingValue {
     /// None, for the same reason.
     var defaultType: RayoType? { nil }
 
-    /// Whether the member makes a value of `type`, among whose members `declarations` finds it: a call of one of the
-    /// type's initializers whose labels and parameter types the call's arguments fit.
+    fileprivate func caseSignature(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Signature? {
+        guard case .named(.structure(let id)) = copy type,
+              declarations.types.cases(of: id)?.contains(where: { $0.name == name }) == true else { return nil }
+        return declarations.staticFunctions(named: name, of: id).first
+    }
+
+    /// Whether the arguments fit an enum case or an initializer of the expected type.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
-        if case .named(.structure(let id)) = type,
-           let item = declarations.types.cases(of: id)?.first(where: { $0.name == name }) {
-            guard item.labels.isEmpty == (arguments == nil) else { return false }
-            return declarations.staticFunctions(named: name, of: id).first.map {
-                $0.takesLabels((arguments ?? []).map(\.label)) &&
-                $0.takes(argumentValues, in: declarations, where: { _ in true })
-            } ?? false
+        if let signature = caseSignature(in: type, among: declarations) {
+            guard signature.parameters.isEmpty == (arguments == nil) else { return false }
+            return signature.takesLabels((arguments ?? []).map(\.label)) &&
+                signature.takes(argumentValues, in: declarations, where: { _ in true })
         }
         guard Self.isSupported(in: type), let arguments,
               case .initializers(.overloads(let candidates))? = declarations.member(named: name, of: type)
@@ -77,10 +79,8 @@ private struct ImplicitMemberChecker {
             return failed(member, reporting: .implicitMemberWithoutType(name: member.name), at: member.nameRange)
         }
         let declarations = expressions.file.declarations
-        if case .named(.structure(let id)) = type,
-           let item = declarations.types.cases(of: id)?.first(where: { $0.name == member.name }),
-           let signature = declarations.staticFunctions(named: member.name, of: id).first {
-            if item.labels.isEmpty && member.arguments != nil {
+        if let signature = member.caseSignature(in: type, among: declarations) {
+            if signature.parameters.isEmpty && member.arguments != nil {
                 return failed(member, reporting: .calledEmptyCase(name: member.name))
             }
             return CallChecker(expressions: expressions).call(among: [signature], named: member.name,

@@ -2,6 +2,12 @@ import RayoSyntax
 import Testing
 
 struct EnumTests {
+    @Test(arguments: [".idle()", ".some(.idle())"])
+    func emptyPatternArguments(pattern: consuming String) {
+        let (_, diagnostics) = Parser.parse("func f() { when &s { \(pattern) {} } }")
+        #expect(!diagnostics.isEmpty)
+    }
+
     @Test func `when accepts grouped patterns, nested cases, guards and a fallback`() {
         let (_, diagnostics) = Parser.parse("""
             func speed(_ s: &State) -> Int {

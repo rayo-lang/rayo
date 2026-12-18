@@ -405,7 +405,7 @@ struct ExpressionChecker {
         }
     }
 
-    private func tagValue(of value: CheckedExpr, as tag: ScalarType) -> CheckedExpr? {
+    private func tagValue(of value: consuming CheckedExpr, as tag: consuming ScalarType) -> CheckedExpr? {
         let place: CheckedPlace
         if case .place(let source, .lend) = value.kind {
             place = source

@@ -31,8 +31,18 @@ extension Parser {
             return WhenExpr.Arm(patterns: [], condition: nil, body: try parseNestedBlock())
         }
         var patterns: [Expr] = []
-        repeat { patterns.append(try parseExpression()) } while consume(.comma)
+        repeat {
+            let pattern = try parseExpression()
+            checkPayloadLists(pattern)
+            patterns.append(consume pattern)
+        } while consume(.comma)
         let condition = consume(.where) ? try parseExpression() : nil
         return WhenExpr.Arm(patterns: consume patterns, condition: consume condition, body: try parseNestedBlock())
+    }
+
+    private mutating func checkPayloadLists(_ pattern: borrowing Expr) {
+        guard case .call(_, let arguments) = pattern.kind else { return }
+        if arguments.isEmpty { report(.emptyCasePattern, at: pattern.range) }
+        for argument in arguments { checkPayloadLists(argument.value) }
     }
 }

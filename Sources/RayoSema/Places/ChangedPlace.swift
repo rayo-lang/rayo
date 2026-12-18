@@ -19,6 +19,7 @@ struct ChangedPlace {
         // Each owns its value, or borrows its caller's place for change, so it may change whole or part by part.
         case .var, .parameter(.owned), .parameter(.mutable): nil
         case .parameter(.borrowed): .borrowedParameter
+        case .ownedPayload: givesWholeValue(change) ? .ownedPayload : nil
         // A store gives a `let` or a `ref let` its value whole, and the initialization check says which stores may.
         case .let: givesWholeValue(change) ? nil : .let
         case .refLet: givesWholeValue(change) ? nil : .refLet

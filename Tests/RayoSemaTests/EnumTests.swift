@@ -12,7 +12,7 @@ struct EnumTests {
         "enum E { case a }\nfunc f() -> E { E.a() }",
         "enum E { case a(n: Int) }\nfunc f(_ e: &E) { when &e { .a(wrong: _) {} } }",
     ])
-    func `invalid case declarations and uses are rejected`(source: String) {
+    func `invalid case declarations and uses are rejected`(source: consuming String) {
         #expect(!errors(source).isEmpty)
     }
 
