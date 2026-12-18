@@ -4,10 +4,16 @@ Every skill lives in `.agents/skills/`, where any agent finds it. `.claude/skill
 
 ## Where each skill comes from
 
-- **This repo's own**: `code-comments`, `code-design`, `code-style`, `create-pr`, `implement-epic`, `modern-swift`. Edit them like any other file. Each one is self-contained: it refers only to files in its own folder, and shows its examples rather than pointing at the repo's code. It may name another skill to load.
+- **This repo's own skills** include `code-comments`, `code-design`, `code-style`, `create-pr`, `implement-epic` and `modern-swift`. Edit them like any other file. Each skill may name another skill to load and link to reference material in its own folder.
 - **Copied from [`mattpocock/skills`](https://github.com/mattpocock/skills)**: every other skill, installed with `npx skills add mattpocock/skills --agent universal` and pinned by content hash in `skills-lock.json`. Their MIT license is in `.agents/skills/LICENSE-mattpocock-skills`.
 
 Upstream's `pr` skill is not copied: it writes a different PR body, and `create-pr` replaces it. Nor is its `ask-matt` router, which this repo doesn't use.
+
+## Maintaining coding skills
+
+State each rule once, in the skill that owns it. Keep each rule to one line. Put detailed examples in a reference file beside the skill. Keep project workflow in `AGENTS.md` and compiler responsibilities in [Compiler stages](compiler-stages.md).
+
+## Local configuration
 
 Claude Code's `mattpocock-skills` plugin is turned off for this repo in `.claude/settings.json`, so each skill loads once, from its copy here.
 
