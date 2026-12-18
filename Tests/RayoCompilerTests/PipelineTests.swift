@@ -23,11 +23,11 @@ private let emptyMain = Array("func main() {}".utf8)
 /// What `rayoc --check` gives for `a.rayo`, a file whose `main` calls `f`, checked for `target` beside `prelude` in
 /// place of std's.
 private func compiledCallingF(beside prelude: String, for target: Target) -> CompilerResult {
-    var files = InMemoryFileSystem(["a.rayo": Array("func main() {\n    f()\n}".utf8)])
-    return Compiler.result(compiling: "a.rayo", files: &files) { source in
-        Compiler.parse(source, prelude: Array(prelude.utf8))
-            .validate(for: target)
-    }
+    var files = InMemoryFileSystem()
+    let source = Array("func main() {\n    f()\n}".utf8)
+    return Compiler.parse(source, prelude: Array(prelude.utf8))
+        .validate(for: target)
+        .finish(sourcePath: "a.rayo", files: &files)
 }
 
 struct PipelineTests {
@@ -95,12 +95,11 @@ struct PipelineTests {
     }
 
     @Test func `a warning is shown as one, and doesn't fail the compile`() {
-        var files = InMemoryFileSystem(["a.rayo": emptyMain])
-        let result = Compiler.result(compiling: "a.rayo", files: &files) { source in
-            Compiler.parse(source)
-                .validate()
-                .validating { _, found in found.append(warning(on: 1)) }
-        }
+        var files = InMemoryFileSystem()
+        let result = Compiler.parse(emptyMain)
+            .validate()
+            .validating { _, found in found.append(warning(on: 1)) }
+            .finish(sourcePath: "a.rayo", files: &files)
         #expect(result.exitCode == 0)
         #expect(result.diagnostics == [warning(on: 1)])
         #expect(result.errors == """
@@ -111,12 +110,12 @@ struct PipelineTests {
     }
 
     @Test func `the warnings found before rayoc can't go on are shown before why`() {
-        var files = InMemoryFileSystem(["a.rayo": emptyMain], writable: false)
-        let result = Compiler.result(compiling: "a.rayo", files: &files) { source in
-            Compiler.parse(source)
-                .objectFile(at: "a.o", build: .release)
-                .validating { _, found in found.append(warning(on: 2)) }
-        }
+        var files = InMemoryFileSystem(writable: false)
+        let result = Compiler.parse(emptyMain)
+            .objectFile(at: "a.o", build: .release)
+            .validating { _, found in found.append(warning(on: 2)) }
+            .finish(sourcePath: "a.rayo", files: &files)
+        #expect(files.readPaths.isEmpty)
         #expect(result.exitCode == 1)
         #expect(result.errors.hasPrefix("a.rayo:2:1: warning[E0201]: "))
         #expect(result.errors.hasSuffix("\nrayoc: can't write 'a.o'\n"))
@@ -190,10 +189,9 @@ struct PipelineTests {
 
     @Test func `a file that can't be read stops the compile with why`() {
         var files = InMemoryFileSystem()
-        let result = Compiler.result(compiling: "a.rayo", files: &files) { source in
-            Issue.record("Compilation started without a source file")
-            return Compiler.parse(source)
-        }
+        let invocation = CompilerInvocation(path: "a.rayo", output: .objectFile(path: "a.o", build: .release))
+        let result = Compiler.run(invocation, files: &files)
+        #expect(files.written.isEmpty)
         #expect(result.exitCode == 1)
         #expect(result.errors == "rayoc: can't read 'a.rayo'\n")
     }
