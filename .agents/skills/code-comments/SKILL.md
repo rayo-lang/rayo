@@ -23,6 +23,7 @@ description: Use when writing or reviewing names, API documentation, inline comm
 ## Wording
 
 - Use ordinary words and complete sentences. Keep precise technical terms when they help the reader.
+- Name the things a comment refers to before using words like “both” or “the other”. Explain where implicit inputs come from.
 - Aim for one line and use at most two short sentences per comment. Put a necessary example in a separate code block.
 - State what happens in the present tense and give the reason a reader needs to change the code safely.
 - Tell the user what went wrong in plain language. Add a reason or remedy when the fix would otherwise be unclear.

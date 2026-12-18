@@ -23,7 +23,7 @@ public enum Compiler {
     private static func compile(
         _ source: consuming [UInt8], for output: borrowing CompilerInvocation.Output,
     ) -> any CompilationResult & ~Copyable {
-        // Parse the source and the standard prelude together.
+        // Parse the user's source file alongside the standard library prelude bundled with `rayoc`.
         let parsed = parse(consume source)
 
         // Run only the stages needed for this output.

@@ -30,12 +30,13 @@ extension Compiler {
     static func parse(
         _ source: consuming [UInt8], prelude: consuming [UInt8] = Std.prelude,
     ) -> Compilation<ParsedProgram> {
-        // Collect errors from both files even if the first one fails to parse.
+        // Parse the prelude embedded in `rayoc` even if the user's source file fails to parse.
+        // This keeps errors in the prelude visible.
         var errors: [Diagnostic] = []
         let file = syntaxTree(of: consume source, in: .compiled, errors: &errors)
         let standard = syntaxTree(of: consume prelude, in: preludeFile, errors: &errors)
 
-        // Semantic checking needs a syntax tree for each file.
+        // The checker needs the prelude's declarations to resolve names in the user's program.
         guard let file, let standard else { return Compilation(value: nil, diagnostics: consume errors) }
         let parsed = ParsedProgram(file: consume file, prelude: consume standard)
         return Compilation(value: consume parsed, diagnostics: consume errors)
