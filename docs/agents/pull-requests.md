@@ -34,9 +34,7 @@ A change that builds on an open pull request is **stacked** on it: its base is t
 
 A fresh agent, apart from the author, reviews each pull request, so its reading isn't anchored on the author's account.
 
-- **Its prompt** gives the pull request's number, its head and its base, and nothing more. The reviewer checks out the head in a separate worktree and compares it with the base.
-- **Review the implementation.** Trace changed behavior through its callers and consumers. Check assumptions against the code, including boundary cases, error paths, regressions, and runtime cost. Look for unnecessary complexity and tests that could pass with a broken implementation. Reproduce suspected bugs where possible. Check the result against the pull request, linked issues, spec, and project conventions.
-- **Report findings** with the file, line, impact, and proposed fix. Rank each finding by severity.
+- **Its prompt** gives the pull request's number, its head and its base, and nothing more. The agent checks the head out in a worktree of its own and loads the `code-review` skill with the base as the fixed point, taking the pull request's description and linked issues as the spec. No one answers its questions, and it reports findings only, each with its file, line and fix, tagged with the axis that raised it, and ranked:
   - **blocking:** the change is wrong: it breaks what the code does, a test, or the spec;
   - **should-fix:** it breaks a documented rule, or leaves a gap that the spec or a rule needs closed;
   - **nit:** wording, taste, or a judgement call.
