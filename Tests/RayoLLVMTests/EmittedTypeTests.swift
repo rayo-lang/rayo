@@ -4,6 +4,24 @@ import Testing
 
 @Suite("The LLVM types a program is emitted with")
 struct EmittedTypeTests {
+    @Test(arguments: [(256, "i8"), (257, "i16")])
+    func `the last case determines the width of a plain enum argument and result`(
+        count: consuming Int, width: consuming String,
+    ) throws {
+        let cases = (0..<count).map { "item\($0)" }.joined(separator: ", ")
+        let source = """
+            enum Code { case \(cases) }
+            func echo(_ code: Code) -> Code { code }
+            func main() { _ = echo(Code.item0) }
+            """
+        let expected = consume width
+        try withEmitted(executable(source)) { module in
+            let signature = try signature(of: "main.echo(_: Code)", in: module)
+            #expect(signature.parameters.map(\.text) == [expected])
+            #expect(signature.result.text == expected)
+        }
+    }
+
     @Test func `a struct containing a payload enum passes and returns through pointers`() throws {
         let source = """
             enum Mode { case off, on(Int) }

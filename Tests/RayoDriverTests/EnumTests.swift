@@ -2,6 +2,145 @@ import RayoDriver
 import Testing
 
 struct EnumTests {
+    @Test func `statements before a nested branch run only on the selected path`() {
+        let source = """
+            enum E { case a, b }
+            func pick(_ e: E, _ condition: Bool) -> Int {
+                when e {
+                    .a { 0 }
+                    .b {
+                        print(1)
+                        if condition { 2 } else { 3 }
+                    }
+                }
+            }
+            func main() {
+                print(pick(.a, false))
+                print(pick(.b, true))
+                print(pick(.b, false))
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "0\n1\n2\n1\n3\n", errors: ""))
+    }
+
+    @Test func `an exhaustive byte match runs its first middle and final arms`() {
+        let arms = (0...255).map { ".byte(\($0)) { \(255 - $0) }" }.joined(separator: "\n")
+        let source = """
+            enum E { case byte(UInt8) }
+            func invert(_ e: E) -> Int {
+                when &e {
+                    \(arms)
+                }
+            }
+            func main() {
+                print(invert(.byte(0)))
+                print(invert(.byte(128)))
+                print(invert(.byte(255)))
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "255\n127\n0\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `mutable nested payloads in a copied array leave the original unchanged`(mode: consuming [String]) {
+        let source = """
+            enum Reading {
+                case none, sample(Int)
+                static func make(_ n: Int) -> Self { .sample(n) }
+                func value() -> Int {
+                    when &self { .sample(n) { n } .none { -1 } }
+                }
+            }
+            enum Packet { case data(Reading, valid: Bool), empty }
+            struct Buffer(var packets: [2 of Packet])
+            func show(_ b: &Buffer) {
+                when &b.packets[1] {
+                    .data(r, true) { print(r.value()) }
+                    else { print(0) }
+                }
+            }
+            func main() {
+                let original = Buffer(packets: [.empty, .data(Reading.make(9), valid: true)])
+                var other = copy original
+                when mutable other.packets[1] {
+                    .data(.sample(n), true) { n += 5 }
+                    else {}
+                }
+                show(original)
+                show(other)
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "9\n14\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `guards run only after a matching pattern and stop at the first success`(mode: consuming [String]) {
+        let source = """
+            enum Event { case idle, delta(Int) }
+            func make() -> Event { print(1); return .delta(-3) }
+            func trace(_ n: Int) -> Bool { print(n); return n > 0 }
+            func main() {
+                let result = when make() {
+                    .idle where trace(2) { 20 }
+                    .delta(0) where trace(3) { 30 }
+                    .delta(n) where trace(n) { 40 }
+                    .delta(-3) where trace(5) { 50 }
+                    .delta where trace(6) { 60 }
+                    else { 70 }
+                }
+                print(result)
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "1\n-3\n5\n50\n", errors: ""))
+    }
+
+    @Test func `grouped patterns bind by name when payload positions differ`() {
+        let source = """
+            enum Pair { case left(Int, Bool), right(Bool, Int) }
+            func read(_ p: &Pair) -> Int {
+                when &p {
+                    .left(n, ok), .right(ok, n) where ok { n }
+                    else { -1 }
+                }
+            }
+            func main() {
+                let a = Pair.left(2, true)
+                let b = Pair.right(true, 4)
+                let c = Pair.right(false, 6)
+                print(read(a))
+                print(read(b))
+                print(read(c))
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "2\n4\n-1\n", errors: ""))
+    }
+
+    @Test func `a single exhaustive arm definitely initializes its result`() {
+        let source = """
+            enum Only { case n(Int) }
+            func main() {
+                let result: Int
+                when Only.n(42) { .n(x) { result = x } }
+                print(result)
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "42\n", errors: ""))
+    }
+
+    @Test func `empty case comparisons work on either side without consuming the value`() {
+        let source = """
+            enum Event { case idle, hit(Int), stop }
+            func main() {
+                let e = Event.hit(2)
+                print(.idle == e)
+                print(Event.stop != e)
+                print(e != Event.idle)
+                when consume e { .hit(n) { print(n) } else {} }
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "false\ntrue\ntrue\n2\n", errors: ""))
+    }
+
     @Test func `a borrowed temporary lives through the selected arm`() {
         let source = """
             enum Mode { case on(Int) }

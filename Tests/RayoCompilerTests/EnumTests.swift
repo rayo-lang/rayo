@@ -2,6 +2,40 @@ import RayoDiagnostics
 import Testing
 
 struct EnumTests {
+    @Test(arguments: ["&s", "mutable s", "consume s"])
+    func `a guard may only borrow its payload for reading`(subject: consuming String) {
+        let source = """
+            enum E { case n(Int) }
+            func test(_ n: mutable &Int) -> Bool { n += 1; return true }
+            func main() {
+                var s = E.n(1)
+                when \(subject) { .n(x) where test(mutable x) { print(x) } else {} }
+            }
+            """
+        #expect(errors(source) == [.mutableOfReferenceLet(name: "x")])
+    }
+
+    @Test func `a payload field cannot be moved out through a mutable match`() {
+        let source = """
+            struct Item(var count: Int)
+            enum E { case item(Item) }
+            func main() {
+                var e = E.item(Item(count: 2))
+                when mutable e { .item(i) { let x = consume i.count; print(x) } }
+            }
+            """
+        #expect(errors(source) == [.moveFieldFromReference(field: "i.count", local: "i")])
+    }
+
+    @Test func `mutually recursive payloads cannot be stored inline`() {
+        let source = """
+            enum Left { case end, step(Right) }
+            enum Right { case step(Left) }
+            func main() {}
+            """
+        #expect(errors(source) == [.containsItself(name: "Left"), .containsItself(name: "Right")])
+    }
+
     @Test func `moving a mutable payload names the borrowed binding`() {
         let source = """
             enum E { case n(Int) }
