@@ -72,6 +72,24 @@ struct CompilerTests {
         #expect(isObjectFile(files.written["game.o"] ?? []))
     }
 
+    @Test(arguments: [["--parse"], ["--check"], ["--emit=checked"], ["--emit=ir"], ["-o", "a.o"]])
+    func `only parsing stops before ownership errors block output`(options: borrowing [String]) {
+        let source = """
+            func main() {
+                let x = 1
+                _ = consume x
+                print(x)
+            }
+            """
+        let compiled = compile(options + ["a.rayo"], files: ["a.rayo": source])
+        let parseOnly = options == ["--parse"]
+        let expected: [ErrorCode] = parseOnly ? [] : [.usedAfterMove(name: "x")]
+        #expect(compiled.result.exitCode == (parseOnly ? 0 : 1))
+        #expect(compiled.result.diagnostics.map(\.code) == expected)
+        #expect(compiled.result.standardOutput.isEmpty)
+        #expect(compiled.written.isEmpty)
+    }
+
     @Test func `'--check' checks the file, and writes nothing`() {
         let compiled = compile(["--check", "a.rayo"], files: ["a.rayo": "func main() { print(1) }"])
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))

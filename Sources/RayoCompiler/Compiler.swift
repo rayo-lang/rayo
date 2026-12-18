@@ -2,7 +2,6 @@ import RayoCheckedProgram
 import RayoDiagnostics
 import RayoIR
 import RayoLLVM
-import RayoSyntax
 
 /// The compiler, `rayoc`, which parses or checks a source file, prints what a stage makes of it, or compiles it to
 /// object code for the host.
@@ -90,82 +89,47 @@ public enum Compiler {
                               standardOutput: consume output)
     }
 
-    /// Parses or checks the source file `invocation` names, and writes its object code when it asks for that, adding
-    /// the program's errors and warnings to `errors`. Returns what `rayoc` prints to its standard output: the dump
-    /// `invocation` asks for, or nothing.
+    /// Runs the requested compiler stages and collects their errors and warnings in `errors`.
+    /// After an error, later stages still check the parts they can, but the compiler produces no dump or object file.
     ///
-    /// Each stage skips only what an earlier stage found failed, and the compile ends on the program's errors only
-    /// before it prints or writes anything. So every error that every stage finds is reported together.
+    /// - Returns: The requested dump, or an empty string for parsing, checking, or writing an object file.
     private static func compile(
         _ invocation: borrowing CompilerInvocation,
         readFile: borrowing (String) -> [UInt8]?,
         writeFile: borrowing (String, [UInt8]) -> Bool, errors: inout [Diagnostic],
     ) throws(CompilationError) -> String {
+        let parsed = try parse(invocation.path, readFile: readFile)
+
         switch invocation.output {
         case .parse:
-            try parse(invocation.path, readFile: readFile, errors: &errors)
+            _ = try parsed.accepted(reporting: &errors)
+
         case .check:
-            try check(invocation.path, readFile: readFile, errors: &errors)
+            _ = try parsed
+                .frontEnd()
+                .accepted(reporting: &errors)
+
         case .dump(.checked):
-            try checkedProgramText(of: invocation.path, readFile: readFile, errors: &errors)
+            let checked = try parsed
+                .checkSemantics()
+                .validating(with: lowerAndCheckOwnership)
+                .accepted(reporting: &errors)
+            return CheckedPrinter.text(of: checked.program)
+
         case .dump(.ir):
-            try irText(of: invocation.path, readFile: readFile, errors: &errors)
+            let ir = try parsed
+                .frontEnd()
+                .accepted(reporting: &errors)
+            return IRPrinter.text(of: ir.program)
+
         case .objectFile(let objectPath, let build):
-            try writeObjectCode(of: invocation.path, to: objectPath, build: build, readFile: readFile,
-                                writeFile: writeFile, errors: &errors)
+            let executable = try parsed
+                .frontEnd()
+                .then(requireMain)
+                .accepted(reporting: &errors)
+            let bytes = try objectCode(of: executable, build: build, sourcePath: invocation.path)
+            try write(bytes, to: objectPath, writeFile: writeFile)
         }
-    }
-
-    /// Parses the source file at `path`, and std's prelude beside it as every compile does, and prints nothing.
-    private static func parse(
-        _ path: borrowing String, readFile: borrowing (String) -> [UInt8]?, errors: inout [Diagnostic],
-    ) throws(CompilationError) -> String {
-        let trees = try syntaxTrees(path, readFile: readFile, errors: &errors)
-        _ = try accepted(consume trees, errors: errors)
-        return ""
-    }
-
-    /// Checks the source file at `path`, and prints nothing.
-    private static func check(
-        _ path: borrowing String, readFile: borrowing (String) -> [UInt8]?, errors: inout [Diagnostic],
-    ) throws(CompilationError) -> String {
-        let program = try frontEnd(path, readFile: readFile, errors: &errors)
-        _ = try accepted(consume program, errors: errors)
-        return ""
-    }
-
-    /// The checked program of the source file at `path`, as text, once the stages after checking accept it too.
-    private static func checkedProgramText(
-        of path: borrowing String, readFile: borrowing (String) -> [UInt8]?, errors: inout [Diagnostic],
-    ) throws(CompilationError) -> String {
-        let checked = try checkedProgram(path, readFile: readFile, errors: &errors)
-        // The stages after checking run only for the errors they find, which keep the program from being printed.
-        if let checked { _ = ir(of: checked.program, errors: &errors) }
-        return CheckedPrinter.text(of: try accepted(consume checked, errors: errors).program)
-    }
-
-    /// The Rayo IR of the source file at `path`, as text, once it checks.
-    private static func irText(
-        of path: borrowing String, readFile: borrowing (String) -> [UInt8]?, errors: inout [Diagnostic],
-    ) throws(CompilationError) -> String {
-        let program = try frontEnd(path, readFile: readFile, errors: &errors)
-        return IRPrinter.text(of: try accepted(consume program, errors: errors).program)
-    }
-
-    /// Compiles the source file at `path` as `build` asks, writes its object code to the file at `objectPath`, and
-    /// prints nothing.
-    private static func writeObjectCode(
-        of path: borrowing String, to objectPath: borrowing String, build: borrowing Build,
-        readFile: borrowing (String) -> [UInt8]?, writeFile: borrowing (String, [UInt8]) -> Bool,
-        errors: inout [Diagnostic],
-    ) throws(CompilationError) -> String {
-        let program = try frontEnd(path, readFile: readFile, errors: &errors)
-        let executable = program.flatMap {
-            Self.executable(of: $0.program, mainMayHaveFailed: $0.mainMayHaveFailed, errors: &errors)
-        }
-        let acceptedExecutable = try accepted(consume executable, errors: errors)
-        try write(objectCode(of: acceptedExecutable, build: build, sourcePath: path), to: objectPath,
-                  writeFile: writeFile)
         return ""
     }
 

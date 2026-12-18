@@ -8,58 +8,43 @@ import RayoSource
 import RayoStd
 import RayoSyntax
 
-/// The stages a compile runs, and the checks between them, each a function that takes what the stage before it
-/// gives. A stage adds the errors and warnings it finds in the program to the compile's list, and throws only when
-/// `rayoc` itself can't go on. `accepted(_:errors:)` alone ends a compile for the program's errors.
-extension Compiler {
-    /// Checks the file at `path` for `target`, beside std's `prelude`, lowers it and runs the ownership checks, adding
-    /// its errors to `errors`. It gives the IR the emitter receives, or nil when the file isn't UTF-8 text.
-    static func frontEnd(
-        _ path: borrowing String, readFile: borrowing (String) -> [UInt8]?, prelude: borrowing [UInt8] = Std.prelude,
-        for target: borrowing Target = .host, errors: inout [Diagnostic],
-    ) throws(CompilationError) -> (program: IRProgram, mainMayHaveFailed: Bool)? {
-        let checked = try checkedProgram(path, readFile: readFile, prelude: prelude, for: target, errors: &errors)
-        guard let checked else { return nil }
-        return (ir(of: checked.program, errors: &errors), checked.mainMayHaveFailed)
+extension Compilation where Value == Compiler.Trees {
+    consuming func checkSemantics(for target: consuming Target = .host) -> Compilation<Compiler.Checked> {
+        then { trees, errors in
+            let checked = Checker.check(trees.file, seeing: trees.prelude, for: target)
+            errors += checked.diagnostics
+            return ProgramResult(program: checked.program, mainMayHaveFailed: checked.mainMayHaveFailed)
+        }
     }
 
-    /// The file std's prelude is read as, which comes after the compiled file.
+    /// The common path for checking, printing IR and building an object file.
+    consuming func frontEnd(for target: consuming Target = .host) -> Compilation<Compiler.Lowered> {
+        checkSemantics(for: consume target)
+            .then(Compiler.lowerAndCheckOwnership)
+    }
+}
+
+extension Compiler {
+    typealias Trees = (file: SourceFile, prelude: SourceFile)
+    typealias Checked = ProgramResult<CheckedProgram>
+    typealias Lowered = ProgramResult<IRProgram>
+
     static let preludeFile = SourceFileID(index: 1)
 
-    /// The paths of the files a compile of the file at `path` reads, by their IDs: that file's, and std's prelude's.
     static func sourcePaths(compiling path: borrowing String) -> SourcePaths {
         SourcePaths([.compiled: copy path, preludeFile: Std.preludePath])
     }
 
-    /// Parses the file at `path` and checks it for `target`, beside std's `prelude`, adding the errors of both to
-    /// `errors`. It gives the checked program, with only the functions `main` reaches and without the tainted bodies,
-    /// or nil when either file isn't UTF-8 text.
-    static func checkedProgram(
-        _ path: borrowing String, readFile: borrowing (String) -> [UInt8]?, prelude: borrowing [UInt8] = Std.prelude,
-        for target: borrowing Target = .host, errors: inout [Diagnostic],
-    ) throws(CompilationError) -> (program: CheckedProgram, mainMayHaveFailed: Bool)? {
-        let trees = try syntaxTrees(path, readFile: readFile, prelude: prelude, errors: &errors)
-        guard let trees else { return nil }
-        return checked(trees.file, seeing: trees.prelude, for: target, errors: &errors)
-    }
-
-    /// Parses the file at `path` and std's `prelude`, adding the syntax errors of both to `errors`. It gives their
-    /// syntax trees, or nil when either file isn't UTF-8 text.
-    static func syntaxTrees(
-        _ path: borrowing String, readFile: borrowing (String) -> [UInt8]?, prelude: borrowing [UInt8] = Std.prelude,
-        errors: inout [Diagnostic],
-    ) throws(CompilationError) -> (file: SourceFile, prelude: SourceFile)? {
+    /// Parse both files even if one is invalid so diagnostics include both sources.
+    static func parse(
+        _ path: borrowing String, readFile: borrowing (String) -> [UInt8]?, prelude: consuming [UInt8] = Std.prelude,
+    ) throws(CompilationError) -> Compilation<Trees> {
         let source = try source(at: path, readFile: readFile)
-        let tree = syntaxTree(of: consume source, in: .compiled, errors: &errors)
-        let preludeTree = syntaxTree(of: copy prelude, in: preludeFile, errors: &errors)
-        guard let tree, let preludeTree else { return nil }
-        return (tree, preludeTree)
-    }
-
-    /// Lowers `checked` to Rayo IR, and runs the ownership checks on it, adding their errors to `errors`. It gives the
-    /// IR the emitter receives, without the bodies of the functions a check found failed.
-    static func ir(of checked: borrowing CheckedProgram, errors: inout [Diagnostic]) -> IRProgram {
-        owned(Lowering.lower(checked), errors: &errors)
+        var errors: [Diagnostic] = []
+        let file = syntaxTree(of: consume source, in: .compiled, errors: &errors)
+        let standard = syntaxTree(of: consume prelude, in: preludeFile, errors: &errors)
+        guard let file, let standard else { return Compilation(value: nil, diagnostics: consume errors) }
+        return Compilation(value: (consume file, consume standard), diagnostics: consume errors)
     }
 
     /// The bytes of the source file at `path`, which `readFile` reads. A file it can't read stops the compile.
@@ -71,8 +56,7 @@ extension Compiler {
         return source
     }
 
-    /// Parses `source`, read as `file`, into its syntax tree, and adds its syntax errors to `errors`. The tree keeps
-    /// what failed to parse, so the stages after this one check the rest; a source that isn't UTF-8 makes no tree.
+    /// Syntax errors leave a partial tree for later checks. Invalid UTF-8 leaves no tree.
     private static func syntaxTree(
         of source: consuming [UInt8], in file: borrowing SourceFileID, errors: inout [Diagnostic],
     ) -> SourceFile? {
@@ -81,57 +65,27 @@ extension Compiler {
         return tree
     }
 
-    /// Checks `file` for `target`, where it sees `prelude`, adding the errors of both to `errors`. The program it gives
-    /// holds only the functions `main` reaches, and no body for a function whose body is tainted, so the stages after
-    /// this one skip both.
-    private static func checked(
-        _ file: borrowing SourceFile, seeing prelude: borrowing SourceFile, for target: borrowing Target,
-        errors: inout [Diagnostic],
-    ) -> (program: CheckedProgram, mainMayHaveFailed: Bool) {
-        let checked = Checker.check(file, seeing: prelude, for: target)
-        errors += checked.diagnostics
-        return (checked.program, checked.mainMayHaveFailed)
-    }
-
-    /// Runs the ownership checks on `program`, adding their errors to `errors`, and gives the program with the end of
-    /// each access and the retirement of each local written in, without the bodies of the functions a check found
-    /// failed.
-    private static func owned(_ program: borrowing IRProgram, errors: inout [Diagnostic]) -> IRProgram {
-        let (owned, found) = OwnershipChecker.check(program)
+    /// Ownership checks run even when the caller wants to print the earlier checked program.
+    static func lowerAndCheckOwnership(_ checked: borrowing Checked, errors: inout [Diagnostic]) -> Lowered {
+        let ir = Lowering.lower(checked.program)
+        let (owned, found) = OwnershipChecker.check(ir)
         errors += found.values.joined()
-        return owned
+        return Lowered(program: consume owned, mainMayHaveFailed: checked.mainMayHaveFailed)
     }
 
-    /// The executable that `program` makes, when it has a `main`, which an executable starts at. A library, which has
-    /// none, makes none, and is reported in `errors` unless a function that failed to parse may have been its `main`,
-    /// as `mainMayHaveFailed` says.
-    static func executable(
-        of program: consuming IRProgram, mainMayHaveFailed: borrowing Bool, errors: inout [Diagnostic],
-    ) -> IRExecutable? {
-        guard let executable = IRExecutable(consume program) else {
-            // A function that failed to parse may have been the `main`, so its absence isn't reported. A library is
-            // reported at the start of its file, since no line of it is wrong.
-            if !mainMayHaveFailed {
+    /// Only object files need an entry point. A failed declaration may already explain why `main` is missing.
+    static func requireMain(_ lowered: consuming Lowered, errors: inout [Diagnostic]) -> IRExecutable? {
+        guard let executable = IRExecutable(lowered.program) else {
+            if !lowered.mainMayHaveFailed {
                 let start = SourceLocation(line: 1, column: 1, offset: 0)
                 errors.append(Diagnostic(.noMain, at: SourceRange(start, start)))
             }
             return nil
         }
-        return executable
+        return consume executable
     }
 
-    /// `value`, unless `errors` hold an error, which ends the compile with every error and warning in `errors`, in
-    /// source order. A stage gives nil only when the program has errors, so a nil `value` ends the compile too.
-    static func accepted<Value>(
-        _ value: consuming Value?, errors: borrowing [Diagnostic],
-    ) throws(CompilationError) -> Value {
-        let endsCompile = errors.contains { $0.severity == .error }
-        guard !endsCompile, let value else { throw .rejected(errors.inSourceOrder) }
-        return value
-    }
-
-    /// The object code for the host that `executable` compiles to, as a build of the source at `sourcePath`, beside
-    /// std's prelude.
+    /// Emit object code for the host, using the source and prelude paths for debug information.
     static func objectCode(
         of executable: borrowing IRExecutable, build: borrowing Build, sourcePath: borrowing String,
     ) throws(CompilationError) -> [UInt8] {
@@ -144,7 +98,7 @@ extension Compiler {
         }
     }
 
-    /// Writes `objectCode` to the file at `path` through `writeFile`, which returns whether it could.
+    /// Write the object file or report which path failed.
     static func write(
         _ objectCode: borrowing [UInt8], to path: borrowing String, writeFile: borrowing (String, [UInt8]) -> Bool,
     ) throws(CompilationError) {

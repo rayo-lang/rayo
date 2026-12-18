@@ -12,9 +12,9 @@ private let targets = [
 /// The errors the compiler's front end reports for `source` where it compiles for `target`, in source order. The
 /// program sees std's prelude, whose own `static if` takes each target's branch too.
 private func errors(_ source: String, for target: Target) throws -> [ErrorCode] {
-    var errors: [Diagnostic] = []
-    _ = try Compiler.frontEnd("main.rayo", readFile: { _ in Array(source.utf8) }, for: target, errors: &errors)
-    return errors.inSourceOrder.map(\.code)
+    let compiled = try Compiler.parse("main.rayo", readFile: { _ in Array(source.utf8) })
+        .frontEnd(for: target)
+    return compiled.diagnostics.inSourceOrder.map(\.code)
 }
 
 struct StaticIfTests {

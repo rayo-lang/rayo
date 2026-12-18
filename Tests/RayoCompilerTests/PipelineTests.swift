@@ -27,42 +27,60 @@ private func emptyMain(_ path: String) -> [UInt8]? {
 private func compiledCallingF(beside prelude: String, for target: Target) -> CompilerResult {
     let callsF: (String) -> [UInt8]? = { _ in Array("func main() {\n    f()\n}".utf8) }
     return Compiler.result(compiling: "a.rayo") { errors throws(CompilationError) in
-        let program = try Compiler.frontEnd("a.rayo", readFile: callsF, prelude: Array(prelude.utf8), for: target,
-                                            errors: &errors)
-        _ = try Compiler.accepted(program, errors: errors)
+        _ = try Compiler.parse("a.rayo", readFile: callsF, prelude: Array(prelude.utf8))
+            .frontEnd(for: target)
+            .accepted(reporting: &errors)
         return ""
     }
 }
 
 struct PipelineTests {
-    @Test func `accepting a stage's result gives it on when the program has no errors`() throws {
-        #expect(try Compiler.accepted(">", errors: []) == ">")
+    @Test func `a successful stage returns its result`() throws {
+        var errors: [Diagnostic] = []
+        let value = try Compilation(value: ">", diagnostics: []).accepted(reporting: &errors)
+        #expect(value == ">")
+        #expect(errors.isEmpty)
     }
 
-    @Test func `accepting a stage's result ends the compile with every error gathered, in source order`() {
-        let errors = [error(on: 3), error(on: 1), error(on: 2)]
+    @Test func `each stage contributes errors and the final report sorts them by source location`() {
+        var errors: [Diagnostic] = []
         let gathered = [error(on: 1), error(on: 2), error(on: 3)]
         #expect(throws: CompilationError.rejected(gathered)) {
-            try Compiler.accepted(">", errors: errors)
+            try Compilation(value: ">", diagnostics: [error(on: 3)])
+                .then { value, found in
+                    found.append(error(on: 1))
+                    return value
+                }
+                .validating { _, found in found.append(error(on: 2)) }
+                .accepted(reporting: &errors)
         }
     }
 
-    @Test func `accepting a stage's result gives it on past warnings`() throws {
-        #expect(try Compiler.accepted(">", errors: [warning(on: 1)]) == ">")
+    @Test func `warnings leave the result available`() throws {
+        var errors: [Diagnostic] = []
+        let value = try Compilation(value: ">", diagnostics: [warning(on: 1)]).accepted(reporting: &errors)
+        #expect(value == ">")
+        #expect(errors == [warning(on: 1)])
     }
 
-    @Test func `a stage that gives nothing ends the compile with the errors gathered`() {
-        let nothing: String? = nil
+    @Test func `a missing result skips the next stage and preserves earlier errors`() {
+        var errors: [Diagnostic] = []
         #expect(throws: CompilationError.rejected([error(on: 1)])) {
-            try Compiler.accepted(nothing, errors: [error(on: 1)])
+            try Compilation<String>(value: nil, diagnostics: [error(on: 1)])
+                .then { value, _ in
+                    Issue.record("no input for the next stage")
+                    return value
+                }
+                .accepted(reporting: &errors)
         }
     }
 
     @Test func `a warning is shown as one, and doesn't fail the compile`() {
         let result = Compiler.result(compiling: "a.rayo") { errors throws(CompilationError) in
-            let program = try Compiler.frontEnd("a.rayo", readFile: emptyMain, errors: &errors)
-            errors.append(warning(on: 1))
-            _ = try Compiler.accepted(program, errors: errors)
+            _ = try Compiler.parse("a.rayo", readFile: emptyMain)
+                .frontEnd()
+                .validating { _, found in found.append(warning(on: 1)) }
+                .accepted(reporting: &errors)
             return ""
         }
         #expect(result.exitCode == 0)
@@ -152,9 +170,8 @@ struct PipelineTests {
     }
 
     @Test func `a file that can't be read stops the compile with why`() {
-        var errors: [Diagnostic] = []
         #expect(throws: CompilationError.failed("can't read 'a.rayo'")) {
-            try Compiler.frontEnd("a.rayo", readFile: { _ in nil }, errors: &errors)
+            _ = try Compiler.parse("a.rayo", readFile: { _ in nil })
         }
     }
 }
