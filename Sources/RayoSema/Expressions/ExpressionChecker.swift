@@ -411,8 +411,7 @@ struct ExpressionChecker {
             temporary(holding: value)?.place
         }
         guard let place else { return nil }
-        let field = place.appending(.discriminant(range: value.range))
-        return CheckedExpr(kind: .place(field, .lend), type: .scalar(tag), range: value.range)
+        return CheckedExpr(kind: .discriminant(consume place), type: .scalar(tag), range: value.range)
     }
 
     /// Checks an expression that names a place, such as `e.stats.hp` or `e.party[i]`, under the rules of the position

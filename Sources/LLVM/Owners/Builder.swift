@@ -263,6 +263,17 @@ public struct Builder: ~Copyable {
         LLVMBuildCondBr(ref, condition.ref, then.ref, otherwise.ref)
     }
 
+    /// Branches on an integer. Each case constant must have the same width as the selector.
+    public func switchInt(
+        _ selector: borrowing AnyIntValue, cases: borrowing [(AnyIntValue, BasicBlock)],
+        otherwise: borrowing BasicBlock,
+    ) {
+        let instruction = LLVMBuildSwitch(ref, selector.anyValue.ref, otherwise.ref, UInt32(cases.count))
+        for (value, block) in copy cases {
+            LLVMAddCase(instruction, value.anyValue.ref, block.ref)
+        }
+    }
+
     /// Builds `ret`.
     public func `return`(_ value: some ValueHandle) {
         LLVMBuildRet(ref, value.anyValue.ref)

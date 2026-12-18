@@ -169,13 +169,8 @@ struct FunctionEmitter {
         // An operand's value is copied as it is.
         case .operand(let operand):
             copyValue(of: operand, into: destination, with: program.builder)
-        case .isCase(let subject, let variant, _):
-            let tag = address(of: subject.appending(.discriminant), with: program.builder)
-            guard case .scalar(let scalar) = tag.type else { preconditionFailure("an enum tag is an integer") }
-            let expected = types.format(of: scalar).constant(Int128(variant.index)).anyValue
-            let actual = whole(.place(tag), with: program.builder)
-            let matches = operators.emit(.equal, actual, expected, of: tag.type, at: range, in: program)
-            keep(matches, in: destination, with: program.builder)
+        case .discriminant(let subject, let site):
+            copyValue(of: .read(subject.appending(.discriminant), at: site), into: destination, with: program.builder)
 
         // An operator computes on its operands' values, as their type says.
         case .unary(let op, let operand):
@@ -237,6 +232,15 @@ struct FunctionEmitter {
             // Checking takes only a Bool as a condition.
             guard let condition = IntValue<I1>(value) else { preconditionFailure("the IR branches on a non-Bool") }
             program.builder.branch(if: condition, then: blocks[then.index], else: blocks[otherwise.index])
+
+        case .switchInt(let operand, let targets, let fallback):
+            guard case .scalar(let scalar) = operand.type(in: body, types: types.table) else {
+                preconditionFailure("switch_int requires an integer")
+            }
+            let format = types.format(of: scalar)
+            let value = format.value(read(operand, with: program.builder))
+            let cases = targets.map { (format.constant($0.value), blocks[$0.block.index]) }
+            program.builder.switchInt(value, cases: cases, otherwise: blocks[fallback.index])
 
         // A `return` returns its operand's value, or nothing where it has none.
         case .return(let result):

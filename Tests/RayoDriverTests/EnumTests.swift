@@ -3,6 +3,30 @@ import Testing
 
 struct EnumTests {
     @Test(arguments: [["--debug"], ["--release"]])
+    func `grouped cases share a body and only unmatched cases evaluate the guard`(mode: consuming [String]) {
+        let source = """
+            enum State { case idle, paused, done, running(Int) }
+            func positive(_ n: Int) -> Bool { print(n); return n > 0 }
+            func score(_ state: State) -> Int {
+                when consume state {
+                    .idle, .paused { return 1 }
+                    .done { return 2 }
+                    .running(n) where positive(n) { return 3 }
+                    .running(_) { return 4 }
+                }
+            }
+            func main() {
+                print(score(.paused))
+                print(score(.idle))
+                print(score(.done))
+                print(score(.running(9)))
+                print(score(.running(0)))
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "1\n1\n2\n9\n3\n0\n4\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
     func `a grouped match mutates and moves the field selected by each case`(mode: consuming [String]) {
         let source = """
             struct Item(var id: Int)

@@ -3,11 +3,11 @@ extension CheckedExprKind {
     /// its parts' own answers. Any statement may assign, so a block or a branch that runs one may change places.
     var mayChangePlaces: Bool {
         switch self {
-        case .integerLiteral, .boolLiteral:
+        case .integerLiteral, .caseTag, .boolLiteral:
             false
         case .place(let place, let use):
             use == .move || use == .lendForChange || place.mayChangePlaces
-        case .copy(let place), .arrayCount(let place, _), .isCase(let place, _):
+        case .copy(let place), .arrayCount(let place, _), .discriminant(let place):
             place.mayChangePlaces
         case .consume:
             true

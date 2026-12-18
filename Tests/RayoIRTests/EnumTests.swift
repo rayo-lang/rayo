@@ -4,6 +4,30 @@ import RayoLoweringTestSupport
 import Testing
 
 struct EnumTests {
+    @Test func `testing one case compares its discriminant with the declaration index`() throws {
+        let program = try lowered("""
+            enum State { case ready, running, done }
+            func main() {
+                let s = State.running
+                when s { .running { _ = 1 } else {} }
+            }
+            """)
+        let body = try program.body(of: "main.main()")
+        let statements = body.blocks.flatMap(\.statements)
+        #expect(statements.contains {
+            if case .compute(_, .discriminant, _) = $0 { return true }
+            return false
+        })
+        #expect(statements.contains {
+            if case .compute(_, .binary(.equal, _, .constant(.integer(1, .uint8))), _) = $0 { return true }
+            return false
+        })
+        #expect(!body.blocks.contains {
+            if case .switchInt = $0.terminator { return true }
+            return false
+        })
+    }
+
     @Test func `a nested match tests discriminants before borrowing the selected payload`() throws {
         let program = try lowered("""
             enum Inner { case idle, hit(Int) }
@@ -67,8 +91,7 @@ struct EnumTests {
             """)
         let body = try program.body(of: "main.main()")
         #expect(!body.blocks.contains { block in
-            if case .branch = block.terminator { return true }
-            return false
+            block.terminator.successors.count > 1
         })
     }
 

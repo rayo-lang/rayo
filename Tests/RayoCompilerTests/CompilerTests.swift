@@ -87,11 +87,29 @@ struct CompilerTests {
             """
         let result = compile([copy option, "a.rayo"], files: ["a.rayo": source]).result
         #expect(result.errors.isEmpty)
-        #expect(result.standardOutput.contains("is_case .wrap"))
-        #expect(result.standardOutput.contains("is_case .hit"))
-        #expect(!result.standardOutput.contains(".discriminant"))
+        #expect(result.standardOutput.contains("discriminant"))
+        #expect(!result.standardOutput.contains("is_case"))
+        if option == "--emit=checked" {
+            #expect(result.standardOutput.contains("tag .wrap"))
+            #expect(result.standardOutput.contains("tag .hit"))
+        }
         #expect(result.standardOutput.contains(".wrap[0]"))
         #expect(result.standardOutput.contains(".hit[0]"))
+    }
+
+    @Test func `multi-case dispatch reads the discriminant once and switches on its value`() {
+        let source = """
+            enum State { case ready, running, done }
+            func code(_ state: State) -> Int {
+                when state { .running { 2 } .ready { 1 } .done { 3 } }
+            }
+            func main() { print(code(.running)) }
+            """
+        let result = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source]).result
+        #expect(result.errors.isEmpty)
+        let lines = result.standardOutput.split(separator: "\n")
+        #expect(lines.filter { $0.contains("discriminant ") }.count == 1)
+        #expect(lines.filter { $0.contains("switch_int ") }.count == 1)
     }
 
     @Test(arguments: [["--parse"], ["--check"], ["--emit=checked"], ["--emit=ir"], ["-o", "a.o"]])

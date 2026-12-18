@@ -217,7 +217,10 @@ struct WhenChecker: ~Copyable {
         }
 
         let variant = EnumCaseID(index: index, name: consume name)
-        let test = CheckedExpr(kind: .isCase(copy place, variant), type: .bool, range: syntax.range)
+        let scalar = EnumCase.tagType(forCount: cases.count)
+        let actual = CheckedExpr(kind: .discriminant(copy place), type: .scalar(scalar), range: syntax.range)
+        let tag = CheckedExpr(kind: .caseTag(variant, scalar), type: .scalar(scalar), range: syntax.range)
+        let test = CheckedExpr(kind: .binary(.equal, consume actual, consume tag), type: .bool, range: syntax.range)
         var result = Pattern(test: consume test, variant: variant, count: cases.count)
         if arguments == nil { result.parts = Array(repeating: .any, count: cases[index].fields.count) }
         for (argument, field) in zip(arguments ?? [], cases[index].fields) {

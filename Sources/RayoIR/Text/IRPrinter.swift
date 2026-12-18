@@ -3,11 +3,10 @@ import RayoSource
 
 /// Writes Rayo IR as text for a person to read, as `rayoc --emit=ir` prints it.
 ///
-/// The text lists structs and enums, then the entry point, then each function in the order of their
-/// IDs. A function is named by its module and its name, as `main.f(_: Int)`, so two modules' functions of one name
-/// are two. Its parameters are written as the source writes them, each with its label and its type, after `&` or
-/// `mutable &` where the parameter borrows its argument. A struct's primary initializer is declared with `init`, and
-/// has no body:
+/// The dump lists structs and enums, the entry point, and then functions in ID order. Each function name
+/// includes its module and parameter types. Each block ends with a jump, a branch, a return, or `unreachable`.
+/// A `discriminant` reads an enum's tag. A `switch_int` lists integer values and their destination blocks,
+/// followed by the fallback block.
 ///
 /// ```
 /// struct Pair {
@@ -121,8 +120,8 @@ public enum IRPrinter {
         switch value {
         case .operand(let operand):
             "operand \(text(of: operand))"
-        case .isCase(let subject, let variant, _):
-            "is_case .\(variant.name) \(text(of: subject))"
+        case .discriminant(let subject, _):
+            "discriminant \(text(of: subject))"
         case .unary(let op, let operand):
             "\(name(of: op)) \(text(of: operand))"
         case .binary(let op, let left, let right):
@@ -157,10 +156,20 @@ public enum IRPrinter {
         case .goto(let target): "goto bb\(target.index)"
         case .branch(let condition, let then, let otherwise):
             "branch \(text(of: condition)), bb\(then.index), bb\(otherwise.index)"
+        case .switchInt(let value, let targets, let fallback):
+            switchText(value, targets, fallback)
         case .return(let result?): "return \(text(of: result))"
         case .return(nil): "return"
         case .unreachable: "unreachable"
         }
+    }
+
+    private static func switchText(
+        _ value: borrowing Operand, _ targets: borrowing [SwitchTarget], _ fallback: borrowing BlockID,
+    ) -> String {
+        let cases = targets.map { "\($0.value): bb\($0.block.index)" }
+        let edges = cases + ["otherwise: bb\(fallback.index)"]
+        return "switch_int \(text(of: copy value)) [\(edges.joined(separator: ", "))]"
     }
 
     private static func text(of argument: CallArgument) -> String {

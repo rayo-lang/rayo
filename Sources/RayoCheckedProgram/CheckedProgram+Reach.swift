@@ -44,10 +44,10 @@ private extension CheckedStmt {
 private extension CheckedExpr {
     func addCalledFunctions(to called: inout [FunctionID]) {
         switch kind {
-        case .integerLiteral, .boolLiteral:
+        case .integerLiteral, .caseTag, .boolLiteral:
             break
         case .place(let place, _), .copy(let place), .consume(let place), .arrayCount(let place, _),
-             .isCase(let place, _):
+             .discriminant(let place):
             place.addCalledFunctions(to: &called)
         case .unary(_, let operand), .filledArray(let operand):
             operand.addCalledFunctions(to: &called)

@@ -114,10 +114,10 @@ public struct CheckedPrinter: ~Copyable {
     private mutating func write(_ expression: CheckedExpr, depth: Int) {
         line("\(head(of: expression.kind)): \(expression.type) \(text(of: expression.range))", depth)
         switch expression.kind {
-        case .integerLiteral, .boolLiteral:
+        case .integerLiteral, .caseTag, .boolLiteral:
             break
         case .place(let place, _), .copy(let place), .consume(let place), .arrayCount(let place, _),
-             .isCase(let place, _):
+             .discriminant(let place):
             write(place, depth: depth + 1)
         case .unary(_, let operand), .filledArray(let operand):
             write(operand, depth: depth + 1)
@@ -148,7 +148,8 @@ public struct CheckedPrinter: ~Copyable {
         case .copy: "copy"
         case .consume: "consume"
         case .arrayCount(_, let count): "count \(count)"
-        case .isCase(_, let variant): "is_case .\(variant.name)"
+        case .discriminant: "discriminant"
+        case .caseTag(let variant, _): "tag .\(variant.name)"
         case .unary(let op, _): "unary \(op)"
         case .binary(let op, _, _): "binary \(op)"
         case .call(let callee, _, _): "call \(text(of: callee))"
@@ -202,7 +203,6 @@ public struct CheckedPrinter: ~Copyable {
         let steps = place.steps.map { step in
             switch step {
             case .field(let index, let range): " .\(index) \(text(of: range))"
-            case .discriminant(let range): " .discriminant \(text(of: range))"
             case .payload(let variant, let index, let range): " .\(variant.name)[\(index)] \(text(of: range))"
             case .element(_, let count, let range): " [of \(count)] \(text(of: range))"
             }
