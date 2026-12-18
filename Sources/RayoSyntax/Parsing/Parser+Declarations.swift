@@ -76,19 +76,20 @@ extension Parser {
             throw failedDeclaration { ErrorCode.missingFuncAfterModifier(modifier: last.kind.rawValue, found: $0) }
         }
 
-        return if consume(.func) {
-            // A `func` is followed by a function's name, parameters, result and body.
-            .function(try parseFunction(modifiers: consume modifiers))
-        } else if consume(.extern) {
-            // An `extern` is followed by a function's language, then its `func`, name, parameters and result.
-            .externFunction(try parseExternFunction())
-        } else if consume(.struct) {
-            // A `struct` is followed by a struct's name, its header of fields, and its body.
-            .structure(try parseStruct())
-        } else if consume(.enum) {
-            .enumeration(try parseEnum())
-        } else {
-            // Any other token begins no declaration.
+        switch current.kind {
+        case .keyword(.func):
+            advance()
+            return .function(try parseFunction(modifiers: consume modifiers))
+        case .keyword(.extern):
+            advance()
+            return .externFunction(try parseExternFunction())
+        case .keyword(.struct):
+            advance()
+            return .structure(try parseStruct())
+        case .keyword(.enum):
+            advance()
+            return .enumeration(try parseEnum())
+        default:
             throw failedDeclaration(reporting: ErrorCode.missingDeclaration)
         }
     }
