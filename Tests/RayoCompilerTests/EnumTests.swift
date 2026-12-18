@@ -38,6 +38,8 @@ struct EnumTests {
     @Test(arguments: [
         ("when &s { .off {} .on(x) where x > 0 {} }", ErrorCode.missingCases(cases: ".on")),
         ("when s { .off {} .on(_) {} }", .bareEnumSubject),
+        ("when &s { .on(x) where if true { let x = 1; x == 1 } else { false } { print(x) } else {} }",
+         .alreadyDeclared(name: "x")),
         ("when &s { .on(x) where x > 0 { let x = 1; print(x) } else {} }", .alreadyDeclared(name: "x")),
         ("when consume s { .off {} .on(x) { x = 2 } }", .reassignedPayload(name: "x")),
         ("when &s { .off, .on(x) {} }", .differentBindings),

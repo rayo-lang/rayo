@@ -55,14 +55,15 @@ extension Parser {
     private mutating func parsePayload() throws(ParseFailure) -> [(String?, TypeExpr)] {
         guard !current.isPunct(.rparen) else { throw fail(ErrorCode.missingType) }
         return try parseList(upTo: .rparen, ifUnclosed: ErrorCode.unclosedPayload) { parser throws(ParseFailure) in
-            let label: String?
-            if parser.peek().isPunct(.colon) {
-                label = try parser.expectIdentifier(else: ErrorCode.missingFieldName).0
-                parser.advance()
-            } else {
-                label = nil
-            }
-            return (label, try parser.parseType())
+            let label = try parser.parsePayloadLabel()
+            return (consume label, try parser.parseType())
         }
+    }
+
+    private mutating func parsePayloadLabel() throws(ParseFailure) -> String? {
+        guard peek().isPunct(.colon) else { return nil }
+        let label = try expectIdentifier(else: ErrorCode.missingFieldName).0
+        advance()
+        return consume label
     }
 }

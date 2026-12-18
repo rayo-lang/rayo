@@ -3,7 +3,7 @@ import Testing
 
 struct EnumTests {
     @Test(arguments: [".idle()", ".some(.idle())"])
-    func emptyPatternArguments(pattern: consuming String) {
+    func `a case pattern cannot have empty parentheses`(pattern: consuming String) {
         let (_, diagnostics) = Parser.parse("func f() { when &s { \(pattern) {} } }")
         #expect(!diagnostics.isEmpty)
     }

@@ -406,13 +406,12 @@ struct ExpressionChecker {
     }
 
     private func tagValue(of value: consuming CheckedExpr, as tag: consuming ScalarType) -> CheckedExpr? {
-        let place: CheckedPlace
-        if case .place(let source, .lend) = value.kind {
-            place = source
+        let place: CheckedPlace? = if case .place(let source, .lend) = value.kind {
+            source
         } else {
-            guard let held = temporary(holding: value) else { return nil }
-            place = held.place
+            temporary(holding: value)?.place
         }
+        guard let place else { return nil }
         let field = place.appending(.field(0, range: value.range))
         return CheckedExpr(kind: .place(field, .lend), type: .scalar(tag), range: value.range)
     }

@@ -20,14 +20,10 @@ extension FunctionEmitter {
         let address = address(of: destination, with: builder)
         let readsDestination = anyOf(arguments, overlaps: destination)
         let target = readsDestination ? newTemporarySlot(of: address.type, with: builder) : address
-        let start: Int
-        if let tag, let cases = types.table[id].cases {
-            let scalar = EnumCase.tagType(forCount: cases.count)
-            let value = types.format(of: scalar).constant(Int128(tag)).anyValue
-            copy(.constant(value, .scalar(scalar)), to: fieldAddress(of: 0, in: target, with: builder), with: builder)
-            start = cases[tag].fields.lowerBound
+        let start = if let tag, let cases = types.table[id].cases {
+            writeTag(tag, for: cases, into: target, with: builder)
         } else {
-            start = 0
+            0
         }
         for (index, field) in fields.enumerated() {
             copy(field, to: fieldAddress(of: start + index, in: target, with: builder), with: builder)
@@ -38,5 +34,17 @@ extension FunctionEmitter {
         guard readsDestination else { return }
         copy(.place(target), to: address, with: builder)
         endLife(of: target.pointer, with: builder)
+    }
+
+    /// Returns the first logical field of the selected payload.
+    private func writeTag(
+        _ tag: borrowing Int, for cases: borrowing [EnumCase], into target: consuming Address,
+        with builder: borrowing Builder,
+    ) -> Int {
+        let scalar = EnumCase.tagType(forCount: cases.count)
+        let value = types.format(of: scalar).constant(Int128(copy tag)).anyValue
+        let field = fieldAddress(of: 0, in: consume target, with: builder)
+        copy(.constant(value, .scalar(scalar)), to: field, with: builder)
+        return cases[copy tag].fields.lowerBound
     }
 }

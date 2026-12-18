@@ -33,7 +33,9 @@ extension ImplicitMember: TypeWaitingValue {
     /// None, for the same reason.
     var defaultType: RayoType? { nil }
 
-    fileprivate func caseSignature(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Signature? {
+    fileprivate func caseSignature(
+        in type: borrowing RayoType, among declarations: borrowing Declarations,
+    ) -> Signature? {
         guard case .named(.structure(let id)) = copy type,
               declarations.types.cases(of: id)?.contains(where: { $0.name == name }) == true else { return nil }
         return declarations.staticFunctions(named: name, of: id).first

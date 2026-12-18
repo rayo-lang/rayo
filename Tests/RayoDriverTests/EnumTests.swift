@@ -2,7 +2,7 @@ import RayoDriver
 import Testing
 
 struct EnumTests {
-    @Test func borrowedTemporaryLivesThroughSelectedArm() {
+    @Test func `a borrowed temporary lives through the selected arm`() {
         let source = """
             enum Mode { case on(Int) }
             func make() -> Mode { .on(3) }
