@@ -10,16 +10,11 @@ import RayoSyntax
 
 extension Compilation where Value == ParsedProgram {
     consuming func check(
-        for target: consuming Target = .host, requiringMain: consuming Bool = false,
+        for target: consuming Target = .host, as kind: borrowing ProgramKind = .library,
     ) -> Compilation<CheckedProgram> {
         then { trees, errors in
-            let checked = Checker.check(trees.file, seeing: trees.prelude, for: target)
+            let checked = Checker.check(trees.file, seeing: trees.prelude, for: target, as: kind)
             errors += checked.diagnostics
-            // A failed declaration may already explain the missing entry point.
-            if requiringMain && checked.program.main == nil && !checked.mainMayHaveFailed {
-                let start = SourceLocation(line: 1, column: 1, offset: 0)
-                errors.append(Diagnostic(.noMain, at: SourceRange(start, start)))
-            }
             return checked.program
         }
     }

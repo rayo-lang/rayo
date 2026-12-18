@@ -522,9 +522,15 @@ final class FileChecker {
         file.spelling(of: range)
     }
 
-    /// Whether a function that failed may have been the file's `main`: one that failed to parse before its name, or
-    /// named `main`, or a `main` of a `static if` whose condition failed.
-    var mainMayHaveFailed: Bool {
+    /// Report a missing entry point unless an earlier error could have hidden its declaration.
+    func requireMain() {
+        guard main == nil, !mainMayHaveFailed else { return }
+        let start = SourceLocation(line: 1, column: 1, offset: 0)
+        errors.report(.noMain, at: SourceRange(start, start))
+    }
+
+    /// A malformed function or an unresolved `static if` can hide the program's entry point.
+    private var mainMayHaveFailed: Bool {
         let failedToParse = topLevel.kept.contains { declaration in
             guard case .failed = declaration else { return false }
             return Self.mayDeclareMain(declaration)

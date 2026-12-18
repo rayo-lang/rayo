@@ -22,7 +22,7 @@ extension Compilation where Value == ParsedProgram {
     }
 
     consuming func objectFile(at path: consuming String, build: consuming Build) -> Compilation<ObjectFile> {
-        check(requiringMain: true)
+        check(as: .executable)
             .then(Compiler.lowerAndCheckOwnership)
             .then { ir, _ in IRExecutable(ir) }
             .then { executable, _ in ObjectFile(executable: copy executable, path: copy path, build: copy build) }

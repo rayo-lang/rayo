@@ -11,7 +11,7 @@ public func lowered(
     let (file, syntaxErrors) = Parser.parse(source)
     guard syntaxErrors.isEmpty else { throw RejectedSource(diagnostics: syntaxErrors) }
 
-    let (program, checkErrors, _) = Checker.check(file, seeing: prelude, for: .host)
+    let (program, checkErrors) = Checker.check(file, seeing: prelude, for: .host)
     guard checkErrors.isEmpty else { throw RejectedSource(diagnostics: checkErrors) }
 
     return Lowering.lower(program)
