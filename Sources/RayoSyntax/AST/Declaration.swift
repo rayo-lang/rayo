@@ -5,10 +5,11 @@ public enum Declaration: Sendable {
     case function(FuncDecl)
     case externFunction(ExternFuncDecl)
     case structure(StructDecl)
+    /// An enum keeps its cases separate from methods and other declarations in its body.
     case enumeration(EnumDecl)
     case failed(FailedDecl)
 
-    /// Declarations in the body of a type, in source order.
+    /// Declarations in the type body, excluding enum cases, in source order.
     public var members: [Declaration] {
         switch self {
         case .structure(let type): type.members
@@ -17,7 +18,7 @@ public enum Declaration: Sendable {
         }
     }
 
-    /// The name the declaration declares, or nil where it failed before its name.
+    /// The declared name, or nil if parsing failed before the name.
     public var name: String? {
         switch self {
         case .function(let function): function.name
@@ -39,7 +40,7 @@ public enum Declaration: Sendable {
         }
     }
 
-    /// Whether the declaration declares a type rather than a function, which its keyword tells even where it failed.
+    /// The opening keyword identifies a type declaration even if parsing later fails.
     public var declaresType: Bool {
         switch self {
         case .function, .externFunction: false

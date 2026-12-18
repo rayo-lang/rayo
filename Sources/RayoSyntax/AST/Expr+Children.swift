@@ -1,7 +1,5 @@
 extension Expr {
-    /// The expressions and blocks the expression holds directly, in source order.
-    /// A traversal that follows where a run goes, such as the checker's reachability, names each form that changes
-    /// it, and walks every other form's children.
+    /// Direct child expressions and blocks in source order. This includes every branch of an `if` or `when`.
     public var children: [SyntaxChild] {
         switch kind {
         case .intLiteral, .negativeIntLiteral, .boolLiteral, .name, .implicitMember: []
