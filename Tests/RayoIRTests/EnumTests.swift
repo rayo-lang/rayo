@@ -3,6 +3,17 @@ import RayoLoweringTestSupport
 import Testing
 
 struct EnumTests {
+    @Test func `nested grouped patterns share a single copy of the innermost body`() throws {
+        let nested = (0..<5).reduce("record()") { body, _ in "when e { .a, .b { \(body) } }" }
+        let program = try lowered("""
+            enum E { case a, b }
+            func record() {}
+            func main() { let e = E.a; \(nested) }
+            """)
+        let lines = IRPrinter.text(of: program).split(separator: "\n")
+        #expect(lines.filter { $0.contains("call \"main.record()\"") }.count == 1)
+    }
+
     @Test func `an exhaustive single arm has no path around its body`() throws {
         let program = try lowered("""
             enum Only { case item(Int) }

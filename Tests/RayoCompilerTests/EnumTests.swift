@@ -2,6 +2,59 @@ import RayoDiagnostics
 import Testing
 
 struct EnumTests {
+    @Test func `a nested guard return keeps both match subjects borrowed`() {
+        let source = """
+            enum E { case n(Int) }
+            func main() {
+                let a = E.n(1)
+                let b = E.n(2)
+                when &a {
+                    .n where when &b {
+                        .n where if true { _ = consume a; _ = consume b; return } else { true } { true }
+                        else { false }
+                    } {}
+                    else {}
+                }
+            }
+            """
+        #expect(errors(source) == [
+            .movedWhileBorrowed(name: "a", borrowed: "a"), .movedWhileBorrowed(name: "b", borrowed: "b"),
+        ])
+    }
+
+    @Test(arguments: ["return", "break", "continue"])
+    func `a guard cannot consume its subject before jumping out`(jump: consuming String) {
+        let source = """
+            enum E { case on(Int), off }
+            func main() {
+                while true {
+                    let e = E.on(1)
+                    when &e {
+                        .on where if true { _ = consume e; \(jump) } else { true } { print(1) }
+                        else {}
+                    }
+                    break
+                }
+            }
+            """
+        #expect(errors(source).contains(.movedWhileBorrowed(name: "e", borrowed: "e")))
+    }
+
+    @Test func `a consuming match keeps its subject borrowed through a returning guard`() {
+        let source = """
+            enum E { case on(Int), off }
+            func reset(_ e: mutable &E) { e = .off }
+            func main() {
+                var e = E.on(1)
+                when consume e {
+                    .on where if true { reset(mutable e); return } else { true } {}
+                    else {}
+                }
+            }
+            """
+        #expect(errors(source).contains(.changedWhileBorrowed(name: "e", borrowed: "e")))
+    }
+
     @Test(arguments: ["&s", "mutable s", "consume s"])
     func `a guard may only borrow its payload for reading`(subject: consuming String) {
         let source = """

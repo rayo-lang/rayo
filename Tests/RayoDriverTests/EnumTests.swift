@@ -2,6 +2,65 @@ import RayoDriver
 import Testing
 
 struct EnumTests {
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a grouped match mutates and moves the field selected by each case`(mode: consuming [String]) {
+        let source = """
+            struct Item(var id: Int)
+            enum E { case left(Item, Int), right(Int, Item) }
+            func update(_ e: mutable &E) {
+                when mutable e {
+                    .left(item, delta), .right(delta, item) where delta > 0 { item.id += delta }
+                    else {}
+                }
+            }
+            func finish(_ e: E) -> Item {
+                when consume e {
+                    .left(i, _), .right(_, i) { consume i }
+                }
+            }
+            func main() {
+                var a = E.left(Item(id: 1), 4)
+                var b = E.right(7, Item(id: 3))
+                update(mutable a)
+                update(mutable b)
+                let x = finish(consume a)
+                let y = finish(consume b)
+                print(x.id)
+                print(y.id)
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "5\n10\n", errors: ""))
+    }
+
+    @Test func `a qualified empty case can receive a method call and a shared borrow`() {
+        let source = """
+            enum E {
+                case idle, busy(Int)
+                func isIdle() -> Bool { self == .idle }
+            }
+            func main() {
+                print(E.idle.isIdle())
+                when &E.idle { .idle { print(7) } else {} }
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "true\n7\n", errors: ""))
+    }
+
+    @Test func `a grouped arm evaluates its guard once after the first matching alternative`() {
+        let source = """
+            enum E { case pair(Int, Int) }
+            func test(_ n: Int) -> Bool { print(n); return n > 0 }
+            func main() {
+                let e = E.pair(0, 1)
+                when &e {
+                    .pair(n, _), .pair(_, n) where test(n) { print(n) }
+                    else { print(9) }
+                }
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "0\n9\n", errors: ""))
+    }
+
     @Test func `statements before a nested branch run only on the selected path`() {
         let source = """
             enum E { case a, b }

@@ -6,6 +6,45 @@ import RayoSyntax
 import Testing
 
 struct EnumTests {
+    @Test func `repeated names are invalid even in a later alternative`() {
+        let source = """
+            enum E { case one(Int), pair(Int, Int) }
+            func f(_ e: &E) { when &e { .one(x), .pair(x, x) { _ = x } } }
+            """
+        #expect(errors(source) == [.alreadyDeclared(name: "x")])
+    }
+
+    @Test func `a struct subject needs an enum diagnostic even when written bare`() {
+        let source = "struct S(let n: Int)\nfunc f(_ s: &S) { when s { else {} } }"
+        #expect(errors(source) == [.requiresEnum])
+    }
+
+    @Test(arguments: [
+        "if flag { e } else { copy e }",
+        "when flagValue { .a { copy e } .b { e } }",
+        "unsafe { e }",
+    ])
+    func `each branch of a match subject needs its own ownership mark`(subject: consuming String) {
+        let source = """
+            enum E { case on(Int), off }
+            enum Flag { case a, b }
+            func f(_ e: &E, _ flag: Bool, _ flagValue: Flag) {
+                when (\(subject)) { .on(n) { _ = n } .off {} }
+            }
+            """
+        let issues = diagnostics(source)
+        #expect(issues.map(\.code) == [.bareEnumSubject])
+        #expect(coveredText(issues, in: source) == ["e"])
+    }
+
+    @Test func `a grouped arm reports a body error only once`() {
+        let source = """
+            enum E { case a(Int), b(Int) }
+            func f(_ e: &E) { when &e { .a(n), .b(n) { _ = n; _ = missing } } }
+            """
+        #expect(errors(source) == [.notDeclared(name: "missing")])
+    }
+
     @Test func `a wrong result in one arm does not hide errors in later arms`() {
         let source = """
             enum E { case a, b, c }

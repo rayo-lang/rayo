@@ -25,6 +25,8 @@ public enum Position: Sendable {
     /// A value that is only read where it stands: an operand, a condition, an index, the value of a compound
     /// assignment, or the value a place starts from.
     case operand
+    /// A value matched by `when`. Each branch that supplies it must say how it takes a payload enum.
+    case matchSubject
 
     /// What the position does with `place`, written bare there, and the error it reports where the source must write
     /// a mark before the place.
@@ -46,7 +48,7 @@ public enum Position: Sendable {
         case .referenceDeclaration:
             .takes(reporting: .referenceToValue)
         case .ownerDeclaration, .mutableReferenceDeclaration, .unnamedDeclaration, .assignment, .drop, .returned,
-             .arrayElement, .statement, .operand:
+             .arrayElement, .statement, .operand, .matchSubject:
             .takes(reporting: nil)
         }
     }
@@ -82,6 +84,12 @@ public enum Position: Sendable {
             place.owned { .unmarkedReturnedPlace(type: place.typeName(), marks: $0) }
         case .arrayElement:
             place.owned { .unmarkedArrayElement(type: place.typeName(), marks: $0) }
+        case .matchSubject:
+            if case .named(.structure(let id)) = place.type, id.kind == .enumeration(hasPayload: true) {
+                PlaceTaking(use: .move, error: PlaceError(.bareEnumSubject))
+            } else {
+                place.copiedOrLent
+            }
         // These only read the value: a declaration of `_` is reported, and declares no local to take it, so it reports
         // nothing of the place.
         case .unnamedDeclaration, .statement, .operand:

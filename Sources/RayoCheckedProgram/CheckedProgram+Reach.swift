@@ -32,6 +32,9 @@ private extension CheckedStmt {
         case .whileStmt(let condition, _, let body):
             condition.addCalledFunctions(to: &called)
             body.forEach { $0.addCalledFunctions(to: &called) }
+        case .guardScope(let subject, let statements):
+            subject.addCalledFunctions(to: &called)
+            statements.forEach { $0.addCalledFunctions(to: &called) }
         case .returnStmt(nil), .binding(_, _, nil), .otherTargetReads, .breakStmt, .continueStmt:
             break
         }

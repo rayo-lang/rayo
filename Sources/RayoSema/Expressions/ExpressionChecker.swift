@@ -98,10 +98,9 @@ struct ExpressionChecker {
 
         // A member gives a property of the value its base names: a field's place, or a value such as an array's count.
         case .member(let base, let name, let nameRange):
-            if case .name(let typeName) = base.kind, case .named(.structure(let id))? = names.type(named: typeName),
-               file.declarations.types.cases(of: id)?.contains(where: { $0.name == name }) == true {
+            if let type = enumType(ofCase: name, on: base) {
                 ImplicitMember(name: name, nameRange: nameRange, arguments: nil, range: expr.range)
-                    .settled(toward: .named(.structure(id)), by: self).map { .typed($0) }
+                    .settled(toward: type, by: self).map { .typed($0) }
             } else {
                 member(named: name, at: nameRange, of: base, in: expr.range, under: self, holdsParts: false)
             }
@@ -430,6 +429,13 @@ struct ExpressionChecker {
         return (CheckedPlace(root: .temporary(held)), held.type)
     }
 
+    /// A qualified case such as `State.idle` produces a value even when it starts a longer expression.
+    private func enumType(ofCase name: borrowing String, on base: borrowing Expr) -> RayoType? {
+        guard case .name(let owner) = base.kind, case .named(.structure(let id))? = names.type(named: owner),
+              file.declarations.types.cases(of: id)?.contains(where: { $0.name == name }) == true else { return nil }
+        return .named(.structure(id))
+    }
+
     /// Checks an expression that names a place under the given rules. The flag says whether the place goes on into
     /// a field or an element of it, as the base of a longer place does.
     private func place(_ expr: Expr, under rules: some PlaceRules, holdsParts: Bool) -> TypedPlace? {
@@ -437,7 +443,11 @@ struct ExpressionChecker {
         // A member names a field of the place its base names, or a value property, whose value the rules may let a
         // place hold.
         case .member(let base, let name, let nameRange):
-            memberPlace(named: name, at: nameRange, of: base, in: expr.range, under: rules, holdsParts: holdsParts)
+            if enumType(ofCase: name, on: base) != nil {
+                rules.root(expr, holdsParts: holdsParts)
+            } else {
+                memberPlace(named: name, at: nameRange, of: base, in: expr.range, under: rules, holdsParts: holdsParts)
+            }
 
         // An element steps into an element of the place its base names.
         case .element(let base, let index):

@@ -1,4 +1,5 @@
 import RayoCheckedProgram
+import RayoSource
 
 /// Lowers one function's body, statements and expressions alike, into its control-flow graph, and makes the IR
 /// body of it.
@@ -14,6 +15,8 @@ struct FunctionLowering: ~Copyable {
     var mutablePointers: [LocalID: LocalID] = [:]
     /// The loops around the code being lowered, innermost last.
     var loops: [Loop] = []
+    /// A loop jump exits only the guards entered inside that loop.
+    var guardSubjects: [(place: Place, range: SourceRange, loopDepth: Int)] = []
 
     init(builder: consuming FunctionBuilder) {
         self.builder = builder

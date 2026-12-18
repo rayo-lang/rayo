@@ -84,6 +84,10 @@ public struct CheckedPrinter: ~Copyable {
         case .binding(let local, let range, let value):
             line("bind %\(local.index) \(text(of: range))", depth)
             if let value { write(value, depth: depth + 1) }
+        case .guardScope(let subject, let statements):
+            line("guard", depth)
+            write(subject, depth: depth + 1)
+            write(statements, depth: depth + 1)
         case .assign(let place, let value):
             line("assign", depth)
             write(place, depth: depth + 1)
