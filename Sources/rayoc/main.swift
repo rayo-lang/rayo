@@ -28,8 +28,11 @@ let standardError = STDERR_FILENO
 func writeAll(_ text: String, to descriptor: Int32) {
     var bytes = Array(text.utf8)[...]
     while !bytes.isEmpty {
+        // Retry interrupted writes without losing any bytes.
         let written = bytes.withUnsafeBytes { writeSome(to: descriptor, $0) }
         if written < 0 && errno == EINTR { continue }
+
+        // After a partial write, send only the remaining bytes.
         if written <= 0 { return }
         bytes = bytes.dropFirst(written)
     }
@@ -52,10 +55,13 @@ _ = _setmode(standardError, _O_BINARY)
 #endif
 
 do {
+    // Resolve the requested operation before opening any files.
     let arguments = Array(CommandLine.arguments.dropFirst())
     try CommandOptions.validate(arguments)
     let options = try Rayoc.parse(arguments)
     let invocation = CompilerInvocation(path: options.file, output: try options.output())
+
+    // Compile against the host file system.
     var files = LocalFileSystem()
     #if RAYO_BENCHMARK
     let measurement = pipeline_begin()
@@ -64,15 +70,20 @@ do {
     #if RAYO_BENCHMARK
     pipeline_end(measurement)
     #endif
+
+    // Keep program dumps separate from diagnostics.
     writeAll(result.standardOutput, to: standardOutput)
     writeAll(result.errors, to: standardError)
     exit(result.exitCode)
 } catch {
+    // A request for help exits successfully without compiling.
     let message = Rayoc.fullMessage(for: error)
     if Rayoc.exitCode(for: error) == .success {
         writeAll(message, to: standardOutput)
         exit(0)
     }
+
+    // Invalid arguments have a distinct exit code from compilation errors.
     writeAll(message + "\n", to: standardError)
     exit(2)
 }

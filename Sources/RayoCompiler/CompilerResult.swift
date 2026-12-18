@@ -21,10 +21,10 @@ public struct CompilerResult: Equatable, Sendable {
         self.init(exitCode: 0, errors: Self.shown(warnings, in: path), diagnostics: consume warnings)
     }
 
-    /// Keep warnings visible if emitting or writing the object file fails.
     static func failure(
         _ error: consuming CompilationError, in path: borrowing String, warnings: consuming [Diagnostic] = [],
     ) -> CompilerResult {
+        // Source errors already have locations. Other failures need a compiler message.
         let message: String
         switch consume error {
         case .rejected(let diagnostics):
@@ -34,6 +34,8 @@ public struct CompilerResult: Equatable, Sendable {
         case .cannotWrite(let file): message = "can't write '\(file)'"
         case .emissionFailed(let reason): message = "internal error: \(reason)"
         }
+
+        // Keep earlier warnings visible when emission or file access fails.
         return CompilerResult(exitCode: 1, errors: shown(warnings, in: path) + "rayoc: \(message)\n",
                               diagnostics: consume warnings)
     }

@@ -4,22 +4,29 @@ public enum Compiler {
     public static func run(
         _ invocation: borrowing CompilerInvocation, files: inout some FileSystem & ~Copyable,
     ) -> CompilerResult {
-        // Each stage needs enough stack for the deepest expression the parser accepts.
+        // Run the stages on a stack large enough for deeply nested expressions.
         let compiled = StageThread.run { () -> CompilerResult in
+            // Stop before parsing if the source is unavailable.
             guard let source = files.read(invocation.path) else {
                 return .failure(.cannotRead, in: invocation.path)
             }
+
+            // Check the diagnostics before delivering the requested output.
             return compile(consume source, for: invocation.output)
                 .finish(sourcePath: invocation.path, files: &files)
         }
+
+        // A missing result means the worker thread never started.
         return compiled ?? .failure(.cannotStartThread, in: invocation.path)
     }
 
-    /// Parse the source and run the stages required by the selected output.
     private static func compile(
         _ source: consuming [UInt8], for output: borrowing CompilerInvocation.Output,
     ) -> any CompilationResult & ~Copyable {
+        // Parse the source and the standard prelude together.
         let parsed = parse(consume source)
+
+        // Run only the stages needed for this output.
         return switch output {
         case .parse: parsed
         case .check: parsed.validate()

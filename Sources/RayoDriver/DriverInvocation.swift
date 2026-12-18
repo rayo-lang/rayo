@@ -13,8 +13,11 @@ struct DriverInvocation {
     let path: String
 
     init(_ arguments: borrowing [String]) throws {
+        // Catch repeated options before the parser discards earlier values.
         try CommandOptions.validate(arguments)
         var parsed = try Rayo.parseAsRoot(copy arguments)
+
+        // Only build and run accept build settings.
         let options: BuildOptions
         switch parsed {
         case let check as Check:
@@ -36,14 +39,19 @@ struct DriverInvocation {
             try parsed.run()
             throw ValidationError("Expected a subcommand.")
         }
+
+        // Apply the same defaults to both commands.
         path = options.file
         mode = options.mode ?? .release
         linker = options.linker
     }
 
     static func message(for error: any Error) -> CommandResult {
+        // End the message on its own line, including the top-level help screen.
         let text = Rayo.fullMessage(for: error)
         let message = text.hasSuffix("\n") ? text : text + "\n"
+
+        // Send help to standard output and invalid arguments to standard error.
         return if Rayo.exitCode(for: error) == .success {
             CommandResult(exitCode: 0, output: message, errors: "")
         } else {

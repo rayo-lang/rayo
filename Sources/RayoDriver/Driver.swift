@@ -1,15 +1,15 @@
 import Foundation
 import RayoLLVMInstall
 
-/// The driver, `rayo`, which has the compiler, `rayoc`, compile a source file, and links and runs the program.
+/// Checks, builds and runs Rayo programs using the host toolchain.
 public enum Driver {
-    /// Runs `rayo` with `arguments`, which exclude the program's name. It compiles with the `rayoc` at `compiler`,
-    /// and `build` and `run` run each link tool from the first of `linkTools` that holds it; `environment` is the
-    /// environment those tools and a program run in.
+    /// Runs a command with the supplied compiler and environment. Pass the arguments after `rayo` and list
+    /// linker locations in search order.
     public static func run(
         _ arguments: [String], compiler: URL, processOutput: ProcessOutput = .captured,
         environment: [String: String] = ProcessInfo.processInfo.environment, linkTools: [LinkTools] = [.installed],
     ) async -> CommandResult {
+        // Handle help and invalid arguments before starting any tools.
         let invocation: DriverInvocation
         do {
             invocation = try DriverInvocation(arguments)
@@ -17,14 +17,15 @@ public enum Driver {
             return DriverInvocation.message(for: error)
         }
 
-        // Run the command the arguments ask for, with the host's tools.
+        // Configure the host tools with the selected linker and process settings.
         let toolchain = Toolchain(compiler: compiler, linkTools: linkTools, linker: invocation.linker,
                                   output: processOutput, environment: environment)
         let command = CommandRun(invocation: invocation, toolchain: toolchain)
+
+        // Preserve the compiler's exit status when it rejects the source.
         do {
             return try await command.result()
         } catch {
-            // A command that stops is reported with why.
             return result(of: error)
         }
     }
@@ -56,30 +57,34 @@ public enum Driver {
             }
         }
 
-        /// Checks the file, and writes nothing but what `rayoc` wrote.
+        /// Return the compiler's diagnostics without producing an executable.
         private func check() async throws(CommandError) -> CommandResult {
             let errors = try await toolchain.check(invocation.path)
-
             return CommandResult(exitCode: 0, output: "", errors: errors)
         }
 
         /// Compiles the file to an executable beside it, and writes nothing but what `rayoc` wrote.
         private func build() async throws(CommandError) -> CommandResult {
+            // Validate the destination before compiling.
             let executable = try executable(building: invocation.path)
 
+            // Link while the temporary object file still exists.
             let compiled = try await toolchain.compile(invocation.path, mode: invocation.mode) {
                 objectFile throws(CommandError) in try await toolchain.link(objectFile, to: executable)
             }
 
+            // A successful build can still produce warnings.
             return CommandResult(exitCode: 0, output: "", errors: compiled.errors)
         }
 
-        /// Compiles the file and runs it, and gives what the run gave, after what `rayoc` wrote.
+        /// Forward the program's output and exit status.
         private func runProgram() async throws(CommandError) -> CommandResult {
+            // Run the temporary executable before the toolchain removes it.
             let compiled = try await toolchain.compile(invocation.path, mode: invocation.mode) {
                 objectFile throws(CommandError) in try await toolchain.linkAndRun(objectFile)
             }
 
+            // Show compiler warnings before the program's own error output.
             return CommandResult(exitCode: compiled.value.exitCode, output: compiled.value.output,
                                  errors: compiled.errors + compiled.value.errors)
         }
@@ -87,15 +92,16 @@ public enum Driver {
         /// Returns the executable for the source at `path`: the same path without `.rayo`, and on Windows with
         /// `.exe`. Fails when `path` doesn't end in `.rayo`, or has no name before it.
         private func executable(building path: String) throws(CommandError) -> URL {
-            // A path that doesn't end in '.rayo' isn't a source's, and where executables take no extension it would
-            // name the source itself.
+            // Require a source extension so the executable cannot overwrite the source.
             guard path.hasSuffix(".rayo") else { throw .failed("'\(path)' doesn't end in '.rayo'") }
+
+            // Reject names that would resolve to a directory after removing the extension.
             let name = URL(fileURLWithPath: path).lastPathComponent.dropLast(".rayo".count)
-            // An empty name, '.' or '..' names no program, and where executables take no extension it would name the
-            // source's own directory.
             guard !name.isEmpty && name != "." && name != ".." else {
                 throw .failed("'\(path)' has no name before '.rayo'")
             }
+
+            // Keep the source directory and use the platform's executable suffix.
             return URL(fileURLWithPath: Executable.fileName(String(path.dropLast(".rayo".count))))
         }
     }

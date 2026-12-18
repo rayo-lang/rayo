@@ -27,13 +27,15 @@ extension Compiler {
         SourcePaths([.compiled: copy path, preludeFile: Std.preludePath])
     }
 
-    /// Parse both files even if one is invalid so diagnostics include both sources.
     static func parse(
         _ source: consuming [UInt8], prelude: consuming [UInt8] = Std.prelude,
     ) -> Compilation<ParsedProgram> {
+        // Collect errors from both files even if the first one fails to parse.
         var errors: [Diagnostic] = []
         let file = syntaxTree(of: consume source, in: .compiled, errors: &errors)
         let standard = syntaxTree(of: consume prelude, in: preludeFile, errors: &errors)
+
+        // Semantic checking needs a syntax tree for each file.
         guard let file, let standard else { return Compilation(value: nil, diagnostics: consume errors) }
         let parsed = ParsedProgram(file: consume file, prelude: consume standard)
         return Compilation(value: consume parsed, diagnostics: consume errors)
@@ -48,11 +50,13 @@ extension Compiler {
         return tree
     }
 
-    /// Lower the checked program to IR and end each access at its last use.
     static func lowerAndCheckOwnership(
         _ checked: borrowing CheckedProgram, errors: inout [Diagnostic],
     ) -> IRProgram {
+        // Make the program's control flow explicit for ownership checking.
         let ir = Lowering.lower(checked)
+
+        // End each access at its last use and collect errors from every function.
         let (owned, found) = OwnershipChecker.check(ir)
         errors += found.values.joined()
         return consume owned
