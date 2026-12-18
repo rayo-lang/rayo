@@ -44,12 +44,23 @@ struct WhenChecker: ~Copyable {
         }
     }
 
-    func statement(_ match: borrowing WhenExpr) -> CheckedExpr? {
-        guard let value = check(match, asStatement: true) else { return nil }
-        return expressions.settled(consume value, expecting: Expectation(.void, at: .statement))
+    func statement(_ match: borrowing WhenExpr) -> [CheckedStmt]? {
+        guard let arms = check(match, asStatement: true) else { return nil }
+        // The only arm of an exhaustive match always runs, so its moves and assignments are definite.
+        if arms.branches.count == 1 { return arms.prefix + arms.branches[0].1.statements }
+
+        guard let value = joined(arms.branches, prefix: arms.prefix),
+              let result = expressions.settled(consume value, expecting: Expectation(.void, at: .statement))
+        else { return nil }
+        return [.expression(consume result)]
     }
 
-    func check(_ match: borrowing WhenExpr, asStatement: borrowing Bool) -> CheckedValue? {
+    func value(of match: borrowing WhenExpr) -> CheckedValue? {
+        guard let arms = check(match, asStatement: false) else { return nil }
+        return joined(arms.branches, prefix: arms.prefix)
+    }
+
+    private func check(_ match: borrowing WhenExpr, asStatement: borrowing Bool) -> Arms? {
         names.enterBlock()
         defer { names.leaveBlock() }
         guard let subject = subject(of: match.subject) else { return nil }
@@ -69,17 +80,18 @@ struct WhenChecker: ~Copyable {
             return nil
         }
 
-        var prefix = subject.prefix
+        result.prefix = subject.prefix
         // Even an irrefutable match evaluates its subject and checks that it holds a value.
         if result.branches.count == 1 {
             let read = CheckedExpr(kind: .place(subject.place, .lend), type: subject.type, range: match.subject.range)
-            prefix.append(.expression(read))
+            result.prefix.append(.expression(consume read))
         }
-        return joined(result.branches, prefix: consume prefix)
+        return consume result
     }
 
     /// Guarded alternatives contribute branches but cannot guarantee coverage.
     private struct Arms: ~Copyable {
+        var prefix: [CheckedStmt] = []
         var coverage: [String: [[PatternCoverage]]] = [:]
         var branches: [(CheckedExpr, IfValue.Branch)] = []
     }

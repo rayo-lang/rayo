@@ -140,7 +140,7 @@ struct ExpressionChecker {
         case .if(let ifExpr):
             IfChecker(expressions: self).value(of: ifExpr, in: expr.range).map { .waiting($0) }
         case .when(let match):
-            WhenChecker(expressions: self, range: expr.range).check(match, asStatement: false)
+            WhenChecker(expressions: self, range: expr.range).value(of: match)
 
         // `unsafe` before an expression is an `unsafe` block around it, which runs no statements.
         case .unsafe(let operand):

@@ -3,6 +3,95 @@ import RayoLoweringTestSupport
 import Testing
 
 struct EnumTests {
+    @Test func `an exhaustive single arm has no path around its body`() throws {
+        let program = try lowered("""
+            enum Only { case item(Int) }
+            func main() {
+                let e = Only.item(5)
+                when consume e { .item(n) { _ = n } }
+            }
+            """)
+        let body = try program.body(of: "main.main()")
+        #expect(!body.blocks.contains { block in
+            if case .branch = block.terminator { return true }
+            return false
+        })
+    }
+
+    @Test func `a mutable match preserves the identity of each distinct payload binding`() throws {
+        let program = try lowered("""
+            enum Pair { case values(Int, Int) }
+            func main() {
+                var p = Pair.values(1, 2)
+                when mutable p { .values(a, b) { a += b; b += 1 } }
+            }
+            """)
+        let body = try program.body(of: "main.main()")
+        let bindings = body.mutableBindings.values.compactMap { id -> String? in
+            guard case .source(let name, _, _, _) = body.locals[id.index] else { return nil }
+            return name
+        }
+        #expect(bindings.filter { $0 == "a" }.count == 1)
+        #expect(bindings.filter { $0 == "b" }.count == 1)
+    }
+
+    @Test func `a borrowed match never moves its subject`() throws {
+        let program = try lowered("""
+            enum E { case idle, hit(Int) }
+            func main() {
+                let e = E.hit(5)
+                when &e { .hit(n) { _ = copy n } .idle {} }
+            }
+            """)
+        let body = try program.body(of: "main.main()")
+        let index = try #require(body.locals.firstIndex {
+            if case .source("e", _, _, _) = $0 { return true }
+            return false
+        })
+        var reads = 0
+        for block in body.blocks {
+            block.forEachEffect { effect in
+                switch effect {
+                case .move(let place, _) where place.local?.index == index: Issue.record("moved borrowed e")
+                case .begin(_, let access) where access.place.local?.index == index:
+                    #expect(access.kind == .read)
+                    reads += 1
+                default: break
+                }
+            }
+        }
+        #expect(reads == 1)
+    }
+
+    @Test func `the tag counts cases independently of payload size and method position`() throws {
+        let program = try lowered("""
+            enum Event {
+                case stop, pair(Int, ready: Bool)
+                func done() -> Bool { self == .stop }
+                case pause, resume(Int)
+            }
+            func main() {}
+            """)
+        let lines = IRPrinter.text(of: program).split(separator: "\n").filter { $0.hasPrefix("  case ") }
+        #expect(lines == ["  case 0 stop", "  case 1 pair(Int, ready: Bool)", "  case 2 pause", "  case 3 resume(Int)"])
+    }
+
+    @Test func `a guarded match calls the subject producer only once`() throws {
+        let program = try lowered("""
+            enum Event { case idle, hit(Int) }
+            func make() -> Event { .hit(4) }
+            func main() {
+                when make() {
+                    .hit(n) where n > 0 { _ = n }
+                    .hit(_) {}
+                    .idle {}
+                }
+            }
+            """)
+        let lines = IRPrinter.text(of: program).split(separator: "\n")
+        #expect(lines.filter { $0.contains("call \"main.make()\"") }.count == 1)
+    }
+
     @Test(arguments: [("idle, chase(target: Int)", 1), ("chase(target: Int), idle", 0)])
     func `the printed tag follows the case position even if no code constructs the other case`(
         cases: consuming String, tag: consuming Int

@@ -95,7 +95,7 @@ struct BodyChecker {
         case .expression(let expr):
             if case .when(let match) = expr.kind {
                 let checker = WhenChecker(expressions: expressions, range: expr.range)
-                return [checker.statement(match).map(CheckedStmt.expression)]
+                return checker.statement(match)?.map(Optional.some) ?? [nil]
             }
             return [checkUnused(expr).map { .expression($0) }]
         case .drop(let value):
