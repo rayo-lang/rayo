@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import RayoLoweringTestSupport
 import RayoSemaTestSupport
@@ -25,7 +25,7 @@ func expectLowering(
     try expectLowering(of: "func main() {\n\(body)\n}", toMatch: name, seeing: prelude, sourceLocation: sourceLocation)
 }
 
-extension IRProgram {
+extension IRModule {
     /// The body of the function whose ID is at `index`.
     func body(at index: Int) -> IRBody {
         // A test asks only for the body of a function its source writes, which has one.

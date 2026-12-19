@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 
 /// The types of the places in one function: each local's, and each part's inside it.
@@ -50,6 +50,10 @@ struct PlaceTypes {
             // writes it.
             switch place.steps[step] {
             case .field(let index): text += "." + fields(ofStructAt: place.prefix(step))[index].name
+            case .discriminant:
+                return (text, false)
+            case .payload(let variant, let index):
+                text += ".\(variant.name)[\(index)]"
             case .element(let index): text += "[\(index)]"
             case .elementAt: return (text, false)
             }

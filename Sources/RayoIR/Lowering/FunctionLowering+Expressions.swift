@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// Lowers expressions, from the current block on, as the operations that compute them and the operands that hold
@@ -56,6 +56,8 @@ extension FunctionLowering {
         switch expr.kind {
         // An integer is a constant operand.
         case .integerLiteral(let value, let type): .constant(.integer(value, type))
+        case .caseTag(let variant, let type):
+            .constant(.integer(Int128(variant.index), type))
         // So is a Bool.
         case .boolLiteral(let value): .constant(.bool(value))
         // A place written on its own is read where its position copies its value or is lent it, and moved out of
@@ -78,7 +80,7 @@ extension FunctionLowering {
         // Any other value, an `if`, a copy or a consume included, is computed into a temporary, from where it is read.
         // So a copy is made, and a move made, where the source writes it: a later operand that changes the copied
         // place leaves the copy as it was, and one that uses the consumed place finds it moved.
-        case .copy, .consume, .unary, .binary, .call, .if, .arrayLiteral, .filledArray, .block(_, nil):
+        case .copy, .consume, .discriminant, .unary, .binary, .call, .if, .arrayLiteral, .filledArray, .block(_, nil):
             .read(Place(root: .local(temporary(holding: expr))), at: expr.range)
         // A block's value is its operand, after its statements, so a place it ends in is read where the operation
         // that uses the block reads it.
@@ -109,6 +111,8 @@ extension FunctionLowering {
     private mutating func step(_ step: CheckedPlaceStep) -> PlaceStep {
         switch step {
         case .field(let index, _): .field(index)
+        case .payload(let variant, let index, _):
+            .payload(variant, index)
         case .element(let index, let count, _): elementStep(at: index, below: count)
         }
     }
@@ -155,8 +159,11 @@ extension FunctionLowering {
         switch expr.kind {
         // A constant or a place is an operand as it is, and so is `&&`, `||` or an `if`, which lowers to branches, and
         // a block, which runs its statements first.
-        case .integerLiteral, .boolLiteral, .place, .arrayCount, .binary(.and, _, _), .binary(.or, _, _), .if, .block:
+        case .integerLiteral, .caseTag, .boolLiteral, .place, .arrayCount, .binary(.and, _, _), .binary(.or, _, _),
+             .if, .block:
             .operand(operand(of: expr))
+        case .discriminant(let subject):
+            .discriminant(place(of: subject), at: expr.range)
         // A copy reads the place it copies, whatever its position does with the value.
         case .copy(let place):
             .operand(.read(self.place(of: place), at: expr.range))
@@ -241,6 +248,11 @@ extension FunctionLowering {
     /// value straight into the `ref let`'s local that `destination` names.
     private mutating func lowerIf(_ condition: CheckedExpr, _ then: CheckedBranch, _ otherwise: CheckedBranch,
                                   into destination: Destination?, borrowsPlaces: Bool) {
+        if let selection = DiscriminantSwitch(condition, then: then, otherwise: otherwise) {
+            lowerSwitch(consume selection, into: destination, borrowsPlaces: borrowsPlaces)
+            return
+        }
+
         // Compute the condition, and make the blocks of the two branches and of the join after them.
         let conditionValue = operand(of: condition)
         let thenBlock = builder.newBlock()
@@ -252,6 +264,29 @@ extension FunctionLowering {
         lower(then, into: destination, borrowsPlaces: borrowsPlaces)
         builder.end(with: .goto(join), continuingIn: elseBlock)
         lower(otherwise, into: destination, borrowsPlaces: borrowsPlaces)
+        builder.end(with: .goto(join), continuingIn: join)
+    }
+
+    /// Grouped cases share a block. Each arm writes to the same destination before control rejoins.
+    private mutating func lowerSwitch(
+        _ selection: consuming DiscriminantSwitch, into destination: consuming Destination?,
+        borrowsPlaces: consuming Bool,
+    ) {
+        let selector = operand(of: selection.selector)
+        let blocks = selection.arms.map { _ in builder.newBlock() }
+        let fallback = builder.newBlock()
+        let join = builder.newBlock()
+        let targets = zip(selection.arms, blocks).flatMap { arm, block in
+            arm.tags.map { SwitchTarget(value: $0, block: block) }
+        }
+        let dispatch = Terminator.switchInt(selector, cases: targets, otherwise: fallback)
+        builder.end(with: dispatch, continuingIn: blocks[0])
+        for (index, arm) in selection.arms.enumerated() {
+            lower(arm.body, into: destination, borrowsPlaces: borrowsPlaces)
+            let next = index + 1 < blocks.count ? blocks[index + 1] : fallback
+            builder.end(with: .goto(join), continuingIn: next)
+        }
+        lower(selection.fallback, into: destination, borrowsPlaces: borrowsPlaces)
         builder.end(with: .goto(join), continuingIn: join)
     }
 

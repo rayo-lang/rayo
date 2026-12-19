@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// An `unsafe` block used for its value, or `unsafe` before an expression, checked on its own: the statements it runs,

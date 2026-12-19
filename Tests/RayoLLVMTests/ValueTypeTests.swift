@@ -1,5 +1,5 @@
 @testable import RayoLLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import Testing
 
 @Suite("The LLVM types of values")

@@ -1,6 +1,7 @@
 import RayoDiagnostics
 import Testing
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 private func errors(_ source: String) -> [ErrorCode] {
     Parser.parse(source).diagnostics.map(\.code)

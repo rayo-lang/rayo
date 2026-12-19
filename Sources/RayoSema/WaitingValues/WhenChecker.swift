@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -8,8 +8,8 @@ struct WhenChecker: ~Copyable {
     let expressions: ExpressionChecker
     let range: SourceRange
     private var names: NameScopes { expressions.names }
-    private var declarations: Declarations { expressions.file.declarations }
-    private var errors: ErrorList { expressions.file.errors }
+    private var declarations: Declarations { expressions.module.declarations }
+    private var errors: ErrorList { expressions.module.errors }
 
     /// The place inspected by the tests and how a selected arm takes its parts.
     private struct Subject {
@@ -32,8 +32,7 @@ struct WhenChecker: ~Copyable {
     private struct Pattern {
         var test: CheckedExpr
         var bindings: [Binding] = []
-        let name: String
-        let index: Int
+        let variant: EnumCaseID
         let count: Int
         var parts: [PatternCoverage] = []
     }
@@ -135,7 +134,7 @@ struct WhenChecker: ~Copyable {
             }
             signature = consume bound
 
-            if arm.condition == nil { result.coverage[pattern.name, default: []].append(pattern.parts) }
+            if arm.condition == nil { result.coverage[pattern.variant.name, default: []].append(pattern.parts) }
             patterns.append(consume pattern)
         }
 
@@ -217,8 +216,12 @@ struct WhenChecker: ~Copyable {
             return nil
         }
 
-        let test = tagTest(place, index: index, count: cases.count, at: syntax.range)
-        var result = Pattern(test: consume test, name: consume name, index: index, count: cases.count)
+        let variant = EnumCaseID(index: index, name: consume name)
+        let scalar = EnumCase.tagType(forCount: cases.count)
+        let actual = CheckedExpr(kind: .discriminant(copy place), type: .scalar(scalar), range: syntax.range)
+        let tag = CheckedExpr(kind: .caseTag(variant, scalar), type: .scalar(scalar), range: syntax.range)
+        let test = CheckedExpr(kind: .binary(.equal, consume actual, consume tag), type: .bool, range: syntax.range)
+        var result = Pattern(test: consume test, variant: variant, count: cases.count)
         if arguments == nil { result.parts = Array(repeating: .any, count: cases[index].fields.count) }
         for (argument, field) in zip(arguments ?? [], cases[index].fields) {
             let offset = field - cases[index].fields.lowerBound
@@ -226,22 +229,11 @@ struct WhenChecker: ~Copyable {
                 errors.report(.invalidPattern(name: type.description), at: argument.range)
                 return nil
             }
-            let part = place.appending(.field(field, range: argument.range))
+            let part = place.appending(.payload(variant, offset, range: argument.range))
             let fieldType = declarations.types.fields(of: id)[field].type
             guard add(argument.value, at: consume part, of: consume fieldType, to: &result) else { return nil }
         }
         return result
-    }
-
-    private func tagTest(
-        _ place: borrowing CheckedPlace, index: borrowing Int, count: borrowing Int, at site: consuming SourceRange,
-    ) -> CheckedExpr {
-        let scalar = EnumCase.tagType(forCount: count)
-        let tag = place.appending(.field(0, range: site))
-        let actual = CheckedExpr(kind: .place(consume tag, .lend), type: .scalar(scalar), range: site)
-        let literal = CheckedExprKind.integerLiteral(Int128(copy index), scalar)
-        let expected = CheckedExpr(kind: consume literal, type: actual.type, range: consume site)
-        return binary(.equal, consume actual, consume expected)
     }
 
     private func add(
@@ -272,7 +264,7 @@ struct WhenChecker: ~Copyable {
             guard let nested = self.pattern(part, in: place, of: type) else { return false }
             pattern.test = binary(.and, pattern.test, nested.test)
             pattern.bindings += nested.bindings
-            pattern.parts.append(.choice(Int128(nested.index), of: Int128(nested.count), parts: nested.parts))
+            pattern.parts.append(.choice(Int128(nested.variant.index), of: Int128(nested.count), parts: nested.parts))
         }
         return true
     }

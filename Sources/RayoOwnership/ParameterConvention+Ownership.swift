@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// What each parameter convention means to this stage's checks of what a function stores and reads, which take it
 /// from here alone; `MoveSource` says which parameters may be moved out of. Every parameter holds its argument from

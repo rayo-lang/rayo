@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 extension CIntegerAlias {
     /// The type the alias names on `target`, which errors call by the alias.

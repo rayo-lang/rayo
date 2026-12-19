@@ -1,8 +1,8 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// What a call does once it has chosen the signature it reaches: call a function, or make an array.
 enum CallTarget {
-    /// A function the file declares, or a built-in, which the call calls with its arguments.
+    /// A function the module declares, or a built-in, which the call calls with its arguments.
     case callee(Callee)
     /// A built-in method of the receiver's type, which the call calls with the receiver before its arguments.
     case method(Builtin, receiver: CheckedExpr)
@@ -13,7 +13,7 @@ enum CallTarget {
     case filledArray
 
     /// The checked call that passes `arguments`, each settled to its parameter's type, to the target, whose
-    /// parameters are `parameters` and whose result is a value of `result`, among the file's `types`.
+    /// parameters are `parameters` and whose result is a value of `result`, among the module's `types`.
     func call(
         passing arguments: [CheckedExpr], to parameters: [Parameter], returning result: RayoType,
         among types: NamedTypes,

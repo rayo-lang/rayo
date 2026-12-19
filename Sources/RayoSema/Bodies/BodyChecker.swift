@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -9,10 +9,10 @@ struct BodyChecker {
 
     /// A checker of the body of `function`, which `signature` declares, with a method's `self` and the parameters as
     /// its first locals, reporting what in them can't be declared.
-    init(file: FileChecker, function: FuncDecl, declaredAs signature: Signature) {
+    init(module: ModuleChecker, function: FuncDecl, declaredAs signature: Signature) {
         // Give the body names and a reachability of its own, which every checker it builds shares.
-        let names = NameScopes(file: file, insideBodyOf: signature.namespace.owningStruct)
-        let expressions = ExpressionChecker(file: file, names: names, reachability: Reachability(target: file.target),
+        let names = NameScopes(module: module, insideBodyOf: signature.namespace.owningStruct)
+        let expressions = ExpressionChecker(module: module, names: names, reachability: Reachability(target: module.target),
                                             jumps: JumpTargets(result: signature.result.type), isInsideUnsafe: false)
         self.init(expressions: expressions)
 
@@ -44,8 +44,8 @@ struct BodyChecker {
     /// The body's locals, indexed by `LocalID`, its parameters first.
     var locals: [CheckedLocal] { expressions.names.locals }
 
-    private var errors: ErrorList { expressions.file.errors }
-    private var declarations: Declarations { expressions.file.declarations }
+    private var errors: ErrorList { expressions.module.errors }
+    private var declarations: Declarations { expressions.module.declarations }
     private var jumps: JumpTargets { expressions.jumps }
     private var bindingChecker: BindingChecker { BindingChecker(expressions: expressions) }
     private var assignmentChecker: AssignmentChecker { AssignmentChecker(expressions: expressions) }
@@ -146,7 +146,7 @@ struct BodyChecker {
     /// with the locals in scope counts where the `static if` stands.
     private func checkStaticIf(_ staticIf: StaticIf<Block>) -> [CheckedStmt?] {
         // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
-        guard let branches = expressions.file.target.branches(of: staticIf, reporting: errors) else {
+        guard let branches = expressions.module.target.branches(of: staticIf, reporting: errors) else {
             errors.taints.taint()
             return [nil]
         }
@@ -166,7 +166,7 @@ struct BodyChecker {
     /// on past it, where later code may read it.
     private func namesKeptElsewhere(assignedBy taken: Block?, in staticIf: StaticIf<Block>) -> Set<String> {
         guard let taken else { return [] }
-        let overwrittenElsewhere = expressions.file.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
+        let overwrittenElsewhere = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
             branch.map { BranchUses(of: $0).overwritten } ?? []
         }
         return BranchUses(of: taken).assigned.filter { name in

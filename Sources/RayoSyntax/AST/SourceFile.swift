@@ -2,6 +2,9 @@ public import RayoSource
 
 /// A parsed file: its top-level items, and the source and tokens they were parsed from.
 public struct SourceFile: Sendable {
+    /// Even an empty file has an end-of-file token with its source ID.
+    public var id: SourceFileID { tokens[0].range.file }
+
     /// The file's top-level declarations and `static if`s, in source order, the declarations that failed to parse
     /// among them.
     public var items: [FileItem]

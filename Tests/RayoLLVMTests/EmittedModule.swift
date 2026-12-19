@@ -5,7 +5,9 @@ import Testing
 
 /// Emits `executable` into a new module for the host, as `build` does, and runs `checks` on the module.
 func withEmitted(
-    _ executable: IRExecutable, in build: Build = .debug, _ checks: (borrowing Module) throws -> Void,
+    _ executable: BuildProduct,
+    in build: Build = .debug,
+    _ checks: (borrowing Module) throws -> Void,
 ) throws {
     try withProgramModule(for: build) { programModule in
         programModule.emit(executable)

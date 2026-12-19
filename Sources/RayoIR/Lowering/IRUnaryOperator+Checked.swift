@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 extension IRUnaryOperator {
     /// The IR operator that the checked `op` lowers to.

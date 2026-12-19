@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// One of the integers, Bools and pointers a value splits into: where it lies inside the value, and its type.
 struct Scalar: Equatable {

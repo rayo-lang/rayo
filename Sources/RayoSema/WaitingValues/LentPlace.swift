@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// `&place`, checked on its own: the place it lends, the type of the value the place holds, and where the source

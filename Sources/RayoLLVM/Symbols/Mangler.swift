@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// Spells each Rayo function as the symbol its object code knows it by, in Rayo's own scheme. Every type is spelled
 /// alike, by its module, its name and its generic arguments, and a module or a type that the symbol has spelled already
@@ -31,14 +31,14 @@ struct Mangler {
             spell(function.module)
             spelled += "F"
         case .staticFunction(let owner), .method(let owner):
-            spell(SpelledType(.named(.structure(owner))))
+            spell(SpelledType(.named(.structure(owner)), in: function.module))
             let tag = if case .method = function.owner { "M" } else { "S" }
             spelled += tag
         }
         spelled += Self.word(function.ownName)
         for parameter in function.parameters {
             spelled += Self.word(parameter.label ?? "") + parameter.convention.mangledCode
-            spell(SpelledType(parameter.type))
+            spell(SpelledType(parameter.type, in: function.module))
         }
         spelled += "E"
     }

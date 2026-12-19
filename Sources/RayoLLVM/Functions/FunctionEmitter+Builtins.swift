@@ -1,5 +1,5 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import RayoSource
 
@@ -9,7 +9,7 @@ extension FunctionEmitter {
     /// `destination` when there is one.
     func call(
         _ builtin: Builtin, passing arguments: [CallArgument], into destination: Place?, at range: SourceRange,
-        in program: borrowing ProgramEmitter,
+        in program: borrowing ModuleEmitter,
     ) {
         switch builtin {
         // A conversion between the integer types runs in place, with no call.
@@ -55,7 +55,7 @@ extension FunctionEmitter {
     /// the source measures at `range`, and stores it in `destination` when there is one.
     private func measure(
         from start: CallArgument, to end: CallArgument, over pointee: RayoType, into destination: Place?,
-        at range: SourceRange, in program: borrowing ProgramEmitter,
+        at range: SourceRange, in program: borrowing ModuleEmitter,
     ) {
         let startAddress = address(passedBy: start, with: program.builder)
         let endAddress = address(passedBy: end, with: program.builder)
@@ -80,7 +80,7 @@ extension FunctionEmitter {
     /// makes at `range`, and stores the converted value in `destination` when there is one.
     private func convert(
         _ argument: CallArgument, from source: ScalarType, to target: ScalarType, into destination: Place?,
-        at range: SourceRange, in program: borrowing ProgramEmitter,
+        at range: SourceRange, in program: borrowing ModuleEmitter,
     ) {
         let integer = whole(value(of: argument, with: program.builder), with: program.builder)
         let converted = operators.emitConversion(of: integer, from: source, to: target, at: range, in: program)

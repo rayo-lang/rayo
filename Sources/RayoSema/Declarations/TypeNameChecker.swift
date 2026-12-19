@@ -1,16 +1,16 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 import RayoSyntax
 
-/// Declares the names of a file's types, of every kind, before anything resolves a type, so that a type may name any
-/// type of the file. Types of every kind share one namespace.
+/// Declares the names of a module's types, of every kind, before anything resolves a type, so that a type may name any
+/// type of the module. Types of every kind share one namespace.
 struct TypeNameChecker {
     let errors: ErrorList
 
-    /// Declares the name of each type among `topLevel`, the file's top-level declarations, in `declarations`, in
+    /// Declares the name of each type among `topLevel`, the module's top-level declarations, in `declarations`, in
     /// source order, and returns the ID of the type each of them declares, nil for one that declares no type or gets
     /// no ID. A type whose name is `_` or another type's is reported, and gets no ID. A type whose name belongs to the
-    /// file's functions is reported, and still declared. A type whose declaration failed to parse after its name
+    /// module's functions is reported, and still declared. A type whose declaration failed to parse after its name
     /// takes the name, so its uses find it, and gets no ID.
     func declare(_ topLevel: [Declaration], in declarations: inout Declarations) -> [TypeID?] {
         var ids: [TypeID?] = []
@@ -37,7 +37,7 @@ struct TypeNameChecker {
     }
 
     /// Whether a type may take `name`, which is written at `range`. Reports a name that is `_` or another type's,
-    /// which the type can't take, and one that belongs to the file's functions, which it still takes.
+    /// which the type can't take, and one that belongs to the module's functions, which it still takes.
     private func takesName(_ name: String, at range: SourceRange, in declarations: Declarations) -> Bool {
         guard errors.isNaming(name, at: range) else { return false }
         // A type before it holds the name already, whatever its kind.
@@ -56,7 +56,7 @@ struct TypeNameChecker {
 }
 
 private extension TypeID {
-    /// Gives the types a file declares their IDs in source order, numbering each kind apart, so that each type lies
+    /// Gives the types a module declares their IDs in source order, numbering each kind apart, so that each type lies
     /// at its ID's index in its kind's table.
     struct Numbering {
         private var structCount = 0

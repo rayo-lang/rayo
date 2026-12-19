@@ -1,11 +1,11 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
 
 /// Checks expressions: the names they use, their operators' operands, and the types they give.
 struct ExpressionChecker {
-    let file: FileChecker
+    let module: ModuleChecker
     let names: NameScopes
     /// Where a run of the body being checked can go.
     let reachability: Reachability
@@ -14,17 +14,17 @@ struct ExpressionChecker {
     /// Whether the code being checked lies inside `unsafe`, which an operation the compiler can't check needs.
     let isInsideUnsafe: Bool
 
-    private var errors: ErrorList { file.errors }
+    private var errors: ErrorList { module.errors }
 
     /// A checker of the expressions in the body of a loop that the code being checked holds.
     var insideLoop: ExpressionChecker {
-        ExpressionChecker(file: file, names: names, reachability: reachability, jumps: jumps.insideLoop,
+        ExpressionChecker(module: module, names: names, reachability: reachability, jumps: jumps.insideLoop,
                           isInsideUnsafe: isInsideUnsafe)
     }
 
     /// A checker of the expressions inside an `unsafe` block, or after `unsafe`, that the code being checked holds.
     var insideUnsafe: ExpressionChecker {
-        ExpressionChecker(file: file, names: names, reachability: reachability, jumps: jumps, isInsideUnsafe: true)
+        ExpressionChecker(module: module, names: names, reachability: reachability, jumps: jumps, isInsideUnsafe: true)
     }
 
     /// Reports `operation`, which the source writes at `range`, where it lies outside `unsafe`. The code keeps its
@@ -36,14 +36,14 @@ struct ExpressionChecker {
     /// Whether a value of `pointee` takes memory, which `operation`, written at `range`, needs to reach such a value
     /// at an address, or to step from one to the next, reporting it where it takes none.
     func takesMemory(_ pointee: RayoType, for operation: String, at range: SourceRange) -> Bool {
-        if file.declarations.types.takesMemory(pointee) { return true }
+        if module.declarations.types.takesMemory(pointee) { return true }
         errors.report(.emptyPointee(operation: operation, type: typeName(of: pointee)), at: range)
         return false
     }
 
     /// The name an error gives `type`.
     func typeName(of type: RayoType) -> TypeName {
-        file.declarations.typeName(of: type)
+        module.declarations.typeName(of: type)
     }
 
     /// Checks `expr` as the value of a position that expects what `expected` names of it. An untyped value takes the
@@ -205,12 +205,12 @@ struct ExpressionChecker {
         // A place that failed was reported.
         guard let lentPlace = place(operand, under: self) else { return nil }
         guard !lentPlace.place.liesInTemporary else {
-            file.errors.report(.unsupportedLentValue, at: referenceRange)
+            module.errors.report(.unsupportedLentValue, at: referenceRange)
             return nil
         }
 
-        let placeName = file.spelling(of: lentPlace.place.range)
-        file.errors.report(.mutableOfReference(place: placeName), at: range)
+        let placeName = module.spelling(of: lentPlace.place.range)
+        module.errors.report(.mutableOfReference(place: placeName), at: range)
         return nil
     }
 
@@ -381,7 +381,7 @@ struct ExpressionChecker {
         // An operand that failed was reported.
         guard let settledLeft, let settledRight else { return nil }
         if checkedOp == .equal || checkedOp == .notEqual, settledLeft.type == settledRight.type,
-           case .named(.structure(let id)) = settledLeft.type, let cases = file.declarations.types.cases(of: id),
+           case .named(.structure(let id)) = settledLeft.type, let cases = module.declarations.types.cases(of: id),
            settledLeft.type.isImplicitlyCopyable || isEmptyCase(leftExpr, among: cases)
                || isEmptyCase(rightExpr, among: cases) {
             let tag = EnumCase.tagType(forCount: cases.count)
@@ -411,8 +411,7 @@ struct ExpressionChecker {
             temporary(holding: value)?.place
         }
         guard let place else { return nil }
-        let field = place.appending(.field(0, range: value.range))
-        return CheckedExpr(kind: .place(field, .lend), type: .scalar(tag), range: value.range)
+        return CheckedExpr(kind: .discriminant(consume place), type: .scalar(tag), range: value.range)
     }
 
     /// Checks an expression that names a place, such as `e.stats.hp` or `e.party[i]`, under the rules of the position
@@ -425,14 +424,16 @@ struct ExpressionChecker {
     /// The temporary that holds `value`, as a place, or nil after reporting a value too large for the stack, where a
     /// temporary lies.
     func temporary(holding value: CheckedExpr) -> TypedPlace? {
-        guard let held = file.declarations.fittingOnStack(value, reporting: errors) else { return nil }
+        guard let held = module.declarations.fittingOnStack(value, reporting: errors) else {
+            return nil
+        }
         return (CheckedPlace(root: .temporary(held)), held.type)
     }
 
     /// A qualified case such as `State.idle` produces a value even when it starts a longer expression.
     private func enumType(ofCase name: borrowing String, on base: borrowing Expr) -> RayoType? {
         guard case .name(let owner) = base.kind, case .named(.structure(let id))? = names.type(named: owner),
-              file.declarations.types.cases(of: id)?.contains(where: { $0.name == name }) == true else { return nil }
+              module.declarations.types.cases(of: id)?.contains(where: { $0.name == name }) == true else { return nil }
         return .named(.structure(id))
     }
 
@@ -553,7 +554,7 @@ struct ExpressionChecker {
         // A base that failed was reported.
         guard let holder = place(base, under: rules, holdsParts: true) else { return nil }
 
-        switch file.declarations.member(named: name, of: holder.type) {
+        switch module.declarations.member(named: name, of: holder.type) {
         // A field is the part of its base's place that holds it, where the rules admit it here; one they don't was
         // reported.
         case .field(let index, let field)?:
@@ -640,14 +641,14 @@ struct ExpressionChecker {
     /// address.
     private func pointerElement(at index: CheckedExpr?, of pointer: TypedPlace, pointingTo pointee: RayoType,
                                 in range: SourceRange) -> TypedPlace? {
-        let operation = file.spelling(of: range)
+        let operation = module.spelling(of: range)
         requireUnsafe(for: operation, at: range)
         guard takesMemory(pointee, for: operation, at: range), let index, let start = pointerValue(at: pointer) else {
             return nil
         }
 
         // The index converts to an Int, which panics where it doesn't fit and overflow checks are on.
-        let types = file.declarations.types
+        let types = module.declarations.types
         let toInt = Signature(of: .conversion(from: .uint, to: .int))
         let conversion = toInt.target.call(passing: [index], to: toInt.parameters, returning: .int, among: types)
         let offset = CheckedExpr(kind: conversion, type: .int, range: index.range)

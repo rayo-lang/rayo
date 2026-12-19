@@ -3,17 +3,27 @@ import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// The codes of the errors and warnings that checking `source` reports, and whether the checked program holds a body
 /// for its `main`, which the stages after checking would go on to check, or nil where it declares no `main`.
 private func checked(_ source: String) -> (errors: [ErrorCode], mainHasBody: Bool?) {
     let (file, syntaxErrors) = Parser.parse(source)
-    let (program, checkErrors, _) = Checker.check(file, seeing: standInPrelude, for: .host)
+    let (program, checkErrors) = Checker.check(.init([file]), seeing: .init([standInPrelude], named: .std), for: .host)
     let main = program.functions.ids.first { program.functions[$0].name == "main()" }
     return ((syntaxErrors + checkErrors).inSourceOrder.map(\.code), main.map { program.bodies[$0] != nil })
 }
 
 struct ErrorContainmentTests {
+    @Test func `only executable checking requires a main in the source file`() {
+        let file = Parser.parse("func helper() {}").file
+        let prelude = Parser.parse("func main() {}").file
+        let library = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: .host, as: .library)
+        let executable = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: .host, as: .executable)
+        #expect(library.diagnostics.isEmpty)
+        #expect(executable.diagnostics.map(\.code) == [.noMain])
+    }
+
     @Test(arguments: [
         // A function that failed to parse, with its name.
         ("func broken( {\n}", [ErrorCode.missingParameterName(found: .token("{"))]),
@@ -75,22 +85,20 @@ struct ErrorContainmentTests {
     }
 
     @Test(arguments: [
-        // A function that failed before its name, or that is named `main`, may have been `main`.
-        ("func (", true),
-        ("func main( {\n}", true),
-        // So may a `main`, or a function that failed before its name, in a `static if` whose condition failed.
-        ("static if true {\n    func main() {}\n}", true),
-        ("static if true {} else {\n    func () {}\n}", true),
-        // Any other declaration that failed can't have been, and nor can a `main` that parsed.
-        ("func helper( {\n}", false),
-        ("struct main(", false),
+        ("func (", false),
+        ("func main( {\n}", false),
+        ("static if true {\n    func main() {}\n}", false),
+        ("static if true {} else {\n    func () {}\n}", false),
+        ("func helper( {\n}", true),
+        ("struct main(", true),
         ("func main() {\n    let = 1\n}", false),
-        ("static if true {\n    func helper() {}\n    struct main\n}", false),
+        ("static if true {\n    func helper() {}\n    struct main\n}", true),
     ])
-    func `checking says whether a function that failed may have been 'main'`(
-        source: String, mayHaveBeenMain: Bool,
+    func `an executable reports missing main only when earlier errors cannot explain its absence`(
+        source: String, reportsMissingMain: Bool,
     ) {
-        let checked = Checker.check(Parser.parse(source).file, seeing: standInPrelude, for: .host)
-        #expect(checked.mainMayHaveFailed == mayHaveBeenMain)
+        let input = ParsedModule([Parser.parse(source).file])
+        let checked = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host, as: .executable)
+        #expect(checked.diagnostics.contains { $0.code == .noMain } == reportsMissingMain)
     }
 }

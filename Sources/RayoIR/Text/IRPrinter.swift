@@ -1,13 +1,12 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// Writes Rayo IR as text for a person to read, as `rayoc --emit=ir` prints it.
 ///
-/// The text gives the program's structs, then the function it starts at, then each function, in the order of their
-/// IDs. A function is named by its module and its name, as `main.f(_: Int)`, so two modules' functions of one name
-/// are two. Its parameters are written as the source writes them, each with its label and its type, after `&` or
-/// `mutable &` where the parameter borrows its argument. A struct's primary initializer is declared with `init`, and
-/// has no body:
+/// The dump lists structs and enums, the entry point, and then functions in ID order. Each function name
+/// includes its module and parameter types. Each block ends with a jump, a branch, a return, or `unreachable`.
+/// A `discriminant` reads an enum's tag. A `switch_int` lists integer values and their destination blocks,
+/// followed by the fallback block.
 ///
 /// ```
 /// struct Pair {
@@ -44,9 +43,8 @@ import RayoSource
 /// destination's and its operands'.
 public enum IRPrinter {
     /// `program` as text.
-    public static func text(of program: IRProgram) -> String {
-        // Structs and the function a run starts at come before the functions, which name them.
-        var sections = program.types.structs.map(text(of:))
+    public static func text(of program: IRModule) -> String {
+        var sections = program.types.structs.map { $0.declarationLines.joined(separator: "\n") + "\n" }
         if let main = program.main { sections.append("main \(quoted(program.functions[main].qualifiedName))\n") }
 
         // Each function, in the order of its ID.
@@ -56,25 +54,8 @@ public enum IRPrinter {
         return sections.joined(separator: "\n")
     }
 
-    /// Each field or case gets a line in declaration order.
-    private static func text(of type: StructType) -> String {
-        if let cases = type.cases {
-            let tag = EnumCase.tagType(forCount: cases.count)
-            let lines = cases.enumerated().map { index, item in
-                let parts = zip(item.labels, item.fields).map { label, field in
-                    (label.map { "\($0): " } ?? "") + type.fields[field].type.description
-                }
-                let payload = parts.isEmpty ? "" : "(" + parts.joined(separator: ", ") + ")"
-                return "  case \(index) \(item.name)\(payload)\n"
-            }
-            return "enum \(type.name) [tag \(tag)] {\n\(lines.joined())}\n"
-        }
-        let fields = type.fields.map { "  \($0.kind.rawValue) \($0.name): \($0.type)\n" }.joined()
-        return "struct \(type.name) {\n\(fields)}\n"
-    }
-
     /// A function's declaration, followed, where it has a body, by its locals and its blocks.
-    private static func text(of function: FunctionDeclaration, body: IRBody?, in program: IRProgram) -> String {
+    private static func text(of function: FunctionDeclaration, body: IRBody?, in program: IRModule) -> String {
         let parameters = function.parameters.map(\.description).joined(separator: ", ")
         let header = "\(function.kind.keyword) \(quoted(function.qualifiedName))(\(parameters)) -> \(function.result)"
         guard let body else { return header + "\n" }
@@ -98,7 +79,7 @@ public enum IRPrinter {
         }
     }
 
-    private static func text(of statement: Statement, in program: IRProgram) -> String {
+    private static func text(of statement: Statement, in program: IRModule) -> String {
         switch statement {
         case .declare(let local):
             "declare %\(local.index)"
@@ -135,10 +116,12 @@ public enum IRPrinter {
         return "\(text(of: destination.place)) \(text(of: destination.range))"
     }
 
-    private static func text(of value: Rvalue, in program: IRProgram) -> String {
+    private static func text(of value: Rvalue, in program: IRModule) -> String {
         switch value {
         case .operand(let operand):
             "operand \(text(of: operand))"
+        case .discriminant(let subject, _):
+            "discriminant \(text(of: subject))"
         case .unary(let op, let operand):
             "\(name(of: op)) \(text(of: operand))"
         case .binary(let op, let left, let right):
@@ -158,7 +141,7 @@ public enum IRPrinter {
     /// takes values of any type, such as `ptr(to:)`, has its parameters written out after its name, unquoted, as a
     /// declaration writes them, such as `builtin ptr(to: mutable &Int)`, and a cast, whose parameters don't fix its
     /// result, has its result after them, such as `builtin cast(_: *Int) -> *UInt8`.
-    private static func text(of callee: Callee, in program: IRProgram) -> String {
+    private static func text(of callee: Callee, in program: IRModule) -> String {
         let name = callee.name(in: program.functions)
         return switch callee {
         case .builtin(.conversion): "builtin \(quoted(name))"
@@ -173,10 +156,20 @@ public enum IRPrinter {
         case .goto(let target): "goto bb\(target.index)"
         case .branch(let condition, let then, let otherwise):
             "branch \(text(of: condition)), bb\(then.index), bb\(otherwise.index)"
+        case .switchInt(let value, let targets, let fallback):
+            switchText(value, targets, fallback)
         case .return(let result?): "return \(text(of: result))"
         case .return(nil): "return"
         case .unreachable: "unreachable"
         }
+    }
+
+    private static func switchText(
+        _ value: borrowing Operand, _ targets: borrowing [SwitchTarget], _ fallback: borrowing BlockID,
+    ) -> String {
+        let cases = targets.map { "\($0.value): bb\($0.block.index)" }
+        let edges = cases + ["otherwise: bb\(fallback.index)"]
+        return "switch_int \(text(of: copy value)) [\(edges.joined(separator: ", "))]"
     }
 
     private static func text(of argument: CallArgument) -> String {
@@ -204,6 +197,10 @@ public enum IRPrinter {
         let steps = place.steps.map { step in
             switch step {
             case .field(let index): ".\(index)"
+            case .discriminant:
+                ".discriminant"
+            case .payload(let variant, let index):
+                ".\(variant.name)[\(index)]"
             case .element(let index): "[\(index)]"
             case .elementAt(let local): "[%\(local.index)]"
             }

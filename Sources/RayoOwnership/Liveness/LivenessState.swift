@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 
 /// Which locals, and which parts inside them, hold a value that some code reads later, at a point.
@@ -118,6 +118,16 @@ struct LivenessState: DataflowState {
             }
             let narrowed = read.skipping(index)
             if narrowed.skippedElements.count < count { add(narrowed) }
+
+        // A payload store preserves the active case and its other values. Inactive cases share these bytes.
+        case .named(.structure(let id)) where places.types[id].cases != nil:
+            guard case .payload(let variant, let position) = step, let cases = places.types[id].cases else {
+                preconditionFailure("a match can only write the active payload")
+            }
+            add(LiveRead(place: read.place.appending(.discriminant)))
+            for index in cases[variant.index].labels.indices where index != position {
+                add(LiveRead(place: read.place.appending(.payload(variant, index))))
+            }
 
         // A struct's other fields stay live one by one.
         case let holder:

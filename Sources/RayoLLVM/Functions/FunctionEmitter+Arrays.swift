@@ -7,7 +7,7 @@ extension FunctionEmitter {
     /// Emits the loop that copies the value of `filling` into each of the `count` elements of the array in
     /// `destination`. The loop is the same few instructions for an array of any count.
     func fill(
-        _ destination: Place?, withCopiesOf filling: Operand, count: Int, in program: borrowing ProgramEmitter,
+        _ destination: Place?, withCopiesOf filling: Operand, count: Int, in program: borrowing ModuleEmitter,
     ) {
         let source = value(of: filling, with: program.builder)
 
@@ -45,7 +45,7 @@ extension FunctionEmitter {
     /// Emits the check that `value`, a UInt, is an index into an array of `count` elements, at the builder's position.
     /// The check panics with `index out of range` where the value is `count` or more, in every build, and leaves the
     /// builder in a new block.
-    func checkIndex(_ value: AnyValue, below count: Int, at range: SourceRange, in program: borrowing ProgramEmitter) {
+    func checkIndex(_ value: AnyValue, below count: Int, at range: SourceRange, in program: borrowing ModuleEmitter) {
         let format = types.indexFormat
         let isPastEnd = program.builder.compare(.unsignedGreaterEqual, format.value(value),
                                                 format.constant(Int128(count)))

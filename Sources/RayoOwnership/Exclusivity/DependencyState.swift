@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 
 /// The accesses that the value each local holds depends on at a point, and those that each access depends on through

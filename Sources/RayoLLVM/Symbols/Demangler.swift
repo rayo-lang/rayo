@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// Reads a symbol of Rayo's scheme back into the qualified name of the function it names, as the program's text
 /// writes it, such as `main.f(_: Int)` for `.Y4mainF1f0N3std3IntEE`.

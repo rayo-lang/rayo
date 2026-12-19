@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 
 /// The locals that some path to a point has lent, whole or a part inside, to a call that may keep the address, since a

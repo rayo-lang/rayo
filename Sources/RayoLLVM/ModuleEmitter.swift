@@ -1,0 +1,152 @@
+import LLVM
+import RayoCheckedModule
+import RayoIR
+import RayoSource
+
+/// Emits a program into an LLVM module of its own, which it owns with the context the module is made in, the builder
+/// that adds to it, and the runtime its code calls.
+struct ModuleEmitter: ~Copyable {
+    let context = Context()
+    let module: Module
+    let builder: Builder
+    /// The path of each source file the program is compiled from, which a panic names the file it happens in by.
+    let sourcePaths: SourcePaths
+    /// The build the program's code is emitted for.
+    let build: Build
+    /// The most bytes of stack slots one function's fixed frame may hold on the target, or nil where it may hold any
+    /// number. A slot past them is allocated as the function runs.
+    let fixedFrameRoom: Int?
+    /// The attributes every function the module defines carries, which the target needs of each.
+    private let functionAttributes: [FunctionAttribute]
+    /// Which arguments of a C function the target's C calling convention has the caller extend.
+    private let cArgumentExtension: CArgumentExtension
+    private let runtime: Runtime
+
+    /// Makes an empty module named after the compiled file of `sourcePaths`, configured to compile as `target` does,
+    /// with the runtime parsed beside it. Throws where `target`'s pointers aren't the size that every pointer's layout
+    /// takes.
+    init(
+        sourcePaths: SourcePaths, for target: borrowing TargetMachine, build: Build, includeEntryPoint: Bool = true,
+    ) throws(LLVMError) {
+        module = context.makeModule(named: sourcePaths[.compiled])
+        builder = context.makeBuilder()
+        target.configure(module)
+
+        // Every type is laid out with pointers of one size, which the target's must be.
+        let pointerSize = TypeTable.pointerLayout.size
+        guard target.pointerSize == pointerSize else {
+            throw LLVMError(message: "rayoc lays out a pointer in \(pointerSize) bytes, but '\(target.triple)' has "
+                + "\(target.pointerSize)-byte ones")
+        }
+
+        let functionAttributes = Self.functionAttributes(for: target)
+        runtime = try Runtime(in: context, for: module, functionAttributes: functionAttributes,
+                              includeEntryPoint: includeEntryPoint)
+        self.functionAttributes = functionAttributes
+        cArgumentExtension = CArgumentExtension(targetName: target.targetName)
+        // Beside its slots, a fixed frame holds the registers a function saves and the values it spills, which take
+        // far less than the mebibyte left for them here.
+        fixedFrameRoom = target.largestFrame.map { $0 - (1 << 20) }
+        self.sourcePaths = sourcePaths
+        self.build = build
+    }
+
+    /// Ends the emitter, handing on the module it emitted into, with the runtime left out.
+    consuming func takeModule() -> Module {
+        module
+    }
+
+    /// Ends the emitter, handing on the module it emitted into, with the runtime linked in.
+    consuming func linkedModule() throws(LLVMError) -> Module {
+        try runtime.link(into: module)
+        return module
+    }
+
+    /// Defines the program's functions in the module, its structs as named LLVM types. `product` must keep the
+    /// IR's types.
+    func emit(_ product: BuildProduct) {
+        let program = product.module
+        let lowering = SignatureLowering(types: LLVMTypes(program.types, in: context))
+        let runtimeDeclarations = RuntimeDeclarations(lowering: lowering, in: context)
+        let callTargets = Dictionary(uniqueKeysWithValues: program.functions.ids.map {
+            ($0, target(of: $0, in: product, using: lowering, runtimeDeclarations: runtimeDeclarations))
+        })
+
+        // Emit the bodies once every function is declared, so a body can call a function that comes after it.
+        for (id, body) in program.definedFunctions {
+            guard let target = callTargets[id] else {
+                preconditionFailure("a function with a body is one the program keeps")
+            }
+            // Only a function the source writes has a body, and the module declares each such function.
+            guard case .function(let declared) = target else {
+                preconditionFailure("a primary initializer has no body")
+            }
+            var emitter = FunctionEmitter(body: body, of: program.functions[id], into: declared,
+                                          callTargets: callTargets, lowering: lowering,
+                                          runtimeDeclarations: runtimeDeclarations, in: self)
+            emitter.emit(in: self)
+        }
+    }
+
+    /// What a call of the function `id` reaches: a function the module declares for it, or, for a primary
+    /// initializer, the struct its calls build in place.
+    private func target(
+        of id: FunctionID, in product: BuildProduct, using lowering: SignatureLowering,
+        runtimeDeclarations: RuntimeDeclarations,
+    ) -> CallTarget {
+        switch product.module.functions[id].kind {
+        case .written:
+            .function(declare(id, of: product, using: lowering, runtimeDeclarations: runtimeDeclarations))
+        case .primaryInitializer(let structID): .primaryInitializer(structID)
+        case .enumCase(let id, let tag): .enumCase(id, tag: tag)
+        case .external(let symbol):
+            .function(declareC(product.module.functions[id], as: symbol, using: lowering))
+        }
+    }
+
+    /// Declares `function`, a C function that a library the program links defines, by its C name, `symbol`, with the
+    /// signature that the target's C calling convention gives it. Where another module declared a C function of that
+    /// symbol already, with the same types, as checking makes it, the two are one LLVM function.
+    private func declareC(
+        _ function: FunctionDeclaration, as symbol: String, using lowering: SignatureLowering,
+    ) -> DeclaredFunction {
+        let signature = lowering.lowerC(function.parameters, returning: function.result, on: cArgumentExtension,
+                                        in: context)
+        let llvmFunction = module.function(named: symbol) ?? module.addFunction(
+            named: symbol, type: signature.type, parameterAttributes: signature.parameterAttributes,
+        )
+        return DeclaredFunction(function: llvmFunction, signature: signature)
+    }
+
+    /// Declares the function `id` by its mangled symbol, such as `.Y4mainF1f0N3std3IntEE`. The program's `main`
+    /// takes the signature the runtime's C entry point runs it by, and the runtime's name for it as a second name.
+    private func declare(
+        _ id: FunctionID, of product: BuildProduct, using lowering: SignatureLowering,
+        runtimeDeclarations: RuntimeDeclarations,
+    ) -> DeclaredFunction {
+        let function = product.module.functions[id]
+        let isMain = id == product.main
+
+        // Checking passes only a `main` that takes nothing and returns nothing, the signature the runtime runs it by.
+        let signature = if isMain {
+            runtimeDeclarations.mainSignature
+        } else {
+            lowering.lower(function.parameters, returning: function.result, in: context)
+        }
+        let llvmFunction = module.addFunction(named: Mangler.symbol(of: function), type: signature.type,
+                                              attributes: functionAttributes,
+                                              parameterAttributes: signature.parameterAttributes)
+
+        if isMain { module.addAlias(named: RuntimeFunction.main.symbol, of: llvmFunction) }
+        return DeclaredFunction(function: llvmFunction, signature: signature)
+    }
+
+    /// The attributes every function needs on `target`, so that a frame of any size is made safely there, and the
+    /// system can walk the stack through the function.
+    private static func functionAttributes(for target: borrowing TargetMachine) -> [FunctionAttribute] {
+        // Windows already probes a frame larger than a page, through `__chkstk`, and its unwinder walks the stack
+        // through a function only by the function's unwind table. Elsewhere a large frame is probed only where a
+        // function asks for it.
+        target.compilesForWindows ? [.unwindTable] : [.inlineStackProbes]
+    }
+}

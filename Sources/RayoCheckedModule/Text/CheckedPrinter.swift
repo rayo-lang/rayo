@@ -1,0 +1,250 @@
+import RayoSource
+
+/// Prints the program after name resolution and type checking, before lowering to IR.
+///
+/// Struct and enum declarations come first, followed by the entry point and the functions it reaches.
+/// Each function lists its locals before its statements. Indentation shows how expressions nest.
+/// Each expression ends with its type and source range.
+///
+/// ```
+/// func "main.main()"() -> Void {
+///   let %0 x: Int
+///   bind %0 @2:9-2:10
+///     binary add: Int @2:13-2:18
+///       integer 1: Int @2:13-2:14
+///       integer 2: Int @2:17-2:18
+/// }
+/// ```
+public struct CheckedPrinter: ~Copyable {
+    private let program: CheckedModule
+    private var lines: [String] = []
+
+    private init(_ program: CheckedModule) {
+        self.program = program
+    }
+
+    /// Returns the text printed by `rayoc --emit=checked`.
+    public static func text(of program: CheckedModule) -> String {
+        var printer = CheckedPrinter(program)
+        printer.writeProgram()
+        return printer.lines.map { $0 + "\n" }.joined()
+    }
+
+    private mutating func writeProgram() {
+        for type in program.types.structs {
+            lines += type.declarationLines
+            lines.append("")
+        }
+        if let main = program.main {
+            lines += ["main \(quoted(program.functions[main].qualifiedName))", ""]
+        }
+        for id in program.functions.ids {
+            writeFunction(id)
+        }
+
+        // The last item ends the text without a blank line after it.
+        if lines.last == "" { lines.removeLast() }
+    }
+
+    /// Writes a function's declaration, then its locals and its statements where it has a body.
+    private mutating func writeFunction(_ id: FunctionID) {
+        let function = program.functions[id]
+        let parameters = function.parameters.map(\.description).joined(separator: ", ")
+        let header = "\(function.kind.keyword) \(quoted(function.qualifiedName))(\(parameters)) -> \(function.result)"
+        guard let body = program.bodies[id] else {
+            lines += [header, ""]
+            return
+        }
+
+        lines.append(header + " {")
+        for (index, local) in body.locals.enumerated() {
+            let declared = "\(local.kind.keyword) %\(index) \(local.name): \(local.kind.spelling(of: local.type))"
+            lines.append("  \(declared) \(text(of: local.range))")
+        }
+        write(body.statements, depth: 1)
+        lines += ["}", ""]
+    }
+
+    private mutating func write(_ statements: [CheckedStmt], depth: Int) {
+        for statement in statements {
+            write(statement, depth: depth)
+        }
+    }
+
+    /// Writes a line that names what `statement` does, and the expressions and places it holds under it.
+    private mutating func write(_ statement: CheckedStmt, depth: Int) {
+        switch statement {
+        case .expression(let value):
+            line("expression", depth)
+            write(value, depth: depth + 1)
+        case .binding(let local, let range, let value):
+            line("bind %\(local.index) \(text(of: range))", depth)
+            if let value { write(value, depth: depth + 1) }
+        case .guardScope(let subject, let statements):
+            line("guard", depth)
+            write(subject, depth: depth + 1)
+            write(statements, depth: depth + 1)
+        case .assign(let place, let value):
+            line("assign", depth)
+            write(place, depth: depth + 1)
+            write(value, depth: depth + 1)
+        case .compoundAssign(let place, let op, let value):
+            line("compound-assign \(op)", depth)
+            write(place, depth: depth + 1)
+            write(value, depth: depth + 1)
+        case .whileStmt(let condition, let alwaysHolds, let body):
+            line(alwaysHolds ? "while always-holds" : "while", depth)
+            write(condition, depth: depth + 1)
+            line("do", depth)
+            write(body, depth: depth + 1)
+        case .otherTargetReads(let locals):
+            line((["other-target-reads"] + locals.map { "%\($0.index)" }).joined(separator: " "), depth)
+        case .breakStmt:
+            line("break", depth)
+        case .continueStmt:
+            line("continue", depth)
+        case .returnStmt(let value):
+            line("return", depth)
+            if let value { write(value, depth: depth + 1) }
+        }
+    }
+
+    /// Writes a line that names what `expression` does, with its type and range, and the expressions and places it
+    /// holds under it.
+    private mutating func write(_ expression: CheckedExpr, depth: Int) {
+        line("\(head(of: expression.kind)): \(expression.type) \(text(of: expression.range))", depth)
+        switch expression.kind {
+        case .integerLiteral, .caseTag, .boolLiteral:
+            break
+        case .place(let place, _), .copy(let place), .consume(let place), .arrayCount(let place, _),
+             .discriminant(let place):
+            write(place, depth: depth + 1)
+        case .unary(_, let operand), .filledArray(let operand):
+            write(operand, depth: depth + 1)
+        case .binary(_, let left, let right):
+            write(left, depth: depth + 1)
+            write(right, depth: depth + 1)
+        case .call(_, let arguments, _):
+            for argument in arguments { write(argument, depth: depth + 1) }
+        case .arrayLiteral(let elements):
+            for element in elements { write(element, depth: depth + 1) }
+        case .if(let condition, let then, let otherwise):
+            write(condition, depth: depth + 1)
+            line("then", depth)
+            write(then, depth: depth + 1)
+            line("else", depth)
+            write(otherwise, depth: depth + 1)
+        case .block(let statements, let value):
+            write(CheckedBranch(statements: statements, value: value), depth: depth + 1)
+        }
+    }
+
+    /// What an expression of `kind` does, without the expressions it holds, such as `binary add` or `integer 3`.
+    private func head(of kind: CheckedExprKind) -> String {
+        switch kind {
+        case .integerLiteral(let value, _): "integer \(value)"
+        case .boolLiteral(let value): "bool \(value)"
+        case .place(_, let use): "value \(participle(of: use))"
+        case .copy: "copy"
+        case .consume: "consume"
+        case .arrayCount(_, let count): "count \(count)"
+        case .discriminant:
+            "discriminant"
+        case .caseTag(let variant, _):
+            "tag .\(variant.name)"
+        case .unary(let op, _): "unary \(op)"
+        case .binary(let op, _, _): "binary \(op)"
+        case .call(let callee, _, _): "call \(text(of: callee))"
+        case .if: "if"
+        case .block: "block"
+        case .arrayLiteral: "array"
+        case .filledArray: "filled array"
+        }
+    }
+
+    /// What a position does with a place written bare, as a word after `value`, such as `value moved`.
+    private func participle(of use: PlaceUse) -> String {
+        switch use {
+        case .copy: "copied"
+        case .move: "moved"
+        case .lend: "lent"
+        case .borrow: "borrowed"
+        case .lendForChange: "lent for change"
+        }
+    }
+
+    /// Writes a branch of an `if`, or a block: its statements, then `value` and the expression that gives it, where it
+    /// gives one.
+    private mutating func write(_ branch: CheckedBranch, depth: Int) {
+        write(branch.statements, depth: depth)
+        if let value = branch.value {
+            line("value", depth)
+            write(value, depth: depth + 1)
+        }
+    }
+
+    /// Writes a call's argument as the source would write it: an owned value as its expression, and a borrowed value
+    /// or a mutable place under `&` or `mutable`.
+    private mutating func write(_ argument: CheckedArgument, depth: Int) {
+        switch argument {
+        case .owned(let value):
+            write(value, depth: depth)
+        case .borrowed(let value):
+            line("&", depth)
+            write(value, depth: depth + 1)
+        case .mutable(let place):
+            line("mutable", depth)
+            write(place, depth: depth + 1)
+        }
+    }
+
+    /// Writes a place as its root, then each step and where the source names the place it leads to, such as
+    /// `place %0 @3:1-3:2 .1 @3:1-3:7 [of 4] @3:1-3:10`. A value that no local holds is written under the line, and
+    /// each element's index under it in turn.
+    private mutating func write(_ place: CheckedPlace, depth: Int) {
+        let steps = place.steps.map { step in
+            switch step {
+            case .field(let index, let range): " .\(index) \(text(of: range))"
+            case .payload(let variant, let index, let range):
+                " .\(variant.name)[\(index)] \(text(of: range))"
+            case .element(_, let count, let range): " [of \(count)] \(text(of: range))"
+            }
+        }.joined()
+        switch place.root {
+        case .local(let local, let range):
+            line("place %\(local.index) \(text(of: range))\(steps)", depth)
+        case .temporary(let value):
+            line("place temporary\(steps)", depth)
+            write(value, depth: depth + 1)
+        case .pointee(let pointer, let range):
+            line("place pointee \(text(of: range))\(steps)", depth)
+            write(pointer, depth: depth + 1)
+        }
+
+        // Each index, in the order of its step.
+        for case .element(let index, _, _) in place.steps {
+            write(index, depth: depth + 1)
+        }
+    }
+
+    /// Adds `text` as a line, indented two spaces for each level of `depth`.
+    private mutating func line(_ text: String, _ depth: Int) {
+        lines.append(String(repeating: "  ", count: depth) + text)
+    }
+
+    private func text(of range: SourceRange) -> String {
+        "@\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
+    }
+
+    /// What a call calls: `builtin` and a built-in's name, or a function's qualified name, quoted.
+    private func text(of callee: Callee) -> String {
+        switch callee {
+        case .builtin: "builtin \(quoted(callee.name(in: program.functions)))"
+        case .function(let id): quoted(program.functions[id].qualifiedName)
+        }
+    }
+
+    private func quoted(_ name: String) -> String {
+        "\"\(name)\""
+    }
+}

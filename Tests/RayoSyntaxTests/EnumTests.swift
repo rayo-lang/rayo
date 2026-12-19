@@ -1,5 +1,6 @@
 import RayoDiagnostics
 import RayoSyntax
+import RayoSyntaxTestSupport
 import Testing
 
 struct EnumTests {

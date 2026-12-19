@@ -1,5 +1,5 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import RayoSource
 
@@ -19,7 +19,7 @@ struct OperatorEmitter {
     /// Emits `op` on `operand`, a value of `type`, at the builder's position and returns its value. An operator that
     /// can panic leaves the builder in a new block. `op` must take an operand of `type`.
     func emit(_ op: IRUnaryOperator, on operand: AnyValue, of type: RayoType, at range: SourceRange,
-              in program: borrowing ProgramEmitter) -> AnyValue {
+              in program: borrowing ModuleEmitter) -> AnyValue {
         let format = format(of: type)
         let value = format.value(operand)
 
@@ -37,7 +37,7 @@ struct OperatorEmitter {
     /// Emits `left op right`, two values of `type`, at the builder's position and returns its value. An operator that
     /// can panic leaves the builder in a new block. `op` must take operands of `type`.
     func emit(_ op: IRBinaryOperator, _ left: AnyValue, _ right: AnyValue, of type: RayoType, at range: SourceRange,
-              in program: borrowing ProgramEmitter) -> AnyValue {
+              in program: borrowing ModuleEmitter) -> AnyValue {
         // Two pointers compare by their addresses, and no other operator takes them.
         if case .pointer = type { return compareAddresses(op, left, right, with: program.builder) }
 
@@ -72,7 +72,7 @@ struct OperatorEmitter {
     /// and panics where the build checks overflow and `target` can't hold the value; it then leaves the builder in a
     /// new block.
     func emitConversion(of value: AnyValue, from source: ScalarType, to target: ScalarType, at range: SourceRange,
-                        in program: borrowing ProgramEmitter) -> AnyValue {
+                        in program: borrowing ModuleEmitter) -> AnyValue {
         let from = types.format(of: source)
         let to = types.format(of: target)
         let integer = from.value(value)
@@ -128,7 +128,7 @@ struct OperatorEmitter {
     /// wraps elsewhere.
     private func emitArithmetic(
         _ op: OverflowingOperation, _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue,
-        at range: SourceRange, in program: borrowing ProgramEmitter,
+        at range: SourceRange, in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
         // Where overflow isn't checked, the plain instruction wraps.
         guard program.build.checksOverflow else { return emitWrapping(op, left, right, with: program.builder) }
@@ -156,7 +156,7 @@ struct OperatorEmitter {
     /// Emits `left / right` on two integers of `format`, which panics on a zero divisor.
     private func emitDivision(
         _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue, at range: SourceRange,
-        in program: borrowing ProgramEmitter,
+        in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
         panic(ifZero: right, of: format, .divisionByZero, at: range, in: program)
 
@@ -169,7 +169,7 @@ struct OperatorEmitter {
     /// negative value divided by -1 where the build checks overflow; elsewhere, that quotient wraps.
     private func emitSignedDivision(
         _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue, at range: SourceRange,
-        in program: borrowing ProgramEmitter,
+        in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
         let isMinusOne = program.builder.compare(.equal, right, format.constant(-1))
 
@@ -190,7 +190,7 @@ struct OperatorEmitter {
     /// Emits `left % right` on two integers of `format`, which panics on a zero divisor.
     private func emitRemainder(
         _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue, at range: SourceRange,
-        in program: borrowing ProgramEmitter,
+        in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
         panic(ifZero: right, of: format, .remainderByZero, at: range, in: program)
         guard format.signedness == .signed else { return program.builder.unsignedRemainder(left, right) }
@@ -239,7 +239,7 @@ struct OperatorEmitter {
 
     /// Branches to a panic for `reason` where `value`, of `format`, is zero, and continues in a new block otherwise.
     private func panic(ifZero value: AnyIntValue, of format: NumberFormat, _ reason: PanicReason,
-                       at range: SourceRange, in program: borrowing ProgramEmitter) {
+                       at range: SourceRange, in program: borrowing ModuleEmitter) {
         let isZero = program.builder.compare(.equal, value, format.constant(0))
         panics.panic(if: isZero, reason, at: range, in: program)
     }

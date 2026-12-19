@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// The letter a symbol writes before a parameter's type for how the parameter takes its argument.
 extension ParameterConvention {

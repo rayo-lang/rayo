@@ -1,13 +1,15 @@
 import Testing
-import RayoCheckedProgram
+import RayoCheckedModule
 @testable import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// The names of the functions that `source` declares in the program it checks to, and the names of those it holds a
 /// body for.
 private func checked(_ source: String) -> (declared: [String], withBodies: [String]) {
-    let program = Checker.check(Parser.parse(source).file, seeing: standInPrelude, for: .host).program
+    let input = ParsedModule([Parser.parse(source).file])
+    let program = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host).module
     let ids = ownFunctions(of: program)
     return (ids.map { program.functions[$0].name }, ids.filter { program.bodies[$0] != nil }.map {
         program.functions[$0].name
@@ -15,8 +17,8 @@ private func checked(_ source: String) -> (declared: [String], withBodies: [Stri
 }
 
 /// The IDs of the functions of `program` that the checked source declares, leaving out the prelude's.
-private func ownFunctions(of program: CheckedProgram) -> [FunctionID] {
-    program.functions.ids.filter { program.functions[$0].module == .program }
+private func ownFunctions(of program: CheckedModule) -> [FunctionID] {
+    program.functions.ids.filter { program.functions[$0].module == .main }
 }
 
 struct TaintTests {
@@ -91,14 +93,14 @@ struct TaintTests {
 
     @Test func `a function whose declaration fails to check keeps its ID, with no declaration`() {
         let file = Parser.parse("func a(_ n: Nope) {}\nfunc main() {\n    b()\n}\nfunc b() {}").file
-        let program = Checker.check(file, seeing: standInPrelude, for: .host).program
+        let program = Checker.check(.init([file]), seeing: .init([standInPrelude], named: .std), for: .host).module
         #expect(ownFunctions(of: program).map(\.index) == [1, 2])
         #expect(ownFunctions(of: program).filter { program.bodies[$0] != nil }.map(\.index) == [1, 2])
     }
 
     @Test func `a use of a parameter whose type failed taints the body`() {
         let file = Parser.parse("func f(n: Nope) {\n    g(n)\n    g(1)\n}\nfunc g(_ x: Int) {}").file
-        let checker = FileChecker.checkedProgram(file, beside: Parser.parse("").file, for: .host).program
+        let checker = ModuleChecker.checkedModule(.init([file]), beside: .init([], named: .std), for: .host).module
         #expect(checker.errors.taints.functions == [FunctionID(index: 0)])
     }
 }
@@ -111,8 +113,8 @@ struct UntaintedFailureTests {
             // A `break` outside a loop fails, and is left out.
             let file = Parser.parse("func main() {\n    break\n}").file
             guard case .declaration(.function(let main)) = file.items.first else { return }
-            let checker = FileChecker(file, of: .program, for: .host)
-            let body = BodyChecker(file: checker, function: main, declaredAs: signature(returning: .void))
+            let checker = ModuleChecker(.init([file]), for: .host)
+            let body = BodyChecker(module: checker, function: main, declaredAs: signature(returning: .void))
             _ = body.check(main.body)
         }
         #expect(try stoppedForUntaintedFailure(exit))
@@ -123,8 +125,8 @@ struct UntaintedFailureTests {
             // A body whose single expression failed returns nothing.
             let file = Parser.parse("func f() -> Int { 1 }").file
             guard case .declaration(.function(let function)) = file.items.first else { return }
-            let checker = FileChecker(file, of: .program, for: .host)
-            let body = BodyChecker(file: checker, function: function, declaredAs: signature(returning: .int))
+            let checker = ModuleChecker(.init([file]), for: .host)
+            let body = BodyChecker(module: checker, function: function, declaredAs: signature(returning: .int))
             _ = body.statements(returning: nil)
         }
         #expect(try stoppedForUntaintedFailure(exit))

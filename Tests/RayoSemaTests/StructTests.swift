@@ -130,7 +130,7 @@ struct StructDeclarationTests {
         // The one error is at the later of the two declarations, on the file's third line.
         let reported = diagnostics(source)
         #expect(reported.map(\.code) == [.alreadyDeclared(name: "S")])
-        #expect(reported.map(\.range.start.line) == [3])
+        #expect(reported.map(\.range?.start.line) == [3])
     }
 
     @Test(arguments: [
@@ -160,7 +160,7 @@ struct StructDeclarationTests {
     @Test func `each function after a struct of its name is an error, though it overloads another`() {
         let reported = diagnostics("func main() {}\nstruct f\nfunc f() {}\nfunc f(_ x: Int) {}")
         #expect(reported.map(\.code) == [.alreadyDeclared(name: "f"), .alreadyDeclared(name: "f")])
-        #expect(reported.map(\.range.start.line) == [3, 4])
+        #expect(reported.map(\.range?.start.line) == [3, 4])
     }
 
     @Test func `'_' can't name a struct`() {

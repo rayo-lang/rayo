@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 extension IRBinaryOperator {
     /// The IR operator that the checked `op` lowers to. `op` is neither `&&` nor `||`, which lower to branches.

@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 import RayoSyntax
 
@@ -19,7 +19,7 @@ struct UnsafeBlockChecker {
         guard let last = block.lastExpression else {
             _ = bodyChecker.check(block)
             if case .error? = block.statements.last?.kind { return nil }
-            expressions.file.errors.report(.valuelessUnsafeBlock, at: range)
+            expressions.module.errors.report(.valuelessUnsafeBlock, at: range)
             return nil
         }
 

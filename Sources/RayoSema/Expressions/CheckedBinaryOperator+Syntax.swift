@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSyntax
 
 extension CheckedBinaryOperator {

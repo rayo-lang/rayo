@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// A local, or the place at the address a local holds, or a part of either that steps from it lead to. Two places are
@@ -84,7 +84,12 @@ public struct Place: Hashable, Sendable {
     /// anywhere, so a place at a pointer's address may overlap any place but those beside it at the same address.
     public func mayOverlap(_ other: Place) -> Bool {
         guard packedRoot == other.packedRoot else { return local == nil || other.local == nil }
-        return zip(steps, other.steps).allSatisfy { $0.mayLeadToSamePart(as: $1) }
+        for (left, right) in zip(steps, other.steps) {
+            // Different cases reuse the same bytes. Their nested field numbers describe unrelated layouts.
+            if case .payload(let a, _) = left, case .payload(let b, _) = right, a != b { return true }
+            if !left.mayLeadToSamePart(as: right) { return false }
+        }
+        return true
     }
 }
 

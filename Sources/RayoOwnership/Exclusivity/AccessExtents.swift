@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 
 /// Where each access of a function is live: from where it begins through its last use on each path, and through the

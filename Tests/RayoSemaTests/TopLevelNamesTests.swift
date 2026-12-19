@@ -1,5 +1,6 @@
 @testable import RayoSema
 import RayoSyntax
+import RayoSyntaxTestSupport
 import Testing
 
 /// The names of the declarations that `source` keeps when compiled for the host.

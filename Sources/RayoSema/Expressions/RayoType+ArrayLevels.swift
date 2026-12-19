@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 extension RayoType {
     /// How many array types nest in the type, each the element of the one around it: none for a type that isn't an

@@ -1,6 +1,7 @@
 import RayoDiagnostics
 import Testing
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// The kind of `declaration` and the name it reached, as `struct S`, `func f` or `failed func`.
 private func summary(of declaration: Declaration) -> String {

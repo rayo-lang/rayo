@@ -1,6 +1,6 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
-/// The file's named types, of every kind, which share one namespace: the type each name declares, the types whose
+/// The module's named types, of every kind, which share one namespace: the type each name declares, the types whose
 /// declarations failed, and, once the types are checked, the table of those that can be laid out, with their fields.
 struct NamedTypes {
     /// The type each name declares.
@@ -34,7 +34,7 @@ struct NamedTypes {
         self.table = table
     }
 
-    /// Whether a type of the file is called `name`, whether or not its declaration parsed.
+    /// Whether a type of the module is called `name`, whether or not its declaration parsed.
     func isDeclared(_ name: String) -> Bool {
         ids[name] != nil || unparsed.contains(name)
     }

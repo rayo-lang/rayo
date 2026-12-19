@@ -7,6 +7,8 @@ import Darwin
 #elseif canImport(CRT)
 import CRT
 #endif
+import ArgumentParser
+import RayoCLI
 import RayoCompiler
 #if RAYO_BENCHMARK
 import RayoBenchmark
@@ -26,8 +28,11 @@ let standardError = STDERR_FILENO
 func writeAll(_ text: String, to descriptor: Int32) {
     var bytes = Array(text.utf8)[...]
     while !bytes.isEmpty {
+        // Retry interrupted writes without losing any bytes.
         let written = bytes.withUnsafeBytes { writeSome(to: descriptor, $0) }
         if written < 0 && errno == EINTR { continue }
+
+        // After a partial write, send only the remaining bytes.
         if written <= 0 { return }
         bytes = bytes.dropFirst(written)
     }
@@ -49,24 +54,41 @@ _ = _setmode(standardOutput, _O_BINARY)
 _ = _setmode(standardError, _O_BINARY)
 #endif
 
-// Decode the command line before measuring the compiler.
-let arguments = Array(CommandLine.arguments.dropFirst())
-guard let invocation = CompilerInvocation(arguments: arguments) else {
-    writeAll(Compiler.usage, to: standardError)
+do {
+    // Resolve the requested operation before opening any files.
+    let arguments = try CommandOptions.compiler.prepare(Array(CommandLine.arguments.dropFirst()))
+    let options = try Rayoc.parse(arguments)
+    let invocation = CompilerInvocation(
+        path: options.file,
+        additionalFiles: options.additionalFiles,
+        moduleName: .init(options.moduleName),
+        product: options.library ? .library : nil,
+        output: try options.output(),
+    )
+
+    // Compile against the host file system.
+    var files = LocalFileSystem()
+    #if RAYO_BENCHMARK
+    let measurement = pipeline_begin()
+    #endif
+    let result = Compiler.run(invocation, files: &files)
+    #if RAYO_BENCHMARK
+    pipeline_end(measurement)
+    #endif
+
+    // Keep program dumps separate from diagnostics.
+    writeAll(result.standardOutput, to: standardOutput)
+    writeAll(result.errors, to: standardError)
+    exit(result.exitCode)
+} catch {
+    // A request for help exits successfully without compiling.
+    let message = Rayoc.fullMessage(for: error)
+    if Rayoc.exitCode(for: error) == .success {
+        writeAll(message, to: standardOutput)
+        exit(0)
+    }
+
+    // Invalid arguments have a distinct exit code from compilation errors.
+    writeAll(message + "\n", to: standardError)
     exit(2)
 }
-
-// Compile against the host file system.
-var files = LocalFileSystem()
-#if RAYO_BENCHMARK
-let measurement = pipeline_begin()
-#endif
-let result = Compiler.run(invocation, files: &files)
-#if RAYO_BENCHMARK
-pipeline_end(measurement)
-#endif
-
-// Write the requested output and diagnostics to separate streams.
-writeAll(result.standardOutput, to: standardOutput)
-writeAll(result.errors, to: standardError)
-exit(result.exitCode)

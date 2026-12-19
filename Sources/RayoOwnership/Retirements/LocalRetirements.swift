@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 
 /// Writes the retirement of each local that a declaration starts the life of into a function's body, after the last
