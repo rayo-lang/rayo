@@ -11,7 +11,12 @@ func errors(_ source: String, for target: Target = .host) -> [ErrorCode] {
 /// The source text each of `diagnostics` covers in `source`.
 func coveredText(_ diagnostics: [Diagnostic], in source: String) -> [String] {
     let bytes = Array(source.utf8)
-    return diagnostics.map { String(decoding: bytes[$0.range.start.offset..<$0.range.end.offset], as: UTF8.self) }
+    return diagnostics.map { diagnostic in
+        guard let range = diagnostic.range else {
+            preconditionFailure("semantic errors refer to a source location")
+        }
+        return String(decoding: bytes[range.start.offset..<range.end.offset], as: UTF8.self)
+    }
 }
 
 /// The errors and warnings that parsing `source` and checking its syntax tree for `target`, beside `prelude` in place

@@ -2,8 +2,15 @@ import LLVM
 import RayoIR
 import RayoSource
 
+/// A backend that generates object bytes for a checked build product.
+public protocol ObjectCodeEmitter {
+    static func objectCode(
+        for product: BuildProduct, sourcePaths: SourcePaths, build: Build,
+    ) throws(LLVMError) -> [UInt8]
+}
+
 /// Compiles Rayo IR to object code for the host, through LLVM.
-public enum LLVMEmitter {
+public enum LLVMEmitter: ObjectCodeEmitter {
     /// Emit one host object file with the symbols required by its callers.
     public static func objectCode(
         for product: BuildProduct, sourcePaths: SourcePaths, build: Build,

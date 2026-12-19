@@ -1,4 +1,6 @@
 import Testing
+import LLVM
+import RayoLLVM
 import RayoCheckedModule
 @testable import RayoDiagnostics
 @testable import RayoCompiler
@@ -32,6 +34,40 @@ private func compiledCallingF(beside prelude: String, for target: Target) -> Com
 }
 
 struct PipelineTests {
+    private enum FailingEmitter: ObjectCodeEmitter {
+        static func objectCode(
+            for product: BuildProduct, sourcePaths: SourcePaths, build: Build,
+        ) throws(LLVMError) -> [UInt8] {
+            throw LLVMError(message: "target unavailable")
+        }
+    }
+
+    @Test func `an emission failure follows earlier warnings without blaming a source file`() {
+        // Force the backend to fail after a successful check.
+        var files = InMemoryFileSystem()
+        let paths = Compiler.sourcePaths(compiling: ["a.rayo"])
+        let output = Compiler.parse([emptyMain])
+            .validating { _, found in found.append(warning(on: 2)) }
+            .objectFile(at: "a.o", build: .debug, as: .executable, paths: paths, using: FailingEmitter.self)
+
+        // The failure belongs to the stage result before any file access.
+        #expect(output.diagnostics.map(\.code) == [.noMain, .emissionFailed(reason: "target unavailable")])
+        let result = output.finish(paths: paths, files: &files)
+        #expect(result.exitCode == 1)
+        #expect(result.diagnostics.last?.range == nil)
+        #expect(result.errors.hasPrefix("a.rayo:2:1: warning[E0201]"))
+        #expect(result.errors.hasSuffix("\nrayoc: error[E0901]: object code generation failed: target unavailable\n"))
+        #expect(files.written.isEmpty)
+    }
+
+    @Test func `source errors stop emission even when the module has an entry point`() {
+        let paths = Compiler.sourcePaths(compiling: ["a.rayo"])
+        let output = Compiler.parse([emptyMain])
+            .validating { _, found in found.append(error(on: 1)) }
+            .objectFile(at: "a.o", build: .debug, as: .executable, paths: paths, using: FailingEmitter.self)
+        #expect(output.diagnostics == [error(on: 1)])
+    }
+
     @Test func `semantic checking yields a checked program before ownership checking rejects a use after move`() {
         let source = """
             func main() {
@@ -113,7 +149,7 @@ struct PipelineTests {
     @Test func `the warnings found before rayoc can't go on are shown before why`() {
         var files = InMemoryFileSystem(writable: false)
         let result = Compiler.parse([emptyMain])
-            .objectFile(at: "a.o", build: .release, as: .executable)
+            .objectFile(at: "a.o", build: .release, as: .executable, paths: Compiler.sourcePaths(compiling: ["a.rayo"]))
             .validating { _, found in found.append(warning(on: 2)) }
             .finish(paths: Compiler.sourcePaths(compiling: ["a.rayo"]), files: &files)
         #expect(files.readPaths.isEmpty)

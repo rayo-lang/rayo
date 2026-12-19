@@ -153,7 +153,7 @@ struct NestingDepthTests {
         let source = program(shape.code(levels: pastTheLimit))
         let diagnostics = run(.check, on: source).diagnostics
         #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: Parser.nestingLevelLimit)])
-        #expect(diagnostics.first?.range.start.offset == (programUpToCode + codeBefore).utf8.count)
+        #expect(diagnostics.first?.range?.start.offset == (programUpToCode + codeBefore).utf8.count)
     }
 
     @Test func `the error names the limit, which is 10,000 levels`() {
@@ -194,7 +194,7 @@ struct StructBodyNestingTests {
         let diagnostics = run(.check, on: nestedStructs(levels: structBodyLimit + 1)).diagnostics
         let codeBefore = String(repeating: structOpening, count: structBodyLimit) + "struct S "
         #expect(diagnostics.map(\.code) == [.unsupportedMember, .nestingTooDeep(limit: structBodyLimit)])
-        #expect(diagnostics.last?.range.start.offset == codeBefore.utf8.count)
+        #expect(diagnostics.last?.range?.start.offset == codeBefore.utf8.count)
     }
 
     @Test func `the error names the limit, which is 64 levels`() {
@@ -259,7 +259,7 @@ struct ArrayTypeNestingTests {
         let diagnostics = run(.check, on: before + nestedArrayType(levels: arrayTypeLimit + 1) + after).diagnostics
         let codeBefore = before + String(repeating: arrayTypeOpening, count: arrayTypeLimit)
         #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: arrayTypeLimit)])
-        #expect(diagnostics.first?.range.start.offset == codeBefore.utf8.count)
+        #expect(diagnostics.first?.range?.start.offset == codeBefore.utf8.count)
     }
 
     @Test func `the error names the limit, which is 64 levels`() {
@@ -341,7 +341,7 @@ struct ArrayLiteralNestingTests {
         let diagnostics = run(.check, on: programBinding(value, after: statements)).diagnostics
         let tooDeep = diagnostics.filter { $0.code == .nestingTooDeep(limit: arrayTypeLimit) }
         #expect(tooDeep.count == 1)
-        #expect(tooDeep.first?.range.start.offset == (programUpToMainBody + statements + untypedBinding).utf8.count)
+        #expect(tooDeep.first?.range?.start.offset == (programUpToMainBody + statements + untypedBinding).utf8.count)
     }
 
     @Test func `a literal past the limit still reports its elements' own errors`() {
@@ -351,7 +351,7 @@ struct ArrayLiteralNestingTests {
         #expect(diagnostics.map(\.code) == [
             .nestingTooDeep(limit: arrayTypeLimit), .literalDoesntFit(type: "Int"),
         ])
-        #expect(diagnostics.last?.range.start.offset == codeBeforeInt.utf8.count)
+        #expect(diagnostics.last?.range?.start.offset == codeBeforeInt.utf8.count)
     }
 
     @Test(arguments: [arrayTypeLimit + 1, Parser.nestingLevelLimit])
@@ -361,6 +361,6 @@ struct ArrayLiteralNestingTests {
         let codeBefore = programUpToMainBody + untypedBinding
             + String(repeating: "[", count: levels - arrayTypeLimit - 1)
         #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: arrayTypeLimit), .emptyArrayLiteral])
-        #expect(diagnostics.first?.range.start.offset == codeBefore.utf8.count)
+        #expect(diagnostics.first?.range?.start.offset == codeBefore.utf8.count)
     }
 }

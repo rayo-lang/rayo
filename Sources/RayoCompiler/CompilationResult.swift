@@ -22,7 +22,7 @@ extension CompilationResult where Self: ~Copyable {
             var result = CompilerResult(warnings: diagnostics.inSourceOrder, in: paths)
 
             // Print the requested dump or write the object file.
-            try output.deliver(to: &result, paths: paths, files: &files)
+            try output.deliver(to: &result, files: &files)
             return consume result
         } catch {
             // Report the failure after any warnings from earlier stages.

@@ -634,6 +634,11 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(319, error: "can't move a value out of the place a pointer points to; write 'copy' before it to take a copy")
     case moveFromPointee
+
+    // MARK: Object code
+
+    @Code(901, error: "object code generation failed: {reason}")
+    case emissionFailed(reason: String)
 }
 
 extension ErrorCode {

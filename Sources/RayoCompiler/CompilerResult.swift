@@ -6,7 +6,7 @@ public struct CompilerResult: Equatable, Sendable {
     public var exitCode: Int32
     /// The program's errors and warnings, followed by any failure that stopped the compiler.
     public var errors: String
-    /// The errors and warnings found in the program, which `errors` also shows.
+    /// Source diagnostics and compiler failures in reporting order.
     public var diagnostics: [Diagnostic]
     /// The requested program dump, or an empty string when there is no dump.
     public var standardOutput: String
@@ -33,7 +33,6 @@ public struct CompilerResult: Equatable, Sendable {
         case .cannotStartThread: message = "can't start a thread to compile on"
         case .cannotRead(let path): message = "can't read '\(path)'"
         case .cannotWrite(let file): message = "can't write '\(file)'"
-        case .emissionFailed(let reason): message = "internal error: \(reason)"
         }
 
         // Keep earlier warnings visible when emission or file access fails.

@@ -7,5 +7,4 @@ enum CompilationError: Error, Equatable {
     case cannotStartThread
     case cannotRead(String)
     case cannotWrite(String)
-    case emissionFailed(String)
 }

@@ -68,16 +68,26 @@ extension Compiler {
         errors += found.values.joined()
         return consume owned
     }
+}
 
-    /// Emit object code for the host, using the source and prelude paths for debug information.
-    static func objectCode(
-        of product: borrowing BuildProduct, build: borrowing Build, paths: borrowing SourcePaths,
-    ) throws(CompilationError) -> [UInt8] {
-        do {
-            return try LLVMEmitter.objectCode(for: product, sourcePaths: copy paths, build: build)
-        } catch {
-            // LLVM fails only through a fault in rayoc or in LLVM, never one in the program.
-            throw .emissionFailed(error.message)
+extension Compilation where Value == BuildProduct {
+    /// Generate object bytes only after the module passes all checks.
+    consuming func objectCode(
+        build: Build, paths: SourcePaths, using emitter: (some ObjectCodeEmitter).Type,
+    ) -> Compilation<[UInt8]> {
+        then { product, diagnostics in
+            // Recoverable errors can leave a partial module for checking.
+            guard !diagnostics.contains(where: { $0.severity == .error }) else {
+                return nil
+            }
+
+            // Keep backend failures alongside the diagnostics from earlier stages.
+            do {
+                return try emitter.objectCode(for: product, sourcePaths: paths, build: build)
+            } catch {
+                diagnostics.append(Diagnostic(.emissionFailed(reason: String(describing: error))))
+                return nil
+            }
         }
     }
 }

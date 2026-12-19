@@ -140,7 +140,10 @@ private func lexErrors(_ source: String) -> [ErrorCode] {
 /// The source text each error the lexer reports for `source` covers.
 private func lexCoveredText(_ source: String) -> [String] {
     let bytes = Array(source.utf8)
-    return Lexer.tokenize(source).diagnostics.map {
-        String(decoding: bytes[$0.range.start.offset..<$0.range.end.offset], as: UTF8.self)
+    return Lexer.tokenize(source).diagnostics.map { diagnostic in
+        guard let range = diagnostic.range else {
+            preconditionFailure("lexer errors refer to a source location")
+        }
+        return String(decoding: bytes[range.start.offset..<range.end.offset], as: UTF8.self)
     }
 }

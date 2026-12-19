@@ -1,3 +1,5 @@
+import RayoSource
+
 /// Compiles a set of source files as one module.
 public enum Compiler {
     /// Reads the inputs and writes any requested object code through the same file system.
@@ -17,7 +19,7 @@ public enum Compiler {
             }
 
             // Deliver output only after checking the diagnostics.
-            return compile(consume sources, for: invocation).finish(paths: paths, files: &files)
+            return compile(consume sources, paths: paths, for: invocation).finish(paths: paths, files: &files)
         }
 
         // A missing result means the worker thread never started.
@@ -25,7 +27,7 @@ public enum Compiler {
     }
 
     private static func compile(
-        _ sources: consuming [[UInt8]], for invocation: borrowing CompilerInvocation,
+        _ sources: consuming [[UInt8]], paths: SourcePaths, for invocation: borrowing CompilerInvocation,
     ) -> any CompilationResult & ~Copyable {
         // Parse all files into one module.
         let parsed = parse(consume sources, named: invocation.moduleName)
@@ -38,7 +40,7 @@ public enum Compiler {
         case .dump(.checked): parsed.checkedDump(as: kind)
         case .dump(.ir): parsed.irDump(as: kind)
         case .objectFile(let path, let build):
-            parsed.objectFile(at: copy path, build: copy build, as: kind ?? .executable)
+            parsed.objectFile(at: copy path, build: copy build, as: kind ?? .executable, paths: paths)
         }
     }
 }

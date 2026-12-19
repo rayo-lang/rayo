@@ -117,7 +117,9 @@ private struct FunctionErrors {
 
     /// Keeps `diagnostic` as the error of `cause`, unless the one kept for it starts no later in the source.
     private mutating func keep(_ diagnostic: Diagnostic, for cause: Cause) {
-        if let kept = firstUses[cause], kept.range.start <= diagnostic.range.start { return }
+        if let kept = firstUses[cause]?.range, let range = diagnostic.range, kept.start <= range.start {
+            return
+        }
         firstUses[cause] = diagnostic
     }
 

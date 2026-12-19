@@ -2,6 +2,7 @@ import RayoCheckedModule
 import RayoIR
 import RayoLLVM
 import RayoSema
+import RayoSource
 
 extension Compilation where Value == ParsedModule {
     /// Ownership checks need IR, so checking also produces the IR used by later stages.
@@ -22,7 +23,8 @@ extension Compilation where Value == ParsedModule {
     }
 
     consuming func objectFile(
-        at path: consuming String, build: consuming Build, as kind: ProductKind,
+        at path: consuming String, build: consuming Build, as kind: ProductKind, paths: SourcePaths,
+        using emitter: (some ObjectCodeEmitter).Type = LLVMEmitter.self,
     ) -> Compilation<ObjectFile> {
         validate(as: kind)
             .then { ir, _ -> BuildProduct? in
@@ -31,6 +33,7 @@ extension Compilation where Value == ParsedModule {
                 case .library: .library(ir)
                 }
             }
-            .then { product, _ in ObjectFile(product: product, path: copy path, build: copy build) }
+            .objectCode(build: build, paths: paths, using: emitter)
+            .then { bytes, _ in ObjectFile(bytes: bytes, path: copy path) }
     }
 }
