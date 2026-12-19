@@ -93,7 +93,9 @@ Each benchmark runs `rayoc` to one stop point over one program, and is named `st
 - `if-chain-M` is a `main` of M `if`s in a row, each testing a `var` and storing in it, so each adds the same few blocks: M + 4 lines.
 - `small-functions-M` is a `main` that prints the result of a call to each of M functions, each summing in a loop, so each adds the same small body: 11 M + 2 lines.
 
-The default sizes are 200, 400, 800 and 1600. Use `--sizes` to change them and `--stops` to select operations. The system counter takes the median of three runs. On macOS it reads process instruction counts. On Linux it uses a hardware counter inherited by the compiler thread.
+The default sizes are 200, 400, 800 and 1600. Each size sets M and D. Straight lines use N = 5M and sums use T = 2M. Use `--sizes` to change them and `--stops` to select operations.
+
+The system counter takes the median of three runs. On macOS it reads process instruction counts. On Linux it uses a hardware counter inherited by the compiler thread.
 
 On Linux, `--counter valgrind` uses Cachegrind with instrumentation enabled only during compilation. Install Valgrind with its Cachegrind headers. The runner measures elapsed time and peak memory separately outside Valgrind. CI runs smaller workloads because instrumentation takes longer.
 
@@ -110,7 +112,7 @@ python3 Benchmarks/benchmark.py --compare COMMIT
 
 The runner rejects older baselines that include startup and argument parsing. It reports a regression when instructions rise by more than 5% with the system counter or 1% with Cachegrind. Use `--threshold` to change that percentage. Time and peak memory are informational.
 
-CI measures the pull request and its base in the same Linux job. When the base predates pipeline counters, CI reports the pull request measurements alone.
+CI measures the pull request and its base in the same Linux job. It compares only workloads with identical source files in the same order and the same compiler arguments. When the base predates pipeline counters, CI reports the pull request measurements alone.
 
 ## How rayo and rayoc work together
 

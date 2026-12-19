@@ -11,6 +11,7 @@ printing or emitting code. Only instruction counts determine regressions. Peak m
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import platform
@@ -181,7 +182,7 @@ def programs(sizes):
     made += [(f'loop-call-nest-{size}', loop_call_nest(size)) for size in sizes]
     made += [(f'if-chain-{size}', if_chain(size)) for size in sizes]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
-    return [(name, [source]) for name, source in made]
+    return made
 
 
 def counted(instructions):
@@ -285,6 +286,12 @@ def copied_rayoc(rayoc, directory):
     return copied
 
 
+def workload_id(files, arguments):
+    """Identify the ordered sources and operation independently of temporary file paths."""
+    inputs = json.dumps([files, arguments], separators=(',', ':')).encode('utf-8')
+    return hashlib.sha256(inputs).hexdigest()
+
+
 def measure_all(rayoc, sources, options):
     """The median measures of each benchmark over `sources` that `options` selects, over its runs of `rayoc` each,
     with its counter, printing each as it is measured."""
@@ -292,22 +299,19 @@ def measure_all(rayoc, sources, options):
     results = {}
     with scratch_directory() as directory:
         rayoc = copied_rayoc(rayoc, directory)
-        for program, files in sources:
-            # Submit all inputs together so the compiler checks one module per measurement.
-            paths = []
-            for index, source in enumerate(files):
-                path = os.path.join(directory, f'{program}-{index}.rayo')
-                with open(path, 'w', encoding='utf-8') as f:
-                    f.write(source)
-                paths.append(path)
+        for program, source in sources:
+            path = os.path.join(directory, f'{program}-0.rayo')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(source)
 
             for stop, arguments in STOP_POINTS:
                 name = f'{stop}/{program}'
                 if stop not in options.stops or (options.filter and options.filter not in name):
                     continue
                 filled = [argument.format(object=os.path.join(directory, 'out.o')) for argument in arguments]
-                measured = [measure_once([rayoc, *filled, *paths], directory) for _ in range(options.runs)]
+                measured = [measure_once([rayoc, *filled, path], directory) for _ in range(options.runs)]
                 results[name] = median_measures(measured)
+                results[name]['workload'] = workload_id([source], arguments)
                 print(row(name, results[name]), flush=True)
     return results
 
@@ -329,6 +333,8 @@ def regressions(baseline, current, threshold):
     baseline's. Peak memory and wall time vary between runs of one rayoc, so they are never compared."""
     found = []
     for name in sorted(set(baseline) & set(current)):
+        if baseline[name].get('workload') != current[name].get('workload'):
+            continue
         old, new = baseline[name].get('instructions'), current[name].get('instructions')
         # Compared in whole counts, since a rise to exactly the threshold may come out a hair past it as a ratio.
         if old and new is not None and (new - old) * 100 > old * threshold:
@@ -374,6 +380,9 @@ def summary(results, measured, baseline=None, found=(), counter='system'):
                   'Wall time of the baseline |', '| --- | ---: | ---: | ---: | ---: | ---: | ---: |']
         for name, measures in results.items():
             old = baseline['results'].get(name, {})
+            if old and old.get('workload') != measures.get('workload'):
+                name += ' (input changed)'
+                old = {}
             instructions, memory, seconds = shown(measures)
             before = shown(old)[2] if old else '-'
             lines.append(f"| {name} | {instructions} | {change(old.get('instructions'), measures['instructions'])} | "

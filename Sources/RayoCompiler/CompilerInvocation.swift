@@ -2,7 +2,7 @@ import RayoLLVM
 
 /// A source file and the single operation requested from `rayoc`.
 public struct CompilerInvocation: ~Copyable {
-    public enum Output: Sendable {
+    public enum Output: ~Copyable, Sendable {
         /// Stop after parsing and report syntax errors.
         case parse
         /// Check names, types, and ownership without generating object code.
@@ -101,22 +101,19 @@ extension CompilerInvocation {
         }
 
         // Select one output and its build settings.
-        let output: Output
-        switch (parses, checks, dump, objectFile) {
-        // `--parse` alone parses the file; a build mode would change no parse.
+        let requested: Output? = switch (parses, checks, dump, objectFile) {
         case (true, false, nil, nil) where build == nil:
-            output = .parse
-        // `--check` alone checks the file; a build mode would change no check.
+            .parse
         case (false, true, nil, nil) where build == nil:
-            output = .check
-        // `--emit` alone prints a dump; a build mode would change no dump.
+            .check
         case (false, false, let dump?, nil) where build == nil:
-            output = .dump(dump)
-        // `-o` alone writes the file's object code, in release mode unless a mode is named.
+            .dump(dump)
         case (false, false, nil, let objectFile?):
-            output = .objectFile(path: consume objectFile, build: build ?? .release)
-        // More than one of them, or none, or a mode without `-o`, ask for no one compile.
+            .objectFile(path: consume objectFile, build: build ?? .release)
         default:
+            nil
+        }
+        guard let output = consume requested else {
             return nil
         }
         self.init(path: consume path, output: consume output)

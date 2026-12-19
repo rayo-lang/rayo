@@ -217,6 +217,21 @@ class ArgumentTests(unittest.TestCase):
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_a_changed_workload_is_reported_without_a_regression(self):
+        before = {'check/loops-50': dict(measures(100, 1000), workload='old')}
+        after = {'check/loops-50': dict(measures(300, 1000), workload='new')}
+        self.assertEqual(regressions(before, after, 5), [])
+        report = summary(after, 'rayoc', baseline_of(before))
+        self.assertIn('check/loops-50 (input changed)', report)
+        self.assertNotIn('+200.00%', report)
+
+    def test_the_workload_includes_source_order_and_the_requested_operation(self):
+        from benchmark import workload_id
+        original = workload_id(['a', 'b'], ['--check'])
+        self.assertNotEqual(original, workload_id(['b', 'a'], ['--check']))
+        self.assertNotEqual(original, workload_id(['a', 'c'], ['--check']))
+        self.assertNotEqual(original, workload_id(['a', 'b'], ['--parse']))
+
     def test_an_empty_selection_cannot_overwrite_a_baseline(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch('benchmark.BASELINES', directory), \
                 mock.patch('benchmark.built_rayoc', return_value='rayoc'), \
