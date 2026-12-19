@@ -46,6 +46,32 @@ private func isObjectFile(_ bytes: borrowing [UInt8]) -> Bool {
 }
 
 struct CompilerTests {
+    @Test func `a typed invocation reports a failed object write`() {
+        var files = InMemoryFileSystem(["game.rayo": Array("func main() {}".utf8)], writable: false)
+        let invocation = CompilerInvocation(
+            path: "game.rayo",
+            output: .objectFile(path: "game.o", build: .debug),
+        )
+
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.exitCode == 1)
+        #expect(result.errors == "rayoc: can't write 'game.o'\n")
+        #expect(files.written.isEmpty)
+    }
+
+    @Test func `a typed invocation reads the source and writes the requested object`() {
+        var files = InMemoryFileSystem(["game.rayo": Array("func main() {}".utf8)])
+        let invocation = CompilerInvocation(
+            path: "game.rayo",
+            output: .objectFile(path: "game.o", build: .debug),
+        )
+
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.exitCode == 0)
+        #expect(files.readPaths == ["game.rayo"])
+        #expect(isObjectFile(files.written["game.o"] ?? []))
+    }
+
     @Test func `'--check' checks the file, and writes nothing`() {
         let compiled = compile(["--check", "a.rayo"], files: ["a.rayo": "func main() { print(1) }"])
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))

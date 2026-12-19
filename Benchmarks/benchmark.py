@@ -1,34 +1,17 @@
-"""Measures a release `rayoc` from outside, as a user runs it, over generated programs at several sizes: the
-instructions it runs, its peak memory, which the system reports for the process, and its wall-clock time.
+"""Measure Compiler.run in a release build after the command line has been decoded.
 
-    python3 Benchmarks/benchmark.py                                    # builds rayoc, measures it, prints the results
-    python3 Benchmarks/benchmark.py --save --code 'main, as merged'    # saves the results as the commit's baseline
-    python3 Benchmarks/benchmark.py --compare 2042c3c1                 # fails where instructions rose past 5%
-
-Each benchmark runs `rayoc` to one of the points it stops at. `--parse` parses the file and std's prelude, and prints
-nothing; `--check` goes on through every check, from the checker through lowering to the ownership checks;
-`--emit=checked` and `--emit=ir` run the same and print the checked program or the IR; and a debug and a release
-compile go on to object code. Checking costs the difference from `--parse`, a stage past checking the difference from
-`--check`, and a check whose cost grows faster than the program shows in how `--check` grows; a profiler then finds
-which check it is.
-
-A baseline is named by the commit it measured, and records what the code there is, the machine, the build and how each
-measure was taken. A comparison fails where the median instructions of a benchmark rose past the threshold over the
-baseline's. Peak memory varies between runs of one rayoc by up to 11%, and wall-clock time with the machine's load, so
-both are reported and never compared; a machine that counts no instructions compares nothing.
-
-By default the system counts the instructions: on macOS `/usr/bin/time -l` gives the measures, and on Linux `perf
-stat` and `/usr/bin/time` give them. That count varies by up to 2.8% between runs, so the threshold is 5%. On Linux,
-`--counter valgrind` has Valgrind's Cachegrind count them instead, on a processor it simulates, so the count varies
-by under 0.002% between runs, even on a virtual machine whose processor counts nothing. Its threshold is 1%, which
-leaves out only the smallest rises. CI counts so, since GitHub's runners count nothing, and Valgrind runs rayoc about
-40 times slower, so CI measures small programs:
-
+    python3 Benchmarks/benchmark.py
+    python3 Benchmarks/benchmark.py --save --code 'first pipeline measurement'
+    python3 Benchmarks/benchmark.py --compare COMMIT
     python3 Benchmarks/benchmark.py --counter valgrind --sizes 50,100,200 --stops parse,check,compile-debug
+
+Each stop includes the earlier stages it needs. Differences between stops estimate the cost of checking,
+printing or emitting code. Only instruction counts determine regressions. Peak memory includes process startup.
 """
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import platform
@@ -38,11 +21,11 @@ import statistics
 import subprocess
 import sys
 import tempfile
-import time
 import typing
 
 BASELINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'baselines')
 DEFAULT_SIZES = '200,400,800,1600'
+SCOPE = 'compiler.run-v1'
 UNCOUNTED = "This machine didn't count the instructions rayoc retired, so nothing was compared with the baseline."
 
 # The points rayoc stops at, each with the arguments that stop it there. A dump is written to /dev/null.
@@ -208,30 +191,13 @@ def counted(instructions):
     return instructions or None
 
 
-def macos_measures(output):
-    """The instructions retired, or None where the system didn't count them, and the peak memory footprint, in bytes,
-    that `/usr/bin/time -l` wrote."""
-    def count(label):
-        found = re.search(r'^\s*(\d+)\s+' + label + r'$', output, re.MULTILINE)
-        return int(found.group(1)) if found else None
-    return {'instructions': counted(count('instructions retired')),
-            'peak_memory_bytes': count('peak memory footprint')}
-
-
-def linux_measures(perf_output, time_output):
-    """The instructions that `perf stat -x,` counted, or None where it couldn't, and the largest resident set, in
-    bytes, that `/usr/bin/time -f %M` wrote in kilobytes."""
-    instructions = None
-    for line in perf_output.splitlines():
-        fields = line.split(',')
-        if len(fields) > 2 and fields[2].startswith('instructions') and fields[0].isdigit():
-            instructions = int(fields[0])
-    return {'instructions': counted(instructions), 'peak_memory_bytes': largest_resident_set(time_output)}
-
-
-def largest_resident_set(time_output):
-    """The largest resident set, in bytes, that `/usr/bin/time -f %M` wrote in kilobytes."""
-    return int(time_output.split()[-1]) * 1024
+def pipeline_measures(output):
+    """Read the counters reported around Compiler.run, ignoring other diagnostics."""
+    found = re.findall(r'^rayoc-pipeline (\d+) (\d+) (\d+)$', output, re.MULTILINE)
+    if len(found) != 1:
+        raise ValueError('Expected one pipeline measurement from the benchmark build of rayoc')
+    instructions, nanos, peak = map(int, found[0])
+    return {'instructions': counted(instructions), 'wall_seconds': nanos / 1e9, 'peak_memory_bytes': peak}
 
 
 def cachegrind_instructions(output):
@@ -242,43 +208,28 @@ def cachegrind_instructions(output):
     return int(found.group(1))
 
 
-def run_timed(wrapped, command, directory, env=None):
-    """The wall-clock seconds that `wrapped`, which runs `command` in `directory`, took; `command` must succeed."""
-    start = time.perf_counter()
-    result = subprocess.run(wrapped, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, cwd=directory, env=env)
-    seconds = time.perf_counter() - start
-    if result.returncode != 0:
-        raise RuntimeError(f"'{' '.join(command)}' failed: {result.stderr.decode('utf-8', 'replace')}")
-    return seconds
-
-
 def read(path):
     with open(path, encoding='utf-8') as f:
         return f.read()
 
 
-def system_measures(command, directory):
-    """The measures of one run of `command`, which must succeed: its instructions and its peak memory as the system
-    reports them, and its wall time."""
-    report = os.path.join(directory, 'measures.txt')
-    if sys.platform == 'darwin':
-        seconds = run_timed(['/usr/bin/time', '-l', '-o', report, *command], command, directory)
-        return {**macos_measures(read(report)), 'wall_seconds': seconds}
-
-    counts = os.path.join(directory, 'counts.txt')
-    seconds = run_timed(['perf', 'stat', '-x,', '-e', 'instructions:u', '-o', counts,
-                         '/usr/bin/time', '-f', '%M', '-o', report, *command], command, directory)
-    return {**linux_measures(read(counts), read(report)), 'wall_seconds': seconds}
+def system_measures(command, directory, env=None):
+    """Collect the pipeline report before rayoc writes any dump to standard output."""
+    result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, cwd=directory, env=env,
+                            text=True, errors='replace')
+    if result.returncode != 0:
+        raise RuntimeError(f"'{' '.join(command)}' failed: {result.stderr}")
+    return pipeline_measures(result.stderr)
 
 
 def cachegrind_run(command, counts):
     """The command line that runs `command` under Cachegrind, writing its counts to `counts`, and its environment."""
     # Cachegrind with its cache and branch simulations off only counts instructions, the cheapest of Valgrind's
     # tools that does.
-    wrapped = [shutil.which('valgrind') or 'valgrind', '--tool=cachegrind', '--cache-sim=no', '--branch-sim=no',
+    wrapped = [shutil.which('valgrind') or 'valgrind', '--tool=cachegrind', '--instr-at-start=no',
+               '--cache-sim=no', '--branch-sim=no',
                f'--cachegrind-out-file={counts}', *command]
-    # The environment's size moves the stack, and Swift's random hash seed moves hashing, each moving the count by up
-    # to 0.14%, so every run gets this one environment.
+    # Hold the stack layout and Swift's hash seed steady between runs.
     return wrapped, {'SWIFT_DETERMINISTIC_HASHING': '1'}
 
 
@@ -287,12 +238,13 @@ def valgrind_measures(command, directory):
     and wall time of a run outside Valgrind, which slows it many times over and adds memory of its own."""
     counts = os.path.join(directory, 'cachegrind.out')
     wrapped, environment = cachegrind_run(command, counts)
-    run_timed(wrapped, command, directory, env=environment)
+    system_measures(wrapped, directory, env=environment)
+    instructions = cachegrind_instructions(read(counts))
+    if not instructions:
+        raise ValueError('No pipeline instructions recorded. Check the Cachegrind version and headers.')
 
-    report = os.path.join(directory, 'measures.txt')
-    seconds = run_timed(['/usr/bin/time', '-f', '%M', '-o', report, *command], command, directory)
-    return {'instructions': cachegrind_instructions(read(counts)),
-            'peak_memory_bytes': largest_resident_set(read(report)), 'wall_seconds': seconds}
+    # Measure time and memory without Valgrind's overhead.
+    return {**system_measures(command, directory), 'instructions': instructions}
 
 
 class InstructionCounter(typing.NamedTuple):
@@ -304,15 +256,12 @@ class InstructionCounter(typing.NamedTuple):
 
 
 COUNTERS = {
-    # The system's count varies between runs of one rayoc by up to 2.8%.
     'system': InstructionCounter(system_measures, runs=3, threshold=5.0,
-                                 method="Instructions and peak memory are as the system reports them for rayoc's "
-                                        'process.'),
-    # Valgrind's count varies by under 0.002%, even between builds from two checkouts, so one run gives it.
+                                 method='Instructions and wall time cover Compiler.run. '
+                                        'Peak memory covers the process through that call.'),
     'valgrind': InstructionCounter(valgrind_measures, runs=1, threshold=1.0,
-                                   method="Instructions are as Valgrind's Cachegrind counts them, within 0.002% from "
-                                          'run to run, and peak memory as the system reports it for a run outside '
-                                          'Valgrind.'),
+                                   method='Cachegrind counts instructions inside Compiler.run. A native run supplies '
+                                          'pipeline time and process peak memory.'),
 }
 
 
@@ -337,6 +286,12 @@ def copied_rayoc(rayoc, directory):
     return copied
 
 
+def workload_id(files, arguments):
+    """Identify the ordered sources and operation independently of temporary file paths."""
+    inputs = json.dumps([files, arguments], separators=(',', ':')).encode('utf-8')
+    return hashlib.sha256(inputs).hexdigest()
+
+
 def measure_all(rayoc, sources, options):
     """The median measures of each benchmark over `sources` that `options` selects, over its runs of `rayoc` each,
     with its counter, printing each as it is measured."""
@@ -345,9 +300,10 @@ def measure_all(rayoc, sources, options):
     with scratch_directory() as directory:
         rayoc = copied_rayoc(rayoc, directory)
         for program, source in sources:
-            path = os.path.join(directory, program + '.rayo')
+            path = os.path.join(directory, f'{program}-0.rayo')
             with open(path, 'w', encoding='utf-8') as f:
                 f.write(source)
+
             for stop, arguments in STOP_POINTS:
                 name = f'{stop}/{program}'
                 if stop not in options.stops or (options.filter and options.filter not in name):
@@ -355,6 +311,7 @@ def measure_all(rayoc, sources, options):
                 filled = [argument.format(object=os.path.join(directory, 'out.o')) for argument in arguments]
                 measured = [measure_once([rayoc, *filled, path], directory) for _ in range(options.runs)]
                 results[name] = median_measures(measured)
+                results[name]['workload'] = workload_id([source], arguments)
                 print(row(name, results[name]), flush=True)
     return results
 
@@ -376,6 +333,8 @@ def regressions(baseline, current, threshold):
     baseline's. Peak memory and wall time vary between runs of one rayoc, so they are never compared."""
     found = []
     for name in sorted(set(baseline) & set(current)):
+        if baseline[name].get('workload') != current[name].get('workload'):
+            continue
         old, new = baseline[name].get('instructions'), current[name].get('instructions')
         # Compared in whole counts, since a rise to exactly the threshold may come out a hair past it as a ratio.
         if old and new is not None and (new - old) * 100 > old * threshold:
@@ -421,6 +380,9 @@ def summary(results, measured, baseline=None, found=(), counter='system'):
                   'Wall time of the baseline |', '| --- | ---: | ---: | ---: | ---: | ---: | ---: |']
         for name, measures in results.items():
             old = baseline['results'].get(name, {})
+            if old and old.get('workload') != measures.get('workload'):
+                name += ' (input changed)'
+                old = {}
             instructions, memory, seconds = shown(measures)
             before = shown(old)[2] if old else '-'
             lines.append(f"| {name} | {instructions} | {change(old.get('instructions'), measures['instructions'])} | "
@@ -462,9 +424,12 @@ def machine(counter):
 
 
 def built_rayoc(package):
-    """The release `rayoc` built from `package`, which this builds as users build it."""
-    subprocess.run(['swift', 'build', '-c', 'release', '--product', 'rayoc'], cwd=package, check=True)
-    directory = subprocess.run(['swift', 'build', '-c', 'release', '--show-bin-path'], cwd=package, check=True,
+    """Keep the instrumented executable separate from normal release builds."""
+    counters = os.path.abspath(os.path.join(package, 'Benchmarks', 'Counters'))
+    build = ['swift', 'build', '--scratch-path', '.build/benchmarks', '-c', 'release',
+             '-Xswiftc', '-DRAYO_BENCHMARK', '-Xswiftc', '-I', '-Xswiftc', counters]
+    subprocess.run([*build, '--product', 'rayoc'], cwd=package, check=True)
+    directory = subprocess.run([*build, '--show-bin-path'], cwd=package, check=True,
                                capture_output=True, text=True).stdout.strip()
     return os.path.join(directory, 'rayoc')
 
@@ -489,8 +454,7 @@ def arguments_parser():
     parser.add_argument('--sizes', default=DEFAULT_SIZES,
                         help='the copies of a loop each program is made with, separated by commas')
     parser.add_argument('--counter', choices=COUNTERS, default='system',
-                        help="what counts rayoc's instructions: the system, or Valgrind on Linux, whose count varies "
-                             'by under 0.002%% between runs but which runs rayoc about 40 times slower')
+                        help="count pipeline instructions with the system or Cachegrind on Linux")
     parser.add_argument('--runs', type=int, help="the runs to take the median of; the counter's unless named")
     parser.add_argument('--save', action='store_true', help="save the results as the baseline of the package's commit")
     parser.add_argument('--code', help='what the code at the commit is, which a saved baseline and a summary record')
@@ -532,10 +496,19 @@ def main(arguments):
                   f'counter, and this run uses the {options.counter} counter', file=sys.stderr)
             return 2
 
+        if baseline.get('scope') != SCOPE:
+            print(f'benchmark.py: {options.compare} is not a compatible pipeline baseline. '
+                  'Use --save to measure a new one.', file=sys.stderr)
+            return 2
+
     name = commit_name(options.package)
     rayoc = built_rayoc(options.package)
     sources = programs([int(size) for size in options.sizes.split(',')])
     results = measure_all(rayoc, sources, options)
+    if not results:
+        print('benchmark.py: no benchmarks matched the requested filters', file=sys.stderr)
+        return 2
+
     for program, _ in sources:
         costs = stage_costs(results, program)
         if costs:
@@ -543,8 +516,8 @@ def main(arguments):
 
     if options.save:
         saved = {
-            'commit': name, 'code': options.code, 'machine': machine(options.counter),
-            'build': "rayoc built with 'swift build -c release'", 'counter': options.counter,
+            'commit': name, 'scope': SCOPE, 'code': options.code, 'machine': machine(options.counter),
+            'build': 'release rayoc with RAYO_BENCHMARK', 'counter': options.counter,
             'measured': f'Median of {options.runs} runs of each benchmark, with no warm-up run. '
                         f'{COUNTERS[options.counter].method}',
             'programs': PROGRAM_DESCRIPTIONS,

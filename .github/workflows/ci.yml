@@ -351,7 +351,7 @@ jobs:
       - uses: ./.github/actions/linux-toolchain
         id: toolchain
         with:
-          packages: valgrind time
+          packages: valgrind
       # The container runs as root, and git refuses a checkout another user owns, which the runner's user does.
       - name: Let git read the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -367,32 +367,29 @@ jobs:
         run: |
           toolchain=$( (swift --version 2>&1; echo "$LLVM_VERSION") | git hash-object --stdin | cut -c 1-16)
           workspace=$(printf '%s' "$GITHUB_WORKSPACE" | git hash-object --stdin | cut -c 1-16)
-          prefix="benchmark-build-linux-$RUNNER_ARCH-$toolchain-$workspace-"
+          prefix="pipeline-build-linux-$RUNNER_ARCH-$toolchain-$workspace-"
           echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "key=$prefix$COMMIT" >> "$GITHUB_OUTPUT"
       - name: Restore the build
         id: build
         uses: actions/cache/restore@v6
         with:
-          path: .build
+          path: .build/benchmarks
           key: ${{ steps.name.outputs.key }}
           restore-keys: ${{ steps.name.outputs.prefix }}
-      - name: Build release rayoc
+      - name: Build the pipeline benchmark
         if: github.event_name == 'push'
-        run: swift build -c release --product rayoc
+        run: |
+          swift build --scratch-path .build/benchmarks -c release --product rayoc \
+            -Xswiftc -DRAYO_BENCHMARK -Xswiftc -I -Xswiftc "$PWD/Benchmarks/Counters"
       - name: Save the build
         if: github.event_name == 'push' && steps.build.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: .build
+          path: .build/benchmarks
           key: ${{ steps.name.outputs.key }}
 
-      # The pull request's script measures both sides, so a base older than the script is measured too. It runs
-      # from a copy, since the checkout moves to the base and back.
-      - name: Copy the benchmark script
-        if: github.event_name == 'pull_request'
-        run: cp -R Benchmarks "$RUNNER_TEMP/benchmarks"
-
+      # Each revision supplies its own workloads. The saved baseline survives the checkout in the ignored directory.
       # Only the base is fetched. The pull request is then built in the same place, so its build compiles only what
       # it changed. A base that can't be fetched or built leaves the pull request measured alone.
       - name: Measure the base
@@ -408,7 +405,11 @@ jobs:
             exit 0
           fi
           git checkout --detach FETCH_HEAD
-          if ! python3 "$RUNNER_TEMP/benchmarks/benchmark.py" --package . --counter valgrind --sizes "$SIZES" \
+          if [ ! -f Benchmarks/Counters/Pipeline.h ]; then
+            echo "::notice::The base predates pipeline counters. This run establishes the first pipeline baseline."
+            exit 0
+          fi
+          if ! python3 Benchmarks/benchmark.py --counter valgrind --sizes "$SIZES" \
             --stops "$STOPS" --save --code 'the base'
           then
             echo "::notice::The base '$BASE' couldn't be built or measured, so the pull request is measured alone."
@@ -422,7 +423,7 @@ jobs:
           BASE_COMMIT: ${{ steps.base.outputs.commit }}
         run: |
           git checkout --detach "$HEAD_COMMIT"
-          python3 "$RUNNER_TEMP/benchmarks/benchmark.py" --package . --counter valgrind --sizes "$SIZES" \
+          python3 Benchmarks/benchmark.py --counter valgrind --sizes "$SIZES" \
             --stops "$STOPS" --code 'the pull request' --summary "$GITHUB_STEP_SUMMARY" \
             ${BASE_COMMIT:+--compare "$BASE_COMMIT"}
 
