@@ -6,7 +6,7 @@ package enum CommandOptions {
     case driver
 
     /// An option spelling in a filename position requires an explicit terminator.
-    private func recognizes(_ name: Substring) -> Bool {
+    private func recognizes(_ name: borrowing Substring) -> Bool {
         switch name {
         case "--", "-h", "--help", "--help-hidden", "--debug", "--release":
             true

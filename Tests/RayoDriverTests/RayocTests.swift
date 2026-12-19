@@ -13,9 +13,9 @@ struct RayocTests {
         ["-o", "a.o", "-o", "b.o", "a.rayo"],
         ["--check", "--module-name=", "a.rayo"],
     ])
-    func invalidOptions(_ arguments: [String]) throws {
+    func `invalid options report a usage error`(_ arguments: borrowing [String]) throws {
         try withTemporaryDirectory { directory in
-            let result = rayo(arguments, in: directory, running: builtProduct("rayoc"))
+            let result = rayo(copy arguments, in: directory, running: builtProduct("rayoc"))
             #expect(result.exitCode == 2)
             #expect(!result.errors.isEmpty)
         }
