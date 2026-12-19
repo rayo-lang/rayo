@@ -12,14 +12,14 @@ extension Compilation: CompilationResult where Value: CompilerOutput {
         var diagnostics: [Diagnostic] = []
         do {
             let output = try value(reporting: &diagnostics)
-            var result = CompilerResult(warnings: diagnostics.inSourceOrder, in: paths)
+            var result = CompilerResult(warnings: diagnostics, in: paths)
 
             // Print the requested dump or write the object file.
             try output.deliver(to: &result, files: &files)
             return consume result
         } catch {
             // Report the failure after any warnings from earlier stages.
-            return .failure(consume error, in: paths, warnings: diagnostics.inSourceOrder)
+            return .failure(consume error, in: paths, warnings: diagnostics)
         }
     }
 }

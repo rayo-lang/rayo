@@ -118,6 +118,7 @@ struct PipelineTests {
                 .complete(after: { _, found in found.append(error(on: 2)) })
                 .value(reporting: &errors)
         }
+        #expect(errors == gathered)
     }
 
     @Test func `warnings leave the result available`() throws {

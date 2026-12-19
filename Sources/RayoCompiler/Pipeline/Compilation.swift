@@ -28,11 +28,11 @@ struct Compilation<Value>: ~Copyable {
         return consume self
     }
 
-    /// Append diagnostics and return the value. Throw if the value is missing or any reported diagnostic is an error.
+    /// Report all diagnostics in source order and return the value if compilation succeeded.
     consuming func value(reporting errors: inout [Diagnostic]) throws(CompilationError) -> Value {
-        errors += diagnostics
+        errors = (errors + diagnostics).inSourceOrder
         guard let value, !errors.contains(where: { $0.severity == .error }) else {
-            throw .rejected(errors.inSourceOrder)
+            throw .rejected(errors)
         }
         return consume value
     }
