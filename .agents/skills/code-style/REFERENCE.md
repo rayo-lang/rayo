@@ -1,19 +1,19 @@
 # A short function with three steps
 
 ```swift
-func loadSettings(from path: String) throws -> Settings {
-    // A missing settings file means the user has kept the defaults.
+func loadSettings(from path: borrowing String) throws -> Settings {
+    // Read the settings file, keeping the defaults if it is missing.
     guard let bytes = try readIfPresent(path) else {
         return .defaults
     }
 
     // Upgrade older files before checking the current settings.
-    let stored = try decodeSettings(bytes)
-    let settings = try migrate(stored)
+    let stored = try decodeSettings(consume bytes)
+    let settings = try migrate(consume stored)
 
     // Reject combinations that are valid individually but conflict when used together.
     try validateCombinations(settings)
-    return settings
+    return consume settings
 }
 ```
 
