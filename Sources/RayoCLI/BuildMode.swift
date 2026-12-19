@@ -7,8 +7,10 @@ package enum BuildMode: String, EnumerableFlag {
 
     package static func help(for value: Self) -> ArgumentHelp? {
         switch value {
-        case .debug: "Disable optimisation and panic on integer overflow."
-        case .release: "Optimise and wrap on integer overflow (default)."
+        case .debug:
+            "Disable optimisation and panic on integer overflow."
+        case .release:
+            "Optimise and wrap on integer overflow (default)."
         }
     }
 }

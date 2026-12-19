@@ -34,10 +34,14 @@ struct Rayoc: ParsableCommand {
             .objectFile(path: path, build: mode == .debug ? .debug : .release)
         case _ where mode != nil && object == nil:
             throw ValidationError("Build modes require -o.")
-        case (true, false, nil, nil): .parse
-        case (false, true, nil, nil): .check
-        case (false, false, let dump?, nil): .dump(dump)
-        default: throw ValidationError("Choose exactly one of --parse, --check, --emit, or -o.")
+        case (true, false, nil, nil):
+            .parse
+        case (false, true, nil, nil):
+            .check
+        case (false, false, let dump?, nil):
+            .dump(dump)
+        default:
+            throw ValidationError("Choose exactly one of --parse, --check, --emit, or -o.")
         }
     }
 }

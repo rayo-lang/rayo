@@ -14,8 +14,8 @@ struct DriverInvocation {
 
     init(_ arguments: borrowing [String]) throws {
         // Catch repeated options before the parser discards earlier values.
-        try CommandOptions.validate(arguments)
-        var parsed = try Rayo.parseAsRoot(copy arguments)
+        let prepared = try CommandOptions.driver.prepare(arguments)
+        var parsed = try Rayo.parseAsRoot(prepared)
 
         // Only build and run accept build settings.
         let options: BuildOptions
