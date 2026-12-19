@@ -47,7 +47,7 @@ struct PipelineTests {
         var files = InMemoryFileSystem()
         let paths = Compiler.sourcePaths(compiling: ["a.rayo"])
         let output = Compiler.parse([emptyMain])
-            .thenKeepingValue { _, found in found.append(warning(on: 2)) }
+            .complete(after: { _, found in found.append(warning(on: 2)) })
             .objectFile(at: "a.o", build: .debug, as: .executable, paths: paths, using: FailingEmitter.self)
 
         // The failure belongs to the stage result before any file access.
@@ -63,7 +63,7 @@ struct PipelineTests {
     @Test func `source errors stop emission even when the module has an entry point`() {
         let paths = Compiler.sourcePaths(compiling: ["a.rayo"])
         let output = Compiler.parse([emptyMain])
-            .thenKeepingValue { _, found in found.append(error(on: 1)) }
+            .complete(after: { _, found in found.append(error(on: 1)) })
             .objectFile(at: "a.o", build: .debug, as: .executable, paths: paths, using: FailingEmitter.self)
         #expect(output.diagnostics == [error(on: 1)])
     }
@@ -107,7 +107,7 @@ struct PipelineTests {
                     found.append(error(on: 1))
                     return value
                 }
-                .thenKeepingValue { _, found in found.append(error(on: 2)) }
+                .complete(after: { _, found in found.append(error(on: 2)) })
                 .accepted(reporting: &errors)
         }
     }
@@ -135,7 +135,7 @@ struct PipelineTests {
         var files = InMemoryFileSystem()
         let result = Compiler.parse([emptyMain])
             .validate()
-            .thenKeepingValue { _, found in found.append(warning(on: 1)) }
+            .complete(after: { _, found in found.append(warning(on: 1)) })
             .finish(paths: Compiler.sourcePaths(compiling: ["a.rayo"]), files: &files)
         #expect(result.exitCode == 0)
         #expect(result.diagnostics == [warning(on: 1)])
@@ -150,7 +150,7 @@ struct PipelineTests {
         var files = InMemoryFileSystem(writable: false)
         let result = Compiler.parse([emptyMain])
             .objectFile(at: "a.o", build: .release, as: .executable, paths: Compiler.sourcePaths(compiling: ["a.rayo"]))
-            .thenKeepingValue { _, found in found.append(warning(on: 2)) }
+            .complete(after: { _, found in found.append(warning(on: 2)) })
             .finish(paths: Compiler.sourcePaths(compiling: ["a.rayo"]), files: &files)
         #expect(files.readPaths.isEmpty)
         #expect(result.exitCode == 1)

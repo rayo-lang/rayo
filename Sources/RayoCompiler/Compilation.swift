@@ -19,8 +19,8 @@ struct Compilation<Value>: ~Copyable {
     }
 
     /// Run the step and collect its diagnostics while keeping the current value.
-    consuming func thenKeepingValue<Next>(
-        _ step: borrowing (borrowing Value, inout [Diagnostic]) -> Next,
+    consuming func complete<Next>(
+        after step: borrowing (borrowing Value, inout [Diagnostic]) -> Next,
     ) -> Self {
         if let value {
             _ = step(value, &diagnostics)
