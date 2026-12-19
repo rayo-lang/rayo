@@ -14,7 +14,7 @@ extension Compilation where Value == ParsedModule {
     /// Ownership errors block the dump even though it shows the program before lowering.
     consuming func checkedDump(as kind: ProductKind? = nil) -> Compilation<CheckedModule> {
         check(as: kind)
-            .validating(with: Compiler.lowerAndCheckOwnership)
+            .thenKeepingValue(Compiler.lowerAndCheckOwnership)
     }
 
     consuming func irDump(as kind: ProductKind? = nil) -> Compilation<IRDump> {

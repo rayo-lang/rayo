@@ -18,11 +18,13 @@ struct Compilation<Value>: ~Copyable {
         return Compilation<Next>(value: consume next, diagnostics: diagnostics)
     }
 
-    /// Run later checks but keep this stage's result for printing.
-    consuming func validating<Next>(
-        with step: borrowing (borrowing Value, inout [Diagnostic]) -> Next,
+    /// Run the step and collect its diagnostics while keeping the current value.
+    consuming func thenKeepingValue<Next>(
+        _ step: borrowing (borrowing Value, inout [Diagnostic]) -> Next,
     ) -> Self {
-        if let value { _ = step(value, &diagnostics) }
+        if let value {
+            _ = step(value, &diagnostics)
+        }
         return consume self
     }
 
