@@ -101,7 +101,7 @@ extension CompilerInvocation {
         }
 
         // Select one output and its build settings.
-        let requested: Output? = switch (parses, checks, dump, objectFile) {
+        var requested: Output? = switch (parses, checks, dump, objectFile) {
         case (true, false, nil, nil) where build == nil:
             .parse
         case (false, true, nil, nil) where build == nil:
@@ -113,7 +113,7 @@ extension CompilerInvocation {
         default:
             nil
         }
-        guard let output = consume requested else {
+        guard let output = requested.take() else {
             return nil
         }
         self.init(path: consume path, output: consume output)
