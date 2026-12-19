@@ -10,7 +10,7 @@ extension Compilation: CompilationResult where Value: CompilerOutput {
         // Collect diagnostics before attempting any output.
         var diagnostics: [Diagnostic] = []
         do {
-            let output = try accepted(reporting: &diagnostics)
+            let output = try value(reporting: &diagnostics)
             var result = CompilerResult(warnings: diagnostics.inSourceOrder, in: paths)
 
             // Print the requested dump or write the object file.

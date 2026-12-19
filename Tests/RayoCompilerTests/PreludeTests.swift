@@ -25,10 +25,10 @@ struct PreludeTests {
         var errors: [Diagnostic] = []
         let checked = try Compiler.parse([callsEachPrint])
             .check(for: target)
-            .accepted(reporting: &errors)
+            .value(reporting: &errors)
         let compiled = try Compiler.parse([callsEachPrint])
             .validate(for: target)
-            .accepted(reporting: &errors)
+            .value(reporting: &errors)
         #expect(errors.isEmpty)
 
         // Checking drops each function `main` doesn't reach, so the program reaches each body of the prelude, and no

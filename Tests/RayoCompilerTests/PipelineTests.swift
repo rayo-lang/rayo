@@ -94,14 +94,14 @@ struct PipelineTests {
     @Test func `the checked dump keeps the checked program after ownership checking`() throws {
         var errors: [Diagnostic] = []
         let parsed: Compilation<ParsedModule> = Compiler.parse([emptyMain])
-        let program = try parsed.checkedDump().accepted(reporting: &errors)
+        let program = try parsed.checkedDump().value(reporting: &errors)
         #expect(program.bodies.count == 1)
         #expect(errors.isEmpty)
     }
 
     @Test func `a successful stage returns its result`() throws {
         var errors: [Diagnostic] = []
-        let value = try Compilation(value: ">", diagnostics: []).accepted(reporting: &errors)
+        let value = try Compilation(value: ">", diagnostics: []).value(reporting: &errors)
         #expect(value == ">")
         #expect(errors.isEmpty)
     }
@@ -116,13 +116,13 @@ struct PipelineTests {
                     return value
                 }
                 .complete(after: { _, found in found.append(error(on: 2)) })
-                .accepted(reporting: &errors)
+                .value(reporting: &errors)
         }
     }
 
     @Test func `warnings leave the result available`() throws {
         var errors: [Diagnostic] = []
-        let value = try Compilation(value: ">", diagnostics: [warning(on: 1)]).accepted(reporting: &errors)
+        let value = try Compilation(value: ">", diagnostics: [warning(on: 1)]).value(reporting: &errors)
         #expect(value == ">")
         #expect(errors == [warning(on: 1)])
     }
@@ -135,7 +135,7 @@ struct PipelineTests {
                     Issue.record("no input for the next stage")
                     return value
                 }
-                .accepted(reporting: &errors)
+                .value(reporting: &errors)
         }
     }
 
