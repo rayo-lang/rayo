@@ -197,9 +197,14 @@ let package = Package(
             "RayoDiagnostics", "RayoSyntax", "RayoSema", "RayoCheckedModule", "RayoIR", "RayoOwnership", "RayoLLVM",
             "RayoSource", "RayoStd",
         ]),
-        .executableTarget(name: "rayoc", dependencies: [
-            "RayoCLI", "RayoCompiler", .product(name: "ArgumentParser", package: "swift-argument-parser"),
-        ]),
+        .executableTarget(
+            name: "rayoc",
+            dependencies: [
+                "RayoCLI", "RayoCompiler", .product(name: "ArgumentParser", package: "swift-argument-parser"),
+            ],
+            // The static Windows runtime needs Dispatch for ArgumentParser's Foundation dependencies.
+            linkerSettings: [.linkedLibrary("dispatch", .when(platforms: [.windows]))],
+        ),
         .target(name: "RayoDriver", dependencies: [
             "RayoCLI",
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
