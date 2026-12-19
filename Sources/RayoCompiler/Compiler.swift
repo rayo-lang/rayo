@@ -1,65 +1,15 @@
 import RayoDiagnostics
-import RayoLLVM
 
-/// The `rayoc` command-line compiler for a single Rayo source file.
+/// Compiles one Rayo source file at a time.
 public enum Compiler {
-    package static let usage = """
-        usage: rayoc --parse [--] <file>
-               rayoc --check [--] <file>
-               rayoc --emit=checked|ir [--] <file>
-               rayoc [--debug | --release] -o <object file> [--] <file>
-
-        options:
-          --parse         parse the file and report its syntax errors, checking nothing and writing nothing
-          --check         check the file and report its errors and warnings, writing nothing
-          --emit=checked  check the file, and print its checked program
-          --emit=ir       check the file, and print its Rayo IR
-          -o              compile the file to object code for the host, and write it to the object file
-          --              end the options, so that the file may be named like one
-
-        build modes, with -o:
-          --debug         integer overflow panics, and the object code isn't optimised
-          --release       integer overflow wraps, and the object code is optimised; a compile that names no mode
-                          is a release compile
-
-        """
-
-    /// Runs `rayoc` with `arguments`, which exclude the program's name. It reads the source file through
-    /// `readFile`, which returns nil for a file it can't read, and writes the object file through `writeFile`,
-    /// which returns whether it wrote it.
+    /// Reads the source and writes any requested object code through the same file system.
     public static func run(
-        _ arguments: borrowing [String], readFile: borrowing (String) -> [UInt8]?,
-        writeFile: borrowing (String, [UInt8]) -> Bool,
+        _ invocation: borrowing CompilerInvocation, files: inout some FileSystem & ~Copyable,
     ) -> CompilerResult {
-        // Read what the arguments ask for. Arguments that ask for no compile are reported with how to use rayoc.
-        guard let invocation = CompilerInvocation(arguments: arguments) else {
-            return CompilerResult(exitCode: 2, errors: usage)
-        }
-        return run(invocation, readFile: readFile, writeFile: writeFile)
-    }
-
-    /// Compile the requested source using the same file system for input and output.
-    public static func run(
-        _ invocation: borrowing CompilerInvocation,
-        files: inout some FileSystem & ~Copyable,
-    ) -> CompilerResult {
-        run(
-            invocation,
-            readFile: { files.read($0) },
-            writeFile: { files.write($1, to: $0) },
-        )
-    }
-
-    private static func run(
-        _ invocation: borrowing CompilerInvocation,
-        readFile: borrowing (String) -> [UInt8]?,
-        writeFile: borrowing (String, [UInt8]) -> Bool,
-    ) -> CompilerResult {
-        // Compile the file as the arguments ask, on a thread whose stack lets every stage recurse through the deepest
-        // expression the parser accepts.
+        // Each stage needs enough stack for the deepest expression the parser accepts.
         let compiled = StageThread.run {
-            result(compiling: invocation.path, writeFile: writeFile) { () throws(CompilationError) in
-                try compile(invocation, readFile: readFile)
+            result(compiling: invocation.path, files: &files) { source in
+                compile(source, for: invocation.output)
             }
         }
         return compiled ?? result(of: .cannotStartThread, in: invocation.path, warnings: [])
@@ -67,10 +17,10 @@ public enum Compiler {
 
     /// Parse the source and run the stages required by the selected output.
     private static func compile(
-        _ invocation: borrowing CompilerInvocation, readFile: borrowing (String) -> [UInt8]?,
-    ) throws(CompilationError) -> any CompilationResult & ~Copyable {
-        let parsed = try parse(invocation.path, readFile: readFile)
-        return switch invocation.output {
+        _ source: consuming [UInt8], for output: borrowing CompilerInvocation.Output,
+    ) -> any CompilationResult & ~Copyable {
+        let parsed = parse(consume source)
+        return switch output {
         case .parse: parsed
         case .check: parsed.validate()
         case .dump(.checked): parsed.checkedDump()
@@ -81,15 +31,16 @@ public enum Compiler {
 
     /// Only a successful compile may print a dump or write an object file.
     static func result(
-        compiling path: borrowing String, writeFile: borrowing (String, [UInt8]) -> Bool,
-        _ compile: borrowing () throws(CompilationError) -> any CompilationResult & ~Copyable,
+        compiling path: borrowing String, files: inout some FileSystem & ~Copyable,
+        _ compile: borrowing (consuming [UInt8]) -> any CompilationResult & ~Copyable,
     ) -> CompilerResult {
         var diagnostics: [Diagnostic] = []
-        do {
-            let output = try compile().accepted(reporting: &diagnostics)
+        do throws(CompilationError) {
+            guard let source = files.read(path) else { throw .cannotRead(copy path) }
+            let output = try compile(consume source).accepted(reporting: &diagnostics)
             let warnings = diagnostics.inSourceOrder
             var result = CompilerResult(exitCode: 0, errors: shown(warnings, in: path), diagnostics: consume warnings)
-            try output.deliver(to: &result, sourcePath: path, writeFile: writeFile)
+            try output.deliver(to: &result, sourcePath: path, files: &files)
             return consume result
         } catch {
             return result(of: consume error, in: path, warnings: diagnostics.inSourceOrder)

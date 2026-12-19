@@ -129,6 +129,7 @@ let package = Package(
         .executable(name: "rayoc", targets: ["rayoc"]),
     ],
     dependencies: [
+        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.2"),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", from: "604.0.0"),
         // The driver runs processes through swift-subprocess, and needs none of the Foundation extras its trait adds.
         .package(url: "https://github.com/swiftlang/swift-subprocess.git", from: "1.0.2", traits: []),
@@ -189,12 +190,19 @@ let package = Package(
             name: "RayoLLVM",
             dependencies: ["LLVM", "RayoCheckedProgram", "RayoIR", "RayoRuntime", "RayoSource"],
         ),
+        .target(name: "RayoCLI", dependencies: [
+            .product(name: "ArgumentParser", package: "swift-argument-parser"),
+        ]),
         .target(name: "RayoCompiler", dependencies: [
             "RayoDiagnostics", "RayoSyntax", "RayoSema", "RayoCheckedProgram", "RayoIR", "RayoOwnership", "RayoLLVM",
             "RayoSource", "RayoStd",
         ]),
-        .executableTarget(name: "rayoc", dependencies: ["RayoCompiler"]),
+        .executableTarget(name: "rayoc", dependencies: [
+            "RayoCLI", "RayoCompiler", .product(name: "ArgumentParser", package: "swift-argument-parser"),
+        ]),
         .target(name: "RayoDriver", dependencies: [
+            "RayoCLI",
+            .product(name: "ArgumentParser", package: "swift-argument-parser"),
             "RayoLLVMInstall", .product(name: "Subprocess", package: "swift-subprocess"),
         ]),
         .executableTarget(name: "rayo", dependencies: ["RayoDriver"]),
@@ -217,7 +225,7 @@ let package = Package(
             exclude: ["Snapshots"],
         ),
         .testTarget(name: "RayoCompilerTests", dependencies: [
-            "RayoCompiler", "RayoDiagnostics", "RayoIR", "RayoSema", "RayoSource", "RayoSyntax",
+            "RayoCompiler", "RayoDiagnostics", "RayoIR", "RayoLLVM", "RayoSema", "RayoSource", "RayoSyntax",
         ]),
         .target(name: "ToolStandIn", path: "Tests/ToolStandIn"),
         .executableTarget(name: "tool-stand-in", dependencies: ["ToolStandIn"], path: "Tests/tool-stand-in"),

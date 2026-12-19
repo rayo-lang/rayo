@@ -8,9 +8,9 @@ struct ObjectFile: CompilerOutput {
     let build: Build
 
     func deliver(
-        to result: inout CompilerResult, sourcePath: borrowing String, writeFile: borrowing (String, [UInt8]) -> Bool,
+        to result: inout CompilerResult, sourcePath: borrowing String, files: inout some FileSystem & ~Copyable,
     ) throws(CompilationError) {
         let bytes = try Compiler.objectCode(of: executable, build: build, sourcePath: sourcePath)
-        try Compiler.write(bytes, to: path, writeFile: writeFile)
+        guard files.write(bytes, to: path) else { throw .cannotWrite(path) }
     }
 }

@@ -3,18 +3,15 @@ import Testing
 import RayoDiagnostics
 import RayoSema
 
-/// Reads every path as a file whose `main` calls each `print` of std's prelude, which between them reach every
-/// function in it.
-private func callsEachPrint(_ path: String) -> [UInt8]? {
-    Array("""
-        func main() {
-            let count: UInt = 2
-            print(1)
-            print(count)
-            print(true)
-        }
-        """.utf8)
-}
+/// Calling each overload of `print` reaches every function in the prelude.
+private let callsEachPrint = Array("""
+    func main() {
+        let count: UInt = 2
+        print(1)
+        print(count)
+        print(true)
+    }
+    """.utf8)
 
 struct PreludeTests {
     // A fault in std's prelude would stop every compile, so it passes each stage of the front end for each target.
@@ -26,10 +23,10 @@ struct PreludeTests {
         target: Target,
     ) throws {
         var errors: [Diagnostic] = []
-        let checked = try Compiler.parse("main.rayo", readFile: callsEachPrint)
+        let checked = try Compiler.parse(callsEachPrint)
             .check(for: target)
             .accepted(reporting: &errors)
-        let compiled = try Compiler.parse("main.rayo", readFile: callsEachPrint)
+        let compiled = try Compiler.parse(callsEachPrint)
             .validate(for: target)
             .accepted(reporting: &errors)
         #expect(errors.isEmpty)

@@ -34,24 +34,14 @@ extension Compiler {
 
     /// Parse both files even if one is invalid so diagnostics include both sources.
     static func parse(
-        _ path: borrowing String, readFile: borrowing (String) -> [UInt8]?, prelude: consuming [UInt8] = Std.prelude,
-    ) throws(CompilationError) -> Compilation<ParsedProgram> {
-        let source = try source(at: path, readFile: readFile)
+        _ source: consuming [UInt8], prelude: consuming [UInt8] = Std.prelude,
+    ) -> Compilation<ParsedProgram> {
         var errors: [Diagnostic] = []
         let file = syntaxTree(of: consume source, in: .compiled, errors: &errors)
         let standard = syntaxTree(of: consume prelude, in: preludeFile, errors: &errors)
         guard let file, let standard else { return Compilation(value: nil, diagnostics: consume errors) }
         let parsed = ParsedProgram(file: consume file, prelude: consume standard)
         return Compilation(value: consume parsed, diagnostics: consume errors)
-    }
-
-    /// The bytes of the source file at `path`, which `readFile` reads. A file it can't read stops the compile.
-    private static func source(
-        at path: borrowing String, readFile: borrowing (String) -> [UInt8]?,
-    ) throws(CompilationError) -> [UInt8] {
-        // A file that can't be read leaves nothing to compile.
-        guard let source = readFile(path) else { throw .cannotRead(copy path) }
-        return source
     }
 
     /// Syntax errors leave a partial tree for later checks. Invalid UTF-8 leaves no tree.
@@ -84,12 +74,5 @@ extension Compiler {
             // LLVM fails only through a fault in rayoc or in LLVM, never one in the program.
             throw .emissionFailed(error.message)
         }
-    }
-
-    /// Write the object file or report which path failed.
-    static func write(
-        _ objectCode: borrowing [UInt8], to path: borrowing String, writeFile: borrowing (String, [UInt8]) -> Bool,
-    ) throws(CompilationError) {
-        guard writeFile(path, objectCode) else { throw .cannotWrite(copy path) }
     }
 }

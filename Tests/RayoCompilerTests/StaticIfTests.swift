@@ -11,15 +11,15 @@ private let targets = [
 
 /// The errors the compiler's front end reports for `source` where it compiles for `target`, in source order. The
 /// program sees std's prelude, whose own `static if` takes each target's branch too.
-private func errors(_ source: String, for target: Target) throws -> [ErrorCode] {
-    let compiled = try Compiler.parse("main.rayo", readFile: { _ in Array(source.utf8) })
+private func errors(_ source: String, for target: Target) -> [ErrorCode] {
+    let compiled = Compiler.parse(Array(source.utf8))
         .validate(for: target)
     return compiled.diagnostics.inSourceOrder.map(\.code)
 }
 
 struct StaticIfTests {
     @Test(arguments: targets)
-    func `a local or a parameter that only one platform's branch reads is read on every target`(target: Target) throws {
+    func `a local or a parameter that only one platform's branch reads is read on every target`(target: Target) {
         let source = """
             func show(_ n: Int) {
                 static if target.platform == .windows {
@@ -35,11 +35,11 @@ struct StaticIfTests {
                 show(2)
             }
             """
-        #expect(try errors(source, for: target) == [])
+        #expect(errors(source, for: target) == [])
     }
 
     @Test(arguments: targets)
-    func `an untaken branch reads what a local holds where the 'static if' stands`(target: Target) throws {
+    func `an untaken branch reads what a local holds where the 'static if' stands`(target: Target) {
         let source = mainSource("""
             var x = 1
             x = 2
@@ -49,11 +49,11 @@ struct StaticIfTests {
                 print(x)
             }
             """)
-        #expect(try errors(source, for: target) == [.unreadValue(name: "x")])
+        #expect(errors(source, for: target) == [.unreadValue(name: "x")])
     }
 
     @Test
-    func `the place an untaken branch assigns isn't read, but a compound assignment's place and an index are`() throws {
+    func `the place an untaken branch assigns isn't read, but a compound assignment's place and an index are`() {
         let source = mainSource("""
             var assigned = 1
             var added = 1
@@ -65,11 +65,11 @@ struct StaticIfTests {
                 array[index] = 3
             }
             """)
-        #expect(try errors(source, for: targets[0]) == [.unreadValue(name: "assigned"), .unreadValue(name: "array")])
+        #expect(errors(source, for: targets[0]) == [.unreadValue(name: "assigned"), .unreadValue(name: "array")])
     }
 
     @Test
-    func `a name an untaken branch declares is its own local after the declaration, the outer one before`() throws {
+    func `a name an untaken branch declares is its own local after the declaration, the outer one before`() {
         let declaredFirst = mainSource("""
             let y = 3
             static if target.platform == .windows {
@@ -79,7 +79,7 @@ struct StaticIfTests {
                 }
             }
             """)
-        #expect(try errors(declaredFirst, for: targets[0]) == [.unreadValue(name: "y")])
+        #expect(errors(declaredFirst, for: targets[0]) == [.unreadValue(name: "y")])
 
         let readFirst = mainSource("""
             let y = 3
@@ -89,11 +89,11 @@ struct StaticIfTests {
                 print(y)
             }
             """)
-        #expect(try errors(readFirst, for: targets[0]) == [])
+        #expect(errors(readFirst, for: targets[0]) == [])
     }
 
     @Test(arguments: targets)
-    func `a value that one platform's branch assigns over is read where the others keep it`(target: Target) throws {
+    func `a value that one platform's branch assigns over is read where the others keep it`(target: Target) {
         for platform in ["macOS", "linux", "windows"] {
             for assignment in ["x = 2", "unsafe { x = 2 }", "if true {\n        x = 2\n    }"] {
                 let source = mainSource("""
@@ -103,7 +103,7 @@ struct StaticIfTests {
                     }
                     print(x)
                     """)
-                #expect(try errors(source, for: target) == [], "'\(assignment)' on \(platform)")
+                #expect(errors(source, for: target) == [], "'\(assignment)' on \(platform)")
             }
 
             let field = """
@@ -116,12 +116,12 @@ struct StaticIfTests {
                 }
                 struct Box(var n: Int)
                 """
-            #expect(try errors(field, for: target) == [], "a field on \(platform)")
+            #expect(errors(field, for: target) == [], "a field on \(platform)")
         }
     }
 
     @Test(arguments: targets)
-    func `a value that every platform's branch assigns over is never read`(target: Target) throws {
+    func `a value that every platform's branch assigns over is never read`(target: Target) {
         let source = mainSource("""
             var x = 1
             static if target.platform == .macOS {
@@ -133,19 +133,19 @@ struct StaticIfTests {
             }
             print(x)
             """)
-        #expect(try errors(source, for: target) == [.unreadValue(name: "x")])
+        #expect(errors(source, for: target) == [.unreadValue(name: "x")])
     }
 
     @Test(arguments: targets)
     func `a value that one platform's branch assigns, and no code reads after, is reported on every target`(
         target: Target,
-    ) throws {
+    ) {
         let source = mainSource("var x = 1\nstatic if target.platform == .linux {\n    x = 2\n}")
-        #expect(try errors(source, for: target) == [.unreadValue(name: "x")])
+        #expect(errors(source, for: target) == [.unreadValue(name: "x")])
     }
 
     @Test(arguments: targets)
-    func `a local that each platform's branch initializes is initialized after them`(target: Target) throws {
+    func `a local that each platform's branch initializes is initialized after them`(target: Target) {
         let source = mainSource("""
             var x: Int
             static if target.platform == .macOS {
@@ -157,10 +157,10 @@ struct StaticIfTests {
             }
             print(x)
             """)
-        #expect(try errors(source, for: target) == [])
+        #expect(errors(source, for: target) == [])
     }
 
-    @Test func `a pointer that an untaken branch assigns through is read`() throws {
+    @Test func `a pointer that an untaken branch assigns through is read`() {
         let source = mainSource("""
             var x = 1
             let p = unsafe ptr(to: mutable x)
@@ -168,10 +168,10 @@ struct StaticIfTests {
                 unsafe { p.pointee = 2 }
             }
             """)
-        #expect(try errors(source, for: targets[0]) == [])
+        #expect(errors(source, for: targets[0]) == [])
     }
 
-    @Test func `an untaken branch's read is no use of the value, so the local needs none there`() throws {
+    @Test func `an untaken branch's read is no use of the value, so the local needs none there`() {
         let source = mainSource("""
             let x: Int
             static if target.platform == .windows {
@@ -182,7 +182,7 @@ struct StaticIfTests {
             }
             print(x)
             """)
-        #expect(try errors(source, for: targets[0]) == [])
+        #expect(errors(source, for: targets[0]) == [])
     }
 }
 

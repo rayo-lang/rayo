@@ -18,23 +18,20 @@ private func warning(on line: Int) -> Diagnostic {
     return Diagnostic(.noMain, severity: .warning, at: SourceRange(start, start))
 }
 
-/// Reads every path as a file that holds an empty `main`.
-private func emptyMain(_ path: String) -> [UInt8]? {
-    Array("func main() {}".utf8)
-}
+private let emptyMain = Array("func main() {}".utf8)
 
 /// What `rayoc --check` gives for `a.rayo`, a file whose `main` calls `f`, checked for `target` beside `prelude` in
 /// place of std's.
 private func compiledCallingF(beside prelude: String, for target: Target) -> CompilerResult {
-    let callsF: (String) -> [UInt8]? = { _ in Array("func main() {\n    f()\n}".utf8) }
-    return Compiler.result(compiling: "a.rayo", writeFile: { _, _ in false }) { () throws(CompilationError) in
-        try Compiler.parse("a.rayo", readFile: callsF, prelude: Array(prelude.utf8))
+    var files = InMemoryFileSystem(["a.rayo": Array("func main() {\n    f()\n}".utf8)])
+    return Compiler.result(compiling: "a.rayo", files: &files) { source in
+        Compiler.parse(source, prelude: Array(prelude.utf8))
             .validate(for: target)
     }
 }
 
 struct PipelineTests {
-    @Test func `semantic checking yields a checked program before ownership checking rejects a use after move`() throws {
+    @Test func `semantic checking yields a checked program before ownership checking rejects a use after move`() {
         let source = """
             func main() {
                 let x = 1
@@ -42,7 +39,7 @@ struct PipelineTests {
                 print(x)
             }
             """
-        let parsed = try Compiler.parse("main.rayo", readFile: { _ in Array(source.utf8) })
+        let parsed = Compiler.parse(Array(source.utf8))
         let checked: Compilation<CheckedProgram> = parsed.check()
         #expect(checked.diagnostics.isEmpty)
         let lowered = checked.then(Compiler.lowerAndCheckOwnership)
@@ -51,7 +48,7 @@ struct PipelineTests {
 
     @Test func `the checked dump keeps the checked program after ownership checking`() throws {
         var errors: [Diagnostic] = []
-        let parsed: Compilation<ParsedProgram> = try Compiler.parse("main.rayo", readFile: emptyMain)
+        let parsed: Compilation<ParsedProgram> = Compiler.parse(emptyMain)
         let program = try parsed.checkedDump().accepted(reporting: &errors)
         #expect(program.bodies.count == 1)
         #expect(errors.isEmpty)
@@ -98,8 +95,9 @@ struct PipelineTests {
     }
 
     @Test func `a warning is shown as one, and doesn't fail the compile`() {
-        let result = Compiler.result(compiling: "a.rayo", writeFile: { _, _ in false }) { () throws(CompilationError) in
-            try Compiler.parse("a.rayo", readFile: emptyMain)
+        var files = InMemoryFileSystem(["a.rayo": emptyMain])
+        let result = Compiler.result(compiling: "a.rayo", files: &files) { source in
+            Compiler.parse(source)
                 .validate()
                 .validating { _, found in found.append(warning(on: 1)) }
         }
@@ -113,8 +111,9 @@ struct PipelineTests {
     }
 
     @Test func `the warnings found before rayoc can't go on are shown before why`() {
-        let result = Compiler.result(compiling: "a.rayo", writeFile: { _, _ in false }) { () throws(CompilationError) in
-            try Compiler.parse("a.rayo", readFile: emptyMain)
+        var files = InMemoryFileSystem(["a.rayo": emptyMain], writable: false)
+        let result = Compiler.result(compiling: "a.rayo", files: &files) { source in
+            Compiler.parse(source)
                 .objectFile(at: "a.o", build: .release)
                 .validating { _, found in found.append(warning(on: 2)) }
         }
@@ -190,8 +189,12 @@ struct PipelineTests {
     }
 
     @Test func `a file that can't be read stops the compile with why`() {
-        #expect(throws: CompilationError.cannotRead("a.rayo")) {
-            _ = try Compiler.parse("a.rayo", readFile: { _ in nil })
+        var files = InMemoryFileSystem()
+        let result = Compiler.result(compiling: "a.rayo", files: &files) { source in
+            Issue.record("Compilation started without a source file")
+            return Compiler.parse(source)
         }
+        #expect(result.exitCode == 1)
+        #expect(result.errors == "rayoc: can't read 'a.rayo'\n")
     }
 }

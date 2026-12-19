@@ -7,6 +7,8 @@ import Darwin
 #elseif canImport(CRT)
 import CRT
 #endif
+import ArgumentParser
+import RayoCLI
 import RayoCompiler
 #if RAYO_BENCHMARK
 import RayoBenchmark
@@ -49,24 +51,28 @@ _ = _setmode(standardOutput, _O_BINARY)
 _ = _setmode(standardError, _O_BINARY)
 #endif
 
-// Decode the command line before measuring the compiler.
-let arguments = Array(CommandLine.arguments.dropFirst())
-guard let invocation = CompilerInvocation(arguments: arguments) else {
-    writeAll(Compiler.usage, to: standardError)
+do {
+    let arguments = Array(CommandLine.arguments.dropFirst())
+    try CommandOptions.validate(arguments)
+    let options = try Rayoc.parse(arguments)
+    let invocation = CompilerInvocation(path: options.file, output: try options.output())
+    var files = LocalFileSystem()
+    #if RAYO_BENCHMARK
+    let measurement = pipeline_begin()
+    #endif
+    let result = Compiler.run(invocation, files: &files)
+    #if RAYO_BENCHMARK
+    pipeline_end(measurement)
+    #endif
+    writeAll(result.standardOutput, to: standardOutput)
+    writeAll(result.errors, to: standardError)
+    exit(result.exitCode)
+} catch {
+    let message = Rayoc.fullMessage(for: error)
+    if Rayoc.exitCode(for: error) == .success {
+        writeAll(message, to: standardOutput)
+        exit(0)
+    }
+    writeAll(message + "\n", to: standardError)
     exit(2)
 }
-
-// Compile against the host file system.
-var files = LocalFileSystem()
-#if RAYO_BENCHMARK
-let measurement = pipeline_begin()
-#endif
-let result = Compiler.run(invocation, files: &files)
-#if RAYO_BENCHMARK
-pipeline_end(measurement)
-#endif
-
-// Write the requested output and diagnostics to separate streams.
-writeAll(result.standardOutput, to: standardOutput)
-writeAll(result.errors, to: standardError)
-exit(result.exitCode)

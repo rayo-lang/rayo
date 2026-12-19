@@ -5,7 +5,7 @@ struct IRDump: CompilerOutput {
     let program: IRProgram
 
     func deliver(
-        to result: inout CompilerResult, sourcePath: borrowing String, writeFile: borrowing (String, [UInt8]) -> Bool,
+        to result: inout CompilerResult, sourcePath: borrowing String, files: inout some FileSystem & ~Copyable,
     ) {
         result.standardOutput = IRPrinter.text(of: program)
     }

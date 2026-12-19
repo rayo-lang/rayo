@@ -22,13 +22,34 @@ private func notingCompiler(in directory: URL) throws -> URL {
 }
 
 struct DriverTests {
+    @Test(arguments: [[], ["check"], ["build"], ["run"]])
+    func `help describes only options available to the command`(command: [String]) async {
+        let result = await Driver.run(command + ["--help"], compiler: noCompiler)
+        #expect(result.exitCode == 0)
+        #expect(result.errors.isEmpty)
+        #expect(result.output.contains("USAGE: rayo"))
+        #expect(result.output.hasSuffix("\n"))
+        #expect(!result.output.hasSuffix("\n\n"))
+        if command.isEmpty {
+            for name in ["check", "build", "run"] { #expect(result.output.contains(name)) }
+        } else {
+            #expect(result.output.contains("<file>"))
+            for flag in ["--debug", "--release", "--linker"] {
+                #expect(result.output.contains(flag) == (command != ["check"]))
+            }
+        }
+    }
+
     @Test("wrong arguments print the usage", arguments: [
+        ["run", "--debug", "--debug", "a.rayo"], ["--debug", "run", "a.rayo"],
+        ["run", "--debug=", "a.rayo"], ["build", "--release=", "a.rayo"],
+        ["build", "--linker=lld", "--linker=lld", "a.rayo"],
         [], ["check"], ["check", "a.rayo", "b.rayo"], ["parse", "a.rayo"], ["link", "a.rayo"], ["build"],
         ["run", "a.rayo", "b.rayo"],
-        ["check", "--debug", "a.rayo"], ["run", "--fast", "a.rayo"], ["run", "a.rayo", "--debug"],
+        ["check", "--debug", "a.rayo"], ["run", "--fast", "a.rayo"],
         ["build", "--debug", "--release", "a.rayo"],
         ["check", "--linker=lld", "a.rayo"], ["build", "--linker=lld", "--linker=platform", "a.rayo"],
-        ["run", "--linker", "a.rayo"], ["run", "a.rayo", "--linker=lld"],
+        ["run", "--linker", "a.rayo"],
         ["run", "--linker=bogus"], ["run", "--linker=lld"], ["run", "--linker"], ["run", "--debug"],
         ["build", "--release"], ["check", "--debug"], ["--check", "a.rayo"], ["-o", "a.o", "a.rayo"],
         ["check", "--warnings-as-errors", "a.rayo"], ["build", "--warnings-as-errors", "a.rayo"],
@@ -38,13 +59,21 @@ struct DriverTests {
         let result = await Driver.run(arguments, compiler: noCompiler)
         #expect(result.exitCode == 2)
         #expect(result.output == "")
-        #expect(result.errors.hasPrefix("usage: rayo check <file>\n"))
+        #expect(result.errors.contains("Error:"))
+        #expect(result.errors.contains("Usage: rayo"))
     }
 
     @Test("a linker rayo doesn't know is rejected", arguments: ["gold", "", "LLD"])
     func unknownLinker(name: String) async {
-        #expect(await Driver.run(["build", "--linker=\(name)", "a.rayo"], compiler: noCompiler) == CommandResult(
-            exitCode: 2, output: "", errors: "rayo: unknown linker '\(name)': use --linker=lld or --linker=platform\n"))
+        let result = await Driver.run(["build", "--linker=\(name)", "a.rayo"], compiler: noCompiler)
+        #expect(result.exitCode == 2)
+        #expect(result.errors.contains("--linker"))
+        if !name.isEmpty {
+            #expect(result.errors.contains(name))
+            #expect(result.errors.contains("lld"))
+            #expect(result.errors.contains("platform"))
+            #expect(result.errors.contains("Usage: rayo build"))
+        }
     }
 
     @Test("a command that has to compile fails without its rayoc", arguments: ["check", "build", "run"])
@@ -206,7 +235,8 @@ struct DriverTests {
     func `a file named like one of rayoc's options is the file the command compiles`(name: String) throws {
         try withTemporaryDirectory { directory in
             _ = try save("func main() { print(1) }", as: name, in: directory)
-            #expect(rayo(["run", name], in: directory) == CommandResult(exitCode: 0, output: "1\n", errors: ""))
+            let result = rayo(["run", "--linker", "lld", "--", name], in: directory)
+            #expect(result == CommandResult(exitCode: 0, output: "1\n", errors: ""))
         }
     }
 
