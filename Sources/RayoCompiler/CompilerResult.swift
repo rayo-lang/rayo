@@ -37,9 +37,12 @@ public struct CompilerResult: Equatable, Sendable {
         switch consume error {
         case .rejected(let diagnostics):
             return CompilerResult(exitCode: 1, errors: shown(diagnostics, in: paths), diagnostics: consume diagnostics)
-        case .cannotStartCompilation: message = "can't start compilation"
-        case .cannotRead(let path): message = "can't read '\(path)'"
-        case .cannotWrite(let file): message = "can't write '\(file)'"
+        case .cannotStartCompilation:
+            message = "can't start compilation"
+        case .cannotRead(let path):
+            message = "can't read '\(path)'"
+        case .cannotWrite(let file):
+            message = "can't write '\(file)'"
         }
 
         // Show earlier warnings before the failure message.

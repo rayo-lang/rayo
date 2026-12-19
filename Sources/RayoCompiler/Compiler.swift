@@ -45,10 +45,14 @@ public enum Compiler {
 
         // Run only the stages needed for this output.
         return switch invocation.output {
-        case .parse: parsed
-        case .check: parsed.validate(as: kind)
-        case .dump(.checked): parsed.checkedDump(as: kind)
-        case .dump(.ir): parsed.irDump(as: kind)
+        case .parse:
+            parsed
+        case .check:
+            parsed.validate(as: kind)
+        case .dump(.checked):
+            parsed.checkedDump(as: kind)
+        case .dump(.ir):
+            parsed.irDump(as: kind)
         case .objectFile(let path, let build):
             parsed.objectFile(at: copy path, build: copy build, as: kind ?? .executable, paths: paths)
         }

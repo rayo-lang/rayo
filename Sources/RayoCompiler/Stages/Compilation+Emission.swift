@@ -9,8 +9,10 @@ extension Compilation where Value == IRModule {
     consuming func product(as kind: ProductKind) -> Compilation<BuildProduct> {
         then { ir, _ in
             switch kind {
-            case .executable: .executable(ir)
-            case .library: .library(ir)
+            case .executable:
+                .executable(ir)
+            case .library:
+                .library(ir)
             }
         }
     }

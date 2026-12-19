@@ -41,6 +41,10 @@ See [a short function with three steps](REFERENCE.md).
 - Always put the body of `guard … else` on its own indented lines, even for a single `return`, `throw`, `break` or `continue`.
 - Keep the opening brace beside `else` and put the closing brace on its own line aligned with `guard`.
 
+## Switch statements and expressions
+
+- Put each case body on its own indented line, even when it returns a single value.
+
 ## Parameters and arguments
 
 - Wrap long parameter lists and put each parameter on its own indented line, with the closing parenthesis on a separate line.

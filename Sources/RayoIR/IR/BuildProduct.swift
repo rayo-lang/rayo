@@ -9,15 +9,20 @@ public enum BuildProduct: Sendable {
 
     public var module: IRModule {
         switch self {
-        case .executable(let module), .library(let module): module
+        case .executable(let module):
+            module
+        case .library(let module):
+            module
         }
     }
 
     /// Only an executable supplies the function called by the runtime.
     public var main: FunctionID? {
         switch self {
-        case .executable(let module): module.main
-        case .library: nil
+        case .executable(let module):
+            module.main
+        case .library:
+            nil
         }
     }
 }
