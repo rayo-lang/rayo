@@ -38,8 +38,8 @@ struct ProgramModule: ~Copyable {
     }
 
     /// Emits `executable` into the module, as the build does.
-    func emit(_ executable: IRExecutable) {
-        emitter.emit(.executable(executable))
+    func emit(_ executable: BuildProduct) {
+        emitter.emit(executable)
     }
 }
 

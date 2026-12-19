@@ -9,7 +9,7 @@ func run(_ source: String, in build: Build = .debug) throws -> InProcessJIT.Run 
 }
 
 /// Emits `executable`, as `build` does, and runs it in this process, as `run(_:in:)` runs a program's source.
-func run(_ executable: IRExecutable, in build: Build = .debug) throws -> InProcessJIT.Run {
+func run(_ executable: BuildProduct, in build: Build = .debug) throws -> InProcessJIT.Run {
     try jit(executable, in: build, exporting: [RuntimeFunction.main.symbol]).runMain()
 }
 
@@ -21,7 +21,7 @@ func runMeasuringStack(_ source: String, in build: Build) throws -> (run: InProc
 
 /// Emits `executable`, as `build` does, and readies it to run in this process, exporting the functions whose symbols
 /// `exported` holds, where a build would export only the program's entry point.
-func jit(_ executable: IRExecutable, in build: Build, exporting exported: Set<String>) throws -> InProcessJIT {
+func jit(_ executable: BuildProduct, in build: Build, exporting exported: Set<String>) throws -> InProcessJIT {
     let program = try ProgramModule(for: build)
     program.emit(executable)
     try LLVMEmitter.ready(program.emitter.module, for: program.target, exporting: exported)

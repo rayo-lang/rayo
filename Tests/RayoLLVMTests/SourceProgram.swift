@@ -5,11 +5,9 @@ import RayoLoweringTestSupport
 import RayoOwnership
 import Testing
 
-/// The executable the compiler's stages give the emitter for `source`, beside a prelude whose prints call C functions
-/// the test support defines, with `preludeDeclarations` added to it. A panic in the program's own code names
-/// `main.rayo`, and one in `preludeDeclarations` names `other.rayo`.
-func executable(_ source: String, preludeAdding preludeDeclarations: String = "") throws -> IRExecutable {
-    try executable(ownedProgram(source, preludeAdding: preludeDeclarations))
+/// Prepare an executable with the test prelude and any extra declarations the test supplies.
+func executable(_ source: String, preludeAdding preludeDeclarations: String = "") throws -> BuildProduct {
+    .executable(try ownedProgram(source, preludeAdding: preludeDeclarations))
 }
 
 /// The IR the ownership checks give for `source`, which `executable(_:preludeAdding:)` hands on to the emitter. The
@@ -20,11 +18,6 @@ func ownedProgram(_ source: String, preludeAdding preludeDeclarations: String = 
     try #require(errors.isEmpty, "the ownership checks found errors: \(errors)")
     try #require(owned.bodies.keys == lowered.bodies.keys)
     return owned
-}
-
-/// The executable that `program`, the ownership checks' IR, makes. The test fails where `program` has no `main`.
-func executable(_ program: IRModule) throws -> IRExecutable {
-    try #require(IRExecutable(program))
 }
 
 /// The ID of the function of `program` whose qualified name is `name`, such as `main.f(_: Int)`.

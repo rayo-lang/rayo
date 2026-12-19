@@ -33,7 +33,7 @@ struct ObjectCodeTests {
     ) throws {
         /// A program that stores 42 in one local, then takes it into another as `taking` writes it, and prints that
         /// one.
-        func handingOn(_ taking: String) throws -> IRExecutable {
+        func handingOn(_ taking: String) throws -> BuildProduct {
             try executable("""
                 func main() {
                     let x = 42

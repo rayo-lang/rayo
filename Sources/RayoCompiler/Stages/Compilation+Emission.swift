@@ -5,11 +5,11 @@ import RayoSema
 import RayoSource
 
 extension Compilation where Value == IRModule {
-    /// Prepare a library or pair the module with its executable entry point.
+    /// Select how the runtime and other modules can call this module.
     consuming func product(as kind: ProductKind) -> Compilation<BuildProduct> {
         then { ir, _ in
             switch kind {
-            case .executable: IRExecutable(ir).map(BuildProduct.executable)
+            case .executable: .executable(ir)
             case .library: .library(ir)
             }
         }

@@ -88,7 +88,7 @@ private func outcome(
     let symbol = try symbol(of: name, in: program)
 
     // Run `f` in this process, exported so that the optimiser keeps it, and read what it came to as the type it gave.
-    let jit = try jit(executable(program), in: build, exporting: [symbol])
+    let jit = try jit(.executable(program), in: build, exporting: [symbol])
     let call = if operands.count == 1 {
         try jit.call(symbol, operands[0])
     } else {
