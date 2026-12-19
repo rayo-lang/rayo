@@ -2,7 +2,8 @@ import RayoDiagnostics
 import RayoSource
 
 extension Compilation: CompilationResult where Value: CompilerOutput {
-    /// A failed compilation produces diagnostics only.
+    /// Report diagnostics and deliver the requested output if compilation succeeded.
+    /// The result also reports any failure to write the output file.
     consuming func finish(
         paths: borrowing SourcePaths,
         files: inout some FileSystem & ~Copyable,
