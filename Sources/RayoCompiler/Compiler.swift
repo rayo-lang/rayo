@@ -24,7 +24,7 @@ public enum Compiler {
         }
 
         // A missing result means the worker thread never started.
-        return compiled ?? .failure(.cannotStartThread, in: paths)
+        return compiled ?? .failure(.cannotStartCompilation, in: paths)
     }
 
     private static func compile(

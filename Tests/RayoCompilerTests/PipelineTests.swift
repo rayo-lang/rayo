@@ -34,6 +34,14 @@ private func compiledCallingF(beside prelude: String, for target: Target) -> Com
 }
 
 struct PipelineTests {
+    @Test func `a startup failure reports that compilation could not begin`() {
+        let paths = Compiler.sourcePaths(compiling: ["a.rayo"])
+        let result = CompilerResult.failure(.cannotStartCompilation, in: paths)
+
+        #expect(result.exitCode == 1)
+        #expect(result.errors == "rayoc: can't start compilation\n")
+    }
+
     private enum FailingEmitter: ObjectCodeEmitter {
         static func objectCode(
             for product: BuildProduct, sourcePaths: SourcePaths, build: Build,

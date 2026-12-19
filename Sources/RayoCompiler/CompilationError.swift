@@ -4,7 +4,7 @@ import RayoDiagnostics
 enum CompilationError: Error, Equatable {
     /// The program has errors: every error and warning the steps found, in source order.
     case rejected([Diagnostic])
-    case cannotStartThread
+    case cannotStartCompilation
     case cannotRead(String)
     case cannotWrite(String)
 }

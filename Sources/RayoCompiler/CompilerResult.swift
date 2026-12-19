@@ -37,7 +37,7 @@ public struct CompilerResult: Equatable, Sendable {
         switch consume error {
         case .rejected(let diagnostics):
             return CompilerResult(exitCode: 1, errors: shown(diagnostics, in: paths), diagnostics: consume diagnostics)
-        case .cannotStartThread: message = "can't start a thread to compile on"
+        case .cannotStartCompilation: message = "can't start compilation"
         case .cannotRead(let path): message = "can't read '\(path)'"
         case .cannotWrite(let file): message = "can't write '\(file)'"
         }
