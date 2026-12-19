@@ -26,7 +26,8 @@ public enum Compiler {
             }
 
             // Deliver output only after checking the diagnostics.
-            return compile(consume sources, paths: paths, for: invocation).finish(paths: paths, files: &files)
+            return compile(consume sources, paths: paths, for: invocation)
+                .finish(paths: paths, files: &files)
         }
 
         // Report startup failure through the same result as compilation failures.

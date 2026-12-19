@@ -45,6 +45,7 @@ See [a short function with three steps](REFERENCE.md).
 
 - Wrap long parameter lists and put each parameter on its own indented line, with the closing parenthesis on a separate line.
 - Use the same layout for multiline calls, with one argument per line.
+- When chained calls represent distinct steps, start each subsequent call on its own indented line with a leading dot.
 
 ## Limits
 
