@@ -7,8 +7,10 @@ public enum Compiler {
         _ invocation: borrowing CompilerInvocation,
         files: inout some FileSystem & ~Copyable,
     ) -> CompilerResult {
-        // Run the stages on a stack large enough for deeply nested expressions.
+        // Use the same file IDs for diagnostics and object code.
         let paths = sourcePaths(compiling: invocation.paths)
+
+        // Run the stages on a stack large enough for deeply nested expressions.
         let compiled = StageThread.run { () -> CompilerResult in
             // Keep the inputs in file ID order.
             var sources: [[UInt8]] = []
@@ -23,7 +25,7 @@ public enum Compiler {
             return compile(consume sources, paths: paths, for: invocation).finish(paths: paths, files: &files)
         }
 
-        // A missing result means the worker thread never started.
+        // Report startup failure through the same result as compilation failures.
         return compiled ?? .failure(.cannotStartCompilation, in: paths)
     }
 

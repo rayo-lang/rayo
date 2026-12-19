@@ -1,16 +1,7 @@
 import RayoDiagnostics
 import RayoSource
 
-/// Each command can stop at a different stage. Only accepted results reach the command line.
-protocol CompilationResult: ~Copyable {
-    associatedtype Value: CompilerOutput
-
-    consuming func accepted(reporting errors: inout [Diagnostic]) throws(CompilationError) -> Value
-}
-
-extension Compilation: CompilationResult where Value: CompilerOutput {}
-
-extension CompilationResult where Self: ~Copyable {
+extension Compilation: CompilationResult where Value: CompilerOutput {
     /// A failed compilation produces diagnostics only.
     consuming func finish(
         paths: borrowing SourcePaths,

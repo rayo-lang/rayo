@@ -249,7 +249,11 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Sources/RayoStd` | std's Rayo source, its prelude, which `rayoc` embeds and checks with every program |
 | `Sources/RayoRuntime` | The program runtime, as LLVM IR files that `rayoc` embeds |
 | `Sources/RayoLLVM` | The compiling of Rayo IR to object code through LLVM |
-| `Sources/RayoCompiler` | What `rayoc` does: the pipeline from a source file to what it writes or prints |
+| `Sources/RayoCompiler` | The compiler entry point, invocation options and final result |
+| `Sources/RayoCompiler/Execution` | File access and the worker thread that runs the compiler |
+| `Sources/RayoCompiler/Pipeline` | How each command combines stages, carries diagnostics and accepts or rejects the result |
+| `Sources/RayoCompiler/Stages` | Parsing, semantic checking, lowering, ownership checking and object code generation |
+| `Sources/RayoCompiler/Outputs` | How accepted results become printed dumps or files |
 | `Sources/rayoc` | The compiler's executable |
 | `Sources/CLLVMInstall` | The LLVM install that `Package.swift` found, as C constants |
 | `Sources/RayoLLVMInstall` | That install, as Swift, whose clang and LLD link programs where none are beside `rayo` |

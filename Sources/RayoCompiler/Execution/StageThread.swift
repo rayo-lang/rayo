@@ -9,29 +9,26 @@ import WinSDK
 #endif
 import RayoSyntax
 
-/// The thread a compile runs its stages on, whose stack is large enough for every stage to recurse through code as
-/// deep as the parser lets it nest.
+/// Runs the compiler with enough stack space for the deepest expressions the parser accepts.
 enum StageThread {
     /// The bytes of stack the thread reserves. A release build's stages take up to about 40 KiB of it for a level of
     /// nested calls, and a debug build's about 16 KiB, and less for a block in either, so it reserves 64 KiB a level.
     static let stackSize = Parser.nestingLevelLimit * (64 << 10)
 
-    /// Runs `body` on a new stage thread, and gives its result once the thread ends; or nil where no thread starts.
+    /// Wait for the worker to finish and return its result, or nil if startup fails.
     static func run<Result>(_ body: () -> Result) -> Result? {
         var result: Result?
         let ran = withoutActuallyEscaping({ result = body() }) { work in runOnNewThread(work) }
         return ran ? result : nil
     }
 
-    /// Runs `work` on a new thread whose stack reserves `stackSize` bytes, and waits for the thread to end. Returns
-    /// whether the thread started.
+    /// Keep the closure alive until the worker finishes using its address.
     private static func runOnNewThread(_ work: @escaping () -> Void) -> Bool {
+        // Pass the closure to the platform's thread entry point.
         var work = work
-        // Each system reserves the stack's pages and commits only those the thread reaches, so a compile's memory
-        // grows only with how deep it recurses.
         return withUnsafeMutablePointer(to: &work) { context in
             #if canImport(WinSDK)
-            // The flag has Windows reserve the stack's size, where without it Windows would commit all of it.
+            // Reserve the stack and let Windows commit pages as the compiler uses them.
             let flags = DWORD(STACK_SIZE_PARAM_IS_A_RESERVATION)
             let start: LPTHREAD_START_ROUTINE = { context in
                 StageThread.runWork(at: context)
@@ -40,10 +37,13 @@ enum StageThread {
             guard let thread = CreateThread(nil, SIZE_T(stackSize), start, context, flags, nil) else {
                 return false
             }
+
+            // Wait for the worker before releasing its handle.
             WaitForSingleObject(thread, INFINITE)
             CloseHandle(thread)
             return true
             #else
+            // Set the stack size before starting the POSIX worker.
             var attributes = pthread_attr_t()
             pthread_attr_init(&attributes)
             defer { pthread_attr_destroy(&attributes) }
@@ -51,7 +51,7 @@ enum StageThread {
                 return false
             }
 
-            // Glibc's thread is a number; Darwin's and Musl's is a pointer, which is set once the thread starts.
+            // Glibc uses a numeric thread ID. Darwin and Musl return a pointer.
             #if canImport(Glibc)
             var thread = pthread_t()
             let code = pthread_create(&thread, &attributes, { StageThread.runWork(at: $0); return nil }, context)
@@ -65,13 +65,15 @@ enum StageThread {
                 return false
             }
             #endif
+
+            // Wait for the worker before the closure leaves scope.
             pthread_join(thread, nil)
             return true
             #endif
         }
     }
 
-    /// Runs the work at `context`, which `runOnNewThread` passes the thread it starts.
+    /// Invoke the closure passed through the platform's thread context.
     private static func runWork(at context: UnsafeMutableRawPointer?) {
         context?.assumingMemoryBound(to: (() -> Void).self).pointee()
     }

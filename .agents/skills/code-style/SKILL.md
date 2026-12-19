@@ -10,6 +10,7 @@ description: Use when writing or reviewing code to organize files and split func
 - Give each primary type a file named after it. Group related files in a directory.
 - Keep a nested type or private helper with its sole owner. Give shared types and standalone parameter, result and error types their own files.
 - Keep stored properties in `Type.swift`. Split a large type by area or conformance into `Type+Area.swift` files.
+- Name each extension file after the type it extends. Check that every extension in the file belongs to that type.
 - A private extension used in only one file may live with its caller.
 - Name test files for the behavior they cover and shared test helpers for what they provide.
 

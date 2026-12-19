@@ -15,9 +15,9 @@ public struct CompilerInvocation: ~Copyable {
         case objectFile(path: String, build: Build)
     }
 
-    /// The program representation to print after checking succeeds.
+    /// The module representation to print after checking succeeds.
     public enum Dump: String, CaseIterable, Sendable {
-        /// The program after name resolution and type checking.
+        /// The module after name resolution and type checking.
         case checked
         /// Rayo IR after ownership checking.
         case ir

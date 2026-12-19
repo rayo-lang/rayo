@@ -4,11 +4,11 @@ import RayoSource
 /// The exit code, diagnostics and text produced by one compilation.
 public struct CompilerResult: Equatable, Sendable {
     public var exitCode: Int32
-    /// The program's errors and warnings, followed by any failure that stopped the compiler.
+    /// Formatted diagnostics followed by any startup or file access failure.
     public var errors: String
     /// Source diagnostics and compiler failures in reporting order.
     public var diagnostics: [Diagnostic]
-    /// The requested program dump, or an empty string when there is no dump.
+    /// The requested module dump, or an empty string when there is no dump.
     public var standardOutput: String
 
     public init(
@@ -32,7 +32,7 @@ public struct CompilerResult: Equatable, Sendable {
         in paths: borrowing SourcePaths,
         warnings: consuming [Diagnostic] = [],
     ) -> CompilerResult {
-        // Source errors already have locations. Other failures need a compiler message.
+        // Use the collected diagnostics for a rejected result and describe other failures by operation.
         let message: String
         switch consume error {
         case .rejected(let diagnostics):
@@ -42,7 +42,7 @@ public struct CompilerResult: Equatable, Sendable {
         case .cannotWrite(let file): message = "can't write '\(file)'"
         }
 
-        // Keep earlier warnings visible when emission or file access fails.
+        // Show earlier warnings before the failure message.
         return CompilerResult(
             exitCode: 1,
             errors: shown(warnings, in: paths) + "rayoc: \(message)\n",

@@ -1,8 +1,8 @@
 import RayoDiagnostics
 
-/// Why a compile stopped before it could finish.
+/// A failure that prevents the compiler from delivering the requested output.
 enum CompilationError: Error, Equatable {
-    /// The program has errors: every error and warning the steps found, in source order.
+    /// All diagnostics collected before the compiler rejected the result.
     case rejected([Diagnostic])
     case cannotStartCompilation
     case cannotRead(String)
