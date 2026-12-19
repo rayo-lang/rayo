@@ -202,8 +202,11 @@ let package = Package(
             dependencies: [
                 "RayoCLI", "RayoCompiler", .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
-            // The static Windows runtime needs Dispatch for ArgumentParser's Foundation dependencies.
-            linkerSettings: [.linkedLibrary("dispatch", .when(platforms: [.windows]))],
+            // Static Windows builds must link Dispatch and its block support explicitly for Foundation.
+            linkerSettings: [
+                .linkedLibrary("dispatch", .when(platforms: [.windows])),
+                .linkedLibrary("BlocksRuntime", .when(platforms: [.windows])),
+            ],
         ),
         .target(name: "RayoDriver", dependencies: [
             "RayoCLI",
