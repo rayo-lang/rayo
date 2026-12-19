@@ -72,14 +72,16 @@ python3 scripts/check_imports.py
 
 ## Benchmark it
 
-The test targets hold functional tests only. How fast `rayoc` is, and how its cost grows with a function's length, is measured from outside by `Benchmarks/benchmark.py`, which builds a release `rayoc` and runs it as a user does. Run it from anywhere:
+The benchmark runner builds a release `rayoc` with counters around `Compiler.run`. Instructions and elapsed time start after argument parsing and end before the CLI prints its output. They include reading the source files, creating the compiler thread and producing the requested result. Peak memory covers the whole process up to that point.
+
+Run the benchmarks from the repository root.
 
 ```sh
 python3 Benchmarks/benchmark.py
 python3 Benchmarks/benchmark.py --filter check/
 ```
 
-Each benchmark runs `rayoc` to one stop point over one program, and is named `stop/program-size`, such as `check/loops-800`. `parse` runs `rayoc --parse`, which parses the file and std's prelude and prints nothing. `check` runs `rayoc --check`, which runs every check and prints nothing. `emit-checked` and `emit-ir` print the checked program or the IR, and `compile-debug` and `compile-release` compile to object code. Checking costs the difference from `parse`, and what a stop point does past checking the difference from `check`, which the script prints as each stage's cost.
+Each benchmark runs `rayoc` to one stop point over one program, and is named `stop/program-size`, such as `check/loops-800`. `parse` runs `rayoc --parse`, which parses the file and the prelude and prints nothing. `check` runs `rayoc --check`, which runs every check and prints nothing. `emit-checked` and `emit-ir` print the checked program or the IR, and `compile-debug` and `compile-release` compile to object code. Checking costs the difference from `parse`, and what a stop point does past checking the difference from `check`, which the script prints as each stage's cost.
 
 - `loops-M` is a `main` of M copies of a block of two loops over an array of eight structs, each copy with names of its own: 16 M + 5 lines.
 - `ref-let-loops-M` is a `main` of M copies of a block that borrows a `var` with a `ref let`, which stays in scope to the end, and loops three times reading it: 7 M + 2 lines.
@@ -91,26 +93,24 @@ Each benchmark runs `rayoc` to one stop point over one program, and is named `st
 - `if-chain-M` is a `main` of M `if`s in a row, each testing a `var` and storing in it, so each adds the same few blocks: M + 4 lines.
 - `small-functions-M` is a `main` that prints the result of a call to each of M functions, each summing in a loop, so each adds the same small body: 11 M + 2 lines.
 
-M is 200, 400, 800 and 1600 unless `--sizes` names others, N is five times M, D is M, and T twice M, which keeps the sum within how deep an expression may nest at the default sizes. `--stops` names the stop points to measure, such as `check,compile-debug`. The script measures the instructions `rayoc` retires and its peak memory, as the system reports them for the process, and its wall-clock time, and gives the median of three runs.
+The default sizes are 200, 400, 800 and 1600. Use `--sizes` to change them and `--stops` to select operations. The system counter takes the median of three runs. On macOS it reads process instruction counts. On Linux it uses a hardware counter inherited by the compiler thread.
 
-On Linux, `--counter valgrind` has Valgrind's Cachegrind count the instructions instead, with its cache and branch simulations off, on a processor it simulates, and takes peak memory and wall-clock time from a run of its own outside Valgrind.
-
-The size of the environment and of the arguments, and Swift's random hash seed, each move that count by up to 0.14%. So the script runs a copy of `rayoc` from a temporary directory in `/tmp`, which is also its working directory, with only `SWIFT_DETERMINISTIC_HASHING=1` in its environment. Its count then varies by under 0.002%, from run to run and between builds from two checkouts, even on a virtual machine whose processor counts nothing, so it measures one run. Valgrind runs `rayoc` about 40 times slower, so measure small sizes with it:
+On Linux, `--counter valgrind` uses Cachegrind with instrumentation enabled only during compilation. Install Valgrind with its Cachegrind headers. The runner measures elapsed time and peak memory separately outside Valgrind. CI runs smaller workloads because instrumentation takes longer.
 
 ```sh
 python3 Benchmarks/benchmark.py --counter valgrind --sizes 50,100,200 --stops parse,check,compile-debug
 ```
 
-A baseline is a saved run to compare later runs with. The script names it for the commit it measured, and records what you say the code at that commit is, the machine and how it was measured:
+Use `--save` to store a local baseline in `Benchmarks/baselines`. The runner prints the commit name to pass to `--compare`. Use the same machine, counter, workload sizes and stop points for both runs.
 
 ```sh
-python3 Benchmarks/benchmark.py --save --code 'main, as merged'
-python3 Benchmarks/benchmark.py --compare 2042c3c1
+python3 Benchmarks/benchmark.py --save --code 'first pipeline measurement'
+python3 Benchmarks/benchmark.py --compare COMMIT
 ```
 
-A comparison fails where a benchmark's instructions rise more than 5% over the baseline's, since the system's count varies by up to 2.8% between runs, or more than 1% under Valgrind; `--threshold` names another. A baseline counted one way is never compared with a run counted the other. Peak memory and wall-clock time are reported, never compared, since peak memory varies by up to 11% between runs of one `rayoc` and wall-clock time with the machine's load.
+The runner rejects older baselines that include startup and argument parsing. It reports a regression when instructions rise by more than 5% with the system counter or 1% with Cachegrind. Use `--threshold` to change that percentage. Time and peak memory are informational.
 
-CI's benchmark job compares each pull request that changes the compiler with its base, both measured in the same job on Linux with the command above. GitHub's runners are virtual machines whose processors count no instructions, so Valgrind counts them there. The job measures parsing, checking and a debug compile: printing costs little past checking, and LLVM's optimisations make most of a release compile's cost.
+CI measures the pull request and its base in the same Linux job. When the base predates pipeline counters, CI reports the pull request measurements alone.
 
 ## How rayo and rayoc work together
 
