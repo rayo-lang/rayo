@@ -33,12 +33,12 @@ public struct CompilerInvocation: ~Copyable {
         path: consuming String,
         additionalFiles: consuming [String] = [],
         moduleName: consuming ModuleName = .main,
-        product: ProductKind? = nil,
+        product: consuming ProductKind? = nil,
         output: consuming Output,
     ) {
         paths = [consume path] + additionalFiles
         self.moduleName = consume moduleName
-        self.product = product
+        self.product = consume product
         self.output = consume output
     }
 }

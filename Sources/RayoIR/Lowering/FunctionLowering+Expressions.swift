@@ -56,7 +56,8 @@ extension FunctionLowering {
         switch expr.kind {
         // An integer is a constant operand.
         case .integerLiteral(let value, let type): .constant(.integer(value, type))
-        case .caseTag(let variant, let type): .constant(.integer(Int128(variant.index), type))
+        case .caseTag(let variant, let type):
+            .constant(.integer(Int128(variant.index), type))
         // So is a Bool.
         case .boolLiteral(let value): .constant(.bool(value))
         // A place written on its own is read where its position copies its value or is lent it, and moved out of
@@ -110,7 +111,8 @@ extension FunctionLowering {
     private mutating func step(_ step: CheckedPlaceStep) -> PlaceStep {
         switch step {
         case .field(let index, _): .field(index)
-        case .payload(let variant, let index, _): .payload(variant, index)
+        case .payload(let variant, let index, _):
+            .payload(variant, index)
         case .element(let index, let count, _): elementStep(at: index, below: count)
         }
     }

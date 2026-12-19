@@ -11,7 +11,8 @@ public enum Terminator: Equatable, Sendable {
 
     public var operand: Operand? {
         switch self {
-        case .branch(let condition, _, _), .switchInt(let condition, _, _): return condition
+        case .branch(let condition, _, _), .switchInt(let condition, _, _):
+            return condition
         case .return(let result): return result
         case .goto, .unreachable: return nil
         }
@@ -22,7 +23,8 @@ public enum Terminator: Equatable, Sendable {
         switch self {
         case .goto(let target): Successors(target)
         case .branch(_, let then, let otherwise): Successors(then, otherwise)
-        case .switchInt(_, let targets, let fallback): Successors(targets, otherwise: fallback)
+        case .switchInt(_, let targets, let fallback):
+            Successors(targets, otherwise: fallback)
         case .return, .unreachable: Successors()
         }
     }

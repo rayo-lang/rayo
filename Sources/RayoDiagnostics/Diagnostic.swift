@@ -65,10 +65,14 @@ extension Array where Element == Diagnostic {
     public var inSourceOrder: [Diagnostic] {
         enumerated().sorted { a, b in
             switch (a.element.range, b.element.range) {
-            case (let lhs?, let rhs?): (lhs.file, lhs.start, a.offset) < (rhs.file, rhs.start, b.offset)
-            case (_?, nil): true
-            case (nil, _?): false
-            case (nil, nil): a.offset < b.offset
+            case (let lhs?, let rhs?):
+                (lhs.file, lhs.start, a.offset) < (rhs.file, rhs.start, b.offset)
+            case (_?, nil):
+                true
+            case (nil, _?):
+                false
+            case (nil, nil):
+                a.offset < b.offset
             }
         }.map(\.element)
     }

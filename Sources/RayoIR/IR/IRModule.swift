@@ -12,13 +12,17 @@ public struct IRModule: Equatable, Sendable {
     public var main: FunctionID?
 
     public init(
-        name: ModuleName, types: TypeTable, functions: FunctionTable, bodies: [FunctionID: IRBody], main: FunctionID?,
+        name: consuming ModuleName,
+        types: consuming TypeTable,
+        functions: consuming FunctionTable,
+        bodies: consuming [FunctionID: IRBody],
+        main: consuming FunctionID?,
     ) {
-        self.name = name
-        self.types = types
-        self.functions = functions
-        self.bodies = bodies
-        self.main = main
+        self.name = consume name
+        self.types = consume types
+        self.functions = consume functions
+        self.bodies = consume bodies
+        self.main = consume main
     }
 
     /// The ID and the body of each function that has a body, in the order of their IDs.

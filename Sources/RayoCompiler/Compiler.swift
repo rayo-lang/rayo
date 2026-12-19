@@ -36,7 +36,7 @@ public enum Compiler {
 
     private static func compile(
         _ sources: consuming [[UInt8]],
-        paths: SourcePaths,
+        paths: borrowing SourcePaths,
         for invocation: borrowing CompilerInvocation,
     ) -> any CompilationResult & ~Copyable {
         // Parse all files into one module.
@@ -54,7 +54,7 @@ public enum Compiler {
         case .dump(.ir):
             parsed.irDump(as: kind)
         case .objectFile(let path, let build):
-            parsed.objectFile(at: copy path, build: copy build, as: kind ?? .executable, paths: paths)
+            parsed.objectFile(at: copy path, build: build, as: kind ?? .executable, paths: paths)
         }
     }
 }

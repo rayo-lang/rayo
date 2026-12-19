@@ -197,8 +197,10 @@ public enum IRPrinter {
         let steps = place.steps.map { step in
             switch step {
             case .field(let index): ".\(index)"
-            case .discriminant: ".discriminant"
-            case .payload(let variant, let index): ".\(variant.name)[\(index)]"
+            case .discriminant:
+                ".discriminant"
+            case .payload(let variant, let index):
+                ".\(variant.name)[\(index)]"
             case .element(let index): "[\(index)]"
             case .elementAt(let local): "[%\(local.index)]"
             }

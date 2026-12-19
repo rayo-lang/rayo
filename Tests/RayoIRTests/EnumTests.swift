@@ -47,9 +47,12 @@ struct EnumTests {
         for block in body.blocks {
             block.forEachEffect { effect in
                 switch effect {
-                case .read(let place, _) where !place.steps.isEmpty: reads.append(place.steps)
-                case .begin(_, let access) where !access.place.steps.isEmpty: borrows.append(access.place.steps)
-                default: break
+                case .read(let place, _) where !place.steps.isEmpty:
+                    reads.append(place.steps)
+                case .begin(_, let access) where !access.place.steps.isEmpty:
+                    borrows.append(access.place.steps)
+                default:
+                    break
                 }
             }
         }

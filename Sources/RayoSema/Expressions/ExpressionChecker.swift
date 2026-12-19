@@ -424,7 +424,9 @@ struct ExpressionChecker {
     /// The temporary that holds `value`, as a place, or nil after reporting a value too large for the stack, where a
     /// temporary lies.
     func temporary(holding value: CheckedExpr) -> TypedPlace? {
-        guard let held = module.declarations.fittingOnStack(value, reporting: errors) else { return nil }
+        guard let held = module.declarations.fittingOnStack(value, reporting: errors) else {
+            return nil
+        }
         return (CheckedPlace(root: .temporary(held)), held.type)
     }
 

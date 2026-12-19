@@ -19,14 +19,18 @@ public enum PlaceStep: Hashable, Comparable, Sendable {
     /// holds.
     func type(from holder: RayoType, types: TypeTable) -> RayoType {
         switch (self, holder) {
-        case (.field(let index), .named(.structure(let id))): return types[id].fields[index].type
+        case (.field(let index), .named(.structure(let id))):
+            return types[id].fields[index].type
         case (.discriminant, .named(.structure(let id))):
-            guard let cases = types[id].cases else { preconditionFailure("only an enum has a discriminant") }
+            guard let cases = types[id].cases else {
+                preconditionFailure("only an enum has a discriminant")
+            }
             return .scalar(EnumCase.tagType(forCount: cases.count))
         case (.payload(let variant, let position), .named(.structure(let id))):
             let type = types[id]
             return type.fields[type.payloadField(of: variant, at: position)].type
-        case (.element, .array(_, let element)), (.elementAt, .array(_, let element)): return element
+        case (.element, .array(_, let element)), (.elementAt, .array(_, let element)):
+            return element
         // Lowering steps into a field only of a struct, and into an element only of an array.
         case (.field, _), (.discriminant, _), (.payload, _), (.element, _), (.elementAt, _):
             preconditionFailure("the IR steps into a part of \(holder), which has none")

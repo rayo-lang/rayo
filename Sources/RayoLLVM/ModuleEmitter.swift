@@ -95,10 +95,12 @@ struct ModuleEmitter: ~Copyable {
         runtimeDeclarations: RuntimeDeclarations,
     ) -> CallTarget {
         switch product.module.functions[id].kind {
-        case .written: .function(declare(id, of: product, using: lowering, runtimeDeclarations: runtimeDeclarations))
+        case .written:
+            .function(declare(id, of: product, using: lowering, runtimeDeclarations: runtimeDeclarations))
         case .primaryInitializer(let structID): .primaryInitializer(structID)
         case .enumCase(let id, let tag): .enumCase(id, tag: tag)
-        case .external(let symbol): .function(declareC(product.module.functions[id], as: symbol, using: lowering))
+        case .external(let symbol):
+            .function(declareC(product.module.functions[id], as: symbol, using: lowering))
         }
     }
 

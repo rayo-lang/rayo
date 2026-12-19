@@ -96,7 +96,8 @@ private extension PlaceStep {
     /// Whether the step leads into an array's element.
     var isElement: Bool {
         switch self {
-        case .field, .discriminant, .payload: false
+        case .field, .discriminant, .payload:
+            false
         case .element, .elementAt: true
         }
     }
@@ -104,7 +105,8 @@ private extension PlaceStep {
     /// Whether the step leads into an array's element at an index a local holds.
     var isAtIndexInLocal: Bool {
         switch self {
-        case .field, .discriminant, .payload, .element: false
+        case .field, .discriminant, .payload, .element:
+            false
         case .elementAt: true
         }
     }

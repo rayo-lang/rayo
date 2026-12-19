@@ -148,8 +148,10 @@ public struct CheckedPrinter: ~Copyable {
         case .copy: "copy"
         case .consume: "consume"
         case .arrayCount(_, let count): "count \(count)"
-        case .discriminant: "discriminant"
-        case .caseTag(let variant, _): "tag .\(variant.name)"
+        case .discriminant:
+            "discriminant"
+        case .caseTag(let variant, _):
+            "tag .\(variant.name)"
         case .unary(let op, _): "unary \(op)"
         case .binary(let op, _, _): "binary \(op)"
         case .call(let callee, _, _): "call \(text(of: callee))"
@@ -203,7 +205,8 @@ public struct CheckedPrinter: ~Copyable {
         let steps = place.steps.map { step in
             switch step {
             case .field(let index, let range): " .\(index) \(text(of: range))"
-            case .payload(let variant, let index, let range): " .\(variant.name)[\(index)] \(text(of: range))"
+            case .payload(let variant, let index, let range):
+                " .\(variant.name)[\(index)] \(text(of: range))"
             case .element(_, let count, let range): " [of \(count)] \(text(of: range))"
             }
         }.joined()

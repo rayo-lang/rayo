@@ -9,6 +9,8 @@ public struct ParsedModule: Sendable {
     private let indices: [SourceFileID: Int]
 
     /// Each file retains its original source locations for diagnostics.
+    ///
+    /// - Precondition: Each file must have a distinct source file ID.
     public init(_ files: consuming [SourceFile], named name: consuming ModuleName = .main) {
         // Look up source ranges by file ID while preserving the caller's declaration order.
         indices = Dictionary(uniqueKeysWithValues: files.enumerated().map { ($0.element.id, $0.offset) })
