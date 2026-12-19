@@ -1,5 +1,6 @@
 import Testing
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// The text of `source` that the parser's failed declaration `declaration` covers.
 private func covered(by declaration: FailedDecl, in source: String) -> String {

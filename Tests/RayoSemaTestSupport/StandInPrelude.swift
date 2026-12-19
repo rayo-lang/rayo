@@ -1,4 +1,5 @@
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// What a test's check of a program that prints sees in place of std's prelude: std's three `print`s, each with an
 /// empty body, so the checked program holds little beyond the test's own source.

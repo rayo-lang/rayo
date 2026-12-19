@@ -2,6 +2,7 @@ import RayoCheckedModule
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 import SnapshotTesting
 import Testing
 

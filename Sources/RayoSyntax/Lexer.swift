@@ -9,28 +9,18 @@ public struct Lexer: ~Copyable {
     private var index = 0
     private var line = 1
     private var column = 1
-    public private(set) var diagnostics: [Diagnostic] = []
+    private var diagnostics: [Diagnostic] = []
 
-    public init(_ source: borrowing String) {
-        self.init(Array(source.utf8))
-    }
-
-    public init(_ bytes: consuming [UInt8], in file: consuming SourceFileID = .compiled) {
+    private init(_ bytes: consuming [UInt8], in file: consuming SourceFileID) {
         self.bytes = bytes
         self.file = file
-    }
-
-    public static func tokenize(_ source: borrowing String) -> (tokens: [Token], diagnostics: [Diagnostic]) {
-        let (tokens, diagnostics) = tokenize(Array(source.utf8))
-        // A string is UTF-8, so it always lexes to tokens.
-        guard let tokens else { preconditionFailure("a string is UTF-8") }
-        return (tokens, diagnostics)
     }
 
     /// The tokens of `bytes`, read from `file`, or nil when they aren't UTF-8, and so can't be read as text at all,
     /// with the errors the lexer finds.
     public static func tokenize(
-        _ bytes: borrowing [UInt8], in file: borrowing SourceFileID = .compiled,
+        _ bytes: borrowing [UInt8],
+        in file: borrowing SourceFileID = .compiled,
     ) -> (tokens: [Token]?, diagnostics: [Diagnostic]) {
         var lexer = Lexer(copy bytes, in: copy file)
         let raw = lexer.lexAll()
@@ -39,7 +29,7 @@ public struct Lexer: ~Copyable {
 
     /// Lexes the whole file into tokens that end with `.eof`. A file that isn't UTF-8 lexes to nil, with one error at
     /// its first invalid byte.
-    mutating func lexAll() -> [Token]? {
+    private mutating func lexAll() -> [Token]? {
         // A file that isn't UTF-8 has no characters to lex, so its one error points at the first byte that breaks it.
         if let invalid = Self.firstInvalidByte(in: bytes.span) {
             while index < invalid { advance() }

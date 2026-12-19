@@ -36,17 +36,11 @@ public struct Parser: ~Copyable {
         diagnostics = lexerErrors
     }
 
-    public static func parse(_ source: borrowing String) -> (file: SourceFile, diagnostics: [Diagnostic]) {
-        let (file, diagnostics) = parse(Array(source.utf8))
-        // A string is UTF-8, so it always parses to a file.
-        guard let file else { preconditionFailure("a string is UTF-8") }
-        return (file, diagnostics)
-    }
-
     /// Parses `bytes`, read from `file`, with the lexer's and the parser's diagnostics in source order. Bytes that
     /// aren't UTF-8 can't be read as text at all, and parse to no file.
     public static func parse(
-        _ bytes: consuming [UInt8], in file: borrowing SourceFileID = .compiled,
+        _ bytes: consuming [UInt8],
+        in file: borrowing SourceFileID = .compiled,
     ) -> (file: SourceFile?, diagnostics: [Diagnostic]) {
         let (tokens, lexerErrors) = Lexer.tokenize(bytes, in: file)
         guard let tokens else { return (nil, lexerErrors) }

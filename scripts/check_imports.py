@@ -28,6 +28,7 @@ RULES = [
     # the prelude the LLVM tests' programs print through.
     ImportRule('RayoSyntax', allowed=[
         'Sources/RayoSema', 'Sources/RayoCompiler', 'Tests/RayoSyntaxTests', 'Tests/RayoSemaTests',
+        'Tests/RayoSyntaxTestSupport',
         'Tests/RayoSemaTestSupport', 'Tests/RayoLoweringTestSupport', 'Tests/RayoIRTests', 'Tests/RayoCompilerTests',
     ]),
 ]

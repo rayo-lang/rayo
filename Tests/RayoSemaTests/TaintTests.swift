@@ -3,6 +3,7 @@ import RayoCheckedModule
 @testable import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// The names of the functions that `source` declares in the program it checks to, and the names of those it holds a
 /// body for.

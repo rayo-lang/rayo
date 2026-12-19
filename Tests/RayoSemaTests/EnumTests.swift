@@ -3,6 +3,7 @@ import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 import Testing
 
 struct EnumTests {

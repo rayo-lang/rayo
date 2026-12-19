@@ -1,6 +1,7 @@
 import RayoCheckedModule
 import RayoSema
 import RayoSyntax
+import RayoSyntaxTestSupport
 import Testing
 
 /// The qualified names of the functions that the checked program of `source`, checked beside `prelude`, keeps, and of

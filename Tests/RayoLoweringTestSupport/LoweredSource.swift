@@ -2,6 +2,7 @@ public import RayoIR
 internal import RayoSema
 public import RayoSemaTestSupport
 public import RayoSyntax
+internal import RayoSyntaxTestSupport
 
 /// Parses `source`, checks it where it sees `prelude` in place of std's, and lowers it, throwing a `RejectedSource`
 /// where the parser or the checker rejects it.

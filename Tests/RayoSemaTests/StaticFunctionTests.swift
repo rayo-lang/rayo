@@ -3,6 +3,7 @@ import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 import Testing
 
 /// `Enemy`, with two static functions that make one through `Self`, and one that overloads `boss` by its label.

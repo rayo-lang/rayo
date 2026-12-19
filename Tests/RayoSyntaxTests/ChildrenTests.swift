@@ -1,5 +1,6 @@
 import Testing
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// The statements of the body of `source`'s one function.
 private func statements(of source: String) throws -> [Stmt] {

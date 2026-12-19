@@ -1,6 +1,7 @@
 @testable import RayoSema
 import RayoCheckedModule
 import RayoSyntax
+import RayoSyntaxTestSupport
 import Testing
 
 struct BuiltinTests {

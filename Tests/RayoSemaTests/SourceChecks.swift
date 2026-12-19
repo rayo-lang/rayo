@@ -2,6 +2,7 @@ import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// The codes of the errors and warnings that checking `source` for `target` reports.
 func errors(_ source: String, for target: Target = .host) -> [ErrorCode] {

@@ -259,6 +259,7 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Tests/RayoDiagnosticsTests` | Tests of diagnostics and the table of codes the macros build |
 | `Tests/RayoDiagnosticsMacrosTests` | Tests of the macros' implementation |
 | `Tests/RayoSyntaxTests` | Tests of parsing |
+| `Tests/RayoSyntaxTestSupport` | Parses Swift string fixtures for syntax, semantic checking and lowering tests |
 | `Tests/RayoSemaTests` | Tests of semantic checking |
 | `Tests/RayoCompilerTests` | Tests of `rayoc`'s command line and pipeline, and of errors in source programs that more than one stage takes part in |
 | `Tests/RayoDriverTests` | Tests of the `rayo` commands, and of what whole programs print and how they end when built and run |

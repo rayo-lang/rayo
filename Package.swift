@@ -213,14 +213,23 @@ let package = Package(
             .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
             .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),
         ]),
-        .testTarget(name: "RayoSyntaxTests", dependencies: ["RayoDiagnostics", "RayoSyntax"]),
+        .target(
+            name: "RayoSyntaxTestSupport",
+            dependencies: ["RayoDiagnostics", "RayoSyntax"],
+            path: "Tests/RayoSyntaxTestSupport",
+        ),
+        .testTarget(name: "RayoSyntaxTests", dependencies: ["RayoDiagnostics", "RayoSyntax", "RayoSyntaxTestSupport"]),
         .target(name: "SnapshotTesting", path: "Tests/SnapshotTesting"),
-        .target(name: "RayoSemaTestSupport", dependencies: ["RayoSyntax"], path: "Tests/RayoSemaTestSupport"),
+        .target(
+            name: "RayoSemaTestSupport",
+            dependencies: ["RayoSyntax", "RayoSyntaxTestSupport"],
+            path: "Tests/RayoSemaTestSupport",
+        ),
         .testTarget(
             name: "RayoSemaTests",
             dependencies: [
                 "RayoCheckedModule", "RayoDiagnostics", "RayoSema", "RayoSemaTestSupport", "RayoSyntax",
-                "SnapshotTesting",
+                "RayoSyntaxTestSupport", "SnapshotTesting",
             ],
             exclude: ["Snapshots"],
         ),
@@ -238,6 +247,7 @@ let package = Package(
             name: "RayoLoweringTestSupport",
             dependencies: [
                 "RayoDiagnostics", "RayoIR", "RayoSema", "RayoSemaTestSupport", "RayoSource", "RayoSyntax",
+                "RayoSyntaxTestSupport",
             ],
             path: "Tests/RayoLoweringTestSupport",
         ),

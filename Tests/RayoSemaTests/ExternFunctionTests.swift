@@ -4,6 +4,7 @@ import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// A program whose `main` runs `body`, after `declarations`.
 private func program(_ declarations: String, main body: String = "") -> String {
