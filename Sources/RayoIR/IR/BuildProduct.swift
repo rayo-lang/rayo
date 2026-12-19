@@ -9,9 +9,7 @@ public enum BuildProduct: Sendable {
 
     public var module: IRModule {
         switch self {
-        case .executable(let module):
-            module
-        case .library(let module):
+        case .executable(let module), .library(let module):
             module
         }
     }

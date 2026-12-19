@@ -44,6 +44,7 @@ See [a short function with three steps](REFERENCE.md).
 ## Switch statements and expressions
 
 - Put each case body on its own indented line, even when it returns a single value.
+- Keep patterns that share a body together in one case.
 
 ## Parameters and arguments
 
