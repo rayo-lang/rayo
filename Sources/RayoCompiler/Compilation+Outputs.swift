@@ -23,7 +23,10 @@ extension Compilation where Value == ParsedModule {
     }
 
     consuming func objectFile(
-        at path: consuming String, build: consuming Build, as kind: ProductKind, paths: SourcePaths,
+        at path: consuming String,
+        build: consuming Build,
+        as kind: ProductKind,
+        paths: SourcePaths,
         using emitter: (some ObjectCodeEmitter).Type = LLVMEmitter.self,
     ) -> Compilation<ObjectFile> {
         validate(as: kind)

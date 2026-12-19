@@ -13,7 +13,8 @@ extension Compilation: CompilationResult where Value: CompilerOutput {}
 extension CompilationResult where Self: ~Copyable {
     /// A failed compilation produces diagnostics only.
     consuming func finish(
-        paths: borrowing SourcePaths, files: inout some FileSystem & ~Copyable,
+        paths: borrowing SourcePaths,
+        files: inout some FileSystem & ~Copyable,
     ) -> CompilerResult {
         // Collect diagnostics before attempting any output.
         var diagnostics: [Diagnostic] = []

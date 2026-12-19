@@ -30,8 +30,11 @@ public struct CompilerInvocation: ~Copyable {
 
     /// Compile the listed files together. Object output defaults to an executable.
     public init(
-        path: consuming String, additionalFiles: consuming [String] = [], moduleName: consuming ModuleName = .main,
-        product: ProductKind? = nil, output: consuming Output,
+        path: consuming String,
+        additionalFiles: consuming [String] = [],
+        moduleName: consuming ModuleName = .main,
+        product: ProductKind? = nil,
+        output: consuming Output,
     ) {
         paths = [consume path] + additionalFiles
         self.moduleName = consume moduleName

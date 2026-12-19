@@ -11,7 +11,12 @@ public struct CompilerResult: Equatable, Sendable {
     /// The requested program dump, or an empty string when there is no dump.
     public var standardOutput: String
 
-    public init(exitCode: Int32, errors: String, diagnostics: [Diagnostic] = [], standardOutput: String = "") {
+    public init(
+        exitCode: Int32,
+        errors: String,
+        diagnostics: [Diagnostic] = [],
+        standardOutput: String = "",
+    ) {
         self.exitCode = exitCode
         self.errors = errors
         self.diagnostics = diagnostics
@@ -23,7 +28,9 @@ public struct CompilerResult: Equatable, Sendable {
     }
 
     static func failure(
-        _ error: consuming CompilationError, in paths: borrowing SourcePaths, warnings: consuming [Diagnostic] = [],
+        _ error: consuming CompilationError,
+        in paths: borrowing SourcePaths,
+        warnings: consuming [Diagnostic] = [],
     ) -> CompilerResult {
         // Source errors already have locations. Other failures need a compiler message.
         let message: String
@@ -36,8 +43,11 @@ public struct CompilerResult: Equatable, Sendable {
         }
 
         // Keep earlier warnings visible when emission or file access fails.
-        return CompilerResult(exitCode: 1, errors: shown(warnings, in: paths) + "rayoc: \(message)\n",
-                              diagnostics: consume warnings)
+        return CompilerResult(
+            exitCode: 1,
+            errors: shown(warnings, in: paths) + "rayoc: \(message)\n",
+            diagnostics: consume warnings,
+        )
     }
 
     private static func shown(_ diagnostics: borrowing [Diagnostic], in paths: borrowing SourcePaths) -> String {

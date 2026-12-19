@@ -40,6 +40,11 @@ See [a short function with three steps](REFERENCE.md).
 - Always put the body of `guard … else` on its own indented lines, even for a single `return`, `throw`, `break` or `continue`.
 - Keep the opening brace beside `else` and put the closing brace on its own line aligned with `guard`.
 
+## Parameters and arguments
+
+- Wrap long parameter lists and put each parameter on its own indented line, with the closing parenthesis on a separate line.
+- Use the same layout for multiline calls, with one argument per line.
+
 ## Limits
 
 - Keep lines within 120 columns and express one idea per line.

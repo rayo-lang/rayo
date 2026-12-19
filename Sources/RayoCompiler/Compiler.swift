@@ -4,7 +4,8 @@ import RayoSource
 public enum Compiler {
     /// Reads the inputs and writes any requested object code through the same file system.
     public static func run(
-        _ invocation: borrowing CompilerInvocation, files: inout some FileSystem & ~Copyable,
+        _ invocation: borrowing CompilerInvocation,
+        files: inout some FileSystem & ~Copyable,
     ) -> CompilerResult {
         // Run the stages on a stack large enough for deeply nested expressions.
         let paths = sourcePaths(compiling: invocation.paths)
@@ -27,7 +28,9 @@ public enum Compiler {
     }
 
     private static func compile(
-        _ sources: consuming [[UInt8]], paths: SourcePaths, for invocation: borrowing CompilerInvocation,
+        _ sources: consuming [[UInt8]],
+        paths: SourcePaths,
+        for invocation: borrowing CompilerInvocation,
     ) -> any CompilationResult & ~Copyable {
         // Parse all files into one module.
         let parsed = parse(consume sources, named: invocation.moduleName)

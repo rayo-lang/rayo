@@ -60,8 +60,11 @@ do {
     try CommandOptions.validate(arguments)
     let options = try Rayoc.parse(arguments)
     let invocation = CompilerInvocation(
-        path: options.file, additionalFiles: options.additionalFiles, moduleName: .init(options.moduleName),
-        product: options.library ? .library : nil, output: try options.output(),
+        path: options.file,
+        additionalFiles: options.additionalFiles,
+        moduleName: .init(options.moduleName),
+        product: options.library ? .library : nil,
+        output: try options.output(),
     )
 
     // Compile against the host file system.

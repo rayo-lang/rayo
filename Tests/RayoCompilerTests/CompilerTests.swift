@@ -57,8 +57,11 @@ struct CompilerTests {
             "b.rayo": Array("func last() {}".utf8),
         ])
         let invocation = CompilerInvocation(
-            path: "a.rayo", additionalFiles: ["b.rayo"], moduleName: .init("games"),
-            product: .library, output: .dump(.ir),
+            path: "a.rayo",
+            additionalFiles: ["b.rayo"],
+            moduleName: .init("games"),
+            product: .library,
+            output: .dump(.ir),
         )
 
         let result = Compiler.run(invocation, files: &files)
@@ -75,7 +78,9 @@ struct CompilerTests {
             "games.rayo": Array("func main(_ n: Int) -> Int { n }\nfunc score() -> Int { 42 }".utf8),
         ])
         let invocation = CompilerInvocation(
-            path: "games.rayo", moduleName: .init("games"), product: .library,
+            path: "games.rayo",
+            moduleName: .init("games"),
+            product: .library,
             output: .objectFile(path: "games.o", build: build),
         )
 

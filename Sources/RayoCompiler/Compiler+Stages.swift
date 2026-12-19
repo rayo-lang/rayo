@@ -10,7 +10,9 @@ import RayoSyntax
 
 extension Compilation where Value == ParsedModule {
     consuming func check(
-        for target: consuming Target = .host, as kind: ProductKind? = nil, prelude: [UInt8] = Std.prelude,
+        for target: consuming Target = .host,
+        as kind: ProductKind? = nil,
+        prelude: [UInt8] = Std.prelude,
     ) -> Compilation<CheckedModule> {
         then { module, errors in
             // The standard library has its own scope and the next file ID after the module's inputs.
@@ -58,7 +60,8 @@ extension Compiler {
     }
 
     static func lowerAndCheckOwnership(
-        _ checked: borrowing CheckedModule, errors: inout [Diagnostic],
+        _ checked: borrowing CheckedModule,
+        errors: inout [Diagnostic],
     ) -> IRModule {
         // Make the program's control flow explicit for ownership checking.
         let ir = Lowering.lower(checked)
@@ -73,7 +76,9 @@ extension Compiler {
 extension Compilation where Value == BuildProduct {
     /// Generate object bytes only after the module passes all checks.
     consuming func objectCode(
-        build: Build, paths: SourcePaths, using emitter: (some ObjectCodeEmitter).Type,
+        build: Build,
+        paths: SourcePaths,
+        using emitter: (some ObjectCodeEmitter).Type,
     ) -> Compilation<[UInt8]> {
         then { product, diagnostics in
             // Recoverable errors can leave a partial module for checking.
