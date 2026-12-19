@@ -9,72 +9,112 @@ import WinSDK
 #endif
 import RayoSyntax
 
-/// Runs the compiler with enough stack space for the deepest expressions the parser accepts.
-enum StageThread {
-    /// The bytes of stack the thread reserves. A release build's stages take up to about 40 KiB of it for a level of
-    /// nested calls, and a debug build's about 16 KiB, and less for a block in either, so it reserves 64 KiB a level.
-    static let stackSize = Parser.nestingLevelLimit * (64 << 10)
+/// A worker with enough stack space for the deepest expressions the parser accepts.
+struct StageThread: ~Copyable {
+    // A nested call can use about 40 KiB per level. Reserve 64 KiB to leave room for other frames.
+    private static let stackSize = Parser.nestingLevelLimit * (64 << 10)
 
-    /// Wait for the worker to finish and return its result, or nil if startup fails.
+    #if canImport(WinSDK)
+    private let handle: HANDLE
+    #else
+    private let handle: pthread_t
+    #endif
+
+    /// Return the result after the worker exits, or nil if it could not start.
     static func run<Result>(_ body: () -> Result) -> Result? {
+        // Let the worker store its result in the caller's scope.
         var result: Result?
-        let ran = withoutActuallyEscaping({ result = body() }) { work in runOnNewThread(work) }
-        return ran ? result : nil
-    }
-
-    /// Keep the closure alive until the worker finishes using its address.
-    private static func runOnNewThread(_ work: @escaping () -> Void) -> Bool {
-        // Pass the closure to the platform's thread entry point.
-        var work = work
-        return withUnsafeMutablePointer(to: &work) { context in
-            #if canImport(WinSDK)
-            // Reserve the stack and let Windows commit pages as the compiler uses them.
-            let flags = DWORD(STACK_SIZE_PARAM_IS_A_RESERVATION)
-            let start: LPTHREAD_START_ROUTINE = { context in
-                StageThread.runWork(at: context)
-                return 0
+        withoutActuallyEscaping({ result = body() }) { work in
+            // Keep the closure at a stable address until the worker has exited.
+            var work = work
+            withUnsafeMutablePointer(to: &work) { context in
+                guard let worker = StageThread(context: context) else {
+                    return
+                }
+                worker.join()
             }
-            guard let thread = CreateThread(nil, SIZE_T(stackSize), start, context, flags, nil) else {
-                return false
-            }
-
-            // Wait for the worker before releasing its handle.
-            WaitForSingleObject(thread, INFINITE)
-            CloseHandle(thread)
-            return true
-            #else
-            // Set the stack size before starting the POSIX worker.
-            var attributes = pthread_attr_t()
-            pthread_attr_init(&attributes)
-            defer { pthread_attr_destroy(&attributes) }
-            guard pthread_attr_setstacksize(&attributes, stackSize) == 0 else {
-                return false
-            }
-
-            // Glibc uses a numeric thread ID. Darwin and Musl return a pointer.
-            #if canImport(Glibc)
-            var thread = pthread_t()
-            let code = pthread_create(&thread, &attributes, { StageThread.runWork(at: $0); return nil }, context)
-            guard code == 0 else {
-                return false
-            }
-            #else
-            var started: pthread_t?
-            let code = pthread_create(&started, &attributes, { StageThread.runWork(at: $0); return nil }, context)
-            guard code == 0, let thread = started else {
-                return false
-            }
-            #endif
-
-            // Wait for the worker before the closure leaves scope.
-            pthread_join(thread, nil)
-            return true
-            #endif
         }
+
+        // Return the worker's result after the join.
+        return result
+    }
+}
+
+private extension StageThread {
+    /// Invoke the closure passed through the platform's thread context.
+    static func runWork(at context: UnsafeMutableRawPointer?) {
+        context?.assumingMemoryBound(to: (() -> Void).self).pointee()
     }
 
-    /// Invoke the closure passed through the platform's thread context.
-    private static func runWork(at context: UnsafeMutableRawPointer?) {
-        context?.assumingMemoryBound(to: (() -> Void).self).pointee()
+    #if canImport(WinSDK)
+    init?(context: UnsafeMutableRawPointer) {
+        // Let Windows commit stack pages as the compiler uses them.
+        let flags = DWORD(STACK_SIZE_PARAM_IS_A_RESERVATION)
+        let start: LPTHREAD_START_ROUTINE = { context in
+            StageThread.runWork(at: context)
+            return 0
+        }
+
+        // Keep the handle for the wait on the calling thread.
+        guard let thread = CreateThread(nil, SIZE_T(Self.stackSize), start, context, flags, nil) else {
+            return nil
+        }
+        handle = thread
+    }
+    #else
+    init?(context: UnsafeMutableRawPointer) {
+        // Configure the stack before starting the POSIX worker.
+        var attributes = pthread_attr_t()
+        guard pthread_attr_init(&attributes) == 0 else {
+            return nil
+        }
+        defer { pthread_attr_destroy(&attributes) }
+        guard pthread_attr_setstacksize(&attributes, Self.stackSize) == 0 else {
+            return nil
+        }
+
+        // Glibc uses a numeric thread ID. Darwin and Musl return a pointer.
+        #if canImport(Glibc)
+        var thread = pthread_t()
+        #else
+        var thread: pthread_t?
+        #endif
+        let status = pthread_create(
+            &thread,
+            &attributes,
+            { context in
+                StageThread.runWork(at: context)
+                return nil
+            },
+            context,
+        )
+        guard status == 0 else {
+            return nil
+        }
+
+        // Keep the joinable thread ID for the calling thread.
+        #if !canImport(Glibc)
+        guard let thread else {
+            preconditionFailure("pthread_create succeeded without returning a thread ID")
+        }
+        #endif
+        handle = thread
+    }
+    #endif
+
+    /// Wait for thread termination before the caller releases the borrowed closure.
+    consuming func join() {
+        // Wait for the operating system to confirm that the worker has exited.
+        #if canImport(WinSDK)
+        defer { CloseHandle(handle) }
+        let joined = WaitForSingleObject(handle, INFINITE) == DWORD(WAIT_OBJECT_0)
+        #else
+        let joined = pthread_join(handle, nil) == 0
+        #endif
+
+        // Returning while the worker may still be running would invalidate its closure.
+        guard joined else {
+            fatalError("Cannot release the compiler's borrowed state before its worker exits")
+        }
     }
 }
