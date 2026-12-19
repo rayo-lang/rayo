@@ -1,51 +1,58 @@
 ---
 name: code-style
-description: Read before writing, changing or reviewing any code in this repo, every time. Says which compiler stage code goes in, how it is split into files, types and functions, how a body is laid out, and the audit every pull request passes.
+description: Use when writing or reviewing code to organize files and split functions into logical sections with a short comment above each one.
 ---
 
 # Code style
 
-Code a reader takes in at a glance: each stage its own questions, each file one concept, each type one job, each function a few steps a reader can see.
-
-## Stages
-
-**A change goes in the stage that owns the question it decides**, such as what the text says, what it means, or what each place holds on each path. That stage answers the question whole and reports every error the answer gives; a later stage takes the answer as given, and an earlier one leaves the question alone, even where it could answer it. A type checker that reports a move out of a borrowed parameter answers the ownership pass's question, so the rule is in the wrong stage.
-
 ## Files
 
-- **A file holds one primary type and is named after it.** Its parts stay with it, its kind enum, a case's payload or a private helper, when nothing else stores them. A private extension of another type may sit in the file that uses it.
-- **Every other type gets a file of its own**, however small: one that several types store, or one that is only thrown, returned or passed. A family of them shares a directory, such as `AST/`.
-- **A type may spread over `Type+Area.swift` files**, one area of its job or one conformance each, with its stored properties in `Type.swift`.
-
-## Types
-
-**A type does one job: it has one reason to change.** By the **reasons-to-change test**, two pieces of code are one job when the same future requirement would change both. A group of members with state the rest doesn't touch, or a name that needs *and* or a vague noun such as *Manager*, shows a second job: it becomes a type of its own, with its own state and a narrow interface. Moving members to an extension file is no split.
+- Give each primary type a file named after it. Group related files in a directory.
+- Keep a nested type or private helper with its sole owner. Give shared types and standalone parameter, result and error types their own files.
+- Keep stored properties in `Type.swift`. Split a large type by area or conformance into `Type+Area.swift` files.
+- Name extension files after the type they extend. Keep short, closely related conformances and their small helper types in the protocol's file.
+- A private extension used in only one file may live with its caller.
+- Name test files for the behavior they cover and shared test helpers for what they provide.
 
 ## Functions
 
-**A function does one job, as one of two kinds.** This covers every body: initializers, accessors, subscripts and closures too.
+- Give each function, initializer, accessor, subscript and closure one job.
+- A function that coordinates steps calls them in order, checks their results and passes values on.
+- Keep the mechanics of each step in its own function, close to the data it reads or changes.
+- Extract a step when a branch prepares data and dispatches work, or when several branches update the same group of locals.
+- Extract a repeated sequence on its third use when all three sites implement the same rule.
+- Remove unused parameters, unreachable cases and checks for states the types already exclude.
+- Give a complex expression a named intermediate value when the order of operations is hard to follow.
 
-- **An orchestrator** only runs its steps: each line calls a step, binds or tests a step's result or an argument, or returns. Passing a step values and reading its result's fields count as calling it.
-- **A leaf** does its job with mechanics: it reads and writes its own state and arguments, and calls primitives (standard-library operations, and its own type's members that only read or write its stored state), its own helpers, or itself on part of its input. A body with any line of mechanics is a leaf.
+## Sections within a function
 
-**A body that takes on a second job gets a function extracted**: a block whose opening comment could be a doc comment, mechanics that feed a `switch` handing off to different steps, parallel locals set in the same branches, or a body over the limit. A step takes what its caller already holds, returns what its caller needs in the shape it uses, and says in its result when it fails, so its caller hands the next step a value already tested.
+See [a short function with three steps](REFERENCE.md).
 
-## Blocks
+- Divide every multi-step body into sections by purpose, even when the whole body fits in ten lines.
+- Start **every section**, including the first, with a short `//` sentence describing what that step accomplishes.
+- Leave exactly one blank line between sections. Keep each description directly above the lines it covers.
+- Start a new section when the purpose changes, such as moving from checking inputs to building a result.
+- Apply the same rule inside initializers, closures, loops, branches and test bodies that contain several steps.
+- Keep a single operation together. A wrapped call, a single expression or a simple dispatch needs no artificial split.
+- Read just the section descriptions in order. They should explain the function's flow without having to read its statements.
 
-**A body with several steps runs them as blocks separated by one blank line**, each block one step. A leaf's block opens with a comment when its step isn't plain from its lines, and a case or branch whose rule a reader couldn't read off its condition carries a comment saying the rule. An orchestrator's call names say its steps.
+## Guard statements
 
-## Lines
+- Always put the body of `guard … else` on its own indented lines, even for a single `return`, `throw`, `break` or `continue`.
+- Keep the opening brace beside `else` and put the closing brace on its own line aligned with `guard`.
 
-**A line does one thing a reader takes in at once, and fits in 120 columns.** A chain a reader has to unpick becomes a named step or a named local.
+## Switch statements and expressions
+
+- Put each case body on its own indented line, even when it returns a single value.
+- Keep patterns that share a body together in one case.
+
+## Parameters and arguments
+
+- Wrap long parameter lists and put each parameter on its own indented line, with the closing parenthesis on a separate line.
+- Use the same layout for multiline calls, with one argument per line.
+- When chained calls represent distinct steps, start each subsequent call on its own indented line with a leading dot.
 
 ## Limits
 
-**A file holds at most 1000 lines of code, and a function body at most 50**; blank and comment lines don't count. A data table, one declaration per case with no logic, such as an enum of error codes or a test's arguments, is exempt from these limits, though not from the other rules.
-
-## Tests
-
-**A test file is named for the behaviour its suites cover**, such as `MoveTests.swift`, in place of the Files rule, and a helper that several share for what it helps with. Tests check what code gives; how a cost grows is the benchmarks' job.
-
-## Before you open a pull request
-
-**Audit every file, type, function and line you add or change against each rule here and in `modern-swift`, and every comment and name against `code-comments`**, and fix what falls short. Before you change a file, type or function that already breaks a rule, tidy it in a `refactor` pull request of its own, and open your change on that branch.
+- Keep lines within 120 columns and express one idea per line.
+- Limit files to 1,000 lines of code and function bodies to 50. Exclude blank lines, comments and tables of declarations or data with no logic.
