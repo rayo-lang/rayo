@@ -7,28 +7,29 @@ import Darwin
 #elseif canImport(WinSDK)
 import WinSDK
 #endif
-import RayoSyntax
 
-/// A worker with enough stack space for the deepest expressions the parser accepts.
-struct StageThread: ~Copyable {
-    // A nested call can use about 40 KiB per level. Reserve 64 KiB to leave room for other frames.
-    private static let stackSize = Parser.nestingLevelLimit * (64 << 10)
-
+/// A native thread that joins before its caller resumes.
+struct Thread: ~Copyable {
     #if canImport(WinSDK)
     private let handle: HANDLE
     #else
     private let handle: pthread_t
     #endif
 
-    /// Return the result after the worker exits, or nil if it could not start.
-    static func run<Result>(_ body: () -> Result) -> Result? {
+    /// Run `body` with the requested stack size in bytes. Return nil if the thread cannot start.
+    static func run<Result>(stackSize: Int, _ body: () -> Result) -> Result? {
+        // Require a positive byte count on every platform.
+        guard stackSize > 0 else {
+            return nil
+        }
+
         // Let the worker store its result in the caller's scope.
         var result: Result?
         withoutActuallyEscaping({ result = body() }) { work in
             // Keep the closure at a stable address until the worker has exited.
             var work = work
             withUnsafeMutablePointer(to: &work) { context in
-                guard let worker = StageThread(context: context) else {
+                guard let worker = Thread(stackSize: stackSize, context: context) else {
                     return
                 }
                 worker.join()
@@ -40,36 +41,36 @@ struct StageThread: ~Copyable {
     }
 }
 
-private extension StageThread {
+private extension Thread {
     /// Invoke the closure passed through the platform's thread context.
     static func runWork(at context: UnsafeMutableRawPointer?) {
         context?.assumingMemoryBound(to: (() -> Void).self).pointee()
     }
 
     #if canImport(WinSDK)
-    init?(context: UnsafeMutableRawPointer) {
-        // Let Windows commit stack pages as the compiler uses them.
+    init?(stackSize: Int, context: UnsafeMutableRawPointer) {
+        // Let Windows commit stack pages as the worker uses them.
         let flags = DWORD(STACK_SIZE_PARAM_IS_A_RESERVATION)
         let start: LPTHREAD_START_ROUTINE = { context in
-            StageThread.runWork(at: context)
+            Thread.runWork(at: context)
             return 0
         }
 
         // Keep the handle for the wait on the calling thread.
-        guard let thread = CreateThread(nil, SIZE_T(Self.stackSize), start, context, flags, nil) else {
+        guard let thread = CreateThread(nil, SIZE_T(stackSize), start, context, flags, nil) else {
             return nil
         }
         handle = thread
     }
     #else
-    init?(context: UnsafeMutableRawPointer) {
+    init?(stackSize: Int, context: UnsafeMutableRawPointer) {
         // Configure the stack before starting the POSIX worker.
         var attributes = pthread_attr_t()
         guard pthread_attr_init(&attributes) == 0 else {
             return nil
         }
         defer { pthread_attr_destroy(&attributes) }
-        guard pthread_attr_setstacksize(&attributes, Self.stackSize) == 0 else {
+        guard pthread_attr_setstacksize(&attributes, stackSize) == 0 else {
             return nil
         }
 
@@ -83,7 +84,7 @@ private extension StageThread {
             &thread,
             &attributes,
             { context in
-                StageThread.runWork(at: context)
+                Thread.runWork(at: context)
                 return nil
             },
             context,
@@ -114,7 +115,7 @@ private extension StageThread {
 
         // Returning while the worker may still be running would invalidate its closure.
         guard joined else {
-            fatalError("Cannot release the compiler's borrowed state before its worker exits")
+            fatalError("Cannot release borrowed state before the worker exits")
         }
     }
 }

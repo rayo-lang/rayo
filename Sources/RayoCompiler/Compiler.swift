@@ -1,7 +1,11 @@
 import RayoSource
+import RayoSyntax
 
 /// Compiles a set of source files as one module.
 public enum Compiler {
+    // A nested call can use about 40 KiB per level. Reserve 64 KiB to leave room for other frames.
+    private static let stackSize = Parser.nestingLevelLimit * (64 << 10)
+
     /// Reads the inputs and writes any requested object code through the same file system.
     public static func run(
         _ invocation: borrowing CompilerInvocation,
@@ -11,7 +15,7 @@ public enum Compiler {
         let paths = sourcePaths(compiling: invocation.paths)
 
         // Run the stages on a stack large enough for deeply nested expressions.
-        let compiled = StageThread.run { () -> CompilerResult in
+        let compiled = Thread.run(stackSize: stackSize) { () -> CompilerResult in
             // Keep the inputs in file ID order.
             var sources: [[UInt8]] = []
             for path in invocation.paths {
