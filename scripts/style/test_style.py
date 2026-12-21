@@ -42,6 +42,59 @@ func show(_ value: Choice) {
         for diagnostic in ['3: enum-case', '5: guard-body', '7: switch-pattern', '7: switch-body']:
             self.assertIn(diagnostic, result.stdout)
 
+    def test_two_or_three_simple_cases_can_share_a_line(self):
+        # Group short names and keep each body below its label.
+        self.source.write_text('''switch status {
+case .waiting, .running:
+    break
+case .finished, .cancelled, .failed:
+    break
+}
+''')
+
+        # Both labels fit the compact form.
+        result = self.check('.')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_long_and_complex_switch_labels_require_separate_patterns(self):
+        # Mix invalid groups with correctly wrapped alternatives.
+        self.source.write_text('''switch status {
+case .a, .b, .c, .d:
+    break
+case .a, .b(_):
+    break
+case .a(let x), .b(let x):
+    print(x)
+case .a, .b where ready:
+    break
+case .a,
+    .b,
+    .c,
+    .d:
+    break
+case .a(_),
+    .b(_):
+    break
+}
+''')
+
+        # Only the first four labels need to wrap.
+        result = self.check('.')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        lines = {int(line.split(':')[1]) for line in result.stdout.splitlines() if 'switch-pattern' in line}
+        self.assertEqual(lines, {2, 4, 6, 8}, result.stdout)
+
+    def test_compact_switch_labels_respect_the_line_limit(self):
+        # Put one label exactly at the width limit and the next one just over it.
+        label = 'case .a, .' + 'b' * 109 + ':'
+        self.source.write_text(f'switch value {{\n{label}\n    break\n {label}\n    break\n}}\n')
+
+        # Only the wider label needs a diagnostic.
+        result = self.check('.')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
+        self.assertIn('4: line-width', result.stdout)
+
     def test_wrapped_lists_and_blocks(self):
         # Wrap calls and declarations while keeping several items together.
         self.source.write_text('''func run(

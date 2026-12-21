@@ -130,16 +130,38 @@ final class Layout: SyntaxVisitor {
         return .visitChildren
     }
 
-    override func visit(_ node: SwitchCaseSyntax) -> SyntaxVisitorContinueKind {
-        // Compare each pattern with its predecessor.
-        if let label = node.label.as(SwitchCaseLabelSyntax.self) {
-            var previous = 0
-            for item in label.caseItems {
-                if line(item) == previous {
-                    report(previous, "switch-pattern — put each pattern on a separate line")
-                }
-                previous = line(item)
+    private func isPlainCaseName(_ item: borrowing SwitchCaseItemSyntax) -> Bool {
+        guard item.whereClause == nil, let pattern = item.pattern.as(ExpressionPatternSyntax.self) else {
+            return false
+        }
+        return pattern.expression.is(MemberAccessExprSyntax.self)
+    }
+
+    private func checkPatterns(_ label: borrowing SwitchCaseLabelSyntax) {
+        // A short list of plain case names can share a line.
+        let items = label.caseItems
+        if items.count <= 3,
+            line(label.caseKeyword) == line(label.colon),
+            items.allSatisfy(isPlainCaseName)
+        {
+            return
+        }
+
+        // Keep each pattern separate when the list wraps or contains more complex patterns.
+        var previous = 0
+        for item in items {
+            let current = line(item)
+            if current == previous {
+                report(current, "switch-pattern — put each pattern on a separate line")
             }
+            previous = positions.location(for: item.endPositionBeforeTrailingTrivia).line
+        }
+    }
+
+    override func visit(_ node: SwitchCaseSyntax) -> SyntaxVisitorContinueKind {
+        // Check the patterns of an explicit case.
+        if let label = node.label.as(SwitchCaseLabelSyntax.self) {
+            checkPatterns(label)
         }
 
         // Check where the body starts for both case and default labels.
