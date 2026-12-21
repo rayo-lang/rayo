@@ -105,14 +105,25 @@ struct FunctionEmitter {
         marksSlotLives = program.build.marksSlotLives
     }
 
-    /// Emits the body into the function, in `program`'s module.
+    /// Emits the function body with one LLVM block for each IR block.
     mutating func emit(in program: borrowing ModuleEmitter) {
+        // Allocate local storage and all branch targets before emitting instructions.
         program.builder.position(atEndOf: entry)
         places = makePlaces(with: program.builder)
         blocks = body.blocks.indices.map { program.context.appendBlock(named: "bb\($0)", to: llvmFunction) }
 
-        for (block, llvmBlock) in zip(body.blocks, blocks) {
-            emit(block, into: llvmBlock, in: program)
+        // The start of an access dominates every use, even when its block has a higher ID.
+        let reachable = body.reachableBlocksInPreorder()
+        for id in reachable {
+            emit(body.blocks[id.index], into: blocks[id.index], in: program)
+        }
+
+        // Unreachable blocks have no incoming ownership state. Give each an LLVM terminator.
+        if reachable.count < blocks.count {
+            for block in blocks where block.terminator == nil {
+                program.builder.position(atEndOf: block)
+                program.builder.unreachable()
+            }
         }
 
         enterFirstBlock(with: program.builder)
