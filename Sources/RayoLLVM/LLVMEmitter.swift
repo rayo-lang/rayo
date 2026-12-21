@@ -5,7 +5,9 @@ import RayoSource
 /// A backend that generates object bytes for a checked build product.
 public protocol ObjectCodeEmitter {
     static func objectCode(
-        for product: BuildProduct, sourcePaths: SourcePaths, build: Build,
+        for product: borrowing BuildProduct,
+        sourcePaths: borrowing SourcePaths,
+        build: borrowing Build,
     ) throws(LLVMError) -> [UInt8]
 }
 
@@ -13,12 +15,18 @@ public protocol ObjectCodeEmitter {
 public enum LLVMEmitter: ObjectCodeEmitter {
     /// Emit one host object file with the symbols required by its callers.
     public static func objectCode(
-        for product: BuildProduct, sourcePaths: SourcePaths, build: Build,
+        for product: borrowing BuildProduct,
+        sourcePaths: consuming SourcePaths,
+        build: consuming Build,
     ) throws(LLVMError) -> [UInt8] {
         // Only an executable needs the runtime's C entry point.
         let target = try TargetMachine(optimizes: build.optimizes)
-        let emitter = try ModuleEmitter(sourcePaths: sourcePaths, for: target, build: build,
-                                        includeEntryPoint: product.main != nil)
+        let emitter = try ModuleEmitter(
+            sourcePaths: sourcePaths,
+            for: target,
+            build: build,
+            includeEntryPoint: product.main != nil
+        )
         emitter.emit(product)
 
         // Keep runtime support and dependency definitions local to the object.
@@ -27,7 +35,7 @@ public enum LLVMEmitter: ObjectCodeEmitter {
         return try writeObjectCode(of: module, for: target)
     }
 
-    private static func exports(of product: BuildProduct) -> Set<String> {
+    private static func exports(of product: borrowing BuildProduct) -> Set<String> {
         switch product {
         case .executable:
             return [Runtime.entryPoint]
@@ -43,11 +51,15 @@ public enum LLVMEmitter: ObjectCodeEmitter {
     /// from code outside the module, checks the module is well formed, and optimises it if `target` optimises.
     /// Throws the errors LLVM has reported in the module's context, if any.
     static func ready(
-        _ module: borrowing Module, for target: borrowing TargetMachine, exporting exported: Set<String>,
+        _ module: borrowing Module,
+        for target: borrowing TargetMachine,
+        exporting exported: borrowing Set<String>,
     ) throws(LLVMError) {
         module.hideDefinitions(except: exported)
         try module.verify()
-        if target.optimizes { try target.optimize(module) }
+        if target.optimizes {
+            try target.optimize(module)
+        }
         try module.checkReportedErrors()
     }
 

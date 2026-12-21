@@ -7,13 +7,18 @@ extension FunctionEmitter {
     /// Emits the loop that copies the value of `filling` into each of the `count` elements of the array in
     /// `destination`. The loop is the same few instructions for an array of any count.
     func fill(
-        _ destination: Place?, withCopiesOf filling: Operand, count: Int, in program: borrowing ModuleEmitter,
+        _ destination: consuming Place?,
+        withCopiesOf filling: consuming Operand,
+        count: consuming Int,
+        in program: borrowing ModuleEmitter,
     ) {
         let source = value(of: filling, with: program.builder)
 
         // An array that no place takes is dropped: its value was computed into the operand already, so nothing is
         // left to emit.
-        guard let destination else { return }
+        guard let destination else {
+            return
+        }
         let array = address(of: destination, with: program.builder)
 
         // The loop counts the elements it has filled in a slot of its own, a UInt, as an index is, from 0.
@@ -46,37 +51,38 @@ extension FunctionEmitter {
     /// The check panics with `index out of range` where the value is `count` or more, in every build, and leaves the
     /// builder in a new block.
     func checkIndex(
-        _ value: AnyValue,
-        below count: Int,
-        at range: SourceLocation,
+        _ value: consuming AnyValue,
+        below count: consuming Int,
+        at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) {
         let format = types.indexFormat
-        let isPastEnd = program.builder.compare(.unsignedGreaterEqual, format.value(value),
-                                                format.constant(Int128(count)))
+        let isPastEnd = program.builder.compare(
+            .unsignedGreaterEqual,
+            format.value(value),
+            format.constant(Int128(count))
+        )
         panics.panic(if: isPastEnd, .indexOutOfRange, at: range, in: program)
     }
 
     /// Emits the instructions that build an array of the values of `elements`, in order, in `destination`.
-    func build(arrayOf elements: [Operand], into destination: Place?, with builder: borrowing Builder) {
-        let values = elements.map { value(of: $0, with: builder) }
-
-        // An array that no place takes is dropped, and finding its elements changed nothing.
-        guard let destination else { return }
-
-        // An array is built in its destination, unless an element reads it, which an element written before would
-        // change. Such an array is built in a new slot, then copied in.
-        let address = address(of: destination, with: builder)
-        let readsDestination = elements.contains { $0.place?.mayOverlap(destination) ?? false }
-        let target = readsDestination ? newTemporarySlot(of: address.type, with: builder) : address
-        for (index, value) in values.enumerated() {
-            copy(value, to: elementAddress(of: index, in: target, with: builder), with: builder)
+    func build(
+        arrayOf elements: borrowing [Operand],
+        into destination: consuming Place?,
+        with builder: borrowing Builder
+    ) {
+        guard let destination else {
+            return
         }
 
-        // An array built in a new slot is copied into its destination once every element is read, and the slot's life
-        // ends.
-        guard readsDestination else { return }
-        copy(.place(target), to: address, with: builder)
-        endLife(of: target.pointer, with: builder)
+        // Preserve the old array when an element reads from it.
+        let values = elements.map { value(of: $0, with: builder) }
+        let overlaps = elements.contains { $0.place?.mayOverlap(destination) ?? false }
+        withAggregateDestination(destination, overlapping: overlaps, with: builder) { target in
+            for (index, value) in values.enumerated() {
+                let element = elementAddress(of: index, in: target, with: builder)
+                copy(value, to: element, with: builder)
+            }
+        }
     }
 }

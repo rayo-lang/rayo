@@ -1,9 +1,7 @@
 import LLVM
 import RayoCheckedModule
 
-/// Decides how a function's parameters and result are passed, in Rayo's calling convention, which nothing outside the
-/// program sees, or for a C function in the target's C one, and the LLVM signature that follows, and which values are
-/// small.
+/// Maps Rayo and C calling conventions to LLVM parameter types, result types and attributes.
 struct SignatureLowering {
     /// The most scalars a small value splits into.
     static let smallValueScalarLimit = 2
@@ -13,15 +11,28 @@ struct SignatureLowering {
     /// How a function that takes `parameters` and returns a value of `resultType` passes each parameter and its
     /// result, and its LLVM type, made in `context`.
     func lower(
-        _ parameters: [FunctionParameter], returning resultType: RayoType, in context: borrowing Context,
+        _ parameters: borrowing [FunctionParameter],
+        returning resultType: consuming RayoType,
+        in context: borrowing Context,
     ) -> LoweredSignature {
-        let pointers = CallPointers(ofFunctionTaking: parameters.map(\.type), returning: resultType, among: types.table)
+        // Decide which arguments can leave a pointer with the callee.
+        let pointers = CallPointers(
+            ofFunctionTaking: parameters.map(\.type),
+            returning: copy resultType,
+            among: types.table
+        )
         let passings = parameters.map { passing(of: $0, keepingAddress: pointers.mayKeepLentAddresses) }
-        let result = passing(ofResult: resultType)
+        let result = passing(ofResult: copy resultType)
+
+        // Construct the LLVM signature from the selected passing modes.
         let returnedStruct = returnedStruct(for: result, in: context)
         let type = functionType(passing: passings, returning: result, as: returnedStruct, in: context)
         return LoweredSignature(
-            parameters: passings, resultType: resultType, result: result, type: type, returnedStruct: returnedStruct,
+            parameters: passings,
+            resultType: resultType,
+            result: result,
+            type: type,
+            returnedStruct: returnedStruct,
         )
     }
 
@@ -29,71 +40,81 @@ struct SignatureLowering {
     /// calling convention, whose caller extends the arguments `argumentExtension` says, and its LLVM type, made in
     /// `context`.
     func lowerC(
-        _ parameters: [FunctionParameter], returning resultType: RayoType, on argumentExtension: CArgumentExtension,
+        _ parameters: borrowing [FunctionParameter],
+        returning resultType: consuming RayoType,
+        on argumentExtension: consuming CArgumentExtension,
         in context: borrowing Context,
     ) -> LoweredSignature {
         let passings = parameters.map { cPassing(of: $0.type, on: argumentExtension) }
-        // The caller reads the result at its own width, relying on no extension of it, so whether the callee
-        // extends it, as some targets' C has it do, makes no difference.
-        let result = ResultPassing.direct(types.scalars(of: resultType))
+
+        // The caller reads the declared width even when the C ABI extends the return value.
+        let result = ResultPassing.direct(types.scalars(of: copy resultType))
         let type = functionType(passing: passings, returning: result, as: nil, in: context)
         return LoweredSignature(
-            parameters: passings, resultType: resultType, result: result, type: type, returnedStruct: nil,
+            parameters: passings,
+            resultType: resultType,
+            result: result,
+            type: type,
+            returnedStruct: nil,
         )
     }
 
     /// How a C function takes an argument of `type`, an integer, a Bool or a pointer: as itself, extended to a wider
     /// register where `argumentExtension` says the target's C calling convention has the caller extend it.
-    private func cPassing(of type: RayoType, on argumentExtension: CArgumentExtension) -> ParameterPassing {
-        let scalar = Scalar(steps: [], type: type)
+    private func cPassing(
+        of type: consuming RayoType,
+        on argumentExtension: borrowing CArgumentExtension
+    ) -> ParameterPassing {
+        let scalar = Scalar(steps: [], type: copy type)
         guard case .scalar(let scalarType) = type,
-              let `extension` = argumentExtension.extension(of: scalarType) else { return .direct([scalar]) }
+              let `extension` = argumentExtension.extension(of: scalarType) else {
+            return .direct([scalar])
+        }
         return .extended(scalar, `extension`)
     }
 
     /// Whether a value of `type` is small: whether it splits into at most `smallValueScalarLimit` scalars. A small
     /// value moves between places whole, and a larger one with `memcpy`.
-    func isSmall(_ type: RayoType) -> Bool {
+    func isSmall(_ type: consuming RayoType) -> Bool {
         types.scalarCount(of: type) <= Self.smallValueScalarLimit
     }
 
     /// How `parameter` is passed. A pointer that passes it may outlive the call where its function may keep the
     /// address of a place lent to it.
-    private func passing(of parameter: FunctionParameter, keepingAddress keepsAddress: Bool) -> ParameterPassing {
+    private func passing(
+        of parameter: borrowing FunctionParameter,
+        keepingAddress keepsAddress: consuming Bool
+    ) -> ParameterPassing {
         let type = parameter.type
         // A mutable argument is changed in the caller's place, whatever its size.
         if parameter.convention == .mutable {
             return .callerPlace(pointerAttributes(to: type, access: [.noAlias], keepingAddress: keepsAddress))
         }
         // A small value is passed in its scalars, whatever the parameter's convention.
-        if isSmall(type) { return .direct(types.scalars(of: type)) }
+        if isSmall(type) {
+            return .direct(types.scalars(of: type))
+        }
 
         return switch parameter.convention {
-        // A large borrowed argument is read in the caller's place, which nothing else changes while the call runs,
-        // unless the value changes through its own synchronization.
+        // The caller keeps a large borrowed argument available for reading throughout the call.
         case .borrowed:
-            .callerPlace(pointerAttributes(to: type, access: borrowedAccess(to: type), keepingAddress: keepsAddress))
+            .callerPlace(pointerAttributes(to: type, access: [.noAlias, .readOnly], keepingAddress: keepsAddress))
         // A large owned argument is copied to a slot that the callee owns, which no other argument of the call
         // reaches.
-        case .owned: .filledSlot(pointerAttributes(to: type, access: [.noAlias], keepingAddress: keepsAddress))
+        case .owned:
+            .filledSlot(pointerAttributes(to: type, access: [.noAlias], keepingAddress: keepsAddress))
         // A mutable argument is passed in the caller's place above.
-        case .mutable: preconditionFailure("a mutable argument is passed in the caller's place above")
+        case .mutable:
+            preconditionFailure("a mutable argument is passed in the caller's place above")
         }
     }
 
-    /// What a callee may assume of the memory a borrowed argument of `type` lies in: that nothing else reaches it
-    /// while the call runs, and nothing writes it.
-    private func borrowedAccess(to type: RayoType) -> [Attribute] {
-        // A value that is or holds a `Synchronized` changes through its own synchronization while it is borrowed, so
-        // LLVM may assume neither. The program's types hold none.
-        let holdsSynchronized = false
-        return holdsSynchronized ? [] : [.noAlias, .readOnly]
-    }
-
     /// How a result of `type` comes back.
-    private func passing(ofResult type: RayoType) -> ResultPassing {
+    private func passing(ofResult type: consuming RayoType) -> ResultPassing {
         // Void and a small value are returned in their scalars, which LLVM returns in registers.
-        if type == .void || isSmall(type) { return .direct(types.scalars(of: type)) }
+        if type == .void || isSmall(copy type) {
+            return .direct(types.scalars(of: type))
+        }
 
         // A large one is written to a slot the caller passes.
         let layout = types.layout(of: type)
@@ -106,7 +127,9 @@ struct SignatureLowering {
     /// the value while the call runs and whether the callee writes it. A copy of the pointer may outlive the call
     /// where its function may keep the address of a place lent to it.
     private func pointerAttributes(
-        to type: RayoType, access: [Attribute], keepingAddress keepsAddress: Bool,
+        to type: borrowing RayoType,
+        access: borrowing [Attribute],
+        keepingAddress keepsAddress: consuming Bool,
     ) -> [Attribute] {
         let layout = types.layout(of: type)
         let captures: [Attribute] = keepsAddress ? [] : [.capturesNone]
@@ -116,20 +139,29 @@ struct SignatureLowering {
     }
 
     /// The struct of no name that a result passed as `result` returns its scalars in, where it has more than one.
-    private func returnedStruct(for result: ResultPassing, in context: borrowing Context) -> LLVM.StructType? {
-        guard case .direct(let scalars) = result, scalars.count > 1 else { return nil }
+    private func returnedStruct(
+        for result: consuming ResultPassing,
+        in context: borrowing Context
+    ) -> LLVM.StructType? {
+        guard case .direct(let scalars) = result, scalars.count > 1 else {
+            return nil
+        }
         return context.structType(of: scalars.map { types.llvmType($0.type) })
     }
 
     /// The LLVM type of a function that takes `parameters` and gives its result back as `result`, its scalars in
     /// `returnedStruct` where it has one.
     private func functionType(
-        passing parameters: [ParameterPassing], returning result: ResultPassing, as returnedStruct: LLVM.StructType?,
+        passing parameters: consuming [ParameterPassing],
+        returning result: consuming ResultPassing,
+        as returnedStruct: consuming LLVM.StructType?,
         in context: borrowing Context,
     ) -> FunctionType {
         // A result slot's pointer comes first, then each parameter's scalars, or its pointer.
         var llvmParameters: [AnyType] = []
-        if case .slot = result { llvmParameters.append(context.pointerType) }
+        if case .slot = result {
+            llvmParameters.append(context.pointerType)
+        }
         for parameter in parameters {
             llvmParameters += llvmTypes(passing: parameter, in: context)
         }
@@ -141,22 +173,32 @@ struct SignatureLowering {
     /// The LLVM type a function returns where its result is passed as `result`, its scalars in `returnedStruct` where
     /// it has one.
     private func llvmType(
-        returning result: ResultPassing, as returnedStruct: LLVM.StructType?, in context: borrowing Context,
+        returning result: consuming ResultPassing,
+        as returnedStruct: consuming LLVM.StructType?,
+        in context: borrowing Context,
     ) -> AnyType {
         // A result of more than one scalar returns the struct of them.
-        if let returnedStruct { return returnedStruct.anyType }
+        if let returnedStruct {
+            return returnedStruct.anyType
+        }
         // One of one scalar returns it.
-        if case .direct(let scalars) = result, scalars.count == 1 { return types.llvmType(scalars[0].type) }
+        if case .direct(let scalars) = result, scalars.count == 1 {
+            return types.llvmType(scalars[0].type)
+        }
         // One of none, or one written to a slot, returns nothing.
         return context.voidType
     }
 
     /// The types of the LLVM parameters that `parameter` passes in.
-    private func llvmTypes(passing parameter: ParameterPassing, in context: borrowing Context) -> [AnyType] {
+    private func llvmTypes(passing parameter: borrowing ParameterPassing, in context: borrowing Context) -> [AnyType] {
         switch parameter {
-        case .direct(let scalars): scalars.map { types.llvmType($0.type) }
-        case .extended(let scalar, _): [types.llvmType(scalar.type)]
-        case .callerPlace, .filledSlot: [context.pointerType]
+        case .direct(let scalars):
+            scalars.map { types.llvmType($0.type) }
+        case .extended(let scalar, _):
+            [types.llvmType(scalar.type)]
+        case .callerPlace,
+            .filledSlot:
+            [context.pointerType]
         }
     }
 }

@@ -25,8 +25,10 @@ struct FunctionEmitter {
 
         var type: RayoType {
             switch self {
-            case .constant(_, let type): type
-            case .place(let address): address.type
+            case .constant(_, let type):
+                type
+            case .place(let address):
+                address.type
             }
         }
     }
@@ -39,17 +41,21 @@ struct FunctionEmitter {
         private let room: Int?
         private var used = 0
 
-        init(room: Int?) {
+        init(room: consuming Int?) {
             self.room = room
         }
 
         /// Whether the frame has room for a slot of `size` bytes aligned to `alignment`, which it then holds.
-        func makesRoom(for size: Int, alignment: Int) -> Bool {
-            guard let room else { return true }
+        func makesRoom(for size: borrowing Int, alignment: borrowing Int) -> Bool {
+            guard let room else {
+                return true
+            }
 
             // The slot takes at most its size rounded up to its alignment, since LLVM may pad it to lie aligned.
             let taken = (size + alignment - 1) / alignment * alignment
-            guard used + taken <= room else { return false }
+            guard used + taken <= room else {
+                return false
+            }
             used += taken
             return true
         }
@@ -79,16 +85,19 @@ struct FunctionEmitter {
     /// The pointer to each local's place, indexed by `LocalID`.
     var places: [PointerValue] = []
     var blocks: [LLVM.BasicBlock] = []
-    /// Each access begun so far, by its ID. An access is begun before a use of it is emitted, since its beginning
-    /// comes before every use of it in the order of the blocks, and on every path.
+    /// Addresses computed at the start of each access, indexed by access ID.
     var accesses: [AccessID: BegunAccess] = [:]
 
     /// The LLVM types of the program's values.
     var types: LLVMTypes { lowering.types }
 
     init(
-        body: IRBody, of declaration: FunctionDeclaration, into declared: DeclaredFunction,
-        callTargets: [FunctionID: CallTarget], lowering: SignatureLowering, runtimeDeclarations: RuntimeDeclarations,
+        body: consuming IRBody,
+        of declaration: consuming FunctionDeclaration,
+        into declared: borrowing DeclaredFunction,
+        callTargets: consuming [FunctionID: CallTarget],
+        lowering: consuming SignatureLowering,
+        runtimeDeclarations: consuming RuntimeDeclarations,
         in program: borrowing ModuleEmitter,
     ) {
         self.body = body
@@ -105,14 +114,25 @@ struct FunctionEmitter {
         marksSlotLives = program.build.marksSlotLives
     }
 
-    /// Emits the body into the function, in `program`'s module.
+    /// Emits the function body with one LLVM block for each IR block.
     mutating func emit(in program: borrowing ModuleEmitter) {
+        // Allocate local storage and all branch targets before emitting instructions.
         program.builder.position(atEndOf: entry)
         places = makePlaces(with: program.builder)
         blocks = body.blocks.indices.map { program.context.appendBlock(named: "bb\($0)", to: llvmFunction) }
 
-        for (block, llvmBlock) in zip(body.blocks, blocks) {
-            emit(block, into: llvmBlock, in: program)
+        // The start of an access dominates every use, even when its block has a higher ID.
+        let reachable = body.reachableBlocksInPreorder()
+        for id in reachable {
+            emit(body.blocks[id.index], into: blocks[id.index], in: program)
+        }
+
+        // Unreachable blocks have no incoming ownership state. Give each an LLVM terminator.
+        if reachable.count < blocks.count {
+            for block in blocks where block.terminator == nil {
+                program.builder.position(atEndOf: block)
+                program.builder.unreachable()
+            }
         }
 
         enterFirstBlock(with: program.builder)
@@ -126,7 +146,9 @@ struct FunctionEmitter {
     }
 
     private mutating func emit(
-        _ block: RayoIR.BasicBlock, into llvmBlock: LLVM.BasicBlock, in program: borrowing ModuleEmitter,
+        _ block: borrowing RayoIR.BasicBlock,
+        into llvmBlock: borrowing LLVM.BasicBlock,
+        in program: borrowing ModuleEmitter,
     ) {
         program.builder.position(atEndOf: llvmBlock)
         for statement in block.statements {
@@ -136,7 +158,7 @@ struct FunctionEmitter {
         emit(block.terminator, in: program)
     }
 
-    private mutating func emit(_ statement: Statement, in program: borrowing ModuleEmitter) {
+    private mutating func emit(_ statement: consuming Statement, in program: borrowing ModuleEmitter) {
         switch statement {
         case .compute(let destination, let rvalue, let range):
             emit(rvalue, into: destination?.place, at: range, in: program)
@@ -155,7 +177,11 @@ struct FunctionEmitter {
         // The local the function returns lies in its caller's slot, whose life the caller marks. The end of an access
         // emits nothing, since an access is only its place's address, and a dependence only keeps an access live for
         // the ownership checks, as a read on another target only keeps a local's value live for them.
-        case .declare, .retire, .end, .depend, .otherTargetRead:
+        case .declare,
+            .retire,
+            .end,
+            .depend,
+            .otherTargetRead:
             break
         }
     }
@@ -163,7 +189,10 @@ struct FunctionEmitter {
     /// Emits the instructions that compute an operation's value, and stores the value in the destination when there
     /// is one.
     private func emit(
-        _ rvalue: Rvalue, into destination: Place?, at range: SourceLocation, in program: borrowing ModuleEmitter,
+        _ rvalue: consuming Rvalue,
+        into destination: consuming Place?,
+        at range: consuming SourceLocation,
+        in program: borrowing ModuleEmitter,
     ) {
         switch rvalue {
         // An operand's value is copied as it is.
@@ -205,22 +234,30 @@ struct FunctionEmitter {
 
     /// Emits a copy of an operand's value into the destination. Where there is no destination it emits nothing,
     /// since reading a place changes nothing.
-    private func copyValue(of operand: Operand, into destination: Place?, with builder: borrowing Builder) {
+    private func copyValue(
+        of operand: consuming Operand,
+        into destination: consuming Place?,
+        with builder: borrowing Builder
+    ) {
         let value = value(of: operand, with: builder)
 
         // A value that no place takes is dropped.
-        guard let destination else { return }
+        guard let destination else {
+            return
+        }
         copy(value, to: address(of: destination, with: builder), with: builder)
     }
 
     /// Emits the store of `value`, an operator's result, in `destination`, where there is one.
-    func keep(_ value: AnyValue, in destination: Place?, with builder: borrowing Builder) {
+    func keep(_ value: borrowing AnyValue, in destination: consuming Place?, with builder: borrowing Builder) {
         // A value that no place takes is dropped.
-        guard let destination else { return }
+        guard let destination else {
+            return
+        }
         store(value, at: address(of: destination, with: builder), with: builder)
     }
 
-    private func emit(_ terminator: Terminator, in program: borrowing ModuleEmitter) {
+    private func emit(_ terminator: consuming Terminator, in program: borrowing ModuleEmitter) {
         switch terminator {
         // A `goto` branches to the LLVM block made for its target.
         case .goto(let target):
@@ -230,7 +267,9 @@ struct FunctionEmitter {
         case .branch(let operand, let then, let otherwise):
             let value = read(operand, with: program.builder)
             // Checking takes only a Bool as a condition.
-            guard let condition = IntValue<I1>(value) else { preconditionFailure("the IR branches on a non-Bool") }
+            guard let condition = IntValue<I1>(value) else {
+                preconditionFailure("the IR branches on a non-Bool")
+            }
             program.builder.branch(if: condition, then: blocks[then.index], else: blocks[otherwise.index])
 
         case .switchInt(let operand, let targets, let fallback):
