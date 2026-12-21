@@ -70,6 +70,7 @@ final class Layout: SyntaxVisitor {
         to closing: borrowing TokenSyntax,
         rule: borrowing String
     ) {
+        // Check only lists that wrap across lines.
         guard items.count > 1, line(opening) != line(closing) else {
             return
         }
@@ -82,14 +83,18 @@ final class Layout: SyntaxVisitor {
             }
             previous = positions.location(for: item.endPositionBeforeTrailingTrivia).line
         }
+
+        // Keep the closing delimiter separate from the last item.
         if previous == line(closing) {
             report(previous, "\(rule) — move the closing parenthesis to its own line")
         }
     }
 
     override func visit(_ node: FunctionParameterClauseSyntax) -> SyntaxVisitorContinueKind {
+        // Apply the same layout to every parameter list.
         checkList(node.parameters, from: node.leftParen, to: node.rightParen, rule: "parameters")
-        // Swift permits ownership modifiers on function and initializer parameters, but rejects them on indices.
+
+        // Audit ownership only where Swift permits explicit conventions.
         if audit, node.parent?.is(SubscriptDeclSyntax.self) != true {
             for parameter in node.parameters {
                 let convention = parameter.type.firstToken(viewMode: .sourceAccurate)?.text
@@ -103,6 +108,7 @@ final class Layout: SyntaxVisitor {
     }
 
     override func visit(_ node: CodeBlockSyntax) -> SyntaxVisitorContinueKind {
+        // Limit body length checks to functions, initializers and explicit accessors.
         guard audit, let parent = node.parent,
               parent.is(FunctionDeclSyntax.self) || parent.is(InitializerDeclSyntax.self)
                 || parent.is(AccessorDeclSyntax.self) else {
@@ -125,6 +131,7 @@ final class Layout: SyntaxVisitor {
     }
 
     override func visit(_ node: SwitchCaseSyntax) -> SyntaxVisitorContinueKind {
+        // Compare each pattern with its predecessor.
         if let label = node.label.as(SwitchCaseLabelSyntax.self) {
             var previous = 0
             for item in label.caseItems {
@@ -135,6 +142,7 @@ final class Layout: SyntaxVisitor {
             }
         }
 
+        // Check where the body starts for both case and default labels.
         if let first = node.statements.first,
             let colon = node.label.lastToken(viewMode: .sourceAccurate),
             line(first) == line(colon)
@@ -145,9 +153,13 @@ final class Layout: SyntaxVisitor {
     }
 }
 
+// Read the optional audit flag before the file paths.
 let arguments = CommandLine.arguments.dropFirst()
 let audit = arguments.first == "--audit"
+
+// Check each source file independently.
 for file in arguments.dropFirst(audit ? 1 : 0) {
+    // Measure the original lines, including comments.
     let source = try String(contentsOfFile: file, encoding: .utf8)
     for (index, line) in source.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {
         if line.count > 120 {

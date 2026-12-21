@@ -23,6 +23,7 @@ class StyleTests(unittest.TestCase):
         )
 
     def test_reports_real_patterns_and_skips_quoted_swift_and_comments(self):
+        # Mix real syntax with examples in comments and strings.
         self.source.write_text('''// enum Fake { case one, two }
 let example = "guard x else { return }"
 enum Choice { case a(Int, Int), b }
@@ -33,6 +34,8 @@ func show(_ value: Choice) {
     }
 }
 ''')
+
+        # Expect only the violations in executable code.
         result = self.check('.')
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(len(result.stdout.splitlines()), 4, result.stdout)
@@ -40,6 +43,7 @@ func show(_ value: Choice) {
             self.assertIn(diagnostic, result.stdout)
 
     def test_wrapped_lists_and_blocks(self):
+        # Wrap calls and declarations while keeping several items together.
         self.source.write_text('''func run(
     x: (Int, Int), y: Bool
 ) {
@@ -50,6 +54,8 @@ func show(_ value: Choice) {
     )
 }
 ''')
+
+        # Check the list and body diagnostics.
         result = self.check('Example.swift')
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(len(result.stdout.splitlines()), 4, result.stdout)
@@ -57,19 +63,25 @@ func show(_ value: Choice) {
             self.assertIn(diagnostic, result.stdout)
 
     def test_width_counts_characters_and_ignores_line_endings(self):
+        # Put a multibyte line at the limit and an ASCII line over it.
         self.source.write_bytes(('//' + 'é' * 118 + '\r\n//' + 'a' * 119 + '\n').encode())
+
+        # Only the second line exceeds the limit.
         result = self.check('.')
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
         self.assertIn('Example.swift:2: line-width', result.stdout)
 
     def test_audit_flags_long_bodies_and_implicit_ownership_for_review(self):
+        # Build a long body with one implicit parameter convention.
         self.source.write_text(
             'func example(_ value: Int, into output: inout Int) {\n'
             + '    // Accumulate the input.\n\n'
             + '    output += value\n' * 51
             + '}\n'
         )
+
+        # Compare the default layout checks with the optional audit.
         self.assertEqual(self.check('.').returncode, 0)
         result = self.check('--audit', '.')
         self.assertEqual(result.returncode, 1, result.stderr)
@@ -78,11 +90,14 @@ func show(_ value: Choice) {
         self.assertIn('1: body-length', result.stdout)
 
     def test_subscripts_keep_plain_indices_but_methods_still_need_ownership_review(self):
+        # Use an implicit convention in both a subscript and a method.
         self.source.write_text('''struct Table {
     subscript(index: Int) -> Int { index }
     func lookup(_ index: Int) -> Int { self[index] }
 }
 ''')
+
+        # Only the method accepts an ownership modifier.
         result = self.check('--audit', '.')
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
@@ -125,12 +140,15 @@ func show(_ value: Choice) {
         self.source.write_text('enum Old { case x, y }\nenum New { case a, b }\n')
         other = self.root / 'Other.swift'
         other.write_text('enum Other { case a, b }\n')
+
+        # Report the added line and the untracked file.
         result = self.check('--base', 'HEAD')
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(len(result.stdout.splitlines()), 2, result.stdout)
         self.assertIn('Example.swift:2:', result.stdout)
         self.assertIn('Other.swift:1:', result.stdout)
 
+        # Keep the original violation and remove the two new ones.
         other.unlink()
         self.source.write_text('enum Old { case x, y }\n// case a, b\n')
         self.assertEqual(self.check('--base', 'HEAD').returncode, 0)
