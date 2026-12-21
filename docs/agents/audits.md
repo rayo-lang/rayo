@@ -14,7 +14,8 @@ A path checks whole files or directories. The command reports a file, line, rule
 
 ## What the checks cover
 
-- Each enum element has its own case declaration. Each switch pattern starts on a separate line and the body starts below the label.
+- Each enum element has its own case declaration.
+- A switch label can group up to three plain `.caseName` patterns on one line. Wrapped labels, longer lists, payload patterns and `where` clauses require one pattern per line. The body starts below the label.
 - A guard, conditional or loop starts its body below the opening brace.
 - Wrapped function and initializer parameter lists and call argument lists with multiple items put each item and the closing parenthesis on separate lines.
 - Lines fit in 120 characters, including comments. The checker counts Swift characters, so a tab counts once.

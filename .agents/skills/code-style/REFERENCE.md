@@ -25,10 +25,21 @@ The comments explain the fallback, the order of migration and validation, and th
 
 ```swift
 switch status {
-case .waiting,
-    .running:
+case .waiting, .running:
     false
-case .finished:
+case .finished, .cancelled, .failed:
     true
+}
+```
+
+When a pattern matches a payload, keep the shared body and split the patterns.
+
+```swift
+return switch result {
+case .cached(let value),
+    .loaded(let value):
+    value
+case .missing:
+    nil
 }
 ```
