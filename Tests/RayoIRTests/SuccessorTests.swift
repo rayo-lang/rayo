@@ -4,6 +4,7 @@ import Testing
 @Suite("The blocks a terminator continues in")
 struct SuccessorTests {
     @Test func `redirecting one shared edge leaves all other edges intact`() {
+        // Send both cases and the fallback to the same block.
         let shared = BlockID(index: 1)
         let replacement = BlockID(index: 2)
         let dispatch = Terminator.switchInt(
@@ -12,6 +13,7 @@ struct SuccessorTests {
             otherwise: shared
         )
 
+        // Redirect each edge independently and preserve the selector.
         for edge in dispatch.successors.indices {
             var expected = [shared, shared, shared]
             expected[edge] = replacement

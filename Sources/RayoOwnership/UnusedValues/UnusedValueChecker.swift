@@ -127,25 +127,28 @@ enum UnusedValueChecker {
         )
     }
 
-    /// The errors of `stores`, the unread stores of `block`, but those to a local that some path to the store has lent
-    /// to a call that may keep the address, which `addressed` says at each point of the block. Code may read such a
-    /// store through a pointer.
+    /// Reports unread stores unless an earlier call could still read the local through a pointer.
     private static func errors(
         of stores: borrowing [UnreadStore],
         in block: borrowing BlockID,
         addressed: borrowing DataflowResults<AddressedLocalState>,
     ) -> [Diagnostic] {
+        // Skip blocks with no unread stores.
         guard !stores.isEmpty else {
             return []
         }
+
         // The backward walk collected stores in reverse order. Match each once on the forward walk.
         var pending = stores[...]
         var errors: [Diagnostic] = []
         addressed.walk(block) { point, state in
+            // Take the next store when the walk reaches its statement.
             guard let store = pending.last, store.statement == point else {
                 return
             }
             pending.removeLast()
+
+            // A pointer that escaped before this store could read the new value.
             if !state.contains(store.local) {
                 errors.append(store.error)
             }

@@ -2,6 +2,7 @@ import Testing
 
 struct UnusedValueCheckerTests {
     @Test func `an escaping address protects only later stores to the same local`() throws {
+        // Take the address of x between writes to two locals.
         let source = """
             func main() {
                 var x = 1

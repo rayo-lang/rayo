@@ -9,16 +9,17 @@ public enum Terminator: Equatable, Sendable {
     /// Ends a block that no path reaches, such as the end of a function every path through which returns.
     case unreachable
 
+    /// The value that selects a successor or leaves the function.
     public var operand: Operand? {
         switch self {
         case .branch(let condition, _, _),
             .switchInt(let condition, _, _):
-            return condition
+            condition
         case .return(let result):
-            return result
+            result
         case .goto,
             .unreachable:
-            return nil
+            nil
         }
     }
 
@@ -43,11 +44,11 @@ public enum Terminator: Equatable, Sendable {
         return switch self {
         case .goto:
             .goto(block)
-        case .switchInt(let operand, let targets, let fallback):
-            redirect(operand, targets, fallback, edge: index, to: block)
         case .branch(let condition, let then, let otherwise):
             index == 0 ? .branch(condition, then: block, otherwise: otherwise)
                 : .branch(condition, then: then, otherwise: block)
+        case .switchInt(let operand, let targets, let fallback):
+            redirect(operand, targets, fallback, edge: index, to: block)
         case .return,
             .unreachable:
             preconditionFailure("an exit has no successor")

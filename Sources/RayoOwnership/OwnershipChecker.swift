@@ -8,6 +8,7 @@ public enum OwnershipChecker {
     public static func check(_ program: consuming IRModule) -> (program: IRModule, errors: [FunctionID: [Diagnostic]]) {
         var errors: [FunctionID: [Diagnostic]] = [:]
         for (id, body) in program.definedFunctions {
+            // Replace the original body with its checked version or remove it on failure.
             let places = PlaceTypes(body: body, types: program.types)
             let (ended, found) = check(places)
             program.bodies[id] = ended

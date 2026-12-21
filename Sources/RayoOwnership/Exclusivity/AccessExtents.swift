@@ -30,11 +30,13 @@ struct AccessExtents {
         uses: consuming DataflowResults<AccessUseState>,
         accessCount: borrowing Int
     ) {
+        // Keep the inputs needed to compute liveness within each block.
         self.body = body
         self.effects = effects
         self.uses = uses
         holdsDependentValue = Self.localsHoldingDependentValues(in: body)
 
+        // Trace which accesses each value depends on and which accesses have yet to begin.
         let dependencyEntry = DependencyState(entering: body, accessCount: accessCount)
         let unbegunEntry = UnbegunAccessState(accessCount: accessCount)
         dependencies = DataflowSolver.solve(

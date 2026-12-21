@@ -8,6 +8,7 @@ public struct BodyAccesses {
     /// Locals whose addresses may remain in use after a call returns.
     public private(set) var addressedLocals: Set<LocalID> = []
 
+    /// Indexes every access begun in the body and records which locals have their addresses taken.
     public init(_ body: borrowing IRBody) {
         for block in body.blocks {
             for case .begin(let id, let access) in block.statements {
@@ -20,11 +21,12 @@ public struct BodyAccesses {
         }
     }
 
+    /// The access begun with this ID, or `nil` if the body never begins it.
     public subscript(id: AccessID) -> Access? {
         accesses[id]
     }
 
-    /// The local used directly by this effect. Reading a pointer to reach its target is a separate effect.
+    /// The local used directly by this effect. Each use or end must have a matching begin in the indexed body.
     public func local(usedBy effect: consuming Effect) -> LocalID? {
         switch effect {
         // An access reaches its place until it ends.
