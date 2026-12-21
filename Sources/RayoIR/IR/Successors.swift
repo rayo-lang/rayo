@@ -13,14 +13,14 @@ public struct Successors: RandomAccessCollection, Sendable {
     }
 
     /// The one successor `target`.
-    init(_ target: BlockID) {
+    init(_ target: consuming BlockID) {
         targets = []
         blocks = [2 of BlockID](repeating: target)
         endIndex = 1
     }
 
     /// The two successors `first` and `second`, in that order.
-    init(_ first: BlockID, _ second: BlockID) {
+    init(_ first: consuming BlockID, _ second: consuming BlockID) {
         targets = []
         blocks = [first, second]
         endIndex = 2
@@ -36,7 +36,9 @@ public struct Successors: RandomAccessCollection, Sendable {
 
     public subscript(position: Int) -> BlockID {
         precondition(indices.contains(position), "index out of range")
-        if position < targets.count { return targets[position].block }
+        if position < targets.count {
+            return targets[position].block
+        }
         return blocks[position - targets.count]
     }
 }

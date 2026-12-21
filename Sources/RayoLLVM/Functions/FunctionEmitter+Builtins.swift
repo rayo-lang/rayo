@@ -8,7 +8,10 @@ extension FunctionEmitter {
     /// Emits a call of `builtin` with `arguments`, which the source makes at `range`, and stores its result in
     /// `destination` when there is one.
     func call(
-        _ builtin: Builtin, passing arguments: [CallArgument], into destination: Place?, at range: SourceLocation,
+        _ builtin: borrowing Builtin,
+        passing arguments: borrowing [CallArgument],
+        into destination: consuming Place?,
+        at range: consuming SourceLocation,
         in program: borrowing ModuleEmitter,
     ) {
         switch builtin {
@@ -41,12 +44,17 @@ extension FunctionEmitter {
     /// Emits the pointer that `pointer` passes, moved on by as many values of `pointee` as `count` passes, and stores
     /// it in `destination` when there is one.
     private func advance(
-        _ pointer: CallArgument, by count: CallArgument, over pointee: RayoType, into destination: Place?,
+        _ pointer: consuming CallArgument,
+        by count: consuming CallArgument,
+        over pointee: consuming RayoType,
+        into destination: consuming Place?,
         with builder: borrowing Builder,
     ) {
         guard let start = PointerValue(whole(value(of: pointer, with: builder), with: builder)),
               let steps = AnyIntValue(whole(value(of: count, with: builder), with: builder))
-        else { preconditionFailure("the IR gives 'advanced(by:)' a non-pointer or a non-Int") }
+        else {
+            preconditionFailure("the IR gives 'advanced(by:)' a non-pointer or a non-Int")
+        }
         let moved = builder.elementPointer(to: steps, of: types.llvmType(pointee), at: start)
         keep(moved.anyValue, in: destination, with: builder)
     }
@@ -54,8 +62,12 @@ extension FunctionEmitter {
     /// Emits how many values of `pointee` lie from the pointer that `start` passes to the one that `end` passes, which
     /// the source measures at `range`, and stores it in `destination` when there is one.
     private func measure(
-        from start: CallArgument, to end: CallArgument, over pointee: RayoType, into destination: Place?,
-        at range: SourceLocation, in program: borrowing ModuleEmitter,
+        from start: consuming CallArgument,
+        to end: consuming CallArgument,
+        over pointee: borrowing RayoType,
+        into destination: consuming Place?,
+        at range: borrowing SourceLocation,
+        in program: borrowing ModuleEmitter,
     ) {
         let startAddress = address(passedBy: start, with: program.builder)
         let endAddress = address(passedBy: end, with: program.builder)
@@ -69,7 +81,7 @@ extension FunctionEmitter {
     }
 
     /// The address that the pointer `argument` passes, as an Int.
-    private func address(passedBy argument: CallArgument, with builder: borrowing Builder) -> AnyValue {
+    private func address(passedBy argument: consuming CallArgument, with builder: borrowing Builder) -> AnyValue {
         guard let pointer = PointerValue(whole(value(of: argument, with: builder), with: builder)) else {
             preconditionFailure("the IR gives a pointer's method a non-pointer")
         }
@@ -79,8 +91,12 @@ extension FunctionEmitter {
     /// Emits the conversion of `argument`, an integer of type `source`, to the integer type `target`, which the source
     /// makes at `range`, and stores the converted value in `destination` when there is one.
     private func convert(
-        _ argument: CallArgument, from source: ScalarType, to target: ScalarType, into destination: Place?,
-        at range: SourceLocation, in program: borrowing ModuleEmitter,
+        _ argument: consuming CallArgument,
+        from source: consuming ScalarType,
+        to target: consuming ScalarType,
+        into destination: consuming Place?,
+        at range: consuming SourceLocation,
+        in program: borrowing ModuleEmitter,
     ) {
         let integer = whole(value(of: argument, with: program.builder), with: program.builder)
         let converted = operators.emitConversion(of: integer, from: source, to: target, at: range, in: program)

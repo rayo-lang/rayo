@@ -18,12 +18,12 @@ struct DependencyState: DataflowState {
 
     /// The state on entry to `body`, which numbers its accesses below `accessCount`. No value depends on an access
     /// there, since none has begun.
-    init(entering body: IRBody, accessCount: Int) {
+    init(entering body: borrowing IRBody, accessCount: borrowing Int) {
         localDependencies = PersistentArray(Array(repeating: [], count: body.locals.count))
         accessDependencies = PersistentArray(Array(repeating: [], count: accessCount))
     }
 
-    func merged(with other: DependencyState) -> DependencyState {
+    func merged(with other: borrowing DependencyState) -> DependencyState {
         var merged = self
         merged.localDependencies = localDependencies.merged(with: other.localDependencies) { $0.union($1) }
         merged.accessDependencies = accessDependencies.merged(with: other.accessDependencies) { $0.union($1) }
@@ -31,41 +31,53 @@ struct DependencyState: DataflowState {
     }
 
     /// The accesses that the value `local` holds depends on.
-    func dependencies(of local: LocalID) -> Set<AccessID> {
+    func dependencies(of local: borrowing LocalID) -> Set<AccessID> {
         localDependencies[local.index]
     }
 
     /// The accesses that `access` depends on.
-    func dependencies(of access: AccessID) -> Set<AccessID> {
+    func dependencies(of access: borrowing AccessID) -> Set<AccessID> {
         accessDependencies[access.index]
     }
 
-    mutating func apply(_ effect: Effect, in function: Void) {
+    mutating func apply(_ effect: consuming Effect, in function: borrowing Void) {
         switch effect {
         // The value at the place now depends on the access too, and on what the access depends on.
         case .depend(let place, let id):
-            guard let local = place.local else { preconditionFailure("only a 'ref let's local depends on an access") }
+            guard let local = place.local else {
+                preconditionFailure("only a 'ref let's local depends on an access")
+            }
             localDependencies[local.index].formUnion(dependencies(of: id).union([id]))
 
         // A reborrow through a match pointer keeps the access that supplied the pointer alive.
         case .begin(let id, let access):
             switch access.place.root {
-            case .local(let local), .pointee(let local):
+            case .local(let local),
+                .pointee(let local):
                 accessDependencies[id.index] = dependencies(of: local)
             }
 
         // A value stored in a whole local replaces the old one and what it depended on; one stored in a part of it,
         // or at a pointer's address, leaves what the rest of the local's value depends on.
         case .store(let destination) where destination.place.steps.isEmpty:
-            guard let local = destination.place.local else { break }
+            guard let local = destination.place.local else {
+                break
+            }
             localDependencies[local.index] = []
 
         // A declaration starts a local's life without a value, and a retirement ends it, so the local depends on
         // nothing.
-        case .declare(let local), .retire(let local):
+        case .declare(let local),
+            .retire(let local):
             localDependencies[local.index] = []
 
-        case .read, .move, .store, .use, .end, .exit, .otherTargetRead:
+        case .read,
+            .move,
+            .store,
+            .use,
+            .end,
+            .exit,
+            .otherTargetRead:
             break
         }
     }

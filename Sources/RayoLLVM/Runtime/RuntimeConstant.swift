@@ -6,7 +6,8 @@ enum RuntimeConstant {
     /// The symbol the program and the runtime name the constant by.
     var symbol: String {
         switch self {
-        case .panicExitCode: "rayo.panic_exit_code"
+        case .panicExitCode:
+            "rayo.panic_exit_code"
         }
     }
 }

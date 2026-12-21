@@ -8,9 +8,11 @@ extension Terminator {
 
     /// Lends `visit` each of the terminator's effects in turn: it finds its operand's value, where it has one, and a
     /// return then leaves the function.
-    func forEachEffect(_ visit: (Effect) -> Void) {
+    func forEachEffect(_ visit: borrowing (Effect) -> Void) {
         operand?.forEachEffect(visit)
-        guard case .return = self else { return }
+        guard case .return = self else {
+            return
+        }
         visit(.exit)
     }
 }

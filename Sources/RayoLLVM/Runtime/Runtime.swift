@@ -12,8 +12,10 @@ struct Runtime: ~Copyable {
     /// Parses the runtime into `context`, its functions carrying `functionAttributes`, and defines in `program`, a
     /// module of that context, the constant the runtime reads.
     init(
-        in context: borrowing Context, for program: borrowing Module, functionAttributes: [FunctionAttribute],
-        includeEntryPoint: Bool,
+        in context: borrowing Context,
+        for program: borrowing Module,
+        functionAttributes: borrowing [FunctionAttribute],
+        includeEntryPoint: consuming Bool,
     ) throws(LLVMError) {
         // Link the runtime's files together, in a module of their own for the program's target, so that it links
         // into the program's.
@@ -26,7 +28,9 @@ struct Runtime: ~Copyable {
         }
 
         // Give each function the runtime defines the attributes the target needs of every function.
-        for function in runtime.functions where !function.isDeclaration { function.add(functionAttributes) }
+        for function in runtime.functions where !function.isDeclaration {
+            function.add(functionAttributes)
+        }
 
         // Define the constant the runtime reads in the program.
         let exitCode = context.integerType(I32.self).constant(Int64(ProgramRuntime.panicExitCode))

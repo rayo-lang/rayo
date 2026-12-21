@@ -13,11 +13,12 @@ struct BlockGroups {
     }
 
     /// Gathers each of `members` into its group, out of `groupCount` groups numbered from zero.
-    init(_ members: [(group: Int, block: BlockID)], groupCount: Int) {
+    init(_ members: borrowing [(group: Int, block: BlockID)], groupCount: borrowing Int) {
+        let entries = members.span
         // Count the blocks in each group, then add up the counts before each group to find where its blocks begin.
         var starts = Array(repeating: 0, count: groupCount + 1)
-        for member in members {
-            starts[member.group + 1] += 1
+        for index in entries.indices {
+            starts[entries[index].group + 1] += 1
         }
         for group in 0..<groupCount {
             starts[group + 1] += starts[group]
@@ -26,7 +27,8 @@ struct BlockGroups {
         // Place each block at the next free place in its group, which keeps the members' order in the group.
         var blocks = Array(repeating: BlockID(index: 0), count: members.count)
         var next = starts
-        for member in members {
+        for index in entries.indices {
+            let member = entries[index]
             blocks[next[member.group]] = member.block
             next[member.group] += 1
         }

@@ -14,11 +14,11 @@ struct InitializationState: DataflowState {
 
     /// The state on entry to `body`, where its function's parameters hold their arguments, and its other locals hold
     /// nothing yet.
-    init(entering body: IRBody) {
+    init(entering body: borrowing IRBody) {
         locals = PersistentArray(body.locals.map { $0.parameterConvention != nil ? .initialized : .declared })
     }
 
-    func merged(with other: InitializationState) -> InitializationState {
+    func merged(with other: borrowing InitializationState) -> InitializationState {
         var merged = self
         merged.locals = locals.merged(with: other.locals) { $0.joined(with: $1) }
         return merged
@@ -26,14 +26,14 @@ struct InitializationState: DataflowState {
 
     var direction: DataflowDirection { .forward }
 
-    mutating func apply(_ effect: Effect, in function: Void) {
+    mutating func apply(_ effect: consuming Effect, in function: borrowing Void) {
         apply(effect, use: { _, _, _ in }, store: { _, _ in })
     }
 
     /// Applies what `effect` does to the locals. On the way, it hands `use` the place that a read, a move or an access
     /// uses where it may hold no value, and the destination of a store where that lies inside a local that may not hold
     /// the rest of its value, and hands `store` the destination of a store where that is a whole local.
-    mutating func apply(_ effect: Effect, use: UseVisitor, store: StoreVisitor) {
+    mutating func apply(_ effect: consuming Effect, use: borrowing UseVisitor, store: borrowing StoreVisitor) {
         switch effect {
         // A read uses the place and leaves its value in it.
         case .read(let place, let range):
@@ -42,7 +42,9 @@ struct InitializationState: DataflowState {
         // A move uses the place and takes its value.
         case .move(let place, let range):
             visitUse(of: place, at: range, use: use)
-            guard let local = place.local else { break }
+            guard let local = place.local else {
+                break
+            }
             locals[local.index].move(place, at: range)
 
         case .store(let destination):
@@ -53,13 +55,18 @@ struct InitializationState: DataflowState {
             visitUse(of: access.place, at: access.range, use: use)
 
         // A declaration, or a retirement, leaves the local without a value, even one an earlier pass of a loop gave it.
-        case .declare(let local), .retire(let local):
+        case .declare(let local),
+            .retire(let local):
             locals[local.index] = .declared
 
         // Reaching a place through an access and ending one use only the value that the access's beginning used, a
         // dependence leaves its place's value as it is, and leaving the function uses none. Nor does a read on another
         // target, whose code may assign the local before it reads it.
-        case .use, .end, .depend, .exit, .otherTargetRead:
+        case .use,
+            .end,
+            .depend,
+            .exit,
+            .otherTargetRead:
             break
         }
     }
@@ -67,9 +74,15 @@ struct InitializationState: DataflowState {
     /// Hands `store` the state of `destination` where it is a whole local, or `use` what the part's store may miss
     /// around it, then gives the place a value. The compiler doesn't track what a pointer's address holds, so a store
     /// there hands on nothing.
-    private mutating func assign(_ destination: Destination, use: UseVisitor, store: StoreVisitor) {
+    private mutating func assign(
+        _ destination: borrowing Destination,
+        use: borrowing UseVisitor,
+        store: borrowing StoreVisitor
+    ) {
         let place = destination.place
-        guard let id = place.local else { return }
+        guard let id = place.local else {
+            return
+        }
         let local = locals[id.index]
         if place.steps.isEmpty {
             // A store to a whole local gives it a value, whatever it held.
@@ -83,9 +96,11 @@ struct InitializationState: DataflowState {
 
     /// Hands `use` the place that an effect uses, which the source names at `range`, where it may hold no value. The
     /// compiler doesn't track what a pointer's address holds, so a use there hands on nothing.
-    private func visitUse(of place: Place, at range: SourceLocation, use: UseVisitor) {
+    private func visitUse(of place: borrowing Place, at range: borrowing SourceLocation, use: borrowing UseVisitor) {
         // A place that holds its whole value on every path leaves nothing to hand on.
-        guard let local = place.local, let missing = locals[local.index].missingValue(forUseOf: place) else { return }
+        guard let local = place.local, let missing = locals[local.index].missingValue(forUseOf: place) else {
+            return
+        }
         use(place, range, missing)
     }
 }

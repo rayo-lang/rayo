@@ -11,15 +11,20 @@ struct OperatorEmitter {
     /// The function's panics, which an operation emits where it fails.
     private let panics: PanicEmitter
 
-    init(types: LLVMTypes, panics: PanicEmitter) {
+    init(types: consuming LLVMTypes, panics: consuming PanicEmitter) {
         self.types = types
         self.panics = panics
     }
 
     /// Emits `op` on `operand`, a value of `type`, at the builder's position and returns its value. An operator that
     /// can panic leaves the builder in a new block. `op` must take an operand of `type`.
-    func emit(_ op: IRUnaryOperator, on operand: AnyValue, of type: RayoType, at range: SourceLocation,
-              in program: borrowing ModuleEmitter) -> AnyValue {
+    func emit(
+        _ op: borrowing IRUnaryOperator,
+        on operand: consuming AnyValue,
+        of type: consuming RayoType,
+        at range: borrowing SourceLocation,
+        in program: borrowing ModuleEmitter
+    ) -> AnyValue {
         let format = format(of: type)
         let value = format.value(operand)
 
@@ -36,10 +41,18 @@ struct OperatorEmitter {
 
     /// Emits `left op right`, two values of `type`, at the builder's position and returns its value. An operator that
     /// can panic leaves the builder in a new block. `op` must take operands of `type`.
-    func emit(_ op: IRBinaryOperator, _ left: AnyValue, _ right: AnyValue, of type: RayoType, at range: SourceLocation,
-              in program: borrowing ModuleEmitter) -> AnyValue {
+    func emit(
+        _ op: consuming IRBinaryOperator,
+        _ left: consuming AnyValue,
+        _ right: consuming AnyValue,
+        of type: consuming RayoType,
+        at range: borrowing SourceLocation,
+        in program: borrowing ModuleEmitter
+    ) -> AnyValue {
         // Two pointers compare by their addresses, and no other operator takes them.
-        if case .pointer = type { return compareAddresses(op, left, right, with: program.builder) }
+        if case .pointer = type {
+            return compareAddresses(op, left, right, with: program.builder)
+        }
 
         let format = format(of: type)
         let (left, right) = (format.value(left), format.value(right))
@@ -58,12 +71,18 @@ struct OperatorEmitter {
             emitRemainder(format, left, right, at: range, in: program).anyValue
 
         // A comparison orders its operands as their signedness says, and a Bool compares as its bit.
-        case .equal: compare(.equal, left, right, with: program.builder)
-        case .notEqual: compare(.notEqual, left, right, with: program.builder)
-        case .less: compare(format.signedness.less, left, right, with: program.builder)
-        case .lessEqual: compare(format.signedness.lessEqual, left, right, with: program.builder)
-        case .greater: compare(format.signedness.greater, left, right, with: program.builder)
-        case .greaterEqual: compare(format.signedness.greaterEqual, left, right, with: program.builder)
+        case .equal:
+            compare(.equal, left, right, with: program.builder)
+        case .notEqual:
+            compare(.notEqual, left, right, with: program.builder)
+        case .less:
+            compare(format.signedness.less, left, right, with: program.builder)
+        case .lessEqual:
+            compare(format.signedness.lessEqual, left, right, with: program.builder)
+        case .greater:
+            compare(format.signedness.greater, left, right, with: program.builder)
+        case .greaterEqual:
+            compare(format.signedness.greaterEqual, left, right, with: program.builder)
         }
     }
 
@@ -71,14 +90,21 @@ struct OperatorEmitter {
     /// position, and returns the converted value. The conversion keeps the low bits of the value that `target` holds,
     /// and panics where the build checks overflow and `target` can't hold the value; it then leaves the builder in a
     /// new block.
-    func emitConversion(of value: AnyValue, from source: ScalarType, to target: ScalarType, at range: SourceLocation,
-                        in program: borrowing ModuleEmitter) -> AnyValue {
+    func emitConversion(
+        of value: consuming AnyValue,
+        from source: consuming ScalarType,
+        to target: consuming ScalarType,
+        at range: consuming SourceLocation,
+        in program: borrowing ModuleEmitter
+    ) -> AnyValue {
         let from = types.format(of: source)
         let to = types.format(of: target)
-        let integer = from.value(value)
+        let integer = from.value(copy value)
 
         // Two types of one format hold the same values, so the value is kept as it is.
-        guard from != to else { return value }
+        guard from != to else {
+            return value
+        }
         let converted = resize(integer, from: from, to: to, with: program.builder)
 
         // A value that `target` can't hold panics where the build checks overflow. A type that holds every value of the
@@ -93,11 +119,18 @@ struct OperatorEmitter {
     /// Emits whether `converted`, `value` converted from format `from` to format `to`, lost the value: where
     /// converting it back changes it, or, between a signed and an unsigned format, where the signed one of the two is
     /// negative, since the unsigned format reads that value's bits as a large value.
-    private func emitLoss(of value: AnyIntValue, from: NumberFormat, in converted: AnyIntValue, to: NumberFormat,
-                          with builder: borrowing Builder) -> IntValue<I1> {
-        let back = resize(converted, from: to, to: from, with: builder)
+    private func emitLoss(
+        of value: consuming AnyIntValue,
+        from: consuming NumberFormat,
+        in converted: consuming AnyIntValue,
+        to: consuming NumberFormat,
+        with builder: borrowing Builder
+    ) -> IntValue<I1> {
+        let back = resize(copy converted, from: copy to, to: copy from, with: builder)
         let changed = builder.compare(.notEqual, back, value)
-        guard from.signedness != to.signedness else { return changed }
+        guard from.signedness != to.signedness else {
+            return changed
+        }
 
         let (signed, signedFormat) = from.signedness == .signed ? (value, from) : (converted, to)
         let isNegative = builder.compare(.signedLess, signed, signedFormat.constant(0))
@@ -105,33 +138,51 @@ struct OperatorEmitter {
     }
 
     /// The number format of `type`, which must be a scalar type.
-    private func format(of type: RayoType) -> NumberFormat {
+    private func format(of type: consuming RayoType) -> NumberFormat {
         // Checking gives an operator only scalars and pointers, and `emit` compares pointers before it asks this.
-        guard case .scalar(let scalar) = type else { preconditionFailure("the IR gives an operator a \(type)") }
+        guard case .scalar(let scalar) = type else {
+            preconditionFailure("the IR gives an operator a \(type)")
+        }
         return types.format(of: scalar)
     }
 
     /// `value`, of format `from`, as an integer of format `to`: its low bits where `to` is narrower, and where it is
     /// wider, the value padded with zeros or, where `from` is signed, with copies of its sign.
-    private func resize(_ value: AnyIntValue, from: NumberFormat, to: NumberFormat,
-                        with builder: borrowing Builder) -> AnyIntValue {
+    private func resize(
+        _ value: consuming AnyIntValue,
+        from: consuming NumberFormat,
+        to: consuming NumberFormat,
+        with builder: borrowing Builder
+    ) -> AnyIntValue {
         let (fromWidth, toWidth) = (from.type.bitWidth, to.type.bitWidth)
-        if toWidth < fromWidth { return builder.truncate(value, to: to.type) }
-        if toWidth == fromWidth { return value }
+        if toWidth < fromWidth {
+            return builder.truncate(value, to: to.type)
+        }
+        if toWidth == fromWidth {
+            return value
+        }
         return switch from.signedness {
-        case .signed: builder.signExtend(value, to: to.type)
-        case .unsigned: builder.zeroExtend(value, to: to.type)
+        case .signed:
+            builder.signExtend(value, to: to.type)
+        case .unsigned:
+            builder.zeroExtend(value, to: to.type)
         }
     }
 
     /// Emits `left op right` on two integers of `format`, which panics on overflow where the build checks it, and
     /// wraps elsewhere.
     private func emitArithmetic(
-        _ op: OverflowingOperation, _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue,
-        at range: SourceLocation, in program: borrowing ModuleEmitter,
+        _ op: borrowing OverflowingOperation,
+        _ format: borrowing NumberFormat,
+        _ left: consuming AnyIntValue,
+        _ right: consuming AnyIntValue,
+        at range: borrowing SourceLocation,
+        in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
         // Where overflow isn't checked, the plain instruction wraps.
-        guard program.build.checksOverflow else { return emitWrapping(op, left, right, with: program.builder) }
+        guard program.build.checksOverflow else {
+            return emitWrapping(op, left, right, with: program.builder)
+        }
 
         // Where it is, the intrinsic for the operands' signedness flags an overflow beside the result, and an
         // overflow panics. The intrinsic returns a pair of an integer and a Bool, so its call always gives one.
@@ -144,31 +195,46 @@ struct OperatorEmitter {
         return format.value(program.builder.extractValue(from: pair, at: 0))
     }
 
-    private func emitWrapping(_ op: OverflowingOperation, _ left: AnyIntValue, _ right: AnyIntValue,
-                              with builder: borrowing Builder) -> AnyIntValue {
+    private func emitWrapping(
+        _ op: borrowing OverflowingOperation,
+        _ left: borrowing AnyIntValue,
+        _ right: borrowing AnyIntValue,
+        with builder: borrowing Builder
+    ) -> AnyIntValue {
         switch op {
-        case .add: builder.add(left, right)
-        case .subtract: builder.subtract(left, right)
-        case .multiply: builder.multiply(left, right)
+        case .add:
+            builder.add(left, right)
+        case .subtract:
+            builder.subtract(left, right)
+        case .multiply:
+            builder.multiply(left, right)
         }
     }
 
     /// Emits `left / right` on two integers of `format`, which panics on a zero divisor.
     private func emitDivision(
-        _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue, at range: SourceLocation,
+        _ format: borrowing NumberFormat,
+        _ left: borrowing AnyIntValue,
+        _ right: borrowing AnyIntValue,
+        at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
         panic(ifZero: right, of: format, .divisionByZero, at: range, in: program)
 
         // No unsigned quotient overflows.
-        guard format.signedness == .signed else { return program.builder.unsignedDivide(left, right) }
+        guard format.signedness == .signed else {
+            return program.builder.unsignedDivide(left, right)
+        }
         return emitSignedDivision(format, left, right, at: range, in: program)
     }
 
     /// Emits `left / right` on two signed integers of `format`, whose divisor isn't zero, which panics on the most
     /// negative value divided by -1 where the build checks overflow; elsewhere, that quotient wraps.
     private func emitSignedDivision(
-        _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue, at range: SourceLocation,
+        _ format: borrowing NumberFormat,
+        _ left: borrowing AnyIntValue,
+        _ right: borrowing AnyIntValue,
+        at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
         let isMinusOne = program.builder.compare(.equal, right, format.constant(-1))
@@ -189,11 +255,16 @@ struct OperatorEmitter {
 
     /// Emits `left % right` on two integers of `format`, which panics on a zero divisor.
     private func emitRemainder(
-        _ format: NumberFormat, _ left: AnyIntValue, _ right: AnyIntValue, at range: SourceLocation,
+        _ format: borrowing NumberFormat,
+        _ left: borrowing AnyIntValue,
+        _ right: borrowing AnyIntValue,
+        at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
         panic(ifZero: right, of: format, .remainderByZero, at: range, in: program)
-        guard format.signedness == .signed else { return program.builder.unsignedRemainder(left, right) }
+        guard format.signedness == .signed else {
+            return program.builder.unsignedRemainder(left, right)
+        }
 
         // Every remainder by -1 is 0, but LLVM leaves the most negative value's undefined, so a divisor of -1 becomes
         // 1.
@@ -203,43 +274,68 @@ struct OperatorEmitter {
     }
 
     /// The most negative value of `format`, a signed format: its top bit alone.
-    private func mostNegative(of format: NumberFormat) -> AnyIntValue {
+    private func mostNegative(of format: borrowing NumberFormat) -> AnyIntValue {
         format.constant(-(Int128(1) << (format.type.bitWidth - 1)))
     }
 
     /// Emits a divisor that is 1 where `isMinusOne` holds, and `right` elsewhere.
     private func selectDivisor(
-        _ right: AnyIntValue, of format: NumberFormat, replacingMinusOne isMinusOne: IntValue<I1>,
+        _ right: borrowing AnyIntValue,
+        of format: borrowing NumberFormat,
+        replacingMinusOne isMinusOne: borrowing IntValue<I1>,
         with builder: borrowing Builder,
     ) -> AnyIntValue {
         builder.select(isMinusOne, format.constant(1), right)
     }
 
     /// Emits the comparison of `left` and `right` for `predicate`, and returns the Bool it gives.
-    private func compare(_ predicate: IntegerPredicate, _ left: AnyIntValue, _ right: AnyIntValue,
-                         with builder: borrowing Builder) -> AnyValue {
+    private func compare(
+        _ predicate: borrowing IntegerPredicate,
+        _ left: borrowing AnyIntValue,
+        _ right: borrowing AnyIntValue,
+        with builder: borrowing Builder
+    ) -> AnyValue {
         builder.compare(predicate, left, right).anyValue
     }
 
     /// Emits `left op right` on two pointers, which `==` and `!=` compare by their addresses, and returns the Bool it
     /// gives.
-    private func compareAddresses(_ op: IRBinaryOperator, _ left: AnyValue, _ right: AnyValue,
-                                  with builder: borrowing Builder) -> AnyValue {
+    private func compareAddresses(
+        _ op: consuming IRBinaryOperator,
+        _ left: consuming AnyValue,
+        _ right: consuming AnyValue,
+        with builder: borrowing Builder
+    ) -> AnyValue {
         guard let left = PointerValue(left), let right = PointerValue(right) else {
             preconditionFailure("a value of a pointer type is an LLVM pointer")
         }
         let predicate: IntegerPredicate = switch op {
-        case .equal: .equal
-        case .notEqual: .notEqual
-        case .add, .subtract, .multiply, .divide, .remainder, .less, .lessEqual, .greater, .greaterEqual:
+        case .equal:
+            .equal
+        case .notEqual:
+            .notEqual
+        case .add,
+            .subtract,
+            .multiply,
+            .divide,
+            .remainder,
+            .less,
+            .lessEqual,
+            .greater,
+            .greaterEqual:
             preconditionFailure("checking lets only '==' and '!=' take pointers, not '\(op)'")
         }
         return builder.compare(predicate, left, right).anyValue
     }
 
     /// Branches to a panic for `reason` where `value`, of `format`, is zero, and continues in a new block otherwise.
-    private func panic(ifZero value: AnyIntValue, of format: NumberFormat, _ reason: PanicReason,
-                       at range: SourceLocation, in program: borrowing ModuleEmitter) {
+    private func panic(
+        ifZero value: borrowing AnyIntValue,
+        of format: borrowing NumberFormat,
+        _ reason: borrowing PanicReason,
+        at range: borrowing SourceLocation,
+        in program: borrowing ModuleEmitter
+    ) {
         let isZero = program.builder.compare(.equal, value, format.constant(0))
         panics.panic(if: isZero, reason, at: range, in: program)
     }
@@ -252,10 +348,12 @@ private enum OverflowingOperation: String {
     case multiply = "mul"
 
     /// The intrinsic that computes the operation on integers of `signedness`, and reports whether it overflowed.
-    func intrinsicName(for signedness: Signedness) -> String {
+    func intrinsicName(for signedness: borrowing Signedness) -> String {
         let prefix = switch signedness {
-        case .signed: "s"
-        case .unsigned: "u"
+        case .signed:
+            "s"
+        case .unsigned:
+            "u"
         }
         return "llvm.\(prefix)\(rawValue).with.overflow"
     }

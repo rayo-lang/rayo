@@ -10,9 +10,9 @@ public struct IRBody: Equatable, Sendable {
     /// Each compiler-created pointer for a mutable match refers to one binding for its entire lifetime.
     public internal(set) var mutableBindings: [LocalID: LocalID] = [:]
 
-    public init(locals: [IRLocal], blocks: [BasicBlock]) {
-        self.locals = locals
-        self.blocks = blocks
+    public init(locals: consuming [IRLocal], blocks: consuming [BasicBlock]) {
+        self.locals = consume locals
+        self.blocks = consume blocks
     }
 
     /// Visits reachable blocks in depth-first order. Every dominator precedes the blocks it dominates.

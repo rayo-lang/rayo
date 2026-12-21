@@ -9,21 +9,27 @@ enum ExclusivityChecker {
     /// last live point on each path, and the conflicts between its accesses. `effects` are the body's, and `uses` says
     /// what code after each point of the body uses.
     static func check(
-        _ places: PlaceTypes, effects: BodyEffects, uses: DataflowResults<AccessUseState>,
+        _ places: consuming PlaceTypes,
+        effects: consuming BodyEffects,
+        uses: consuming DataflowResults<AccessUseState>,
+        accesses: consuming BodyAccesses,
     ) -> (body: IRBody, errors: [Diagnostic]) {
         // A body that begins no access has none to end, and none that a change could conflict with.
-        let accesses = places.body.begunAccesses
-        guard !accesses.isEmpty else { return (places.body, []) }
+        guard accesses.capacity > 0 else {
+            return (places.body, [])
+        }
 
         // Work out where each access is live, at each point of each block and after each of its effects.
-        let extents = AccessExtents(places.body, effects: effects, uses: uses)
+        let extents = AccessExtents(places.body, effects: copy effects, uses: uses, accessCount: accesses.capacity)
         let blocks = places.body.blocks.indices.map { BlockID(index: $0) }
         let live = blocks.map { extents.live(in: $0) }
 
         // Check each block that a path reaches; one that none reaches runs no access.
-        var conflicts = AccessConflicts(places: places, accesses: accesses)
+        var conflicts = AccessConflicts(places: copy places, accesses: accesses)
         for (block, blockLive) in zip(blocks, live) {
-            guard let blockLive else { continue }
+            guard let blockLive else {
+                continue
+            }
             conflicts.check(effects[block].all, liveAfter: blockLive.afterEffects)
         }
 

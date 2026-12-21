@@ -5,7 +5,7 @@ public struct Destination: Equatable, Sendable {
     public var place: Place
     public var range: SourceLocation
 
-    public init(_ place: Place, at range: SourceLocation) {
+    public init(_ place: consuming Place, at range: consuming SourceLocation) {
         self.place = place
         self.range = range
     }

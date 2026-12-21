@@ -8,23 +8,25 @@ public struct UnbegunAccessState: DataflowState {
 
     /// The state on entry to a function that numbers its accesses below `accessCount`, none of which any path has
     /// begun yet.
-    public init(accessCount: Int) {
+    public init(accessCount: borrowing Int) {
         isUnbegun = PersistentArray(Array(repeating: true, count: accessCount))
     }
 
-    public func merged(with other: UnbegunAccessState) -> UnbegunAccessState {
+    public func merged(with other: borrowing UnbegunAccessState) -> UnbegunAccessState {
         var merged = self
         merged.isUnbegun = isUnbegun.merged(with: other.isUnbegun) { $0 || $1 }
         return merged
     }
 
     /// Whether some path to the point hasn't begun `access`.
-    public func contains(_ access: AccessID) -> Bool {
+    public func contains(_ access: borrowing AccessID) -> Bool {
         isUnbegun[access.index]
     }
 
-    public mutating func apply(_ effect: Effect, in function: Void) {
-        guard case .begin(let id, _) = effect else { return }
+    public mutating func apply(_ effect: consuming Effect, in function: borrowing Void) {
+        guard case .begin(let id, _) = effect else {
+            return
+        }
         isUnbegun[id.index] = false
     }
 }

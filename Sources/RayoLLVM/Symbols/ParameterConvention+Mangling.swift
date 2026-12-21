@@ -5,9 +5,12 @@ extension ParameterConvention {
     /// `R` for `&`, `W` for `mutable &`, and nothing where the parameter owns its argument.
     var mangledCode: String {
         switch self {
-        case .owned: ""
-        case .borrowed: "R"
-        case .mutable: "W"
+        case .owned:
+            ""
+        case .borrowed:
+            "R"
+        case .mutable:
+            "W"
         }
     }
 }

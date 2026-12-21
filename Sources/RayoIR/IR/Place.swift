@@ -11,10 +11,12 @@ public struct Place: Hashable, Sendable {
     /// The steps from the root to the place, outermost first; none where the place is the root itself.
     public let steps: [PlaceStep]
 
-    public init(root: PlaceRoot, steps: [PlaceStep] = []) {
+    public init(root: borrowing PlaceRoot, steps: consuming [PlaceStep] = []) {
         packedRoot = switch root {
-        case .local(let local): local.index
-        case .pointee(let pointer): ~pointer.index
+        case .local(let local):
+            local.index
+        case .pointee(let pointer):
+            ~pointer.index
         }
         self.steps = steps
     }
@@ -30,12 +32,12 @@ public struct Place: Hashable, Sendable {
     }
 
     /// The place that `step` leads to from this one.
-    public func appending(_ step: PlaceStep) -> Place {
+    public func appending(_ step: consuming PlaceStep) -> Place {
         Place(root: root, steps: steps + [step])
     }
 
     /// The place that the first `count` steps lead to, which holds this one.
-    public func prefix(_ count: Int) -> Place {
+    public func prefix(_ count: borrowing Int) -> Place {
         Place(root: root, steps: Array(steps.prefix(count)))
     }
 
@@ -43,7 +45,9 @@ public struct Place: Hashable, Sendable {
     /// place reads each of them.
     public var indexLocals: [LocalID] {
         steps.compactMap { step in
-            guard case .elementAt(let local) = step else { return nil }
+            guard case .elementAt(let local) = step else {
+                return nil
+            }
             return local
         }
     }
@@ -55,14 +59,18 @@ public struct Place: Hashable, Sendable {
     /// Every analysis walks the effects of each place it meets, and most places make no such read, so the walk is
     /// inlined where it is lent `visit`, and reads the steps in place, with no array of `indexLocals` made for each.
     @inline(always)
-    func forEachFindingRead(at range: SourceLocation, _ visit: (Effect) -> Void) {
-        if case .pointee(let pointer) = root { visit(.read(Place(root: .local(pointer)), at: range)) }
-        for case .elementAt(let local) in steps { visit(.read(Place(root: .local(local)), at: range)) }
+    func forEachFindingRead(at range: consuming SourceLocation, _ visit: borrowing (Effect) -> Void) {
+        if case .pointee(let pointer) = root {
+            visit(.read(Place(root: .local(pointer)), at: range))
+        }
+        for case .elementAt(let local) in steps {
+            visit(.read(Place(root: .local(local)), at: range))
+        }
     }
 
     /// The type of the value at the place in `body`, a body of a program whose structs `types` holds, and which holds
     /// the place's root.
-    public func type(in body: IRBody, types: TypeTable) -> RayoType {
+    public func type(in body: borrowing IRBody, types: borrowing TypeTable) -> RayoType {
         var type = root.type(in: body)
         for step in steps {
             type = step.type(from: type, types: types)
@@ -73,7 +81,7 @@ public struct Place: Hashable, Sendable {
     /// Whether `other` is certainly this place or a part inside it: it starts from the same root and takes the same
     /// steps first. A store asks this to find which values it replaces. So `a[%8]` certainly contains neither `a[%9]`
     /// nor `a[0]`, though it may overlap both.
-    public func mustContain(_ other: Place) -> Bool {
+    public func mustContain(_ other: borrowing Place) -> Bool {
         packedRoot == other.packedRoot && other.steps.starts(with: steps)
     }
 
@@ -82,12 +90,18 @@ public struct Place: Hashable, Sendable {
     /// of one value lie apart, and so do two elements of one array at different indices the IR writes, and the places
     /// inside each. An element at an index a local holds may be any element of its array. A pointer may point
     /// anywhere, so a place at a pointer's address may overlap any place but those beside it at the same address.
-    public func mayOverlap(_ other: Place) -> Bool {
-        guard packedRoot == other.packedRoot else { return local == nil || other.local == nil }
+    public func mayOverlap(_ other: borrowing Place) -> Bool {
+        guard packedRoot == other.packedRoot else {
+            return local == nil || other.local == nil
+        }
         for (left, right) in zip(steps, other.steps) {
             // Different cases reuse the same bytes. Their nested field numbers describe unrelated layouts.
-            if case .payload(let a, _) = left, case .payload(let b, _) = right, a != b { return true }
-            if !left.mayLeadToSamePart(as: right) { return false }
+            if case .payload(let a, _) = left, case .payload(let b, _) = right, a != b {
+                return true
+            }
+            if !left.mayLeadToSamePart(as: right) {
+                return false
+            }
         }
         return true
     }
@@ -101,7 +115,7 @@ public enum PlaceRoot: Hashable, Sendable {
     case pointee(of: LocalID)
 
     /// The type of the value at the root in `body`.
-    func type(in body: IRBody) -> RayoType {
+    func type(in body: borrowing IRBody) -> RayoType {
         switch self {
         case .local(let local):
             body.locals[local.index].type

@@ -20,19 +20,27 @@ struct CArgumentExtension: Equatable {
 
     /// The extension of the C calling convention of the target LLVM names `targetName`, as
     /// `TargetMachine.targetName` gives it.
-    init(targetName: String) {
+    init(targetName: borrowing String) {
         switch targetName {
         // These 16-bit processors' C has an `int` of 16 bits.
-        case "avr", "msp430":
+        case "avr",
+            "msp430":
             intWidth = 16
             wordExtension = .none
         // On these 64-bit processors, a register holds a 32-bit value extended by its sign, whatever its type, so
         // that 32-bit and 64-bit comparisons agree.
-        case "riscv64", "riscv64be", "mips64", "mips64el", "loongarch64":
+        case "riscv64",
+            "riscv64be",
+            "mips64",
+            "mips64el",
+            "loongarch64":
             intWidth = 32
             wordExtension = .bySign
         // These 64-bit processors' conventions fill a register with every integer argument, as its type says.
-        case "ppc64", "ppc64le", "systemz", "sparcv9":
+        case "ppc64",
+            "ppc64le",
+            "systemz",
+            "sparcv9":
             intWidth = 32
             wordExtension = .bySignedness
         // Every other target's C promotes only what is narrower than its 32-bit `int`, and passes a 32-bit integer
@@ -44,22 +52,29 @@ struct CArgumentExtension: Equatable {
     }
 
     /// How the caller extends an argument of `type`, an integer or a Bool, or nil where it passes it as it is.
-    func `extension`(of type: ScalarType) -> ParameterPassing.Extension? {
+    func `extension`(of type: borrowing ScalarType) -> ParameterPassing.Extension? {
         switch type.kind {
         // A Bool is C's `bool`, which C promotes to `int` with zeros.
-        case .bool: .withZeros
-        case .integer(let width, let isSigned) where width < intWidth: isSigned ? .bySign : .withZeros
-        case .integer(32, let isSigned): extensionOfWord(isSigned: isSigned)
-        case .integer: nil
+        case .bool:
+            .withZeros
+        case .integer(let width, let isSigned) where width < intWidth:
+            isSigned ? .bySign : .withZeros
+        case .integer(32, let isSigned):
+            extensionOfWord(isSigned: isSigned)
+        case .integer:
+            nil
         }
     }
 
     /// How the caller extends a 32-bit argument, signed where `isSigned` says, that C doesn't promote.
-    private func extensionOfWord(isSigned: Bool) -> ParameterPassing.Extension? {
+    private func extensionOfWord(isSigned: consuming Bool) -> ParameterPassing.Extension? {
         switch wordExtension {
-        case .none: nil
-        case .bySignedness: isSigned ? .bySign : .withZeros
-        case .bySign: .bySign
+        case .none:
+            nil
+        case .bySignedness:
+            isSigned ? .bySign : .withZeros
+        case .bySign:
+            .bySign
         }
     }
 }

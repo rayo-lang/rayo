@@ -14,9 +14,12 @@ struct PlaceState: Equatable {
     static let declared = PlaceState(holdsValueOnSomePath: false, isUnassignedOnSomePath: true, moves: [])
 
     /// The state after the move at `range`, which takes the place's value on the paths where it holds one.
-    func moved(at range: SourceLocation) -> PlaceState {
-        PlaceState(holdsValueOnSomePath: false, isUnassignedOnSomePath: isUnassignedOnSomePath,
-                   moves: holdsValueOnSomePath ? moves.union([range]) : moves)
+    func moved(at range: consuming SourceLocation) -> PlaceState {
+        PlaceState(
+            holdsValueOnSomePath: false,
+            isUnassignedOnSomePath: isUnassignedOnSomePath,
+            moves: holdsValueOnSomePath ? moves.union([range]) : moves
+        )
     }
 
     /// Whether the place holds a value on every path.
@@ -35,9 +38,11 @@ struct PlaceState: Equatable {
     }
 
     /// What a place holds where a path on which it holds `self` joins one on which it holds `other`.
-    func joined(with other: PlaceState) -> PlaceState {
-        PlaceState(holdsValueOnSomePath: holdsValueOnSomePath || other.holdsValueOnSomePath,
-                   isUnassignedOnSomePath: isUnassignedOnSomePath || other.isUnassignedOnSomePath,
-                   moves: moves.union(other.moves))
+    func joined(with other: borrowing PlaceState) -> PlaceState {
+        PlaceState(
+            holdsValueOnSomePath: holdsValueOnSomePath || other.holdsValueOnSomePath,
+            isUnassignedOnSomePath: isUnassignedOnSomePath || other.isUnassignedOnSomePath,
+            moves: moves.union(other.moves)
+        )
     }
 }

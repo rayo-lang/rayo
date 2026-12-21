@@ -8,7 +8,7 @@ import RayoSource
 enum InitializationChecker {
     /// Reports the uses of places that may hold no value, and the assignments to `let`s that may already have been
     /// assigned, in `places.body`.
-    static func errors(in places: PlaceTypes) -> [Diagnostic] {
+    static func errors(in places: consuming PlaceTypes) -> [Diagnostic] {
         // Each crossing of a block replaces what an earlier one found there. The last starts from the state the block
         // settles on, so what it finds is what the settled states give, with no second walk of the blocks. A block
         // that no path reaches is never crossed, and nothing in it is checked.
@@ -27,14 +27,20 @@ enum InitializationChecker {
     }
 
     /// Takes `state` forward across `effects`, a block's, and gives what its uses and stores may find, in order.
-    private static func crossing(_ effects: BlockEffects, with state: inout InitializationState) -> [Finding] {
+    private static func crossing(
+        _ effects: borrowing BlockEffects,
+        with state: inout InitializationState
+    ) -> [Finding] {
         var findings: [Finding] = []
         for effect in effects.all {
             state.apply(
-                effect, use: { findings.append(.use($0, at: $1, missing: $2)) },
+                effect,
+                use: { findings.append(.use($0, at: $1, missing: $2)) },
                 store: { destination, held in
                     // Most stores are to a local that holds no value yet, which no error reports, so they are left out.
-                    if held.isAssignedOnSomePath { findings.append(.store(destination, holding: held)) }
+                    if held.isAssignedOnSomePath {
+                        findings.append(.store(destination, holding: held))
+                    }
                 },
             )
         }
@@ -63,7 +69,7 @@ private struct FunctionErrors {
     private var firstUses: [Cause: Diagnostic] = [:]
     private var stores: [Diagnostic] = []
 
-    init(places: PlaceTypes) {
+    init(places: consuming PlaceTypes) {
         self.places = places
     }
 
@@ -72,14 +78,16 @@ private struct FunctionErrors {
         Array(firstUses.values) + stores
     }
 
-    mutating func record(_ finding: Finding) {
+    mutating func record(_ finding: borrowing Finding) {
         switch finding {
-        case .use(let place, let range, let missing): use(place, at: range, missing: missing)
-        case .store(let destination, let state): store(to: destination, holding: state)
+        case .use(let place, let range, let missing):
+            use(place, at: range, missing: missing)
+        case .store(let destination, let state):
+            store(to: destination, holding: state)
         }
     }
 
-    mutating func use(_ place: Place, at range: SourceLocation, missing: MissingValue) {
+    mutating func use(_ place: borrowing Place, at range: consuming SourceLocation, missing: borrowing MissingValue) {
         // The error names the local or part that may hold no value, and says how it leaves the place short.
         let missingName = name(of: missing.place)
         let code = switch missing.kind {
@@ -96,17 +104,21 @@ private struct FunctionErrors {
         keep(Diagnostic(code, at: range, labeling: labeledMoves(missing.state)), for: cause)
     }
 
-    mutating func store(to destination: Destination, holding state: PlaceState) {
+    mutating func store(to destination: borrowing Destination, holding state: consuming PlaceState) {
         // Only a `let`, whether it owns its value or borrows it, is assigned at most once on each path.
         guard let local = destination.place.local,
               case .source(let name, let kind, _, _) = places.body.locals[local.index],
-              kind == .let || kind == .refLet else { return }
-        guard state.isAssignedOnSomePath else { return }
+              kind == .let || kind == .refLet else {
+            return
+        }
+        guard state.isAssignedOnSomePath else {
+            return
+        }
         stores.append(Diagnostic(storeError(naming: name, holding: state), at: destination.range))
     }
 
     /// The name of `place`, which an error at a use names.
-    private func name(of place: Place) -> String {
+    private func name(of place: borrowing Place) -> String {
         // An error at a use names a local of the source, since a temporary is written before it is read, and no use
         // of one follows a move out of it.
         guard let name = places.sourceName(of: place) else {
@@ -116,8 +128,8 @@ private struct FunctionErrors {
     }
 
     /// Keeps `diagnostic` as the error of `cause`, unless the one kept for it starts no later in the source.
-    private mutating func keep(_ diagnostic: Diagnostic, for cause: Cause) {
-        if let kept = firstUses[cause]?.range, let range = diagnostic.range, kept.start <= range.start {
+    private mutating func keep(_ diagnostic: consuming Diagnostic, for cause: consuming Cause) {
+        if let kept = firstUses[copy cause]?.range, let range = diagnostic.range, kept.start <= range.start {
             return
         }
         firstUses[cause] = diagnostic
@@ -125,7 +137,7 @@ private struct FunctionErrors {
 
     /// The error for a use of the place called `name` where it holds `state`, which leaves it without a value on some
     /// path.
-    private func useError(naming name: String, holding state: PlaceState) -> ErrorCode {
+    private func useError(naming name: consuming String, holding state: consuming PlaceState) -> ErrorCode {
         if state.moves.isEmpty {
             return state.holdsValueOnSomePath ? .usedMaybeUninitialized(name: name) : .usedUninitialized(name: name)
         }
@@ -134,21 +146,23 @@ private struct FunctionErrors {
 
     /// The moves that may have left a place holding `state` without its value, each labeled where it is, in source
     /// order.
-    private func labeledMoves(_ state: PlaceState) -> [Diagnostic.LabeledRange] {
+    private func labeledMoves(_ state: borrowing PlaceState) -> [Diagnostic.LabeledRange] {
         state.moves.sorted { $0.start < $1.start }.map { Diagnostic.LabeledRange(.moved, at: $0) }
     }
 
     /// The error for a use of the place called `name` whole, where the field called `field` inside it holds `state`,
     /// which a move left without a value on some path.
     private func partlyMovedError(
-        naming name: String, movedField field: String, holding state: PlaceState,
+        naming name: consuming String,
+        movedField field: consuming String,
+        holding state: consuming PlaceState,
     ) -> ErrorCode {
         state.isMovedOnEveryPath
             ? .usedPartlyMoved(name: name, field: field) : .usedMaybePartlyMoved(name: name, field: field)
     }
 
     /// The error for a store to the `let` called `name` where it holds `state`, which has it assigned on some path.
-    private func storeError(naming name: String, holding state: PlaceState) -> ErrorCode {
+    private func storeError(naming name: consuming String, holding state: consuming PlaceState) -> ErrorCode {
         state.isUnassignedOnSomePath ? .letMaybeAssignedTwice(name: name) : .letAssignedTwice(name: name)
     }
 }

@@ -12,7 +12,7 @@ public struct BodyEffects {
     private let blockStarts: [Int]
 
     /// The effects of `body`.
-    public init(_ body: IRBody) {
+    public init(_ body: borrowing IRBody) {
         var effects: [Effect] = []
         var crossingStarts: [Int] = []
         var blockStarts: [Int] = []

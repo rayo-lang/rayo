@@ -24,11 +24,13 @@ struct FunctionLowering: ~Copyable {
 
     /// Makes the IR body of the statements lowered so far, which are the body of a function whose result type is
     /// `result`.
-    consuming func body(returning result: RayoType) -> IRBody {
+    consuming func body(returning result: borrowing RayoType) -> IRBody {
         // End the last block, which a run reaches only in a Void function: the checker makes others return first.
         builder.end(with: result == .void ? .return(nil) : .unreachable)
         var body = builder.body()
-        for (binding, pointer) in mutablePointers { body.mutableBindings[pointer] = binding }
+        for (binding, pointer) in mutablePointers {
+            body.mutableBindings[pointer] = binding
+        }
         return body
     }
 }
