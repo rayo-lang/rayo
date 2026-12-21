@@ -74,7 +74,7 @@ python3 scripts/check_imports.py
 
 The benchmark runner builds a release `rayoc` with counters around `Compiler.run`. Instructions and elapsed time start after argument parsing and end before the CLI prints its output. They include reading the source files, creating the compiler thread and producing the requested result. Peak memory covers the whole process up to that point.
 
-Run the benchmarks from the repository root.
+Run benchmarks on demand from the repository root. CI runs the benchmark script’s unit tests only.
 
 ```sh
 python3 Benchmarks/benchmark.py
@@ -98,13 +98,13 @@ The default sizes are 200, 400, 800 and 1600. Each size sets M and D. Straight l
 
 The system counter takes the median of three runs. On macOS it reads process instruction counts. On Linux it uses a hardware counter inherited by the compiler thread.
 
-On Linux, `--counter valgrind` uses Cachegrind with instrumentation enabled only during compilation. Install Valgrind with its Cachegrind headers. The runner measures elapsed time and peak memory separately outside Valgrind. CI runs smaller workloads because instrumentation takes longer.
+On Linux, `--counter valgrind` uses Cachegrind with instrumentation enabled only during compilation. Install Valgrind with its Cachegrind headers. The runner measures elapsed time and peak memory separately outside Valgrind. The example uses smaller workloads because instrumentation takes longer.
 
 ```sh
 python3 Benchmarks/benchmark.py --counter valgrind --sizes 50,100,200 --stops parse,check,compile-debug
 ```
 
-Use `--save` to store a local baseline in `Benchmarks/baselines`. The runner prints the commit name to pass to `--compare`. Use the same machine, counter, workload sizes and stop points for both runs.
+To compare two revisions, use the same idle machine, power settings, Swift and LLVM versions, counter, workload sizes and stop points. Run `--save` on the base revision to store a local baseline in `Benchmarks/baselines`. Then switch to the revision under test in the same checkout and replace `COMMIT` with the commit name the first run printed.
 
 ```sh
 python3 Benchmarks/benchmark.py --save --code 'first pipeline measurement'
@@ -113,7 +113,7 @@ python3 Benchmarks/benchmark.py --compare COMMIT
 
 The runner rejects older baselines that include startup and argument parsing. It reports a regression when instructions rise by more than 5% with the system counter or 1% with Cachegrind. Use `--threshold` to change that percentage. Time and peak memory are informational.
 
-CI measures the pull request and its base in the same Linux job. It compares only workloads with identical source files in the same order and the same compiler arguments. When the base predates pipeline counters, CI reports the pull request measurements alone.
+The runner compares only workloads with identical source files in the same order and the same compiler arguments.
 
 ## How rayo and rayoc work together
 
