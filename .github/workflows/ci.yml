@@ -66,8 +66,8 @@ jobs:
           # Use the same test selection as a local run.
           test_paths=$(python3 scripts/select_tests.py <<< "$changed")
 
-          # Changes to the test runner and import checker also trigger the code jobs.
-          script_paths='^scripts/(select_tests|run_affected_tests|check_imports)\.py$'
+          # Changes to the test runner or either code checker also trigger the code jobs.
+          script_paths='^scripts/((select_tests|run_affected_tests|check_imports|check_style)\.py$|style/)'
 
           # The docs job checks links and runs unit tests for the scripts and benchmark runner.
           # Any deletion can break a link, so the docs check also runs for deleted files.
@@ -110,9 +110,19 @@ jobs:
     container: swift:${{ needs.changes.outputs.swift-release }}-noble
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - uses: ./.github/actions/linux-toolchain
         id: toolchain
+
+      - name: Test the Swift layout checker
+        run: python3 -m unittest discover -s scripts/style
+      - name: Check changed Swift lines against the pull request base
+        if: github.event_name == 'pull_request'
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 scripts/check_style.py --base HEAD^1
 
       - uses: ./.github/actions/swift-test
         with:

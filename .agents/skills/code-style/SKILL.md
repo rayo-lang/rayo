@@ -1,25 +1,22 @@
 ---
 name: code-style
-description: Read before writing, changing or reviewing any code in this repo, every time. Says which compiler stage code goes in, how it is split into files, types and functions, how a body is laid out, and the audit every pull request passes.
+description: Read first before writing or reviewing code. Covers file organization, logical sections, readable statements and concrete layout limits.
 ---
 
 # Code style
 
-Code a reader takes in at a glance: each stage its own questions, each file one concept, each type one job, each function a few steps a reader can see.
-
-## Stages
-
-**A change goes in the stage that owns the question it decides**, such as what the text says, what it means, or what each place holds on each path. That stage answers the question whole and reports every error the answer gives; a later stage takes the answer as given, and an earlier one leaves the question alone, even where it could answer it. A type checker that reports a move out of a borrowed parameter answers the ownership pass's question, so the rule is in the wrong stage.
+Use `system-design` for stage boundaries and cohesion. This skill governs how readers find related code and follow each step.
 
 ## Files
 
+- Keep an extension with the concept it extends. Combine small extensions for one purpose in a shared file.
 - **Group types by the concept they describe.** Keep a declaration with its related kinds, payloads and short extensions. For example, `FieldDecl.swift` holds the field and its mutability keywords. `EnumDecl.swift` holds the enum, its cases and their payloads.
 - **Name the file after the main type or the shared concept.** For example, `Operators.swift` can hold unary, binary and assignment operators.
 - **Split a file when a distinct responsibility becomes easier to find on its own.** For a large extension, use `Type+Area.swift` and keep stored properties in `Type.swift`.
 
 ## Types
 
-**A type does one job: it has one reason to change.** By the **reasons-to-change test**, two pieces of code are one job when the same future requirement would change both. A group of members with state the rest doesn't touch, or a name that needs *and* or a vague noun such as *Manager*, shows a second job: it becomes a type of its own, with its own state and a narrow interface. Moving members to an extension file is no split.
+Group stored properties by purpose with one blank line between groups. Place related limits with the state they constrain. Keep variants in a consistent order across declarations, traversal and rendering.
 
 **Declare each enum case on its own line with its own `case` keyword.** Separate logical groups with a blank line.
 
@@ -34,7 +31,19 @@ Code a reader takes in at a glance: each stage its own questions, each file one 
 
 ## Blocks
 
-**A body with several steps runs them as blocks separated by one blank line**, each block one step. A leaf's block opens with a comment when its step isn't plain from its lines, and a case or branch whose rule a reader couldn't read off its condition carries a comment saying the rule. An orchestrator's call names say its steps.
+**Separate logical steps with exactly one blank line.** Give each section of a multi-step body a short opening comment that describes its purpose. A sequence of self-explanatory step calls can use their names as descriptions. Keep a single operation together, including its guard and failure path. A single-step body needs no section heading.
+
+```swift
+// Parse the user file and the bundled prelude.
+let file = parse(source)
+let standard = parse(prelude)
+
+// Combine the declarations for name resolution.
+guard let file, let standard else {
+    return nil
+}
+return Module(file, standard)
+```
 
 ## Lines
 
@@ -52,7 +61,16 @@ case .name(.explicit(let base), _):
 }
 ```
 
-**A line does one thing a reader takes in at once, and fits in 120 columns.** A chain a reader has to unpick becomes a named step or a named local.
+**A line does one thing and fits in 120 columns.** Put the body of a guard, conditional or loop between braces on separate lines. Keep a simple computed property readable on one line.
+
+- When a declaration's parameter list wraps, put each parameter on its own line, including the first. Put the closing parenthesis on a line of its own. Use the same layout for a wrapped argument list.
+- Make a second substantial call visible. Bind the intermediate value by its meaning or start each chained operation on a new line. Keep trivial property access together.
+- Name the pieces of a tuple before returning it when any element contains a closure or nested transformation. Avoid hiding work in a return expression.
+
+```swift
+let compilation = compile(sources, paths: paths, for: invocation)
+return compilation.finish(paths: paths, files: &files)
+```
 
 ## Limits
 
@@ -64,4 +82,4 @@ case .name(.explicit(let base), _):
 
 ## Before you open a pull request
 
-**Audit every file, type, function and line you add or change against each rule here and in `modern-swift`, and every comment and name against `code-comments`**, and fix what falls short. Before you change a file, type or function that already breaks a rule, tidy it in a `refactor` pull request of its own, and open your change on that branch.
+Review changed code against these rules. Separate unrelated cleanup from the behavior change. Check whole functions around changed lines for readability even when the automated checks pass.

@@ -23,19 +23,20 @@ Use the language's and the compiler's own terms (*borrow*, *lower*, *witness*) w
 A function's doc in that spirit:
 
 ```swift
-/// Checks an assignment, or a compound assignment such as `+=`. The value is checked even when the target
-/// can't be assigned, so mistakes in it are still reported.
+/// Checks the assignment target and the value being assigned.
+/// For a compound assignment, it also checks the operator.
 ```
 
-Names follow the same aim: spelled out in full, and named for what they hold or do. A function's name says what it does, and nothing it doesn't.
+Name a function for the operation it performs. A method that preserves a result after running another step can be called `complete(after:)`. Reserve `validate` for code that checks a rule. Distinguish `previousTokenLocation` from an arbitrary earlier position. A property should represent an attribute or a cheap query. Use a verb for a traversal, conversion or operation that can report an error.
 
 ## Relevant
 
 A comment tells the reader something they need and the code doesn't already show.
 
-- **Above a type**, it says what the thing is and what it holds, so a reader new to the code knows both from the doc alone.
+- **Above a type**, state what it represents and what it holds. Document public variants with non-obvious payloads, units, ordering and invariants. For a case carrying a type ID and a tag, explain which type the ID identifies and how the tag selects a case.
+- **Above a section**, describe the visible operation. Name both inputs in “Parse the user file and the bundled prelude.” Avoid claims about failure paths the block does not decide. Put an unusual edge case beside the branch that handles it or in a focused test.
 - **Above a function**, it says what the function does, as a caller sees it. When the name and the signature already say that, write none.
-- **A block's opening comment**, where the `code-style` skill calls for one, says its step in the terms of the function's job, so a reader can skim the body by its comments.
+- **For diagnostics**, describe the operation the user requested. Leave thread primitives, allocation strategies and internal names out of the message unless they help the user act.
 - **Any other comment in a body** explains what the lines can't show: why it's done this way, an ordering that matters, a trap. It sits above the first line it explains, never between the lines it covers. A comment that only restates the line is noise.
 - **Code that confuses** is made clearer before a comment is reached for: a better name, a smaller function, a tighter type, a condition that says what it tests. A comment is for what remains.
 - **A comment stays true.** A comment in code you change is yours too: update it, or delete it if it no longer helps.
