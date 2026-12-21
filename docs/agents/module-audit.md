@@ -2,7 +2,18 @@
 
 This review covers all 97 Swift source files in RayoOwnership, RayoIR and RayoLLVM at `3be67da4`. It includes a syntax scan of every file, manual review of the main execution and error paths, and local tests on macOS. The C bindings, runtime implementation, parser and driver are outside the source inventory.
 
-## Results
+## Changes after the audit
+
+- Ownership now matches unread stores to their program points in one forward pass. The checks share one access index per body. Edge insertion uses the terminator's own successor order, including repeated switch targets.
+- IR builds projection steps in one buffer and keeps operator conversions beside their declarations. Argument evaluation and access starts remain separate so their order stays explicit.
+- LLVM now visits reachable blocks in control-flow preorder. A regression reproduced a crash when block 2 began an access used in block 1. The emitter now sees the definition first. Arrays and structures also share temporary storage handling, and borrowed arguments use their actual attributes directly.
+- All three modules pass the layout and ownership scan. Swift rejects ownership modifiers on subscript parameters, so the checker skips those parameters and still checks methods.
+
+All 750 tests across Ownership, IR, LLVM, Driver and Compiler passed after the changes. The reordered-block regression ran in both debug and release modes. All six style checker tests passed.
+
+The counts, line numbers and recommendations below describe the original review. No speedup was measured.
+
+## Original results
 
 The review reproduced one crash in the LLVM symbol decoder and verified the fix. The other findings concern design, readability, possible scaling costs and test coverage. No timing measurements were taken.
 
@@ -55,7 +66,7 @@ Keep the decision to split an edge here. Put successor replacement beside the IR
 
 ### Avoid rebuilding the access index
 
-[IRBody+Accesses.swift](../../Sources/RayoIR/IR/IRBody+Accesses.swift) lines 5–31 rebuild an access dictionary to find the largest ID. Exclusivity already has the dictionary. Local use analysis builds another dictionary after ends have been inserted. Addressed locals require another walk.
+The former `IRBody+Accesses.swift` rebuilt an access dictionary to find the largest ID. Exclusivity already had the dictionary. Local use analysis built another dictionary after ends had been inserted. Addressed locals required another walk. [BodyAccesses.swift](../../Sources/RayoIR/IR/BodyAccesses.swift) now collects all three together.
 
 Compute access information once per body version and pass the relevant facts to the consumers. Avoid a stored cache on a mutable body. Keep the count equal to the highest ID plus one, including sparse IDs. Test empty bodies, gaps, multiple accesses to a local and a rewritten body. Assess cost locally before introducing shared storage.
 
