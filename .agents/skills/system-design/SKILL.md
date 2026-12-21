@@ -28,6 +28,7 @@ description: Use before implementing or reviewing a change to assign responsibil
 
 - When several modules enforce the same rule, move it to one owner and migrate the affected callers together.
 - Check production callers, tests, protocol witnesses, generated code and public contracts before removing an interface.
+- Remove obsolete entry points and dependencies after migrating their callers.
 - Keep a protocol when implementations vary. Remove a forwarding layer if callers can use its dependency directly without learning more.
 - Keep unrelated cleanup separate from the change.
 

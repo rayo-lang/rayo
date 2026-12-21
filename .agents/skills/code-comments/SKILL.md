@@ -28,3 +28,4 @@ description: Use when writing or reviewing names, API documentation, inline comm
 - Aim for one line and use at most two short sentences per comment. Put a necessary example in a separate code block.
 - State what happens in the present tense and give the reason a reader needs to change the code safely.
 - Describe what went wrong in terms of the requested operation. Include implementation details only when they help the user act.
+- When the fix is unclear, explain the cause or suggest a remedy.
