@@ -150,9 +150,6 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(144, error: "'{modifier}' is written more than once")
     case repeatedModifier(modifier: String)
 
-    @Code(145, error: "'self' can't label a parameter or an argument, since it names a method's receiver")
-    case selfLabel
-
     @Code(146, error: "expected the enum's name, found {found}")
     case missingEnumName(found: FoundToken)
 

@@ -5,17 +5,17 @@ internal import RayoSource
 extension Parser {
     /// `identifier`, `'(' ')'`, `'[' int-literal 'of' type ']'` or `'*' type`.
     mutating func parseType() throws(ParseFailure) -> TypeExpr {
-        let start = current.range
+        let start = current.location
 
         // `*` makes a pointer to the type after it.
         if consume(.star) {
             let pointee = try parseType()
-            return .pointer(consume pointee, range: range(from: start))
+            return .pointer(consume pointee, location: location(from: start))
         }
         // `()` is the Void type.
         if consume(.lparen) {
             try expect(.rparen, else: ErrorCode.unclosedEmptyParentheses)
-            return .void(range: range(from: start))
+            return .void(location: location(from: start))
         }
         // `[` starts an array type.
         if current.isPunct(.lbracket) {
@@ -23,15 +23,15 @@ extension Parser {
         }
 
         // `Self` names the type whose body it is written in.
-        if consume(.Self) { return .named(Keyword.Self.rawValue, range: range(from: start)) }
+        if consume(.Self) { return .named(Keyword.Self.rawValue, location: location(from: start)) }
 
         // Any other type is named.
-        let (name, _) = try expectIdentifier(else: ErrorCode.missingType)
-        return .named(consume name, range: range(from: start))
+        let identifier = try expectIdentifier(else: ErrorCode.missingType)
+        return .named(identifier.text, location: location(from: start))
     }
 
     /// At the `[` at `start`: the `[`, the count, `of`, the element's type and the `]`.
-    private mutating func parseArrayType(from start: borrowing SourceRange) throws(ParseFailure) -> TypeExpr {
+    private mutating func parseArrayType(from start: borrowing SourceLocation) throws(ParseFailure) -> TypeExpr {
         advance()
 
         // The count is an integer literal.
@@ -44,6 +44,6 @@ extension Parser {
 
         let element = try parseType()
         try expect(.rbracket, else: ErrorCode.unclosedArrayType)
-        return .array(count: count, element: consume element, range: range(from: start))
+        return .array(count: count, element: consume element, location: location(from: start))
     }
 }

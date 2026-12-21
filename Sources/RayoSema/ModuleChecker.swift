@@ -44,7 +44,7 @@ final class ModuleChecker {
     private struct CFunction {
         var id: FunctionID
         var signature: Signature
-        var declaration: ExternFuncDecl
+        var declaration: FuncDecl
     }
 
     /// Check the prelude in isolation, then make its functions available to the input module.
@@ -93,7 +93,7 @@ final class ModuleChecker {
         // parse, and any function of a `static if` whose condition failed. A type that failed is declared with the
         // other types' names.
         for declaration in topLevel.kept {
-            guard case .failed(let failed) = declaration, !declaration.declaresType, let name = failed.name else {
+            guard case .failed(let failed) = declaration.kind, !declaration.declaresType, let name = failed.name else {
                 continue
             }
             declarations.declareFailedFunction(named: name)
@@ -127,7 +127,7 @@ final class ModuleChecker {
             guard let prelude = preludeCFunctions[name] else { continue }
             if own.signature.agreesOnCTypes(with: prelude.signature) { continue }
             let code = ErrorCode.cSymbolDeclaredByPrelude(name: name, declaration: spelling(of: prelude.declaration))
-            errors.report(code, at: own.declaration.nameRange)
+            errors.report(code, at: own.declaration.identifier.location)
             rejectedCFunctions.insert(own.id)
             declarations.declareFailedFunction(named: name)
         }
@@ -135,7 +135,7 @@ final class ModuleChecker {
 
     /// A C function's declaration as the source writes it, without its parameters' names, such as
     /// `abs(_: CInt) -> CInt`.
-    private func spelling(of function: ExternFuncDecl) -> String {
+    private func spelling(of function: FuncDecl) -> String {
         let parameters = function.parameters.map { (label: $0.label, type: $0.spelledType) }
         let result = function.result.map { " -> \($0.spelling)" } ?? ""
         return FunctionDeclaration.name(function.name, parameters: parameters) + result
@@ -186,7 +186,7 @@ final class ModuleChecker {
 
     /// The result type of a call to a function, or nil when it isn't known. A result type that depends on itself is
     /// reported at the call.
-    func result(of signature: Signature, calledAt range: SourceRange) -> RayoType? {
+    func result(of signature: Signature, calledAt range: SourceLocation) -> RayoType? {
         switch signature.result {
         // A declared result type is the call's.
         case .type(let type):
@@ -266,27 +266,36 @@ final class ModuleChecker {
     private func declareFunctions(withTypeIDs typeIDs: [TypeID?]) -> FunctionID? {
         var main: FunctionID?
         for (declaration, typeID) in zip(topLevel.kept, typeIDs) {
-            switch declaration {
+            switch declaration.kind {
             case .function(let function):
                 reportModifiers(of: function)
+                if case .external(let language) = function.implementation {
+                    declareExternal(function, language: language)
+                    continue
+                }
+
                 guard let id = declareWritten(function, in: .module), allowsEntryPoint, function.name == "main" else {
                     continue
                 }
                 // A `main` takes no parameters.
-                if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.range) }
+                if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.location) }
                 main = main ?? id
-            case .externFunction(let function):
-                declareExternal(function)
-            case .structure, .enumeration:
-                let members = declaration.members
+            case .structure,
+                .enumeration:
+                let members = declaration.members.lazy.map(\.kind)
                 // A type that can't be laid out has no value to call a method on.
                 guard case .structure(let id)? = typeID, !declarations.types.hasFailed(named: id.name) else { continue }
                 for case .function(let member) in members {
+                    guard case .body = member.implementation else {
+                        continue
+                    }
                     _ = declareWritten(member, in: namespace(of: member, in: id))
                 }
                 // A function of the body that failed to parse might have been the one a call means.
                 for case .failed(let member) in members {
-                    guard case .function = member.parts, let name = member.name else { continue }
+                    guard case .function(_, _, .body) = member.parts, let name = member.name else {
+                        continue
+                    }
                     declarations.declareFailedMember(named: name, of: id)
                 }
             case .failed:
@@ -296,15 +305,19 @@ final class ModuleChecker {
         return main
     }
 
-    /// Reports each modifier of `function`, which the module declares outside every type's body, where only a member
-    /// takes one. The function is still declared, so its calls report nothing more.
+    /// Reports member modifiers on top-level functions.
     private func reportModifiers(of function: FuncDecl) {
         for modifier in function.modifiers {
-            let code: ErrorCode = switch modifier.kind {
-            case .static: .staticOutsideType
-            case .mutating, .consuming: .methodModifierOutsideType(modifier: modifier.kind.rawValue)
+            switch modifier.kind {
+            case .extern:
+                continue
+            case .static:
+                errors.report(.staticOutsideType, at: modifier.location)
+            case .mutating,
+                .consuming:
+                let code = ErrorCode.methodModifierOutsideType(modifier: modifier.kind.rawValue)
+                errors.report(code, at: modifier.location)
             }
-            errors.report(code, at: modifier.range)
         }
     }
 
@@ -317,14 +330,19 @@ final class ModuleChecker {
         for modifier in member.modifiers {
             if let first {
                 errors.report(.conflictingModifiers(first: first.kind.rawValue, second: modifier.kind.rawValue),
-                              at: modifier.range)
+                              at: modifier.location)
                 continue
             }
             first = modifier
             namespace = switch modifier.kind {
-            case .static: .staticMembers(of: id)
-            case .mutating: .methods(of: id, receiver: .mutable)
-            case .consuming: .methods(of: id, receiver: .owned)
+            case .static:
+                .staticMembers(of: id)
+            case .mutating:
+                .methods(of: id, receiver: .mutable)
+            case .consuming:
+                .methods(of: id, receiver: .owned)
+            case .extern:
+                preconditionFailure("External functions are excluded before declaring members")
             }
         }
         return namespace
@@ -340,14 +358,15 @@ final class ModuleChecker {
         let signature = Signature(name: namespace.signatureName(of: function.name), target: .callee(.function(id)),
                                   parameters: parameters, result: declaredResult(of: function, id, insideBodyOf: owner),
                                   namespace: namespace)
-        functions.append(DeclaredFunction(signature: signature, kind: .written(function)))
+        functions.append(DeclaredFunction(signature: signature, kind: .function(function)))
 
         return switch namespace {
-        case .module: declare(signature, at: function.nameRange) ? id : nil
+        case .module:
+            declare(signature, at: function.identifier.location) ? id : nil
         case .staticMembers(let owner):
-            declareStatic(signature, named: function.name, of: owner, at: function.nameRange) ? id : nil
+            declareStatic(signature, named: function.name, of: owner, at: function.identifier.location) ? id : nil
         case .methods(let owner, _):
-            declareMethod(signature, named: function.name, of: owner, at: function.nameRange) ? id : nil
+            declareMethod(signature, named: function.name, of: owner, at: function.identifier.location) ? id : nil
         }
     }
 
@@ -355,7 +374,7 @@ final class ModuleChecker {
     /// reach it. One that takes the same arguments as an earlier one is reported at `nameRange`, and so is one whose
     /// name a field of the struct has.
     private func declareMethod(_ signature: Signature, named name: String, of owner: StructID,
-                               at nameRange: SourceRange) -> Bool {
+                               at nameRange: SourceLocation) -> Bool {
         if declarations.hasField(named: name, of: owner) {
             let typeName = declarations.typeName(of: .named(.structure(owner)))
             errors.report(.fieldAndMethodShareName(name: name, type: typeName), at: nameRange)
@@ -386,7 +405,7 @@ final class ModuleChecker {
     /// calls can reach it. One that takes the same arguments as an earlier one is reported at `nameRange`, since no
     /// call could tell the two apart.
     private func declareStatic(_ signature: Signature, named name: String, of owner: StructID,
-                               at nameRange: SourceRange) -> Bool {
+                               at nameRange: SourceLocation) -> Bool {
         let isDeclared = declarations.declareStatic(signature, named: name, of: owner)
         if !isDeclared { errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: nameRange) }
         return isDeclared
@@ -394,11 +413,12 @@ final class ModuleChecker {
 
     /// Declares `function`, a C function that only `unsafe` code calls. Reports a language other than C, a parameter
     /// or a result that C can't pass, and a C function whose name another has, since both would be one C symbol.
-    private func declareExternal(_ function: ExternFuncDecl) {
+    private func declareExternal(_ function: FuncDecl, language: Identifier) {
         // C is the one language whose functions Rayo calls. A function in another fails, so it takes no C symbol,
         // and its uses report nothing more.
-        guard function.language == "c" else {
-            errors.report(.unknownExternLanguage(language: function.language), at: function.languageRange)
+        guard language.text == "c" else {
+            let code = ErrorCode.unknownExternLanguage(language: language.text)
+            errors.report(code, at: language.location)
             declarations.declareFailedFunction(named: function.name)
             return
         }
@@ -408,22 +428,22 @@ final class ModuleChecker {
         let parameters = function.parameters.map(cParameter(from:))
         let signature = Signature(name: function.name, target: .callee(.function(id)), parameters: parameters,
                                   result: cResult(of: function), isUnsafe: true)
-        functions.append(DeclaredFunction(signature: signature, kind: .external(function)))
+        functions.append(DeclaredFunction(signature: signature, kind: .function(function)))
 
         // A C function whose name another has already is reported, and fails, so no call reaches it.
         guard cFunctions[function.name] == nil else {
-            errors.report(.cSymbolDeclaredTwice(name: function.name), at: function.nameRange)
+            errors.report(.cSymbolDeclaredTwice(name: function.name), at: function.identifier.location)
             rejectedCFunctions.insert(id)
             return
         }
         cFunctions[function.name] = CFunction(id: id, signature: signature, declaration: function)
-        _ = declare(signature, at: function.nameRange)
+        _ = declare(signature, at: function.identifier.location)
     }
 
     /// Declares the function `signature` describes, whose name the source writes at `nameRange`, and returns whether
     /// calls can reach it by its name. Reports a function whose name belongs to a type, which calls still reach, and
     /// one that takes arguments as a function before it does, which they don't.
-    private func declare(_ signature: Signature, at nameRange: SourceRange) -> Bool {
+    private func declare(_ signature: Signature, at nameRange: SourceLocation) -> Bool {
         let isDeclared = declarations.declare(signature)
         if declarations.kind(of: signature.name) == .type {
             // A function whose name belongs to a type is reported, and still declared: a call looks up functions
@@ -444,7 +464,7 @@ final class ModuleChecker {
     /// more.
     private func parameter(from parameter: Param, insideBodyOf owner: StructID?) -> Parameter {
         // A default value is reported, since every call writes every argument.
-        if let defaultValue = parameter.defaultValue { errors.report(.defaultArgument, at: defaultValue.range) }
+        if let defaultValue = parameter.defaultValue { errors.report(.defaultArgument, at: defaultValue.location) }
 
         // Resolve the type the parameter is written with, and the convention its reference, or the lack of one, says.
         let convention: ParameterConvention = switch parameter.convention {
@@ -456,11 +476,11 @@ final class ModuleChecker {
         // A parameter of type Void is reported and keeps no type, since no local holds a Void value.
         if type == .void {
             let code = ErrorCode.voidParameter(name: parameter.name, type: declarations.typeName(of: .void))
-            errors.report(code, at: parameter.type.range)
+            errors.report(code, at: parameter.type.location)
             type = nil
         }
         // So is one too large for the stack, where the call's argument lies.
-        if let resolved = type, !declarations.fitsOnStack(resolved, at: parameter.type.range, reporting: errors) {
+        if let resolved = type, !declarations.fitsOnStack(resolved, at: parameter.type.location, reporting: errors) {
             type = nil
         }
         // Only a built-in is lent a temporary.
@@ -476,10 +496,10 @@ final class ModuleChecker {
 
         // A reference is named as the source writes it, and any other type by its name.
         if parameter.convention != .owned {
-            errors.report(.unsupportedCType(type: .named(written.spelledType)), at: written.range)
+            errors.report(.unsupportedCType(type: .named(written.spelledType)), at: written.location)
             parameter.type = nil
         } else if !type.passesToC {
-            errors.report(.unsupportedCType(type: declarations.typeName(of: type)), at: written.type.range)
+            errors.report(.unsupportedCType(type: declarations.typeName(of: type)), at: written.type.location)
             parameter.type = nil
         }
         return parameter
@@ -487,12 +507,12 @@ final class ModuleChecker {
 
     /// The result type that the C function `function` declares: Void where none is written. A type that C can't
     /// return is reported, and fails the declaration.
-    private func cResult(of function: ExternFuncDecl) -> DeclaredResult {
+    private func cResult(of function: FuncDecl) -> DeclaredResult {
         guard let written = function.result else { return .type(.void) }
         // A written type that names no type was reported where it is written.
         guard let type = declarations.resolve(written, insideBodyOf: nil, reporting: errors) else { return .failed }
         guard type == .void || type.passesToC else {
-            errors.report(.unsupportedCType(type: declarations.typeName(of: type)), at: written.range)
+            errors.report(.unsupportedCType(type: declarations.typeName(of: type)), at: written.location)
             return .failed
         }
         return .type(type)
@@ -503,28 +523,31 @@ final class ModuleChecker {
     private func declaredResult(of function: FuncDecl, _ id: FunctionID, insideBodyOf owner: StructID?)
         -> DeclaredResult {
         let isMain = allowsEntryPoint && owner == nil && function.name == "main"
-        // Without `->`, a body that is a single expression gives the result type, except `main`'s; any other
-        // function returns Void.
+        // An implicit return determines the result type of a function without a written result.
         guard let written = function.result else {
-            return !isMain && function.body.singleExpression != nil ? .givenByBody(id) : .type(.void)
+            if !isMain, case .body(let body) = function.implementation, body.implicitReturn != nil {
+                return .givenByBody(id)
+            }
+            return .type(.void)
         }
         // A written type that names no type was reported where it is written.
         guard let type = declarations.resolve(written, insideBodyOf: owner, reporting: errors) else { return .failed }
         // A `main` that returns a value is reported.
         if isMain && type != .void {
-            errors.report(.mainReturnsNonVoid(type: declarations.typeName(of: .void)), at: written.range)
+            errors.report(.mainReturnsNonVoid(type: declarations.typeName(of: .void)), at: written.location)
             return .failed
         }
         // A result lies on the stack of the function that calls it, so one too large for it is reported.
-        guard declarations.fitsOnStack(type, at: written.range, reporting: errors) else {
+        guard declarations.fitsOnStack(type, at: written.location, reporting: errors) else {
             return .tooLargeForStack(type)
         }
         return .type(type)
     }
 
-    /// The source text that `range` covers, on one line, for an error to name it by.
-    func spelling(of range: SourceRange) -> String {
-        module.spelling(of: range)
+    /// Formats the selected code for inclusion in a diagnostic message.
+    func diagnosticText(at location: borrowing SourceLocation) -> String {
+        let file = module.tokenizedFile(withID: location.file)
+        return DiagnosticSourceFormatter(file: file).format(location)
     }
 
     /// Report a missing entry point unless an earlier error could have hidden its declaration.
@@ -532,27 +555,37 @@ final class ModuleChecker {
         guard main == nil, !mainMayHaveFailed else {
             return
         }
-        let start = SourceLocation(line: 1, column: 1, offset: 0)
-        errors.report(.noMain, at: SourceRange(start, start))
+        let start = SourceCoordinate(line: 1, column: 1, offset: 0)
+        errors.report(.noMain, at: SourceLocation(start, start))
     }
 
     /// A malformed function or an unresolved `static if` can hide the program's entry point.
     private var mainMayHaveFailed: Bool {
         let failedToParse = topLevel.kept.contains { declaration in
-            guard case .failed = declaration else { return false }
+            guard case .failed = declaration.kind else {
+                return false
+            }
             return Self.mayDeclareMain(declaration)
         }
         return failedToParse || topLevel.unresolved.contains(where: Self.mayDeclareMain)
     }
 
-    /// Whether `declaration` may declare a `main`: a function named `main`, or one that failed to parse before its
-    /// name.
+    /// Only a Rayo function can provide the executable's entry point.
     private static func mayDeclareMain(_ declaration: Declaration) -> Bool {
-        switch declaration {
-        case .function(let function): function.name == "main"
+        switch declaration.kind {
+        case .function(let function):
+            guard case .body = function.implementation else {
+                return false
+            }
+            return function.name == "main"
         case .failed(let failed):
-            if case .function = failed.parts { failed.name == nil || failed.name == "main" } else { false }
-        case .externFunction, .structure, .enumeration: false
+            guard case .function(_, _, .body) = failed.parts else {
+                return false
+            }
+            return failed.name == nil || failed.name == "main"
+        case .structure,
+            .enumeration:
+            return false
         }
     }
 
@@ -589,23 +622,27 @@ final class ModuleChecker {
     private func checkBody(of id: FunctionID) -> BodyCheck {
         let function = function(id)
         return switch function.kind {
-        // A function the source writes has the body its declaration holds.
-        case .written(let declaration): checkBody(of: declaration, as: function.signature)
-        // A primary initializer has no body, and makes its struct.
-        case .primaryInitializer(let id), .enumCase(let id, _): BodyCheck(result: .named(.structure(id)), body: nil)
-        // A C function's body is C's, and its declaration gives its result type.
-        case .external: BodyCheck(result: function.signature.result.type, body: nil)
+        case .function(let declaration):
+            switch declaration.implementation {
+            case .body(let block):
+                checkBody(block, of: declaration, as: function.signature)
+            case .external:
+                BodyCheck(result: function.signature.result.type, body: nil)
+            }
+        case .primaryInitializer(let id),
+            .enumCase(let id, _):
+            BodyCheck(result: .named(.structure(id)), body: nil)
         }
     }
 
     /// Checks the body that `function` writes, with its parameters as its first locals, as the body of the function
     /// that `signature` declares.
-    private func checkBody(of function: FuncDecl, as signature: Signature) -> BodyCheck {
+    private func checkBody(_ block: Block, of function: FuncDecl, as signature: Signature) -> BodyCheck {
         // Give the body a checker of its own.
         let body = BodyChecker(module: self, function: function, declaredAs: signature)
 
-        // A function not declared Void, whose body is a single expression, returns the expression's value.
-        if signature.result.type != .void, let value = function.body.singleExpression {
+        // Check an implicit return against the function's result type.
+        if signature.result.type != .void, let value = block.implicitReturn {
             let returned = body.returned(value).flatMap { fittingWhereGivenByBody($0, of: signature) }
             let statements = body.receiverUse + body.statements(returning: returned)
             return BodyCheck(result: bodyResult(of: signature, returning: returned),
@@ -613,8 +650,8 @@ final class ModuleChecker {
         }
 
         // Any other body is checked statement by statement, and a missing `return` on a path to its end is reported.
-        let statements = body.receiverUse + body.check(function.body)
-        reportMissingReturn(from: function, as: signature)
+        let statements = body.receiverUse + body.check(block)
+        reportMissingReturn(from: block, as: signature)
         return BodyCheck(result: signature.result.type, body: CheckedBody(locals: body.locals, statements: statements))
     }
 
@@ -634,16 +671,15 @@ final class ModuleChecker {
         return returned?.type
     }
 
-    /// Reports a missing `return` when a run can reach the end of `function`'s body, though the function returns a
-    /// value.
-    private func reportMissingReturn(from function: FuncDecl, as signature: Signature) {
+    /// Reports a missing return when a function that promises a value can reach its closing brace.
+    private func reportMissingReturn(from block: Block, as signature: Signature) {
         // A function that returns Void, or whose result type failed and was reported, needs no `return`; nor does a
         // body that can't run to its end.
         guard let result = signature.result.type, result != .void,
-              Reachability(target: target).canComplete(function.body) else {
+              Reachability(target: target).canComplete(block) else {
             return
         }
-        errors.report(.missingReturn(signature: "\(signature)"), at: function.body.closingBrace)
+        errors.report(.missingReturn(signature: "\(signature)"), at: block.closingBrace)
     }
 }
 
@@ -651,26 +687,44 @@ final class ModuleChecker {
 private struct DeclaredFunction {
     /// How the checker finds the function body or determines that it needs none.
     enum Kind {
-        /// The checker reads the body from the Rayo declaration.
-        case written(FuncDecl)
+        /// A function declared in the source file.
+        case function(FuncDecl)
         /// The struct's fields supply the initializer's parameters.
         case primaryInitializer(StructID)
         /// The case's payload supplies the parameters. Its position in the enum gives it a zero-based tag.
         case enumCase(StructID, tag: Int)
-        /// A linked library supplies the body of the C function.
-        case external(ExternFuncDecl)
 
         /// Keeps the details needed to compile calls after type checking.
         var functionKind: FunctionKind {
             switch self {
-            case .written: .written
-            case .primaryInitializer(let id): .primaryInitializer(id)
-            case .enumCase(let id, let tag): .enumCase(id, tag: tag)
-            case .external(let declaration): .external(symbol: declaration.name)
+            case .function(let declaration):
+                switch declaration.implementation {
+                case .body:
+                    .written
+                case .external:
+                    .external(symbol: declaration.name)
+                }
+            case .primaryInitializer(let id):
+                .primaryInitializer(id)
+            case .enumCase(let id, let tag):
+                .enumCase(id, tag: tag)
             }
         }
     }
 
     var signature: Signature
     var kind: Kind
+}
+
+private extension Block {
+    /// A standalone unsafe block runs its statements, including any explicit returns from the function.
+    var implicitReturn: Expr? {
+        guard let expression = singleExpression else {
+            return nil
+        }
+        if case .unsafeBlock = expression.kind {
+            return nil
+        }
+        return expression
+    }
 }

@@ -13,13 +13,15 @@ Code a reader takes in at a glance: each stage its own questions, each file one 
 
 ## Files
 
-- **A file holds one primary type and is named after it.** Its parts stay with it, its kind enum, a case's payload or a private helper, when nothing else stores them. A private extension of another type may sit in the file that uses it.
-- **Every other type gets a file of its own**, however small: one that several types store, or one that is only thrown, returned or passed. A family of them shares a directory, such as `AST/`.
-- **A type may spread over `Type+Area.swift` files**, one area of its job or one conformance each, with its stored properties in `Type.swift`.
+- **Group types by the concept they describe.** Keep a declaration with its related kinds, payloads and short extensions. For example, `FieldDecl.swift` holds the field and its mutability keywords. `EnumDecl.swift` holds the enum, its cases and their payloads.
+- **Name the file after the main type or the shared concept.** For example, `Operators.swift` can hold unary, binary and assignment operators.
+- **Split a file when a distinct responsibility becomes easier to find on its own.** For a large extension, use `Type+Area.swift` and keep stored properties in `Type.swift`.
 
 ## Types
 
 **A type does one job: it has one reason to change.** By the **reasons-to-change test**, two pieces of code are one job when the same future requirement would change both. A group of members with state the rest doesn't touch, or a name that needs *and* or a vague noun such as *Manager*, shows a second job: it becomes a type of its own, with its own state and a narrow interface. Moving members to an extension file is no split.
+
+**Declare each enum case on its own line with its own `case` keyword.** Separate logical groups with a blank line.
 
 ## Functions
 
@@ -35,6 +37,20 @@ Code a reader takes in at a glance: each stage its own questions, each file one 
 **A body with several steps runs them as blocks separated by one blank line**, each block one step. A leaf's block opens with a comment when its step isn't plain from its lines, and a case or branch whose rule a reader couldn't read off its condition carries a comment saying the rule. An orchestrator's call names say its steps.
 
 ## Lines
+
+**Write one pattern per line in a `switch`.** Group patterns that share a body under one `case`. Indent each additional pattern one level and put the body on its own line, even for a single expression.
+
+```swift
+switch kind {
+case .intLiteral,
+    .boolLiteral,
+    .name(.unqualified, _),
+    .name(.implicit, _):
+    []
+case .name(.explicit(let base), _):
+    [.expression(base)]
+}
+```
 
 **A line does one thing a reader takes in at once, and fits in 120 columns.** A chain a reader has to unpick becomes a named step or a named local.
 

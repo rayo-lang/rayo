@@ -32,7 +32,7 @@ extension ChangeablePlaceRules {
         else {
             return nil
         }
-        guard holdsParts else { return refuse(refusal(toChange: value), at: expr.range) }
+        guard holdsParts else { return refuse(refusal(toChange: value), at: expr.location) }
         return temporary
     }
 
@@ -51,14 +51,14 @@ extension ChangeablePlaceRules {
     }
 
     /// Whether the place may start from `local`. One that changes only part of it has it checked last.
-    func admits(_ local: LocalID, at range: SourceRange, holdsParts: Bool) -> Bool {
+    func admits(_ local: LocalID, at range: SourceLocation, holdsParts: Bool) -> Bool {
         guard !holdsParts, let refusal = refusal(toChange: local, holdsParts: false) else { return true }
         expressions.module.errors.report(refusal, at: range)
         return false
     }
 
     /// Admits a `var` field alone, since a `let` field never changes, whatever holds it.
-    func admits(_ field: Field, at nameRange: SourceRange) -> Bool {
+    func admits(_ field: Field, at nameRange: SourceLocation) -> Bool {
         guard field.kind == .var else {
             expressions.module.errors.report(.changeOfLetField(field: field.name), at: nameRange)
             return false
@@ -67,17 +67,17 @@ extension ChangeablePlaceRules {
     }
 
     /// Refuses a value property, such as an array's count, whose value no place holds, so nothing in it changes.
-    func place(holding property: CheckedExpr, at nameRange: SourceRange) -> TypedPlace? {
+    func place(holding property: CheckedExpr, at nameRange: SourceLocation) -> TypedPlace? {
         refuse(.changeOfCount, at: nameRange)
     }
 
     /// The error for a change of `temporary`, which ends with its statement, so the change would do nothing.
     func refusal(toChange temporary: CheckedExpr) -> ErrorCode {
-        .assignToTemporary(temporary: expressions.module.spelling(of: temporary.range))
+        .assignToTemporary(temporary: expressions.module.diagnosticText(at: temporary.range))
     }
 
     /// Reports why the place can't change, and returns nil in place of the place.
-    func refuse(_ error: ErrorCode, at range: SourceRange) -> TypedPlace? {
+    func refuse(_ error: ErrorCode, at range: SourceLocation) -> TypedPlace? {
         expressions.module.errors.report(error, at: range)
         return nil
     }

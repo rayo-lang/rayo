@@ -223,10 +223,13 @@ let package = Package(
         ]),
         .target(
             name: "RayoSyntaxTestSupport",
-            dependencies: ["RayoDiagnostics", "RayoSyntax"],
+            dependencies: ["RayoDiagnostics", "RayoSource", "RayoSyntax"],
             path: "Tests/RayoSyntaxTestSupport",
         ),
-        .testTarget(name: "RayoSyntaxTests", dependencies: ["RayoDiagnostics", "RayoSyntax", "RayoSyntaxTestSupport"]),
+        .testTarget(
+            name: "RayoSyntaxTests",
+            dependencies: ["RayoDiagnostics", "RayoSource", "RayoSyntax", "RayoSyntaxTestSupport"]
+        ),
         .target(name: "SnapshotTesting", path: "Tests/SnapshotTesting"),
         .target(
             name: "RayoSemaTestSupport",

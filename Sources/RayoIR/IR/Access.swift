@@ -8,9 +8,9 @@ public struct Access: Equatable, Sendable {
     /// already holds it, so an access, and each effect that begins one, takes no more memory for it.
     public var isAddressed: Bool
     public var place: Place
-    public var range: SourceRange
+    public var range: SourceLocation
 
-    public init(_ kind: AccessKind, to place: Place, at range: SourceRange, isAddressed: Bool = false) {
+    public init(_ kind: AccessKind, to place: Place, at range: SourceLocation, isAddressed: Bool = false) {
         self.kind = kind
         self.place = place
         self.range = range

@@ -71,7 +71,7 @@ extension FunctionLowering {
     }
 
     /// Starts the life of `local`, which the source declares at `range`, and stores `value` in it when there is one.
-    private mutating func lowerDeclaration(of local: LocalID, at range: SourceRange, givenBy value: CheckedExpr?) {
+    private mutating func lowerDeclaration(of local: LocalID, at range: SourceLocation, givenBy value: CheckedExpr?) {
         if let value, case .place(let source, .lendForChange) = value.kind {
             let borrowed = place(of: source)
             // A nested match reborrows its payload and keeps the enclosing match live.
@@ -109,7 +109,7 @@ extension FunctionLowering {
     }
 
     /// Reading the hidden subject extends its borrow through the last operation of the guard.
-    private mutating func keepAlive(_ place: consuming Place, at range: consuming SourceRange) {
+    private mutating func keepAlive(_ place: consuming Place, at range: consuming SourceLocation) {
         builder.emit(.operand(.read(consume place, at: range)), into: nil, range: range)
     }
 

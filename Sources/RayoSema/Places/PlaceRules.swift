@@ -18,16 +18,16 @@ protocol PlaceRules {
 
     /// Whether a place may start from `local`, which the source names at `range`, reporting why where it may not. The
     /// flag says whether the place goes on into a field or an element of the local.
-    func admits(_ local: LocalID, at range: SourceRange, holdsParts: Bool) -> Bool
+    func admits(_ local: LocalID, at range: SourceLocation, holdsParts: Bool) -> Bool
 
     /// The error to report where a place starts from `name`, a bare name that names no place.
     func error(naming nonPlace: NonPlaceName, _ name: String) -> ErrorCode
 
     /// Whether a place may go into a field, reporting why where it may not.
-    func admits(_ field: Field, at nameRange: SourceRange) -> Bool
+    func admits(_ field: Field, at nameRange: SourceLocation) -> Bool
 
     /// The place that holds `property`, the value of a value property whose name the source writes at `nameRange`,
     /// where the source names it as a place or goes on from it, as in `copy a.count`. Returns nil once it has reported
     /// why the position can't name it.
-    func place(holding property: CheckedExpr, at nameRange: SourceRange) -> TypedPlace?
+    func place(holding property: CheckedExpr, at nameRange: SourceLocation) -> TypedPlace?
 }

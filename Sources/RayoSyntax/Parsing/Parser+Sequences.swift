@@ -10,12 +10,12 @@ extension Parser {
     mutating func parseLines<T, Failure: Error>(
         ifUnended unended: borrowing ErrorCase,
         _ item: borrowing (inout Parser) throws(Failure) -> T,
-        ifFailed failed: borrowing (Failure, SourceRange) -> T?,
+        ifFailed failed: borrowing (Failure, SourceLocation) -> T?,
     ) -> [T] {
         var items: [T] = []
         skipSeparators()
-        while !current.isPunct(.rbrace) && !atEnd {
-            let start = current.range
+        while !current.isPunct(.rbrace) && !reachedEof {
+            let start = current.location
             do {
                 items.append(try item(&self))
                 // An item that runs on past its end is kept, and the rest of it reported and skipped.
@@ -27,7 +27,7 @@ extension Parser {
                 // An item that failed is skipped, up to its end, and kept as `failed` says. The item covers at least
                 // its first token, which it either read or the skipping did.
                 recover()
-                if let kept = failed(error, range(from: start)) { items.append(consume kept) }
+                if let kept = failed(error, location(from: start)) { items.append(consume kept) }
             }
             skipSeparators()
         }
@@ -50,10 +50,11 @@ extension Parser {
         return items
     }
 
-    /// After the `(` of a declaration's header: parses its comma-separated parameters or fields into `items`, and the
-    /// `)`. An item that fails is kept as a failed one, and the parser goes on to the next.
-    mutating func parseHeaderList<T: Sendable>(
-        into items: inout [HeaderItem<T>], ifUnclosed unclosed: borrowing ErrorCase,
+    /// Reads function parameters or struct fields through the closing `)`.
+    /// A placeholder preserves each invalid item's position in the list.
+    mutating func parseParametersOrFields<T: Sendable>(
+        into items: inout [HeaderItem<T>],
+        ifUnclosed unclosed: borrowing ErrorCase,
         _ item: borrowing (inout Parser) throws(ParseFailure) -> T,
     ) throws(ParseFailure) {
         while !current.isPunct(.rparen) {
@@ -63,16 +64,19 @@ extension Parser {
             } catch {
                 skipFailedItem(openedSince: start)
                 items.append(.failed)
-                guard current.isPunct(.comma) || current.isPunct(.rparen) else { throw error }
+                guard current.isPunct(.comma) || current.isPunct(.rparen) else {
+                    throw error
+                }
             }
-            // An item without a comma after it is the last.
-            if !consume(.comma) { break }
+            if !consume(.comma) {
+                break
+            }
         }
         try expect(.rparen, else: unclosed)
     }
 
-    /// Skips the rest of a failed header item, which began at the token at `start`, up to the comma or `)` after it.
-    /// A `{` stops it only where the list's `)` isn't ahead, since then the `{` may begin the body.
+    /// Skips a malformed parameter or field up to the next comma or closing parenthesis.
+    /// If the closing parenthesis is missing, the opening brace can start the declaration's body.
     private mutating func skipFailedItem(openedSince start: borrowing Int) {
         let open = bracketsLeftOpen(since: start)
         let listClosesAhead = closingParenthesisAhead(insideBrackets: open) != nil
@@ -113,7 +117,7 @@ extension Parser {
     /// file, or one of `stops` outside the item's brackets. `open` counts those it opened before it failed.
     mutating func recover(upTo stops: borrowing [Punct] = [], insideBrackets open: consuming Int = 0) {
         var depth = open
-        while !atEnd {
+        while !reachedEof {
             // Outside the item's brackets, the end of its statement or one of `stops` ends it.
             if depth == 0, atStatementEnd || stops.contains(where: current.isPunct) { return }
             // Every other token is skipped, a bracket with all it holds, and a stray closer on its own.

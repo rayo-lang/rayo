@@ -9,7 +9,7 @@ struct AssignmentChecker {
 
     /// Checks an assignment, or a compound assignment such as `+=`. The value is checked even when the target can't
     /// be assigned, so mistakes in it are still reported.
-    func assign(_ valueExpr: Expr, op: AssignOperator, to target: Expr, in range: SourceRange) -> CheckedStmt? {
+    func assign(_ valueExpr: Expr, op: AssignOperator, to target: Expr, in range: SourceLocation) -> CheckedStmt? {
         let current = changedPlace(target)
         let value = checkAssigned(valueExpr, by: op, to: current?.type)
         guard let current, let value else { return nil }
@@ -38,7 +38,7 @@ struct AssignmentChecker {
     /// Checks a compound assignment such as `x += 1` the way it checks the operation it applies, `x + 1`, so it
     /// reports the same mistakes in the operands.
     private func compoundAssign(_ value: CheckedExpr, _ op: CheckedBinaryOperator, spelled: String,
-                                to place: TypedPlace, in range: SourceRange) -> CheckedStmt? {
+                                to place: TypedPlace, in range: SourceLocation) -> CheckedStmt? {
         // The operator reads the target as its left operand. Operands the operator doesn't take were reported.
         let target = BarePlace(place: place.place, placeType: place.type, range: place.place.range)
         guard let current = expressions.given(target, to: .operand),

@@ -9,8 +9,8 @@ import Testing
 private func reached(
     _ source: String, prelude: String = "",
 ) -> (declared: [String], withBodies: [String]) {
-    let input = ParsedModule([Parser.parse(source).file])
-    let program = Checker.check(input, seeing: .init([Parser.parse(prelude).file], named: .std), for: .host).module
+    let input = ParsedModule([parseSource(source).file])
+    let program = Checker.check(input, seeing: .init([parseSource(prelude).file], named: .std), for: .host).module
         .withoutUnreachedFunctions()
     let ids = program.functions.ids
     let declared = ids.map { program.functions[$0].qualifiedName }
@@ -20,7 +20,7 @@ private func reached(
 
 struct UnreachedFunctionTests {
     @Test func `library main is an ordinary function and cannot make other declarations unreachable`() {
-        let file = Parser.parse("func main(_ n: Int) -> Int { n }\nfunc other() {}").file
+        let file = parseSource("func main(_ n: Int) -> Int { n }\nfunc other() {}").file
         let checked = Checker.check(.init([file]), seeing: .init([], named: .std), for: .host, as: .library)
 
         #expect(checked.diagnostics.isEmpty)

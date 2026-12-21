@@ -16,7 +16,7 @@ struct IfValue {
         /// In an expression, whose value the branch gives.
         case value(CheckedValue)
         /// In another statement, or in none, at the given place, so the branch gives Void.
-        case void(at: SourceRange)
+        case void(at: SourceLocation)
         /// Nowhere: no run reaches the branch's end, so it gives no value, and fits any type.
         case leaves
 
@@ -72,7 +72,7 @@ struct IfValue {
     let then: Branch
     let otherwise: Branch
     /// Where the source writes the whole `if`.
-    let range: SourceRange
+    let range: SourceLocation
     /// The type the one rule for values side by side picks for the branches, whether or not each can take it.
     let ruledType: RayoType?
     /// The type the branches agree on that each of them can take, or nil where they agree on none that all take.
@@ -84,7 +84,13 @@ struct IfValue {
 
     /// The `if` of `condition`, `then` and `otherwise` that the source gives at `range`, whose branches agree on a
     /// type only where each can take it, as `declarations` gives the members an implicit member names.
-    init(condition: CheckedExpr, then: Branch, otherwise: Branch, range: SourceRange, in declarations: Declarations) {
+    init(
+        condition: CheckedExpr,
+        then: Branch,
+        otherwise: Branch,
+        range: SourceLocation,
+        in declarations: Declarations,
+    ) {
         self.condition = condition
         self.then = then
         self.otherwise = otherwise

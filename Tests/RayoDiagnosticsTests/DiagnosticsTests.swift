@@ -85,9 +85,9 @@ struct DiagnosticsTests {
 }
 
 /// The range from `line`, `column` to the end of that line, in `file`.
-private func range(_ line: Int, _ column: Int, in file: SourceFileID = .compiled) -> SourceRange {
-    SourceRange(SourceLocation(line: line, column: column, offset: line * 100 + column),
-                SourceLocation(line: line, column: 99, offset: line * 100 + 99), in: file)
+private func range(_ line: Int, _ column: Int, in file: SourceFileID = .compiled) -> RayoSource.SourceLocation {
+    RayoSource.SourceLocation(SourceCoordinate(line: line, column: column, offset: line * 100 + column),
+                SourceCoordinate(line: line, column: 99, offset: line * 100 + 99), in: file)
 }
 
 struct DiagnosticTests {

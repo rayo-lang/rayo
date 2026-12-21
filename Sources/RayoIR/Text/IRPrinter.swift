@@ -212,7 +212,7 @@ public enum IRPrinter {
         return root + steps.joined()
     }
 
-    private static func text(of range: SourceRange) -> String {
+    private static func text(of range: SourceLocation) -> String {
         let file = range.file == .compiled ? "" : "#\(range.file.index) "
         return "@\(file)\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
     }

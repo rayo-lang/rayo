@@ -18,7 +18,10 @@ struct PanicEmitter {
     /// Branches to a panic for `reason` at `range` where `condition` holds, and leaves the builder in a new block
     /// where it doesn't.
     func panic(
-        if condition: IntValue<I1>, _ reason: PanicReason, at range: SourceRange, in program: borrowing ModuleEmitter,
+        if condition: IntValue<I1>,
+        _ reason: PanicReason,
+        at range: SourceLocation,
+        in program: borrowing ModuleEmitter,
     ) {
         // Split on the condition into two blocks appended at the function's end.
         let panicBlock = program.context.appendBlock(named: "panic", to: llvmFunction)

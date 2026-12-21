@@ -80,11 +80,11 @@ public enum TokenKind: Sendable, Hashable {
 
 public struct Token: Sendable, Hashable, CustomStringConvertible {
     public var kind: TokenKind
-    public var range: SourceRange
+    public var location: SourceLocation
 
-    public init(_ kind: consuming TokenKind, _ range: consuming SourceRange) {
+    public init(_ kind: consuming TokenKind, _ location: consuming SourceLocation) {
         self.kind = kind
-        self.range = range
+        self.location = location
     }
 
     public var description: String {

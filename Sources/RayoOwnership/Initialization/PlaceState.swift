@@ -8,13 +8,13 @@ struct PlaceState: Equatable {
     var isUnassignedOnSomePath: Bool
     /// The ranges of the moves after which no assignment gives the place a value on some path to the point.
     /// Lowering gives each move a range of its own.
-    var moves: Set<SourceRange>
+    var moves: Set<SourceLocation>
 
     static let initialized = PlaceState(holdsValueOnSomePath: true, isUnassignedOnSomePath: false, moves: [])
     static let declared = PlaceState(holdsValueOnSomePath: false, isUnassignedOnSomePath: true, moves: [])
 
     /// The state after the move at `range`, which takes the place's value on the paths where it holds one.
-    func moved(at range: SourceRange) -> PlaceState {
+    func moved(at range: SourceLocation) -> PlaceState {
         PlaceState(holdsValueOnSomePath: false, isUnassignedOnSomePath: isUnassignedOnSomePath,
                    moves: holdsValueOnSomePath ? moves.union([range]) : moves)
     }

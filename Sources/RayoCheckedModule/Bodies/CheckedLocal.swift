@@ -6,9 +6,9 @@ public struct CheckedLocal: Sendable {
     public var type: RayoType
     public var kind: LocalKind
     /// Where the source declares the local's name.
-    public var range: SourceRange
+    public var range: SourceLocation
 
-    public init(name: String, type: RayoType, kind: LocalKind, range: SourceRange) {
+    public init(name: String, type: RayoType, kind: LocalKind, range: SourceLocation) {
         self.name = name
         self.type = type
         self.kind = kind

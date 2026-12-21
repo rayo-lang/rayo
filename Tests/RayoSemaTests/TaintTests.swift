@@ -8,7 +8,7 @@ import RayoSyntaxTestSupport
 /// The names of the functions that `source` declares in the program it checks to, and the names of those it holds a
 /// body for.
 private func checked(_ source: String) -> (declared: [String], withBodies: [String]) {
-    let input = ParsedModule([Parser.parse(source).file])
+    let input = ParsedModule([parseSource(source).file])
     let program = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host).module
     let ids = ownFunctions(of: program)
     return (ids.map { program.functions[$0].name }, ids.filter { program.bodies[$0] != nil }.map {
@@ -92,14 +92,14 @@ struct TaintTests {
     }
 
     @Test func `a function whose declaration fails to check keeps its ID, with no declaration`() {
-        let file = Parser.parse("func a(_ n: Nope) {}\nfunc main() {\n    b()\n}\nfunc b() {}").file
+        let file = parseSource("func a(_ n: Nope) {}\nfunc main() {\n    b()\n}\nfunc b() {}").file
         let program = Checker.check(.init([file]), seeing: .init([standInPrelude], named: .std), for: .host).module
         #expect(ownFunctions(of: program).map(\.index) == [1, 2])
         #expect(ownFunctions(of: program).filter { program.bodies[$0] != nil }.map(\.index) == [1, 2])
     }
 
     @Test func `a use of a parameter whose type failed taints the body`() {
-        let file = Parser.parse("func f(n: Nope) {\n    g(n)\n    g(1)\n}\nfunc g(_ x: Int) {}").file
+        let file = parseSource("func f(n: Nope) {\n    g(n)\n    g(1)\n}\nfunc g(_ x: Int) {}").file
         let checker = ModuleChecker.checkedModule(.init([file]), beside: .init([], named: .std), for: .host).module
         #expect(checker.errors.taints.functions == [FunctionID(index: 0)])
     }
@@ -111,11 +111,16 @@ struct UntaintedFailureTests {
     @Test func `a statement left out where no body is tainted stops the compiler`() async throws {
         let exit = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
             // A `break` outside a loop fails, and is left out.
-            let file = Parser.parse("func main() {\n    break\n}").file
-            guard case .declaration(.function(let main)) = file.items.first else { return }
+            let file = parseSource("func main() {\n    break\n}").file
+            guard case .declaration(let declaration) = file.items.first,
+                  case .function(let main) = declaration.kind,
+                  case .body(let block) = main.implementation else {
+                return
+            }
+
             let checker = ModuleChecker(.init([file]), for: .host)
             let body = BodyChecker(module: checker, function: main, declaredAs: signature(returning: .void))
-            _ = body.check(main.body)
+            _ = body.check(block)
         }
         #expect(try stoppedForUntaintedFailure(exit))
     }
@@ -123,8 +128,12 @@ struct UntaintedFailureTests {
     @Test func `a single expression left out where no body is tainted stops the compiler`() async throws {
         let exit = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
             // A body whose single expression failed returns nothing.
-            let file = Parser.parse("func f() -> Int { 1 }").file
-            guard case .declaration(.function(let function)) = file.items.first else { return }
+            let file = parseSource("func f() -> Int { 1 }").file
+            guard case .declaration(let declaration) = file.items.first,
+                  case .function(let function) = declaration.kind else {
+                return
+            }
+
             let checker = ModuleChecker(.init([file]), for: .host)
             let body = BodyChecker(module: checker, function: function, declaredAs: signature(returning: .int))
             _ = body.statements(returning: nil)

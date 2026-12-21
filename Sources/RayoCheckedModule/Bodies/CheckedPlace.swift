@@ -23,7 +23,7 @@ public struct CheckedPlace: Sendable {
     }
 
     /// Where the source names the whole place.
-    public var range: SourceRange {
+    public var range: SourceLocation {
         switch steps.last {
         case .field(_, let range)?, .element(_, _, let range)?, .payload(_, _, let range)?:
             range
@@ -40,15 +40,15 @@ public struct CheckedPlace: Sendable {
 /// What a place starts from.
 public enum CheckedPlaceRoot: Sendable {
     /// A local, which the source names at `range`.
-    case local(LocalID, range: SourceRange)
+    case local(LocalID, range: SourceLocation)
     /// A value that no local holds, such as a call's result, which lowering holds in a temporary.
     case temporary(CheckedExpr)
     /// The place at the address the value of a pointer holds, which the source names as the pointer's `pointee` at
     /// `range`. Nothing the compiler tracks holds the place, so code may change it whatever holds the pointer.
-    case pointee(of: CheckedExpr, range: SourceRange)
+    case pointee(of: CheckedExpr, range: SourceLocation)
 
     /// Where the source names the root.
-    public var range: SourceRange {
+    public var range: SourceLocation {
         switch self {
         case .local(_, let range), .pointee(_, let range): range
         case .temporary(let value): value.range

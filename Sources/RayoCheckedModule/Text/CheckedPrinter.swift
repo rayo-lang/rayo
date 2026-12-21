@@ -232,7 +232,7 @@ public struct CheckedPrinter: ~Copyable {
         lines.append(String(repeating: "  ", count: depth) + text)
     }
 
-    private func text(of range: SourceRange) -> String {
+    private func text(of range: SourceLocation) -> String {
         "@\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
     }
 

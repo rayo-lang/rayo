@@ -10,14 +10,14 @@ import RayoSource
 
 /// An error at `line` of the file.
 private func error(on line: Int) -> Diagnostic {
-    let start = SourceLocation(line: line, column: 1, offset: line * 10)
-    return Diagnostic(.noMain, at: SourceRange(start, start))
+    let start = SourceCoordinate(line: line, column: 1, offset: line * 10)
+    return Diagnostic(.noMain, at: RayoSource.SourceLocation(start, start))
 }
 
 /// A warning at `line` of the file. No code is a warning, so it takes an error's code.
 private func warning(on line: Int) -> Diagnostic {
-    let start = SourceLocation(line: line, column: 1, offset: line * 10)
-    return Diagnostic(.noMain, severity: .warning, at: SourceRange(start, start))
+    let start = SourceCoordinate(line: line, column: 1, offset: line * 10)
+    return Diagnostic(.noMain, severity: .warning, at: RayoSource.SourceLocation(start, start))
 }
 
 private let emptyMain = Array("func main() {}".utf8)

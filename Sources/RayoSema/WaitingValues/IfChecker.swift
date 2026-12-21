@@ -13,7 +13,7 @@ struct IfChecker {
 
     /// Checks `ifExpr`, which the source gives at `range`, on its own: its condition, and each branch's statements,
     /// with the value each branch ends in left to wait for the `if`'s position.
-    func value(of ifExpr: IfExpr, in range: SourceRange) -> IfValue? {
+    func value(of ifExpr: IfExpr, in range: SourceLocation) -> IfValue? {
         let condition = expressions.check(ifExpr.condition, expecting: Expectation(.bool, at: .operand))
         let then = branch(ifExpr.then)
 
@@ -55,7 +55,7 @@ struct IfChecker {
 
         // A branch that ends in another statement, or holds none, gives Void.
         let statements = bodyChecker.check(block.statements[...])
-        let end = block.statements.last?.range ?? block.closingBrace
+        let end = block.statements.last?.location ?? block.closingBrace
         return IfValue.Branch(statements: statements, end: .void(at: end))
     }
 
@@ -125,7 +125,7 @@ struct IfChecker {
 
     /// The branch of `statements` that gives Void, where the type `expected` names takes Void. Reports the mismatch
     /// at `end`, where the branch ends, when it doesn't.
-    private func voidBranch(of statements: [CheckedStmt], endingAt end: SourceRange,
+    private func voidBranch(of statements: [CheckedStmt], endingAt end: SourceLocation,
                             expecting expected: Expectation) -> CheckedBranch? {
         guard expressions.fits(.void, at: end, expected) else { return nil }
         return CheckedBranch(statements: statements, value: nil)

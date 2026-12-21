@@ -23,13 +23,13 @@ struct TokenTests {
 
     @Test(arguments: Punct.allCases)
     func `each punctuation lexes as one token, however close the words around it`(punct: Punct) {
-        let (lexed, _) = Lexer.tokenize("a\(punct.rawValue)b")
+        let (lexed, _) = tokenize("a\(punct.rawValue)b")
         #expect(lexed.map(\.kind) == [.identifier("a"), .punct(punct), .identifier("b"), .eof])
     }
 
     @Test(arguments: Punct.allCases)
     func `each punctuation lexes as one token at the end of the file`(punct: Punct) {
-        let (lexed, _) = Lexer.tokenize("a\(punct.rawValue)")
+        let (lexed, _) = tokenize("a\(punct.rawValue)")
         #expect(lexed.map(\.kind) == [.identifier("a"), .punct(punct), .eof])
     }
 
@@ -39,7 +39,7 @@ struct TokenTests {
     ) {
         let longer = keyword.rawValue + "s"
         let shorter = String(keyword.rawValue.dropLast())
-        let (lexed, _) = Lexer.tokenize("\(keyword.rawValue) \(longer) \(shorter)")
+        let (lexed, _) = tokenize("\(keyword.rawValue) \(longer) \(shorter)")
         #expect(lexed.map(\.kind) == [.keyword(keyword), .identifier(longer), .identifier(shorter), .eof])
     }
 
@@ -48,7 +48,7 @@ struct TokenTests {
     }
 
     @Test func `keywords and identifiers`() {
-        let (lexed, _) = Lexer.tokenize("let borrows copy consume struct self mutable owned mutating ref")
+        let (lexed, _) = tokenize("let borrows copy consume struct self mutable owned mutating ref")
         #expect(lexed.map(\.kind) == [
             .keyword(.let), .identifier("borrows"), .keyword(.copy), .keyword(.consume), .keyword(.struct),
             .keyword(.`self`), .keyword(.mutable), .identifier("owned"), .keyword(.mutating), .keyword(.ref), .eof,
@@ -56,7 +56,7 @@ struct TokenTests {
     }
 
     @Test func `'Self' is a keyword, apart from 'self'`() {
-        let (lexed, _) = Lexer.tokenize("Self self Selfish consuming")
+        let (lexed, _) = tokenize("Self self Selfish consuming")
         #expect(lexed.map(\.kind) == [
             .keyword(.Self), .keyword(.`self`), .identifier("Selfish"), .keyword(.consuming), .eof,
         ])
@@ -93,14 +93,14 @@ struct TokenTests {
         ("a /* x /* y */", "the block comment has no closing '*/'"),
     ])
     func `a lexing error's message names what is wrong with the text`(source: String, message: String) {
-        #expect(Lexer.tokenize(source).diagnostics.map(\.code.message) == [message])
+        #expect(tokenize(source).diagnostics.map(\.code.message) == [message])
     }
 
     @Test("a character outside the grammar lexes as an unexpected character, which the parser reports", arguments: [
         "#", "?", "$", "`", "é",
     ])
     func unexpected(character: String) {
-        let (lexed, diagnostics) = Lexer.tokenize("a \(character) b")
+        let (lexed, diagnostics) = tokenize("a \(character) b")
         #expect(diagnostics.isEmpty)
         #expect(lexed.map(\.kind) == [.identifier("a"), .unexpected(character), .identifier("b"), .eof])
     }
@@ -113,13 +113,13 @@ struct TokenTests {
     ])
     func quoted(source: String, quoted: String) throws {
         // The lexer reports nothing; the parser reports the `"`.
-        let (lexed, diagnostics) = Lexer.tokenize(source)
+        let (lexed, diagnostics) = tokenize(source)
         #expect(diagnostics.isEmpty)
 
         // The token after `a` is the `"`, and it covers the quoted text.
         let token = try #require(lexed.dropFirst().first)
         #expect(token.kind == .unexpected("\""))
-        let text = Array(source.utf8)[token.range.start.offset..<token.range.end.offset]
+        let text = Array(source.utf8)[token.location.start.offset..<token.location.end.offset]
         #expect(String(decoding: text, as: UTF8.self) == quoted)
 
         #expect(lexed.last(where: { $0.kind != .eof })?.kind == .identifier("b"))
@@ -127,20 +127,20 @@ struct TokenTests {
 
     @Test("a column counts characters, not bytes")
     func columns() {
-        let (lexed, _) = Lexer.tokenize("é é")
-        #expect(lexed.map(\.range.start.column) == [1, 3, 4])
+        let (lexed, _) = tokenize("é é")
+        #expect(lexed.map(\.location.start.column) == [1, 3, 4])
     }
 }
 
 /// The codes of the errors the lexer reports for `source`.
 private func lexErrors(_ source: String) -> [ErrorCode] {
-    Lexer.tokenize(source).diagnostics.map(\.code)
+    tokenize(source).diagnostics.map(\.code)
 }
 
 /// The source text each error the lexer reports for `source` covers.
 private func lexCoveredText(_ source: String) -> [String] {
     let bytes = Array(source.utf8)
-    return Lexer.tokenize(source).diagnostics.map { diagnostic in
+    return tokenize(source).diagnostics.map { diagnostic in
         guard let range = diagnostic.range else {
             preconditionFailure("lexer errors refer to a source location")
         }

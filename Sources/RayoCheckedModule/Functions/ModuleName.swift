@@ -14,8 +14,9 @@ public struct ModuleName: Hashable, Sendable, CustomStringConvertible {
         description = name
     }
 
-    /// `name`, which the module declares, qualified by the module, such as `main.f(_: Int)`.
-    public func qualifying(_ name: String) -> String {
-        "\(description).\(name)"
+    /// Marks static functions whose first argument label could be mistaken for a method's receiver.
+    public func qualifying(_ name: borrowing String, staticFirstLabel: borrowing String? = nil) -> String {
+        let prefix = staticFirstLabel == "self" ? "static " : ""
+        return "\(prefix)\(description).\(name)"
     }
 }

@@ -45,7 +45,7 @@ enum InitializationChecker {
 /// What a use or a store in a block finds that may be an error: a use of a place that may hold no value, or a store
 /// to a local that may hold one already.
 private enum Finding {
-    case use(Place, at: SourceRange, missing: MissingValue)
+    case use(Place, at: SourceLocation, missing: MissingValue)
     case store(Destination, holding: PlaceState)
 }
 
@@ -56,7 +56,7 @@ private struct FunctionErrors {
     /// of one, or none when nothing may have assigned the local since its declaration.
     private struct Cause: Hashable {
         var place: Place
-        var moves: Set<SourceRange>
+        var moves: Set<SourceLocation>
     }
 
     let places: PlaceTypes
@@ -79,7 +79,7 @@ private struct FunctionErrors {
         }
     }
 
-    mutating func use(_ place: Place, at range: SourceRange, missing: MissingValue) {
+    mutating func use(_ place: Place, at range: SourceLocation, missing: MissingValue) {
         // The error names the local or part that may hold no value, and says how it leaves the place short.
         let missingName = name(of: missing.place)
         let code = switch missing.kind {

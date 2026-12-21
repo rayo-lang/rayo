@@ -45,7 +45,12 @@ extension FunctionEmitter {
     /// Emits the check that `value`, a UInt, is an index into an array of `count` elements, at the builder's position.
     /// The check panics with `index out of range` where the value is `count` or more, in every build, and leaves the
     /// builder in a new block.
-    func checkIndex(_ value: AnyValue, below count: Int, at range: SourceRange, in program: borrowing ModuleEmitter) {
+    func checkIndex(
+        _ value: AnyValue,
+        below count: Int,
+        at range: SourceLocation,
+        in program: borrowing ModuleEmitter,
+    ) {
         let format = types.indexFormat
         let isPastEnd = program.builder.compare(.unsignedGreaterEqual, format.value(value),
                                                 format.constant(Int128(count)))

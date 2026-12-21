@@ -23,9 +23,12 @@ public struct FunctionDeclaration: Equatable, Sendable {
         self.owner = owner
     }
 
-    /// Adding the module name makes the name unique across the program.
+    /// The name used in checked and IR output to distinguish functions across modules and types.
     public var qualifiedName: String {
-        module.qualifying(name)
+        if case .staticFunction = owner {
+            return module.qualifying(name, staticFirstLabel: parameters.first?.label)
+        }
+        return module.qualifying(name)
     }
 
     /// The name without the parameter list, keeping the type name in `Enemy.boss`.

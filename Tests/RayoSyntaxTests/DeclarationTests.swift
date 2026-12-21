@@ -6,15 +6,19 @@ import RayoSyntaxTestSupport
 /// The kind of `declaration` and the name it reached, as `struct S`, `func f` or `failed func`.
 private func summary(of declaration: Declaration) -> String {
     let name = declaration.name.map { " \($0)" } ?? ""
-    return switch declaration {
-    case .function: "func" + name
-    case .externFunction: "extern func" + name
+    return switch declaration.kind {
+    case .function(let function):
+        switch function.implementation {
+        case .body:
+            "func" + name
+        case .external:
+            "extern func" + name
+        }
     case .structure: "struct" + name
     case .enumeration: "enum" + name
     case .failed(let failed):
         switch failed.parts {
         case .function: "failed func" + name
-        case .externFunction: "failed extern func" + name
         case .structure: "failed struct" + name
         }
     }
@@ -22,15 +26,15 @@ private func summary(of declaration: Declaration) -> String {
 
 struct DeclarationTests {
     @Test func `a file keeps its declarations in source order, the failed ones among them`() {
-        let file = Parser.parse("struct A\nfunc f() {}\nstruct B(var 1)\nfunc h(x) {}\nfunc g() {}\nstruct C").file
+        let file = parseSource("struct A\nfunc f() {}\nstruct B(var 1)\nfunc h(x) {}\nfunc g() {}\nstruct C").file
         #expect(file.declarations.map(summary(of:)) == [
             "struct A", "func f", "failed struct B", "failed func h", "func g", "struct C",
         ])
     }
 
     @Test func `a struct's body holds its members in source order, the failed ones among them`() throws {
-        let file = Parser.parse("struct S {\n    func f() {}\n    struct T\n    func g(x) {}\n}").file
-        guard case .structure(let structure)? = file.declarations.first else {
+        let file = parseSource("struct S {\n    func f() {}\n    struct T\n    func g(x) {}\n}").file
+        guard case .structure(let structure)? = file.declarations.first?.kind else {
             Issue.record("expected a struct, found \(file.declarations)")
             return
         }
@@ -38,25 +42,25 @@ struct DeclarationTests {
     }
 
     @Test func `a function written 'static func' carries the modifier, at a file's top level and in a struct's body`() {
-        let file = Parser.parse("static func f() {}\nstruct S {\n    static func g() {}\n    func h() {}\n}").file
-        guard case .function(let topLevel)? = file.declarations.first,
-              case .structure(let structure)? = file.declarations.last else {
+        let file = parseSource("static func f() {}\nstruct S {\n    static func g() {}\n    func h() {}\n}").file
+        guard case .function(let topLevel)? = file.declarations.first?.kind,
+              case .structure(let structure)? = file.declarations.last?.kind else {
             Issue.record("expected a function and a struct, found \(file.declarations)")
             return
         }
         let functions = [topLevel] + structure.members.compactMap { member -> FuncDecl? in
-            if case .function(let function) = member { function } else { nil }
+            if case .function(let function) = member.kind { function } else { nil }
         }
         #expect(functions.map(\.name) == ["f", "g", "h"])
         #expect(functions.map { $0.modifiers.map(\.kind) } == [[.static], [.static], []])
-        #expect(functions[0].modifiers.map { [$0.range.start.column, $0.range.end.column] } == [[1, 7]])
+        #expect(functions[0].modifiers.map { [$0.location.start.column, $0.location.end.column] } == [[1, 7]])
     }
 
     @Test func `a modifier written twice is reported at its repeat, and kept once`() {
-        let (file, diagnostics) = Parser.parse("struct S {\n    static static func f() {}\n}")
+        let (file, diagnostics) = parseSource("struct S {\n    static static func f() {}\n}")
         #expect(diagnostics.map(\.description) == ["2:12: error[E0144]: 'static' is written more than once"])
-        guard case .structure(let structure)? = file.declarations.first,
-              case .function(let function)? = structure.members.first else {
+        guard case .structure(let structure)? = file.declarations.first?.kind,
+              case .function(let function)? = structure.members.first?.kind else {
             Issue.record("expected a struct with a function, found \(file.declarations)")
             return
         }
@@ -65,14 +69,14 @@ struct DeclarationTests {
 
     @Test func `'mutating' and 'consuming' are modifiers of a function, as 'static' is`() {
         let source = "struct S {\n    mutating func f() {}\n    consuming func g() {}\n}\nmutating func h() {}"
-        let file = Parser.parse(source).file
-        guard case .structure(let structure)? = file.declarations.first,
-              case .function(let topLevel)? = file.declarations.last else {
+        let file = parseSource(source).file
+        guard case .structure(let structure)? = file.declarations.first?.kind,
+              case .function(let topLevel)? = file.declarations.last?.kind else {
             Issue.record("expected a struct and a function, found \(file.declarations)")
             return
         }
         let functions = structure.members.compactMap { member -> FuncDecl? in
-            if case .function(let function) = member { function } else { nil }
+            if case .function(let function) = member.kind { function } else { nil }
         } + [topLevel]
         #expect(functions.map { $0.modifiers.map(\.kind) } == [[.mutating], [.consuming], [.mutating]])
     }
@@ -81,28 +85,32 @@ struct DeclarationTests {
     func selfIsAPlace() {
         let source = "func f() {\n    self.hp -= 1\n    self = make()\n    g(&self, mutable self)\n    _ = copy self\n"
             + "    _ = consume self.item\n    _ = self.isAlive()\n}"
-        #expect(Parser.parse(source).diagnostics == [])
+        #expect(parseSource(source).diagnostics == [])
     }
 
     @Test func `'Self' names a type, and a value that is called or whose member is taken`() throws {
-        let file = Parser.parse("func f(_ a: Self) -> Self { Self.g(Self(x: 1)) }").file
-        guard case .function(let function)? = file.declarations.first else {
+        let file = parseSource("func f(_ a: Self) -> Self { Self.g(Self(x: 1)) }").file
+        guard case .function(let function)? = file.declarations.first?.kind else {
             Issue.record("expected a function, found \(file.declarations)")
             return
         }
         #expect(function.parameters.map(\.type.spelling) == ["Self"])
         #expect(function.result?.spelling == "Self")
-        guard case .call(let callee, let arguments) = try #require(function.body.singleExpression).kind,
-              case .member(let base, "g", _) = callee.kind, case .name("Self") = base.kind,
-              case .call(let made, _) = arguments[0].value.kind, case .name("Self") = made.kind else {
-            Issue.record("expected 'Self.g(Self(x: 1))', found \(function.body)")
+        guard case .body(let body) = function.implementation,
+              case .call(let callee, let arguments) = try #require(body.singleExpression).kind,
+              case .name(.explicit(let base), let method) = callee.kind,
+              case .call(let made, _) = arguments[0].value.kind else {
+            Issue.record("expected 'Self.g(Self(x: 1))', found \(function.implementation)")
             return
         }
+        #expect(method.text == "g")
+        #expect(base.unqualifiedName?.text == "Self")
+        #expect(made.unqualifiedName?.text == "Self")
     }
 
     @Test func `a parameter's type says whether it borrows its argument, borrows it for change, or owns it`() throws {
-        let file = Parser.parse("func f(_ a: &Int, b: mutable &[2 of Int], c: Bool) {}").file
-        guard case .function(let function)? = file.declarations.first else {
+        let file = parseSource("func f(_ a: &Int, b: mutable &[2 of Int], c: Bool) {}").file
+        guard case .function(let function)? = file.declarations.first?.kind else {
             Issue.record("expected a function, found \(file.declarations)")
             return
         }
@@ -112,8 +120,8 @@ struct DeclarationTests {
     }
 
     @Test func `a pointer type is '*' and the pointee's type, which may be a pointer type too`() throws {
-        let file = Parser.parse("func f(_ a: *Int, b: **Int, c: [2 of *Enemy]) -> *[2 of Int] { g() }").file
-        guard case .function(let function)? = file.declarations.first else {
+        let file = parseSource("func f(_ a: *Int, b: **Int, c: [2 of *Enemy]) -> *[2 of Int] { g() }").file
+        guard case .function(let function)? = file.declarations.first?.kind else {
             Issue.record("expected a function, found \(file.declarations)")
             return
         }
@@ -126,29 +134,55 @@ struct DeclarationTests {
         #expect(function.result?.spelling == "*[2 of Int]")
     }
 
-    @Test func `'self' labels no parameter, since it names a method's receiver`() {
-        let message = "'self' can't label a parameter or an argument, since it names a method's receiver"
-        let diagnostics = Parser.parse("func f(self p: &Int) {}").diagnostics
-        #expect(diagnostics.map(\.description) == ["1:8: error[E0145]: \(message)"])
+    @Test(arguments: Keyword.allCases)
+    func `a keyword label leaves the parameter name intact`(_ keyword: Keyword) throws {
+        let (file, diagnostics) = parseSource("func f(\(keyword.rawValue) value: Int) {}")
+        #expect(diagnostics.isEmpty)
+        guard case .function(let function)? = file.declarations.first?.kind else {
+            Issue.record("Expected a function")
+            return
+        }
+
+        let parameter = try #require(function.parameters.first)
+        #expect(parameter.label == keyword.rawValue)
+        #expect(parameter.identifier.text == "value")
     }
 
     @Test func `an 'extern' function is its language, its name, its parameters and its result, with no body`() {
-        let file = Parser.parse("extern(c) func memcpy(_ to: *UInt8, from: *UInt8, _ count: UInt) -> *UInt8").file
-        guard case .externFunction(let function)? = file.declarations.first else {
+        let file = parseSource("extern(c) func memcpy(_ to: *UInt8, from: *UInt8, _ count: UInt) -> *UInt8").file
+        guard case .function(let function)? = file.declarations.first?.kind,
+              case .external(let language) = function.implementation else {
             Issue.record("expected an extern function, found \(file.declarations)")
             return
         }
-        #expect((function.language, function.name) == ("c", "memcpy"))
-        #expect((function.languageRange.start.column, function.languageRange.end.column) == (8, 9))
+        #expect(function.modifiers.map(\.kind) == [.extern])
+        #expect(function.modifiers.map { file.source.text(at: $0.location) } == ["extern(c)"])
+        #expect((language.text, function.name) == ("c", "memcpy"))
+        #expect((language.location.start.column, language.location.end.column) == (8, 9))
         #expect(function.parameters.map(\.label) == [nil, "from", nil])
         #expect(function.parameters.map(\.spelledType) == ["*UInt8", "*UInt8", "UInt"])
         #expect(function.result?.spelling == "*UInt8")
     }
 
+    @Test func `a repeated extern modifier reports the second occurrence and keeps the first language`() {
+        let (file, diagnostics) = parseSource("extern(c) extern(d) func f()")
+        #expect(diagnostics.map(\.code) == [.repeatedModifier(modifier: "extern")])
+        #expect(diagnostics.compactMap(\.range).map { file.source.text(at: $0) } == ["extern(d)"])
+        guard case .function(let function)? = file.declarations.first?.kind,
+              case .external(let language) = function.implementation else {
+            Issue.record("Expected an external function")
+            return
+        }
+
+        #expect(function.modifiers.map(\.kind) == [.extern])
+        #expect(language.text == "c")
+    }
+
     @Test func `an 'extern' function may leave out its result`() {
-        let file = Parser.parse("extern(c) func exit(_ status: CInt)\nfunc main() {}").file
+        let file = parseSource("extern(c) func exit(_ status: CInt)\nfunc main() {}").file
         #expect(file.declarations.map(summary(of:)) == ["extern func exit", "func main"])
-        guard case .externFunction(let function)? = file.declarations.first else {
+        guard case .function(let function)? = file.declarations.first?.kind,
+              case .external = function.implementation else {
             Issue.record("expected an extern function, found \(file.declarations)")
             return
         }
@@ -162,7 +196,7 @@ struct DeclarationTests {
     func `a struct declares a type, and a function doesn't, whether or not it parsed`(
         source: String, declaresType: Bool,
     ) throws {
-        let declaration = try #require(Parser.parse(source).file.declarations.first)
+        let declaration = try #require(parseSource(source).file.declarations.first)
         #expect(declaration.declaresType == declaresType)
     }
 }

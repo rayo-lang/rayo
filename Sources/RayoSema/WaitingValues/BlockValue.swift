@@ -7,7 +7,7 @@ struct BlockValue {
     let statements: [CheckedStmt]
     let value: CheckedValue
     /// Where the source writes the whole block.
-    let range: SourceRange
+    let range: SourceLocation
 
     /// The block, over its range, once `settled` is the value it ends in. A block that runs no statements is that
     /// value.

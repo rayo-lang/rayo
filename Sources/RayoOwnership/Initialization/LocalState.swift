@@ -29,7 +29,7 @@ struct LocalState: Equatable {
     }
 
     /// Takes the value of `place`.
-    mutating func move(_ place: Place, at range: SourceRange) {
+    mutating func move(_ place: Place, at range: SourceLocation) {
         // A move of the whole local takes every part with it.
         guard !place.steps.isEmpty else {
             whole = whole.moved(at: range)

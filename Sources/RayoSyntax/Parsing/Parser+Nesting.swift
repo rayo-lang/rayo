@@ -1,72 +1,49 @@
 internal import RayoDiagnostics
 internal import RayoSource
 
-/// Counts how many levels deep the parts being parsed nest: expressions and blocks together, and each kind of capped
-/// part on its own. A part that nests past its limit is reported.
 extension Parser {
-    /// Parses, with `parse`, a part one level deeper than the part being parsed, such as an operand or a block.
+    /// Checks the nesting limit before descending into a construct.
     mutating func parseNested<Part>(
+        _ kind: borrowing NestingKind = .expression,
         _ parse: borrowing (inout Parser) throws(ParseFailure) -> Part,
     ) throws(ParseFailure) -> Part {
-        // A part that would start past the limit is reported before the parser recurses into it, which bounds the
-        // parser's own stack.
-        guard depth < Self.nestingLevelLimit else { throw failTooDeep(past: Self.nestingLevelLimit, at: current.range) }
-        depth += 1
-        defer { depth -= 1 }
-        deepestLevel = max(deepestLevel, depth)
+        guard nesting.enter(kind) else {
+            throw failTooDeep(past: kind.maximumDepth, at: current.location)
+        }
+        defer { nesting.leave(kind) }
+
         return try parse(&self)
     }
 
-    /// Parses a block that lies a level deeper than the part being parsed, as the blocks of an `if` and a loop's
-    /// body do.
+    /// Parses a block one level below its enclosing construct.
     mutating func parseNestedBlock() throws(ParseFailure) -> Block {
         try parseNested { parser throws(ParseFailure) in try parser.parseBlock() }
     }
 
-    /// `expression`, which the parser has just built, once it is known to nest no deeper than the limit, counted
-    /// from the function body or the declaration around it.
-    mutating func checkedDepth(_ expression: consuming Expr) throws(ParseFailure) -> Expr {
-        let level = depth + expression.levels
-        guard level <= Self.nestingLevelLimit else {
-            throw failTooDeep(past: Self.nestingLevelLimit, at: expression.range)
-        }
-        deepestLevel = max(deepestLevel, level)
-        return expression
-    }
+    /// Measures a subtree independently of any siblings already parsed.
+    mutating func measuringDepth<Part>(
+        _ parse: borrowing (inout Parser) throws(ParseFailure) -> Part,
+    ) throws(ParseFailure) -> Part {
+        let enclosing = nesting.beginMeasurement()
+        defer { nesting.endMeasurement(enclosing: enclosing) }
 
-    /// Parses, with `parse`, a part of the kind `part` at its opening bracket, a level deeper than the parts of that
-    /// kind it lies in.
-    mutating func parseNested<Parsed>(
-        _ part: borrowing CappedPart, _ parse: borrowing (inout Parser) throws(ParseFailure) -> Parsed,
-    ) throws(ParseFailure) -> Parsed {
-        // A part past its cap is reported at its opening bracket, which stays current, so the part is skipped whole.
-        guard self[depthIn: copy part] < part.limit else { throw failTooDeep(past: part.limit, at: current.range) }
-        self[depthIn: copy part] += 1
-        defer { self[depthIn: copy part] -= 1 }
         return try parse(&self)
     }
 
-    /// How many levels deep, in parts of the kind `part`, the part being parsed lies. It reads and writes with `get`
-    /// and `set`, since a `borrow` or `mutate` accessor can't pick between stored properties. Its callers hand it a
-    /// copy of a borrowed part, since the compiler fails on a borrowed one where `self` is noncopyable.
-    private subscript(depthIn part: CappedPart) -> Int {
-        get {
-            switch part {
-            case .structBody: structBodyDepth
-            case .arrayType: arrayTypeDepth
-            }
+    /// Checks the full expression depth, including chains built without recursive calls.
+    mutating func checkedDepth(_ expression: consuming Expr) throws(ParseFailure) -> Expr {
+        guard nesting.record(levels: expression.levels) else {
+            throw failTooDeep(past: NestingKind.expression.maximumDepth, at: expression.location)
         }
-        set {
-            switch part {
-            case .structBody: structBodyDepth = newValue
-            case .arrayType: arrayTypeDepth = newValue
-            }
-        }
+        return expression
     }
 
-    /// Reports a part at `range` that nests past `limit`, and returns the failure to throw.
-    private mutating func failTooDeep(past limit: consuming Int, at range: consuming SourceRange) -> ParseFailure {
-        report(.nestingTooDeep(limit: limit), at: range)
+    /// Records where the nesting limit was exceeded.
+    private mutating func failTooDeep(
+        past limit: consuming Int,
+        at location: consuming SourceLocation,
+    ) -> ParseFailure {
+        reportError(.nestingTooDeep(limit: limit), at: location)
         return ParseFailure()
     }
 }

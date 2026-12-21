@@ -4,7 +4,7 @@ import RayoSource
 public enum IRLocal: Equatable, Sendable {
     /// A local or a parameter that the source declares, with the name and the kind it declares it with, and where it
     /// declares the name.
-    case source(name: String, kind: LocalKind, type: RayoType, range: SourceRange)
+    case source(name: String, kind: LocalKind, type: RayoType, range: SourceLocation)
     /// A temporary that lowering adds to hold a value it computes.
     case temporary(RayoType)
 

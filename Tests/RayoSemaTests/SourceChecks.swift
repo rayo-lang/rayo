@@ -24,9 +24,9 @@ func coveredText(_ diagnostics: [Diagnostic], in source: String) -> [String] {
 /// of std's, report, in source order. The checker takes the tree as the parser leaves it, with what failed to parse
 /// marked, as the pipeline gives it.
 func diagnostics(
-    _ source: String, besidePrelude prelude: SourceFile = standInPrelude, for target: Target = .host,
+    _ source: String, besidePrelude prelude: ParsedFile = standInPrelude, for target: Target = .host,
 ) -> [Diagnostic] {
-    let (file, syntaxErrors) = Parser.parse(source)
+    let (file, syntaxErrors) = parseSource(source)
     let checked = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: target)
     return (syntaxErrors + checked.diagnostics).inSourceOrder
 }

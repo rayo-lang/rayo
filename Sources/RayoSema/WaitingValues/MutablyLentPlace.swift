@@ -9,7 +9,7 @@ struct MutablyLentPlace {
     /// The type of the value the place holds.
     var placeType: RayoType
     /// Where the source writes the `mutable` and the place.
-    var range: SourceRange
+    var range: SourceLocation
 
     /// The place itself, lent for change, as the value of a position that takes it, where the source writes the
     /// `mutable`: a call's argument, which passes the parameter the place itself, or the value of a `ref var` or of a

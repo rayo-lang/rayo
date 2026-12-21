@@ -1,81 +1,77 @@
 public import RayoDiagnostics
 public import RayoSource
 
-/// A recursive-descent parser. It reports what it can't parse and recovers at the next statement, parameter or field,
-/// so one run lists every syntax error, after the lexer's.
-public struct Parser: ~Copyable {
-    /// The `ErrorCode` case of a syntax error, which takes what the parser found where it expected something
-    /// else.
+extension SourceFile {
+    /// Tokenizes and parses the file, returning diagnostics from both stages in source order.
+    public consuming func parse() -> (file: ParsedFile?, diagnostics: [Diagnostic]) {
+        let (tokenized, lexerErrors) = tokenize()
+        guard let tokenized else {
+            return (nil, consume lexerErrors)
+        }
+
+        let (parsed, parserErrors) = tokenized.parse()
+        let diagnostics = (lexerErrors + parserErrors).inSourceOrder
+        return (consume parsed, consume diagnostics)
+    }
+}
+
+extension TokenizedFile {
+    /// Builds the syntax tree from the existing tokens, retaining partial declarations after errors.
+    public consuming func parse() -> (file: ParsedFile, diagnostics: [Diagnostic]) {
+        var parser = Parser(consume self)
+        let items = parser.parseFileItemsToEnd()
+        let parsed = ParsedFile(tokenizedFile: parser.file, items: consume items)
+        return (consume parsed, parser.diagnostics)
+    }
+}
+
+/// Reads declarations and expressions from one tokenized file.
+struct Parser: ~Copyable {
+    /// Builds a syntax error from the token the parser found.
     typealias ErrorCase = (FoundToken) -> ErrorCode
 
-    /// How many levels deep expressions and blocks may nest, counted together, each block inside a function body a
-    /// level. The stages after parsing walk them by recursing into their parts, so this bounds the stack they need.
-    public static let nestingLevelLimit = 10_000
-
-    /// The source, as UTF-8.
-    let bytes: [UInt8]
-    let tokens: [Token]
-    /// The index of the current token.
+    let file: TokenizedFile
     private(set) var position = 0
-    /// How many levels deep, inside the function body or the declaration around it, the part being parsed lies.
-    var depth = 0
-    /// How many levels deep, inside the function body or the declaration around it, the deepest part parsed so far
-    /// lies. An `if` measures by it how deep its blocks nest.
-    var deepestLevel = 0
-    /// How many struct bodies, each inside the one before, the part being parsed lies in.
-    var structBodyDepth = 0
-    /// How many array types, each the element of the one before, the part being parsed lies in.
-    var arrayTypeDepth = 0
-    private var diagnostics: [Diagnostic]
 
-    /// A parser of `bytes`, held as UTF-8, which lex to `tokens`, at the first token, with the lexer's errors,
-    /// `lexerErrors`, as the first diagnostics.
-    private init(_ bytes: consuming [UInt8], tokens: consuming [Token], lexerErrors: consuming [Diagnostic]) {
-        self.bytes = bytes
-        self.tokens = tokens
-        diagnostics = lexerErrors
+    var nesting = NestingDepth()
+
+    fileprivate var diagnostics: [Diagnostic] = []
+
+    fileprivate init(_ file: consuming TokenizedFile) {
+        self.file = consume file
     }
 
-    /// Parses `bytes`, read from `file`, with the lexer's and the parser's diagnostics in source order. Bytes that
-    /// aren't UTF-8 can't be read as text at all, and parse to no file.
-    public static func parse(
-        _ bytes: consuming [UInt8],
-        in file: borrowing SourceFileID = .compiled,
-    ) -> (file: SourceFile?, diagnostics: [Diagnostic]) {
-        let (tokens, lexerErrors) = Lexer.tokenize(bytes, in: file)
-        guard let tokens else { return (nil, lexerErrors) }
+    var current: Token { file.tokens[position] }
+    var reachedEof: Bool { current.kind == .eof }
 
-        var parser = Parser(bytes, tokens: consume tokens, lexerErrors: consume lexerErrors)
-        let file = parser.parseFile()
-        return (file, parser.diagnostics.inSourceOrder)
+    var previousTokenLocation: SourceLocation {
+        precondition(position > 0, "The parser must consume a token before reading its location")
+        return file.tokens[position - 1].location
     }
-
-    var current: Token { tokens[position] }
-    var atEnd: Bool { current.kind == .eof }
-
-    /// The range of the token before the current one.
-    var previousRange: SourceRange { tokens[max(position - 1, 0)].range }
 
     var atStatementEnd: Bool { current.endsStatement }
 
     func peek(_ ahead: borrowing Int = 1) -> Token {
-        tokens[min(position + ahead, tokens.count - 1)]
+        file.tokens[min(position + ahead, file.tokens.count - 1)]
     }
 
-    /// The range from the start of `start` to the end of the token before the current one.
-    func range(from start: borrowing SourceRange) -> SourceRange { start.to(previousRange) }
+    /// Covers the parsed construct from its first token through the last token consumed.
+    func location(from start: borrowing SourceLocation) -> SourceLocation {
+        start.to(previousTokenLocation)
+    }
 
     /// How many brackets the tokens from the one at `start` up to the current one open and leave unclosed.
     func bracketsLeftOpen(since start: borrowing Int) -> Int {
-        tokens[start..<position].reduce(0) { depth, token in token.bracketDepth(from: depth) }
+        file.tokens[start..<position].reduce(0) { depth, token in token.bracketDepth(from: depth) }
     }
 
     /// Moves past the current token, unless it ends the file, and returns it.
     @discardableResult
     mutating func advance() -> Token {
-        let token = tokens[position]
-        // The end of the file stays current, so every read after it finds `.eof`.
-        if position < tokens.count - 1 { position += 1 }
+        let token = current
+        if position < file.tokens.count - 1 {
+            position += 1
+        }
         return token
     }
 
@@ -100,53 +96,40 @@ public struct Parser: ~Copyable {
         return advance()
     }
 
-    mutating func expectIdentifier(else error: borrowing ErrorCase) throws(ParseFailure) -> (String, SourceRange) {
-        // Any other token is reported as `error`.
-        guard case .identifier(let name) = current.kind else { throw fail(error) }
-        return (name, advance().range)
+    mutating func expectIdentifier(else error: borrowing ErrorCase) throws(ParseFailure) -> Identifier {
+        guard case .identifier(let name) = current.kind else {
+            throw fail(error)
+        }
+
+        return Identifier(text: name, location: advance().location)
     }
 
-    /// Reports `error` at the current token, or the unexpected character the token is, and returns the failure to
-    /// throw. A token the lexer reported already is reported no second time.
+    /// Records a syntax error and returns the failure that starts parser recovery.
     mutating func fail(_ error: borrowing ErrorCase) -> ParseFailure {
         switch current.kind {
-        // A malformed literal is the lexer's error, reported already, so nothing more is.
         case .invalid:
+            // The lexer already reported this error.
             break
-
-        // A character outside the grammar is the error, whatever the parser expected in its place.
         case .unexpected(let character):
-            report(.unexpectedCharacter(character: character))
-
-        // Any other token is what the parser found in place of what it expected.
-        default:
-            report(error(found(current)))
+            reportError(.unexpectedCharacter(character: character))
+        case .newline:
+            reportError(error(.newline))
+        case .eof:
+            reportError(error(.endOfFile))
+        case .identifier,
+            .keyword,
+            .intLiteral,
+            .punct:
+            let spelling = file.source.text(at: current.location)
+            reportError(error(.token(consume spelling)))
         }
+
         return ParseFailure()
     }
 
-    /// Reports `code` at the current token.
-    mutating func report(_ code: consuming ErrorCode) {
-        report(code, at: current.range)
-    }
-
-    /// Reports `code` at `range`.
-    mutating func report(_ code: consuming ErrorCode, at range: consuming SourceRange) {
-        diagnostics.append(Diagnostic(code, at: range))
-    }
-
-    /// Reports the label that comes next where it is `self`. A method's receiver is its first parameter, labeled
-    /// `self`, so a label the source writes as `self` would give another function a method's name.
-    mutating func reportSelfLabel() {
-        if current.isKeyword(.`self`) { report(.selfLabel) }
-    }
-
-    /// What the parser found in `token`, as an error names it.
-    private func found(_ token: borrowing Token) -> FoundToken {
-        switch token.kind {
-        case .newline: .newline
-        case .eof: .endOfFile
-        default: .token(token.description)
-        }
+    /// Uses the current token's location when the caller omits one.
+    mutating func reportError(_ code: consuming ErrorCode, at location: consuming SourceLocation? = nil) {
+        let diagnostic = Diagnostic(consume code, at: location ?? current.location)
+        diagnostics.append(consume diagnostic)
     }
 }

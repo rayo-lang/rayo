@@ -3,12 +3,12 @@ import RayoSource
 public struct CheckedExpr: Sendable {
     public let kind: CheckedExprKind
     public var type: RayoType
-    public var range: SourceRange
+    public var range: SourceLocation
     /// Whether evaluating the value may change a place that code around it reads: it runs statements, lends a place
     /// for change or moves a value out of one. Each expression works it out from its parts, once, so asking is cheap.
     public let mayChangePlaces: Bool
 
-    public init(kind: CheckedExprKind, type: RayoType, range: SourceRange) {
+    public init(kind: CheckedExprKind, type: RayoType, range: SourceLocation) {
         self.kind = kind
         self.type = type
         self.range = range

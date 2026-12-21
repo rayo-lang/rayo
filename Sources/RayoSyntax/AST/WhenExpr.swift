@@ -16,12 +16,20 @@ public struct WhenExpr: Sendable {
 
     /// A syntax walk visits every arm, including those that would be skipped at runtime.
     var children: [SyntaxChild] {
-        var result: [SyntaxChild] = [.expression(subject)]
+        // Each arm contributes at least its body, even when it has no patterns.
+        var result: [SyntaxChild] = []
+        result.reserveCapacity(1 + arms.count)
+        result.append(.expression(subject))
+
         for arm in arms {
-            result += arm.patterns.map(SyntaxChild.expression)
-            if let condition = arm.condition { result.append(.expression(condition)) }
+            for pattern in arm.patterns {
+                result.append(.expression(pattern))
+            }
+            if let condition = arm.condition {
+                result.append(.expression(condition))
+            }
             result.append(.block(arm.body))
         }
-        return result
+        return consume result
     }
 }

@@ -5,7 +5,7 @@ import RayoSource
 public enum Statement: Equatable, Sendable {
     /// Computes a value, and stores it in the destination, or drops it where there is none. The range is the source
     /// of the operation, where a panic in it is reported.
-    case compute(destination: Destination?, value: Rvalue, range: SourceRange)
+    case compute(destination: Destination?, value: Rvalue, range: SourceLocation)
     /// Starts the life of a local where the source declares it, or where lowering makes a temporary. The local holds
     /// no value until a statement stores one, whatever an earlier pass of a loop stored in it.
     case declare(LocalID)
@@ -31,7 +31,7 @@ public enum Rvalue: Equatable, Sendable {
     /// place.
     case operand(Operand)
     /// The integer identifying the active case. Its payload remains untouched.
-    case discriminant(Place, at: SourceRange)
+    case discriminant(Place, at: SourceLocation)
     /// An operator applied to one operand, such as negation.
     case unary(IRUnaryOperator, Operand)
     /// An operator applied to two operands, such as addition or a comparison.

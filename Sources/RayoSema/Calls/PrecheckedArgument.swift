@@ -7,7 +7,7 @@ import RayoSource
 struct PrecheckedArgument: CallArgument {
     var label: String?
     var value: CheckedValue
-    var range: SourceRange
+    var location: SourceLocation
 
     func checked(expecting expected: Expectation, by expressions: ExpressionChecker) -> CheckedExpr? {
         expressions.settled(value, expecting: expected)

@@ -30,7 +30,9 @@ struct Demangler {
 
     /// Reads the whole symbol: the prefix, the function's owner and name, then its parameters up to `E`.
     private mutating func function() -> String? {
-        guard skip(Mangler.prefix), let (module, base) = ownerAndName() else { return nil }
+        guard skip(Mangler.prefix), let (module, base, isStatic) = ownerAndName() else {
+            return nil
+        }
 
         var parameters: [(label: String?, type: String)] = []
         while !skip("E") {
@@ -39,8 +41,13 @@ struct Demangler {
         }
 
         // A symbol ends with its function's `E`.
-        guard position == end else { return nil }
-        return "\(module).\(FunctionDeclaration.name(base, parameters: parameters))"
+        guard position == end else {
+            return nil
+        }
+
+        let name = FunctionDeclaration.name(base, parameters: parameters)
+        let firstLabel = isStatic ? parameters.first?.label : nil
+        return ModuleName(module).qualifying(name, staticFirstLabel: firstLabel)
     }
 
     /// Reads a parameter: its label, how it takes its argument, and its type, spelled as `&Int` is.
@@ -59,20 +66,25 @@ struct Demangler {
         return .owned
     }
 
-    /// Reads a function's owner and its name. A module's function is spelled as its module, `F` and its name; a
-    /// static function as its struct, `S` and its name, and a method as its struct, `M` and its name, each of which
-    /// reads back as the struct, a `.` and its name.
-    private mutating func ownerAndName() -> (module: String, name: String)? {
+    /// Reads the module, the function's name and whether the function is a static member.
+    private mutating func ownerAndName() -> (module: String, name: String, isStatic: Bool)? {
         // A module starts with its name's length, and a struct's type with `N`.
         if position < end, Self.isDigit(bytes[position]) {
-            guard let module = module(), skip("F"), let name = name() else { return nil }
-            return (module, name)
+            guard let module = module(), skip("F"), let name = name() else {
+                return nil
+            }
+            return (module, name, false)
         }
-        guard skip("N"), let module = module(), let owner = name(), skip("E"), skip("S") || skip("M"),
-              let name = name() else {
+
+        guard skip("N"), let module = module(), let owner = name(), skip("E") else {
             return nil
         }
-        return (module, "\(owner).\(name)")
+
+        let isStatic = skip("S")
+        guard isStatic || skip("M"), let name = name() else {
+            return nil
+        }
+        return (module, "\(owner).\(name)", isStatic)
     }
 
     /// Reads a module: its name, or a back-reference to one.
