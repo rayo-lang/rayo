@@ -12,7 +12,7 @@ struct AccessUseState: DataflowState {
     /// The state at the end of a function, after which no code uses anything.
     init() {}
 
-    func merged(with other: AccessUseState) -> AccessUseState {
+    func merged(with other: borrowing AccessUseState) -> AccessUseState {
         var merged = self
         merged.accesses = accesses.merged(with: other.accesses)
         merged.values = values.merged(with: other.values)
@@ -20,8 +20,8 @@ struct AccessUseState: DataflowState {
     }
 
     /// Takes the state across `effect`, an effect in the function whose places `places` gives the types of.
-    mutating func apply(_ effect: Effect, in places: PlaceTypes) {
-        accesses.apply(effect, in: ())
+    mutating func apply(_ effect: consuming Effect, in places: borrowing PlaceTypes) {
+        accesses.apply(copy effect, in: ())
         values.apply(effect, in: places)
     }
 }

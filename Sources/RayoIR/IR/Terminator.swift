@@ -11,21 +11,60 @@ public enum Terminator: Equatable, Sendable {
 
     public var operand: Operand? {
         switch self {
-        case .branch(let condition, _, _), .switchInt(let condition, _, _):
+        case .branch(let condition, _, _),
+            .switchInt(let condition, _, _):
             return condition
-        case .return(let result): return result
-        case .goto, .unreachable: return nil
+        case .return(let result):
+            return result
+        case .goto,
+            .unreachable:
+            return nil
         }
     }
 
     /// The blocks that a run can continue in.
     public var successors: Successors {
         switch self {
-        case .goto(let target): Successors(target)
-        case .branch(_, let then, let otherwise): Successors(then, otherwise)
+        case .goto(let target):
+            Successors(target)
+        case .branch(_, let then, let otherwise):
+            Successors(then, otherwise)
         case .switchInt(_, let targets, let fallback):
             Successors(targets, otherwise: fallback)
-        case .return, .unreachable: Successors()
+        case .return,
+            .unreachable:
+            Successors()
         }
+    }
+
+    /// The terminator with the successor at `index` among its successors replaced by `block`.
+    public func replacingSuccessor(at index: consuming Int, with block: consuming BlockID) -> Terminator {
+        precondition(successors.indices.contains(index))
+        return switch self {
+        case .goto:
+            .goto(block)
+        case .switchInt(let operand, let targets, let fallback):
+            redirect(operand, targets, fallback, edge: index, to: block)
+        case .branch(let condition, let then, let otherwise):
+            index == 0 ? .branch(condition, then: block, otherwise: otherwise)
+                : .branch(condition, then: then, otherwise: block)
+        case .return,
+            .unreachable:
+            preconditionFailure("an exit has no successor")
+        }
+    }
+
+    private func redirect(
+        _ operand: consuming Operand,
+        _ targets: consuming [SwitchTarget],
+        _ fallback: consuming BlockID,
+        edge: borrowing Int,
+        to block: consuming BlockID,
+    ) -> Terminator {
+        if edge == targets.count {
+            return .switchInt(operand, cases: targets, otherwise: block)
+        }
+        targets[edge].block = consume block
+        return .switchInt(operand, cases: consume targets, otherwise: fallback)
     }
 }

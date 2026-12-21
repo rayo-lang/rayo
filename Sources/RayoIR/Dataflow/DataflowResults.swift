@@ -11,7 +11,11 @@ public struct DataflowResults<State: DataflowState> {
     /// going backward. It is nil for a block that no path from the entry reaches.
     @usableFromInline let boundaryStates: [State?]
 
-    @inlinable init(effects: BodyEffects, function: State.Function, boundaryStates: [State?]) {
+    @inlinable init(
+        effects: consuming BodyEffects,
+        function: consuming State.Function,
+        boundaryStates: consuming [State?]
+    ) {
         self.effects = effects
         self.function = function
         self.boundaryStates = boundaryStates
@@ -19,7 +23,7 @@ public struct DataflowResults<State: DataflowState> {
 
     /// The settled state at `block`'s boundary: at its entry going forward, and at its exit going backward; nil where
     /// no state reaches the block.
-    @inlinable public func boundaryState(of block: BlockID) -> State? {
+    @inlinable public func boundaryState(of block: borrowing BlockID) -> State? {
         boundaryStates[block.index]
     }
 
@@ -29,8 +33,13 @@ public struct DataflowResults<State: DataflowState> {
     /// The walk changes one state in place as it crosses each statement. A `visit` that keeps the state itself makes
     /// the next statement copy the whole of it, so a check keeps only what it works out from each state.
     @discardableResult
-    @inlinable public func walk(_ block: BlockID, visit: (_ point: Int, _ state: State) -> Void) -> Bool {
-        guard var state = boundaryStates[block.index] else { return false }
+    @inlinable public func walk(
+        _ block: borrowing BlockID,
+        visit: borrowing (_ point: Int, _ state: State) -> Void
+    ) -> Bool {
+        guard var state = boundaryStates[block.index] else {
+            return false
+        }
         // The statements, then the terminator, each crossed from the point before it to the point after it.
         let crossings = effects[block]
 
@@ -57,9 +66,12 @@ public struct DataflowResults<State: DataflowState> {
     /// Returns whether a state reaches the block; where none does, it visits nothing.
     @discardableResult
     @inlinable public func walkBetweenEffects(
-        of block: BlockID, visit: (_ effectsBefore: Int, _ state: State) -> Void,
+        of block: borrowing BlockID,
+        visit: borrowing (_ effectsBefore: Int, _ state: State) -> Void,
     ) -> Bool {
-        guard var state = boundaryStates[block.index] else { return false }
+        guard var state = boundaryStates[block.index] else {
+            return false
+        }
         let crossings = effects[block].all
 
         switch state.direction {

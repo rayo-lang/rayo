@@ -10,7 +10,7 @@ public struct BlockEffects: RandomAccessCollection {
 
     /// The effects of a block, cut from `effects`: `starts` gives where each of its statements' and its terminator's
     /// begin, and then where the terminator's end.
-    init(_ effects: [Effect], startingAt starts: ArraySlice<Int>) {
+    init(_ effects: borrowing [Effect], startingAt starts: consuming ArraySlice<Int>) {
         all = effects[starts[starts.startIndex]..<starts[starts.endIndex - 1]]
         self.starts = starts
     }

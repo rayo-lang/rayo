@@ -1,6 +1,29 @@
 import Testing
 
 struct UnusedValueCheckerTests {
+    @Test func `an escaping address protects only later stores to the same local`() throws {
+        let source = """
+            func main() {
+                var x = 1
+                var y = 2
+                x = 3
+                let p = unsafe ptr(to: mutable x)
+                x = 4
+                y = 5
+                x = 6
+                show(unsafe p.pointee)
+            }
+            """
+
+        // Both initial assignments are overwritten. Only x can be read through p.
+        let expected = [
+            "2:9: error[E0308]: the value assigned to 'x' is never read",
+            "3:9: error[E0308]: the value assigned to 'y' is never read",
+            "7:5: error[E0308]: the value assigned to 'y' is never read",
+        ]
+        #expect(try errors(in: source) == expected)
+    }
+
     @Test func `a value stored in a local that no code reads is reported at the store`() throws {
         let source = """
             func main() {

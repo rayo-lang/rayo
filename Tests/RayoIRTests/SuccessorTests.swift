@@ -3,6 +3,24 @@ import Testing
 
 @Suite("The blocks a terminator continues in")
 struct SuccessorTests {
+    @Test func `redirecting one shared edge leaves all other edges intact`() {
+        let shared = BlockID(index: 1)
+        let replacement = BlockID(index: 2)
+        let dispatch = Terminator.switchInt(
+            .constant(.integer(0, .int)),
+            cases: [SwitchTarget(value: 1, block: shared), SwitchTarget(value: 2, block: shared)],
+            otherwise: shared
+        )
+
+        for edge in dispatch.successors.indices {
+            var expected = [shared, shared, shared]
+            expected[edge] = replacement
+            let redirected = dispatch.replacingSuccessor(at: edge, with: replacement)
+            #expect(Array(redirected.successors) == expected)
+            #expect(redirected.operand == dispatch.operand)
+        }
+    }
+
     @Test func `an integer switch keeps each outgoing edge including shared targets and the fallback`() {
         let selector = Operand.constant(.integer(-1, .int))
         let shared = BlockID(index: 4)

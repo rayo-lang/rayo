@@ -17,7 +17,7 @@ public enum PlaceStep: Hashable, Comparable, Sendable {
 
     /// The type of the part the step leads into from a value of type `holder`, in a program whose structs `types`
     /// holds.
-    func type(from holder: RayoType, types: TypeTable) -> RayoType {
+    func type(from holder: consuming RayoType, types: borrowing TypeTable) -> RayoType {
         switch (self, holder) {
         case (.field(let index), .named(.structure(let id))):
             return types[id].fields[index].type
@@ -29,19 +29,28 @@ public enum PlaceStep: Hashable, Comparable, Sendable {
         case (.payload(let variant, let position), .named(.structure(let id))):
             let type = types[id]
             return type.fields[type.payloadField(of: variant, at: position)].type
-        case (.element, .array(_, let element)), (.elementAt, .array(_, let element)):
+        case (.element, .array(_, let element)),
+            (.elementAt, .array(_, let element)):
             return element
         // Lowering steps into a field only of a struct, and into an element only of an array.
-        case (.field, _), (.discriminant, _), (.payload, _), (.element, _), (.elementAt, _):
+        case (.field, _),
+            (.discriminant, _),
+            (.payload, _),
+            (.element, _),
+            (.elementAt, _):
             preconditionFailure("the IR steps into a part of \(holder), which has none")
         }
     }
 
     /// Compares steps within the same layout. An index held in a local may select any element.
-    func mayLeadToSamePart(as other: PlaceStep) -> Bool {
+    func mayLeadToSamePart(as other: consuming PlaceStep) -> Bool {
         switch (self, other) {
-        case (.elementAt, .element), (.elementAt, .elementAt), (.element, .elementAt): true
-        default: self == other
+        case (.elementAt, .element),
+            (.elementAt, .elementAt),
+            (.element, .elementAt):
+            true
+        default:
+            self == other
         }
     }
 }

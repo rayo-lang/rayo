@@ -11,16 +11,16 @@ public struct PersistentArray<Element: Equatable>: Equatable {
         @usableFromInline var elements: NodeSlots<Element>
         @usableFromInline let count: Int
 
-        @inlinable init(_ elements: Slots<Element>, count: Int) {
+        @inlinable init(_ elements: consuming Slots<Element>, count: consuming Int) {
             self.elements = NodeSlots(values: elements)
             self.count = count
         }
 
-        @inlinable convenience init(_ elements: Span<Element>) {
+        @inlinable convenience init(_ elements: consuming Span<Element>) {
             self.init(Slots { slot in elements[slot < elements.count ? slot : 0] }, count: elements.count)
         }
 
-        @inlinable init(copying leaf: Leaf) {
+        @inlinable init(copying leaf: borrowing Leaf) {
             elements = leaf.elements.copy()
             count = leaf.count
         }
@@ -32,17 +32,17 @@ public struct PersistentArray<Element: Equatable>: Equatable {
         @usableFromInline var children: NodeSlots<Child?>
         @usableFromInline let count: Int
 
-        @inlinable init(_ children: Slots<Child?>, count: Int) {
+        @inlinable init(_ children: consuming Slots<Child?>, count: consuming Int) {
             self.children = NodeSlots(values: children)
             self.count = count
         }
 
-        @inlinable convenience init(_ children: ArraySlice<Child>) {
+        @inlinable convenience init(_ children: consuming ArraySlice<Child>) {
             let start = children.startIndex
             self.init(Slots { slot in slot < children.count ? children[start + slot] : nil }, count: children.count)
         }
 
-        @inlinable init(copying branch: Branch) {
+        @inlinable init(copying branch: borrowing Branch) {
             children = branch.children.copy()
             count = branch.count
         }
@@ -56,8 +56,10 @@ public struct PersistentArray<Element: Equatable>: Equatable {
         /// The node itself, which tells whether two arrays share it.
         @inlinable var node: AnyObject {
             switch self {
-            case .leaf(let leaf): leaf
-            case .branch(let branch): branch
+            case .leaf(let leaf):
+                leaf
+            case .branch(let branch):
+                branch
             }
         }
     }
@@ -75,7 +77,7 @@ public struct PersistentArray<Element: Equatable>: Equatable {
     /// The bits of an index that pick a slot in a node.
     @inlinable static var indexMask: Int { nodeWidth - 1 }
 
-    @inlinable public init(_ elements: [Element]) {
+    @inlinable public init(_ elements: borrowing [Element]) {
         count = elements.count
 
         // Fill the leaves in order, then each level of branches above them, until one branch holds the rest.
@@ -113,25 +115,30 @@ public struct PersistentArray<Element: Equatable>: Equatable {
         }
         set {
             // A write that changes nothing is skipped, since it would copy nodes that other copies share.
-            guard self[index] != newValue else { return }
+            guard self[index] != newValue else {
+                return
+            }
             Self.replace(at: index, with: newValue, in: &root, shift: rootShift)
         }
     }
 
     /// Combines the elements at each index. Shared parts are kept as they are, so `combine(x, x)` must be `x`.
-    @inlinable public func merged(with other: Self, combining combine: (Element, Element) -> Element) -> Self {
+    @inlinable public func merged(
+        with other: borrowing Self,
+        combining combine: borrowing (Element, Element) -> Element
+    ) -> Self {
         precondition(count == other.count, "merged arrays have one count")
         var merged = self
         merged.root = Self.merged(root, other.root, shift: rootShift, combine)
         return merged
     }
 
-    @inlinable public static func == (first: Self, second: Self) -> Bool {
+    @inlinable public static func == (first: borrowing Self, second: borrowing Self) -> Bool {
         first.count == second.count && equal(first.root, second.root)
     }
 
     /// The indices at which this array and `other` hold different elements, in increasing order.
-    @inlinable public func indices(differingFrom other: Self) -> [Int] {
+    @inlinable public func indices(differingFrom other: borrowing Self) -> [Int] {
         precondition(count == other.count, "compared arrays have one count")
         var indices: [Int] = []
         Self.addIndices(differingBetween: root, other.root, from: 0, shift: rootShift, to: &indices)
@@ -139,15 +146,24 @@ public struct PersistentArray<Element: Equatable>: Equatable {
     }
 
     /// Sets the element at `index` under `branch`, whose children hold an index shifted right by `shift`.
-    @inlinable static func replace(at index: Int, with element: Element, in branch: inout Branch, shift: Int) {
+    @inlinable static func replace(
+        at index: borrowing Int,
+        with element: consuming Element,
+        in branch: inout Branch,
+        shift: borrowing Int
+    ) {
         // A node another copy shares is copied first, so the change reaches this copy alone.
-        if !isKnownUniquelyReferenced(&branch) { branch = Branch(copying: branch) }
+        if !isKnownUniquelyReferenced(&branch) {
+            branch = Branch(copying: branch)
+        }
 
         // Taking the child out of its slot drops the branch's reference to it, so a child no copy shares is unique.
         let slot = (index >> shift) & Self.indexMask
         switch branch.children.values[slot].take()! {
         case .leaf(var leaf):
-            if !isKnownUniquelyReferenced(&leaf) { leaf = Leaf(copying: leaf) }
+            if !isKnownUniquelyReferenced(&leaf) {
+                leaf = Leaf(copying: leaf)
+            }
             leaf.elements.values[index & Self.indexMask] = element
             branch.children.values[slot] = .leaf(leaf)
         case .branch(var child):
@@ -159,9 +175,14 @@ public struct PersistentArray<Element: Equatable>: Equatable {
     /// The branch holding the combined elements of `first` and `second`, branches at the same place in two arrays,
     /// whose children hold an index shifted right by `shift`.
     @inlinable static func merged(
-        _ first: Branch, _ second: Branch, shift: Int, _ combine: (Element, Element) -> Element,
+        _ first: consuming Branch,
+        _ second: consuming Branch,
+        shift: consuming Int,
+        _ combine: borrowing (Element, Element) -> Element,
     ) -> Branch {
-        if first === second { return first }
+        if first === second {
+            return first
+        }
         let children = first.children.reading { firstChildren in
             second.children.reading { secondChildren in
                 mergedSlots(firstChildren, secondChildren, count: first.count, isSame: { $0?.node === $1?.node }) {
@@ -170,16 +191,22 @@ public struct PersistentArray<Element: Equatable>: Equatable {
             }
         }
         return switch children {
-        case .first: first
-        case .second: second
-        case .new(let children): Branch(children, count: first.count)
+        case .first:
+            first
+        case .second:
+            second
+        case .new(let children):
+            Branch(children, count: first.count)
         }
     }
 
     /// The node holding the combined elements of `first` and `second`, children at the same place in two arrays of
     /// branches whose children hold an index shifted right by `shift`.
     @inlinable static func merged(
-        _ first: Child, _ second: Child, shift: Int, _ combine: (Element, Element) -> Element,
+        _ first: consuming Child,
+        _ second: consuming Child,
+        shift: borrowing Int,
+        _ combine: borrowing (Element, Element) -> Element,
     ) -> Child {
         switch (first, second) {
         case (.leaf(let first), .leaf(let second)):
@@ -192,17 +219,26 @@ public struct PersistentArray<Element: Equatable>: Equatable {
     }
 
     /// The leaf holding the combined elements of `first` and `second`, leaves at the same place in two arrays.
-    @inlinable static func merged(_ first: Leaf, _ second: Leaf, _ combine: (Element, Element) -> Element) -> Leaf {
-        if first === second { return first }
+    @inlinable static func merged(
+        _ first: consuming Leaf,
+        _ second: consuming Leaf,
+        _ combine: borrowing (Element, Element) -> Element
+    ) -> Leaf {
+        if first === second {
+            return first
+        }
         let elements = first.elements.reading { firstElements in
             second.elements.reading { secondElements in
                 mergedSlots(firstElements, secondElements, count: first.count, isSame: ==, combining: combine)
             }
         }
         return switch elements {
-        case .first: first
-        case .second: second
-        case .new(let elements): Leaf(elements, count: first.count)
+        case .first:
+            first
+        case .second:
+            second
+        case .new(let elements):
+            Leaf(elements, count: first.count)
         }
     }
 
@@ -210,9 +246,15 @@ public struct PersistentArray<Element: Equatable>: Equatable {
     /// branches at the same place in two arrays of one count, whose first index is `start`, and whose children hold an
     /// index shifted right by `shift`. A node the two share holds the same elements, so the walk skips it.
     @inlinable static func addIndices(
-        differingBetween first: Branch, _ second: Branch, from start: Int, shift: Int, to indices: inout [Int],
+        differingBetween first: consuming Branch,
+        _ second: consuming Branch,
+        from start: consuming Int,
+        shift: consuming Int,
+        to indices: inout [Int],
     ) {
-        if first === second { return }
+        if first === second {
+            return
+        }
         first.children.reading { firstChildren in
             second.children.reading { secondChildren in
                 for slot in 0..<first.count {
@@ -222,8 +264,13 @@ public struct PersistentArray<Element: Equatable>: Equatable {
                         addIndices(differingBetween: firstLeaf, secondLeaf, from: childStart, to: &indices)
                     case (.branch(let firstBranch), .branch(let secondBranch)):
                         let childShift = shift - Self.bitsPerLevel
-                        addIndices(differingBetween: firstBranch, secondBranch, from: childStart, shift: childShift,
-                                   to: &indices)
+                        addIndices(
+                            differingBetween: firstBranch,
+                            secondBranch,
+                            from: childStart,
+                            shift: childShift,
+                            to: &indices
+                        )
                     default:
                         preconditionFailure("arrays of one count have nodes of one shape")
                     }
@@ -235,9 +282,14 @@ public struct PersistentArray<Element: Equatable>: Equatable {
     /// Adds to `indices`, in increasing order, the indices at which `first` and `second`, leaves at the same place in
     /// two arrays whose first index is `start`, hold different elements.
     @inlinable static func addIndices(
-        differingBetween first: Leaf, _ second: Leaf, from start: Int, to indices: inout [Int],
+        differingBetween first: consuming Leaf,
+        _ second: consuming Leaf,
+        from start: consuming Int,
+        to indices: inout [Int],
     ) {
-        if first === second { return }
+        if first === second {
+            return
+        }
         first.elements.reading { firstElements in
             second.elements.reading { secondElements in
                 for slot in 0..<first.count where firstElements[slot] != secondElements[slot] {
@@ -248,8 +300,10 @@ public struct PersistentArray<Element: Equatable>: Equatable {
     }
 
     /// Whether `first` and `second`, branches at the same place in two arrays of one count, hold equal elements.
-    @inlinable static func equal(_ first: Branch, _ second: Branch) -> Bool {
-        if first === second { return true }
+    @inlinable static func equal(_ first: consuming Branch, _ second: consuming Branch) -> Bool {
+        if first === second {
+            return true
+        }
         return first.children.reading { firstChildren in
             second.children.reading { secondChildren in
                 slotsMatch(firstChildren, secondChildren, count: first.count) { equal($0!, $1!) }
@@ -258,7 +312,7 @@ public struct PersistentArray<Element: Equatable>: Equatable {
     }
 
     /// Whether `first` and `second`, children at the same place in two arrays of one count, hold equal elements.
-    @inlinable static func equal(_ first: Child, _ second: Child) -> Bool {
+    @inlinable static func equal(_ first: consuming Child, _ second: consuming Child) -> Bool {
         switch (first, second) {
         case (.leaf(let first), .leaf(let second)):
             equal(first, second)
@@ -270,8 +324,10 @@ public struct PersistentArray<Element: Equatable>: Equatable {
     }
 
     /// Whether `first` and `second`, leaves at the same place in two arrays, hold equal elements.
-    @inlinable static func equal(_ first: Leaf, _ second: Leaf) -> Bool {
-        if first === second { return true }
+    @inlinable static func equal(_ first: consuming Leaf, _ second: consuming Leaf) -> Bool {
+        if first === second {
+            return true
+        }
         return first.elements.reading { firstElements in
             second.elements.reading { secondElements in
                 slotsMatch(firstElements, secondElements, count: first.count, by: ==)
@@ -289,11 +345,11 @@ public struct PersistentArray<Element: Equatable>: Equatable {
 @usableFromInline struct NodeSlots<Slot>: ~Copyable {
     @usableFromInline var values: Slots<Slot>
 
-    @inlinable init(values: Slots<Slot>) {
+    @inlinable init(values: consuming Slots<Slot>) {
         self.values = values
     }
 
-    @inlinable func reading<Result>(_ read: (Span<Slot>) -> Result) -> Result {
+    @inlinable func reading<Result>(_ read: borrowing (Span<Slot>) -> Result) -> Result {
         read(values.span)
     }
 
@@ -314,8 +370,11 @@ public struct PersistentArray<Element: Equatable>: Equatable {
 /// Combines the first `count` slots of two nodes, leaving slots that match each other as they are. The result is
 /// one node's slots where it matches that node by `isSame`, and new slots from the first slot where it matches neither.
 @inlinable func mergedSlots<Slot>(
-    _ first: Span<Slot>, _ second: Span<Slot>, count: Int, isSame: (Slot, Slot) -> Bool,
-    combining combine: (Slot, Slot) -> Slot,
+    _ first: consuming Span<Slot>,
+    _ second: consuming Span<Slot>,
+    count: consuming Int,
+    isSame: borrowing (Slot, Slot) -> Bool,
+    combining combine: borrowing (Slot, Slot) -> Slot,
 ) -> MergedSlots<Slot> {
     var matchesFirst = true
     var matchesSecond = true
@@ -345,7 +404,10 @@ public struct PersistentArray<Element: Equatable>: Equatable {
 
 /// Whether the first `count` slots of two nodes match in turn by `match`.
 @inlinable func slotsMatch<Slot>(
-    _ first: Span<Slot>, _ second: Span<Slot>, count: Int, by match: (Slot, Slot) -> Bool,
+    _ first: borrowing Span<Slot>,
+    _ second: borrowing Span<Slot>,
+    count: borrowing Int,
+    by match: borrowing (Slot, Slot) -> Bool,
 ) -> Bool {
     for slot in 0..<count where !match(first[slot], second[slot]) {
         return false

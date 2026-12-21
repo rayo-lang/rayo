@@ -12,18 +12,26 @@ enum UnusedValueChecker {
     /// `places` gives the types of and whose effects `effects` holds, where `uses` says what code after each of its
     /// points uses, and some access lends each of the `addressed` locals to a call that may keep the address.
     static func errors(
-        in places: PlaceTypes, effects: BodyEffects, uses: DataflowResults<AccessUseState>,
-        addressed: Set<LocalID>,
+        in places: borrowing PlaceTypes,
+        effects: consuming BodyEffects,
+        uses: borrowing DataflowResults<AccessUseState>,
+        addressed: borrowing Set<LocalID>,
     ) -> [Diagnostic] {
         let body = places.body
         // Where no local is addressed, no store is ever read through a pointer, so there is nothing to walk for.
         let addressedAt = addressed.isEmpty ? nil
-            : DataflowSolver.solve(from: AddressedLocalState(entering: body), through: body, effects: effects,
-                                   knowing: ())
+            : DataflowSolver.solve(
+                from: AddressedLocalState(entering: body),
+                through: body,
+                effects: copy effects,
+                knowing: ()
+            )
         return unreadParameters(of: body, uses: uses) + body.blocks.indices.flatMap { index in
             let block = BlockID(index: index)
             let stores = unreadStores(in: block, of: places, effects: effects[block], uses: uses)
-            guard let addressedAt else { return stores.map(\.error) }
+            guard let addressedAt else {
+                return stores.map(\.error)
+            }
             return errors(of: stores, in: block, addressed: addressedAt)
         }
     }
@@ -31,17 +39,22 @@ enum UnusedValueChecker {
     /// The parameters whose values the function's entry stores and no code reads, each reported where the source
     /// declares it, naming the statement that drops it, where `uses` says what code reads after each point of `body`.
     private static func unreadParameters(
-        of body: IRBody, uses: DataflowResults<AccessUseState>,
+        of body: borrowing IRBody,
+        uses: borrowing DataflowResults<AccessUseState>,
     ) -> [Diagnostic] {
         // What code reads from the entry on, which every path through the function starts at, is the state at the
         // first point of the first block.
         var unread: [Diagnostic] = []
         uses.walk(BlockID(index: 0)) { point, state in
-            guard point == 0 else { return }
+            guard point == 0 else {
+                return
+            }
             unread = body.locals.indices.compactMap { index in
                 guard case .source(let name, .parameter(let convention), let type, let range) = body.locals[index],
                       convention.isStoredAtEntry, !state.values.reads(Place(root: .local(LocalID(index: index))))
-                else { return nil }
+                else {
+                    return nil
+                }
                 let drop = DropStatement(parameter(name, of: type, convention).dropMark, dropping: name)
                 return Diagnostic(.unreadParameter(drop: drop), at: range)
             }
@@ -51,21 +64,34 @@ enum UnusedValueChecker {
 
     /// The whole of the parameter called `name`, of `type` and `convention`, as the statement that drops it gives it
     /// to `_ =`.
-    private static func parameter(_ name: String, of type: RayoType, _ convention: ParameterConvention) -> GivenPlace {
-        GivenPlace(type: type, source: MoveSource(holder: .local(.parameter(convention)), liesInElement: false),
-                   spelling: { name }, typeName: { .named("\(type)") })
+    private static func parameter(
+        _ name: consuming String,
+        of type: consuming RayoType,
+        _ convention: consuming ParameterConvention
+    ) -> GivenPlace {
+        GivenPlace(
+            type: copy type,
+            source: MoveSource(holder: .local(.parameter(convention)), liesInElement: false),
+            spelling: { name },
+            typeName: { .named("\(type)") }
+        )
     }
 
     /// The stores in `block` of a value that no code reads, where `effects` are the block's and `uses` says what code
     /// reads after each of them. A block that no path reaches has no state, and nothing in it is checked.
     private static func unreadStores(
-        in block: BlockID, of places: PlaceTypes, effects: BlockEffects, uses: DataflowResults<AccessUseState>,
+        in block: borrowing BlockID,
+        of places: borrowing PlaceTypes,
+        effects: borrowing BlockEffects,
+        uses: borrowing DataflowResults<AccessUseState>,
     ) -> [UnreadStore] {
         let statementCount = places.body.blocks[block.index].statements.count
         var stores: [UnreadStore] = []
         uses.walk(block) { point, state in
             // The state after a statement is the one at the point after it; the first point follows none.
-            guard point > 0, point <= statementCount else { return }
+            guard point > 0, point <= statementCount else {
+                return
+            }
             if let store = unreadStore(at: point - 1, making: effects[point - 1], followedBy: state, in: places) {
                 stores.append(store)
             }
@@ -76,30 +102,51 @@ enum UnusedValueChecker {
     /// The store that the statement at `index` of its block makes, given its `effects`, where it stores a value in a
     /// local that no code reads, where the code after it uses what `uses` holds, or nil where it doesn't.
     private static func unreadStore(
-        at index: Int, making effects: ArraySlice<Effect>, followedBy uses: AccessUseState, in places: PlaceTypes,
+        at index: borrowing Int,
+        making effects: borrowing ArraySlice<Effect>,
+        followedBy uses: borrowing AccessUseState,
+        in places: borrowing PlaceTypes,
     ) -> UnreadStore? {
         // A statement that stores a value does so last, so the code after the statement is the code after the store.
-        guard case .store(let destination)? = effects.last else { return nil }
+        guard case .store(let destination)? = effects.last else {
+            return nil
+        }
         // A store that some code reads leaves nothing to report, and nor does one through a pointer, which reaches no
         // local.
-        guard !uses.values.reads(destination.place), let local = destination.place.local else { return nil }
+        guard !uses.values.reads(destination.place), let local = destination.place.local else {
+            return nil
+        }
         // Lowering reads each temporary it writes, so only a local of the source leaves a value unread.
-        guard let name = places.sourceName(of: destination.place) else { return nil }
-        return UnreadStore(statement: index, local: local,
-                           error: Diagnostic(.unreadValue(name: name), at: destination.range))
+        guard let name = places.sourceName(of: destination.place) else {
+            return nil
+        }
+        return UnreadStore(
+            statement: index,
+            local: local,
+            error: Diagnostic(.unreadValue(name: name), at: destination.range)
+        )
     }
 
     /// The errors of `stores`, the unread stores of `block`, but those to a local that some path to the store has lent
     /// to a call that may keep the address, which `addressed` says at each point of the block. Code may read such a
     /// store through a pointer.
     private static func errors(
-        of stores: [UnreadStore], in block: BlockID, addressed: DataflowResults<AddressedLocalState>,
+        of stores: borrowing [UnreadStore],
+        in block: borrowing BlockID,
+        addressed: borrowing DataflowResults<AddressedLocalState>,
     ) -> [Diagnostic] {
-        guard !stores.isEmpty else { return [] }
+        guard !stores.isEmpty else {
+            return []
+        }
+        // The backward walk collected stores in reverse order. Match each once on the forward walk.
+        var pending = stores[...]
         var errors: [Diagnostic] = []
         addressed.walk(block) { point, state in
-            // The point before a statement is the one at its index.
-            for store in stores where store.statement == point && !state.contains(store.local) {
+            guard let store = pending.last, store.statement == point else {
+                return
+            }
+            pending.removeLast()
+            if !state.contains(store.local) {
                 errors.append(store.error)
             }
         }
