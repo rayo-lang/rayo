@@ -131,7 +131,7 @@ struct Demangler {
 
     /// Reads the rest of a back-reference after its `B`, its offset, and then what `read` reads where the offset
     /// points, which must end before the `B`. Gives nil where it doesn't, or the reading nests too deep.
-    private mutating func backReference(reading read: (inout Demangler) -> String?) -> String? {
+    private mutating func backReference(reading read: borrowing (inout Demangler) -> String?) -> String? {
         let start = position - 1
         guard backReferenceDepth < Self.backReferenceDepthLimit,
               let offset = base62Offset(below: start - origin) else {
