@@ -7,8 +7,8 @@ description: Use when writing or reviewing code to organize files and split func
 
 ## Files
 
-- **Group types by the concept they describe.** Keep a declaration with its related kinds, payloads and short extensions. For example, `FieldDecl.swift` holds the field and its mutability keywords. `EnumDecl.swift` holds the enum, its cases and their payloads.
-- **Name the file after the main type or the shared concept.** For example, `Operators.swift` can hold unary, binary and assignment operators.
+- Group types by the concept they describe. Keep a declaration with its related kinds, payloads and short extensions.
+- Name the file after the main type or the shared concept.
 - **Split a file when a distinct responsibility becomes easier to find on its own.** For a large extension, use `Type+Area.swift` and keep stored properties in `Type.swift`.
 - A private extension used in only one file may live with its caller.
 - Name test files for the behavior they cover and shared test helpers for what they provide.
@@ -31,7 +31,7 @@ Group stored properties by purpose with one blank line between groups. Keep vari
 
 ## Sections within a function
 
-See [a short function with three steps](REFERENCE.md).
+See [a short function with three steps](REFERENCE.md#a-short-function-with-three-steps).
 
 - Divide every multi-step body into sections by purpose, even when the whole body fits in ten lines.
 - Start **every section**, including the first, with a short `//` sentence describing what that step accomplishes.
@@ -44,7 +44,6 @@ See [a short function with three steps](REFERENCE.md).
 ## Guards, conditionals and loops
 
 - Put conditional and loop bodies on separate indented lines.
-
 - Always put the body of `guard … else` on its own indented lines, even for a single `return`, `throw`, `break` or `continue`.
 - Keep the opening brace beside `else` and put the closing brace on its own line aligned with `guard`.
 
@@ -52,17 +51,7 @@ See [a short function with three steps](REFERENCE.md).
 
 **Write one pattern per line in a `switch`.** Group patterns that share a body under one `case`. Indent each additional pattern one level and put the body on its own line, even for a single expression.
 
-```swift
-switch kind {
-case .intLiteral,
-    .boolLiteral,
-    .name(.unqualified, _),
-    .name(.implicit, _):
-    []
-case .name(.explicit(let base), _):
-    [.expression(base)]
-}
-```
+See [patterns that share a body](REFERENCE.md#patterns-that-share-a-body).
 
 ## Parameters and arguments
 

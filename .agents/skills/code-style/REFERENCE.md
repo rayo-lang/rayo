@@ -1,4 +1,6 @@
-# A short function with three steps
+# Layout examples
+
+## A short function with three steps
 
 ```swift
 func loadSettings(from path: borrowing String) throws -> Settings {
@@ -18,3 +20,15 @@ func loadSettings(from path: borrowing String) throws -> Settings {
 ```
 
 The comments explain the fallback, the order of migration and validation, and the kind of error the final check catches. Each section keeps its related statements together.
+
+## Patterns that share a body
+
+```swift
+switch status {
+case .waiting,
+    .running:
+    false
+case .finished:
+    true
+}
+```
