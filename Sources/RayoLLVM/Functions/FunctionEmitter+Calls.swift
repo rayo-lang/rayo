@@ -1,5 +1,5 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import RayoSource
 
@@ -8,8 +8,8 @@ extension FunctionEmitter {
     /// Emits a call of `callee` with `arguments`, which the source makes at `range`, and stores its result in
     /// `destination` when there is one.
     func call(
-        _ callee: Callee, passing arguments: [CallArgument], into destination: Place?, at range: SourceRange,
-        in program: borrowing ProgramEmitter,
+        _ callee: Callee, passing arguments: [CallArgument], into destination: Place?, at range: SourceLocation,
+        in program: borrowing ModuleEmitter,
     ) {
         switch callee {
         case .builtin(let builtin):

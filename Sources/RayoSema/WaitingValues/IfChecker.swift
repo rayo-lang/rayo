@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -8,12 +8,12 @@ import RayoSyntax
 struct IfChecker {
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.file.errors }
+    private var errors: ErrorList { expressions.module.errors }
     private var bodyChecker: BodyChecker { BodyChecker(expressions: expressions) }
 
     /// Checks `ifExpr`, which the source gives at `range`, on its own: its condition, and each branch's statements,
     /// with the value each branch ends in left to wait for the `if`'s position.
-    func value(of ifExpr: IfExpr, in range: SourceRange) -> IfValue? {
+    func value(of ifExpr: IfExpr, in range: SourceLocation) -> IfValue? {
         let condition = expressions.check(ifExpr.condition, expecting: Expectation(.bool, at: .operand))
         let then = branch(ifExpr.then)
 
@@ -32,7 +32,7 @@ struct IfChecker {
             expressions.reportSettlingErrors(of: [then?.end.value, otherwise?.end.value])
             return nil
         }
-        let declarations = expressions.file.declarations
+        let declarations = expressions.module.declarations
         return IfValue(condition: condition, then: then, otherwise: otherwise, range: range, in: declarations)
     }
 
@@ -55,7 +55,7 @@ struct IfChecker {
 
         // A branch that ends in another statement, or holds none, gives Void.
         let statements = bodyChecker.check(block.statements[...])
-        let end = block.statements.last?.range ?? block.closingBrace
+        let end = block.statements.last?.location ?? block.closingBrace
         return IfValue.Branch(statements: statements, end: .void(at: end))
     }
 
@@ -63,7 +63,7 @@ struct IfChecker {
     /// one rule for values side by side picks for its branches, reporting each branch of another type. Each branch's
     /// value stands in `position`, the `if`'s. Reports an `if` whose branches give no type.
     func settled(_ value: IfValue, toward type: RayoType?, at position: Position) -> CheckedExpr? {
-        if let type, value.canSettle(to: type, in: expressions.file.declarations) {
+        if let type, value.canSettle(to: type, in: expressions.module.declarations) {
             return settled(value, expecting: Expectation(type, at: position))
         }
         guard let ruled = value.ruledType else { return reportNoType(of: value) }
@@ -125,7 +125,7 @@ struct IfChecker {
 
     /// The branch of `statements` that gives Void, where the type `expected` names takes Void. Reports the mismatch
     /// at `end`, where the branch ends, when it doesn't.
-    private func voidBranch(of statements: [CheckedStmt], endingAt end: SourceRange,
+    private func voidBranch(of statements: [CheckedStmt], endingAt end: SourceLocation,
                             expecting expected: Expectation) -> CheckedBranch? {
         guard expressions.fits(.void, at: end, expected) else { return nil }
         return CheckedBranch(statements: statements, value: nil)

@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// Builds one IR body's blocks and locals.
@@ -45,7 +45,7 @@ struct FunctionBuilder: ~Copyable {
         current = next
     }
 
-    mutating func emit(_ value: Rvalue, into destination: Destination?, range: SourceRange) {
+    mutating func emit(_ value: Rvalue, into destination: Destination?, range: SourceLocation) {
         emit(.compute(destination: destination, value: value, range: range))
     }
 

@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -9,16 +9,16 @@ struct BodyChecker {
 
     /// A checker of the body of `function`, which `signature` declares, with a method's `self` and the parameters as
     /// its first locals, reporting what in them can't be declared.
-    init(file: FileChecker, function: FuncDecl, declaredAs signature: Signature) {
+    init(module: ModuleChecker, function: FuncDecl, declaredAs signature: Signature) {
         // Give the body names and a reachability of its own, which every checker it builds shares.
-        let names = NameScopes(file: file, insideBodyOf: signature.namespace.owningStruct)
-        let expressions = ExpressionChecker(file: file, names: names, reachability: Reachability(target: file.target),
+        let names = NameScopes(module: module, insideBodyOf: signature.namespace.owningStruct)
+        let expressions = ExpressionChecker(module: module, names: names, reachability: Reachability(target: module.target),
                                             jumps: JumpTargets(result: signature.result.type), isInsideUnsafe: false)
         self.init(expressions: expressions)
 
         // Declare a method's `self`, then the parameters, in the scope around the body's blocks.
         if case .methods(let owner, let receiver) = signature.namespace {
-            names.declareSelf(of: owner, takenAs: receiver, at: function.nameRange)
+            names.declareSelf(of: owner, takenAs: receiver, at: function.identifier.location)
         }
         bindingChecker.declare(function.parameters, declaredAs: signature.parameters)
     }
@@ -44,8 +44,8 @@ struct BodyChecker {
     /// The body's locals, indexed by `LocalID`, its parameters first.
     var locals: [CheckedLocal] { expressions.names.locals }
 
-    private var errors: ErrorList { expressions.file.errors }
-    private var declarations: Declarations { expressions.file.declarations }
+    private var errors: ErrorList { expressions.module.errors }
+    private var declarations: Declarations { expressions.module.declarations }
     private var jumps: JumpTargets { expressions.jumps }
     private var bindingChecker: BindingChecker { BindingChecker(expressions: expressions) }
     private var assignmentChecker: AssignmentChecker { AssignmentChecker(expressions: expressions) }
@@ -93,32 +93,33 @@ struct BodyChecker {
         case .declaration(let kind, let bindings):
             return bindings.map { bindingChecker.check($0, declaredWith: kind) }
         case .expression(let expr):
-            if case .when(let match) = expr.kind {
-                let checker = WhenChecker(expressions: expressions, range: expr.range)
+            if case .unsafeBlock(let unsafeBlock) = expr.kind {
+                let body = BodyChecker(expressions: expressions.insideUnsafe)
+                return body.check(unsafeBlock.block).map(Optional.some)
+            }
+            if case .when(let match) = expr.unparenthesized.kind {
+                let checker = WhenChecker(expressions: expressions, range: expr.location)
                 return checker.statement(match)?.map(Optional.some) ?? [nil]
             }
             return [checkUnused(expr).map { .expression($0) }]
         case .drop(let value):
             return [checkDropped(value).map { .expression($0) }]
         case .assign(let target, let op, let value):
-            return [assignmentChecker.assign(value, op: op, to: target, in: statement.range)]
+            return [assignmentChecker.assign(value, op: op, to: target, in: statement.location)]
         case .ifStmt(let ifExpr):
-            return [checkIf(ifExpr, in: statement.range)]
+            return [checkIf(ifExpr, in: statement.location)]
         case .whileStmt(let condition, let body):
             return [checkWhile(condition, body: body)]
-        // An `unsafe` block's statements run where it stands, in a scope of their own, as `unsafe` code.
-        case .unsafeBlock(let unsafeBlock):
-            return BodyChecker(expressions: expressions.insideUnsafe).check(unsafeBlock.block).map(Optional.some)
         case .staticIf(let staticIf):
             return checkStaticIf(staticIf)
         case .breakStmt:
-            return [isInsideLoop("break", at: statement.range) ? .breakStmt : nil]
+            return [isInsideLoop("break", at: statement.location) ? .breakStmt : nil]
         case .continueStmt:
-            return [isInsideLoop("continue", at: statement.range) ? .continueStmt : nil]
+            return [isInsideLoop("continue", at: statement.location) ? .continueStmt : nil]
         case .returnStmt(let value?):
             return [returned(value).map { .returnStmt($0) }]
         case .returnStmt(nil):
-            return [checkEmptyReturn(at: statement.range)]
+            return [checkEmptyReturn(at: statement.location)]
         // A statement that failed to parse was reported there, and leaves the body tainted. The names it binds are
         // declared as failed, so their uses report nothing more.
         case .error(let boundNames):
@@ -129,7 +130,7 @@ struct BodyChecker {
     }
 
     /// Checks `ifExpr`, the `if` that `range` covers, as a statement, whose branches give no value.
-    private func checkIf(_ ifExpr: IfExpr, in range: SourceRange) -> CheckedStmt? {
+    private func checkIf(_ ifExpr: IfExpr, in range: SourceLocation) -> CheckedStmt? {
         // Check the condition, and each branch as a block of statements.
         let condition = expressions.check(ifExpr.condition, expecting: Expectation(.bool, at: .operand))
         let then = CheckedBranch(statements: check(ifExpr.then), value: nil)
@@ -146,7 +147,7 @@ struct BodyChecker {
     /// with the locals in scope counts where the `static if` stands.
     private func checkStaticIf(_ staticIf: StaticIf<Block>) -> [CheckedStmt?] {
         // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
-        guard let branches = expressions.file.target.branches(of: staticIf, reporting: errors) else {
+        guard let branches = expressions.module.target.branches(of: staticIf, reporting: errors) else {
             errors.taints.taint()
             return [nil]
         }
@@ -166,7 +167,7 @@ struct BodyChecker {
     /// on past it, where later code may read it.
     private func namesKeptElsewhere(assignedBy taken: Block?, in staticIf: StaticIf<Block>) -> Set<String> {
         guard let taken else { return [] }
-        let overwrittenElsewhere = expressions.file.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
+        let overwrittenElsewhere = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
             branch.map { BranchUses(of: $0).overwritten } ?? []
         }
         return BranchUses(of: taken).assigned.filter { name in
@@ -194,7 +195,7 @@ struct BodyChecker {
     }
 
     /// Checks a `return` without a value, reporting it in a function that returns a value.
-    private func checkEmptyReturn(at range: SourceRange) -> CheckedStmt? {
+    private func checkEmptyReturn(at range: SourceLocation) -> CheckedStmt? {
         // A Void function, or one whose result type isn't known, may return without a value.
         guard let result = jumps.result, result != .void else { return .returnStmt(nil) }
         errors.report(.missingReturnValue(type: expressions.typeName(of: result)), at: range)
@@ -227,7 +228,7 @@ struct BodyChecker {
     }
 
     /// Whether a loop encloses the `keyword` statement, reporting it when none does.
-    private func isInsideLoop(_ keyword: String, at range: SourceRange) -> Bool {
+    private func isInsideLoop(_ keyword: String, at range: SourceLocation) -> Bool {
         // Inside a loop, `break` and `continue` have a loop to leave or go on with.
         if jumps.loops > 0 { return true }
         errors.report(.outsideLoop(keyword: keyword), at: range)

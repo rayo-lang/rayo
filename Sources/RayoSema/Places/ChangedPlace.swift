@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// What decides whether code may change a place that starts from a local of the source: the local's kind, and whether
 /// the place is the local whole or a part inside it.

@@ -85,12 +85,19 @@ struct DiagnosticsTests {
 }
 
 /// The range from `line`, `column` to the end of that line, in `file`.
-private func range(_ line: Int, _ column: Int, in file: SourceFileID = .compiled) -> SourceRange {
-    SourceRange(SourceLocation(line: line, column: column, offset: line * 100 + column),
-                SourceLocation(line: line, column: 99, offset: line * 100 + 99), in: file)
+private func range(_ line: Int, _ column: Int, in file: SourceFileID = .compiled) -> RayoSource.SourceLocation {
+    RayoSource.SourceLocation(SourceCoordinate(line: line, column: column, offset: line * 100 + column),
+                SourceCoordinate(line: line, column: 99, offset: line * 100 + 99), in: file)
 }
 
 struct DiagnosticTests {
+    @Test func `diagnostics without locations retain reporting order after source diagnostics`() {
+        let first = Diagnostic(.emissionFailed(reason: "unsupported target"))
+        let second = Diagnostic(.emissionFailed(reason: "invalid module"))
+        let source = Diagnostic(.noMain, at: range(2, 5))
+        #expect([first, source, second].inSourceOrder == [source, first, second])
+    }
+
     @Test func `a diagnostic is shown as its position, its severity, its code and its message`() {
         let error = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5))
         let warning = Diagnostic(.usedAfterMove(name: "x"), severity: .warning, at: range(3, 5))

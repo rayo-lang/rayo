@@ -125,13 +125,13 @@ class CheckImportsTests(unittest.TestCase):
         self.assertEqual(findings(self.root, rules=[ImportRule('CLLVM', allowed=['Sources/LLVM'])]), [])
 
     def test_nothing_after_semantic_checking_imports_syntax(self):
-        for path in ['Sources/RayoSema/Checker.swift', 'Sources/RayoCheckedProgram/CheckedProgram.swift',
+        for path in ['Sources/RayoSema/Checker.swift', 'Sources/RayoCheckedModule/CheckedModule.swift',
                      'Sources/RayoIR/Lowering.swift', 'Sources/RayoCompiler/Compiler.swift',
                      'Tests/RayoIRTests/Lowered.swift', 'Tests/RayoOwnershipTests/TestProgram.swift']:
             self.write(path, 'import RayoSyntax\n')
 
         self.assertEqual([finding.split(':')[0] for finding in findings(self.root)], [
-            'Sources/RayoCheckedProgram/CheckedProgram.swift', 'Sources/RayoIR/Lowering.swift',
+            'Sources/RayoCheckedModule/CheckedModule.swift', 'Sources/RayoIR/Lowering.swift',
             'Tests/RayoOwnershipTests/TestProgram.swift',
         ])
 

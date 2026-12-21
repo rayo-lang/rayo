@@ -1,11 +1,11 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// One step of a basic block, run in order with the block's other statements.
 public enum Statement: Equatable, Sendable {
     /// Computes a value, and stores it in the destination, or drops it where there is none. The range is the source
     /// of the operation, where a panic in it is reported.
-    case compute(destination: Destination?, value: Rvalue, range: SourceRange)
+    case compute(destination: Destination?, value: Rvalue, range: SourceLocation)
     /// Starts the life of a local where the source declares it, or where lowering makes a temporary. The local holds
     /// no value until a statement stores one, whatever an earlier pass of a loop stored in it.
     case declare(LocalID)
@@ -30,6 +30,8 @@ public enum Rvalue: Equatable, Sendable {
     /// The operand's value as it is, with no operation applied: a constant, or the value read or moved out of a
     /// place.
     case operand(Operand)
+    /// The integer identifying the active case. Its payload remains untouched.
+    case discriminant(Place, at: SourceLocation)
     /// An operator applied to one operand, such as negation.
     case unary(IRUnaryOperator, Operand)
     /// An operator applied to two operands, such as addition or a comparison.
@@ -48,6 +50,8 @@ public enum Rvalue: Equatable, Sendable {
     /// access, rather than a value, isn't an operand.
     func forEachOperand(_ visit: (Operand) -> Void) {
         switch self {
+        case .discriminant(let subject, let site):
+            visit(.read(subject.appending(.discriminant), at: site))
         case .operand(let operand), .unary(_, let operand), .filledArray(let operand, _), .index(let operand, _):
             visit(operand)
         case .binary(_, let left, let right):

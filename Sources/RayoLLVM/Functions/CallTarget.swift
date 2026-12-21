@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// How LLVM handles a call to a function, a struct initializer, or an enum case.
 enum CallTarget {

@@ -2,17 +2,25 @@ internal import RayoDiagnostics
 internal import RayoSource
 
 extension Parser {
-    mutating func parseWhenExpression(from start: borrowing SourceRange) throws(ParseFailure) -> Expr {
+    mutating func parseWhenExpression(from start: borrowing SourceLocation) throws(ParseFailure) -> Expr {
         let match = try parseNested { parser throws(ParseFailure) in try parser.parseWhen() }
-        return try checkedDepth(Expr(kind: .when(consume match), range: range(from: start)))
+        return try checkedDepth(Expr(kind: .when(consume match), location: location(from: start)))
     }
 
     private mutating func parseWhen() throws(ParseFailure) -> WhenExpr {
-        let enclosing = deepestLevel
-        deepestLevel = depth
-        defer { deepestLevel = max(enclosing, deepestLevel) }
+        try measuringDepth { parser throws(ParseFailure) in
+            let subject = try parser.parseExpression()
+            let arms = try parser.parseWhenArms()
 
-        let subject = try parseExpression()
+            return WhenExpr(
+                subject: consume subject,
+                arms: consume arms,
+                levels: parser.nesting.levels + 1
+            )
+        }
+    }
+
+    private mutating func parseWhenArms() throws(ParseFailure) -> [WhenExpr.Arm] {
         try expect(.lbrace, else: ErrorCode.missingBlock)
         var arms: [WhenExpr.Arm] = []
         skipSeparators()
@@ -21,9 +29,9 @@ extension Parser {
             arms.append(arm)
             skipSeparators()
             if arm.patterns.isEmpty { break }
-        } while !current.isPunct(.rbrace) && !atEnd
+        } while !current.isPunct(.rbrace) && !reachedEof
         try expect(.rbrace, else: ErrorCode.unclosedBlock)
-        return WhenExpr(subject: consume subject, arms: consume arms, levels: deepestLevel - depth + 1)
+        return consume arms
     }
 
     private mutating func parseArm() throws(ParseFailure) -> WhenExpr.Arm {
@@ -41,8 +49,12 @@ extension Parser {
     }
 
     private mutating func checkPayloadLists(_ pattern: borrowing Expr) {
-        guard case .call(_, let arguments) = pattern.kind else { return }
-        if arguments.isEmpty { report(.emptyCasePattern, at: pattern.range) }
+        guard case .call(_, let arguments) = pattern.unparenthesized.kind else {
+            return
+        }
+        if arguments.isEmpty {
+            reportError(.emptyCasePattern, at: pattern.location)
+        }
         for argument in arguments { checkPayloadLists(argument.value) }
     }
 }

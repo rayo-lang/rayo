@@ -1,11 +1,11 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoIR
 import RayoOwnership
 import Testing
 
 /// What the ownership stage makes of the program of `source`: the program it ends, and each function's errors.
-func checked(_ source: String) throws -> (program: IRProgram, errors: [FunctionID: [Diagnostic]]) {
+func checked(_ source: String) throws -> (program: IRModule, errors: [FunctionID: [Diagnostic]]) {
     OwnershipChecker.check(try program(of: source))
 }
 

@@ -53,11 +53,17 @@ struct BranchUses {
             add(value, hiding: hidden)
             guard let local = addFinding(assigned: target, hiding: hidden), !hidden.contains(local) else { return }
             assigned.insert(local)
-            if runsWhole, case .name = target.kind { overwritten.insert(local) }
+            if runsWhole, target.unparenthesized.unqualifiedName != nil {
+                overwritten.insert(local)
+            }
 
         // An `unsafe` block's statements run wherever the block does.
-        case .unsafeBlock(let unsafeBlock):
-            add(unsafeBlock.block, hiding: hidden, runsWhole: runsWhole)
+        case .expression(let expression):
+            if case .unsafeBlock(let unsafeBlock) = expression.kind {
+                add(unsafeBlock.block, hiding: hidden, runsWhole: runsWhole)
+            } else {
+                add(expression, hiding: hidden)
+            }
 
         // A `static if`'s conditions read the target, and never a local.
         case .staticIf(let staticIf):
@@ -69,8 +75,12 @@ struct BranchUses {
     }
 
     /// Adds what `expr` does, where `hidden` holds the names the branch declares there.
-    private mutating func add(_ expr: Expr, hiding hidden: Set<String>) {
-        if case .name(let name) = expr.kind, !hidden.contains(name) { read.insert(name) }
+    private mutating func add(_ expression: Expr, hiding hidden: Set<String>) {
+        let expr = expression.unparenthesized
+        if let name = expr.unqualifiedName?.text, !hidden.contains(name) {
+            read.insert(name)
+        }
+
         for child in expr.children { add(child, hiding: hidden) }
     }
 
@@ -86,12 +96,12 @@ struct BranchUses {
     /// Adds what finding `place`, the target of a `=`, reads: each index along it, but not the local it starts from.
     /// Gives the name of that local, or nil where the place lies in none, as the place a pointer points to doesn't.
     private mutating func addFinding(assigned place: Expr, hiding hidden: Set<String>) -> String? {
-        switch place.kind {
-        case .name(let name):
-            return name
+        switch place.unparenthesized.kind {
+        case .name(.unqualified, let identifier):
+            return identifier.text
         // A field lies in the local its base starts from. A `pointee` may be the place a pointer points to instead,
         // which reads the pointer to find it.
-        case .member(let base, let name, _) where name != "pointee":
+        case .name(.explicit(let base), let identifier) where identifier.text != "pointee":
             return addFinding(assigned: base, hiding: hidden)
         case .element(let base, let index):
             add(index, hiding: hidden)

@@ -1,5 +1,5 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 
 /// Returns, which give the function's result back as its signature says.

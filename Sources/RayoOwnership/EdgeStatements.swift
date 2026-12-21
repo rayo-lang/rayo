@@ -56,10 +56,21 @@ private extension Terminator {
     func replacingSuccessor(at index: Int, with block: BlockID) -> Terminator {
         switch self {
         case .goto: .goto(block)
+        case .switchInt(let operand, let targets, let fallback):
+            redirect(operand, targets, fallback, edge: index, to: block)
         case .branch(let condition, let then, let otherwise):
             index == 0 ? .branch(condition, then: block, otherwise: otherwise)
                 : .branch(condition, then: then, otherwise: block)
         case .return, .unreachable: preconditionFailure("a terminator that leaves the function has no successors")
         }
+    }
+
+    private func redirect(
+        _ operand: consuming Operand, _ targets: consuming [SwitchTarget], _ fallback: consuming BlockID,
+        edge: borrowing Int, to block: consuming BlockID,
+    ) -> Terminator {
+        if edge == targets.count { return .switchInt(operand, cases: targets, otherwise: block) }
+        targets[edge].block = consume block
+        return .switchInt(operand, cases: consume targets, otherwise: fallback)
     }
 }

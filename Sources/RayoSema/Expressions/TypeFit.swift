@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// Whether a typed value or a place can stand where a position expects a type, and the value as it stands there. A
 /// value fits its own type and each type it widens to, but a place fits only its own type, since it stands there

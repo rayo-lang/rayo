@@ -26,7 +26,7 @@ struct FunctionTests {
         let reported = diagnostics(source)
         #expect(reported.map(\.code) == [.missingReturn(signature: "f()")])
         #expect(coveredText(reported, in: source) == ["}"])
-        #expect(reported.first?.range.start.offset == source.utf8.count - 1)
+        #expect(reported.first?.range?.start.offset == source.utf8.count - 1)
     }
 
     @Test("a function without '->' returns Void when its body is a Void expression, or more than one statement")

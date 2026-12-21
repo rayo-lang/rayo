@@ -1,6 +1,7 @@
 @testable import RayoSema
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSyntax
+import RayoSyntaxTestSupport
 import Testing
 
 struct BuiltinTests {
@@ -40,7 +41,7 @@ struct BuiltinTests {
 
     @Test(arguments: ["func Int() {}", "struct Int"])
     func `a struct or a function of the file shadows a prelude type`(source: String) {
-        let topLevel = TopLevelDeclarations(of: Parser.parse(source).file.items, for: .host, reporting: ErrorList())
+        let topLevel = TopLevelDeclarations(of: parseSource(source).file.items, for: .host, reporting: ErrorList())
         let declarations = Declarations(names: TopLevelNames(of: topLevel.kept), for: .host)
 
         #expect(declarations.preludeType(named: "Int") == nil)

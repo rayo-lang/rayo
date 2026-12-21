@@ -1,16 +1,16 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 
 /// An array literal's elements, each checked on its own, and where the source writes the literal.
 struct ArrayLiteral {
     let elements: [CheckedValue]
-    let range: SourceRange
+    let range: SourceLocation
     /// The fewest levels of nested array types that any type the literal settles to has: one more than its deepest
     /// element has, whether or not an element gives the literal a type.
     let arrayLevels: Int
 
-    init(elements: [CheckedValue], range: SourceRange) {
+    init(elements: [CheckedValue], range: SourceLocation) {
         self.elements = elements
         self.range = range
         // The elements worked out their own levels when they were made, so making each literal of a nest costs the
@@ -67,7 +67,7 @@ extension ArrayLiteral: TypeWaitingValue {
 private struct ArrayLiteralChecker {
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.file.errors }
+    private var errors: ErrorList { expressions.module.errors }
 
     /// Settles `literal` to `type` where it is an array type, and otherwise to the array of its elements' one type.
     func settled(_ literal: ArrayLiteral, toward type: RayoType?) -> CheckedExpr? {

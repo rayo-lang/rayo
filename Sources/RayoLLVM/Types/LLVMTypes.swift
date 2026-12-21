@@ -1,5 +1,5 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 
 /// The LLVM types of a program's values, and of a function's result, laid out as the program's type table says.

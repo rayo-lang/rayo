@@ -7,12 +7,15 @@ description: Use when writing or reviewing code to organize files and split func
 
 ## Files
 
-- Give each primary type a file named after it. Group related files in a directory.
-- Keep a nested type or private helper with its sole owner. Give shared types and standalone parameter, result and error types their own files.
-- Keep stored properties in `Type.swift`. Split a large type by area or conformance into `Type+Area.swift` files.
-- Name extension files after the type they extend. Keep short, closely related conformances and their small helper types in the protocol's file.
+- **Group types by the concept they describe.** Keep a declaration with its related kinds, payloads and short extensions. For example, `FieldDecl.swift` holds the field and its mutability keywords. `EnumDecl.swift` holds the enum, its cases and their payloads.
+- **Name the file after the main type or the shared concept.** For example, `Operators.swift` can hold unary, binary and assignment operators.
+- **Split a file when a distinct responsibility becomes easier to find on its own.** For a large extension, use `Type+Area.swift` and keep stored properties in `Type.swift`.
 - A private extension used in only one file may live with its caller.
 - Name test files for the behavior they cover and shared test helpers for what they provide.
+
+## Types
+
+**Declare each enum case on its own line with its own `case` keyword.** Separate logical groups with a blank line.
 
 ## Functions
 
@@ -43,8 +46,19 @@ See [a short function with three steps](REFERENCE.md).
 
 ## Switch statements and expressions
 
-- Put each case body on its own indented line, even when it returns a single value.
-- Keep patterns that share a body together in one case.
+**Write one pattern per line in a `switch`.** Group patterns that share a body under one `case`. Indent each additional pattern one level and put the body on its own line, even for a single expression.
+
+```swift
+switch kind {
+case .intLiteral,
+    .boolLiteral,
+    .name(.unqualified, _),
+    .name(.implicit, _):
+    []
+case .name(.explicit(let base), _):
+    [.expression(base)]
+}
+```
 
 ## Parameters and arguments
 

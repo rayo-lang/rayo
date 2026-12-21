@@ -3,8 +3,22 @@ import Testing
 import LLVM
 import RayoIR
 import RayoLLVM
+import RayoSource
 
 struct ObjectCodeTests {
+    @Test(arguments: Build.allCases)
+    func `a library exports local definitions without a runtime entry point`(build: Build) throws {
+        // Both functions have potential callers outside this module.
+        let module = try ownedProgram("func score() -> Int { 42 }\nfunc other() {}")
+        let paths = SourcePaths([.compiled: "games.rayo"])
+        let bytes = try LLVMEmitter.objectCode(for: .library(module), sourcePaths: paths, build: build)
+
+        // Mach-O adds a leading underscore to external symbols.
+        let exported = try symbols(["--defined-only", "--extern-only"], in: bytes)
+        let names = exported.map { $0.hasPrefix("_") ? String($0.dropFirst()) : $0 }
+        #expect(names.sorted() == [".Y4mainF5otherE", ".Y4mainF5scoreE"])
+    }
+
     @Test(arguments: Build.allCases)
     func `a program compiles to an object file for the host, in debug and in release`(build: Build) throws {
         let objectCode = try compile(executable("func main() { print(42) }"), for: build)
@@ -19,7 +33,7 @@ struct ObjectCodeTests {
     ) throws {
         /// A program that stores 42 in one local, then takes it into another as `taking` writes it, and prints that
         /// one.
-        func handingOn(_ taking: String) throws -> IRExecutable {
+        func handingOn(_ taking: String) throws -> BuildProduct {
             try executable("""
                 func main() {
                     let x = 42

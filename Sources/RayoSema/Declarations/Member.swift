@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// What a name finds among the members of a type: a property or a method of a value of the type, or the type's
 /// initializers.

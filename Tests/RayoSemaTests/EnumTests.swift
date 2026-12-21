@@ -1,11 +1,21 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 import Testing
 
 struct EnumTests {
+    @Test func `a duplicate payload label highlights the second label`() {
+        let source = "enum E { case pair(x: Int, x: Bool) }"
+        let issues = diagnostics(source)
+
+        #expect(issues.map(\.code) == [.alreadyDeclared(name: "x")])
+        #expect(coveredText(issues, in: source) == ["x"])
+        #expect(issues.first?.range?.start.column == 28)
+    }
+
     @Test func `a nested match can borrow or copy a mutable payload but cannot consume it`() {
         let source = """
             enum Inner { case n(Int) }
@@ -142,6 +152,24 @@ struct EnumTests {
         #expect(errors(source) == [.notDeclared(name: "x")])
     }
 
+    @Test func `negative payload patterns include the smallest signed byte`() {
+        let source = """
+            enum E { case byte(Int8) }
+            func f(_ e: &E) { when &e { .byte(-128) {} .byte(-1) {} else {} } }
+            """
+        #expect(errors(source) == [])
+    }
+
+    @Test func `parentheses preserve payload patterns and their bindings`() {
+        let source = """
+            enum E { case pair(Int, Int) }
+            func f(_ e: &E) {
+                when &e { ((.pair((-1), (x)))) { _ = x } else {} }
+            }
+            """
+        #expect(errors(source) == [])
+    }
+
     @Test func `one missing byte literal leaves a case uncovered`() {
         let patterns = (0...255).map { ".byte(\($0)) {}" }
         let header = "enum E { case byte(UInt8) }\nfunc f(_ e: &E) { when &e { "
@@ -197,6 +225,8 @@ struct EnumTests {
         (".on(_, _)", .invalidPattern(name: "E")),
         (".off(_)", .invalidPattern(name: "E")),
         (".on(.off)", .invalidPattern(name: "Int")),
+        (".on(-x)", .invalidPattern(name: "Int")),
+        (".on(-(1 + 2))", .invalidPattern(name: "Int")),
         (".pair(x, x)", .alreadyDeclared(name: "x")),
         (".on(x), .flag(x)", .differentBindings),
         (".on(x), .on(y)", .differentBindings),
@@ -272,13 +302,14 @@ struct EnumTests {
             enum State { case idle, chase(Int), hit(amount: Int, critical: Bool) }
             struct Player(let state: State)
             """
-        let checked = Checker.check(Parser.parse(source).file, seeing: standInPrelude, for: .host)
+        let input = ParsedModule([parseSource(source).file])
+        let checked = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host)
         #expect(checked.diagnostics.isEmpty)
-        guard let state = checked.program.types.structs.first(where: { $0.name == "Player" })?.fields.first else {
+        guard let state = checked.module.types.structs.first(where: { $0.name == "Player" })?.fields.first else {
             Issue.record("expected the player to store a state")
             return
         }
-        let layout = checked.program.types.layout(of: state.type)
+        let layout = checked.module.types.layout(of: state.type)
         #expect(layout.size == 24)
         #expect(layout.alignment == 8)
     }

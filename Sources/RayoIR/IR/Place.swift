@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// A local, or the place at the address a local holds, or a part of either that steps from it lead to. Two places are
@@ -55,7 +55,7 @@ public struct Place: Hashable, Sendable {
     /// Every analysis walks the effects of each place it meets, and most places make no such read, so the walk is
     /// inlined where it is lent `visit`, and reads the steps in place, with no array of `indexLocals` made for each.
     @inline(always)
-    func forEachFindingRead(at range: SourceRange, _ visit: (Effect) -> Void) {
+    func forEachFindingRead(at range: SourceLocation, _ visit: (Effect) -> Void) {
         if case .pointee(let pointer) = root { visit(.read(Place(root: .local(pointer)), at: range)) }
         for case .elementAt(let local) in steps { visit(.read(Place(root: .local(local)), at: range)) }
     }
@@ -84,7 +84,12 @@ public struct Place: Hashable, Sendable {
     /// anywhere, so a place at a pointer's address may overlap any place but those beside it at the same address.
     public func mayOverlap(_ other: Place) -> Bool {
         guard packedRoot == other.packedRoot else { return local == nil || other.local == nil }
-        return zip(steps, other.steps).allSatisfy { $0.mayLeadToSamePart(as: $1) }
+        for (left, right) in zip(steps, other.steps) {
+            // Different cases reuse the same bytes. Their nested field numbers describe unrelated layouts.
+            if case .payload(let a, _) = left, case .payload(let b, _) = right, a != b { return true }
+            if !left.mayLeadToSamePart(as: right) { return false }
+        }
+        return true
     }
 }
 

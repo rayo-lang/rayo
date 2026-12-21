@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -30,16 +30,18 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
     }
 
     /// Returns the reason a mutable borrow fails, checking immutable fields before the root.
-    func refusal(toLend place: borrowing CheckedPlace) -> (ErrorCode, SourceRange)? {
+    func refusal(toLend place: borrowing CheckedPlace) -> (ErrorCode, SourceLocation)? {
         // Walk the steps from the root, which a pointee resets, to find a `let` field.
         var type = rootType(of: place.root)
         let steps = place.steps.span
         for step in steps.indices {
             switch steps[step] {
             case .field(let index, let range):
-                let field = expressions.file.declarations.types.fields(of: structID(of: type))[index]
+                let field = expressions.module.declarations.types.fields(of: structID(of: type))[index]
                 if field.kind == .let { return (.changeOfLetField(field: field.name), range) }
                 type = field.type
+            case .payload:
+                preconditionFailure("a mutable match lends its bindings through locals")
             case .element:
                 guard case .array(_, let element) = type else { preconditionFailure("an element is an array's") }
                 type = element
@@ -71,7 +73,7 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
     /// Refuses a temporary, which dies with its statement, as the address `ptr(to:)` would give of it, and as a change
     /// that would do nothing anywhere else.
     func refusal(toChange temporary: CheckedExpr) -> ErrorCode {
-        let spelling = expressions.file.spelling(of: temporary.range)
-        return isLentForAddress ? .addressOfTemporary(temporary: spelling) : .assignToTemporary(temporary: spelling)
+        let text = expressions.module.diagnosticText(at: temporary.range)
+        return isLentForAddress ? .addressOfTemporary(temporary: text) : .assignToTemporary(temporary: text)
     }
 }

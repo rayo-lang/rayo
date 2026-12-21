@@ -1,6 +1,20 @@
+import RayoSyntax
 import Testing
 
 struct NewlineTests {
+    @Test("a Windows line ending separates statements and advances one line")
+    func windowsLineEnding() throws {
+        let (lexed, diagnostics) = tokenize("a\r\nb")
+        #expect(diagnostics.isEmpty)
+        #expect(lexed.map(\.kind) == [.identifier("a"), .newline, .identifier("b"), .eof])
+
+        // The second statement starts after both bytes of the line ending.
+        let second = try #require(lexed.first { $0.kind == .identifier("b") })
+        #expect(second.location.start.line == 2)
+        #expect(second.location.start.column == 1)
+        #expect(second.location.start.offset == 3)
+    }
+
     @Test("a line that ends in a binary operator continues")
     func binaryOperatorContinues() {
         #expect(tokens("let total = base +\n    bonus * 2") == ["let", "total", "=", "base", "+", "bonus", "*", "2"])

@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// One thing a statement or terminator does to a place, an access or a local's life. A statement or terminator has its
@@ -6,10 +6,10 @@ import RayoSource
 public enum Effect: Equatable, Sendable {
     /// Reads the value at the place, which keeps it. The range is where the source names the place; for a local read
     /// for the index it holds, it is where the source names the place that the index finds an element of.
-    case read(Place, at: SourceRange)
+    case read(Place, at: SourceLocation)
     /// Moves the value out of the place, which then holds no value until a store gives it one. The range is where the
     /// source names the place.
-    case move(Place, at: SourceRange)
+    case move(Place, at: SourceLocation)
     /// Stores a value in the destination's place, replacing whatever the place held.
     case store(Destination)
     /// Begins the access, which reaches the value its place holds from here until it ends.

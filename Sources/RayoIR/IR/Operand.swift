@@ -1,14 +1,14 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// An input to an operation: a constant, or the value at a place, either read or moved out.
 public enum Operand: Equatable, Sendable {
     case constant(Constant)
     /// Reads the value at the place, which keeps it. The range is where the source names the place.
-    case read(Place, at: SourceRange)
+    case read(Place, at: SourceLocation)
     /// Moves the value out of the place, a local or a field of one, which then holds no value until it is assigned
     /// again. The range is where the source names the place.
-    case move(Place, at: SourceRange)
+    case move(Place, at: SourceLocation)
 
     /// The place the operand reads or moves, or nil for a constant.
     public var place: Place? {

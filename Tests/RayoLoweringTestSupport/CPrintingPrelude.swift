@@ -7,7 +7,7 @@ public let cPrintingPreludeFile = SourceFileID(index: 1)
 /// What a test's program sees in place of std's prelude where the test runs the program's code in its own process:
 /// std's three `print`s, each of which calls a C function the test supplies, with `declarations` before them. A panic
 /// in `declarations` names its line in `cPrintingPreludeFile`. Throws where `declarations` doesn't parse.
-public func cPrintingPrelude(adding declarations: String = "") throws(RejectedSource) -> SourceFile {
+public func cPrintingPrelude(adding declarations: String = "") throws(RejectedSource) -> ParsedFile {
     let text = declarations + """
 
         func print(_ x: Int) { unsafe rayo_test_print_int(x) }
@@ -17,7 +17,10 @@ public func cPrintingPrelude(adding declarations: String = "") throws(RejectedSo
         extern(c) func rayo_test_print_uint(_ x: UInt)
         extern(c) func rayo_test_print_bool(_ x: Bool)
         """
-    let (file, syntaxErrors) = Parser.parse(Array(text.utf8), in: cPrintingPreludeFile)
-    guard let file, syntaxErrors.isEmpty else { throw RejectedSource(diagnostics: syntaxErrors) }
+    let source = SourceFile(id: cPrintingPreludeFile, bytes: Array(text.utf8))
+    let (file, syntaxErrors) = source.parse()
+    guard let file, syntaxErrors.isEmpty else {
+        throw RejectedSource(diagnostics: syntaxErrors)
+    }
     return file
 }

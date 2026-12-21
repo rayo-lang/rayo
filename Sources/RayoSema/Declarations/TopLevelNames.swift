@@ -1,6 +1,6 @@
 import RayoSyntax
 
-/// Which kind of declaration each of a file's top-level names belongs to. A name names one type, or functions: it
+/// Which kind of declaration each of a module's top-level names belongs to. A name names one type, or functions: it
 /// belongs to the kind that declares it first, and a declaration of the other kind with that name is an error.
 struct TopLevelNames {
     /// The kind of declaration a name belongs to.
@@ -12,7 +12,7 @@ struct TopLevelNames {
 
     private let kinds: [String: Kind]
 
-    /// The names of `declarations`, a file's top-level ones, those that failed to parse with a name among them.
+    /// The names of `declarations`, a module's top-level ones, those that failed to parse with a name among them.
     init(of declarations: [Declaration]) {
         var kinds: [String: Kind] = [:]
         // The first of the declarations to declare a name gives it its kind.

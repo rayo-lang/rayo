@@ -35,12 +35,10 @@ private let ownershipErrors = """
 
 /// The errors `rayoc -o` reports for `source`, and whether it wrote the object file.
 private func objectCodeErrors(_ source: String) -> (errors: [ErrorCode], wrote: Bool) {
-    var wrote = false
-    let result = Compiler.run(["-o", "a.o", "a.rayo"], readFile: { _ in Array(source.utf8) }) { _, _ in
-        wrote = true
-        return true
-    }
-    return (result.diagnostics.map(\.code), wrote)
+    var files = InMemoryFileSystem(["a.rayo": Array(source.utf8)])
+    let invocation = CompilerInvocation(path: "a.rayo", output: .objectFile(path: "a.o", build: .release))
+    let result = Compiler.run(invocation, files: &files)
+    return (result.diagnostics.map(\.code), !files.written.isEmpty)
 }
 
 /// A `main` that calls each of `failingFunctions`, so every stage checks them.
@@ -174,7 +172,9 @@ struct ErrorContainmentTests {
 
     @Test func `a file that isn't UTF-8 is checked no further`() {
         let source = Array("func f() {}\n".utf8) + [0xFF]
-        let result = Compiler.run(["-o", "a.o", "a.rayo"], readFile: { _ in source }) { _, _ in true }
+        let invocation = CompilerInvocation(path: "a.rayo", output: .objectFile(path: "a.o", build: .release))
+        var files = InMemoryFileSystem(["a.rayo": source])
+        let result = Compiler.run(invocation, files: &files)
         #expect(result.diagnostics.map(\.code) == [.notUTF8])
     }
 }

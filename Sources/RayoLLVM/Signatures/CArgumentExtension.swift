@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// Which integer and Bool arguments the target's C calling convention has a caller extend to a wider register, and
 /// whether it extends each by its sign or with zeros, as clang lowers C's calls for the target.

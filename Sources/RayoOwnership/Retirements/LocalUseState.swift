@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 
 /// Which locals some later code uses, at a point, before a declaration starts their lives again.

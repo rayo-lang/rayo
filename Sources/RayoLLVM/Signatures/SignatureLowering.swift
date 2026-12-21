@@ -1,5 +1,5 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// Decides how a function's parameters and result are passed, in Rayo's calling convention, which nothing outside the
 /// program sees, or for a C function in the target's C one, and the LLVM signature that follows, and which values are

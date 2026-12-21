@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 @testable import RayoIR
 import RayoLoweringTestSupport
 import RayoSource
@@ -226,6 +226,10 @@ private func placeText(_ place: Place) -> String {
     let steps = place.steps.map { step in
         switch step {
         case .field(let index): ".\(index)"
+        case .discriminant:
+            ".discriminant"
+        case .payload(let variant, let index):
+            ".\(variant.name)[\(index)]"
         case .element(let index): "[\(index)]"
         case .elementAt(let local): "[%\(local.index)]"
         }
@@ -234,6 +238,6 @@ private func placeText(_ place: Place) -> String {
 }
 
 /// `range` as the IR's text writes it, such as `@1:3-1:8`.
-private func rangeText(_ range: SourceRange) -> String {
+private func rangeText(_ range: RayoSource.SourceLocation) -> String {
     "@\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
 }

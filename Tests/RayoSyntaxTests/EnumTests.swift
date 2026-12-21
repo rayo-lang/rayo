@@ -1,11 +1,12 @@
 import RayoDiagnostics
 import RayoSyntax
+import RayoSyntaxTestSupport
 import Testing
 
 struct EnumTests {
-    @Test(arguments: [".idle()", ".some(.idle())"])
+    @Test(arguments: [".idle()", ".some(.idle())", "(.idle())", ".some((.idle()))"])
     func `a case pattern cannot have empty parentheses`(pattern: consuming String) {
-        let (_, diagnostics) = Parser.parse("func f() { when &s { \(pattern) {} } }")
+        let (_, diagnostics) = parseSource("func f() { when &s { \(pattern) {} } }")
         #expect(diagnostics.map(\.code) == [.emptyCasePattern])
     }
 
@@ -17,7 +18,7 @@ struct EnumTests {
     func `a malformed case leaves the next case and function intact`(
         line: consuming String, expected: consuming ErrorCode,
     ) {
-        let (file, diagnostics) = Parser.parse("""
+        let (file, diagnostics) = parseSource("""
             enum Mode {
                 \(line)
                 case ready
@@ -27,7 +28,7 @@ struct EnumTests {
         let codes = [consume expected]
         #expect(diagnostics.map(\.code) == codes)
         #expect(file.declarations.map(\.name) == ["Mode", "next"])
-        guard case .enumeration(let mode)? = file.declarations.first else {
+        guard case .enumeration(let mode)? = file.declarations.first?.kind else {
             Issue.record("expected the recovered enum")
             return
         }
@@ -35,15 +36,15 @@ struct EnumTests {
     }
 
     @Test func `a trailing comma belongs to the payload before the next grouped case`() {
-        let (file, diagnostics) = Parser.parse("enum E { case data(Int, ok: Bool,), empty }")
+        let (file, diagnostics) = parseSource("enum E { case data(Int, ok: Bool,), empty }")
         #expect(diagnostics.isEmpty)
-        guard case .enumeration(let type)? = file.declarations.first else {
+        guard case .enumeration(let type)? = file.declarations.first?.kind else {
             Issue.record("expected an enum")
             return
         }
         #expect(type.cases.map(\.name) == ["data", "empty"])
         #expect(type.cases.map { $0.payload.count } == [2, 0])
-        #expect(type.cases.first?.payload.map(\.label) == [nil, "ok"])
+        #expect(type.cases.first?.payload.map(\.label?.text) == [nil, "ok"])
     }
 
     @Test(arguments: [
@@ -53,13 +54,13 @@ struct EnumTests {
         ("when &s { else {} .a {} }", .unclosedBlock(found: .token("."))),
     ])
     func `malformed arms identify the unexpected token`(body: consuming String, expected: consuming ErrorCode) {
-        let (_, diagnostics) = Parser.parse("func f() { \(body) }")
+        let (_, diagnostics) = parseSource("func f() { \(body) }")
         let code = consume expected
         #expect(diagnostics.first?.code == code)
     }
 
     @Test func `when accepts grouped patterns, nested cases, guards and a fallback`() {
-        let (file, diagnostics) = Parser.parse("""
+        let (file, diagnostics) = parseSource("""
             func speed(_ s: &State) -> Int {
                 when &s {
                     .idle, .stunned { 0 }
@@ -69,9 +70,8 @@ struct EnumTests {
             }
             """)
         #expect(diagnostics.isEmpty)
-        guard case .function(let function)? = file.declarations.first,
-              let expression = function.body.singleExpression, case .when(let match) = expression.kind,
-              case .reference(let subject) = match.subject.kind, case .name("s") = subject.kind else {
+        guard let expression = file.firstFunctionBody?.singleExpression, case .when(let match) = expression.kind,
+              case .reference(let subject) = match.subject.kind, subject.unqualifiedName?.text == "s" else {
             Issue.record("expected a match on &s")
             return
         }
@@ -79,18 +79,20 @@ struct EnumTests {
         #expect(match.arms.map { $0.condition != nil } == [false, true, false])
         #expect(expression.children.count == 8)
         guard case .call(let callee, let parts)? = match.arms.dropFirst().first?.patterns.first?.kind,
-              case .implicitMember("chase") = callee.kind,
+              case .name(.implicit, let outerCase) = callee.kind,
               case .call(let nested, let bindings)? = parts.first?.value.kind,
-              case .implicitMember("target") = nested.kind,
-              case .name("t")? = bindings.first?.value.kind,
-              case .name("_")? = parts.last?.value.kind else {
+              case .name(.implicit, let innerCase) = nested.kind else {
             Issue.record("expected .chase(.target(t), _)")
             return
         }
+        #expect(outerCase.text == "chase")
+        #expect(innerCase.text == "target")
+        #expect(bindings.first?.value.unqualifiedName?.text == "t")
+        #expect(parts.last?.value.unqualifiedName?.text == "_")
     }
 
     @Test func `an enum can interleave grouped cases, payloads and methods`() {
-        let (file, diagnostics) = Parser.parse("""
+        let (file, diagnostics) = parseSource("""
             enum State {
                 case idle, stunned
                 func speed() -> Int { 0 }
@@ -99,12 +101,12 @@ struct EnumTests {
             """)
         #expect(diagnostics.isEmpty)
         #expect(file.declarations.map(\.name) == ["State"])
-        guard case .enumeration(let type)? = file.declarations.first else {
+        guard case .enumeration(let type)? = file.declarations.first?.kind else {
             Issue.record("expected an enum declaration")
             return
         }
         #expect(type.cases.map(\.name) == ["idle", "stunned", "chase"])
-        #expect(type.cases.last?.payload.map(\.label) == [nil, "fast"])
+        #expect(type.cases.last?.payload.map(\.label?.text) == [nil, "fast"])
         #expect(type.cases.last?.payload.map(\.type.spelling) == ["Int", "Bool"])
         #expect(type.members.map(\.name) == ["speed"])
     }

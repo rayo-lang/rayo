@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// An argument of a call whose value was checked on its own before the call chose what it reaches: its label, its
@@ -7,7 +7,7 @@ import RayoSource
 struct PrecheckedArgument: CallArgument {
     var label: String?
     var value: CheckedValue
-    var range: SourceRange
+    var location: SourceLocation
 
     func checked(expecting expected: Expectation, by expressions: ExpressionChecker) -> CheckedExpr? {
         expressions.settled(value, expecting: expected)

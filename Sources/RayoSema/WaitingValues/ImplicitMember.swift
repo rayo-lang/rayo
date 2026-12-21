@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 
@@ -7,11 +7,11 @@ import RayoSource
 struct ImplicitMember {
     var name: String
     /// Where the source writes the `.` and the name.
-    var nameRange: SourceRange
+    var nameRange: SourceLocation
     /// The call's arguments, or nil where the member isn't called.
     var arguments: [PrecheckedArgument]?
     /// Where the source writes the member, with the call's arguments where it is called.
-    var range: SourceRange
+    var range: SourceLocation
 
     /// The values of the call's arguments; none where the member isn't called.
     var argumentValues: [CheckedValue] {
@@ -72,7 +72,7 @@ extension ImplicitMember: TypeWaitingValue {
 private struct ImplicitMemberChecker {
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.file.errors }
+    private var errors: ErrorList { expressions.module.errors }
 
     /// Settles `member` to the member of `type` it names, reporting it where `type` is nil or has no such member.
     func settled(_ member: ImplicitMember, toward type: RayoType?) -> CheckedExpr? {
@@ -80,7 +80,7 @@ private struct ImplicitMemberChecker {
         guard let type else {
             return failed(member, reporting: .implicitMemberWithoutType(name: member.name), at: member.nameRange)
         }
-        let declarations = expressions.file.declarations
+        let declarations = expressions.module.declarations
         if let signature = member.caseSignature(in: type, among: declarations) {
             if signature.parameters.isEmpty && member.arguments != nil {
                 return failed(member, reporting: .calledEmptyCase(name: member.name))
@@ -93,7 +93,7 @@ private struct ImplicitMemberChecker {
             return failed(member, reporting: code, at: member.nameRange)
         }
 
-        switch expressions.file.declarations.member(named: member.name, of: type) {
+        switch expressions.module.declarations.member(named: member.name, of: type) {
         // The type's initializers make a value of it.
         case .initializers(let initializers)?:
             return initializerCall(member, of: initializers)
@@ -122,7 +122,7 @@ private struct ImplicitMemberChecker {
     /// Reports `code` at `range`, or at the whole member where there is none, settles `member`'s arguments for their
     /// own errors, and returns nil.
     private func failed(
-        _ member: ImplicitMember, reporting code: ErrorCode, at range: SourceRange? = nil,
+        _ member: ImplicitMember, reporting code: ErrorCode, at range: SourceLocation? = nil,
     ) -> CheckedExpr? {
         errors.report(code, at: range ?? member.range)
         expressions.reportSettlingErrors(of: member.argumentValues)

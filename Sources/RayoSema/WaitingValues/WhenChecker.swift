@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -6,10 +6,10 @@ import RayoSyntax
 /// Checks a match in source order, then joins the selected blocks using the same rules as conditional branches.
 struct WhenChecker: ~Copyable {
     let expressions: ExpressionChecker
-    let range: SourceRange
+    let range: SourceLocation
     private var names: NameScopes { expressions.names }
-    private var declarations: Declarations { expressions.file.declarations }
-    private var errors: ErrorList { expressions.file.errors }
+    private var declarations: Declarations { expressions.module.declarations }
+    private var errors: ErrorList { expressions.module.errors }
 
     /// The place inspected by the tests and how a selected arm takes its parts.
     private struct Subject {
@@ -23,7 +23,7 @@ struct WhenChecker: ~Copyable {
     /// A name introduced by a payload pattern.
     private struct Binding {
         let name: String
-        let range: SourceRange
+        let range: SourceLocation
         let place: CheckedPlace
         let type: RayoType
     }
@@ -32,8 +32,7 @@ struct WhenChecker: ~Copyable {
     private struct Pattern {
         var test: CheckedExpr
         var bindings: [Binding] = []
-        let name: String
-        let index: Int
+        let variant: EnumCaseID
         let count: Int
         var parts: [PatternCoverage] = []
     }
@@ -59,7 +58,7 @@ struct WhenChecker: ~Copyable {
         defer { names.leaveBlock() }
         guard let subject = subject(of: match.subject) else { return nil }
         guard case .named(.structure(let id)) = subject.type, let cases = declarations.types.cases(of: id) else {
-            errors.report(.requiresEnum, at: match.subject.range)
+            errors.report(.requiresEnum, at: match.subject.location)
             return nil
         }
 
@@ -70,14 +69,18 @@ struct WhenChecker: ~Copyable {
 
         let missing = cases.filter { !PatternCoverage.coversAll(result.coverage[$0.name] ?? []) }.map { "." + $0.name }
         guard missing.isEmpty || match.arms.last?.patterns.isEmpty == true else {
-            errors.report(.missingCases(cases: missing.joined(separator: ", ")), at: match.subject.range)
+            errors.report(.missingCases(cases: missing.joined(separator: ", ")), at: match.subject.location)
             return nil
         }
 
         result.prefix = subject.prefix
         // Even an irrefutable match evaluates its subject and checks that it holds a value.
         if result.branches.count == 1 {
-            let read = CheckedExpr(kind: .place(subject.place, .lend), type: subject.type, range: match.subject.range)
+            let read = CheckedExpr(
+                kind: .place(subject.place, .lend),
+                type: subject.type,
+                range: match.subject.location,
+            )
             result.prefix.append(.expression(consume read))
         }
         return consume result
@@ -130,12 +133,12 @@ struct WhenChecker: ~Copyable {
                 }
             }
             if let signature, signature != bound {
-                errors.report(.differentBindings, at: expression.range)
+                errors.report(.differentBindings, at: expression.location)
                 return nil
             }
             signature = consume bound
 
-            if arm.condition == nil { result.coverage[pattern.name, default: []].append(pattern.parts) }
+            if arm.condition == nil { result.coverage[pattern.variant.name, default: []].append(pattern.parts) }
             patterns.append(consume pattern)
         }
 
@@ -192,16 +195,22 @@ struct WhenChecker: ~Copyable {
     }
 
     private func decoded(_ syntax: consuming Expr, of type: borrowing RayoType) -> (String?, [Argument]?) {
-        let (callee, arguments): (Expr, [Argument]?) = switch syntax.kind {
+        let (callee, arguments): (Expr, [Argument]?) = switch syntax.unparenthesized.kind {
         case .call(let called, let parts): (called, parts)
         default: (syntax, nil)
         }
 
-        let name: String? = switch callee.kind {
-        case .implicitMember(let member): member
-        case .member(let base, let member, _):
-            if case .name(let owner) = base.kind, names.type(named: owner) == copy type { member } else { nil }
-        default: nil
+        let name: String? = switch callee.unparenthesized.kind {
+        case .name(.implicit, let member):
+            member.text
+        case .name(.explicit(let base), let member):
+            if names.type(namedBy: base) == copy type {
+                member.text
+            } else {
+                nil
+            }
+        default:
+            nil
         }
         return (consume name, consume arguments)
     }
@@ -213,51 +222,46 @@ struct WhenChecker: ~Copyable {
         guard let name, case .named(.structure(let id)) = type, let cases = declarations.types.cases(of: id),
               let index = cases.firstIndex(where: { $0.name == name }),
               arguments == nil || arguments?.count == cases[index].fields.count else {
-            errors.report(.invalidPattern(name: type.description), at: syntax.range)
+            errors.report(.invalidPattern(name: type.description), at: syntax.location)
             return nil
         }
 
-        let test = tagTest(place, index: index, count: cases.count, at: syntax.range)
-        var result = Pattern(test: consume test, name: consume name, index: index, count: cases.count)
+        let variant = EnumCaseID(index: index, name: consume name)
+        let scalar = EnumCase.tagType(forCount: cases.count)
+        let actual = CheckedExpr(kind: .discriminant(copy place), type: .scalar(scalar), range: syntax.location)
+        let tag = CheckedExpr(kind: .caseTag(variant, scalar), type: .scalar(scalar), range: syntax.location)
+        let test = CheckedExpr(kind: .binary(.equal, consume actual, consume tag), type: .bool, range: syntax.location)
+        var result = Pattern(test: consume test, variant: variant, count: cases.count)
         if arguments == nil { result.parts = Array(repeating: .any, count: cases[index].fields.count) }
         for (argument, field) in zip(arguments ?? [], cases[index].fields) {
             let offset = field - cases[index].fields.lowerBound
             if let label = argument.label, label != cases[index].labels[offset] {
-                errors.report(.invalidPattern(name: type.description), at: argument.range)
+                errors.report(.invalidPattern(name: type.description), at: argument.location)
                 return nil
             }
-            let part = place.appending(.field(field, range: argument.range))
+            let part = place.appending(.payload(variant, offset, range: argument.location))
             let fieldType = declarations.types.fields(of: id)[field].type
             guard add(argument.value, at: consume part, of: consume fieldType, to: &result) else { return nil }
         }
         return result
     }
 
-    private func tagTest(
-        _ place: borrowing CheckedPlace, index: borrowing Int, count: borrowing Int, at site: consuming SourceRange,
-    ) -> CheckedExpr {
-        let scalar = EnumCase.tagType(forCount: count)
-        let tag = place.appending(.field(0, range: site))
-        let actual = CheckedExpr(kind: .place(consume tag, .lend), type: .scalar(scalar), range: site)
-        let literal = CheckedExprKind.integerLiteral(Int128(copy index), scalar)
-        let expected = CheckedExpr(kind: consume literal, type: actual.type, range: consume site)
-        return binary(.equal, consume actual, consume expected)
-    }
-
     private func add(
         _ part: consuming Expr, at place: consuming CheckedPlace, of type: consuming RayoType,
         to pattern: inout Pattern,
     ) -> Bool {
-        switch part.kind {
-        case .name(let name):
+        switch part.unparenthesized.kind {
+        case .name(.unqualified, let identifier):
             pattern.parts.append(.any)
+            let name = identifier.text
             if name != "_" {
-                pattern.bindings.append(Binding(name: name, range: part.range, place: place, type: type))
+                pattern.bindings.append(Binding(name: name, range: part.location, place: place, type: type))
             }
-        case .intLiteral, .negativeIntLiteral, .boolLiteral:
+        case .boolLiteral,
+             _ where part.isIntegerLiteral:
             let expected = Expectation(copy type, at: .operand)
             guard let literal = expressions.check(part, expecting: expected) else { return false }
-            let read = CheckedExpr(kind: .place(consume place, .lend), type: copy type, range: part.range)
+            let read = CheckedExpr(kind: .place(consume place, .lend), type: copy type, range: part.location)
             pattern.test = binary(.and, pattern.test, binary(.equal, consume read, literal))
             switch literal.kind {
             case .boolLiteral(let value): pattern.parts.append(.choice(value ? 1 : 0, of: 2, parts: []))
@@ -265,14 +269,14 @@ struct WhenChecker: ~Copyable {
                 guard case .integer(let width, _) = scalar.kind else { return false }
                 pattern.parts.append(.choice(value, of: 1 << width, parts: []))
             default:
-                errors.report(.invalidPattern(name: type.description), at: part.range)
+                errors.report(.invalidPattern(name: type.description), at: part.location)
                 return false
             }
         default:
             guard let nested = self.pattern(part, in: place, of: type) else { return false }
             pattern.test = binary(.and, pattern.test, nested.test)
             pattern.bindings += nested.bindings
-            pattern.parts.append(.choice(Int128(nested.index), of: Int128(nested.count), parts: nested.parts))
+            pattern.parts.append(.choice(Int128(nested.variant.index), of: Int128(nested.count), parts: nested.parts))
         }
         return true
     }
@@ -296,9 +300,9 @@ struct WhenChecker: ~Copyable {
               let result = held(consume guardValue, kind: .let) else { return nil }
 
         let scope = CheckedStmt.guardScope(subject: subject.place, statements: bindings + result.prefix)
-        let answer = CheckedExpr(kind: .place(result.place, .copy), type: .bool, range: condition.range)
+        let answer = CheckedExpr(kind: .place(result.place, .copy), type: .bool, range: condition.location)
         let kind = CheckedExprKind.block(statements: [consume scope], value: consume answer)
-        return binary(.and, group.test, CheckedExpr(kind: consume kind, type: .bool, range: condition.range))
+        return binary(.and, group.test, CheckedExpr(kind: consume kind, type: .bool, range: condition.location))
     }
 
     private func selected(

@@ -8,6 +8,7 @@ import Darwin
 import WinSDK
 #endif
 import Foundation
+import RayoCLI
 import RayoLLVMInstall
 
 /// The host tools that compile a source file, link its object code into an executable, and run it.

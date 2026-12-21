@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -34,14 +34,14 @@ struct InitializerChecker {
 
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.file.errors }
+    private var errors: ErrorList { expressions.module.errors }
 
     /// Checks a call that makes a struct, such as `Enemy(hp: 100, armor: 5)`, and returns the checked call, or nil
     /// when it has a mistake, which is reported. Each argument is matched to the field it gives a value for, so that
     /// an error about it names the field. Every argument is checked, even when the call as a whole doesn't fit.
     func checkCall(making id: StructID, passing arguments: [some CallArgument],
-                   in range: SourceRange) -> CheckedExpr? {
-        let fields = expressions.file.declarations.types.fields(of: id)
+                   in range: SourceLocation) -> CheckedExpr? {
+        let fields = expressions.module.declarations.types.fields(of: id)
 
         // Match each argument to its field, and check its value against the field's type.
         let given = fieldsGiven(by: arguments, among: fields, of: id)
@@ -51,10 +51,10 @@ struct InitializerChecker {
 
         // A call that fails any of these was reported.
         guard let values, hasEveryField, isInOrder, given.allSatisfy(\.isLabeledRight) else { return nil }
-        let initializer = expressions.file.declarations.primaryInitializer(of: id)
+        let initializer = expressions.module.declarations.primaryInitializer(of: id)
         let type = RayoType.named(.structure(id))
         let call = initializer.target.call(passing: values, to: initializer.parameters,
-                                           returning: type, among: expressions.file.declarations.types)
+                                           returning: type, among: expressions.module.declarations.types)
         return CheckedExpr(kind: call, type: type, range: range)
     }
 
@@ -73,7 +73,7 @@ struct InitializerChecker {
             }
             // A field that an argument before gave is reported, and this argument gives none.
             guard taken.insert(field).inserted else {
-                errors.report(.fieldGivenTwice(field: label), at: argument.range)
+                errors.report(.fieldGivenTwice(field: label), at: argument.location)
                 given[index] = GivenField.noField
                 continue
             }
@@ -90,7 +90,8 @@ struct InitializerChecker {
                 continue
             }
             let expected = ArgumentLabel(fields[index].name)
-            errors.report(.argumentLabel(expected: expected, found: ArgumentLabel(argument.label)), at: argument.range)
+            let found = ArgumentLabel(argument.label)
+            errors.report(.argumentLabel(expected: expected, found: found), at: argument.location)
             given[index] = .mislabeled(index)
         }
 
@@ -104,7 +105,7 @@ struct InitializerChecker {
         case let label?: .noSuchField(type: expressions.typeName(of: .named(.structure(id))), field: label)
         case nil: .argumentNamesNoField(type: expressions.typeName(of: .named(.structure(id))))
         }
-        errors.report(code, at: argument.range)
+        errors.report(code, at: argument.location)
     }
 
     /// Checks each argument's value against the type of the field it gives, of the struct `id`; the struct takes the
@@ -133,7 +134,7 @@ struct InitializerChecker {
     }
 
     /// Reports each field that no argument gives a value for, and returns whether every field has one.
-    private func reportLeftOut(of fields: [Field], given: [GivenField], in range: SourceRange) -> Bool {
+    private func reportLeftOut(of fields: [Field], given: [GivenField], in range: SourceLocation) -> Bool {
         let givenFields = Set(given.compactMap(\.field))
         let leftOut = fields.indices.filter { !givenFields.contains($0) }
         for field in leftOut {
@@ -154,7 +155,7 @@ struct InitializerChecker {
             // A field declared before the latest one given so far comes too late, which is reported.
             if let latest, field < latest {
                 errors.report(.fieldOutOfOrder(field: fields[field].name, after: fields[latest].name),
-                              at: argument.range)
+                              at: argument.location)
                 isInOrder = false
             } else {
                 // Any other field is the latest one given.

@@ -4,26 +4,26 @@ internal import RayoSource
 /// Parses a file's items, the `static if`s among them, and declarations: functions with their parameters, and structs
 /// with their fields and members.
 extension Parser {
-    mutating func parseFile() -> SourceFile {
-        var items: [FileItem] = []
-        while true {
-            // Parse items up to the end of the file or a `}` that closes no block.
-            items += parseFileItems()
-            // The items run to the end of the file.
-            if atEnd { return SourceFile(items: consume items, source: bytes, tokens: tokens) }
+    /// Reads all top-level items in source order.
+    mutating func parseFileItemsToEnd() -> [FileItem] {
+        var items = parseFileItems()
 
-            // A `}` that closes no block ends the sequence early; it is reported, and the items go on after it.
-            report(.unmatchedBrace)
+        // Resume after each unmatched closing brace.
+        while !reachedEof {
+            reportError(.unmatchedBrace)
             advance()
+
+            items.append(contentsOf: parseFileItems())
         }
+        return consume items
     }
 
     /// Parses a file's items, one to a line, up to the end of the file or a `}`.
     private mutating func parseFileItems() -> [FileItem] {
         parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(DeclarationFailure) in
             try parser.parseFileItem()
-        } ifFailed: { failure, range in
-            Self.failedDeclaration(failure, covering: range).map(FileItem.declaration)
+        } ifFailed: { failure, location in
+            Self.failedDeclaration(failure, covering: location).map(FileItem.declaration)
         }
     }
 
@@ -31,24 +31,30 @@ extension Parser {
     private mutating func parseDeclarations() -> [Declaration] {
         parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(DeclarationFailure) in
             try parser.parseDeclaration()
-        } ifFailed: { failure, range in
-            Self.failedDeclaration(failure, covering: range)
+        } ifFailed: { failure, location in
+            Self.failedDeclaration(failure, covering: location)
         }
     }
 
-    /// The declaration kept in place of one that failed as `failure`, covering `range`: what the parser read of it, or
-    /// nil where text that began no declaration keeps nothing.
+    /// Builds a partial declaration when the parser recognized a declaration before the error.
     private static func failedDeclaration(
-        _ failure: consuming DeclarationFailure, covering range: consuming SourceRange,
+        _ failure: consuming DeclarationFailure,
+        covering location: consuming SourceLocation,
     ) -> Declaration? {
-        guard let parts = failure.parts else { return nil }
-        return .failed(FailedDecl(name: failure.name, nameRange: failure.nameRange, parts: consume parts, range: range))
+        guard let parts = failure.parts else {
+            return nil
+        }
+
+        let failed = FailedDecl(identifier: failure.identifier, parts: consume parts)
+        return Declaration(kind: .failed(consume failed), location: location)
     }
 
-    /// `'static' 'if' …`, whose branches hold a file's items, or a declaration. A `static` followed by `func` begins
-    /// a function, which checking reports outside a type's body.
+    /// A top-level `static` can introduce a conditional or modify a function.
     private mutating func parseFileItem() throws(DeclarationFailure) -> FileItem {
-        guard current.isKeyword(.static), !peek().isKeyword(.func) else { return .declaration(try parseDeclaration()) }
+        guard current.isKeyword(.static), !peek().isKeyword(.func), peek().functionModifier == nil else {
+            return .declaration(try parseDeclaration())
+        }
+
         advance()
         do throws(ParseFailure) {
             return .staticIf(try parseStaticIf { parser throws(ParseFailure) in try parser.parseFileBranch() })
@@ -70,19 +76,23 @@ extension Parser {
 
     /// A function or type declaration.
     mutating func parseDeclaration() throws(DeclarationFailure) -> Declaration {
-        // Modifiers begin a function, so a `func` must follow them.
-        let modifiers = parseFuncModifiers()
-        if let last = modifiers.last, !current.isKeyword(.func) {
-            throw failedDeclaration { ErrorCode.missingFuncAfterModifier(modifier: last.kind.rawValue, found: $0) }
+        // Include any modifiers in the declaration's location.
+        let start = current.location
+        let (modifiers, language) = try parseFuncModifiers()
+
+        // The opening keyword determines which parts to parse.
+        let kind: DeclarationKind = switch current.kind {
+        case .keyword(.func):
+            .function(try parseFunction(modifiers: consume modifiers, language: consume language))
+        case .keyword(.struct):
+            .structure(try parseStruct())
+        case .keyword(.enum):
+            .enumeration(try parseEnum())
+        default:
+            throw failedDeclaration(reporting: ErrorCode.missingDeclaration)
         }
 
-        return switch current.kind {
-        case .keyword(.func): .function(try parseFunction(modifiers: consume modifiers))
-        case .keyword(.extern): .externFunction(try parseExternFunction())
-        case .keyword(.struct): .structure(try parseStruct())
-        case .keyword(.enum): .enumeration(try parseEnum())
-        default: throw failedDeclaration(reporting: ErrorCode.missingDeclaration)
-        }
+        return Declaration(kind: consume kind, location: location(from: start))
     }
 
     /// Reports `error` at the current token, and gives the failure of a declaration that kept nothing.
@@ -91,75 +101,100 @@ extension Parser {
         return DeclarationFailure()
     }
 
-    /// The modifiers before a function's `func`, such as `static`, in source order. A modifier written again is
-    /// reported, and kept once.
-    private mutating func parseFuncModifiers() -> [FuncModifier] {
+    /// Reads modifiers in source order and keeps the first occurrence of each keyword.
+    private mutating func parseFuncModifiers() throws(DeclarationFailure) -> ([FuncModifier], Identifier?) {
         var modifiers: [FuncModifier] = []
-        while case .keyword(let keyword) = current.kind, let kind = FuncModifier.Kind(rawValue: keyword.rawValue) {
-            let modifier = FuncModifier(kind: kind, range: advance().range)
-            if modifiers.contains(where: { $0.kind == modifier.kind }) {
-                report(.repeatedModifier(modifier: modifier.kind.rawValue), at: modifier.range)
-            } else {
-                modifiers.append(modifier)
+        var language: Identifier?
+        while let kind = current.functionModifier {
+            let start = advance().location
+            let argument = kind == .extern ? try parseExternLanguage() : nil
+            let modifier = FuncModifier(kind: kind, location: location(from: start))
+
+            if modifiers.contains(where: { $0.kind == kind }) {
+                reportError(.repeatedModifier(modifier: kind.rawValue), at: modifier.location)
+                continue
+            }
+            modifiers.append(consume modifier)
+            if let argument {
+                language = consume argument
             }
         }
-        return modifiers
-    }
 
-    /// Parses a function starting at `func`. A malformed header still allows recovery at the opening brace.
-    private mutating func parseFunction(modifiers: consuming [FuncModifier]) throws(DeclarationFailure) -> FuncDecl {
-        advance()
-        let header = parseFunctionHeader(modifiers: modifiers)
-
-        // After a header whose rest was skipped, only a `{` begins the body. A body that fails is reported, and kept
-        // as none.
-        let body: Block? = if header.readToEnd || current.isPunct(.lbrace) { try? parseBlock() } else { nil }
-
-        return try header.declaration(body: consume body)
-    }
-
-    /// Parses an `extern` declaration and reports any body that follows its header.
-    private mutating func parseExternFunction() throws(DeclarationFailure) -> ExternFuncDecl {
-        advance()
-        // A language that fails leaves the rest of the header skipped, with no name read.
-        guard let language = parseExternLanguage() else {
-            skipHeader()
-            throw DeclarationFailure(parts: .externFunction(parameters: [], result: nil))
+        if let last = modifiers.last, !current.isKeyword(.func) {
+            if last.kind == .extern {
+                _ = fail(ErrorCode.missingExternFunc)
+                throw failedExternalDeclaration(language: consume language)
+            }
+            throw failedDeclaration { ErrorCode.missingFuncAfterModifier(modifier: last.kind.rawValue, found: $0) }
         }
-        let header = parseFunctionHeader(modifiers: [])
+        return (consume modifiers, consume language)
+    }
 
-        // Code in the function's language defines it, so a body is reported, and parsed for its own errors.
-        if current.isPunct(.lbrace) {
-            let start = current.range
-            _ = try? parseBlock()
-            report(.externFunctionBody, at: range(from: start))
+    /// Parses a function signature and checks whether the declaration requires a body.
+    private mutating func parseFunction(
+        modifiers: consuming [FuncModifier],
+        language: consuming Identifier?
+    ) throws(DeclarationFailure) -> FuncDecl {
+        advance()
+        let header = parseFunctionHeader(modifiers: consume modifiers)
+
+        if let language {
+            rejectExternalBody()
+            return try header.declaration(implementation: .external(language: consume language))
         }
 
-        return try header.externDeclaration(language: language)
+        // After a header error, resume parsing only if we reached the opening brace.
+        let body: Block? = if header.readToEnd || current.isPunct(.lbrace) {
+            try? parseBlock()
+        } else {
+            nil
+        }
+        return try header.declaration(implementation: .body(consume body))
     }
 
-    /// `'(' identifier ')' 'func'`: an `extern` function's language, and the `func` after it. Returns the language, or
-    /// nil after reporting what failed.
-    private mutating func parseExternLanguage() -> (text: String, range: SourceRange)? {
+    /// Reads the parenthesized language after `extern`.
+    private mutating func parseExternLanguage() throws(DeclarationFailure) -> Identifier {
+        var language: Identifier?
         do throws(ParseFailure) {
             try expect(.lparen, else: ErrorCode.missingExternLanguage)
-            let language = try expectIdentifier(else: ErrorCode.missingExternLanguage)
+            let identifier = try expectIdentifier(else: ErrorCode.missingExternLanguage)
+            language = identifier
             try expect(.rparen, else: ErrorCode.missingExternLanguage)
-            guard consume(.func) else { throw fail(ErrorCode.missingExternFunc) }
-            return language
+            return consume identifier
         } catch {
-            return nil
+            throw failedExternalDeclaration(language: consume language)
         }
     }
 
-    /// Reads a function's header, up to its body. A parameter that fails is kept as a failed one, and any other error
-    /// skips the rest of the header, up to the `{` of a body.
+    /// Preserves the language when a malformed modifier prevents parsing the signature.
+    private mutating func failedExternalDeclaration(language: consuming Identifier?) -> DeclarationFailure {
+        skipHeader()
+        let parts = FailedDeclParts.function(
+            parameters: [],
+            result: nil,
+            implementation: .external(language: consume language)
+        )
+        return DeclarationFailure(parts: consume parts)
+    }
+
+    /// Parses a misplaced body so its own syntax errors are reported too.
+    private mutating func rejectExternalBody() {
+        guard current.isPunct(.lbrace) else {
+            return
+        }
+
+        let start = current.location
+        _ = try? parseBlock()
+        reportError(.externFunctionBody, at: location(from: start))
+    }
+
+    /// Reads the name, parameter list and optional return type, keeping a placeholder for each invalid parameter.
     private mutating func parseFunctionHeader(modifiers: consuming [FuncModifier]) -> FunctionHeader {
         var header = FunctionHeader(modifiers: modifiers)
         do throws(ParseFailure) {
             header.name = try expectIdentifier(else: ErrorCode.missingFunctionName)
             try expect(.lparen, else: ErrorCode.missingParameterList)
-            try parseHeaderList(into: &header.parameters, ifUnclosed: ErrorCode.unclosedParameters) {
+            try parseParametersOrFields(into: &header.parameters, ifUnclosed: ErrorCode.unclosedParameters) {
                 parser throws(ParseFailure) in
                 try parser.parseParameter()
             }
@@ -174,9 +209,9 @@ extension Parser {
     /// `(label | '_')? identifier ':' ('mutable'? '&')? type ('=' expression)?`, where a label may be a keyword.
     private mutating func parseParameter() throws(ParseFailure) -> Param {
         // Read the parameter's parts in order; a label, convention or default value left out reads as nil.
-        let start = current.range
+        let start = current.location
         let writtenLabel = parseWrittenLabel()
-        let (name, nameRange) = try expectIdentifier(else: ErrorCode.missingParameterName)
+        let identifier = try expectIdentifier(else: ErrorCode.missingParameterName)
         // Every parameter has a type.
         guard consume(.colon) else { throw fail(ErrorCode.missingParameterType) }
         let convention = parseConvention()
@@ -184,20 +219,24 @@ extension Parser {
         let defaultValue = consume(.assign) ? try parseExpression() : nil
 
         // Without a written label, the name is the label, and a label of `_` leaves the parameter unlabeled.
-        let labelSpelling = writtenLabel ?? name
+        let labelSpelling = writtenLabel ?? identifier.text
         let label = labelSpelling == "_" ? nil : labelSpelling
         return Param(
-            label: consume label, name: consume name, nameRange: nameRange, convention: convention,
-            type: consume type, defaultValue: consume defaultValue, range: range(from: start),
+            label: consume label,
+            identifier: consume identifier,
+            convention: convention,
+            type: consume type,
+            defaultValue: consume defaultValue,
+            location: location(from: start),
         )
     }
 
-    /// Parses the label written before a parameter's name, `_` included, when one is. `self` is reported, and kept as
-    /// the label.
+    /// Reads the optional label before a parameter's local name.
     private mutating func parseWrittenLabel() -> String? {
-        // Anything but a word with a name after it is no label.
-        guard let spelling = current.labelSpelling, case .identifier = peek().kind else { return nil }
-        reportSelfLabel()
+        guard let spelling = current.labelSpelling, case .identifier = peek().kind else {
+            return nil
+        }
+
         advance()
         return spelling
     }
@@ -234,7 +273,7 @@ extension Parser {
             header.name = try expectIdentifier(else: ErrorCode.missingStructName)
             // A struct may leave its fields out.
             if consume(.lparen) {
-                try parseHeaderList(into: &header.fields, ifUnclosed: ErrorCode.unclosedFields) {
+                try parseParametersOrFields(into: &header.fields, ifUnclosed: ErrorCode.unclosedFields) {
                     parser throws(ParseFailure) in
                     try parser.parseField()
                 }
@@ -248,7 +287,7 @@ extension Parser {
 
     /// At the `{` of a struct's body: `'{' declarations '}'`, the body and its members.
     private mutating func parseStructBody() throws(ParseFailure) -> [Declaration] {
-        try parseNested(.structBody) { parser throws(ParseFailure) in
+        try parseNested(.typeBody) { parser throws(ParseFailure) in
             parser.advance()
             let members = parser.parseDeclarations()
             try parser.expect(.rbrace, else: ErrorCode.unclosedStructBody)
@@ -259,17 +298,23 @@ extension Parser {
     /// `('var' | 'let') identifier (':' type)? ('=' expression)?`.
     private mutating func parseField() throws(ParseFailure) -> FieldDecl {
         // Read the field's parts in order; a type or default value left out reads as nil.
+        let start = current.location
         let kind = try parseFieldKind()
-        let (name, nameRange) = try expectIdentifier(else: ErrorCode.missingFieldName)
+        let identifier = try expectIdentifier(else: ErrorCode.missingFieldName)
         let type = consume(.colon) ? try parseType() : nil
         let defaultValue = consume(.assign) ? try parseExpression() : nil
 
-        return FieldDecl(kind: kind, name: consume name, nameRange: nameRange, type: consume type,
-                         defaultValue: consume defaultValue)
+        return FieldDecl(
+            kind: kind,
+            identifier: consume identifier,
+            type: consume type,
+            defaultValue: consume defaultValue,
+            location: location(from: start),
+        )
     }
 
     /// `'var'` or `'let'`, which begins a field.
-    private mutating func parseFieldKind() throws(ParseFailure) -> BindingKind {
+    private mutating func parseFieldKind() throws(ParseFailure) -> FieldKind {
         if consume(.var) {
             // A `var` field can change.
             .var
@@ -283,50 +328,63 @@ extension Parser {
     }
 }
 
+private extension Token {
+    var functionModifier: FuncModifier.Kind? {
+        guard case .keyword(let keyword) = kind else {
+            return nil
+        }
+        return FuncModifier.Kind(rawValue: keyword.rawValue)
+    }
+}
+
 /// What the parser read of a function's header, from its modifiers to its result type.
 private struct FunctionHeader: ~Copyable {
     var modifiers: [FuncModifier] = []
-    var name: (text: String, range: SourceRange)?
+    var name: Identifier?
     var parameters: [HeaderItem<Param>] = []
     var result: TypeExpr?
     /// Whether the parser read the header to its end, rather than skipping the rest of it after an error.
     var readToEnd = false
 
-    /// The function that the header and `body` declare. Where any part of either failed, it throws what the parser
-    /// read of them.
-    consuming func declaration(body: consuming Block?) throws(DeclarationFailure) -> FuncDecl {
-        guard readToEnd, let name, let parameters = parameters.allParsed() else { throw failure(body: body) }
-        guard let body = consume body else { throw failure(body: nil) }
-        return FuncDecl(modifiers: modifiers, name: name.text, nameRange: name.range, parameters: consume parameters,
-                        result: result, body: consume body)
-    }
+    /// Builds a function when every part parsed, preserving incomplete declarations for error recovery.
+    consuming func declaration(
+        implementation: consuming FunctionImplementation<Block?, Identifier?>
+    ) throws(DeclarationFailure) -> FuncDecl {
+        guard readToEnd, let name, let parameters = parameters.allParsed(),
+              let complete = implementation.complete else {
+            let parts = FailedDeclParts.function(
+                parameters: parameters,
+                result: result,
+                implementation: consume implementation
+            )
+            throw DeclarationFailure(parts: consume parts, identifier: name)
+        }
 
-    /// The failure of a function whose header or `body` failed, with what the parser read of them.
-    private func failure(body: consuming Block?) -> DeclarationFailure {
-        let parts = FailedDeclParts.function(parameters: parameters, result: result, body: body)
-        return DeclarationFailure(parts: consume parts, name: name?.text, nameRange: name?.range)
+        return FuncDecl(
+            modifiers: modifiers,
+            identifier: name,
+            parameters: consume parameters,
+            result: result,
+            implementation: consume complete,
+        )
     }
+}
 
-    /// The `extern` function in `language` that the header declares. Where any part of it failed, it throws what the
-    /// parser read of it.
-    consuming func externDeclaration(
-        language: consuming (text: String, range: SourceRange),
-    ) throws(DeclarationFailure) -> ExternFuncDecl {
-        guard readToEnd, let name, let parameters = parameters.allParsed() else { throw externFailure() }
-        return ExternFuncDecl(language: language.text, languageRange: language.range, name: name.text,
-                              nameRange: name.range, parameters: consume parameters, result: result)
-    }
-
-    /// The failure of an `extern` function whose header failed, with what the parser read of it.
-    private func externFailure() -> DeclarationFailure {
-        let parts = FailedDeclParts.externFunction(parameters: parameters, result: result)
-        return DeclarationFailure(parts: consume parts, name: name?.text, nameRange: name?.range)
+private extension FunctionImplementation where Body == Block?, Language == Identifier? {
+    /// A complete declaration requires the body or language that its syntax promises.
+    var complete: FunctionImplementation<Block, Identifier>? {
+        switch self {
+        case .body(let block):
+            block.map { .body($0) }
+        case .external(let language):
+            language.map { .external(language: $0) }
+        }
     }
 }
 
 /// What the parser read of a struct's header: its name and its fields.
 private struct StructHeader: ~Copyable {
-    var name: (text: String, range: SourceRange)?
+    var name: Identifier?
     var fields: [HeaderItem<FieldDecl>] = []
     /// Whether the parser read the header to its end, rather than skipping the rest of it after an error.
     var readToEnd = false
@@ -336,13 +394,17 @@ private struct StructHeader: ~Copyable {
     consuming func declaration(members: consuming [Declaration]?) throws(DeclarationFailure) -> StructDecl {
         guard readToEnd, let name, let fields = fields.allParsed() else { throw failure(members: members) }
         guard let members = consume members else { throw failure(members: nil) }
-        return StructDecl(name: name.text, nameRange: name.range, fields: consume fields, members: consume members)
+        return StructDecl(
+            identifier: name,
+            fields: consume fields,
+            members: consume members,
+        )
     }
 
     /// The failure of a struct whose header or body failed, with what the parser read of them.
     private func failure(members: consuming [Declaration]?) -> DeclarationFailure {
         let parts = FailedDeclParts.structure(fields: fields, members: members ?? [])
-        return DeclarationFailure(parts: consume parts, name: name?.text, nameRange: name?.range)
+        return DeclarationFailure(parts: consume parts, identifier: name)
     }
 }
 

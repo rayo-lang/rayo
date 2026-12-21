@@ -47,6 +47,8 @@ struct TemporaryAssignmentTests {
         ),
         ("(makeEnemy()).hp = 0", "2:1", "makeEnemy()"),
         ("((makeEnemy())).hp = 0", "2:1", "makeEnemy()"),
+        ("((spawn(hp: /* full */ 0xFF))).hp = 0", "2:1", "spawn(hp: 0xFF)"),
+        ("(((makeHP()) + (makeHP()))) = 1", "2:1", "(makeHP()) + (makeHP())"),
         ("(makeHP()) + (makeHP()) = 1", "2:1", "(makeHP()) + (makeHP())"),
     ])
     func `the temporary is named as the source writes it, on one line, without comments or parentheses around it`(

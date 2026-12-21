@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -7,7 +7,7 @@ import RayoSyntax
 /// members of the struct whose body declares it, the module's functions and types, and the prelude's that the module
 /// leaves free.
 final class NameScopes {
-    private let file: FileChecker
+    private let module: ModuleChecker
     /// The struct whose body declares the function, which `Self` names, or nil for a module's function.
     let owner: StructID?
     /// The parameter that holds the body's `self`, whose fields the body names by their bare names, or nil where the
@@ -33,8 +33,8 @@ final class NameScopes {
         let hidden: ScopeEntry?
     }
 
-    init(file: FileChecker, insideBodyOf owner: StructID?) {
-        self.file = file
+    init(module: ModuleChecker, insideBodyOf owner: StructID?) {
+        self.module = module
         self.owner = owner
     }
 
@@ -64,7 +64,7 @@ final class NameScopes {
 
     /// Looks `name`, written at `range`, up in the scopes the body sees, the nearest first, as `use` uses it. A name
     /// that reaches a declaration that failed taints the body.
-    func lookUp(_ name: String, at range: SourceRange, for use: NameUse) -> NameMatch? {
+    func lookUp(_ name: String, at range: SourceLocation, for use: NameUse) -> NameMatch? {
         if name == Keyword.Self.rawValue { return selfType(at: range) }
         if name == Keyword.`self`.rawValue, owner == nil { return selfOutsideMethod(at: range) }
 
@@ -82,32 +82,41 @@ final class NameScopes {
         }
         let match = found ?? unreachableInstanceMember(named: name, at: range)
 
-        if match?.reachesFailedDeclaration == true { file.errors.taints.taint() }
+        if match?.reachesFailedDeclaration == true { module.errors.taints.taint() }
         return match
     }
 
-    /// The type a bare `name` names here, or nil where it names none, without reporting: the type an ordinary use of
-    /// it finds, and `Self` the body's struct.
-    func type(named name: String) -> RayoType? {
-        if name == Keyword.Self.rawValue { return owner.map { .named(.structure($0)) } }
+    /// Resolves a bare or parenthesized type name without reporting an error for a value expression.
+    func type(namedBy expression: borrowing Expr) -> RayoType? {
+        guard let identifier = expression.unparenthesized.unqualifiedName else {
+            return nil
+        }
+
+        let name = identifier.text
+        if name == Keyword.Self.rawValue {
+            return owner.map { .named(.structure($0)) }
+        }
+
         guard entries[name] == nil, instanceField(named: name) == nil, staticMatch(for: name) == nil,
-              case .type(let type)? = moduleMatch(for: name, use: .ordinary) else { return nil }
+              case .type(let type)? = moduleMatch(for: name, use: .ordinary) else {
+            return nil
+        }
         return type
     }
 
     /// The struct that `Self`, written at `range`, names: the one whose body declares the function. Outside every
     /// type's body, it is reported, and names a type that failed.
-    private func selfType(at range: SourceRange) -> NameMatch {
+    private func selfType(at range: SourceLocation) -> NameMatch {
         guard let owner else {
-            file.errors.report(.selfOutsideType, at: range)
+            module.errors.report(.selfOutsideType, at: range)
             return .failed
         }
         return .type(.named(.structure(owner)))
     }
 
     /// Reports `self`, written at `range` outside every type's body, and gives a failed match.
-    private func selfOutsideMethod(at range: SourceRange) -> NameMatch {
-        file.errors.report(.selfOutsideMethod, at: range)
+    private func selfOutsideMethod(at range: SourceLocation) -> NameMatch {
+        module.errors.report(.selfOutsideMethod, at: range)
         return .failed
     }
 
@@ -115,15 +124,15 @@ final class NameScopes {
     /// body, or nil where it has none.
     private func staticMatch(for name: String) -> NameMatch? {
         guard let owner else { return nil }
-        if file.declarations.hasFailedMember(named: name, of: owner) { return .failed }
-        let staticFunctions = file.declarations.staticFunctions(named: name, of: owner)
+        if module.declarations.hasFailedMember(named: name, of: owner) { return .failed }
+        let staticFunctions = module.declarations.staticFunctions(named: name, of: owner)
         return staticFunctions.isEmpty ? nil : .functions(staticFunctions)
     }
 
     /// The methods called `name` of the body's `self`, or none where the body has no `self`.
     private func methods(named name: String) -> [Signature] {
         guard selfParameter != nil, let owner else { return [] }
-        return file.declarations.methods(named: name, of: owner)
+        return module.declarations.methods(named: name, of: owner)
     }
 
     /// What a call of `name` finds among the functions. The methods of the body's `self`, its struct's static
@@ -145,9 +154,9 @@ final class NameScopes {
 
     /// Reports `name`, written at `range`, where it names an instance member of the body's struct, or `self`, which
     /// the body of a static function can't reach, and gives a failed match. Gives nil where it names none.
-    private func unreachableInstanceMember(named name: String, at range: SourceRange) -> NameMatch? {
+    private func unreachableInstanceMember(named name: String, at range: SourceLocation) -> NameMatch? {
         guard let owner, selfParameter == nil else { return nil }
-        let declarations = file.declarations
+        let declarations = module.declarations
         let isInstanceMember = declarations.hasField(named: name, of: owner)
             || !declarations.methods(named: name, of: owner).isEmpty
         let typeName = declarations.typeName(of: .named(.structure(owner)))
@@ -160,12 +169,12 @@ final class NameScopes {
         }
 
         guard let code else { return nil }
-        file.errors.report(code, at: range)
+        module.errors.report(code, at: range)
         return .failed
     }
 
     /// The place of the body's `self`, which the source names at `range`, or nil where the body has none.
-    func selfPlace(at range: SourceRange) -> TypedPlace? {
+    func selfPlace(at range: SourceLocation) -> TypedPlace? {
         guard let selfParameter else { return nil }
         return (CheckedPlace(root: .local(selfParameter, range: range)), self[selfParameter].type)
     }
@@ -178,14 +187,14 @@ final class NameScopes {
 
     /// Declares the `self` of a method of the struct `owner`, which takes it as `receiver`, as the body's first local,
     /// where the source names the method at `range`.
-    func declareSelf(of owner: StructID, takenAs receiver: ParameterConvention, at range: SourceRange) {
+    func declareSelf(of owner: StructID, takenAs receiver: ParameterConvention, at range: SourceLocation) {
         selfParameter = declare(Keyword.`self`.rawValue, type: .named(.structure(owner)), kind: .parameter(receiver),
                                 at: range)
     }
 
     /// Declares `name` in the innermost block as a new local of `type`, or, when `type` is nil or the name is
     /// declared already, as a failed declaration, whose uses report nothing more.
-    func declare(_ name: String, type: RayoType?, kind: LocalKind, at range: SourceRange) -> LocalID? {
+    func declare(_ name: String, type: RayoType?, kind: LocalKind, at range: SourceLocation) -> LocalID? {
         // A name declared already in scope is reported, and its new declaration fails.
         guard !isDeclared(name, reportingRedeclarationAt: range) else {
             declareFailed(name)
@@ -215,7 +224,7 @@ final class NameScopes {
     /// is the one instance member a struct has.
     private func instanceField(named name: String) -> NameMatch? {
         guard let selfParameter,
-              case .field(let index, let field)? = file.declarations.member(named: name, of: self[selfParameter].type)
+              case .field(let index, let field)? = module.declarations.member(named: name, of: self[selfParameter].type)
         else { return nil }
         return .instanceField(selfParameter: selfParameter, index: index, field)
     }
@@ -224,7 +233,7 @@ final class NameScopes {
     /// where the module has neither, nil when there is none. Where both have the name, a call finds the functions, and
     /// any other use the kind the name belongs to.
     private func moduleMatch(for name: String, use: NameUse) -> NameMatch? {
-        let declarations = file.declarations
+        let declarations = module.declarations
         let functions = declarations.functions(named: name)
         let declaredFunctions = functions.isEmpty ? nil : NameMatch.functions(functions)
         let declaredType = declarations.types.type(named: name).map(NameMatch.type)
@@ -233,7 +242,7 @@ final class NameScopes {
 
         // A call finds the functions, so a function whose name a type took still answers its calls; any other use
         // finds the type first where the type declares the name first.
-        let findsTypeFirst = use == .ordinary && file.declarations.kind(of: name) == .type
+        let findsTypeFirst = use == .ordinary && module.declarations.kind(of: name) == .type
         let moduleMatch = findsTypeFirst ? typeMatch ?? functionMatch : functionMatch ?? typeMatch
         return moduleMatch ?? declarations.preludeType(named: name).map(NameMatch.type)
             ?? (declarations.reachesAddressBuiltin(named: name) ? .addressBuiltin : nil)
@@ -253,10 +262,10 @@ final class NameScopes {
 
     /// Whether `name` already names a local or a parameter, even one whose declaration failed, reporting it when it
     /// does.
-    private func isDeclared(_ name: String, reportingRedeclarationAt range: SourceRange) -> Bool {
+    private func isDeclared(_ name: String, reportingRedeclarationAt range: SourceLocation) -> Bool {
         // A name in no enclosing block is free, even where a function has it.
         guard entries[name] != nil else { return false }
-        file.errors.report(.alreadyDeclared(name: name), at: range)
+        module.errors.report(.alreadyDeclared(name: name), at: range)
         return true
     }
 }

@@ -1,5 +1,5 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import RayoSource
 
@@ -89,7 +89,7 @@ struct FunctionEmitter {
     init(
         body: IRBody, of declaration: FunctionDeclaration, into declared: DeclaredFunction,
         callTargets: [FunctionID: CallTarget], lowering: SignatureLowering, runtimeDeclarations: RuntimeDeclarations,
-        in program: borrowing ProgramEmitter,
+        in program: borrowing ModuleEmitter,
     ) {
         self.body = body
         self.declaration = declaration
@@ -106,7 +106,7 @@ struct FunctionEmitter {
     }
 
     /// Emits the body into the function, in `program`'s module.
-    mutating func emit(in program: borrowing ProgramEmitter) {
+    mutating func emit(in program: borrowing ModuleEmitter) {
         program.builder.position(atEndOf: entry)
         places = makePlaces(with: program.builder)
         blocks = body.blocks.indices.map { program.context.appendBlock(named: "bb\($0)", to: llvmFunction) }
@@ -126,7 +126,7 @@ struct FunctionEmitter {
     }
 
     private mutating func emit(
-        _ block: RayoIR.BasicBlock, into llvmBlock: LLVM.BasicBlock, in program: borrowing ProgramEmitter,
+        _ block: RayoIR.BasicBlock, into llvmBlock: LLVM.BasicBlock, in program: borrowing ModuleEmitter,
     ) {
         program.builder.position(atEndOf: llvmBlock)
         for statement in block.statements {
@@ -136,7 +136,7 @@ struct FunctionEmitter {
         emit(block.terminator, in: program)
     }
 
-    private mutating func emit(_ statement: Statement, in program: borrowing ProgramEmitter) {
+    private mutating func emit(_ statement: Statement, in program: borrowing ModuleEmitter) {
         switch statement {
         case .compute(let destination, let rvalue, let range):
             emit(rvalue, into: destination?.place, at: range, in: program)
@@ -163,12 +163,14 @@ struct FunctionEmitter {
     /// Emits the instructions that compute an operation's value, and stores the value in the destination when there
     /// is one.
     private func emit(
-        _ rvalue: Rvalue, into destination: Place?, at range: SourceRange, in program: borrowing ProgramEmitter,
+        _ rvalue: Rvalue, into destination: Place?, at range: SourceLocation, in program: borrowing ModuleEmitter,
     ) {
         switch rvalue {
         // An operand's value is copied as it is.
         case .operand(let operand):
             copyValue(of: operand, into: destination, with: program.builder)
+        case .discriminant(let subject, let site):
+            copyValue(of: .read(subject.appending(.discriminant), at: site), into: destination, with: program.builder)
 
         // An operator computes on its operands' values, as their type says.
         case .unary(let op, let operand):
@@ -218,7 +220,7 @@ struct FunctionEmitter {
         store(value, at: address(of: destination, with: builder), with: builder)
     }
 
-    private func emit(_ terminator: Terminator, in program: borrowing ProgramEmitter) {
+    private func emit(_ terminator: Terminator, in program: borrowing ModuleEmitter) {
         switch terminator {
         // A `goto` branches to the LLVM block made for its target.
         case .goto(let target):
@@ -230,6 +232,15 @@ struct FunctionEmitter {
             // Checking takes only a Bool as a condition.
             guard let condition = IntValue<I1>(value) else { preconditionFailure("the IR branches on a non-Bool") }
             program.builder.branch(if: condition, then: blocks[then.index], else: blocks[otherwise.index])
+
+        case .switchInt(let operand, let targets, let fallback):
+            guard case .scalar(let scalar) = operand.type(in: body, types: types.table) else {
+                preconditionFailure("switch_int requires an integer")
+            }
+            let format = types.format(of: scalar)
+            let value = format.value(read(operand, with: program.builder))
+            let cases = targets.map { (format.constant($0.value), blocks[$0.block.index]) }
+            program.builder.switchInt(value, cases: cases, otherwise: blocks[fallback.index])
 
         // A `return` returns its operand's value, or nothing where it has none.
         case .return(let result):

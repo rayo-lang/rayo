@@ -58,11 +58,15 @@ func index<T: Equatable>(of x: &T, in s: &[T]) -> UInt?    // 'of' and 'in' as t
 let i = index(of: h, in: handles)                           // and before the arguments
 ```
 
-**`self` is the one keyword that labels nothing.** A method takes its receiver as `self` ([05](../05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members)), so a parameter or an argument labeled `self` would read as a receiver. The compiler rejects both:
+**A label named `self` leaves the method's receiver unchanged.** Inside a method, `self` refers to the receiver and the parameter's local name refers to the argument.
 
 ```rayo
-static func place(self e: &Enemy) { … }    // error: 'self' can't label a parameter
-place(self: boss)                          // error: nor an argument
+struct Point(let x: Int) {
+    func distance(self other: &Point) -> Int { self.x - other.x }
+}
+let a = Point(x: 7)
+let b = Point(x: 3)
+let delta = a.distance(self: b)      // self is a, other is b
 ```
 
 **A keyword label is never ambiguous.** A label before an argument is always followed by `:`, and a label in a parameter by the parameter's name and then `:`, with the type after the `:`.

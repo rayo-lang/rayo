@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// Lowers one function's body, statements and expressions alike, into its control-flow graph, and makes the IR
@@ -16,7 +16,7 @@ struct FunctionLowering: ~Copyable {
     /// The loops around the code being lowered, innermost last.
     var loops: [Loop] = []
     /// A loop jump exits only the guards entered inside that loop.
-    var guardSubjects: [(place: Place, range: SourceRange, loopDepth: Int)] = []
+    var guardSubjects: [(place: Place, range: SourceLocation, loopDepth: Int)] = []
 
     init(builder: consuming FunctionBuilder) {
         self.builder = builder

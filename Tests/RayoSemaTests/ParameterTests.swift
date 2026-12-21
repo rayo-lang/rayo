@@ -1,5 +1,5 @@
 import Testing
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 
 struct ParameterTests {

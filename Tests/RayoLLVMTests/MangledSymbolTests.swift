@@ -1,5 +1,5 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import RayoLoweringTestSupport
 @testable import RayoLLVM
@@ -67,6 +67,7 @@ private let signatures = """
         make()
         Pair.make()
         Pair.make(a: 1)
+        Pair.make(self: p)
         Pair.add(&p)
         Other.make()
         p.make()
@@ -77,6 +78,7 @@ private let signatures = """
     struct Pair(var a: Int, var b: Int) {
         static func make() {}
         static func make(a: Int) {}
+        static func make(self p: &Pair) {}
         static func add(_ x: &Pair) {}
         func make() {}
         mutating func take(_ x: Int) {}
@@ -109,6 +111,26 @@ private let signatures = """
 
 @Suite("The symbol each Rayo function is emitted under")
 struct MangledSymbolTests {
+    @Test func `an explicit self label and an implicit receiver identify different functions`() throws {
+        let source = """
+            struct Pair(let n: Int) {
+                static func make(self p: &Pair) -> Int { p.n + 1 }
+                func make() -> Int { self.n }
+                func add(self other: &Pair) -> Int { self.n + other.n }
+            }
+            func main() {
+                let p = Pair(n: 3)
+                let q = Pair(n: 7)
+                print(p.make())
+                print(Pair.make(self: p))
+                print(p.add(self: q))
+            }
+            """
+        let result = try run(source)
+        #expect(result.printed == "3\n4\n10\n")
+        #expect(result.panic == nil)
+    }
+
     @Test func `every Rayo function has a mangled symbol, the program's main and std's among them`() throws {
         try withEmitted(try executable(program)) { module in
             let names = Set(module.functions.map(\.name))
@@ -150,8 +172,8 @@ struct MangledSymbolTests {
         // A struct's static function and a program's function of one name, and two structs' static functions.
         ("main.make()", "main.Pair.make()"),
         ("main.Pair.make()", "main.Other.make()"),
-        // A struct's method and its static function of one name, and two structs' methods. No static function shares a
-        // method's qualified name, since no parameter may be labeled `self`, the method's receiver.
+        // A method's receiver and a static function's first argument can share the same label and type.
+        ("main.Pair.make(self: &Pair)", "static main.Pair.make(self: &Pair)"),
         ("main.Pair.make(self: &Pair)", "main.Pair.make()"),
         ("main.Pair.make(self: &Pair)", "main.Other.make(self: &Other)"),
     ])
@@ -174,6 +196,7 @@ struct MangledSymbolTests {
 
     @Test(arguments: [
         ("main.main()", ".Y4mainF4mainE"),
+        ("static main.Pair.make(self: &Pair)", ".YN4main4PairES4make4selfRB_E"),
         ("std.print(_: Int)", ".Y3stdF5print0NB_3IntEE"),
         // Every type is spelled by its module and its name: a scalar, an array and a pointer as std's types.
         ("main.f(_: UInt, _: Bool)", ".Y4mainF1f0N3std4UIntE0NB9_4BoolEE"),
