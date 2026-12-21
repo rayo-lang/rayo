@@ -15,6 +15,8 @@ description: Use when writing or reviewing code to organize files and split func
 
 ## Types
 
+Group stored properties by purpose with one blank line between groups. Keep variants in a consistent order across declarations, traversal and rendering.
+
 **Declare each enum case on its own line with its own `case` keyword.** Separate logical groups with a blank line.
 
 ## Functions
@@ -39,7 +41,9 @@ See [a short function with three steps](REFERENCE.md).
 - Keep a single operation together. A wrapped call, a single expression or a simple dispatch needs no artificial split.
 - Read just the section descriptions in order. They should explain the function's flow without having to read its statements.
 
-## Guard statements
+## Guards, conditionals and loops
+
+- Put conditional and loop bodies on separate indented lines.
 
 - Always put the body of `guard … else` on its own indented lines, even for a single `return`, `throw`, `break` or `continue`.
 - Keep the opening brace beside `else` and put the closing brace on its own line aligned with `guard`.
@@ -65,6 +69,7 @@ case .name(.explicit(let base), _):
 - Wrap long parameter lists and put each parameter on its own indented line, with the closing parenthesis on a separate line.
 - Use the same layout for multiline calls, with one argument per line.
 - When chained calls represent distinct steps, start each subsequent call on its own indented line with a leading dot.
+- Give tuple elements meaningful names before returning them when they contain closures or nested transformations.
 
 ## Limits
 
