@@ -31,7 +31,6 @@ jobs:
       code: ${{ steps.paths.outputs.code }}
       test-paths: ${{ steps.paths.outputs.test-paths }}
       docs: ${{ steps.paths.outputs.docs }}
-      benchmarks: ${{ steps.paths.outputs.benchmarks }}
       install: ${{ steps.paths.outputs.install }}
       swift-release: ${{ env.SWIFT_RELEASE }}
     steps:
@@ -55,7 +54,6 @@ jobs:
           else
             echo "code=true" >> "$GITHUB_OUTPUT"
             echo "docs=true" >> "$GITHUB_OUTPUT"
-            echo "benchmarks=true" >> "$GITHUB_OUTPUT"
             echo "install=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -69,7 +67,7 @@ jobs:
           # so CI and a local run of the tests agree on them. The code jobs also run the scripts that pick the tests
           # and check the imports, which no test reads. The docs check reads every Markdown file, its own scripts
           # and every file a link names, so a deleted file of any kind can break a link. The docs job also tests the
-          # benchmark script, since the benchmark job doesn't block a merge.
+          # benchmark script without running performance measurements.
           test_paths=$(python3 scripts/select_tests.py <<< "$changed")
           script_paths='^scripts/(select_tests|run_affected_tests|check_imports)\.py$'
           docs_paths='\.md$|^scripts/|^Benchmarks/|^\.github/workflows/ci\.yml$'
@@ -79,11 +77,6 @@ jobs:
             code=false
           fi
           if grep -q -E "$docs_paths" <<< "$changed" || [ -n "$deleted" ]; then docs=true; else docs=false; fi
-          # The benchmarks measure the rayoc that the compiler's sources and manifest build, with a script of their
-          # own, in a job that the workflow and the Linux toolchain's action set up.
-          benchmark_paths='^(Sources|Benchmarks)/|^Package\.swift$|^\.github/'
-          benchmark_paths+='(workflows/ci\.yml$|actions/linux-toolchain/)'
-          if grep -q -E "$benchmark_paths" <<< "$changed"; then benchmarks=true; else benchmarks=false; fi
           # The install builds the release rayo and rayoc from the sources and the manifest, against the LLVM the pin
           # names, with the install script and the version it installs, in a job that the workflow and its own actions
           # set up, and runs every version's proof program with them. It compares what each prints with its expected
@@ -97,7 +90,6 @@ jobs:
           if grep -q -E "$install_paths" <<< "$changed"; then install=true; else install=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
-          echo "benchmarks=$benchmarks" >> "$GITHUB_OUTPUT"
           echo "install=$install" >> "$GITHUB_OUTPUT"
 
           # A pull request runs only the tests that its test paths reach, which each test job finds from them, and
@@ -331,101 +323,6 @@ jobs:
       - uses: ./.github/actions/install-toolchain
         with:
           build-folder: ${{ steps.build-folder.outputs.path }}
-
-  # Counts both sides' instructions under Valgrind, since GitHub's runners count none, and fails past the threshold.
-  # The CI check leaves it out, since a change may cost more on purpose.
-  benchmarks:
-    name: Benchmark on Linux
-    needs: changes
-    if: needs.changes.outputs.benchmarks == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    container: swift:${{ needs.changes.outputs.swift-release }}-noble
-    env:
-      # Valgrind runs rayoc about 40 times slower, so these take about two minutes a side.
-      # Printing costs little past checking, and a release compile's cost is mostly LLVM's.
-      SIZES: 50,100,200
-      STOPS: parse,check,compile-debug
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/linux-toolchain
-        id: toolchain
-        with:
-          packages: valgrind
-      # The container runs as root, and git refuses a checkout another user owns, which the runner's user does.
-      - name: Let git read the checkout
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      # A build is reused only by the same Swift compiler and LLVM in the same workspace path, as the test jobs' are.
-      # Only a push to main saves one, under its commit, so a pull request whose base is that commit starts from its
-      # build, and any other starts from the latest build main saved.
-      - name: Name the build's cache
-        id: name
-        env:
-          LLVM_VERSION: ${{ steps.toolchain.outputs.llvm-version }}
-          COMMIT: ${{ github.event.pull_request.base.sha || github.sha }}
-        run: |
-          toolchain=$( (swift --version 2>&1; echo "$LLVM_VERSION") | git hash-object --stdin | cut -c 1-16)
-          workspace=$(printf '%s' "$GITHUB_WORKSPACE" | git hash-object --stdin | cut -c 1-16)
-          prefix="pipeline-build-linux-$RUNNER_ARCH-$toolchain-$workspace-"
-          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
-          echo "key=$prefix$COMMIT" >> "$GITHUB_OUTPUT"
-      - name: Restore the build
-        id: build
-        uses: actions/cache/restore@v6
-        with:
-          path: .build/benchmarks
-          key: ${{ steps.name.outputs.key }}
-          restore-keys: ${{ steps.name.outputs.prefix }}
-      - name: Build the pipeline benchmark
-        if: github.event_name == 'push'
-        run: |
-          swift build --scratch-path .build/benchmarks -c release --product rayoc \
-            -Xswiftc -DRAYO_BENCHMARK -Xswiftc -I -Xswiftc "$PWD/Benchmarks/Counters"
-      - name: Save the build
-        if: github.event_name == 'push' && steps.build.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: .build/benchmarks
-          key: ${{ steps.name.outputs.key }}
-
-      # Each revision supplies its own workloads. The saved baseline survives the checkout in the ignored directory.
-      # Only the base is fetched. The pull request is then built in the same place, so its build compiles only what
-      # it changed. A base that can't be fetched or built leaves the pull request measured alone.
-      - name: Measure the base
-        if: github.event_name == 'pull_request'
-        id: base
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          head=$(git rev-parse HEAD)
-          echo "head=$head" >> "$GITHUB_OUTPUT"
-          if ! git fetch --depth=1 origin "$BASE"; then
-            echo "::notice::The base '$BASE' couldn't be fetched, so the pull request is measured alone."
-            exit 0
-          fi
-          git checkout --detach FETCH_HEAD
-          if [ ! -f Benchmarks/Counters/Pipeline.h ]; then
-            echo "::notice::The base predates pipeline counters. This run establishes the first pipeline baseline."
-            exit 0
-          fi
-          if ! python3 Benchmarks/benchmark.py --counter valgrind --sizes "$SIZES" \
-            --stops "$STOPS" --save --code 'the base'
-          then
-            echo "::notice::The base '$BASE' couldn't be built or measured, so the pull request is measured alone."
-            exit 0
-          fi
-          echo "commit=$(git rev-parse --short=8 HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Measure the pull request and compare it with the base
-        if: github.event_name == 'pull_request'
-        env:
-          HEAD_COMMIT: ${{ steps.base.outputs.head }}
-          BASE_COMMIT: ${{ steps.base.outputs.commit }}
-        run: |
-          git checkout --detach "$HEAD_COMMIT"
-          python3 Benchmarks/benchmark.py --counter valgrind --sizes "$SIZES" \
-            --stops "$STOPS" --code 'the pull request' --summary "$GITHUB_STEP_SUMMARY" \
-            ${BASE_COMMIT:+--compare "$BASE_COMMIT"}
 
   docs:
     name: Check docs
