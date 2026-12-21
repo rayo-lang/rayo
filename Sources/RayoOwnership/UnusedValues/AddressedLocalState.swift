@@ -10,29 +10,40 @@ struct AddressedLocalState: DataflowState {
     var direction: DataflowDirection { .forward }
 
     /// The state on entry to `body`, where no path has lent any local yet.
-    init(entering body: IRBody) {
+    init(entering body: borrowing IRBody) {
         locals = LocalSet(localCount: body.locals.count)
     }
 
-    func merged(with other: AddressedLocalState) -> AddressedLocalState {
+    func merged(with other: borrowing AddressedLocalState) -> AddressedLocalState {
         var merged = self
         merged.locals = locals.union(other.locals)
         return merged
     }
 
     /// Whether some path to the point has lent `local` to a call that may keep the address.
-    func contains(_ local: LocalID) -> Bool {
+    func contains(_ local: borrowing LocalID) -> Bool {
         locals.contains(local)
     }
 
-    mutating func apply(_ effect: Effect, in function: Void) {
+    mutating func apply(_ effect: consuming Effect, in function: borrowing Void) {
         switch effect {
         case .begin(_, let access) where access.isAddressed:
-            if let local = access.place.local { locals.insert(local) }
+            if let local = access.place.local {
+                locals.insert(local)
+            }
         // A declaration starts its local's life again, which no pointer to an earlier life reaches.
         case .declare(let local):
             locals.remove(local)
-        case .read, .move, .store, .begin, .use, .end, .depend, .retire, .exit, .otherTargetRead:
+        case .read,
+            .move,
+            .store,
+            .begin,
+            .use,
+            .end,
+            .depend,
+            .retire,
+            .exit,
+            .otherTargetRead:
             break
         }
     }

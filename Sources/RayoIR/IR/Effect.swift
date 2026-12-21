@@ -35,10 +35,21 @@ public enum Effect: Equatable, Sendable {
     /// Nil for an effect that names only an access or a local, or none.
     var place: Place? {
         switch self {
-        case .read(let place, _), .move(let place, _), .depend(let place, _): place
-        case .store(let destination): destination.place
-        case .begin(_, let access): access.place
-        case .use, .end, .declare, .retire, .exit, .otherTargetRead: nil
+        case .read(let place, _),
+            .move(let place, _),
+            .depend(let place, _):
+            place
+        case .store(let destination):
+            destination.place
+        case .begin(_, let access):
+            access.place
+        case .use,
+            .end,
+            .declare,
+            .retire,
+            .exit,
+            .otherTargetRead:
+            nil
         }
     }
 }

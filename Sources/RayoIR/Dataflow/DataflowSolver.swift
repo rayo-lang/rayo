@@ -21,7 +21,9 @@ public struct DataflowSolver<State: DataflowState> {
     /// the paths out of the block merge into: so it is the state at the function's exits, and it must add nothing to
     /// a merge. `function` is what the state needs to know of `body`.
     @inlinable public static func solve(
-        from start: State, through body: IRBody, knowing function: State.Function,
+        from start: consuming State,
+        through body: consuming IRBody,
+        knowing function: consuming State.Function,
     ) -> DataflowResults<State> {
         solve(from: start, through: body, effects: BodyEffects(body), knowing: function)
     }
@@ -29,9 +31,12 @@ public struct DataflowSolver<State: DataflowState> {
     /// Carries the state through `body` as `solve(from:through:knowing:)` does, reading the effects of `body` from
     /// `effects`, so that the analyses of one body can share one build of them.
     @inlinable public static func solve(
-        from start: State, through body: IRBody, effects: BodyEffects, knowing function: State.Function,
+        from start: consuming State,
+        through body: consuming IRBody,
+        effects: consuming BodyEffects,
+        knowing function: consuming State.Function,
     ) -> DataflowResults<State> {
-        var solver = DataflowSolver(from: start, through: body, effects: effects, knowing: function)
+        var solver = DataflowSolver(from: start, through: body, effects: copy effects, knowing: copy function)
         solver.settle { _, state, effects in state.apply(effects.all, in: function) }
         return DataflowResults(effects: effects, function: function, boundaryStates: solver.boundaryStates)
     }
@@ -41,14 +46,21 @@ public struct DataflowSolver<State: DataflowState> {
     /// `cross` crosses a block, the state is the one the block settles on, since a block whose boundary state changes
     /// waits to be crossed again.
     @inlinable public static func solve(
-        from start: State, through body: IRBody, knowing function: State.Function,
-        crossingEachBlock cross: (BlockID, inout State, BlockEffects) -> Void,
+        from start: consuming State,
+        through body: consuming IRBody,
+        knowing function: consuming State.Function,
+        crossingEachBlock cross: borrowing (BlockID, inout State, BlockEffects) -> Void,
     ) {
         var solver = DataflowSolver(from: start, through: body, effects: BodyEffects(body), knowing: function)
         solver.settle(crossingEachBlock: cross)
     }
 
-    @inlinable init(from start: State, through body: IRBody, effects: BodyEffects, knowing function: State.Function) {
+    @inlinable init(
+        from start: consuming State,
+        through body: consuming IRBody,
+        effects: consuming BodyEffects,
+        knowing function: consuming State.Function
+    ) {
         self.body = body
         self.effects = effects
         self.function = function
@@ -66,7 +78,7 @@ public struct DataflowSolver<State: DataflowState> {
             pending = WorkQueue(forwardOrder.blocks, blockCount: body.blocks.count)
         case .backward:
             for block in order.postorder {
-                boundaryStates[block.index] = start
+                boundaryStates[block.index] = copy start
             }
             pending = WorkQueue(order.postorder, blockCount: body.blocks.count)
         }
@@ -74,31 +86,39 @@ public struct DataflowSolver<State: DataflowState> {
 
     /// Carries each pending block's state through it with `cross` to the blocks it flows into, until no boundary state
     /// changes.
-    @inlinable mutating func settle(crossingEachBlock cross: (BlockID, inout State, BlockEffects) -> Void) {
+    @inlinable mutating func settle(crossingEachBlock cross: borrowing (BlockID, inout State, BlockEffects) -> Void) {
         while let block = pending.pop() {
             // A block that no state has reached yet has nothing to hand on.
-            guard var state = boundaryStates[block.index] else { continue }
+            guard var state = boundaryStates[block.index] else {
+                continue
+            }
             cross(block, &state, effects[block])
 
             // The state flows into the block's successors going forward, and into the reached blocks that lead to it
             // going backward.
             switch direction {
             case .forward:
-                for next in body.blocks[block.index].terminator.successors { handOn(state, to: next) }
+                for next in body.blocks[block.index].terminator.successors {
+                    handOn(state, to: next)
+                }
             case .backward:
-                for next in order.predecessors(of: block) { handOn(state, to: next) }
+                for next in order.predecessors(of: block) {
+                    handOn(state, to: next)
+                }
             }
         }
     }
 
     /// Merges `state` into the state at `block`'s boundary, and has the solver carry it through `block` again where
     /// that adds to it.
-    @inlinable mutating func handOn(_ state: State, to block: BlockID) {
-        if merge(state, intoBoundaryOf: block) { pending.push(block) }
+    @inlinable mutating func handOn(_ state: consuming State, to block: borrowing BlockID) {
+        if merge(state, intoBoundaryOf: block) {
+            pending.push(block)
+        }
     }
 
     /// Merges `state` into the state at `block`'s boundary, and returns whether that changed it.
-    @inlinable mutating func merge(_ state: State, intoBoundaryOf block: BlockID) -> Bool {
+    @inlinable mutating func merge(_ state: consuming State, intoBoundaryOf block: borrowing BlockID) -> Bool {
         guard let previous = boundaryStates[block.index] else {
             boundaryStates[block.index] = state
             return true
@@ -112,7 +132,9 @@ public struct DataflowSolver<State: DataflowState> {
             "a dataflow merge must only grow a block's state",
         )
 
-        guard merged != previous else { return false }
+        guard merged != previous else {
+            return false
+        }
         boundaryStates[block.index] = merged
         return true
     }
@@ -131,7 +153,7 @@ public struct DataflowSolver<State: DataflowState> {
     private static var outsideOrder: Int { -1 }
 
     /// A queue of `order`, every block of it waiting, from a function of `blockCount` blocks.
-    @usableFromInline init(_ order: [BlockID], blockCount: Int) {
+    @usableFromInline init(_ order: consuming [BlockID], blockCount: borrowing Int) {
         self.order = order
         var positions = Array(repeating: Self.outsideOrder, count: blockCount)
         for (position, block) in order.enumerated() {
@@ -144,10 +166,12 @@ public struct DataflowSolver<State: DataflowState> {
     }
 
     /// Adds `block`, unless it is already waiting.
-    @usableFromInline mutating func push(_ block: BlockID) {
+    @usableFromInline mutating func push(_ block: borrowing BlockID) {
         let position = positions[block.index]
         precondition(position != Self.outsideOrder, "the solver hands on states only to blocks of its order")
-        guard !isWaiting[position] else { return }
+        guard !isWaiting[position] else {
+            return
+        }
         isWaiting[position] = true
 
         // Sift the new position up past each parent that comes after it.
@@ -161,7 +185,9 @@ public struct DataflowSolver<State: DataflowState> {
 
     /// Takes the waiting block that comes first in the order, or returns nil when none is waiting.
     @usableFromInline mutating func pop() -> BlockID? {
-        guard let first = heap.first else { return nil }
+        guard let first = heap.first else {
+            return nil
+        }
         isWaiting[first] = false
 
         // Move the last position to the root, and sift it down past each child that comes before it.
@@ -171,10 +197,14 @@ public struct DataflowSolver<State: DataflowState> {
             var parent = 0
             while true {
                 let left = 2 * parent + 1
-                guard left < heap.count else { break }
+                guard left < heap.count else {
+                    break
+                }
                 let right = left + 1
                 let earlier = right < heap.count && heap[right] < heap[left] ? right : left
-                guard heap[earlier] < heap[parent] else { break }
+                guard heap[earlier] < heap[parent] else {
+                    break
+                }
                 heap.swapAt(parent, earlier)
                 parent = earlier
             }
@@ -203,7 +233,7 @@ public struct DataflowSolver<State: DataflowState> {
 
     private static var unreached: Int { -1 }
 
-    @usableFromInline init(_ body: IRBody) {
+    @usableFromInline init(_ body: borrowing IRBody) {
         reachedAt = Array(repeating: Self.unreached, count: body.blocks.count)
         lastReachedFrom = Array(repeating: Self.unreached, count: body.blocks.count)
 
@@ -226,7 +256,9 @@ public struct DataflowSolver<State: DataflowState> {
             path[path.count - 1].followed += 1
             let successor = successors[followed]
             edges.append((successor.index, block))
-            guard reachedAt[successor.index] == Self.unreached else { continue }
+            guard reachedAt[successor.index] == Self.unreached else {
+                continue
+            }
             reach(successor, from: &path)
         }
 
@@ -237,21 +269,22 @@ public struct DataflowSolver<State: DataflowState> {
     var blockCount: Int { predecessorGroups.groupCount }
 
     /// The reached blocks that lead to `block`, in the order the walk followed their edges.
-    @usableFromInline func predecessors(of block: BlockID) -> ArraySlice<BlockID> {
+    @usableFromInline func predecessors(of block: borrowing BlockID) -> ArraySlice<BlockID> {
         predecessorGroups[block.index]
     }
 
     /// Whether the walk reached `block` while it walked on from `ancestor`, so `ancestor` lies on the walk's path to
     /// `block`. A block is its own ancestor.
-    func isAncestor(_ ancestor: BlockID, of block: BlockID) -> Bool {
+    func isAncestor(_ ancestor: consuming BlockID, of block: borrowing BlockID) -> Bool {
         let position = reachedAt[block.index]
-        return reachedAt[ancestor.index] <= position && position <= lastReachedFrom[ancestor.index]
+        let index = ancestor.index
+        return reachedAt[index] <= position && position <= lastReachedFrom[index]
     }
 
     /// Reaches `block`, and walks on from it at the end of `path`.
-    private mutating func reach(_ block: BlockID, from path: inout [(block: BlockID, followed: Int)]) {
+    private mutating func reach(_ block: consuming BlockID, from path: inout [(block: BlockID, followed: Int)]) {
         reachedAt[block.index] = preorder.count
-        preorder.append(block)
+        preorder.append(copy block)
         path.append((block, 0))
     }
 }
@@ -263,7 +296,7 @@ public struct DataflowSolver<State: DataflowState> {
     @usableFromInline private(set) var blocks: [BlockID] = []
 
     /// The order of the blocks that `order` reached.
-    @usableFromInline init(_ order: BlockOrder) {
+    @usableFromInline init(_ order: borrowing BlockOrder) {
         let loops = InnermostLoops(order)
         let blockCount = order.blockCount
 
@@ -285,7 +318,9 @@ public struct DataflowSolver<State: DataflowState> {
             pending[pending.count - 1].next += 1
             let block = members[loop][next]
             blocks.append(block)
-            if loops.isHeader[block.index] { pending.append((block.index, members[block.index].startIndex)) }
+            if loops.isHeader[block.index] {
+                pending.append((block.index, members[block.index].startIndex))
+            }
         }
     }
 }
@@ -307,7 +342,7 @@ private struct InnermostLoops {
     /// The blocks that enter a loop past its header, each taken as the source of an edge into the header.
     private var entriesPastHeaders: PastHeaderEntries
 
-    init(_ order: BlockOrder) {
+    init(_ order: borrowing BlockOrder) {
         let blockCount = order.blockCount
         header = Array(repeating: nil, count: blockCount)
         isHeader = Array(repeating: false, count: blockCount)
@@ -322,14 +357,16 @@ private struct InnermostLoops {
 
     /// Takes the blocks of the loop that `candidate` heads into it, where an edge leads back to `candidate`, and marks
     /// `candidate` as a header. Each loop found already joins whole, through its outermost header.
-    private mutating func takeInLoop(headedBy candidate: BlockID, in order: BlockOrder) {
-        members.begin(candidate)
+    private mutating func takeInLoop(headedBy candidate: consuming BlockID, in order: borrowing BlockOrder) {
+        members.begin(copy candidate)
 
         // The blocks that edges back to the candidate come from begin the loop.
-        for source in order.predecessors(of: candidate) where order.isAncestor(candidate, of: source) {
+        for source in order.predecessors(of: candidate) where order.isAncestor(copy candidate, of: source) {
             isHeader[candidate.index] = true
             let member = outermostLoop(of: source)
-            if member != candidate { members.add(member) }
+            if member != candidate {
+                members.add(member)
+            }
         }
 
         // The loop takes in each block that leads into a block of it, up to the header: those the walk didn't reach
@@ -339,38 +376,44 @@ private struct InnermostLoops {
             let member = members.blocks[next]
             next += 1
             for entry in order.predecessors(of: member) where !order.isAncestor(member, of: entry) {
-                takeIn(entry, toLoopOf: candidate, in: order)
+                takeIn(entry, toLoopOf: copy candidate, in: order)
             }
             var pastHeader = entriesPastHeaders.first(into: member)
             while let (entry, position) = pastHeader {
-                takeIn(entry, toLoopOf: candidate, in: order)
+                takeIn(entry, toLoopOf: copy candidate, in: order)
                 pastHeader = entriesPastHeaders.next(after: position)
             }
         }
 
         // Each member's innermost loop is this one, and the loop stands for the member from now on.
         for member in members.blocks {
-            header[member.index] = candidate
-            outermost[member.index] = candidate
+            header[member.index] = copy candidate
+            outermost[member.index] = copy candidate
         }
     }
 
     /// Takes the loop around `entry`, a block that leads into a member of the loop `candidate` heads, into that loop.
-    private mutating func takeIn(_ entry: BlockID, toLoopOf candidate: BlockID, in order: BlockOrder) {
+    private mutating func takeIn(
+        _ entry: consuming BlockID,
+        toLoopOf candidate: consuming BlockID,
+        in order: borrowing BlockOrder
+    ) {
         let outside = outermostLoop(of: entry)
         // A block the walk didn't reach from the header enters the loop past it, so the edge is taken as one into the
         // header, and the block stays outside the loop.
-        guard order.isAncestor(candidate, of: outside) else {
+        guard order.isAncestor(copy candidate, of: outside) else {
             entriesPastHeaders.add(outside, into: candidate)
             return
         }
-        if outside != candidate { members.add(outside) }
+        if outside != candidate {
+            members.add(outside)
+        }
     }
 
     /// The header of the outermost loop found so far that `block` lies in, or `block` itself where it lies in none.
     /// Each block on the way is set to point straight at it, so the next search for any of them is short.
-    private mutating func outermostLoop(of block: BlockID) -> BlockID {
-        var root = block
+    private mutating func outermostLoop(of block: consuming BlockID) -> BlockID {
+        var root = copy block
         while outermost[root.index] != root {
             root = outermost[root.index]
         }
@@ -394,19 +437,21 @@ private struct LoopMembers {
     /// The header of the last loop each block joined, indexed by `BlockID`, which tells whether this loop holds it.
     private var lastLoop: [BlockID?]
 
-    init(blockCount: Int) {
+    init(blockCount: borrowing Int) {
         lastLoop = Array(repeating: nil, count: blockCount)
     }
 
     /// Begins the loop that `header` heads, with no blocks.
-    mutating func begin(_ header: BlockID) {
+    mutating func begin(_ header: consuming BlockID) {
         blocks.removeAll(keepingCapacity: true)
         loop = header
     }
 
     /// Takes in `block`, unless the loop holds it already.
-    mutating func add(_ block: BlockID) {
-        guard lastLoop[block.index] != loop else { return }
+    mutating func add(_ block: consuming BlockID) {
+        guard lastLoop[block.index] != loop else {
+            return
+        }
         lastLoop[block.index] = loop
         blocks.append(block)
     }
@@ -419,23 +464,23 @@ private struct PastHeaderEntries {
     /// The position of the last block added for each header, indexed by the header's `BlockID`.
     private var lastAdded: [Int?]
 
-    init(blockCount: Int) {
+    init(blockCount: borrowing Int) {
         lastAdded = Array(repeating: nil, count: blockCount)
     }
 
     /// Adds `block` to those that enter the loop `header` heads.
-    mutating func add(_ block: BlockID, into header: BlockID) {
+    mutating func add(_ block: consuming BlockID, into header: borrowing BlockID) {
         entries.append((block, lastAdded[header.index]))
         lastAdded[header.index] = entries.count - 1
     }
 
     /// The last block added for `header`, and its position, or nil for a header with none.
-    func first(into header: BlockID) -> (block: BlockID, position: Int)? {
+    func first(into header: borrowing BlockID) -> (block: BlockID, position: Int)? {
         lastAdded[header.index].map { (entries[$0].block, $0) }
     }
 
     /// The block added before the one at `position` for the same header, and its position, or nil where none was.
-    func next(after position: Int) -> (block: BlockID, position: Int)? {
+    func next(after position: borrowing Int) -> (block: BlockID, position: Int)? {
         entries[position].next.map { (entries[$0].block, $0) }
     }
 }

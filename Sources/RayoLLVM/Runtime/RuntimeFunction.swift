@@ -11,8 +11,10 @@ enum RuntimeFunction: CaseIterable {
     /// a Rayo function's mangled symbol starts with a `.`, and a C name holds none.
     var symbol: String {
         switch self {
-        case .main: "rayo.main"
-        case .panic: "rayo.panic"
+        case .main:
+            "rayo.main"
+        case .panic:
+            "rayo.panic"
         }
     }
 }

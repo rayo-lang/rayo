@@ -26,7 +26,10 @@ struct ModuleEmitter: ~Copyable {
     /// with the runtime parsed beside it. Throws where `target`'s pointers aren't the size that every pointer's layout
     /// takes.
     init(
-        sourcePaths: SourcePaths, for target: borrowing TargetMachine, build: Build, includeEntryPoint: Bool = true,
+        sourcePaths: consuming SourcePaths,
+        for target: borrowing TargetMachine,
+        build: consuming Build,
+        includeEntryPoint: consuming Bool = true,
     ) throws(LLVMError) {
         module = context.makeModule(named: sourcePaths[.compiled])
         builder = context.makeBuilder()
@@ -40,8 +43,12 @@ struct ModuleEmitter: ~Copyable {
         }
 
         let functionAttributes = Self.functionAttributes(for: target)
-        runtime = try Runtime(in: context, for: module, functionAttributes: functionAttributes,
-                              includeEntryPoint: includeEntryPoint)
+        runtime = try Runtime(
+            in: context,
+            for: module,
+            functionAttributes: functionAttributes,
+            includeEntryPoint: includeEntryPoint
+        )
         self.functionAttributes = functionAttributes
         cArgumentExtension = CArgumentExtension(targetName: target.targetName)
         // Beside its slots, a fixed frame holds the registers a function saves and the values it spills, which take
@@ -64,7 +71,7 @@ struct ModuleEmitter: ~Copyable {
 
     /// Defines the program's functions in the module, its structs as named LLVM types. `product` must keep the
     /// IR's types.
-    func emit(_ product: BuildProduct) {
+    func emit(_ product: borrowing BuildProduct) {
         let program = product.module
         let lowering = SignatureLowering(types: LLVMTypes(program.types, in: context))
         let runtimeDeclarations = RuntimeDeclarations(lowering: lowering, in: context)
@@ -81,9 +88,15 @@ struct ModuleEmitter: ~Copyable {
             guard case .function(let declared) = target else {
                 preconditionFailure("a primary initializer has no body")
             }
-            var emitter = FunctionEmitter(body: body, of: program.functions[id], into: declared,
-                                          callTargets: callTargets, lowering: lowering,
-                                          runtimeDeclarations: runtimeDeclarations, in: self)
+            var emitter = FunctionEmitter(
+                body: body,
+                of: program.functions[id],
+                into: declared,
+                callTargets: callTargets,
+                lowering: lowering,
+                runtimeDeclarations: runtimeDeclarations,
+                in: self
+            )
             emitter.emit(in: self)
         }
     }
@@ -91,14 +104,18 @@ struct ModuleEmitter: ~Copyable {
     /// What a call of the function `id` reaches: a function the module declares for it, or, for a primary
     /// initializer, the struct its calls build in place.
     private func target(
-        of id: FunctionID, in product: BuildProduct, using lowering: SignatureLowering,
-        runtimeDeclarations: RuntimeDeclarations,
+        of id: consuming FunctionID,
+        in product: borrowing BuildProduct,
+        using lowering: borrowing SignatureLowering,
+        runtimeDeclarations: borrowing RuntimeDeclarations,
     ) -> CallTarget {
         switch product.module.functions[id].kind {
         case .written:
             .function(declare(id, of: product, using: lowering, runtimeDeclarations: runtimeDeclarations))
-        case .primaryInitializer(let structID): .primaryInitializer(structID)
-        case .enumCase(let id, let tag): .enumCase(id, tag: tag)
+        case .primaryInitializer(let structID):
+            .primaryInitializer(structID)
+        case .enumCase(let id, let tag):
+            .enumCase(id, tag: tag)
         case .external(let symbol):
             .function(declareC(product.module.functions[id], as: symbol, using: lowering))
         }
@@ -108,12 +125,20 @@ struct ModuleEmitter: ~Copyable {
     /// signature that the target's C calling convention gives it. Where another module declared a C function of that
     /// symbol already, with the same types, as checking makes it, the two are one LLVM function.
     private func declareC(
-        _ function: FunctionDeclaration, as symbol: String, using lowering: SignatureLowering,
+        _ function: borrowing FunctionDeclaration,
+        as symbol: borrowing String,
+        using lowering: borrowing SignatureLowering,
     ) -> DeclaredFunction {
-        let signature = lowering.lowerC(function.parameters, returning: function.result, on: cArgumentExtension,
-                                        in: context)
+        let signature = lowering.lowerC(
+            function.parameters,
+            returning: function.result,
+            on: cArgumentExtension,
+            in: context
+        )
         let llvmFunction = module.function(named: symbol) ?? module.addFunction(
-            named: symbol, type: signature.type, parameterAttributes: signature.parameterAttributes,
+            named: symbol,
+            type: signature.type,
+            parameterAttributes: signature.parameterAttributes,
         )
         return DeclaredFunction(function: llvmFunction, signature: signature)
     }
@@ -121,8 +146,10 @@ struct ModuleEmitter: ~Copyable {
     /// Declares the function `id` by its mangled symbol, such as `.Y4mainF1f0N3std3IntEE`. The program's `main`
     /// takes the signature the runtime's C entry point runs it by, and the runtime's name for it as a second name.
     private func declare(
-        _ id: FunctionID, of product: BuildProduct, using lowering: SignatureLowering,
-        runtimeDeclarations: RuntimeDeclarations,
+        _ id: consuming FunctionID,
+        of product: borrowing BuildProduct,
+        using lowering: borrowing SignatureLowering,
+        runtimeDeclarations: borrowing RuntimeDeclarations,
     ) -> DeclaredFunction {
         let function = product.module.functions[id]
         let isMain = id == product.main
@@ -133,11 +160,16 @@ struct ModuleEmitter: ~Copyable {
         } else {
             lowering.lower(function.parameters, returning: function.result, in: context)
         }
-        let llvmFunction = module.addFunction(named: Mangler.symbol(of: function), type: signature.type,
-                                              attributes: functionAttributes,
-                                              parameterAttributes: signature.parameterAttributes)
+        let llvmFunction = module.addFunction(
+            named: Mangler.symbol(of: function),
+            type: signature.type,
+            attributes: functionAttributes,
+            parameterAttributes: signature.parameterAttributes
+        )
 
-        if isMain { module.addAlias(named: RuntimeFunction.main.symbol, of: llvmFunction) }
+        if isMain {
+            module.addAlias(named: RuntimeFunction.main.symbol, of: llvmFunction)
+        }
         return DeclaredFunction(function: llvmFunction, signature: signature)
     }
 

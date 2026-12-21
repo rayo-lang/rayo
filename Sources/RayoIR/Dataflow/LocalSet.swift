@@ -15,35 +15,39 @@ public struct LocalSet: Equatable {
     private static let fewWordLimit = 1024
 
     /// The set of none of the locals of a function that numbers its locals below `localCount`.
-    public init(localCount: Int) {
+    public init(localCount: borrowing Int) {
         let words = Array(repeating: UInt64(0), count: (localCount + UInt64.bitWidth - 1) / UInt64.bitWidth)
         let isFew = words.count <= Self.fewWordLimit
         fewWords = isFew ? words : []
         manyWords = PersistentArray(isFew ? [] : words)
     }
 
-    public func contains(_ local: LocalID) -> Bool {
+    public func contains(_ local: borrowing LocalID) -> Bool {
         word(at: Self.word(of: local)) & Self.bit(of: local) != 0
     }
 
-    public mutating func insert(_ local: LocalID) {
+    public mutating func insert(_ local: borrowing LocalID) {
         let index = Self.word(of: local)
         let word = word(at: index)
         // A local already in the set leaves it as it is, without the second walk down the array a write takes.
-        guard word & Self.bit(of: local) == 0 else { return }
+        guard word & Self.bit(of: local) == 0 else {
+            return
+        }
         setWord(word | Self.bit(of: local), at: index)
     }
 
-    public mutating func remove(_ local: LocalID) {
+    public mutating func remove(_ local: borrowing LocalID) {
         let index = Self.word(of: local)
         let word = word(at: index)
         // A local not in the set leaves it as it is, without the second walk down the array a write takes.
-        guard word & Self.bit(of: local) != 0 else { return }
+        guard word & Self.bit(of: local) != 0 else {
+            return
+        }
         setWord(word & ~Self.bit(of: local), at: index)
     }
 
     /// The locals that this set or `other`, a set of the same function's locals, holds.
-    public func union(_ other: LocalSet) -> LocalSet {
+    public func union(_ other: borrowing LocalSet) -> LocalSet {
         var union = self
         guard !fewWords.isEmpty else {
             union.manyWords = manyWords.merged(with: other.manyWords) { $0 | $1 }
@@ -59,7 +63,7 @@ public struct LocalSet: Equatable {
 
     /// The locals that this set holds and `other`, a set of the same function's locals, leaves out, in the order of
     /// their IDs.
-    public func locals(notIn other: LocalSet) -> [LocalID] {
+    public func locals(notIn other: borrowing LocalSet) -> [LocalID] {
         var locals: [LocalID] = []
         // Of a set of many, only the words that differ from the other set's are looked at.
         if fewWords.isEmpty {
@@ -76,7 +80,7 @@ public struct LocalSet: Equatable {
 
     /// Adds to `locals`, in the order of their IDs, the locals of the word at `index` that this set holds and `other`
     /// leaves out.
-    private func addLocals(inWordAt index: Int, notIn other: LocalSet, to locals: inout [LocalID]) {
+    private func addLocals(inWordAt index: borrowing Int, notIn other: borrowing LocalSet, to locals: inout [LocalID]) {
         // Each bit left in the word stands for one local, lowest first.
         var bits = word(at: index) & ~other.word(at: index)
         while bits != 0 {
@@ -85,11 +89,11 @@ public struct LocalSet: Equatable {
         }
     }
 
-    private func word(at index: Int) -> UInt64 {
+    private func word(at index: borrowing Int) -> UInt64 {
         fewWords.isEmpty ? manyWords[index] : fewWords[index]
     }
 
-    private mutating func setWord(_ word: UInt64, at index: Int) {
+    private mutating func setWord(_ word: consuming UInt64, at index: borrowing Int) {
         if fewWords.isEmpty {
             manyWords[index] = word
         } else {
@@ -97,11 +101,11 @@ public struct LocalSet: Equatable {
         }
     }
 
-    private static func word(of local: LocalID) -> Int {
+    private static func word(of local: borrowing LocalID) -> Int {
         local.index / UInt64.bitWidth
     }
 
-    private static func bit(of local: LocalID) -> UInt64 {
+    private static func bit(of local: borrowing LocalID) -> UInt64 {
         1 << UInt64(local.index % UInt64.bitWidth)
     }
 }

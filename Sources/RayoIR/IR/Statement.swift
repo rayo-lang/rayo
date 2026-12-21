@@ -48,25 +48,36 @@ public enum Rvalue: Equatable, Sendable {
 
     /// Lends `visit` each operand in turn, in the order the operation evaluates them. A call argument that passes an
     /// access, rather than a value, isn't an operand.
-    func forEachOperand(_ visit: (Operand) -> Void) {
+    func forEachOperand(_ visit: borrowing (Operand) -> Void) {
         switch self {
         case .discriminant(let subject, let site):
             visit(.read(subject.appending(.discriminant), at: site))
-        case .operand(let operand), .unary(_, let operand), .filledArray(let operand, _), .index(let operand, _):
+        case .operand(let operand),
+            .unary(_, let operand),
+            .filledArray(let operand, _),
+            .index(let operand, _):
             visit(operand)
         case .binary(_, let left, let right):
             visit(left)
             visit(right)
         case .call(_, let arguments):
-            for case .operand(let operand) in arguments { visit(operand) }
+            for case .operand(let operand) in arguments {
+                visit(operand)
+            }
         case .array(let elements, _):
-            for element in elements { visit(element) }
+            for element in elements {
+                visit(element)
+            }
         }
     }
 
     /// Lends `visit` each access a call passes in turn, in the order of its arguments; none for any other operation.
-    func forEachAccess(_ visit: (AccessID) -> Void) {
-        guard case .call(_, let arguments) = self else { return }
-        for case .access(let access) in arguments { visit(access) }
+    func forEachAccess(_ visit: borrowing (AccessID) -> Void) {
+        guard case .call(_, let arguments) = self else {
+            return
+        }
+        for case .access(let access) in arguments {
+            visit(access)
+        }
     }
 }

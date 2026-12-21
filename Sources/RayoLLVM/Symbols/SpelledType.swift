@@ -14,7 +14,7 @@ struct SpelledType: Hashable {
     var arguments: [Argument]
 
     /// Built-in types belong to std. User-defined types belong to the module declaring the function.
-    init(_ type: RayoType, in module: ModuleName) {
+    init(_ type: consuming RayoType, in module: consuming ModuleName) {
         switch type {
         case .scalar(let scalar):
             self.init(module: .std, name: scalar.name, arguments: [])
@@ -30,7 +30,7 @@ struct SpelledType: Hashable {
         }
     }
 
-    init(module: ModuleName, name: String, arguments: [Argument]) {
+    init(module: consuming ModuleName, name: consuming String, arguments: consuming [Argument]) {
         self.module = module
         self.name = name
         self.arguments = arguments

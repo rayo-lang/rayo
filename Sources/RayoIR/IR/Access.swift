@@ -10,7 +10,12 @@ public struct Access: Equatable, Sendable {
     public var place: Place
     public var range: SourceLocation
 
-    public init(_ kind: AccessKind, to place: Place, at range: SourceLocation, isAddressed: Bool = false) {
+    public init(
+        _ kind: consuming AccessKind,
+        to place: consuming Place,
+        at range: consuming SourceLocation,
+        isAddressed: consuming Bool = false
+    ) {
         self.kind = kind
         self.place = place
         self.range = range

@@ -28,6 +28,31 @@ struct TerminatorEffects: CustomTestStringConvertible, Sendable {
 
 @Suite("What each statement and terminator does to places")
 struct EffectTests {
+    @Test func `access tables span sparse IDs and reflect only the body they were built from`() {
+        let point = SourceCoordinate(line: 1, column: 1, offset: 0)
+        let local = LocalID(index: 0)
+        let access = Access(
+            .read,
+            to: Place(root: .local(local)),
+            at: SourceLocation(point, point),
+            isAddressed: true
+        )
+        var body = IRBody(
+            locals: [.temporary(.bool)],
+            blocks: [BasicBlock(statements: [], terminator: .return(nil))]
+        )
+        let empty = BodyAccesses(body)
+        #expect(empty.capacity == 0)
+
+        // Two accesses share the same storage, with a gap between their IDs.
+        body.blocks[0].statements = [.begin(AccessID(index: 2), access), .begin(AccessID(index: 7), access)]
+        let active = BodyAccesses(body)
+        #expect(active.capacity == 8)
+        #expect(active.addressedLocals == [local])
+        #expect(active.local(usedBy: .end(AccessID(index: 7))) == local)
+        #expect(empty.addressedLocals.isEmpty)
+    }
+
     @Test(arguments: statementEffects)
     func `a statement's effects are what it does, in the order it does them`(statement: StatementEffects) throws {
         let statements = try mainBody(running: statement.main).blocks[0].statements
