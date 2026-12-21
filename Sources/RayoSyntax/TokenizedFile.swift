@@ -20,7 +20,7 @@ public struct TokenizedFile: Sendable {
     }
 
     /// Finds the first token whose starting byte is at or past the offset.
-    private func firstToken(atOrAfter offset: Int) -> Int {
+    private func firstToken(atOrAfter offset: borrowing Int) -> Int {
         var lower = tokens.startIndex
         var upper = tokens.endIndex - 1
 

@@ -303,7 +303,7 @@ extension Parser {
     }
 
     /// Parses an unsafe block and counts the levels from its keyword to its deepest expression.
-    mutating func parseUnsafeBlockExpression(nested: Bool) throws(ParseFailure) -> Expr {
+    mutating func parseUnsafeBlockExpression(nested: consuming Bool) throws(ParseFailure) -> Expr {
         let start = advance().location
         let unsafeBlock = try measuringDepth { parser throws(ParseFailure) in
             let block = if nested {

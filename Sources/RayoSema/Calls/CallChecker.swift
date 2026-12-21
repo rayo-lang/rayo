@@ -31,8 +31,7 @@ struct CallChecker {
             call(named: name, at: callee.location, arguments, in: range).map { .typed($0) }
 
         case .explicit(let base):
-            if let typeName = base.unparenthesized.unqualifiedName,
-               case .named(.structure(let id))? = expressions.names.type(named: typeName.text) {
+            if case .named(.structure(let id))? = expressions.names.type(namedBy: base) {
                 staticCall(named: name, at: identifier.location, of: id, passing: arguments, in: range)
                     .map { .typed($0) }
             } else {

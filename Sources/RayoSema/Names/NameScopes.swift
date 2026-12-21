@@ -86,12 +86,21 @@ final class NameScopes {
         return match
     }
 
-    /// The type a bare `name` names here, or nil where it names none, without reporting: the type an ordinary use of
-    /// it finds, and `Self` the body's struct.
-    func type(named name: String) -> RayoType? {
-        if name == Keyword.Self.rawValue { return owner.map { .named(.structure($0)) } }
+    /// Resolves a bare or parenthesized type name without reporting an error for a value expression.
+    func type(namedBy expression: borrowing Expr) -> RayoType? {
+        guard let identifier = expression.unparenthesized.unqualifiedName else {
+            return nil
+        }
+
+        let name = identifier.text
+        if name == Keyword.Self.rawValue {
+            return owner.map { .named(.structure($0)) }
+        }
+
         guard entries[name] == nil, instanceField(named: name) == nil, staticMatch(for: name) == nil,
-              case .type(let type)? = moduleMatch(for: name, use: .ordinary) else { return nil }
+              case .type(let type)? = moduleMatch(for: name, use: .ordinary) else {
+            return nil
+        }
         return type
     }
 

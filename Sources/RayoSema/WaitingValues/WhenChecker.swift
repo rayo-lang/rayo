@@ -204,7 +204,7 @@ struct WhenChecker: ~Copyable {
         case .name(.implicit, let member):
             member.text
         case .name(.explicit(let base), let member):
-            if let owner = base.unparenthesized.unqualifiedName, names.type(named: owner.text) == copy type {
+            if names.type(namedBy: base) == copy type {
                 member.text
             } else {
                 nil

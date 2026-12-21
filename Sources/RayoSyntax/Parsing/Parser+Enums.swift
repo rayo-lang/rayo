@@ -18,8 +18,10 @@ extension Parser {
             var members: [Declaration] = []
             for item in items {
                 switch item {
-                case .cases(let group): cases += group
-                case .member(let member): members.append(member)
+                case .cases(let group):
+                    cases += group
+                case .member(let member):
+                    members.append(member)
                 }
             }
             return EnumDecl(

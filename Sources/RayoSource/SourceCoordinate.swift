@@ -5,17 +5,17 @@ public struct SourceCoordinate: Sendable, Hashable, Comparable, CustomStringConv
     public var column: Int
     public var offset: Int
 
-    public init(line: Int, column: Int, offset: Int) {
+    public init(line: consuming Int, column: consuming Int, offset: consuming Int) {
         self.line = line
         self.column = column
         self.offset = offset
     }
 
-    public static func == (a: SourceCoordinate, b: SourceCoordinate) -> Bool {
+    public static func == (a: borrowing SourceCoordinate, b: borrowing SourceCoordinate) -> Bool {
         (a.line, a.column) == (b.line, b.column)
     }
 
-    public static func < (a: SourceCoordinate, b: SourceCoordinate) -> Bool {
+    public static func < (a: borrowing SourceCoordinate, b: borrowing SourceCoordinate) -> Bool {
         (a.line, a.column) < (b.line, b.column)
     }
 

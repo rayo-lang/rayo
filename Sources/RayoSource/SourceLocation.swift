@@ -4,14 +4,18 @@ public struct SourceLocation: Sendable, Hashable, CustomStringConvertible {
     public var end: SourceCoordinate
     public var file: SourceFileID
 
-    public init(_ start: SourceCoordinate, _ end: SourceCoordinate, in file: SourceFileID = .compiled) {
+    public init(
+        _ start: consuming SourceCoordinate,
+        _ end: consuming SourceCoordinate,
+        in file: consuming SourceFileID = .compiled
+    ) {
         self.start = start
         self.end = end
         self.file = file
     }
 
     /// Extends this location through the end of a later location in the same file.
-    public func to(_ other: SourceLocation) -> SourceLocation {
+    public func to(_ other: borrowing SourceLocation) -> SourceLocation {
         SourceLocation(start, other.end, in: file)
     }
 

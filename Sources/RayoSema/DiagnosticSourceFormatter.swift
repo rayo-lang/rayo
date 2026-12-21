@@ -8,7 +8,7 @@ struct DiagnosticSourceFormatter: ~Copyable {
     /// Keeps the original token spellings and omits comments and enclosing parentheses.
     func format(_ location: borrowing SourceLocation) -> String {
         let tokens = file.tokens(in: location)
-        let content = Self.removingOuterParentheses(from: tokens)
+        let content = Self.removingOuterParentheses(from: consume tokens)
 
         // Replace statement boundaries with semicolons and normalize gaps between tokens.
         var text = ""
@@ -37,9 +37,9 @@ struct DiagnosticSourceFormatter: ~Copyable {
     }
 
     /// Removes only pairs that enclose the entire selection, keeping both operands grouped in `(a) + (b)`.
-    private static func removingOuterParentheses(from tokens: ArraySlice<Token>) -> ArraySlice<Token> {
+    private static func removingOuterParentheses(from tokens: consuming ArraySlice<Token>) -> ArraySlice<Token> {
         // Count the pairs that could enclose the selection.
-        var inner = tokens
+        var inner = copy tokens
         while inner.first?.isPunct(.lparen) == true, inner.last?.isPunct(.rparen) == true {
             inner = inner.dropFirst().dropLast()
         }
@@ -85,9 +85,8 @@ struct DiagnosticSourceFormatter: ~Copyable {
             .intLiteral,
             .keyword(.self),
             .keyword(.true),
-            .keyword(.false):
-            true
-        case .punct(.rparen),
+            .keyword(.false),
+            .punct(.rparen),
             .punct(.rbracket):
             true
         default:

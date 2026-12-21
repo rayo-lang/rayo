@@ -361,7 +361,8 @@ final class ModuleChecker {
         functions.append(DeclaredFunction(signature: signature, kind: .function(function)))
 
         return switch namespace {
-        case .module: declare(signature, at: function.identifier.location) ? id : nil
+        case .module:
+            declare(signature, at: function.identifier.location) ? id : nil
         case .staticMembers(let owner):
             declareStatic(signature, named: function.name, of: owner, at: function.identifier.location) ? id : nil
         case .methods(let owner, _):

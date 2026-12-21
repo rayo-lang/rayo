@@ -92,41 +92,17 @@ struct ExpressionChecker {
             .typed(CheckedExpr(kind: .boolLiteral(value), type: .bool, range: expr.location))
 
         // The surrounding expression determines how to access a local or an array element.
-        case .name(.unqualified, _), .element:
-            place(expr, under: self).map {
-                .waiting(BarePlace(place: $0.place, placeType: $0.type, range: expr.location))
-            }
+        case .name(.unqualified, _),
+            .element:
+            barePlaceValue(of: expr)
 
         // A leading dot leaves the member's type to the surrounding expression.
         case .name(.implicit, let identifier):
-            .waiting(ImplicitMember(
-                name: identifier.text,
-                nameRange: expr.location,
-                arguments: nil,
-                range: expr.location,
-            ))
+            implicitMember(identifier, in: expr.location)
 
         // An explicit base can name an enum type or a value with a property.
         case .name(.explicit(let base), let identifier):
-            if let type = enumType(ofCase: identifier.text, on: base) {
-                ImplicitMember(
-                    name: identifier.text,
-                    nameRange: identifier.location,
-                    arguments: nil,
-                    range: expr.location,
-                )
-                .settled(toward: type, by: self)
-                .map { .typed($0) }
-            } else {
-                member(
-                    named: identifier.text,
-                    at: identifier.location,
-                    of: base,
-                    in: expr.location,
-                    under: self,
-                    holdsParts: false,
-                )
-            }
+            qualifiedMember(identifier, of: base, in: expr.location)
 
         // Resolve the callee and check its arguments.
         case .call(let callee, let arguments):
@@ -175,6 +151,47 @@ struct ExpressionChecker {
         case .arrayLiteral(let elements):
             arrayLiteral(of: elements, in: expr.location)
         }
+    }
+
+    private func barePlaceValue(of expression: consuming Expr) -> CheckedValue? {
+        let location = expression.location
+        return place(consume expression, under: self).map {
+            .waiting(BarePlace(place: $0.place, placeType: $0.type, range: location))
+        }
+    }
+
+    private func implicitMember(
+        _ identifier: borrowing Identifier,
+        in location: consuming SourceLocation
+    ) -> CheckedValue {
+        let reference = ImplicitMember(name: identifier.text, nameRange: location, arguments: nil, range: location)
+        return .waiting(consume reference)
+    }
+
+    /// A qualified name can select an enum case or access a property on a value.
+    private func qualifiedMember(
+        _ identifier: borrowing Identifier,
+        of base: consuming Expr,
+        in location: consuming SourceLocation
+    ) -> CheckedValue? {
+        if let type = enumType(ofCase: identifier.text, on: base) {
+            let reference = ImplicitMember(
+                name: identifier.text,
+                nameRange: identifier.location,
+                arguments: nil,
+                range: consume location
+            )
+            return reference.settled(toward: type, by: self).map { .typed($0) }
+        }
+
+        return member(
+            named: identifier.text,
+            at: identifier.location,
+            of: consume base,
+            in: consume location,
+            under: self,
+            holdsParts: false
+        )
     }
 
     /// Checks `expr` on its own as the argument of `ptr(to:)`, as `value(of:)` does any other, but for a `mutable` of a
@@ -342,29 +359,34 @@ struct ExpressionChecker {
         }
     }
 
-    /// Checks `-operandExpr`, which negates an untyped operand to an untyped value, and a typed one only where it is
-    /// signed, to a value of its type.
-    private func negation(of operandExpr: Expr, in range: SourceLocation) -> CheckedValue? {
-        // An operand that failed was reported already.
-        guard let operand = value(of: operandExpr) else { return nil }
+    /// Negates integer literals before choosing their type so the smallest signed value fits.
+    private func negation(of operandExpr: consuming Expr, in range: consuming SourceLocation) -> CheckedValue? {
+        guard let operand = value(of: consume operandExpr) else {
+            return nil
+        }
+
         return switch operand {
-        // An untyped operand gives an untyped negation.
-        case .waiting(let untyped as UntypedValue): .waiting(untyped.negated(at: range))
-        case .typed(let typed): negation(of: typed, in: range)
-        // Any other value that waits settles as it would where its position gives no type.
-        case .waiting: settled(operand, toward: nil, at: .operand).flatMap { negation(of: $0, in: range) }
+        case .waiting(let untyped as UntypedValue):
+            .waiting(untyped.negated(at: range))
+        case .typed(let typed):
+            negation(of: typed, in: range)
+        case .waiting:
+            settled(operand, toward: nil, at: .operand).flatMap {
+                negation(of: $0, in: range)
+            }
         }
     }
 
-    /// Checks `-operand`, where the operand is typed, which negates it to a value of its type where it is signed.
-    private func negation(of operand: CheckedExpr, in range: SourceLocation) -> CheckedValue? {
+    /// A signed operand keeps its type after negation.
+    private func negation(of operand: consuming CheckedExpr, in range: consuming SourceLocation) -> CheckedValue? {
         // Negating an unsigned value overflows for every value but 0, so only a signed type has `-`.
         guard operand.type.isSigned else {
             errors.report(.signedOperand(op: UnaryOperator.negate.rawValue, found: typeName(of: operand.type)),
                           at: range)
             return nil
         }
-        return .typed(CheckedExpr(kind: .unary(.negate, operand), type: operand.type, range: range))
+        let type = operand.type
+        return .typed(CheckedExpr(kind: .unary(.negate, consume operand), type: type, range: consume range))
     }
 
     /// Checks `!operandExpr`, which takes a Bool, a type no untyped value fits.
@@ -424,7 +446,7 @@ struct ExpressionChecker {
         case .implicit:
             break
         case .explicit(let base):
-            guard let type = base.unparenthesized.unqualifiedName, names.type(named: type.text) != nil else {
+            guard names.type(namedBy: base) != nil else {
                 return false
             }
         }
@@ -460,8 +482,7 @@ struct ExpressionChecker {
 
     /// A qualified case such as `State.idle` produces a value even when it starts a longer expression.
     private func enumType(ofCase name: borrowing String, on base: borrowing Expr) -> RayoType? {
-        guard let owner = base.unparenthesized.unqualifiedName,
-              case .named(.structure(let id))? = names.type(named: owner.text),
+        guard case .named(.structure(let id))? = names.type(namedBy: base),
               module.declarations.types.cases(of: id)?.contains(where: { $0.name == name }) == true else {
             return nil
         }
