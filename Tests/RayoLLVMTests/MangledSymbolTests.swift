@@ -225,6 +225,12 @@ struct MangledSymbolTests {
         #expect(Demangler.qualifiedName(of: expected) == qualifiedName)
     }
 
+    @Test func `back-references outside the symbol are rejected before adjusting their offsets`() {
+        // These base-62 numbers are Int64.max and Int64.max minus one.
+        #expect(Demangler.qualifiedName(of: ".Y4mainF1f0BaZl8N0y58M7_E") == nil)
+        #expect(Demangler.qualifiedName(of: ".Y4mainF1f0BaZl8N0y58M6_E") == nil)
+    }
+
     @Test(arguments: [
         "", "main", ".Y", ".Y4main", "_Y4mainF4mainE", ".Y4mainF1fE0", ".Y4mainF1f0zE", ".Y9mainF1fE", ".Y04mainF1fE",
         // A back-reference must point at a production of the kind its place reads, which ends before the `B`.

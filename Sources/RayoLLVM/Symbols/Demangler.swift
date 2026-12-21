@@ -133,8 +133,10 @@ struct Demangler {
     /// points, which must end before the `B`. Gives nil where it doesn't, or the reading nests too deep.
     private mutating func backReference(reading read: (inout Demangler) -> String?) -> String? {
         let start = position - 1
-        guard let offset = base62Offset(), origin + offset < start,
-              backReferenceDepth < Self.backReferenceDepthLimit else { return nil }
+        guard backReferenceDepth < Self.backReferenceDepthLimit,
+              let offset = base62Offset(below: start - origin) else {
+            return nil
+        }
 
         // Read at the offset, fenced at the `B`, then go on after the back-reference. Each fence lies before the last,
         // so no reading comes back to a back-reference it is inside.
@@ -148,14 +150,25 @@ struct Demangler {
     }
 
     /// Reads a back-reference's offset: `_` for 0, or the offset less one in base 62 and then `_`.
-    private mutating func base62Offset() -> Int? {
-        if skip("_") { return 0 }
+    private mutating func base62Offset(below limit: borrowing Int) -> Int? {
+        guard limit > 0 else {
+            return nil
+        }
+        if skip("_") {
+            return 0
+        }
+
+        // Read the encoded digits up to the terminator.
         let start = position
         while position < end, Self.isLetter(bytes[position]) || Self.isDigit(bytes[position]) {
             position += 1
         }
         let digits = String(decoding: bytes[start..<position], as: UTF8.self)
-        guard !digits.isEmpty, skip("_"), let number = Self.number(inBase62: digits) else { return nil }
+
+        // Compare in the encoded range before adding one to the offset.
+        guard !digits.isEmpty, skip("_"), let number = Self.number(inBase62: digits), number < limit - 1 else {
+            return nil
+        }
         return number + 1
     }
 
