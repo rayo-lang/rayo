@@ -11,7 +11,7 @@ Upstream's `pr` skill is not copied: it writes a different PR body, and `create-
 
 ## Maintaining coding skills
 
-State each rule once, in the skill that owns it. Keep each rule to one line. Put detailed examples in a reference file beside the skill. Keep project workflow in `AGENTS.md` and compiler responsibilities in [Compiler stages](compiler-stages.md).
+State each rule once, in the skill that owns it. Keep each rule to one line. Before turning review feedback into a rule, check whether it still makes sense for a different feature with different names. Put detailed examples in a reference file beside the skill. Keep project workflow in `AGENTS.md` and compiler responsibilities in [Compiler stages](compiler-stages.md).
 
 ## Local configuration
 
