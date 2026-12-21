@@ -35,11 +35,11 @@ case .finished, .cancelled, .failed:
 When a pattern matches a payload, keep the shared body and split the patterns.
 
 ```swift
-switch result {
+return switch result {
 case .cached(let value),
     .loaded(let value):
-    return value
+    value
 case .missing:
-    return nil
+    nil
 }
 ```

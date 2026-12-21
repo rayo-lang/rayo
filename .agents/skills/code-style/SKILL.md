@@ -49,7 +49,7 @@ See [a short function with three steps](REFERENCE.md#a-short-function-with-three
 
 ## Switch statements and expressions
 
-- Group patterns that share a body under one `case`. Keep up to three plain case names together when the label fits within 120 characters.
+- Group patterns that share a body under one `case`. Keep up to three plain `.caseName` patterns together when the label fits within 120 characters.
 - Use one pattern per line for longer lists, wrapped labels, payloads or `where` clauses. Indent each additional pattern one level.
 - Start the body on its own line, even for a single expression.
 

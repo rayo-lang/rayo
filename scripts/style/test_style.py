@@ -84,6 +84,21 @@ case .a(_),
         lines = {int(line.split(':')[1]) for line in result.stdout.splitlines() if 'switch-pattern' in line}
         self.assertEqual(lines, {2, 4, 6, 8}, result.stdout)
 
+    def test_computed_members_are_not_plain_case_names(self):
+        # Match integer values computed from string literals.
+        self.source.write_text('''switch number {
+case "a".count, "ab".count:
+    break
+default:
+    break
+}
+''')
+
+        # A member access with a receiver still requires a separate line.
+        result = self.check('.')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('2: switch-pattern', result.stdout)
+
     def test_compact_switch_labels_respect_the_line_limit(self):
         # Put one label exactly at the width limit and the next one just over it.
         label = 'case .a, .' + 'b' * 109 + ':'

@@ -131,10 +131,13 @@ final class Layout: SyntaxVisitor {
     }
 
     private func isPlainCaseName(_ item: borrowing SwitchCaseItemSyntax) -> Bool {
-        guard item.whereClause == nil, let pattern = item.pattern.as(ExpressionPatternSyntax.self) else {
+        guard item.whereClause == nil,
+            let pattern = item.pattern.as(ExpressionPatternSyntax.self),
+            let member = pattern.expression.as(MemberAccessExprSyntax.self)
+        else {
             return false
         }
-        return pattern.expression.is(MemberAccessExprSyntax.self)
+        return member.base == nil && member.declName.argumentNames == nil
     }
 
     private func checkPatterns(_ label: borrowing SwitchCaseLabelSyntax) {
