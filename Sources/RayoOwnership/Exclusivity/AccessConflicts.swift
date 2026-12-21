@@ -64,10 +64,15 @@ struct AccessConflicts {
     /// Reports each access in `live` that conflicts with a use that `reach`es `place`, which the source names at
     /// `range`: each that overlaps `place`, where it or the use may change its place. Accesses that the use conflicts
     /// with in the same way, such as the borrows of one place on two paths, are one error, with a note for each.
-    private mutating func check(_ reach: Reach, of place: Place, at range: SourceRange, against live: Set<AccessID>) {
+    private mutating func check(
+        _ reach: Reach,
+        of place: Place,
+        at range: SourceLocation,
+        against live: Set<AccessID>,
+    ) {
         guard let place = places.tracked(place) else { return }
 
-        var conflicts: [(code: ErrorCode, borrows: [SourceRange])] = []
+        var conflicts: [(code: ErrorCode, borrows: [SourceLocation])] = []
         for id in live.sorted() {
             guard let held = accesses[id] else { preconditionFailure("a\(id.index) is live, but nothing begins it") }
             guard let borrowedPlace = places.tracked(held.place), borrowedPlace.mayOverlap(place),

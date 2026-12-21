@@ -40,7 +40,7 @@ extension FunctionLowering {
     /// Lowers the borrow of `place`, which the source names at `range`, into `destination`, the local of the `ref let`
     /// that borrows it. The place is read through a read access, which the local's value then depends on, so the
     /// access lasts for as long as the local is used.
-    private mutating func borrow(_ place: CheckedPlace, at range: SourceRange, into destination: Destination) {
+    private mutating func borrow(_ place: CheckedPlace, at range: SourceLocation, into destination: Destination) {
         // Checking reports a place in a temporary given to a `ref let`, which has no place to refer to.
         guard !place.liesInTemporary else { preconditionFailure("only a place that no temporary holds is borrowed") }
 
@@ -138,7 +138,7 @@ extension FunctionLowering {
     /// `count`. The array is read where the count is, and the read dropped, so the count is a use of the array, which
     /// must hold a value, though no code loads any of it. What naming the place does runs first, such as a call that
     /// gives its root or an index it checks.
-    private mutating func arrayCount(of place: CheckedPlace, fixedAt count: Int, at range: SourceRange) -> Operand {
+    private mutating func arrayCount(of place: CheckedPlace, fixedAt count: Int, at range: SourceLocation) -> Operand {
         let array = self.place(of: place)
         builder.emit(.operand(.read(array, at: range)), into: nil, range: range)
         return .constant(.integer(Int128(count), .uint))
@@ -235,7 +235,7 @@ extension FunctionLowering {
     /// Lowers `condition` and the branches it chooses between, computing the value of the branch that runs into a
     /// new temporary of `type` at `range`, and returns the temporary.
     private mutating func lowerIf(_ condition: CheckedExpr, _ then: CheckedBranch, _ otherwise: CheckedBranch,
-                                  intoTemporaryOf type: RayoType, at range: SourceRange) -> LocalID {
+                                  intoTemporaryOf type: RayoType, at range: SourceLocation) -> LocalID {
         let temporary = builder.newTemporary(type)
         // Only a `ref let` borrows places, into its own local, so no branch whose value a temporary holds borrows one.
         let destination = Destination(Place(root: .local(temporary)), at: range)
@@ -322,7 +322,7 @@ extension FunctionLowering {
     }
 
     /// `operand` where it is a constant, and otherwise its value, read into a new temporary of `type` at `range`.
-    mutating func readNow(_ operand: Operand, of type: RayoType, at range: SourceRange) -> Operand {
+    mutating func readNow(_ operand: Operand, of type: RayoType, at range: SourceLocation) -> Operand {
         guard operand.place != nil else { return operand }
         let temporary = Place(root: .local(builder.newTemporary(type)))
         builder.emit(.operand(operand), into: Destination(temporary, at: range), range: range)
@@ -348,7 +348,7 @@ extension FunctionLowering {
     /// Lowers `left && right` or `left || right` into branches, and returns an operand that holds the result: `left`
     /// when `left` is `decidingValue`, and otherwise `right`, which is evaluated only then.
     private mutating func shortCircuit(
-        _ left: CheckedExpr, _ right: CheckedExpr, decidedWhenLeftIs decidingValue: Bool, range: SourceRange,
+        _ left: CheckedExpr, _ right: CheckedExpr, decidedWhenLeftIs decidingValue: Bool, range: SourceLocation,
     ) -> Operand {
         // The result starts as `left`'s value, which is the result when it is `decidingValue`.
         let result = Destination(Place(root: .local(builder.newTemporary(.bool))), at: range)
@@ -401,7 +401,7 @@ private enum EvaluatedArgument {
     case value(Operand)
     /// A place the call reaches through an access of the kind, which begins with the call's other accesses, and
     /// which the source names at the range.
-    case place(Place, at: SourceRange, AccessKind)
+    case place(Place, at: SourceLocation, AccessKind)
 
     /// What the call passes for a borrowed argument whose value `operand` gives: a constant as it is, and the place
     /// any other value lies in, through a read access.

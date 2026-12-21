@@ -5,10 +5,9 @@ import RayoSyntaxTestSupport
 /// The expression that `_ = expression` drops, with each operator's operands in parentheses around it, as the parser
 /// groups them.
 private func grouping(of expression: String) throws -> String {
-    let (file, diagnostics) = Parser.parse("func f() {\n    _ = \(expression)\n}")
+    let (file, diagnostics) = parseSource("func f() {\n    _ = \(expression)\n}")
     try #require(diagnostics.isEmpty, "\(diagnostics)")
-    guard case .function(let function)? = file.declarations.first else { throw NotADrop() }
-    let statement = try #require(function.body.statements.first)
+    let statement = try #require(file.firstFunctionBody?.statements.first)
     guard case .drop(let dropped) = statement.kind else { throw NotADrop() }
     return grouped(dropped)
 }
@@ -22,10 +21,17 @@ private struct NotAnAssignment: Error {}
 /// `expression` as source text, with each operator and its operands in parentheses.
 private func grouped(_ expression: Expr) -> String {
     switch expression.kind {
-    case .intLiteral(let digits): "\(digits)"
-    case .negativeIntLiteral(let digits): "-\(digits)"
+    case .parenthesized(let inner):
+        grouped(inner)
+    case .intLiteral(let magnitude):
+        String(magnitude)
     case .boolLiteral(let value): "\(value)"
-    case .name(let name): name
+    case .name(.unqualified, let identifier):
+        identifier.text
+    case .name(.implicit, let identifier):
+        ".\(identifier.text)"
+    case .name(.explicit(let base), let identifier):
+        "\(grouped(base)).\(identifier.text)"
     case .unary(let op, let operand): "(\(op.rawValue) \(grouped(operand)))"
     case .binary(let op, let left, let right): "(\(grouped(left)) \(op.rawValue) \(grouped(right)))"
     case .copy(let place): "(copy \(grouped(place)))"
@@ -34,7 +40,6 @@ private func grouped(_ expression: Expr) -> String {
     case .mutableReference(let place): "(mutable \(grouped(place)))"
     case .unsafe(let operand): "(unsafe \(grouped(operand)))"
     // A postfix binds tighter than any operator, so it is written as the source writes it.
-    case .member(let base, let name, _): "\(grouped(base)).\(name)"
     case .element(let base, let index): "\(grouped(base))[\(grouped(index))]"
     case .call(let callee, let arguments): "\(grouped(callee))(\(arguments.map(grouped).joined(separator: ", ")))"
     // The tests write no other expression.
@@ -61,10 +66,9 @@ struct PrecedenceTests {
 
     @Test(arguments: AssignOperator.allCases)
     func `each assignment operator parses as itself`(op: AssignOperator) throws {
-        let (file, diagnostics) = Parser.parse("func f() {\n    a \(op.rawValue) 1\n}")
+        let (file, diagnostics) = parseSource("func f() {\n    a \(op.rawValue) 1\n}")
         try #require(diagnostics.isEmpty, "\(diagnostics)")
-        guard case .function(let function)? = file.declarations.first else { throw NotAnAssignment() }
-        let statement = try #require(function.body.statements.first)
+        let statement = try #require(file.firstFunctionBody?.statements.first)
         guard case .assign(_, let parsed, _) = statement.kind else { throw NotAnAssignment() }
         #expect(parsed == op)
     }
@@ -91,7 +95,15 @@ struct PrecedenceTests {
     }
 
     @Test(arguments: [
-        ("- -5", "(- -5)"), ("-(5) + 2", "((- 5) + 2)"), ("copy a + 1", "((copy a) + 1)"),
+        ("-((a + b) * c)", "(- ((a + b) * c))"),
+        ("-0", "(- 0)"),
+        ("-9223372036854775808", "(- 9223372036854775808)"),
+        ("18446744073709551615", "18446744073709551615"),
+        ("- -5", "(- (- 5))"),
+        ("-5 + 2", "((- 5) + 2)"),
+        ("-(5) + 2", "((- 5) + 2)"),
+        ("-5.value", "(- 5.value)"),
+        ("copy a + 1", "((copy a) + 1)"),
         ("!false && false", "((! false) && false)"), ("consume a + 1", "((consume a) + 1)"), ("&a + 1", "((& a) + 1)"),
         ("mutable a + 1", "((mutable a) + 1)"), ("&make().x + 1", "((& make().x) + 1)"),
         ("mutable make(2)[0] * 3", "((mutable make(2)[0]) * 3)"),

@@ -1,22 +1,35 @@
 public import RayoSource
 
 /// A parsed expression and the span of source text it covers.
-public struct Expr: Sendable {
+public struct Expr: SyntaxNode {
     public var kind: ExprKind
-    public var range: SourceRange
-    /// Nesting depth includes parentheses even though the tree has no separate nodes for them.
+    public var location: SourceLocation
+    /// The parser checks this depth against its nesting limit.
     let levels: Int
 
-    /// Computes the nesting depth from the expression's parts.
-    init(kind: consuming ExprKind, range: consuming SourceRange) {
-        let levels = kind.levels
-        self.init(kind: kind, range: range, levels: levels)
+    /// The expression inside all surrounding pairs of parentheses.
+    public var unparenthesized: Expr {
+        var expression = self
+        while case .parenthesized(let inner) = expression.kind {
+            expression = inner
+        }
+        return expression
     }
 
-    init(kind: consuming ExprKind, range: consuming SourceRange, levels: consuming Int) {
+    /// The identifier when the expression is a bare name such as `player`.
+    public var unqualifiedName: Identifier? {
+        guard case .name(.unqualified, let identifier) = kind else {
+            return nil
+        }
+
+        return identifier
+    }
+
+    /// Computes the nesting depth from the expression's parts.
+    init(kind: consuming ExprKind, location: consuming SourceLocation) {
+        self.levels = kind.levels
         self.kind = kind
-        self.range = range
-        self.levels = levels
+        self.location = location
     }
 }
 
@@ -24,12 +37,22 @@ private extension ExprKind {
     /// An expression with no children has depth zero. Each enclosing expression adds one level.
     var levels: Int {
         switch self {
-        case .intLiteral, .negativeIntLiteral, .boolLiteral, .name, .implicitMember:
+        case .intLiteral,
+            .boolLiteral,
+            .name(.unqualified, _),
+            .name(.implicit, _):
             0
-        case .member(let base, _, _), .copy(let base), .consume(let base), .reference(let base),
-             .mutableReference(let base), .unary(_, let base), .unsafe(let base):
+        case .name(.explicit(let base), _),
+            .copy(let base),
+            .consume(let base),
+            .reference(let base),
+            .mutableReference(let base),
+            .unary(_, let base),
+            .unsafe(let base),
+            .parenthesized(let base):
             base.levels + 1
-        case .binary(_, let left, let right), .element(let left, index: let right):
+        case .binary(_, let left, let right),
+            .element(let left, index: let right):
             max(left.levels, right.levels) + 1
         case .call(let callee, let arguments):
             arguments.reduce(callee.levels) { deepest, argument in max(deepest, argument.value.levels) } + 1
@@ -45,52 +68,104 @@ private extension ExprKind {
     }
 }
 
-/// The form of an expression and the parts the parser keeps for it.
+/// The syntax of an expression, including any operands or nested expressions.
 public indirect enum ExprKind: Sendable {
-    /// The unsigned value of an integer literal.
+    /// The magnitude of the digits before the checker applies any unary minus.
     case intLiteral(UInt64)
-    /// Stores the magnitude as an unsigned number because the magnitude of `Int.min` exceeds `Int.max`.
-    case negativeIntLiteral(UInt64)
     /// A literal `true` or `false`.
     case boolLiteral(Bool)
-    /// An unqualified name, such as `state`.
-    case name(String)
-    /// A call keeps the expression being called and its arguments in source order.
+    /// The elements of an array literal in source order.
+    case arrayLiteral([Expr])
+
+    /// A reference to a name. The identifier covers only the final token.
+    case name(Qualification, Identifier)
+    /// The callee and its arguments in source order.
     case call(callee: Expr, arguments: [Argument])
-    /// A member with an explicit base, such as `State.idle` or `player.state`.
-    case member(Expr, name: String, nameRange: SourceRange)
-    /// A member such as `.idle` whose type comes from context.
-    case implicitMember(name: String)
-    /// A prefix operator and its operand.
-    case unary(UnaryOperator, Expr)
-    /// A binary operator with its left operand first and its right operand second.
-    case binary(BinaryOperator, Expr, Expr)
     /// An indexed access such as `items[i]`.
     case element(Expr, index: Expr)
+
+    /// One pair of parentheses around an expression.
+    case parenthesized(Expr)
+    /// A prefix operator and its operand.
+    case unary(UnaryOperator, Expr)
+    /// The operator followed by the left and right operands.
+    case binary(BinaryOperator, Expr, Expr)
+
     /// `copy` leaves the original value available.
     case copy(Expr)
     /// `consume` moves the value out. Its source must receive a new value before it can be read again.
     case consume(Expr)
     /// `&` borrows a value for reading.
     case reference(Expr)
-    /// `mutable` requests exclusive access. The checker verifies that the operand can be changed.
+    /// A request for exclusive write access to the operand.
     case mutableReference(Expr)
+
     /// An `if` gets its value from the branch that runs.
     case `if`(IfExpr)
     /// A `when` takes its value from the first matching arm. A false `where` guard skips that arm.
     case when(WhenExpr)
-    /// `unsafe operand`: the operand, whose code the compiler takes on trust.
+
+    /// An expression marked `unsafe` to allow an unsafe operation.
     case unsafe(Expr)
-    /// An `unsafe` block gets its value from its final expression.
+    /// An `unsafe` block can stand alone or supply the value of its final expression.
     case unsafeBlock(UnsafeBlock)
-    /// An array literal keeps its elements in source order.
-    case arrayLiteral([Expr])
 }
 
-/// `label: value`, or the value alone.
-public struct Argument: Sendable {
+/// A call argument with an optional label.
+public struct Argument: SyntaxNode {
     public var label: String?
     public var value: Expr
-    /// The label, when there is one, and the value.
-    public var range: SourceRange
+    /// The argument's location includes its label when present.
+    public var location: SourceLocation
+}
+
+extension Expr {
+    /// Direct child expressions and blocks in source order. This includes every branch of an `if` or `when`.
+    public var children: [SyntaxChild] {
+        switch kind {
+        case .intLiteral,
+            .boolLiteral,
+            .name(.unqualified, _),
+            .name(.implicit, _):
+            []
+        case .name(.explicit(let base), _),
+            .copy(let base),
+            .consume(let base),
+            .reference(let base),
+            .mutableReference(let base),
+            .unary(_, let base),
+            .unsafe(let base),
+            .parenthesized(let base):
+            [.expression(base)]
+        case .binary(_, let left, let right):
+            [.expression(left), .expression(right)]
+        case .element(let base, let index):
+            [.expression(base), .expression(index)]
+        case .call(let callee, let arguments):
+            Self.callChildren(callee: callee, arguments: arguments.span)
+        case .arrayLiteral(let elements):
+            elements.map(SyntaxChild.expression)
+        case .if(let ifExpr):
+            ifExpr.children
+        case .when(let match):
+            match.children
+        case .unsafeBlock(let unsafeBlock):
+            [.block(unsafeBlock.block)]
+        }
+    }
+
+    /// Visits the callee first, followed by each argument value in source order.
+    private static func callChildren(
+        callee: consuming Expr,
+        arguments: borrowing Span<Argument>,
+    ) -> [SyntaxChild] {
+        var children: [SyntaxChild] = []
+        children.reserveCapacity(1 + arguments.count)
+        children.append(.expression(consume callee))
+
+        for index in arguments.indices {
+            children.append(.expression(arguments[index].value))
+        }
+        return consume children
+    }
 }

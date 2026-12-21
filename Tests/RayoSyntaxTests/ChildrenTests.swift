@@ -4,13 +4,9 @@ import RayoSyntaxTestSupport
 
 /// The statements of the body of `source`'s one function.
 private func statements(of source: String) throws -> [Stmt] {
-    guard case .function(let function)? = Parser.parse(source).file.declarations.first else {
-        throw ExpectedFunction()
-    }
-    return function.body.statements
+    let file = parseSource(source).file
+    return try #require(file.firstFunctionBody).statements
 }
-
-private struct ExpectedFunction: Error {}
 
 /// Each of `children` as `source` writes it: an expression as its text, and a block as `{n}`, where `n` counts its
 /// statements.
@@ -26,12 +22,15 @@ private func summaries(of children: [SyntaxChild], in source: String) -> [String
 
 /// The text that `expr` covers in the source whose bytes are `bytes`.
 private func text(of expr: Expr, in bytes: [UInt8]) -> String {
-    String(decoding: bytes[expr.range.start.offset..<expr.range.end.offset], as: UTF8.self)
+    String(decoding: bytes[expr.location.start.offset..<expr.location.end.offset], as: UTF8.self)
 }
 
 struct ChildrenTests {
     @Test(arguments: [
+        ("g()", ["g"]),
         ("g(a, b[i])", ["g", "a", "b[i]"]),
+        ("player.move(x: a, y: b)", ["player.move", "a", "b"]),
+        ("when e { .a, .b where ok {} else { x } }", ["e", ".a", ".b", "ok", "{0}", "{1}"]),
         ("a.b", ["a"]),
         ("copy a.b", ["a.b"]),
         ("consume a[i]", ["a[i]"]),
@@ -39,6 +38,11 @@ struct ChildrenTests {
         ("mutable a[i].b", ["a[i].b"]),
         ("mutable &a", ["&a"]),
         ("-a", ["a"]),
+        ("-42", ["42"]),
+        ("((a + b))", ["(a + b)"]),
+        ("(a + b) * c", ["(a + b)", "c"]),
+        ("((x))", ["(x)"]),
+        ("-0xff", ["0xff"]),
         ("a && b + c", ["a", "b + c"]),
         ("[a, 1]", ["a", "1"]),
         ("if c { 1 } else { a\n    b }", ["c", "{1}", "{2}"]),
@@ -69,11 +73,12 @@ struct ChildrenTests {
         ("return", []),
         ("if c { 1 } else { a\n    b }", ["c", "{1}", "{2}"]),
         ("while c { break }", ["c", "{1}"]),
-        ("unsafe { a\n    b }", ["{2}"]),
+        ("unsafe { a\n    b }", ["unsafe { a\n    b }"]),
         ("static if c { 1 } else { a\n    b }", ["c", "{1}", "{2}"]),
         ("static if c {}", ["c", "{0}"]),
         ("static if == {}", ["{0}"]),
         ("static if c {} else static if d { a } else { a\n    b }", ["c", "{0}", "d", "{1}", "{2}"]),
+        ("static if c {} else static if d {} else static if e {}", ["c", "{0}", "d", "{0}", "e", "{0}"]),
         ("static if c {} else { static if d { a } }", ["c", "{0}", "{1}"]),
         ("break", []),
         ("continue", []),

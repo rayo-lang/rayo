@@ -5,7 +5,7 @@ public enum CheckedStmt: Sendable {
     case expression(CheckedExpr)
     /// A declaration of the local, which the source names at the range. It gives the new local its first value, or
     /// leaves it without one until it is assigned.
-    case binding(LocalID, at: SourceRange, CheckedExpr?)
+    case binding(LocalID, at: SourceLocation, CheckedExpr?)
     /// Keep a match subject borrowed on every path out of its guard, including early exits.
     case guardScope(subject: CheckedPlace, statements: [CheckedStmt])
     case assign(CheckedPlace, CheckedExpr)

@@ -12,7 +12,7 @@ struct UnsafeBlockChecker {
     /// Checks `block`, which the source gives at `range`, on its own, leaving the value it ends in to wait for the
     /// block's position. `check` checks the expression it ends in, with the checker of the block's code.
     func value(
-        of block: Block, in range: SourceRange, checkingLast check: (ExpressionChecker, Expr) -> CheckedValue?,
+        of block: Block, in range: SourceLocation, checkingLast check: (ExpressionChecker, Expr) -> CheckedValue?,
     ) -> CheckedValue? {
         // A block that ends in no expression has no value to give, which is reported after the errors in it. One that
         // ends in a statement that failed to parse may have ended in an expression, so only the syntax error stands.

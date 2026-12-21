@@ -180,7 +180,7 @@ struct Declarations {
 
     /// The struct `owner`, which `Self`, written at `range`, names in its body, or nil after reporting `Self` outside
     /// every type's body. A struct that can't be laid out names no type, as its name would.
-    private func resolveSelf(insideBodyOf owner: StructID?, at range: SourceRange,
+    private func resolveSelf(insideBodyOf owner: StructID?, at range: SourceLocation,
                              reporting errors: ErrorList) -> RayoType? {
         guard let owner else {
             errors.report(.selfOutsideType, at: range)
@@ -191,7 +191,7 @@ struct Declarations {
 
     /// Whether a value of `type`, which the source gives at `range`, may lie on the stack, reporting it where it is
     /// too large to.
-    func fitsOnStack(_ type: RayoType, at range: SourceRange, reporting errors: ErrorList) -> Bool {
+    func fitsOnStack(_ type: RayoType, at range: SourceLocation, reporting errors: ErrorList) -> Bool {
         if types.fitsOnStack(type) { return true }
         errors.report(.tooLargeForStack(type: typeName(of: type)), at: range)
         return false
@@ -207,14 +207,14 @@ struct Declarations {
     /// reporting an element type that names no type or names Void, or an array whose size in bytes doesn't fit in
     /// an Int.
     private func resolveArray(
-        of count: UInt64, _ element: TypeExpr, at range: SourceRange, insideBodyOf owner: StructID?,
+        of count: UInt64, _ element: TypeExpr, at range: SourceLocation, insideBodyOf owner: StructID?,
         reporting errors: ErrorList,
     ) -> RayoType? {
         // An element type that names no type was reported.
         guard let elementType = resolve(element, insideBodyOf: owner, reporting: errors) else { return nil }
         // No element holds a Void value.
         guard elementType != .void else {
-            errors.report(.voidElement(type: typeName(of: .void)), at: element.range)
+            errors.report(.voidElement(type: typeName(of: .void)), at: element.location)
             return nil
         }
 
@@ -237,7 +237,7 @@ struct Declarations {
         guard let pointeeType = resolve(pointee, insideBodyOf: owner, reporting: errors) else { return nil }
         // No value of Void lies at an address.
         guard pointeeType != .void else {
-            errors.report(.voidPointee(type: typeName(of: .void)), at: pointee.range)
+            errors.report(.voidPointee(type: typeName(of: .void)), at: pointee.location)
             return nil
         }
         return .pointer(pointeeType)
@@ -245,7 +245,7 @@ struct Declarations {
 
     /// Resolves `name` to one of the module's types or one of the prelude's types that no function shadows, or
     /// reports that `name`, written at `range`, names neither, and returns nil.
-    private func resolve(named name: String, at range: SourceRange, reporting errors: ErrorList) -> RayoType? {
+    private func resolve(named name: String, at range: SourceLocation, reporting errors: ErrorList) -> RayoType? {
         // A type of the module shadows the prelude's type of its name. One that failed names no type, and taints the body
         // that names it, which reports nothing more. A type that can't be laid out has a type, which no stage after
         // checking can use, so it names none either.

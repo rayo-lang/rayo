@@ -8,7 +8,7 @@ protocol CallArgument {
     /// The label the argument is written with, or nil where it is written with none.
     var label: String? { get }
     /// Where the source writes the argument, its label included.
-    var range: SourceRange { get }
+    var location: SourceLocation { get }
 
     /// Checks the value against the type of the parameter that takes it, which `expected` names.
     func checked(expecting expected: Expectation, by expressions: ExpressionChecker) -> CheckedExpr?

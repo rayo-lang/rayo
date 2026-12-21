@@ -238,6 +238,6 @@ private func placeText(_ place: Place) -> String {
 }
 
 /// `range` as the IR's text writes it, such as `@1:3-1:8`.
-private func rangeText(_ range: SourceRange) -> String {
+private func rangeText(_ range: RayoSource.SourceLocation) -> String {
     "@\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
 }

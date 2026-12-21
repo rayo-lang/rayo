@@ -5,7 +5,7 @@ extension Parser {
     mutating func parseBlock() throws(ParseFailure) -> Block {
         try expect(.lbrace, else: ErrorCode.missingBlock)
         let statements = parseStatements()
-        let closingBrace = try expect(.rbrace, else: ErrorCode.unclosedBlock).range
+        let closingBrace = try expect(.rbrace, else: ErrorCode.unclosedBlock).location
         return Block(statements: statements, closingBrace: closingBrace)
     }
 
@@ -20,24 +20,24 @@ extension Parser {
                 throw StatementFailure(boundNames: statement.boundNames)
             }
             return statement
-        } ifFailed: { failure, range in
-            Stmt(kind: .error(boundNames: failure.boundNames), range: range)
+        } ifFailed: { failure, location in
+            Stmt(kind: .error(boundNames: failure.boundNames), location: location)
         }
     }
 
     private mutating func parseStatement() throws(StatementFailure) -> Stmt {
-        let start = current.range
+        let start = current.location
         let kind = if let bindingKind = try consumeBindingKeywords() {
             StmtKind.declaration(bindingKind, try parseBindings(of: bindingKind))
         } else {
             try parseNonDeclaration()
         }
-        return Stmt(kind: consume kind, range: range(from: start))
+        return Stmt(kind: consume kind, location: location(from: start))
     }
 
     /// Consumes the words that start a declaration, when they come next, and gives the kind they declare: a `let`'s
     /// bindings never change, and a `var`'s can, and after `ref` each refers to a place instead of owning a value.
-    private mutating func consumeBindingKeywords() throws(StatementFailure) -> DeclarationKind? {
+    private mutating func consumeBindingKeywords() throws(StatementFailure) -> LocalBindingKind? {
         if consume(.let) { return .let }
         if consume(.var) { return .var }
         guard consume(.ref) else { return nil }
@@ -54,9 +54,9 @@ extension Parser {
             return if consume(.if) {
                 // An `if` takes a condition, a block, and maybe an `else`.
                 .ifStmt(try parseIf())
-            } else if consumeUnsafeBeforeBlock() {
-                // `unsafe {` starts an `unsafe` block, whose last value goes unused.
-                .unsafeBlock(try parseUnsafeBlock())
+            } else if current.isKeyword(.unsafe), peek().isPunct(.lbrace) {
+                // A standalone block adds one nesting level for its braces.
+                .expression(try parseUnsafeBlockExpression(nested: false))
             } else if consume(.static) {
                 // A `static` starts a `static if`, whose branches are blocks.
                 .staticIf(try parseStaticIfStatement())
@@ -98,19 +98,6 @@ extension Parser {
         return true
     }
 
-    /// Consumes an `unsafe` that starts an `unsafe` block, when it comes next. An `unsafe` before anything else
-    /// starts an expression.
-    private mutating func consumeUnsafeBeforeBlock() -> Bool {
-        guard startsUnsafeBlock else { return false }
-        advance()
-        return true
-    }
-
-    /// Whether the current token is an `unsafe` that a `{` follows, which starts an `unsafe` block.
-    var startsUnsafeBlock: Bool {
-        current.isKeyword(.unsafe) && peek().isPunct(.lbrace)
-    }
-
     /// An expression, or an assignment to one.
     private mutating func parseExpressionStatement() throws(ParseFailure) -> StmtKind {
         let target = try parseExpression()
@@ -124,7 +111,7 @@ extension Parser {
 
     /// After the words that start a declaration of `kind`: `binding (',' binding)*`. A failure carries the names bound
     /// before it.
-    private mutating func parseBindings(of kind: borrowing DeclarationKind) throws(StatementFailure) -> [Binding] {
+    private mutating func parseBindings(of kind: borrowing LocalBindingKind) throws(StatementFailure) -> [Binding] {
         var bindings = [try parseBinding(of: kind, after: [])]
         while consume(.comma) { bindings.append(try parseBinding(of: kind, after: bindings)) }
         return bindings
@@ -133,10 +120,11 @@ extension Parser {
     /// `identifier (':' type)? ('=' expression)?`, after the bindings `bound` of the same declaration of `kind`. A
     /// binding that refers to a place needs its `=` and the place. A binding that fails after its name still binds it.
     private mutating func parseBinding(
-        of kind: borrowing DeclarationKind, after bound: borrowing [Binding],
+        of kind: borrowing LocalBindingKind,
+        after bound: borrowing [Binding],
     ) throws(StatementFailure) -> Binding {
         let boundNames = bound.map(\.name)
-        guard let (name, nameRange) = try? expectIdentifier(else: ErrorCode.missingBindingName) else {
+        guard let identifier = try? expectIdentifier(else: ErrorCode.missingBindingName) else {
             throw StatementFailure(boundNames: consume boundNames)
         }
 
@@ -144,9 +132,15 @@ extension Parser {
             let type = consume(.colon) ? try parseType() : nil
             if kind.refersToPlace, !current.isPunct(.assign) { throw fail(ErrorCode.missingReferencedPlace) }
             let value = consume(.assign) ? try parseExpression() : nil
-            return Binding(name: consume name, nameRange: nameRange, type: consume type, value: consume value)
+            let covered = location(from: identifier.location)
+            return Binding(
+                identifier: consume identifier,
+                type: consume type,
+                value: consume value,
+                location: covered,
+            )
         } catch {
-            throw StatementFailure(boundNames: boundNames + [name])
+            throw StatementFailure(boundNames: boundNames + [identifier.text])
         }
     }
 }

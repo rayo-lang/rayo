@@ -4,7 +4,7 @@ import RayoSource
 /// A match whose arms all leave the surrounding code. Its statements run without producing a result.
 struct ExitingMatch: TypeWaitingValue {
     let statements: [CheckedStmt]
-    let range: SourceRange
+    let range: SourceLocation
 
     var type: RayoType? { nil }
     var defaultType: RayoType? { nil }

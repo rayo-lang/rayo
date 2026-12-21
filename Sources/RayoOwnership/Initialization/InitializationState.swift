@@ -5,7 +5,7 @@ import RayoSource
 struct InitializationState: DataflowState {
     /// Called with a place that a statement or terminator uses, or a part of a local it stores to, where the source
     /// names it, and why the place, or the value around the part, may hold no value just before it does.
-    typealias UseVisitor = (Place, SourceRange, MissingValue) -> Void
+    typealias UseVisitor = (Place, SourceLocation, MissingValue) -> Void
     /// Called with a whole local that a statement stores to, and what the local holds just before it does.
     typealias StoreVisitor = (Destination, PlaceState) -> Void
 
@@ -83,7 +83,7 @@ struct InitializationState: DataflowState {
 
     /// Hands `use` the place that an effect uses, which the source names at `range`, where it may hold no value. The
     /// compiler doesn't track what a pointer's address holds, so a use there hands on nothing.
-    private func visitUse(of place: Place, at range: SourceRange, use: UseVisitor) {
+    private func visitUse(of place: Place, at range: SourceLocation, use: UseVisitor) {
         // A place that holds its whole value on every path leaves nothing to hand on.
         guard let local = place.local, let missing = locals[local.index].missingValue(forUseOf: place) else { return }
         use(place, range, missing)

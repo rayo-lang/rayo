@@ -64,7 +64,7 @@ final class NameScopes {
 
     /// Looks `name`, written at `range`, up in the scopes the body sees, the nearest first, as `use` uses it. A name
     /// that reaches a declaration that failed taints the body.
-    func lookUp(_ name: String, at range: SourceRange, for use: NameUse) -> NameMatch? {
+    func lookUp(_ name: String, at range: SourceLocation, for use: NameUse) -> NameMatch? {
         if name == Keyword.Self.rawValue { return selfType(at: range) }
         if name == Keyword.`self`.rawValue, owner == nil { return selfOutsideMethod(at: range) }
 
@@ -97,7 +97,7 @@ final class NameScopes {
 
     /// The struct that `Self`, written at `range`, names: the one whose body declares the function. Outside every
     /// type's body, it is reported, and names a type that failed.
-    private func selfType(at range: SourceRange) -> NameMatch {
+    private func selfType(at range: SourceLocation) -> NameMatch {
         guard let owner else {
             module.errors.report(.selfOutsideType, at: range)
             return .failed
@@ -106,7 +106,7 @@ final class NameScopes {
     }
 
     /// Reports `self`, written at `range` outside every type's body, and gives a failed match.
-    private func selfOutsideMethod(at range: SourceRange) -> NameMatch {
+    private func selfOutsideMethod(at range: SourceLocation) -> NameMatch {
         module.errors.report(.selfOutsideMethod, at: range)
         return .failed
     }
@@ -145,7 +145,7 @@ final class NameScopes {
 
     /// Reports `name`, written at `range`, where it names an instance member of the body's struct, or `self`, which
     /// the body of a static function can't reach, and gives a failed match. Gives nil where it names none.
-    private func unreachableInstanceMember(named name: String, at range: SourceRange) -> NameMatch? {
+    private func unreachableInstanceMember(named name: String, at range: SourceLocation) -> NameMatch? {
         guard let owner, selfParameter == nil else { return nil }
         let declarations = module.declarations
         let isInstanceMember = declarations.hasField(named: name, of: owner)
@@ -165,7 +165,7 @@ final class NameScopes {
     }
 
     /// The place of the body's `self`, which the source names at `range`, or nil where the body has none.
-    func selfPlace(at range: SourceRange) -> TypedPlace? {
+    func selfPlace(at range: SourceLocation) -> TypedPlace? {
         guard let selfParameter else { return nil }
         return (CheckedPlace(root: .local(selfParameter, range: range)), self[selfParameter].type)
     }
@@ -178,14 +178,14 @@ final class NameScopes {
 
     /// Declares the `self` of a method of the struct `owner`, which takes it as `receiver`, as the body's first local,
     /// where the source names the method at `range`.
-    func declareSelf(of owner: StructID, takenAs receiver: ParameterConvention, at range: SourceRange) {
+    func declareSelf(of owner: StructID, takenAs receiver: ParameterConvention, at range: SourceLocation) {
         selfParameter = declare(Keyword.`self`.rawValue, type: .named(.structure(owner)), kind: .parameter(receiver),
                                 at: range)
     }
 
     /// Declares `name` in the innermost block as a new local of `type`, or, when `type` is nil or the name is
     /// declared already, as a failed declaration, whose uses report nothing more.
-    func declare(_ name: String, type: RayoType?, kind: LocalKind, at range: SourceRange) -> LocalID? {
+    func declare(_ name: String, type: RayoType?, kind: LocalKind, at range: SourceLocation) -> LocalID? {
         // A name declared already in scope is reported, and its new declaration fails.
         guard !isDeclared(name, reportingRedeclarationAt: range) else {
             declareFailed(name)
@@ -253,7 +253,7 @@ final class NameScopes {
 
     /// Whether `name` already names a local or a parameter, even one whose declaration failed, reporting it when it
     /// does.
-    private func isDeclared(_ name: String, reportingRedeclarationAt range: SourceRange) -> Bool {
+    private func isDeclared(_ name: String, reportingRedeclarationAt range: SourceLocation) -> Bool {
         // A name in no enclosing block is free, even where a function has it.
         guard entries[name] != nil else { return false }
         module.errors.report(.alreadyDeclared(name: name), at: range)

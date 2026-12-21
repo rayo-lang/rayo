@@ -17,9 +17,10 @@ extension Compiler {
     static func parse(_ sources: consuming [[UInt8]], named name: ModuleName = .main) -> Compilation<ParsedModule> {
         // Assign file IDs in the same order as the paths used for diagnostics.
         var errors: [Diagnostic] = []
-        var files: [SourceFile] = []
+        var files: [ParsedFile] = []
         for (index, bytes) in sources.enumerated() {
-            let (file, diagnostics) = Parser.parse(bytes, in: SourceFileID(index: index))
+            let source = SourceFile(id: SourceFileID(index: index), bytes: bytes)
+            let (file, diagnostics) = source.parse()
             errors += diagnostics
             if let file {
                 files.append(file)

@@ -8,7 +8,7 @@ import RayoSyntaxTestSupport
 /// The codes of the errors and warnings that checking `source` reports, and whether the checked program holds a body
 /// for its `main`, which the stages after checking would go on to check, or nil where it declares no `main`.
 private func checked(_ source: String) -> (errors: [ErrorCode], mainHasBody: Bool?) {
-    let (file, syntaxErrors) = Parser.parse(source)
+    let (file, syntaxErrors) = parseSource(source)
     let (program, checkErrors) = Checker.check(.init([file]), seeing: .init([standInPrelude], named: .std), for: .host)
     let main = program.functions.ids.first { program.functions[$0].name == "main()" }
     return ((syntaxErrors + checkErrors).inSourceOrder.map(\.code), main.map { program.bodies[$0] != nil })
@@ -16,8 +16,8 @@ private func checked(_ source: String) -> (errors: [ErrorCode], mainHasBody: Boo
 
 struct ErrorContainmentTests {
     @Test func `only executable checking requires a main in the source file`() {
-        let file = Parser.parse("func helper() {}").file
-        let prelude = Parser.parse("func main() {}").file
+        let file = parseSource("func helper() {}").file
+        let prelude = parseSource("func main() {}").file
         let library = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: .host, as: .library)
         let executable = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: .host, as: .executable)
         #expect(library.diagnostics.isEmpty)
@@ -90,6 +90,9 @@ struct ErrorContainmentTests {
         ("static if true {\n    func main() {}\n}", false),
         ("static if true {} else {\n    func () {}\n}", false),
         ("func helper( {\n}", true),
+        ("extern(c) func main()", true),
+        ("extern(c) func main(", true),
+        ("extern c func main()", true),
         ("struct main(", true),
         ("func main() {\n    let = 1\n}", false),
         ("static if true {\n    func helper() {}\n    struct main\n}", true),
@@ -97,7 +100,7 @@ struct ErrorContainmentTests {
     func `an executable reports missing main only when earlier errors cannot explain its absence`(
         source: String, reportsMissingMain: Bool,
     ) {
-        let input = ParsedModule([Parser.parse(source).file])
+        let input = ParsedModule([parseSource(source).file])
         let checked = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host, as: .executable)
         #expect(checked.diagnostics.contains { $0.code == .noMain } == reportsMissingMain)
     }

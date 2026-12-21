@@ -1,55 +1,68 @@
 public import RayoSource
 
-/// A function or type declaration at file scope or in a type's body, including one that failed to parse.
-public enum Declaration: Sendable {
-    case function(FuncDecl)
-    case externFunction(ExternFuncDecl)
-    case structure(StructDecl)
-    /// An enum keeps its cases separate from methods and other declarations in its body.
-    case enumeration(EnumDecl)
-    case failed(FailedDecl)
+/// A function or type declared at the top level of a file or inside another type.
+public struct Declaration: SyntaxNode {
+    public let kind: DeclarationKind
+    public let location: SourceLocation
 
-    /// Declarations in the type body, excluding enum cases, in source order.
+    /// The functions and nested types in a type's body, in source order.
     public var members: [Declaration] {
-        switch self {
-        case .structure(let type): type.members
-        case .enumeration(let type): type.members
-        case .function, .externFunction, .failed: []
+        switch kind {
+        case .structure(let type):
+            type.members
+        case .enumeration(let type):
+            type.members
+        case .function,
+            .failed:
+            []
         }
     }
 
-    /// The declared name, or nil if parsing failed before the name.
-    public var name: String? {
-        switch self {
-        case .function(let function): function.name
-        case .externFunction(let function): function.name
-        case .structure(let structure): structure.name
-        case .enumeration(let type): type.name
-        case .failed(let failed): failed.name
-        }
-    }
+    /// The name the parser found, if any.
+    public var name: String? { identifier?.text }
 
-    /// Where the name is written, or nil where the declaration failed before its name.
-    public var nameRange: SourceRange? {
-        switch self {
-        case .function(let function): function.nameRange
-        case .externFunction(let function): function.nameRange
-        case .structure(let structure): structure.nameRange
-        case .enumeration(let type): type.nameRange
-        case .failed(let failed): failed.nameRange
-        }
-    }
-
-    /// The opening keyword identifies a type declaration even if parsing later fails.
-    public var declaresType: Bool {
-        switch self {
-        case .function, .externFunction: false
-        case .structure, .enumeration: true
+    public var identifier: Identifier? {
+        switch kind {
+        case .function(let function):
+            function.identifier
+        case .structure(let structure):
+            structure.identifier
+        case .enumeration(let type):
+            type.identifier
         case .failed(let failed):
-            switch failed.parts {
-            case .function, .externFunction: false
-            case .structure: true
-            }
+            failed.identifier
         }
     }
+
+    /// Whether this is a struct or enum declaration.
+    public var declaresType: Bool {
+        switch kind {
+        case .function:
+            false
+        case .structure,
+            .enumeration:
+            true
+        case .failed(let failed):
+            failed.declaresType
+        }
+    }
+}
+
+/// The parsed contents of a function or type declaration.
+public enum DeclarationKind: Sendable {
+    case function(FuncDecl)
+    case structure(StructDecl)
+    case enumeration(EnumDecl)
+
+    /// A partial declaration recovered after a syntax error.
+    case failed(FailedDecl)
+}
+
+/// A declaration whose name the parser could read.
+public protocol NamedDeclaration: Sendable {
+    var identifier: Identifier { get }
+}
+
+extension NamedDeclaration {
+    public var name: String { identifier.text }
 }

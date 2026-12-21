@@ -116,7 +116,7 @@ struct StaticFunctionTests {
                 static func make() -> Int { 2 }
             }
             """
-        let input = ParsedModule([Parser.parse(source).file])
+        let input = ParsedModule([parseSource(source).file])
         let program = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host).module
         let declared = program.functions.ids.map { program.functions[$0] }.filter { $0.module == .main }
         let module = try #require(declared.first { $0.name == "make()" })

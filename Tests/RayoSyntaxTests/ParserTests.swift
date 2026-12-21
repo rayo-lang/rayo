@@ -4,10 +4,16 @@ import RayoSyntax
 import RayoSyntaxTestSupport
 
 private func errors(_ source: String) -> [ErrorCode] {
-    Parser.parse(source).diagnostics.map(\.code)
+    parseSource(source).diagnostics.map(\.code)
 }
 
 struct ParserErrorTests {
+    @Test(arguments: ["0xFF", "1_000", "0b101"])
+    func `an unexpected integer keeps its original spelling in the diagnostic`(_ literal: String) {
+        let diagnostics = errors("func \(literal)() {}")
+        #expect(diagnostics == [.missingFunctionName(found: .token(literal))])
+    }
+
     @Test("the parser recovers at the next statement, and reports every error")
     func statementRecovery() {
         #expect(errors("func f() {\n    let = 1\n    let y = 2\n    x = )\n}") == [
@@ -193,10 +199,17 @@ struct ParserErrorTests {
         #expect(errors("func f(a b c: Int) {}") == [.missingParameterType(found: .token("c"))])
     }
 
-    @Test func `'self' labels no argument, since it names a method's receiver`() {
-        let message = "'self' can't label a parameter or an argument, since it names a method's receiver"
-        let diagnostics = Parser.parse("func main() {\n    f(self: 1)\n}").diagnostics
-        #expect(diagnostics.map(\.description) == ["2:7: error[E0145]: \(message)"])
+    @Test(arguments: Keyword.allCases)
+    func `a keyword before a colon labels the argument`(_ keyword: Keyword) throws {
+        let (file, diagnostics) = parseSource("func main() { f(\(keyword.rawValue): 1) }")
+        #expect(diagnostics.isEmpty)
+        guard case .call(_, let arguments)? = file.firstFunctionBody?.singleExpression?.kind else {
+            Issue.record("Expected a call")
+            return
+        }
+
+        let argument = try #require(arguments.first)
+        #expect(argument.label == keyword.rawValue)
     }
 
     @Test("a declaration binds one name or several, separated by commas, each with or without a type and a value",
@@ -365,15 +378,16 @@ struct ParserErrorTests {
     }
 
     @Test(arguments: [
-        ("func f() { ref let a = &e.hp }", DeclarationKind.refLet), ("func f() { ref var a: Int = b, c = d }", .refVar),
+        ("func f() { ref let a = &e.hp }", LocalBindingKind.refLet),
+        ("func f() { ref var a: Int = b, c = d }", .refVar),
         ("func f() { let a = 1 }", .let), ("func f() { var a: Int }", .var),
     ])
     func `a declaration's words say whether its bindings refer to a place, and whether they may change`(
-        source: String, kind: DeclarationKind,
+        source: String,
+        kind: LocalBindingKind,
     ) {
-        let (file, errors) = Parser.parse(source)
-        guard case .function(let function)? = file.declarations.first,
-              case .declaration(let declared, _)? = function.body.statements.first?.kind else {
+        let (file, errors) = parseSource(source)
+        guard case .declaration(let declared, _)? = file.firstFunctionBody?.statements.first?.kind else {
             Issue.record("expected a function whose body starts with a declaration")
             return
         }

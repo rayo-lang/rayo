@@ -12,7 +12,9 @@ extension Compilation where Value == ParsedModule {
     ) -> Compilation<CheckedModule> {
         then { [kind = copy kind, prelude = consume prelude] module, errors in
             // The standard library has its own scope and the next file ID after the module's inputs.
-            let (file, diagnostics) = Parser.parse(copy prelude, in: SourceFileID(index: module.files.count))
+            let id = SourceFileID(index: module.files.count)
+            let source = SourceFile(id: consume id, bytes: copy prelude)
+            let (file, diagnostics) = source.parse()
             errors += diagnostics
             guard let file else {
                 return nil

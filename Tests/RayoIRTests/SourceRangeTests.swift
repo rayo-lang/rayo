@@ -142,14 +142,14 @@ struct SourceRangeTests {
 }
 
 /// The text of `source` that `range` covers.
-private func text(of range: SourceRange, in source: String) -> String {
+private func text(of range: RayoSource.SourceLocation, in source: String) -> String {
     let bytes = Array(source.utf8)[range.start.offset..<range.end.offset]
     return String(decoding: bytes, as: UTF8.self)
 }
 
 private extension Operand {
     /// Where the source names the place the operand reads or moves, or nil for a constant.
-    var range: SourceRange? {
+    var range: RayoSource.SourceLocation? {
         switch self {
         case .read(_, let range), .move(_, let range): range
         case .constant: nil

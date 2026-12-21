@@ -7,11 +7,11 @@ import RayoSource
 struct ImplicitMember {
     var name: String
     /// Where the source writes the `.` and the name.
-    var nameRange: SourceRange
+    var nameRange: SourceLocation
     /// The call's arguments, or nil where the member isn't called.
     var arguments: [PrecheckedArgument]?
     /// Where the source writes the member, with the call's arguments where it is called.
-    var range: SourceRange
+    var range: SourceLocation
 
     /// The values of the call's arguments; none where the member isn't called.
     var argumentValues: [CheckedValue] {
@@ -122,7 +122,7 @@ private struct ImplicitMemberChecker {
     /// Reports `code` at `range`, or at the whole member where there is none, settles `member`'s arguments for their
     /// own errors, and returns nil.
     private func failed(
-        _ member: ImplicitMember, reporting code: ErrorCode, at range: SourceRange? = nil,
+        _ member: ImplicitMember, reporting code: ErrorCode, at range: SourceLocation? = nil,
     ) -> CheckedExpr? {
         errors.report(code, at: range ?? member.range)
         expressions.reportSettlingErrors(of: member.argumentValues)

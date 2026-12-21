@@ -9,7 +9,7 @@ struct LentPlace {
     /// The type of the value the place holds.
     var placeType: RayoType
     /// Where the source writes the `&` and the place.
-    var range: SourceRange
+    var range: SourceLocation
 
     /// The place itself, as the value of a position that takes it and makes `use` of it, where the source writes the
     /// `&`.

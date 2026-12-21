@@ -163,7 +163,7 @@ struct FunctionEmitter {
     /// Emits the instructions that compute an operation's value, and stores the value in the destination when there
     /// is one.
     private func emit(
-        _ rvalue: Rvalue, into destination: Place?, at range: SourceRange, in program: borrowing ModuleEmitter,
+        _ rvalue: Rvalue, into destination: Place?, at range: SourceLocation, in program: borrowing ModuleEmitter,
     ) {
         switch rvalue {
         // An operand's value is copied as it is.

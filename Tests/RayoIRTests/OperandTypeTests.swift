@@ -17,9 +17,9 @@ struct OperandTypeTests {
             """, seeing: standInPrelude)
         let main = program.body(at: try #require(program.main).index)
 
-        let somewhere = SourceLocation(line: 1, column: 1, offset: 0)
+        let somewhere = SourceCoordinate(line: 1, column: 1, offset: 0)
         let flagPlace = Place(root: .local(LocalID(index: 0)), steps: [.field(1)])
-        let flag = Operand.read(flagPlace, at: SourceRange(somewhere, somewhere))
+        let flag = Operand.read(flagPlace, at: RayoSource.SourceLocation(somewhere, somewhere))
         #expect(flag.type(in: main, types: program.types) == .bool)
     }
 }

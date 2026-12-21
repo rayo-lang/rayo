@@ -30,7 +30,7 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
     }
 
     /// Returns the reason a mutable borrow fails, checking immutable fields before the root.
-    func refusal(toLend place: borrowing CheckedPlace) -> (ErrorCode, SourceRange)? {
+    func refusal(toLend place: borrowing CheckedPlace) -> (ErrorCode, SourceLocation)? {
         // Walk the steps from the root, which a pointee resets, to find a `let` field.
         var type = rootType(of: place.root)
         let steps = place.steps.span
@@ -73,7 +73,7 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
     /// Refuses a temporary, which dies with its statement, as the address `ptr(to:)` would give of it, and as a change
     /// that would do nothing anywhere else.
     func refusal(toChange temporary: CheckedExpr) -> ErrorCode {
-        let spelling = expressions.module.spelling(of: temporary.range)
-        return isLentForAddress ? .addressOfTemporary(temporary: spelling) : .assignToTemporary(temporary: spelling)
+        let text = expressions.module.diagnosticText(at: temporary.range)
+        return isLentForAddress ? .addressOfTemporary(temporary: text) : .assignToTemporary(temporary: text)
     }
 }

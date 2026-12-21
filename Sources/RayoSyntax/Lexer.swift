@@ -1,41 +1,48 @@
 public import RayoDiagnostics
 public import RayoSource
 
+extension SourceFile {
+    /// Tokenizes the file and reports lexical errors. Invalid UTF-8 prevents tokenization.
+    public consuming func tokenize() -> (file: TokenizedFile?, diagnostics: [Diagnostic]) {
+        var lexer = Lexer(consume self)
+        return lexer.tokenize()
+    }
+}
+
 /// Turns UTF-8 source into tokens, keeping only the newlines that end statements.
-public struct Lexer: ~Copyable {
-    private let bytes: [UInt8]
-    /// The file the bytes are read from, which each range the lexer gives lies in.
-    private let file: SourceFileID
+private struct Lexer: ~Copyable {
+    private let source: SourceFile
+
     private var index = 0
     private var line = 1
     private var column = 1
+
     private var diagnostics: [Diagnostic] = []
 
-    private init(_ bytes: consuming [UInt8], in file: consuming SourceFileID) {
-        self.bytes = bytes
-        self.file = file
+    fileprivate init(_ source: consuming SourceFile) {
+        self.source = consume source
     }
 
-    /// The tokens of `bytes`, read from `file`, or nil when they aren't UTF-8, and so can't be read as text at all,
-    /// with the errors the lexer finds.
-    public static func tokenize(
-        _ bytes: borrowing [UInt8],
-        in file: borrowing SourceFileID = .compiled,
-    ) -> (tokens: [Token]?, diagnostics: [Diagnostic]) {
-        var lexer = Lexer(copy bytes, in: copy file)
-        let raw = lexer.lexAll()
-        return (raw.map { tokens in StatementEnds.significantNewlines(tokens.span) }, lexer.diagnostics)
+    fileprivate mutating func tokenize() -> (file: TokenizedFile?, diagnostics: [Diagnostic]) {
+        guard let rawTokens = lexAll() else {
+            return (nil, diagnostics)
+        }
+
+        // Keep only the newlines that end statements.
+        let tokens = StatementEnds.significantNewlines(rawTokens.span)
+        let file = TokenizedFile(source: source, tokens: consume tokens)
+        return (consume file, diagnostics)
     }
 
     /// Lexes the whole file into tokens that end with `.eof`. A file that isn't UTF-8 lexes to nil, with one error at
     /// its first invalid byte.
     private mutating func lexAll() -> [Token]? {
         // A file that isn't UTF-8 has no characters to lex, so its one error points at the first byte that breaks it.
-        if let invalid = Self.firstInvalidByte(in: bytes.span) {
+        if let invalid = Self.firstInvalidByte(in: source.bytes.span) {
             while index < invalid { advance() }
-            let start = location
+            let start = coordinate
             advance()
-            report(.notUTF8, from: start)
+            reportError(.notUTF8, from: start)
             return nil
         }
 
@@ -63,49 +70,49 @@ public struct Lexer: ~Copyable {
         }
     }
 
-    private var location: SourceLocation { SourceLocation(line: line, column: column, offset: index) }
+    private var coordinate: SourceCoordinate { SourceCoordinate(line: line, column: column, offset: index) }
 
-    /// The range of the file from `start` to the current location.
-    private func range(from start: borrowing SourceLocation) -> SourceRange {
-        SourceRange(copy start, location, in: file)
+    /// The range of the file from `start` to the current coordinate.
+    private func location(from start: borrowing SourceCoordinate) -> SourceLocation {
+        SourceLocation(copy start, coordinate, in: source.id)
     }
 
     private func peek(_ ahead: borrowing Int = 0) -> UInt8? {
         let position = index + ahead
-        return position < bytes.count ? bytes[position] : nil
+        return position < source.bytes.count ? source.bytes[position] : nil
     }
 
     /// Moves past the current byte, keeping the line and column on the character after it.
     private mutating func advance() {
         // A newline moves to the first column of the next line.
-        if bytes[index] == UInt8(ascii: "\n") {
+        if source.bytes[index] == UInt8(ascii: "\n") {
             line += 1
             column = 1
-        } else if bytes[index] & 0xC0 != 0x80 {
+        } else if source.bytes[index] & 0xC0 != 0x80 {
             // A byte that starts a character moves one column; a UTF-8 continuation byte stays in its character's.
             column += 1
         }
         index += 1
     }
 
-    private mutating func report(_ code: consuming ErrorCode, from start: borrowing SourceLocation) {
-        diagnostics.append(Diagnostic(code, at: range(from: start)))
+    private mutating func reportError(_ code: consuming ErrorCode, from start: borrowing SourceCoordinate) {
+        diagnostics.append(Diagnostic(code, at: location(from: start)))
     }
 
     /// Lexes the token after any spaces and comments.
     private mutating func next() -> Token {
         // The token starts after the spaces and comments before it.
         skipTrivia()
-        let start = location
+        let start = coordinate
 
         // At the end of the bytes, every call lexes `.eof`.
         guard let byte = peek() else {
-            return Token(.eof, SourceRange(start, start, in: file))
+            return Token(.eof, SourceLocation(start, start, in: source.id))
         }
         // A newline is a token, since it may end a statement.
         if byte == UInt8(ascii: "\n") {
             advance()
-            return Token(.newline, range(from: start))
+            return Token(.newline, location(from: start))
         }
         // A letter or `_` starts a name or a keyword.
         if isIdentifierStart(byte) {
@@ -116,9 +123,9 @@ public struct Lexer: ~Copyable {
             return lexNumber(from: start)
         }
         // The longest punctuation that matches wins, so `->` lexes as one token and not as `-` and `>`.
-        if let (punct, length) = Punct.spellings.longestMatch(of: bytes.span, from: index) {
+        if let (punct, length) = Punct.spellings.longestMatch(of: source.bytes.span, from: index) {
             for _ in 0..<length { advance() }
-            return Token(.punct(punct), range(from: start))
+            return Token(.punct(punct), location(from: start))
         }
         // Any other character starts no token of the language.
         return lexUnexpectedCharacter(from: start)
@@ -126,16 +133,16 @@ public struct Lexer: ~Copyable {
 
     /// Lexes the character at `start`, all of its UTF-8 bytes, as one unexpected token. A `"` takes the rest of its
     /// quoted text on the line with it.
-    private mutating func lexUnexpectedCharacter(from start: borrowing SourceLocation) -> Token {
+    private mutating func lexUnexpectedCharacter(from start: borrowing SourceCoordinate) -> Token {
         // Take the character's continuation bytes with its first.
         advance()
         while let byte = peek(), byte & 0xC0 == 0x80 { advance() }
-        let character = String(decoding: bytes[start.offset..<index], as: UTF8.self)
+        let character = String(decoding: source.bytes[start.offset..<index], as: UTF8.self)
 
         // A `"` skips its quoted text, so that a bracket inside the quotes can't end the block the parser skips to
         // when it reports the `"`.
         if character == "\"" { skipQuotedText() }
-        return Token(.unexpected(consume character), range(from: start))
+        return Token(.unexpected(consume character), location(from: start))
     }
 
     /// Skips to just past the closing `"` on this line, a `\"` aside, or to the end of the line if there is none.
@@ -154,7 +161,7 @@ public struct Lexer: ~Copyable {
         var position = index
         for byte in text.utf8 {
             // The text runs past the end of the bytes, or differs from them here.
-            guard position < bytes.count, bytes[position] == byte else { return false }
+            guard position < source.bytes.count, source.bytes[position] == byte else { return false }
             position += 1
         }
         return true
@@ -181,7 +188,7 @@ public struct Lexer: ~Copyable {
 
     /// Skips a block comment and the comments nested in it, and reports one that the file ends inside.
     private mutating func skipBlockComment() {
-        let start = location
+        let start = coordinate
         var depth = 0
         repeat {
             // A `/*` opens a comment one level deeper.
@@ -194,7 +201,7 @@ public struct Lexer: ~Copyable {
                 depth -= 1
             } else if peek() == nil {
                 // The file ends before the comment does.
-                report(.unterminatedBlockComment, from: start)
+                reportError(.unterminatedBlockComment, from: start)
                 return
             } else {
                 // Any other byte is the comment's text.
@@ -204,22 +211,22 @@ public struct Lexer: ~Copyable {
     }
 
     /// Lexes a word as a keyword, or else as an identifier.
-    private mutating func lexIdentifier(from start: borrowing SourceLocation) -> Token {
+    private mutating func lexIdentifier(from start: borrowing SourceCoordinate) -> Token {
         while let byte = peek(), isIdentifierContinue(byte) { advance() }
         let word = start.offset..<index
         // A keyword is found from the word's bytes, so only an identifier's text is made into a string.
         let kind: TokenKind =
-            if let keyword = Keyword.spellings.exactMatch(of: bytes.span, in: word) {
+            if let keyword = Keyword.spellings.exactMatch(of: source.bytes.span, in: word) {
                 .keyword(keyword)
             } else {
-                .identifier(String(decoding: bytes[word], as: UTF8.self))
+                .identifier(String(decoding: source.bytes[word], as: UTF8.self))
             }
-        return Token(consume kind, range(from: start))
+        return Token(consume kind, location(from: start))
     }
 
     /// Lexes an integer literal in base 10, or after a `0x`, `0b` or `0o` prefix in base 16, 2 or 8. A malformed
     /// literal reports an error and lexes as `.invalid`.
-    private mutating func lexNumber(from start: borrowing SourceLocation) -> Token {
+    private mutating func lexNumber(from start: borrowing SourceCoordinate) -> Token {
         let radix = skipRadixPrefix()
         let prefixEnd = index
         let digits = readDigits(radix: radix)
@@ -232,7 +239,7 @@ public struct Lexer: ~Copyable {
                 invalidDigitError(skippingFrom: byte, radix: radix)
             } else if digits.count == 0 {
                 // A prefix with no digits after it.
-                .missingDigits(prefix: String(decoding: bytes[start.offset..<prefixEnd], as: UTF8.self))
+                .missingDigits(prefix: String(decoding: source.bytes[start.offset..<prefixEnd], as: UTF8.self))
             } else if digits.overflowed {
                 // A value too big for 64 bits.
                 .literalExceeds64Bits
@@ -243,10 +250,10 @@ public struct Lexer: ~Copyable {
 
         // A malformed literal lexes as `.invalid`, so the parser reports no second error for it.
         if let error {
-            report(error, from: start)
-            return Token(.invalid, range(from: start))
+            reportError(error, from: start)
+            return Token(.invalid, location(from: start))
         }
-        return Token(.intLiteral(digits.value), range(from: start))
+        return Token(.intLiteral(digits.value), location(from: start))
     }
 
     /// Reads the digits of a literal in `radix` into a 64-bit value: the value, how many digits there are, and

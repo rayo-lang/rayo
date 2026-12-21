@@ -5,9 +5,9 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
     /// A place a diagnostic points to beside its own, and the label that says what happened there.
     public struct LabeledRange: Sendable, Hashable {
         public let label: ErrorCode.Label
-        public let range: SourceRange
+        public let range: SourceLocation
 
-        public init(_ label: ErrorCode.Label, at range: SourceRange) {
+        public init(_ label: ErrorCode.Label, at range: SourceLocation) {
             self.label = label
             self.range = range
         }
@@ -16,17 +16,22 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
     public let code: ErrorCode
     public let severity: Severity
     /// Compiler failures that affect the whole build have no source location.
-    public let range: SourceRange?
+    public let range: SourceLocation?
     /// The other places that explain the diagnostic, in the order a reader goes through them.
     public let labeledRanges: [LabeledRange]
 
     /// Supply a range when the diagnostic refers to a specific part of the source.
-    public init(_ code: ErrorCode, at range: SourceRange? = nil, labeling labeledRanges: [LabeledRange] = []) {
+    public init(_ code: ErrorCode, at range: SourceLocation? = nil, labeling labeledRanges: [LabeledRange] = []) {
         self.init(code, severity: code.severity, at: range, labeling: labeledRanges)
     }
 
     /// Override the default severity while retaining the code's message and labels.
-    init(_ code: ErrorCode, severity: Severity, at range: SourceRange?, labeling labeledRanges: [LabeledRange] = []) {
+    init(
+        _ code: ErrorCode,
+        severity: Severity,
+        at range: SourceLocation?,
+        labeling labeledRanges: [LabeledRange] = [],
+    ) {
         let labels = code.labels
         precondition(labeledRanges.allSatisfy { labels[$0.label] != nil }, "\(code) declares no such label")
         self.code = code

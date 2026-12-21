@@ -7,7 +7,8 @@ struct PrintingTests {
     @Test func `a range in a file other than the compiled one is printed after its file's index`() throws {
         // The prelude lies in the file after the compiled one, as std's does when `rayoc` compiles a program.
         let preludeFile = SourceFileID(index: 1)
-        let prelude = try #require(Parser.parse(Array("func show(_ n: Int) {}".utf8), in: preludeFile).file)
+        let source = SourceFile(id: preludeFile, bytes: Array("func show(_ n: Int) {}".utf8))
+        let prelude = try #require(source.parse().file)
         try expectLowering(of: "func main() {\n    show(1)\n}", toMatch: "range-in-other-file", seeing: prelude)
     }
 

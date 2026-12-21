@@ -9,10 +9,10 @@ import Testing
 /// Parses `source` and checks it where it sees `prelude` in place of std's, and expects the checked program's text to
 /// be the snapshot `name.checked`.
 private func expectChecking(
-    of source: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
+    of source: String, toMatch name: String, seeing prelude: ParsedFile = emptyPrelude,
     sourceLocation: Testing.SourceLocation = #_sourceLocation,
 ) throws {
-    let (file, syntaxErrors) = Parser.parse(source)
+    let (file, syntaxErrors) = parseSource(source)
     try #require(syntaxErrors.isEmpty, "\(syntaxErrors)", sourceLocation: sourceLocation)
     let (program, checkErrors) = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: .host)
     try #require(checkErrors.isEmpty, "\(checkErrors)", sourceLocation: sourceLocation)

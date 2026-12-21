@@ -1,29 +1,37 @@
 public import RayoSource
 
-public indirect enum TypeExpr: Sendable {
-    /// `Int`.
-    case named(String, range: SourceRange)
-    /// `()`.
-    case void(range: SourceRange)
-    /// `[count of element]`: an array of `count` values of the element's type, where the count is an integer
-    /// literal's digits.
-    case array(count: UInt64, element: TypeExpr, range: SourceRange)
-    /// `*pointee`: the address of a value of the pointee's type.
-    case pointer(TypeExpr, range: SourceRange)
+/// A type as written in the source, before the compiler resolves its name or checks its use.
+public indirect enum TypeExpr: SyntaxNode {
+    /// A type name such as `Int` or `Player`.
+    case named(String, location: SourceLocation)
+    /// The empty tuple type `()`.
+    case void(location: SourceLocation)
+    /// A fixed-size array such as `[4 of Int]`.
+    case array(count: UInt64, element: TypeExpr, location: SourceLocation)
+    /// A pointer type such as `*Int`.
+    case pointer(TypeExpr, location: SourceLocation)
 
-    public var range: SourceRange {
+    public var location: SourceLocation {
         switch self {
-        case .named(_, let range), .void(let range), .array(_, _, let range), .pointer(_, let range): range
+        case .named(_, let location),
+            .void(let location),
+            .array(_, _, let location),
+            .pointer(_, let location):
+            location
         }
     }
 
-    /// The type as the source writes it.
+    /// The type formatted in Rayo syntax.
     public var spelling: String {
         switch self {
-        case .named(let name, _): name
-        case .void: "()"
-        case .array(let count, let element, _): "[\(count) of \(element.spelling)]"
-        case .pointer(let pointee, _): "*\(pointee.spelling)"
+        case .named(let name, _):
+            name
+        case .void:
+            "()"
+        case .array(let count, let element, _):
+            "[\(count) of \(element.spelling)]"
+        case .pointer(let pointee, _):
+            "*\(pointee.spelling)"
         }
     }
 }

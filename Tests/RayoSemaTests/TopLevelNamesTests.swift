@@ -5,7 +5,7 @@ import Testing
 
 /// The names of the declarations that `source` keeps when compiled for the host.
 private func names(of source: String) -> TopLevelNames {
-    let topLevel = TopLevelDeclarations(of: Parser.parse(source).file.items, for: .host, reporting: ErrorList())
+    let topLevel = TopLevelDeclarations(of: parseSource(source).file.items, for: .host, reporting: ErrorList())
     return TopLevelNames(of: topLevel.kept)
 }
 

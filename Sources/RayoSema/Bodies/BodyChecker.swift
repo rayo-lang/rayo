@@ -18,7 +18,7 @@ struct BodyChecker {
 
         // Declare a method's `self`, then the parameters, in the scope around the body's blocks.
         if case .methods(let owner, let receiver) = signature.namespace {
-            names.declareSelf(of: owner, takenAs: receiver, at: function.nameRange)
+            names.declareSelf(of: owner, takenAs: receiver, at: function.identifier.location)
         }
         bindingChecker.declare(function.parameters, declaredAs: signature.parameters)
     }
@@ -93,32 +93,33 @@ struct BodyChecker {
         case .declaration(let kind, let bindings):
             return bindings.map { bindingChecker.check($0, declaredWith: kind) }
         case .expression(let expr):
-            if case .when(let match) = expr.kind {
-                let checker = WhenChecker(expressions: expressions, range: expr.range)
+            if case .unsafeBlock(let unsafeBlock) = expr.kind {
+                let body = BodyChecker(expressions: expressions.insideUnsafe)
+                return body.check(unsafeBlock.block).map(Optional.some)
+            }
+            if case .when(let match) = expr.unparenthesized.kind {
+                let checker = WhenChecker(expressions: expressions, range: expr.location)
                 return checker.statement(match)?.map(Optional.some) ?? [nil]
             }
             return [checkUnused(expr).map { .expression($0) }]
         case .drop(let value):
             return [checkDropped(value).map { .expression($0) }]
         case .assign(let target, let op, let value):
-            return [assignmentChecker.assign(value, op: op, to: target, in: statement.range)]
+            return [assignmentChecker.assign(value, op: op, to: target, in: statement.location)]
         case .ifStmt(let ifExpr):
-            return [checkIf(ifExpr, in: statement.range)]
+            return [checkIf(ifExpr, in: statement.location)]
         case .whileStmt(let condition, let body):
             return [checkWhile(condition, body: body)]
-        // An `unsafe` block's statements run where it stands, in a scope of their own, as `unsafe` code.
-        case .unsafeBlock(let unsafeBlock):
-            return BodyChecker(expressions: expressions.insideUnsafe).check(unsafeBlock.block).map(Optional.some)
         case .staticIf(let staticIf):
             return checkStaticIf(staticIf)
         case .breakStmt:
-            return [isInsideLoop("break", at: statement.range) ? .breakStmt : nil]
+            return [isInsideLoop("break", at: statement.location) ? .breakStmt : nil]
         case .continueStmt:
-            return [isInsideLoop("continue", at: statement.range) ? .continueStmt : nil]
+            return [isInsideLoop("continue", at: statement.location) ? .continueStmt : nil]
         case .returnStmt(let value?):
             return [returned(value).map { .returnStmt($0) }]
         case .returnStmt(nil):
-            return [checkEmptyReturn(at: statement.range)]
+            return [checkEmptyReturn(at: statement.location)]
         // A statement that failed to parse was reported there, and leaves the body tainted. The names it binds are
         // declared as failed, so their uses report nothing more.
         case .error(let boundNames):
@@ -129,7 +130,7 @@ struct BodyChecker {
     }
 
     /// Checks `ifExpr`, the `if` that `range` covers, as a statement, whose branches give no value.
-    private func checkIf(_ ifExpr: IfExpr, in range: SourceRange) -> CheckedStmt? {
+    private func checkIf(_ ifExpr: IfExpr, in range: SourceLocation) -> CheckedStmt? {
         // Check the condition, and each branch as a block of statements.
         let condition = expressions.check(ifExpr.condition, expecting: Expectation(.bool, at: .operand))
         let then = CheckedBranch(statements: check(ifExpr.then), value: nil)
@@ -194,7 +195,7 @@ struct BodyChecker {
     }
 
     /// Checks a `return` without a value, reporting it in a function that returns a value.
-    private func checkEmptyReturn(at range: SourceRange) -> CheckedStmt? {
+    private func checkEmptyReturn(at range: SourceLocation) -> CheckedStmt? {
         // A Void function, or one whose result type isn't known, may return without a value.
         guard let result = jumps.result, result != .void else { return .returnStmt(nil) }
         errors.report(.missingReturnValue(type: expressions.typeName(of: result)), at: range)
@@ -227,7 +228,7 @@ struct BodyChecker {
     }
 
     /// Whether a loop encloses the `keyword` statement, reporting it when none does.
-    private func isInsideLoop(_ keyword: String, at range: SourceRange) -> Bool {
+    private func isInsideLoop(_ keyword: String, at range: SourceLocation) -> Bool {
         // Inside a loop, `break` and `continue` have a loop to leave or go on with.
         if jumps.loops > 0 { return true }
         errors.report(.outsideLoop(keyword: keyword), at: range)

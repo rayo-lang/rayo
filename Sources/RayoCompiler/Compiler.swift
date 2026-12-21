@@ -4,7 +4,7 @@ import RayoSyntax
 /// Compiles a set of source files as one module.
 public enum Compiler {
     // A nested call can use about 40 KiB per level. Reserve 64 KiB to leave room for other frames.
-    private static let stackSize = Parser.nestingLevelLimit * (64 << 10)
+    private static let stackSize = NestingKind.expression.maximumDepth * (64 << 10)
 
     /// Reads the inputs and writes any requested object code through the same file system.
     public static func run(

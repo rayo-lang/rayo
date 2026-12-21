@@ -8,7 +8,7 @@ extension FunctionEmitter {
     /// Emits a call of `callee` with `arguments`, which the source makes at `range`, and stores its result in
     /// `destination` when there is one.
     func call(
-        _ callee: Callee, passing arguments: [CallArgument], into destination: Place?, at range: SourceRange,
+        _ callee: Callee, passing arguments: [CallArgument], into destination: Place?, at range: SourceLocation,
         in program: borrowing ModuleEmitter,
     ) {
         switch callee {

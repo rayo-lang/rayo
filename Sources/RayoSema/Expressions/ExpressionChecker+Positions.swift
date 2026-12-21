@@ -5,7 +5,7 @@ import RayoSource
 extension ExpressionChecker {
     /// The value of `place`, which the source writes at `range`, as an operand takes it: a temporary's own value, or
     /// the place's, as a bare place given to an operand gives it.
-    func value(at place: TypedPlace, writtenAt range: SourceRange) -> CheckedExpr? {
+    func value(at place: TypedPlace, writtenAt range: SourceLocation) -> CheckedExpr? {
         if place.place.steps.isEmpty, case .temporary(let value) = place.place.root { return value }
         return given(BarePlace(place: place.place, placeType: place.type, range: range), to: .operand)
     }
@@ -34,9 +34,9 @@ extension ExpressionChecker {
 
     /// Whether `position` takes a value that no local holds, which the source writes at `range` and which lies in the
     /// temporary the source writes at `temporary`, reporting what the position can't take of it.
-    private func takesValue(at range: SourceRange, inTemporaryAt temporary: SourceRange,
+    private func takesValue(at range: SourceLocation, inTemporaryAt temporary: SourceLocation,
                             by position: Position) -> Bool {
-        switch position.takingValue(heldBy: { module.spelling(of: temporary) }) {
+        switch position.takingValue(heldBy: { module.diagnosticText(at: temporary) }) {
         case .takes(let error):
             if let error { module.errors.report(error, at: range) }
             return true
@@ -52,8 +52,12 @@ extension ExpressionChecker {
             if case .element = $0 { true } else { false }
         }
         let source = MoveSource(holder: holder(of: place), liesInElement: liesInElement)
-        return GivenPlace(type: type, source: source, spelling: { module.spelling(of: place.range) },
-                          typeName: { typeName(of: type) })
+        return GivenPlace(
+            type: type,
+            source: source,
+            spelling: { module.diagnosticText(at: place.range) },
+            typeName: { typeName(of: type) },
+        )
     }
 
     /// What holds `place`, which decides, with whether it lies in an element, whether code may move its value out.
@@ -66,7 +70,7 @@ extension ExpressionChecker {
     }
 
     /// Reports `error` at `range`, keeping the body's meaning where the error says it does.
-    private func report(_ error: PlaceError, at range: SourceRange) {
+    private func report(_ error: PlaceError, at range: SourceLocation) {
         if error.keepsMeaning {
             module.errors.reportKeepingMeaning(error.code, at: range)
         } else {
@@ -163,7 +167,7 @@ extension ExpressionChecker {
 
     /// Reports `code` at `range`, where a position refuses the value the source writes there, and returns nil in its
     /// place.
-    private func refused(_ code: ErrorCode, at range: SourceRange) -> CheckedExpr? {
+    private func refused(_ code: ErrorCode, at range: SourceLocation) -> CheckedExpr? {
         module.errors.report(code, at: range)
         return nil
     }
