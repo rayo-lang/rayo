@@ -77,6 +77,17 @@ func show(_ value: Choice) {
         self.assertIn('1: ownership — review the convention for value', result.stdout)
         self.assertIn('1: body-length', result.stdout)
 
+    def test_subscripts_keep_plain_indices_but_methods_still_need_ownership_review(self):
+        self.source.write_text('''struct Table {
+    subscript(index: Int) -> Int { index }
+    func lookup(_ index: Int) -> Int { self[index] }
+}
+''')
+        result = self.check('--audit', '.')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
+        self.assertIn('3: ownership', result.stdout)
+
     def test_branch_diff_checks_new_lines_and_new_files_only(self):
         def git(*args):
             subprocess.run(['git', *args], cwd=self.root, check=True, capture_output=True)

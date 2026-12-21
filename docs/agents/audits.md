@@ -18,7 +18,8 @@ A path checks whole files or directories. The command reports a file, line, rule
 - A guard, conditional or loop starts its body below the opening brace.
 - Wrapped function and initializer parameter lists and call argument lists with multiple items put each item and the closing parenthesis on separate lines.
 - Lines fit in 120 characters, including comments. The checker counts Swift characters, so a tab counts once.
-- `--audit` adds two prompts for human review. It flags parameters without a leading ownership convention and functions, initializers or explicit accessors with over 50 lines containing tokens. Check required signatures and data tables by hand. These prompts do not block CI.
+- `--audit` flags function and initializer parameters without a leading ownership convention. Swift rejects these modifiers on subscript indices, so the checker skips those indices.
+- The audit also flags functions, initializers and explicit accessors with over 50 lines containing tokens. Check required signatures and data tables by hand. Audit prompts do not block CI.
 
 ## How to audit a module
 

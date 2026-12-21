@@ -89,7 +89,8 @@ final class Layout: SyntaxVisitor {
 
     override func visit(_ node: FunctionParameterClauseSyntax) -> SyntaxVisitorContinueKind {
         checkList(node.parameters, from: node.leftParen, to: node.rightParen, rule: "parameters")
-        if audit {
+        // Swift permits ownership modifiers on function and initializer parameters, but rejects them on indices.
+        if audit, node.parent?.is(SubscriptDeclSyntax.self) != true {
             for parameter in node.parameters {
                 let convention = parameter.type.firstToken(viewMode: .sourceAccurate)?.text
                 if convention != "borrowing", convention != "consuming", convention != "inout" {

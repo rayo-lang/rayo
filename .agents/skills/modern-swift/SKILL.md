@@ -18,6 +18,7 @@ Express ownership at the boundary where a value changes hands. Check the generat
 
 ## Parameters and locals
 
+- Leave subscript indices in their plain form. Swift 6.4 rejects ownership modifiers on these parameters.
 - **Name each parameter's convention.** Use `borrowing` to read it, `consuming` to keep or end it, and `inout` to change it. Match an externally required signature for an override or witness. A borrowed parameter's copies are written `copy x`. Iterate a borrowed array through its span's indices or over `copy xs`.
 - **A local handed on at its last use is handed with `consume x`.** Read any other fields first. Check closure captures and early exits for unintended copies.
 - **Use `some P` for one generic argument** when no other type needs to refer to it. Name the generic when its identity connects multiple parameters or the result. A protocol that permits noncopyable conformers still needs `~Copyable` on generic parameters that accept them.
