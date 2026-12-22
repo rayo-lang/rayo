@@ -1,7 +1,8 @@
+import RayoIR
+
 /// The effects of every statement and terminator of a function's body, built once into one array that the dataflow
-/// analyses of the body share. Each block's effects are a view into that array, so reading them copies none. It is
-/// public, since the dataflow solver's public inlinable code reads it.
-public struct BodyEffects {
+/// analyses of the body share. Each block's effects are a view into that array, so reading them copies none.
+struct BodyEffects {
     /// The effects of each block's statements and then its terminator, block after block.
     private let effects: [Effect]
     /// Where the effects of each statement and terminator begin in `effects`, in the same order, and then where the
@@ -12,7 +13,7 @@ public struct BodyEffects {
     private let blockStarts: [Int]
 
     /// The effects of `body`.
-    public init(_ body: borrowing IRBody) {
+    init(_ body: borrowing IRBody) {
         var effects: [Effect] = []
         var crossingStarts: [Int] = []
         var blockStarts: [Int] = []
@@ -20,10 +21,10 @@ public struct BodyEffects {
             blockStarts.append(crossingStarts.count)
             for statement in block.statements {
                 crossingStarts.append(effects.count)
-                statement.forEachEffect { effects.append($0) }
+                statement.appendEffects(to: &effects)
             }
             crossingStarts.append(effects.count)
-            block.terminator.forEachEffect { effects.append($0) }
+            block.terminator.appendEffects(to: &effects)
         }
 
         // The end of the last crossing closes the last block, as the start of the next one closes each other block.
@@ -36,7 +37,7 @@ public struct BodyEffects {
     }
 
     /// The effects of `block`'s statements and terminator.
-    public subscript(block: BlockID) -> BlockEffects {
+    subscript(block: BlockID) -> BlockEffects {
         let crossings = blockStarts[block.index]...blockStarts[block.index + 1]
         return BlockEffects(effects, startingAt: crossingStarts[crossings])
     }

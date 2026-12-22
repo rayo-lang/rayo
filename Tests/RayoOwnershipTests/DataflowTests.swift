@@ -1,6 +1,7 @@
 import RayoCheckedModule
 import RayoIR
 import RayoLoweringTestSupport
+@testable import RayoOwnership
 import Testing
 
 struct DataflowTests {
@@ -267,7 +268,7 @@ private func solve(_ start: EvaluatedOperands, _ source: String) throws -> Dataf
 /// The body of the function `f`, which takes an Int `x`, that `source` declares. A `main` that calls it follows.
 private func body(of source: String) throws -> IRBody {
     let program = try lowered(source + "\nfunc main() {\n    _ = f(1)\n}")
-    return try program.body(of: "main.f(_: Int)")
+    return try #require(program.bodies[program.function(named: "f(_: Int)")])
 }
 
 /// The lines at each point of the block at `index`, which `results` settle on, in the order of the points; nil where

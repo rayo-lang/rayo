@@ -2,8 +2,14 @@ extension Statement {
     /// What the statement does to places, accesses and locals' lives, in the order it does them.
     public var effects: [Effect] {
         var effects: [Effect] = []
-        forEachEffect { effects.append($0) }
+        appendEffects(to: &effects)
         return effects
+    }
+
+    /// Adds each of the statement's effects to `effects` in turn. The walk and the append compile together here, so an
+    /// array of a whole body's effects costs no call for each effect.
+    public func appendEffects(to effects: inout [Effect]) {
+        forEachEffect { effects.append($0) }
     }
 
     /// Lends `visit` each of the statement's effects in turn.

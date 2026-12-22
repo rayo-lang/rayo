@@ -1,3 +1,5 @@
+import RayoIR
+
 /// Blocks gathered into numbered groups, such as the blocks that lead to each block, each group's blocks together in
 /// one array. A group's blocks keep the order they were given in, and no group allocates an array of its own.
 struct BlockGroups {
