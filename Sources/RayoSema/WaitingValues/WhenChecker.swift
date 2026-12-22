@@ -151,12 +151,15 @@ struct WhenChecker: ~Copyable {
 
     /// What the match inspects: the value or the place that `syntax` gives it, held for as long as the arms run.
     private func subject(of syntax: consuming Expr) -> Subject? {
+        // Check the subject on its own, since how it is written says how the match takes it.
         guard let value = expressions.value(of: syntax) else {
             return nil
         }
+
+        // Hold what it gives: a value, or a reference to a place the match borrows.
         switch value {
         case .typed(let owned):
-            return subject(taking: owned)
+            return subject(taking: consume owned)
         case .waiting(let mutable as MutablyLentPlace):
             return held(mutable.placeExpression, kind: .refVar)
         case .waiting(let borrow as LentPlace):
@@ -172,8 +175,9 @@ struct WhenChecker: ~Copyable {
     /// The subject of a match that takes `owned`. A value that moves out of a place stays there while the arms are
     /// tested, and moves into the arm they select.
     private func subject(taking owned: consuming CheckedExpr) -> Subject? {
+        // Hold a value that moves out of no place.
         guard case .consume(let place) = owned.kind, !place.liesInTemporary else {
-            return held(owned, kind: .let)
+            return held(consume owned, kind: .let)
         }
 
         // Test the value where it lies.
@@ -184,16 +188,19 @@ struct WhenChecker: ~Copyable {
 
         // The selected arm then owns what it takes from the value.
         subject.kind = .let
-        subject.move = owned
+        subject.move = consume owned
         return subject
     }
 
     /// The subject of a match that borrows what `borrow` lends. A temporary has no place of its own to stay in, so the
     /// match holds it, and still lends its parts to the arms.
     private func subject(borrowing borrow: borrowing LentPlace) -> Subject? {
+        // Refer to a place that lasts as long as the match.
         guard borrow.place.liesInTemporary else {
             return held(borrow.placeExpression(as: .borrow), kind: .refLet)
         }
+
+        // Hold a temporary, and lend its parts as a borrowed place's are lent.
         var temporary = held(borrow.placeExpression(as: .lend), kind: .let)
         temporary?.kind = .refLet
         return temporary
