@@ -85,6 +85,24 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == [])
     }
 
+    @Test func `a value stored in a matched local may be read through a pointer to its payload`() throws {
+        let source = """
+            enum Outer { case value(Int), none }
+            func main() {
+                var o = Outer.value(1)
+                when mutable o {
+                    .value(n) {
+                        let p = unsafe ptr(to: mutable n)
+                        o = Outer.value(2)
+                        show(unsafe p.pointee)
+                    }
+                    .none {}
+                }
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
     @Test func `a store is skipped only where some path to it has lent its local to a call that may keep the address`()
         throws {
         // The last store comes after the path that lends `x`, and the store in the `else` doesn't.

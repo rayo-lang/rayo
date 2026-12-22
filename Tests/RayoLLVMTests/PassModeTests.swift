@@ -165,6 +165,42 @@ struct PassModeTests {
         }
     }
 
+    // `replace` makes no other copy, so each copy takes a call's result out of a slot of its own.
+    @Test(arguments: [
+        // The address is taken of the destination, or of the payload of it that a `when` lends for change.
+        ("func replace(_ t: mutable &Trio) { let p = unsafe ptr(to: mutable t); t = read(p) }", copies: 1),
+        ("""
+            func replace(_ e: mutable &Event) {
+                when mutable e {
+                    .moved(t) { e = event(unsafe ptr(to: mutable t)) }
+                    .stopped {}
+                }
+            }
+            """, copies: 1),
+        // The destination itself lies at an address, though the call takes no pointer.
+        ("func replace(_ p: *Trio) { unsafe { p.pointee = make(3) } }", copies: 1),
+        // No code takes the destination's address, nor that of the local a `when` matches.
+        ("func replace(_ t: mutable &Trio) { t = make(3) }", copies: 0),
+        ("func replace(_ e: mutable &Event) { when mutable e { .moved(t) { t = make(3) } .stopped {} } }", copies: 0),
+    ])
+    func `a call writes its result straight into its destination only where no pointer may reach it`(
+        replace: String,
+        copies: Int,
+    ) throws {
+        // A library keeps `replace`, which no code calls.
+        let source = replace + """
+
+            func make(_ a: Int) -> Trio { Trio(a: a, b: 2, c: true) }
+            func read(_ p: *Trio) -> Trio { unsafe copy p.pointee }
+            func event(_ p: *Trio) -> Event { Event.moved(unsafe copy p.pointee) }
+            enum Event { case moved(Trio), stopped }
+            """
+        try withEmitted(.library(ownedProgram(source + structs))) { module in
+            let function = try #require(module.functions.first { $0.name.contains("replace") })
+            #expect(function.text.components(separatedBy: "@llvm.memcpy").count == copies + 1)
+        }
+    }
+
     @Test func `a struct whose field reads its destination is built in a new slot, copied in after`() throws {
         // `main` swaps its Ints' two fields, building the new Ints from the old one's fields.
         let source = """
