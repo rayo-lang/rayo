@@ -43,8 +43,8 @@ public struct BodyAccesses {
         return place.local
     }
 
-    /// The place each match pointer of `body` depends on its access to. Grouped alternatives share a pointer, and
-    /// point it to parts of one subject, so any of them leads to the same local.
+    /// The place that each match pointer of `body` points to, found through the access the pointer depends on. Grouped
+    /// alternatives share a pointer, and point it to parts of one subject, so any of them leads to the same local.
     private func matchedPlaces(in body: borrowing IRBody) -> [LocalID: Place] {
         // Most bodies match nothing for change, so they need no walk.
         guard !body.mutableBindings.isEmpty else {
