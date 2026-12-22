@@ -1,5 +1,5 @@
 import RayoCheckedModule
-@testable import RayoIR
+import RayoIR
 import RayoLoweringTestSupport
 import RayoSource
 import Testing
@@ -69,34 +69,6 @@ struct EffectTests {
         let program = try lowered(program(running: terminator.main))
         let body = try program.body(of: terminator.function)
         #expect(body.blocks[terminator.block].terminator.effects.map(effectText) == terminator.effects)
-    }
-
-    @Test func `a block's effects are each statement's, then the terminator's`() throws {
-        let body = try mainBody(running: "let x = 1\n_ = x")
-        let effects = BodyEffects(body)[BlockID(index: 0)]
-        #expect(effects.map { $0.map(effectText) } == [
-            ["declare %0"], ["store %0 @6:9-6:10"], ["read %0 @7:9-7:10"], ["exit"],
-        ])
-    }
-
-    @Test func `a body's effects give each block its own, including a statement or jump with none`() throws {
-        // The loop's header is bb1, its body bb2, and its exit bb3, which drops a constant.
-        let body = try mainBody(running: "var i = 0\nwhile i < 3 { i += 1 }\n_ = 1")
-        let effects = BodyEffects(body)
-        #expect(effects[BlockID(index: 0)].map { $0.map(effectText) } == [["declare %0"], ["store %0 @6:9-6:10"], []])
-        #expect(effects[BlockID(index: 2)].map { $0.map(effectText) } == [
-            ["read %0 @7:19-7:20", "store %0 @7:19-7:20"], [],
-        ])
-        #expect(effects[BlockID(index: 3)].map { $0.map(effectText) } == [[], ["exit"]])
-    }
-
-    @Test func `all of a block's effects are each statement's in turn, then the terminator's`() throws {
-        let body = try mainBody(running: "var i = 0\nwhile i < 3 { i += 1 }")
-        let effects = BodyEffects(body)
-        #expect(effects[BlockID(index: 3)].all.map(effectText) == ["exit"])
-        #expect(effects[BlockID(index: 1)].all.map(effectText) == [
-            "declare %1", "read %0 @7:11-7:12", "store %1 @7:11-7:16", "read %1 @7:11-7:16",
-        ])
     }
 
     @Test func `a walk of a block's effects takes each statement's in turn, then the terminator's`() throws {

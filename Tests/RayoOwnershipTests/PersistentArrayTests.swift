@@ -1,4 +1,4 @@
-import RayoIR
+@testable import RayoOwnership
 import Testing
 
 struct PersistentArrayTests {

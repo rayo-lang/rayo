@@ -1,8 +1,9 @@
+import RayoIR
+
 /// The state of a dataflow analysis at a point of a function: what the analysis knows there, such as what each local
 /// holds. The state says which way a walk through the function's control-flow graph carries it, and what each effect
-/// of a statement or terminator does to it, and `DataflowSolver` carries it through the blocks. It is public, since
-/// the solver's public inlinable code names it.
-public protocol DataflowState: Equatable {
+/// of a statement or terminator does to it, and `DataflowSolver` carries it through the blocks.
+protocol DataflowState: Equatable {
     /// What the state needs to know of the function it is carried through to take it across an effect, such as the
     /// types of the function's places; `Void` where it needs nothing.
     associatedtype Function
@@ -22,7 +23,7 @@ public protocol DataflowState: Equatable {
 extension DataflowState {
     /// Takes the state across `effects`, the effects of one statement or terminator in `function`, or of a run of them,
     /// in its direction: in their order going forward, and in reverse going backward.
-    @inlinable public mutating func apply(_ effects: consuming ArraySlice<Effect>, in function: borrowing Function) {
+    mutating func apply(_ effects: consuming ArraySlice<Effect>, in function: borrowing Function) {
         switch direction {
         case .forward:
             for effect in effects {

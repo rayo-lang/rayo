@@ -1,26 +1,25 @@
+import RayoIR
+
 /// Carries a dataflow analysis's state through a function's blocks until the state at each block's boundary settles:
 /// at its entry going forward, and at its exit going backward.
-///
-/// Its code is public and inlinable, so each module compiles it for its own states: Swift specializes another module's
-/// generic code only where it is both, and otherwise every step goes through the state's witness table.
-public struct DataflowSolver<State: DataflowState> {
-    @usableFromInline let body: IRBody
-    @usableFromInline let effects: BodyEffects
+struct DataflowSolver<State: DataflowState> {
+    private let body: IRBody
+    private let effects: BodyEffects
     /// What the state needs to know of the function.
-    @usableFromInline let function: State.Function
-    @usableFromInline let direction: DataflowDirection
-    @usableFromInline let order: BlockOrder
+    private let function: State.Function
+    private let direction: DataflowDirection
+    private let order: BlockOrder
     /// The state at each block's boundary so far, indexed by `BlockID`; nil for a block that no state has reached yet,
     /// or that no path from the entry reaches.
-    @usableFromInline var boundaryStates: [State?]
+    private var boundaryStates: [State?]
     /// The blocks whose boundary state has changed since the solver last carried it through them.
-    @usableFromInline var pending: WorkQueue
+    private var pending: WorkQueue
 
     /// Carries the state through `body` from `start`, and returns the settled states. The walk begins on entry to the
     /// function going forward. Going backward, `start` is the state at the exit of every block, which the states of
     /// the paths out of the block merge into: so it is the state at the function's exits, and it must add nothing to
     /// a merge. `function` is what the state needs to know of `body`.
-    @inlinable public static func solve(
+    static func solve(
         from start: consuming State,
         through body: consuming IRBody,
         knowing function: consuming State.Function,
@@ -30,7 +29,7 @@ public struct DataflowSolver<State: DataflowState> {
 
     /// Carries the state through `body` as `solve(from:through:knowing:)` does, reading the effects of `body` from
     /// `effects`, so that the analyses of one body can share one build of them.
-    @inlinable public static func solve(
+    static func solve(
         from start: consuming State,
         through body: consuming IRBody,
         effects: consuming BodyEffects,
@@ -45,7 +44,7 @@ public struct DataflowSolver<State: DataflowState> {
     /// each block, given the block and its effects, from the block's boundary in the state's direction to its other
     /// end. The last time `cross` crosses a block, the state is the one the block settles on, since a block whose
     /// boundary state changes waits to be crossed again.
-    @inlinable public static func solve(
+    static func solve(
         from start: consuming State,
         through body: consuming IRBody,
         effects: consuming BodyEffects,
@@ -56,7 +55,7 @@ public struct DataflowSolver<State: DataflowState> {
         solver.settle(crossingEachBlock: cross)
     }
 
-    @inlinable init(
+    private init(
         from start: consuming State,
         through body: consuming IRBody,
         effects: consuming BodyEffects,
@@ -87,7 +86,7 @@ public struct DataflowSolver<State: DataflowState> {
 
     /// Carries each pending block's state through it with `cross` to the blocks it flows into, until no boundary state
     /// changes.
-    @inlinable mutating func settle(crossingEachBlock cross: borrowing (BlockID, inout State, BlockEffects) -> Void) {
+    private mutating func settle(crossingEachBlock cross: borrowing (BlockID, inout State, BlockEffects) -> Void) {
         while let block = pending.pop() {
             // A block that no state has reached yet has nothing to hand on.
             guard var state = boundaryStates[block.index] else {
@@ -112,14 +111,14 @@ public struct DataflowSolver<State: DataflowState> {
 
     /// Merges `state` into the state at `block`'s boundary, and has the solver carry it through `block` again where
     /// that adds to it.
-    @inlinable mutating func handOn(_ state: consuming State, to block: borrowing BlockID) {
+    private mutating func handOn(_ state: consuming State, to block: borrowing BlockID) {
         if merge(state, intoBoundaryOf: block) {
             pending.push(block)
         }
     }
 
     /// Merges `state` into the state at `block`'s boundary, and returns whether that changed it.
-    @inlinable mutating func merge(_ state: consuming State, intoBoundaryOf block: borrowing BlockID) -> Bool {
+    private mutating func merge(_ state: consuming State, intoBoundaryOf block: borrowing BlockID) -> Bool {
         guard let previous = boundaryStates[block.index] else {
             boundaryStates[block.index] = state
             return true
@@ -142,7 +141,7 @@ public struct DataflowSolver<State: DataflowState> {
 }
 
 /// Blocks waiting their turn, each at most once at a time, handed out earliest in the solver's order first.
-@usableFromInline struct WorkQueue {
+private struct WorkQueue {
     private let order: [BlockID]
     /// The position in `order` of each block, indexed by `BlockID`; `outsideOrder` for a block it leaves out.
     private let positions: [Int]
@@ -154,7 +153,7 @@ public struct DataflowSolver<State: DataflowState> {
     private static var outsideOrder: Int { -1 }
 
     /// A queue of `order`, every block of it waiting, from a function of `blockCount` blocks.
-    @usableFromInline init(_ order: consuming [BlockID], blockCount: borrowing Int) {
+    init(_ order: consuming [BlockID], blockCount: borrowing Int) {
         self.order = order
         var positions = Array(repeating: Self.outsideOrder, count: blockCount)
         for (position, block) in order.enumerated() {
@@ -167,7 +166,7 @@ public struct DataflowSolver<State: DataflowState> {
     }
 
     /// Adds `block`, unless it is already waiting.
-    @usableFromInline mutating func push(_ block: borrowing BlockID) {
+    mutating func push(_ block: borrowing BlockID) {
         let position = positions[block.index]
         precondition(position != Self.outsideOrder, "the solver hands on states only to blocks of its order")
         guard !isWaiting[position] else {
@@ -185,7 +184,7 @@ public struct DataflowSolver<State: DataflowState> {
     }
 
     /// Takes the waiting block that comes first in the order, or returns nil when none is waiting.
-    @usableFromInline mutating func pop() -> BlockID? {
+    mutating func pop() -> BlockID? {
         guard let first = heap.first else {
             return nil
         }
@@ -217,10 +216,10 @@ public struct DataflowSolver<State: DataflowState> {
 /// The blocks of a function that some path from its entry reaches, in the orders a depth-first walk from the entry
 /// reaches and leaves them. It records where the walk reached each block, so whether one block lies below another in
 /// the walk is a lookup.
-@usableFromInline struct BlockOrder {
+private struct BlockOrder {
     /// The reached blocks, each after the blocks it leads to, except along an edge back to a block whose walk is
     /// still under way, such as a loop's header.
-    @usableFromInline private(set) var postorder: [BlockID] = []
+    private(set) var postorder: [BlockID] = []
     /// The reached blocks in the order the walk reaches them.
     private(set) var preorder: [BlockID] = []
     /// The reached blocks that lead to each block, grouped by `BlockID`, each group in the order the walk followed
@@ -234,7 +233,7 @@ public struct DataflowSolver<State: DataflowState> {
 
     private static var unreached: Int { -1 }
 
-    @usableFromInline init(_ body: borrowing IRBody) {
+    init(_ body: borrowing IRBody) {
         reachedAt = Array(repeating: Self.unreached, count: body.blocks.count)
         lastReachedFrom = Array(repeating: Self.unreached, count: body.blocks.count)
 
@@ -270,7 +269,7 @@ public struct DataflowSolver<State: DataflowState> {
     var blockCount: Int { predecessorGroups.groupCount }
 
     /// The reached blocks that lead to `block`, in the order the walk followed their edges.
-    @usableFromInline func predecessors(of block: borrowing BlockID) -> ArraySlice<BlockID> {
+    func predecessors(of block: borrowing BlockID) -> ArraySlice<BlockID> {
         predecessorGroups[block.index]
     }
 
@@ -293,11 +292,11 @@ public struct DataflowSolver<State: DataflowState> {
 /// The reached blocks in the order a forward walk visits them: each after the blocks that lead to it, and each loop's
 /// blocks together, header first, so the solver settles a loop before it carries the loop's state on. It takes time
 /// about linear in the function, however deep its loops nest.
-@usableFromInline struct LoopNestOrder {
-    @usableFromInline private(set) var blocks: [BlockID] = []
+private struct LoopNestOrder {
+    private(set) var blocks: [BlockID] = []
 
     /// The order of the blocks that `order` reached.
-    @usableFromInline init(_ order: borrowing BlockOrder) {
+    init(_ order: borrowing BlockOrder) {
         let loops = InnermostLoops(order)
         let blockCount = order.blockCount
 

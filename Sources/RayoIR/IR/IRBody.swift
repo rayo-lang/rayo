@@ -13,11 +13,24 @@ public struct IRBody: Equatable, Sendable {
         self.blocks = consume blocks
     }
 
-    /// Visits reachable blocks in depth-first order. Every dominator precedes the blocks it dominates.
+    /// The blocks that some path from the entry reaches, in the order a depth-first walk reaches them. Every dominator
+    /// precedes the blocks it dominates.
     public func reachableBlocksInPreorder() -> [BlockID] {
-        if blocks.count == 1 {
-            return [BlockID(index: 0)]
+        // Walk depth first from the entry, holding the blocks the walk has yet to take.
+        var preorder: [BlockID] = []
+        var isReached = Array(repeating: false, count: blocks.count)
+        var waiting = [BlockID(index: 0)]
+        while let block = waiting.popLast() {
+            // Reach the block the first time the walk takes it. It may wait once for each edge into it.
+            guard !isReached[block.index] else {
+                continue
+            }
+            isReached[block.index] = true
+            preorder.append(block)
+
+            // Go on to its successors. The first is added last, so the walk takes all it leads to before the next.
+            waiting += blocks[block.index].terminator.successors.reversed()
         }
-        return BlockOrder(self).preorder
+        return preorder
     }
 }

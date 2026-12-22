@@ -1,5 +1,5 @@
 import RayoCheckedModule
-import RayoIR
+@testable import RayoOwnership
 import Testing
 
 /// Sets of a function of few locals and of one of many, which keep their bits in different ways, each with locals
