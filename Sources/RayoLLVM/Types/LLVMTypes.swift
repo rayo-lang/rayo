@@ -115,12 +115,16 @@ struct LLVMTypes {
 
     /// The scalars of `fields` in turn, each lying inside its field, or nil where they are more than a small value's.
     private func smallValueScalars(ofFields fields: consuming [Field]) -> [Scalar]? {
+        // Gather each field's scalars in turn.
         var scalars: [Scalar] = []
         for (index, field) in fields.enumerated() {
+            // Stop at the first field that takes the struct past the limit.
             guard let fieldScalars = smallValueScalars(of: field.type),
                   scalars.count + fieldScalars.count <= Self.smallValueScalarLimit else {
                 return nil
             }
+
+            // Each scalar lies inside its field.
             scalars += fieldScalars.map { Scalar(steps: [.field(index)] + $0.steps, type: $0.type) }
         }
         return scalars
@@ -134,10 +138,12 @@ struct LLVMTypes {
             return []
         }
 
-        // An element with no scalars leaves none to list, however many elements there are.
+        // An array that holds a large element is large.
         guard let elementScalars = smallValueScalars(of: element) else {
             return nil
         }
+
+        // An element with no scalars leaves none to list, however many elements there are.
         guard !elementScalars.isEmpty else {
             return []
         }
