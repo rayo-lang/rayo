@@ -197,6 +197,66 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == expected)
     }
 
+    // The loop reads the payload of `outer` through its own name, `e`, and never `outer`.
+    @Test(arguments: [
+        "look(e)",
+        "when &e { .hit(m) { show(m) } .none {} }",
+    ], [
+        (arm: "n = 1", errors: []),
+        (arm: "n = 1\nif c { while true { look(e) } }\nn = 2", errors: []),
+        (arm: "n = 1\nn = 2", errors: ["11:27: error[E0308]: the value assigned to 'n' is never read"]),
+    ])
+    func `a value stored through a nested payload's name is read through the name of the payload around it`(
+        read: String,
+        inner: (arm: String, errors: [String]),
+    ) throws {
+        let source = """
+            enum Event { case hit(Int), none }
+            enum Outer { case event(Event), none }
+            func look(_ e: &Event) {}
+            func main() {
+                var outer = Outer.event(Event.hit(0))
+                let c = true
+                _ = c
+                when mutable outer {
+                    .event(e) {
+                        when mutable e {
+                            .hit(n) { \(inner.arm) }
+                            .none {}
+                        }
+                        while true { \(read) }
+                    }
+                    .none {}
+                }
+            }
+            """
+        #expect(try errors(in: source) == inner.errors)
+    }
+
+    // The function returns a part beside the one stored, and leaves the enum to its caller.
+    @Test func `a value stored through a payload's name just before a return of another part counts as read`() throws {
+        let source = """
+            enum Event { case hit(Pair), none }
+            struct Pair(var a: Int, var b: Int)
+            func main() {
+                var e = Event.hit(Pair(a: 1, b: 2))
+                let left = change(mutable e)
+                show(left)
+                _ = consume e
+            }
+            func change(_ e: mutable &Event) -> Int {
+                when mutable e {
+                    .hit(p) {
+                        p.a = 3
+                        return p.b
+                    }
+                    .none { return 0 }
+                }
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
     @Test(arguments: ["&e", "mutable e"])
     func `a payload's name that no code uses is reported, whether the match borrows to read or to change`(
         subject: String,

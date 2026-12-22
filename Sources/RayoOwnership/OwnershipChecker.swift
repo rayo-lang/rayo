@@ -32,13 +32,7 @@ public enum OwnershipChecker {
         // Share the original body's access information and backward analysis.
         let accesses = BodyAccesses(places.body)
         let effects = BodyEffects(places.body)
-        let function = LivenessState.Function(places: copy places, accesses: accesses)
-        let uses = DataflowSolver.solve(
-            from: AccessUseState(in: function),
-            through: places.body,
-            effects: effects,
-            knowing: function
-        )
+        let uses = laterUses(in: places, effects: effects, accesses: accesses)
         let (ended, conflicts) = ExclusivityChecker.check(
             copy places,
             effects: effects,
@@ -58,16 +52,49 @@ public enum OwnershipChecker {
             return (nil, conflicts)
         }
 
-        // Only source stores can produce unread-value diagnostics.
-        let unread = UnusedValueChecker.errors(
-            in: places,
-            effects: effects,
-            uses: uses,
-            accesses: accesses
-        )
+        let unread = unreadValues(in: places, retiredAs: retired, effects: effects, uses: uses, accesses: accesses)
         guard unread.isEmpty else {
             return (nil, unread)
         }
         return (retired, [])
+    }
+
+    /// The errors for the values that no code reads in the body of `places`, whose `effects` and later `uses` are
+    /// given, where `retired` is the same body with the end of each access and local written in.
+    private static func unreadValues(
+        in places: consuming PlaceTypes,
+        retiredAs retired: consuming IRBody,
+        effects: consuming BodyEffects,
+        uses: consuming DataflowResults<AccessUseState>,
+        accesses: borrowing BodyAccesses,
+    ) -> [Diagnostic] {
+        // A body that lends no name a place to change stores only in its locals, which the analysis so far covers.
+        guard places.body.locals.contains(where: { $0.kind == .refVar }) else {
+            return UnusedValueChecker.errors(in: places, effects: effects, uses: uses, accesses: accesses)
+        }
+
+        // The last value stored through such a name is read by other names, from where the name retires on.
+        let retiredPlaces = PlaceTypes(body: retired, types: places.types)
+        let retiredEffects = BodyEffects(retiredPlaces.body)
+        return UnusedValueChecker.errors(
+            in: retiredPlaces,
+            effects: retiredEffects,
+            uses: laterUses(in: retiredPlaces, effects: retiredEffects, accesses: accesses),
+            accesses: accesses
+        )
+    }
+
+    /// What the code after each point of the body of `places` uses.
+    private static func laterUses(
+        in places: borrowing PlaceTypes,
+        effects: borrowing BodyEffects,
+        accesses: borrowing BodyAccesses,
+    ) -> DataflowResults<AccessUseState> {
+        DataflowSolver.solve(
+            from: AccessUseState(),
+            through: places.body,
+            effects: copy effects,
+            knowing: LivenessState.Function(places: copy places, accesses: copy accesses)
+        )
     }
 }

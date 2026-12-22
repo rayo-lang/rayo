@@ -3,6 +3,9 @@ import RayoIR
 
 /// Which locals, which places that references name, and which parts inside either, hold a value that some code reads
 /// later, at a point.
+///
+/// A place that a reference names lives on once the reference retires, and other code may read it by another name. So
+/// what the state says of such a place holds only in a body whose retirements are written in.
 struct LivenessState: DataflowState {
     /// What the state needs to know of a function: its places' types, and where each place may lie.
     struct Function {
@@ -15,16 +18,11 @@ struct LivenessState: DataflowState {
     /// keeps one read, which stands for the reads on every path, so the state grows with the places a function names
     /// and not with its paths. A root is left out where its reads are its `defaultReads`.
     private var live: [PlaceRoot: [Place: LiveRead]] = [:]
-    /// Whether some path from the point leaves the function. A place that a reference names may outlive the call, so
-    /// its caller may read the whole of it.
+    /// Whether some path from the point leaves the function, which ends every reference still in use.
     private var leavesFunction = false
-    /// Where the place that each reference names may lie. Code that reads one of those locals reads the place.
-    private let referentHolders: [LocalID: PlaceHolders]
 
-    /// The state at the end of `function`, after which no code reads any local.
-    init(in function: borrowing Function) {
-        referentHolders = function.accesses.referentHolders
-    }
+    /// The state at the end of a function, after which no code reads any local.
+    init() {}
 
     func merged(with other: borrowing LivenessState) -> LivenessState {
         var merged = self
@@ -95,12 +93,19 @@ struct LivenessState: DataflowState {
         case .store(let destination):
             assign(destination.place, in: function.places)
 
-        // A declaration starts its local's life, and a retirement ends it, so no code before either reads a value the
-        // local holds after it. Nor does it reach a place through the name that a reference gives it later.
-        case .declare(let local),
-            .retire(let local):
+        // A declaration starts its local's life, so no code before it reads a value the local holds after it, or a
+        // place through the name that a reference gives it after.
+        case .declare(let local):
             live[.local(local)] = nil
             live[.referent(of: local)] = nil
+
+        // A retirement ends its local's life, and leaves the place a reference named to code that reads it whole by
+        // another name.
+        case .retire(let local):
+            live[.local(local)] = nil
+            if function.places.body.locals[local.index].isReference {
+                add(LiveRead(place: Place(root: .referent(of: local))))
+            }
 
         case .exit:
             leavesFunction = true
@@ -248,13 +253,10 @@ struct LivenessState: DataflowState {
         live[root] = reads == defaultReads(from: root) ? nil : reads
     }
 
-    /// Whether a root that the state leaves out is read whole: it is the place a reference names, and code reads it
-    /// later by another name, either that of the local it lies in or one outside the function.
+    /// Whether a root that the state leaves out is read whole, as the place a reference names is once the function
+    /// ends.
     private func readsWholeByDefault(_ root: consuming PlaceRoot) -> Bool {
-        guard case .referent(let reference) = root else {
-            return false
-        }
-        return leavesFunction || referentHolders[reference]?.locals.contains { live[.local($0)] != nil } == true
+        leavesFunction && root.isReferent
     }
 
     /// The later reads from a root that the state leaves out: of all of it, or none.
