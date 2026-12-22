@@ -74,7 +74,7 @@ struct SignatureLowering {
     }
 
     /// Whether a value of `type` is small: whether it splits into at most `smallValueScalarLimit` scalars. A small
-    /// value moves between places whole, and a larger one with `memcpy`.
+    /// value moves between places whole, and a larger one byte for byte.
     func isSmall(_ type: consuming RayoType) -> Bool {
         types.scalarCount(of: type) <= Self.smallValueScalarLimit
     }

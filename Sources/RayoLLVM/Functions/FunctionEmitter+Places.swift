@@ -321,7 +321,8 @@ extension FunctionEmitter {
     }
 
     /// Emits the copy of `value` into the place at `destination`, which holds a value of its type: whole where it is
-    /// small, and with `memcpy` where it is large, or `memmove` where the two places may partly overlap.
+    /// small, and with `memcpy` where it is large, or `memmove` where the two places may partly overlap. A
+    /// caller that leaves out `overlapping` promises that they are the same place or share no memory.
     func copy(
         _ value: consuming OperandValue,
         to destination: borrowing Address,
