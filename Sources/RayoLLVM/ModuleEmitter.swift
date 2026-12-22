@@ -93,7 +93,7 @@ struct ModuleEmitter: ~Copyable {
                 of: program.functions[id],
                 into: declared,
                 callTargets: callTargets,
-                lowering: lowering,
+                types: lowering.types,
                 runtimeDeclarations: runtimeDeclarations,
                 in: self
             )

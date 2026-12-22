@@ -4,13 +4,16 @@ import RayoIR
 
 /// The LLVM types of a program's values, and of a function's result, laid out as the program's type table says.
 struct LLVMTypes {
+    /// The most scalars a small value splits into.
+    static let smallValueScalarLimit = 2
+
     /// The program's structs, which the types follow.
     let table: TypeTable
     private let int8: IntegerType<I8>
     private let void: AnyType
     /// Makes each struct's LLVM type when it is first needed.
     private let maker: TypeMaker
-    /// The LLVM type of each struct made so far, which every copy of these types shares.
+    /// What was worked out for each struct so far, which every copy of these types shares.
     private let structs = StructTypes()
 
     init(_ table: consuming TypeTable, in context: borrowing Context) {
@@ -72,67 +75,79 @@ struct LLVMTypes {
         table.layout(of: type)
     }
 
-    /// The scalars a value of `type` splits into: an integer or a Bool is one, a struct is its fields' scalars in the
-    /// order it declares the fields, an array its elements' in order, and Void is none. An array of many elements
-    /// splits into many scalars, so a caller that only needs to know how many asks `scalarCount(of:)`.
-    func scalars(of type: consuming RayoType) -> [Scalar] {
+    /// The scalars a small value of `type` splits into, at most `smallValueScalarLimit`: an integer, a Bool or a
+    /// pointer is one, a struct is its fields' scalars in the order it declares the fields, an array its elements' in
+    /// order, and Void is none. Nil where the value is large, and so travels in memory.
+    func smallValueScalars(of type: consuming RayoType) -> [Scalar]? {
         switch type {
         // An integer, a Bool or a pointer is a scalar of its own.
         case .scalar, .pointer:
             [Scalar(steps: [], type: type)]
-
         // Void holds nothing.
         case .void:
             []
-
-        // A struct is the scalars of each field in turn, each lying inside its field.
-        case .named(.structure):
-            table.fields(of: type).enumerated().flatMap { index, field in
-                scalars(of: field.type).map { Scalar(steps: [.field(index)] + $0.steps, type: $0.type) }
-            }
-
-        // An array is the scalars of each element in turn.
+        case .named(.structure(let id)):
+            smallValueScalars(ofStruct: id, type)
         case .array(let count, let element):
-            scalars(ofArrayOf: count, element)
+            smallValueScalars(ofArrayOf: count, element)
         }
     }
 
-    /// The scalars of an array of `count` values of `element`: each element's in turn, each lying inside its element.
-    private func scalars(ofArrayOf count: borrowing Int, _ element: consuming RayoType) -> [Scalar] {
-        // An array of no elements holds nothing.
+    /// The scalars of a small value of `type`, the struct `id`, or nil where the value is large. The first ask works
+    /// them out.
+    private func smallValueScalars(ofStruct id: borrowing StructID, _ type: consuming RayoType) -> [Scalar]? {
+        // A struct split already keeps its answer.
+        if let known = structs.smallValueScalars[copy type] {
+            return known
+        }
+
+        // Overlapping payloads travel in memory, since splitting them would read the cases the value isn't.
+        let scalars: [Scalar]? = if id.kind == .enumeration(hasPayload: true) {
+            nil
+        } else {
+            smallValueScalars(ofFields: table.fields(of: type))
+        }
+
+        // Keep the answer for the next ask.
+        structs.smallValueScalars.updateValue(scalars, forKey: type)
+        return scalars
+    }
+
+    /// The scalars of `fields` in turn, each lying inside its field, or nil where they are more than a small value's.
+    private func smallValueScalars(ofFields fields: consuming [Field]) -> [Scalar]? {
+        var scalars: [Scalar] = []
+        for (index, field) in fields.enumerated() {
+            guard let fieldScalars = smallValueScalars(of: field.type),
+                  scalars.count + fieldScalars.count <= Self.smallValueScalarLimit else {
+                return nil
+            }
+            scalars += fieldScalars.map { Scalar(steps: [.field(index)] + $0.steps, type: $0.type) }
+        }
+        return scalars
+    }
+
+    /// The scalars of an array of `count` values of `element`, each element's in turn and lying inside its element, or
+    /// nil where they are more than a small value's.
+    private func smallValueScalars(ofArrayOf count: borrowing Int, _ element: consuming RayoType) -> [Scalar]? {
+        // An array of no elements holds nothing, however large its element is.
         guard count > 0 else {
             return []
         }
 
-        // An element with no scalars leaves none to list, however many elements there are, so they aren't walked.
-        let elementScalars = scalars(of: element)
+        // An element with no scalars leaves none to list, however many elements there are.
+        guard let elementScalars = smallValueScalars(of: element) else {
+            return nil
+        }
         guard !elementScalars.isEmpty else {
             return []
         }
 
-        // List the element's scalars once for each index.
+        // List each element's scalars only where they all fit, since the count may be in the billions.
+        guard count <= Self.smallValueScalarLimit / elementScalars.count else {
+            return nil
+        }
         return (0..<count).flatMap { index in
             elementScalars.map { Scalar(steps: [.element(index)] + $0.steps, type: $0.type) }
-        }
-    }
-
-    /// How many scalars a value of `type` splits into, or `Int.max` where that many or more. It takes as long for an
-    /// array of any count, since it counts an element's scalars once.
-    func scalarCount(of type: consuming RayoType) -> Int {
-        switch type {
-        case .scalar, .pointer:
-            1
-        case .void:
-            0
-        case .named(.structure(let id)):
-            // Overlapping payloads must travel in a slot. Splitting them would read inactive cases.
-            if id.kind == .enumeration(hasPayload: true) {
-                Int.max
-            } else {
-                table.fields(of: type).reduce(0) { $0.addingSaturated(scalarCount(of: $1.type)) }
-            }
-        case .array(let count, let element):
-            count.multipliedSaturated(by: scalarCount(of: element))
         }
     }
 
@@ -196,28 +211,16 @@ struct LLVMTypes {
     }
 }
 
-private extension Int {
-    /// The sum of this and `other`, both at least 0, or `Int.max` where the sum is that or more.
-    func addingSaturated(_ other: borrowing Int) -> Int {
-        let (sum, overflowed) = addingReportingOverflow(other)
-        return overflowed ? .max : sum
-    }
-
-    /// The product of this and `other`, both at least 0, or `Int.max` where the product is that or more.
-    func multipliedSaturated(by other: borrowing Int) -> Int {
-        let (product, overflowed) = multipliedReportingOverflow(by: other)
-        return overflowed ? .max : product
-    }
-}
-
 /// Each field selects an LLVM element. Cases can share an element when their fields start at the same byte.
 private struct FieldMap {
     let fields: [(type: RayoType, element: Int)]
     let starts: [Int]
 }
 
-/// Copies of LLVMTypes share the same LLVM types and field mappings.
+/// Copies of LLVMTypes share the same LLVM types, field mappings and scalars.
 private final class StructTypes {
     var fieldMaps: [RayoType: FieldMap] = [:]
     var made: [RayoType: LLVM.StructType] = [:]
+    /// The scalars of each struct that is small, and nil for each that is large.
+    var smallValueScalars: [RayoType: [Scalar]?] = [:]
 }

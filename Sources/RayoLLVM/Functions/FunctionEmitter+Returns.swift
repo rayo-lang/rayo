@@ -16,30 +16,34 @@ extension FunctionEmitter {
         let value = value(of: result, with: builder)
         switch signature.result {
         // A result passed directly returns its scalars.
-        case .direct:
-            returnDirectly(value, with: builder)
+        case .direct(let scalars):
+            returnDirectly(value, splitInto: scalars, with: builder)
         // One written to a slot is copied there.
         case .slot:
             returnInSlot(value, with: builder)
         }
     }
 
-    /// Emits the return of `value`'s scalars: of nothing where it has none, of its one scalar, or of a struct of
+    /// Emits the return of `value`'s `scalars`: of nothing where it has none, of its one scalar, or of a struct of
     /// them all.
-    private func returnDirectly(_ value: consuming OperandValue, with builder: borrowing Builder) {
+    private func returnDirectly(
+        _ value: consuming OperandValue,
+        splitInto scalars: borrowing [Scalar],
+        with builder: borrowing Builder
+    ) {
         // Load the scalars from where the value lies.
-        let scalars = scalars(of: value, with: builder)
+        let loaded = load(scalars, of: value, with: builder)
 
         // A value of more than one scalar returns them in the signature's struct.
         if let returnedStruct = signature.returnedStruct {
             var aggregate = returnedStruct.poison
-            for (index, scalar) in scalars.enumerated() {
+            for (index, scalar) in loaded.enumerated() {
                 aggregate = builder.insertValue(scalar, into: aggregate, at: index)
             }
             return builder.return(aggregate)
         }
         // One of one scalar returns it.
-        if let scalar = scalars.first {
+        if let scalar = loaded.first {
             return builder.return(scalar)
         }
         // One of none returns nothing.

@@ -8,8 +8,8 @@ internal import Synchronization
 public struct TypeTable: Equatable, Sendable {
     /// The structs, indexed by `StructID`, nil for a struct whose declaration failed.
     private let entries: [StructType?]
-    /// The layout of each struct laid out so far, which every copy of the table shares.
-    private let layouts = StructLayouts()
+    /// What was worked out for each struct so far, which every copy of the table shares.
+    private let known = KnownStructs()
 
     /// The table of `structs`, each of which checked, so none contains itself, indexed by `StructID`.
     public init(structs: consuming [StructType]) {
@@ -91,15 +91,30 @@ public struct TypeTable: Equatable, Sendable {
             false
         case .array(_, let element):
             holdsPointer(element)
-        // A struct whose declaration failed holds nothing that a checked body reaches.
         case .named(.structure(let id)):
-            entries[id.index]?.fields.contains { holdsPointer($0.type) } ?? false
+            holdsPointer(id)
         }
+    }
+
+    /// Whether a value of the struct `id` holds a pointer. The first ask works it out.
+    private func holdsPointer(_ id: borrowing StructID) -> Bool {
+        // A struct asked for already keeps its answer.
+        let id = copy id
+        if let holdsPointer = known.pointerHolding.withLock({ $0[id] }) {
+            return holdsPointer
+        }
+
+        // A struct whose declaration failed holds nothing that a checked body reaches.
+        let holdsPointer = entries[id.index]?.fields.contains { self.holdsPointer($0.type) } ?? false
+
+        // Two threads that ask for one struct at once work out the same answer, so either may keep it.
+        known.pointerHolding.withLock { $0[id] = holdsPointer }
+        return holdsPointer
     }
 
     /// The structs laid out so far.
     var laidOut: Set<RayoType> {
-        layouts.cache.withLock { Set($0.keys) }
+        known.layouts.withLock { Set($0.keys) }
     }
 
     /// Whether `left` and `right` declare the same structs, which decide every layout.
@@ -130,8 +145,8 @@ public struct TypeTable: Equatable, Sendable {
         let type = copy type
 
         // A struct laid out already keeps its layout.
-        if let known = layouts.cache.withLock({ $0[type] }) {
-            return known
+        if let layout = known.layouts.withLock({ $0[type] }) {
+            return layout
         }
 
         // Lay out the fields first, since a field's layout is its type's; one too large makes the struct too large.
@@ -157,12 +172,14 @@ public struct TypeTable: Equatable, Sendable {
         }
 
         // Two threads that lay out one struct at once work out the same layout, so either may keep it.
-        layouts.cache.withLock { $0[type] = layout }
+        known.layouts.withLock { $0[type] = layout }
         return layout
     }
 }
 
-/// The struct layouts a `TypeTable` has worked out, shared by the threads that ask it.
-private final class StructLayouts: Sendable {
-    let cache = Mutex<[RayoType: StructLayout]>([:])
+/// What a `TypeTable` has worked out about its structs, shared by the threads that ask it.
+private final class KnownStructs: Sendable {
+    let layouts = Mutex<[RayoType: StructLayout]>([:])
+    /// Whether each struct holds a pointer.
+    let pointerHolding = Mutex<[StructID: Bool]>([:])
 }
