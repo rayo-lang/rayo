@@ -51,9 +51,11 @@ extension FunctionEmitter {
         into destination: consuming Place?,
         with builder: borrowing Builder,
     ) {
+        // Find what each argument passes, and where the result goes.
         let values = arguments.map { value(of: $0, with: builder) }
         let destinationAddress = destination.map { address(of: $0, with: builder) }
 
+        // Emit the call, which returns the result directly or writes it to a slot.
         switch function.signature.result {
         case .direct:
             let result = emitCall(of: function, passing: values, resultSlot: nil, with: builder)

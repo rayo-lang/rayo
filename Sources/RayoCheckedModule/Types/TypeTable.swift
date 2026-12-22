@@ -12,12 +12,12 @@ public struct TypeTable: Equatable, Sendable {
     private let layouts = StructLayouts()
 
     /// The table of `structs`, each of which checked, so none contains itself, indexed by `StructID`.
-    public init(structs: [StructType]) {
+    public init(structs: consuming [StructType]) {
         entries = structs
     }
 
     /// The table of `entries`, indexed by `StructID`, nil for each struct whose declaration failed.
-    public init(entries: [StructType?]) {
+    public init(entries: consuming [StructType?]) {
         self.entries = entries
     }
 
@@ -39,30 +39,32 @@ public struct TypeTable: Equatable, Sendable {
     }
 
     /// The fields of `type`, which must be a struct, in the order it declares them.
-    public func fields(of type: RayoType) -> [Field] {
-        guard case .named(.structure(let id)) = type else { preconditionFailure("only a struct holds fields") }
+    public func fields(of type: borrowing RayoType) -> [Field] {
+        guard case .named(.structure(let id)) = copy type else {
+            preconditionFailure("only a struct holds fields")
+        }
         return self[id].fields
     }
 
     /// How a value of `type`, which isn't Void, lies in memory. Checking reports a type whose size doesn't fit in an
     /// Int, so the type must have a layout.
-    public func layout(of type: RayoType) -> Layout {
+    public func layout(of type: borrowing RayoType) -> Layout {
         guard let layout = layoutIfFits(type) else {
-            preconditionFailure("\(type) is too large to lay out")
+            preconditionFailure("\(copy type) is too large to lay out")
         }
         return layout
     }
 
     /// How the fields of `type`, which must be a struct whose size fits in an Int, lie in its memory.
-    public func structLayout(of type: RayoType) -> StructLayout {
+    public func structLayout(of type: borrowing RayoType) -> StructLayout {
         guard let layout = structLayoutIfFits(type) else {
-            preconditionFailure("\(type) is too large to lay out")
+            preconditionFailure("\(copy type) is too large to lay out")
         }
         return layout
     }
 
     /// Whether the size of a value of `type`, which isn't Void, fits in an Int, so that the value can lie in memory.
-    public func fitsInMemory(_ type: RayoType) -> Bool {
+    public func fitsInMemory(_ type: borrowing RayoType) -> Bool {
         layoutIfFits(type) != nil
     }
 
@@ -75,19 +77,24 @@ public struct TypeTable: Equatable, Sendable {
 
     /// Whether a value of `type`, which fits in memory, may lie on the stack: it is Void, or its size is at most
     /// `largestStackValue`.
-    public func fitsOnStack(_ type: RayoType) -> Bool {
-        type == .void || layout(of: type).size <= Self.largestStackValue
+    public func fitsOnStack(_ type: borrowing RayoType) -> Bool {
+        copy type == .void || layout(of: type).size <= Self.largestStackValue
     }
 
     /// Whether a value of `type` holds a pointer, whole or in a part, through which code given the value may change
     /// a place. No struct holds itself by value, so the recursion ends.
-    func holdsPointer(_ type: RayoType) -> Bool {
+    func holdsPointer(_ type: borrowing RayoType) -> Bool {
         switch type {
-        case .pointer: true
-        case .scalar, .void: false
-        case .array(_, let element): holdsPointer(element)
+        case .pointer:
+            true
+        case .scalar,
+            .void:
+            false
+        case .array(_, let element):
+            holdsPointer(element)
         // A struct whose declaration failed holds nothing that a checked body reaches.
-        case .named(.structure(let id)): entries[id.index]?.fields.contains { holdsPointer($0.type) } ?? false
+        case .named(.structure(let id)):
+            entries[id.index]?.fields.contains { holdsPointer($0.type) } ?? false
         }
     }
 
@@ -97,41 +104,57 @@ public struct TypeTable: Equatable, Sendable {
     }
 
     /// Whether `left` and `right` declare the same structs, which decide every layout.
-    public static func == (left: TypeTable, right: TypeTable) -> Bool {
+    public static func == (left: borrowing TypeTable, right: borrowing TypeTable) -> Bool {
         left.entries == right.entries
     }
 
     /// The layout of `type`, or nil where its size doesn't fit in an Int.
-    private func layoutIfFits(_ type: RayoType) -> Layout? {
+    private func layoutIfFits(_ type: borrowing RayoType) -> Layout? {
         switch type {
-        case .scalar(let scalar): scalar.layout
-        case .named(.structure): structLayoutIfFits(type)?.layout
-        case .array(let count, let element): layoutIfFits(element)?.array(of: count)
+        case .scalar(let scalar):
+            scalar.layout
+        case .named(.structure):
+            structLayoutIfFits(type)?.layout
+        case .array(let count, let element):
+            layoutIfFits(element)?.array(of: count)
         // A pointer is one address, whatever it points to.
-        case .pointer: Self.pointerLayout
-        case .void: preconditionFailure("no value of type Void lies in memory")
+        case .pointer:
+            Self.pointerLayout
+        case .void:
+            preconditionFailure("no value of type Void lies in memory")
         }
     }
 
     /// The layout of the struct `type`, or nil where its size doesn't fit in an Int. No struct holds itself by value,
     /// so the recursion through its fields ends.
-    private func structLayoutIfFits(_ type: RayoType) -> StructLayout? {
+    private func structLayoutIfFits(_ type: borrowing RayoType) -> StructLayout? {
         // A struct laid out already keeps its layout.
-        if let known = layouts.cache.withLock({ $0[type] }) { return known }
+        let type = copy type
+        if let known = layouts.cache.withLock({ $0[type] }) {
+            return known
+        }
 
         // Lay out the fields first, since a field's layout is its type's; one too large makes the struct too large.
         var fields: [Layout] = []
         for field in self.fields(of: type) {
-            guard let layout = layoutIfFits(field.type) else { return nil }
+            guard let layout = layoutIfFits(field.type) else {
+                return nil
+            }
             fields.append(layout)
         }
-        guard case .named(.structure(let id)) = type else { return nil }
+
+        // Lay the fields out in the struct, those of an enum's cases over each other.
+        guard case .named(.structure(let id)) = type else {
+            return nil
+        }
         let computed = if let cases = self[id].cases {
             StructLayout(fields: fields, cases: cases)
         } else {
             StructLayout(fields: fields)
         }
-        guard let layout = computed else { return nil }
+        guard let layout = computed else {
+            return nil
+        }
 
         // Two threads that lay out one struct at once work out the same layout, so either may keep it.
         layouts.cache.withLock { $0[type] = layout }

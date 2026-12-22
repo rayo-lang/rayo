@@ -46,7 +46,10 @@ extension FunctionEmitter {
         holdingParameters llvmParameters: borrowing Range<Int>,
         with builder: borrowing Builder,
     ) -> Address {
+        // Make the slot, which holds nothing yet.
         let slot = newSlot(of: type, with: builder)
+
+        // Store each LLVM parameter where its scalar lies in the slot.
         let scalars = llvmParameters.map { llvmFunction.parameter(at: $0) }
         storeScalars(scalars, at: slot, with: builder)
         return slot
@@ -286,7 +289,10 @@ extension FunctionEmitter {
     private func loadScalars(at address: consuming Address, with builder: borrowing Builder) -> [AnyValue] {
         var loaded: [AnyValue] = []
         for scalar in types.scalars(of: address.type) {
+            // Find where the scalar lies.
             let scalarAddress = self.address(following: scalar.steps, from: copy address, with: builder)
+
+            // Load it from there.
             let (type, alignment) = (types.llvmType(scalar.type), types.alignment(of: scalar.type))
             loaded.append(builder.load(type, from: scalarAddress.pointer, alignment: alignment))
         }

@@ -45,10 +45,13 @@ struct SignatureLowering {
         on argumentExtension: consuming CArgumentExtension,
         in context: borrowing Context,
     ) -> LoweredSignature {
+        // Decide how the caller passes each argument, which is one scalar.
         let passings = parameters.map { cPassing(of: $0.type, on: argumentExtension) }
 
         // The caller reads the declared width even when the C ABI extends the return value.
         let result = ResultPassing.direct(types.scalars(of: copy resultType))
+
+        // Construct the LLVM signature from the selected passing modes.
         let type = functionType(passing: passings, returning: result, as: nil, in: context)
         return LoweredSignature(
             parameters: passings,

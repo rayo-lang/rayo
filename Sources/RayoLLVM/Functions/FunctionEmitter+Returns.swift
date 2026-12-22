@@ -12,6 +12,7 @@ extension FunctionEmitter {
             return builder.returnVoid()
         }
 
+        // Any other return gives the value back as the signature passes it.
         let value = value(of: result, with: builder)
         switch signature.result {
         // A result passed directly returns its scalars.
@@ -54,6 +55,7 @@ extension FunctionEmitter {
             return builder.returnVoid()
         }
 
+        // Any other value is copied into the slot.
         copy(value, to: slot, with: builder)
         builder.returnVoid()
     }
