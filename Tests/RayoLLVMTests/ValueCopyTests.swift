@@ -51,6 +51,52 @@ struct ValueCopyTests {
         #expect(try run(source + programStructs) == .init(printed: "9\n1\n2\ntrue\n"))
     }
 
+    // Which way a copy goes wrong depends on its size, its direction and the build, so each case runs in both builds.
+    @Test(arguments: [Build.debug, .release], [
+        (size: 4, from: 0, to: 1),
+        (size: 24, from: 0, to: 1),
+        (size: 28, from: 1, to: 0),
+    ])
+    func `a large copy between pointees that partly overlap writes every value as it was before the copy`(
+        build: Build,
+        window: (size: Int, from: Int, to: Int),
+    ) throws {
+        // `ints` counts from 1, then one window of it is copied to another, one Int away. `shift` calls itself, so a
+        // release build keeps it, and doesn't know how far apart the windows lie.
+        let source = """
+            func main() {
+                var ints: [32 of Int] = .init(repeating: 0)
+                var i: UInt = 0
+                while i < 32 {
+                    ints[i] = Int(i) + 1
+                    i += 1
+                }
+                let from = unsafe ptr(to: mutable ints[\(window.from)]).cast(to: Window.self)
+                let to = unsafe ptr(to: mutable ints[\(window.to)]).cast(to: Window.self)
+                shift(from, to, after: 3)
+                i = 0
+                while i < 32 {
+                    print(ints[i])
+                    i += 1
+                }
+            }
+            func shift(_ from: *Window, _ to: *Window, after n: Int) {
+                if n > 0 {
+                    shift(from, to, after: n - 1)
+                    return
+                }
+                unsafe { to.pointee = copy from.pointee }
+            }
+            struct Window(var ints: [\(window.size) of Int])
+            """
+
+        // The window holds the values it was copied from, and the Ints around it keep their own.
+        var expected = Array(1...32)
+        let copied = expected[window.from...].prefix(window.size)
+        expected.replaceSubrange(window.to..<(window.to + window.size), with: copied)
+        #expect(try run(source, in: build) == .init(printed: expected.map { "\($0)\n" }.joined()))
+    }
+
     @Test func `a copy of a field that holds a struct copies that struct alone`() throws {
         let source = """
             func main() {

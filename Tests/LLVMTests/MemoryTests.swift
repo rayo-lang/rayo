@@ -63,6 +63,20 @@ struct MemoryTests {
         #expect(function.text.contains(copy))
     }
 
+    @Test func `memory that may overlap is copied between two pointers by a call of memmove`() throws {
+        let bench = Workbench()
+        let pointer = bench.context.pointerType
+        let function = bench.function(named: "f", returning: bench.context.voidType, taking: [pointer, pointer])
+        let destination = try #require(PointerValue(function.parameter(at: 0)))
+        let source = try #require(PointerValue(function.parameter(at: 1)))
+        bench.builder.moveMemory(to: destination, from: source, size: 24, alignment: 8)
+        bench.builder.returnVoid()
+
+        try bench.module.verify()
+        let move = "call void @llvm.memmove.p0.p0.i64(ptr align 8 %0, ptr align 8 %1, i64 24, i1 false)"
+        #expect(function.text.contains(move))
+    }
+
     @Test func `an element's pointer points at its index among the elements that a pointer points to`() throws {
         let bench = Workbench()
         let function = bench.function(

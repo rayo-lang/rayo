@@ -223,6 +223,18 @@ public struct Builder: ~Copyable {
         LLVMBuildMemCpy(ref, destination.ref, align, source.ref, align, size)
     }
 
+    /// Builds a call of `llvm.memmove`, which copies as `copyMemory` does, but between memory that may partly overlap.
+    public func moveMemory(
+        to destination: borrowing PointerValue,
+        from source: borrowing PointerValue,
+        size: consuming Int,
+        alignment: consuming Int
+    ) {
+        let size = LLVMConstInt(LLVMInt64TypeInContext(context.ref), UInt64(size), 0)
+        let align = UInt32(alignment)
+        LLVMBuildMemMove(ref, destination.ref, align, source.ref, align, size)
+    }
+
     /// Builds a call of `llvm.lifetime.start`, which starts the life of the stack slot `slot`, an `alloca`, with no
     /// value in it. Code uses a slot only while it lives, so slots whose lives don't overlap may share memory.
     public func startLife(of slot: PointerValue) {

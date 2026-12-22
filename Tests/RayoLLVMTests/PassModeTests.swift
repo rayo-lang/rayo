@@ -116,6 +116,31 @@ struct PassModeTests {
         }
     }
 
+    @Test func `a large value is copied with memmove to or from an address, and with memcpy between locals`() throws {
+        // Each function makes one copy, and a library keeps all three, which no code calls.
+        let source = """
+            func fromAddress(_ t: mutable &Trio, _ p: *Trio) { t = unsafe copy p.pointee }
+            func toAddress(_ t: &Trio, _ p: *Trio) { unsafe { p.pointee = copy t } }
+            func between(_ t: mutable &Trio, _ u: &Trio) { t = copy u }
+            """
+
+        // Only a place at an address may overlap part of the other.
+        let copies = [
+            (name: "fromAddress", made: "memmove", other: "memcpy"),
+            (name: "toAddress", made: "memmove", other: "memcpy"),
+            (name: "between", made: "memcpy", other: "memmove"),
+        ]
+
+        // Each function calls the one intrinsic, and not the other.
+        try withEmitted(.library(ownedProgram(source + structs))) { module in
+            for (name, made, other) in copies {
+                let function = try #require(module.functions.first { $0.name.contains(name) })
+                #expect(function.text.contains("@llvm.\(made)."))
+                #expect(!function.text.contains("@llvm.\(other)."))
+            }
+        }
+    }
+
     @Test func `a call whose argument reads its destination writes its result to a new slot, copied in after`() throws {
         // `main` passes its Trio to `relay`, and keeps what it returns in the same Trio.
         let source = """

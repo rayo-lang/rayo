@@ -321,18 +321,33 @@ extension FunctionEmitter {
     }
 
     /// Emits the copy of `value` into the place at `destination`, which holds a value of its type: whole where it is
-    /// small, and with `memcpy` where it is large.
-    func copy(_ value: consuming OperandValue, to destination: borrowing Address, with builder: borrowing Builder) {
+    /// small, and with `memcpy` where it is large, or `memmove` where the two places may partly overlap. A
+    /// caller that leaves out `overlapping` promises that they are the same place or share no memory.
+    func copy(
+        _ value: consuming OperandValue,
+        to destination: borrowing Address,
+        overlapping: consuming Bool = false,
+        with builder: borrowing Builder
+    ) {
         switch value {
         // A large value in a place is copied byte for byte, never loaded whole.
         case .place(let source) where !lowering.isSmall(source.type):
             let layout = types.layout(of: source.type)
-            builder.copyMemory(
-                to: destination.pointer,
-                from: source.pointer,
-                size: layout.size,
-                alignment: layout.alignment
-            )
+            if overlapping {
+                builder.moveMemory(
+                    to: destination.pointer,
+                    from: source.pointer,
+                    size: layout.size,
+                    alignment: layout.alignment
+                )
+            } else {
+                builder.copyMemory(
+                    to: destination.pointer,
+                    from: source.pointer,
+                    size: layout.size,
+                    alignment: layout.alignment
+                )
+            }
 
         // A small one is loaded and stored whole.
         default:

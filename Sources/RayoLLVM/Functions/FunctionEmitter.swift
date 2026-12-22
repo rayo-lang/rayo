@@ -242,13 +242,18 @@ struct FunctionEmitter {
         into destination: consuming Place?,
         with builder: borrowing Builder
     ) {
+        // Find the value, and note the local it lies in, if any.
+        let sourceLocal = operand.place?.local
         let value = value(of: operand, with: builder)
 
         // A value that no place takes is dropped.
         guard let destination else {
             return
         }
-        copy(value, to: address(of: destination, with: builder), with: builder)
+
+        // A pointer can point into the middle of another value, so only two locals are sure not to overlap in part.
+        let mayPartlyOverlap = sourceLocal == nil || destination.local == nil
+        copy(value, to: address(of: destination, with: builder), overlapping: mayPartlyOverlap, with: builder)
     }
 
     /// Emits the store of `value`, an operator's result, in `destination`, where there is one.
