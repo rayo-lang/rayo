@@ -15,10 +15,10 @@ public struct BegunAccessState: DataflowState {
         return merged
     }
 
-    /// Takes the state back to just before `effects`, those of one statement, where `entry` is the state on entry to
-    /// its block. One statement begins each access, so before it the access is begun only where `entry` says.
-    public mutating func restore(_ effects: borrowing ArraySlice<Effect>, from entry: borrowing BegunAccessState) {
-        for case .begin(let id, _) in copy effects where !entry.accesses.contains(id) {
+    /// Takes the state back to just before `effects`, those of one statement. No other statement begins the accesses
+    /// it begins, so the path that first reaches it has begun none of them.
+    public mutating func undo(_ effects: borrowing ArraySlice<Effect>) {
+        for case .begin(let id, _) in copy effects {
             accesses.remove(id)
         }
     }

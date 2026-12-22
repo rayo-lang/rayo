@@ -155,9 +155,9 @@ struct AccessExtents {
                 ending[index].append(access)
             }
 
-            // Before the statement, an access it begins is needed no more, and begun only on the paths into the block.
+            // Before the statement, an access it begins is neither needed nor begun on every path.
             needed.apply(crossed[index], in: ())
-            begun.restore(crossed[index], from: begunAtEntry)
+            begun.undo(crossed[index])
             for access in live[index] where !needed.ids.contains(access) {
                 needed.insert(access)
                 if begun.accesses.contains(access) {
@@ -166,6 +166,8 @@ struct AccessExtents {
             }
             ending[index].sort(by: >)
         }
+
+        // What is left is needed where the block begins, which holds what every path into it has begun.
         return HeldAccesses(
             atEntry: needed.ids.intersection(begunAtEntry.accesses),
             endingAfter: ending,
