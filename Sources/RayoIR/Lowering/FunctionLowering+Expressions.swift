@@ -92,7 +92,7 @@ extension FunctionLowering {
             case .borrow:
                 preconditionFailure("a borrow is lowered into the local it declares, as no operand")
             case .lendForChange:
-                preconditionFailure("a place lent for change is an argument or a reference's, as no operand")
+                preconditionFailure("a place lent for change is lent to a call or a reference, as no operand")
             }
         // An array's count is a constant, which the type of the array it counts fixes.
         case .arrayCount(let place, let count):
@@ -304,7 +304,7 @@ extension FunctionLowering {
         at range: consuming SourceLocation
     ) -> LocalID {
         let temporary = builder.newTemporary(type)
-        // Only a `ref let` borrows places, into its own local, so no branch whose value a temporary holds borrows one.
+        // Only a reference borrows places, into its own local, so no branch whose value a temporary holds borrows one.
         let destination = Destination(Place(root: .local(temporary)), at: range)
         lowerIf(condition, then, otherwise, into: destination, borrowsPlaces: false)
         return temporary
@@ -312,7 +312,7 @@ extension FunctionLowering {
 
     /// Lowers `condition` and the branches it chooses between, computing the value of the branch that runs into
     /// `destination`, or dropping it where `destination` is nil. Where the branches borrow places, each computes its
-    /// value straight into the `ref let`'s local that `destination` names.
+    /// value straight into the reference that `destination` names.
     private mutating func lowerIf(
         _ condition: consuming CheckedExpr,
         _ then: consuming CheckedBranch,

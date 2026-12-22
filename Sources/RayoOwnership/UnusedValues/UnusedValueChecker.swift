@@ -93,8 +93,14 @@ enum UnusedValueChecker {
             guard point > 0, point <= statementCount else {
                 return
             }
-            let made = effects[point - 1]
-            if let store = unreadStore(at: point - 1, making: made, followedBy: state, in: places, accesses) {
+            let store = unreadStore(
+                at: point - 1,
+                making: effects[point - 1],
+                followedBy: state,
+                in: places,
+                accesses: accesses
+            )
+            if let store {
                 stores.append(store)
             }
         }
@@ -108,7 +114,7 @@ enum UnusedValueChecker {
         making effects: borrowing ArraySlice<Effect>,
         followedBy uses: borrowing AccessUseState,
         in places: borrowing PlaceTypes,
-        _ accesses: borrowing BodyAccesses,
+        accesses: borrowing BodyAccesses,
     ) -> UnreadStore? {
         // A statement that stores a value does so last, so the code after the statement is the code after the store.
         guard case .store(let destination)? = effects.last else {

@@ -22,8 +22,8 @@ public struct BodyAccesses {
     /// Locals whose addresses may remain in use after a call returns.
     public private(set) var addressedLocals: Set<LocalID> = []
 
-    /// Where the place that each reference names may lie.
-    private var referentHolders: [LocalID: PlaceHolders] = [:]
+    /// Where the place that each reference names may lie, for each that some path gives a place.
+    public private(set) var referentHolders: [LocalID: PlaceHolders] = [:]
 
     /// Indexes every access begun in the body and records which locals have their addresses taken.
     public init(_ body: borrowing IRBody) {

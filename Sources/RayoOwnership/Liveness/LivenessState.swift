@@ -15,16 +15,20 @@ struct LivenessState: DataflowState {
     /// keeps one read, which stands for the reads on every path, so the state grows with the places a function names
     /// and not with its paths. A root is left out where its reads are its `defaultReads`.
     private var live: [PlaceRoot: [Place: LiveRead]] = [:]
-    /// Whether some path from the point leaves the function, or starts the life of a reference. A place that a
-    /// reference names outlives the reference, so code past either may read the whole of it.
-    private var outlivesReferences = false
+    /// Whether some path from the point leaves the function. A place that a reference names may outlive the call, so
+    /// its caller may read the whole of it.
+    private var leavesFunction = false
+    /// Where the place that each reference names may lie. Code that reads one of those locals reads the place.
+    private let referentHolders: [LocalID: PlaceHolders]
 
-    /// The state at the end of a function, after which no code reads any local.
-    init() {}
+    /// The state at the end of `function`, after which no code reads any local.
+    init(in function: borrowing Function) {
+        referentHolders = function.accesses.referentHolders
+    }
 
     func merged(with other: borrowing LivenessState) -> LivenessState {
         var merged = self
-        merged.outlivesReferences = outlivesReferences || other.outlivesReferences
+        merged.leavesFunction = leavesFunction || other.leavesFunction
 
         // What one side reads of a local joins what the other does.
         for (root, reads) in other.live where !root.isReferent {
@@ -92,17 +96,14 @@ struct LivenessState: DataflowState {
             assign(destination.place, in: function.places)
 
         // A declaration starts its local's life, and a retirement ends it, so no code before either reads a value the
-        // local holds after it. The place that a reference named until then lives on, and may be read whole.
+        // local holds after it. Nor does it reach a place through the name that a reference gives it later.
         case .declare(let local),
             .retire(let local):
             live[.local(local)] = nil
-            if function.places.body.locals[local.index].isReference {
-                live[.referent(of: local)] = nil
-                outlivesReferences = true
-            }
+            live[.referent(of: local)] = nil
 
         case .exit:
-            outlivesReferences = true
+            leavesFunction = true
             readReturnedParameters(of: function.places.body)
 
         // Reaching a place through an access reads it through the access's beginning, and a dependence leaves its
@@ -214,7 +215,7 @@ struct LivenessState: DataflowState {
         }
 
         // A place whose whole counts as read has no part left to add.
-        if live[root] == nil, outlivesReferences, root.isReferent {
+        if live[root] == nil, readsWholeByDefault(root) {
             return
         }
 
@@ -247,10 +248,18 @@ struct LivenessState: DataflowState {
         live[root] = reads == defaultReads(from: root) ? nil : reads
     }
 
-    /// The later reads from a root that the state leaves out: of the whole place that a reference names where that
-    /// outlives the reference, and otherwise none.
+    /// Whether a root that the state leaves out is read whole: it is the place a reference names, and code reads it
+    /// later by another name, either that of the local it lies in or one outside the function.
+    private func readsWholeByDefault(_ root: consuming PlaceRoot) -> Bool {
+        guard case .referent(let reference) = root else {
+            return false
+        }
+        return leavesFunction || referentHolders[reference]?.locals.contains { live[.local($0)] != nil } == true
+    }
+
+    /// The later reads from a root that the state leaves out: of all of it, or none.
     private func defaultReads(from root: borrowing PlaceRoot) -> [Place: LiveRead] {
-        guard outlivesReferences, root.isReferent else {
+        guard readsWholeByDefault(copy root) else {
             return [:]
         }
         let whole = Place(root: root)

@@ -32,11 +32,12 @@ public enum OwnershipChecker {
         // Share the original body's access information and backward analysis.
         let accesses = BodyAccesses(places.body)
         let effects = BodyEffects(places.body)
+        let function = LivenessState.Function(places: copy places, accesses: accesses)
         let uses = DataflowSolver.solve(
-            from: AccessUseState(),
+            from: AccessUseState(in: function),
             through: places.body,
             effects: effects,
-            knowing: LivenessState.Function(places: copy places, accesses: accesses)
+            knowing: function
         )
         let (ended, conflicts) = ExclusivityChecker.check(
             copy places,

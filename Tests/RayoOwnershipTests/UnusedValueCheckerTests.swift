@@ -170,6 +170,52 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == [])
     }
 
+    // No path from the match returns, so only the loop's own reads of the enum reach the stored value.
+    @Test(arguments: [
+        (arm: "n = 1", errors: []),
+        (arm: "n = 1\nif c { while true { look(e) } }\nn = 2", errors: []),
+        (arm: "n = 1\nn = 2", errors: ["8:19: error[E0308]: the value assigned to 'n' is never read"]),
+    ])
+    func `a value stored through a payload's name is read by a later loop that never ends and reads the enum`(
+        arm: String,
+        errors expected: [String],
+    ) throws {
+        let source = """
+            enum Event { case hit(Int), none }
+            func look(_ e: &Event) {}
+            func main() {
+                var e = Event.hit(0)
+                let c = true
+                _ = c
+                when mutable e {
+                    .hit(n) { \(arm) }
+                    .none {}
+                }
+                while true { look(e) }
+            }
+            """
+        #expect(try errors(in: source) == expected)
+    }
+
+    @Test(arguments: ["&e", "mutable e"])
+    func `a payload's name that no code uses is reported, whether the match borrows to read or to change`(
+        subject: String,
+    ) throws {
+        let source = """
+            enum Event { case hit(Int), none }
+            func main() {
+                var e = Event.hit(0)
+                when \(subject) {
+                    .hit(n) {}
+                    .none {}
+                }
+                e = .none
+                _ = consume e
+            }
+            """
+        #expect(try errors(in: source) == ["5:14: error[E0308]: the value assigned to 'n' is never read"])
+    }
+
     @Test func `a value stored through a payload's name is read where a loop matches the enum again`() throws {
         let source = """
             enum Event { case hit(Int), none }
