@@ -71,9 +71,30 @@ struct BindingChecker {
         }
 
         // Declare the local, and give it its value.
-        let type = checkLocalType(declared, of: binding)
-        let local = names.declare(binding.name, type: type, kind: LocalKind(kind), at: binding.identifier.location)
+        let local = declareLocal(of: declared, for: binding, kind: LocalKind(kind))
         return local.map { .binding($0, at: binding.identifier.location, declared.value) }
+    }
+
+    /// Declares the local of `kind` that `binding` names, of the type that `declared` gives it. The declaration fails
+    /// where nothing gives the local a type that it can have.
+    private func declareLocal(
+        of declared: borrowing Declared,
+        for binding: borrowing Binding,
+        kind: consuming LocalKind,
+    ) -> LocalID? {
+        // Declare the name as failed where the local has no type, which was reported.
+        guard let (type, typeRange) = checkLocalType(copy declared, of: copy binding) else {
+            return names.declare(binding.name, type: nil, kind: kind, at: binding.identifier.location)
+        }
+
+        // Declare the local with its type, checking that it fits on the stack.
+        return names.declare(
+            binding.name,
+            holding: type,
+            givenAt: typeRange,
+            kind: kind,
+            at: binding.identifier.location,
+        )
     }
 
     /// Reports what `binding`, declared with `kind`, can't hold of `value`, the value it is given, beyond what the
@@ -150,18 +171,21 @@ struct BindingChecker {
         return .resolved(type, range: annotation.location)
     }
 
-    /// Checks that `declared` gives the local `binding` declares a type other than Void, which fits on the stack,
-    /// reporting it when it doesn't, and returns that type.
-    private func checkLocalType(_ declared: Declared, of binding: Binding) -> RayoType? {
+    /// Checks that `declared` gives the local `binding` declares a type other than Void, reporting it when it doesn't,
+    /// and returns that type and where the source gives it.
+    private func checkLocalType(
+        _ declared: Declared,
+        of binding: Binding,
+    ) -> (type: RayoType, range: SourceLocation)? {
         switch declared {
         // No local holds a Void value.
         case .typed(.void, let typeRange, _):
             errors.report(.voidLocal(name: binding.name, type: expressions.typeName(of: .void)), at: typeRange)
             return nil
 
-        // Any other type is the local's, where the local fits on the stack.
+        // Any other type is the local's.
         case .typed(let type, let typeRange, _):
-            return declarations.fitsOnStack(type, at: typeRange, reporting: errors) ? type : nil
+            return (type, typeRange)
 
         // Without an annotation or a value, nothing gives the local a type.
         case .untyped:

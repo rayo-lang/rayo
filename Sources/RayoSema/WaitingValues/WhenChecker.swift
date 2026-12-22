@@ -180,6 +180,11 @@ struct WhenChecker: ~Copyable {
             return held(consume owned, kind: .let)
         }
 
+        // The arm takes the whole value onto the stack, so check that it fits there.
+        guard let owned = declarations.fittingOnStack(owned, reporting: errors) else {
+            return nil
+        }
+
         // Test the value where it lies.
         let read = CheckedExpr(kind: .place(place, .borrow), type: owned.type, range: owned.range)
         guard var subject = held(consume read, kind: .refLet) else {
@@ -213,9 +218,19 @@ struct WhenChecker: ~Copyable {
 
     /// Declares a hidden local of `kind` for `value`: one that holds the value, or a reference to the place it names.
     private func held(_ value: consuming CheckedExpr, kind: consuming LocalKind) -> Subject? {
-        // Declare the local under a name that no source can write.
+        // Declare the local under a name that no source can write, checking that it fits on the stack where it holds
+        // the value itself. A reference leaves the value in its place, however large it is.
         let name = "$subject\(names.locals.count)"
-        guard let local = names.declare(name, type: value.type, kind: kind, at: value.range) else {
+        let declared = switch copy kind {
+        case .refLet, .refVar:
+            names.declare(name, type: value.type, kind: copy kind, at: value.range)
+        case .let,
+            .var,
+            .ownedPayload,
+            .parameter:
+            names.declare(name, holding: value.type, givenAt: value.range, kind: copy kind, at: value.range)
+        }
+        guard let local = declared else {
             return nil
         }
 

@@ -214,6 +214,22 @@ final class NameScopes {
         return local
     }
 
+    /// Declares `name` in the innermost block as a new local of `kind` for a value of `type`, which the source gives
+    /// at `typeRange`. A type too large for the stack is reported there, and the declaration fails.
+    func declare(
+        _ name: borrowing String,
+        holding type: consuming RayoType,
+        givenAt typeRange: borrowing SourceLocation,
+        kind: consuming LocalKind,
+        at range: consuming SourceLocation,
+    ) -> LocalID? {
+        // Check the type before the name, so its error comes first where both are wrong.
+        let fits = module.declarations.fitsOnStack(copy type, at: copy typeRange, reporting: module.errors)
+
+        // A type that doesn't fit leaves the local none, so its uses report nothing more.
+        return declare(copy name, type: fits ? type : nil, kind: kind, at: range)
+    }
+
     /// Declares `name` in the innermost block as `entry`, hiding what it stood for until the block ends.
     private func declareInInnermostBlock(_ name: String, as entry: ScopeEntry) {
         blocks[blocks.count - 1].append(BlockDeclaration(name: name, declared: entry, hidden: entries[name]))
