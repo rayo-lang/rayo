@@ -57,14 +57,20 @@ struct BindingChecker {
 
     /// Checks `binding`, which a declaration of `kind` declares as a local.
     func check(_ binding: Binding, declaredWith kind: LocalBindingKind) -> CheckedStmt? {
-        // Checked before the name, so a declaration of `_` still reports its type's and its value's errors.
+        // Check the type and the value before the name, so a declaration of `_` still reports their errors.
         let declared = checkTypeAndValue(of: binding, declaredWith: kind)
 
         // A binding of `_` is reported, and declares no local.
-        guard errors.isNaming(binding.name, at: binding.identifier.location) else { return nil }
+        guard errors.isNaming(binding.name, at: binding.identifier.location) else {
+            return nil
+        }
 
-        if let value = declared.value { checkHolding(value, in: binding, declaredWith: kind) }
+        // Report what this kind of binding can't hold of its value.
+        if let value = declared.value {
+            checkHolding(value, in: binding, declaredWith: kind)
+        }
 
+        // Declare the local, and give it its value.
         let type = checkLocalType(declared, of: binding)
         let local = names.declare(binding.name, type: type, kind: LocalKind(kind), at: binding.identifier.location)
         return local.map { .binding($0, at: binding.identifier.location, declared.value) }
