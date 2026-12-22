@@ -106,9 +106,8 @@ private struct FunctionErrors {
 
     mutating func store(to destination: borrowing Destination, holding state: consuming PlaceState) {
         // Only a `let`, whether it owns its value or borrows it, is assigned at most once on each path.
-        guard let local = destination.place.local,
-              case .source(let name, let kind, _, _) = places.body.locals[local.index],
-              kind == .let || kind == .refLet else {
+        guard let local = places.namingLocal(of: destination.place), let name = local.name,
+              local.kind == .let || local.kind == .refLet else {
             return
         }
         guard state.isAssignedOnSomePath else {

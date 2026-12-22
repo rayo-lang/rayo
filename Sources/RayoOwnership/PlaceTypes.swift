@@ -6,20 +6,21 @@ struct PlaceTypes {
     let body: IRBody
     let types: TypeTable
 
-    /// A mutable match pointer always refers to its binding. User pointers can point anywhere.
-    func tracked(_ place: consuming Place) -> Place? {
-        guard case .pointee(let pointer) = place.root else {
-            return consume place
-        }
-        guard let binding = body.mutableBindings[pointer] else {
-            return nil
-        }
-        return Place(root: .local(binding), steps: place.steps)
-    }
-
     /// The fields of the struct at `place`. Lowering steps into a field only of a struct, so the place must hold one.
     func fields(ofStructAt place: borrowing Place) -> [Field] {
         types.fields(of: type(of: place))
+    }
+
+    /// The local that the source names `place` by, a reference included, or nil where the place lies at a pointer's
+    /// address, which the compiler doesn't track.
+    func namingLocal(of place: borrowing Place) -> IRLocal? {
+        switch place.root {
+        case .local(let local),
+            .referent(let local):
+            body.locals[local.index]
+        case .pointee:
+            nil
+        }
     }
 
     /// The name of `place` as the source writes it, such as `e.stats.hp` or `e.slots[0]`, or nil where its local is a
@@ -27,7 +28,7 @@ struct PlaceTypes {
     /// array, since the IR keeps no source for the index.
     func sourceName(of place: borrowing Place) -> String? {
         // A temporary has no name in the source, and the IR keeps none for the pointer a place lies at.
-        guard let local = place.local, case .source(let name, _, _, _) = body.locals[local.index] else {
+        guard let name = namingLocal(of: place)?.name else {
             return nil
         }
         return name + writtenSteps(of: place, from: 0).text

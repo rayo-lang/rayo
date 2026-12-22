@@ -82,6 +82,8 @@ public enum IRPrinter {
         switch local {
         case .source(let name, let kind, let type, let range):
             "\(kind.keyword) %\(id) \(name): \(kind.spelling(of: type)) \(text(of: range))"
+        case .reference(let name, let referent, let kind, let range):
+            "\(kind == .read ? "ref" : "ref var") %\(id) \(name): \(referent) \(text(of: range))"
         case .temporary(let type):
             "temp %\(id): \(type)"
         }
@@ -240,8 +242,9 @@ public enum IRPrinter {
         let root = switch place.root {
         case .local(let local):
             "%\(local.index)"
-        case .pointee(let pointer):
-            "*%\(pointer.index)"
+        case .pointee(let holder),
+            .referent(let holder):
+            "*%\(holder.index)"
         }
         return root + steps.joined()
     }

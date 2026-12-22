@@ -31,6 +31,11 @@ struct FunctionBuilder: ~Copyable {
         return IRBody(locals: locals, blocks: blocks)
     }
 
+    /// Whether `local` names a place, whose address it holds.
+    func isReference(_ local: borrowing LocalID) -> Bool {
+        locals[local.index].isReference
+    }
+
     mutating func newBlock() -> BlockID {
         blocks.append(PendingBlock())
         return BlockID(index: blocks.count - 1)

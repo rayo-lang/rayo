@@ -69,13 +69,16 @@ struct AccessConflicts {
     /// Reports each access in `live` that conflicts with a use that `reach`es `place`, which the source names at
     /// `range`: each that overlaps `place`, where it or the use may change its place. Accesses that the use conflicts
     /// with in the same way, such as the borrows of one place on two paths, are one error, with a note for each.
+    ///
+    /// Only accesses from the same root conflict. The access that a reference depends on guards the place it names
+    /// against every other name for it, and the compiler doesn't track what a pointer leads to.
     private mutating func check(
         _ reach: consuming Reach,
         of place: consuming Place,
         at range: consuming SourceLocation,
         against live: borrowing Set<AccessID>,
     ) {
-        guard let place = places.tracked(place) else {
+        if case .pointee = place.root {
             return
         }
 
@@ -84,14 +87,14 @@ struct AccessConflicts {
             guard let held = accesses[id] else {
                 preconditionFailure("a\(id.index) is live, but nothing begins it")
             }
-            guard let borrowedPlace = places.tracked(held.place), borrowedPlace.mayOverlap(place),
+            guard held.place.root == place.root, held.place.mayOverlap(place),
                   reach.kind == .modify || held.kind == .modify
             else {
                 continue
             }
 
             // A live modify access forbids any other access, and a live read access forbids a change or a move.
-            let (name, borrowed) = (name(of: place), name(of: borrowedPlace))
+            let (name, borrowed) = (name(of: place), name(of: held.place))
             let code: ErrorCode = switch (held.kind, reach) {
             case (.modify, _):
                 .usedWhileMutablyBorrowed(name: name, borrowed: borrowed)

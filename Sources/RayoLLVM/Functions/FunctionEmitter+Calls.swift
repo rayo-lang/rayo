@@ -90,7 +90,7 @@ extension FunctionEmitter {
             case .access(let id):
                 begun(id).place as Place?
             }
-            return place?.mayOverlap(destination) ?? false
+            return place.map { bodyAccesses.mayOverlap($0, destination) } ?? false
         }
     }
 
@@ -101,8 +101,8 @@ extension FunctionEmitter {
         passing arguments: borrowing [CallArgument]
     ) -> Bool {
         // A pointer may lead the callee to an addressed local, or to a place that itself lies at an address.
-        guard let local = bodyAccesses.local(holding: copy destination),
-              !bodyAccesses.addressedLocals.contains(local) else {
+        let holders = bodyAccesses.holders(of: destination)
+        guard !holders.includePointee, holders.locals.isDisjoint(with: bodyAccesses.addressedLocals) else {
             return false
         }
         return !anyOf(arguments, overlaps: destination)

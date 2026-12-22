@@ -36,7 +36,7 @@ public enum OwnershipChecker {
             from: AccessUseState(),
             through: places.body,
             effects: effects,
-            knowing: copy places
+            knowing: LivenessState.Function(places: copy places, accesses: accesses)
         )
         let (ended, conflicts) = ExclusivityChecker.check(
             copy places,

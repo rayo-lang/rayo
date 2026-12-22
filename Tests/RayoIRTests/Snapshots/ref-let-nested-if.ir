@@ -21,20 +21,20 @@ bb1:
   branch read %1 @6:23-6:24, bb4, bb5
 bb2:
   begin a2 read %2 @6:53-6:55
-  %4 @6:9-6:10 = operand read %2 @6:53-6:55 @6:53-6:55
+  %4 @6:9-6:10 = call builtin ptr(to: &Int)(a2) @6:53-6:55
   depend %4 on a2
   goto bb3
 bb3:
-  _ = call "std.print(_: Int)"(read %4 @7:7-7:8) @7:1-7:9
+  _ = call "std.print(_: Int)"(read *%4 @7:7-7:8) @7:1-7:9
   return
 bb4:
   begin a0 read %2 @6:27-6:29
-  %4 @6:9-6:10 = operand read %2 @6:27-6:29 @6:27-6:29
+  %4 @6:9-6:10 = call builtin ptr(to: &Int)(a0) @6:27-6:29
   depend %4 on a0
   goto bb6
 bb5:
   begin a1 read %3 @6:39-6:41
-  %4 @6:9-6:10 = operand read %3 @6:39-6:41 @6:39-6:41
+  %4 @6:9-6:10 = call builtin ptr(to: &Int)(a1) @6:39-6:41
   depend %4 on a1
   goto bb6
 bb6:

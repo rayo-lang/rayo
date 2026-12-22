@@ -117,8 +117,9 @@ extension FunctionEmitter {
         case .local(let local):
             return Address(pointer: places[local.index], type: body.locals[local.index].type)
 
-        // The place at a pointer's address lies where the pointer that the local holds points.
-        case .pointee(let local):
+        // The place at an address lies where the pointer that the local holds points.
+        case .pointee(let local),
+            .referent(let local):
             let holder = Address(pointer: places[local.index], type: body.locals[local.index].type)
             guard case .pointer(let pointee) = holder.type,
                   let pointer = PointerValue(whole(.place(holder), with: builder))

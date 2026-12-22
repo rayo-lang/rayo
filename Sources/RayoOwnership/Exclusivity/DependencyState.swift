@@ -5,8 +5,8 @@ import RayoIR
 /// the place it reaches.
 ///
 /// A value comes to depend on an access only where a dependence says so. A value stored anew depends on nothing, since
-/// a value the IR computes, copies or moves carries no dependence of its own: a `ref let`'s value is its one source,
-/// and it can't be moved.
+/// a value the IR computes, copies or moves carries no dependence of its own: a reference is its one source, and it
+/// can't be moved.
 struct DependencyState: DataflowState {
     /// The accesses each local's value depends on, indexed by `LocalID`, wherever in the local the value lies. Blocks
     /// change few locals, so their states share the rest.
@@ -45,15 +45,16 @@ struct DependencyState: DataflowState {
         // The value at the place now depends on the access too, and on what the access depends on.
         case .depend(let place, let id):
             guard let local = place.local else {
-                preconditionFailure("only a 'ref let's local depends on an access")
+                preconditionFailure("only a reference depends on an access")
             }
             localDependencies[local.index].formUnion(dependencies(of: id).union([id]))
 
-        // A reborrow through a match pointer keeps the access that supplied the pointer alive.
+        // A reborrow through a reference keeps the access that the reference depends on alive.
         case .begin(let id, let access):
             switch access.place.root {
             case .local(let local),
-                .pointee(let local):
+                .pointee(let local),
+                .referent(let local):
                 accessDependencies[id.index] = dependencies(of: local)
             }
 

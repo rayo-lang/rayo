@@ -25,14 +25,13 @@ enum MoveChecker {
     /// The error at `effect` where it moves a value out of a place that can't give it up, or nil where it doesn't.
     private static func error(at effect: consuming Effect, in places: borrowing PlaceTypes) -> Diagnostic? {
         // Only a move takes a value out of its place, and one out of a place that can give its value up is allowed.
-        guard case .move(let storage, let range) = effect else {
+        guard case .move(let place, let range) = effect else {
             return nil
         }
-        guard let place = places.tracked(storage), let local = place.local else {
+        guard let root = places.namingLocal(of: place) else {
             return Diagnostic(.moveFromPointee, at: range)
         }
 
-        let root = places.body.locals[local.index]
         let source = MoveSource(holder: root.holder, liesInElement: place.steps.contains(where: \.isElement))
         guard !source.allowsMove else {
             return nil
@@ -45,8 +44,7 @@ enum MoveChecker {
         }
 
         // Any other place that can't give its value up lies in a local of the source that doesn't own its value.
-        guard case .source(let local, let kind, _, _) = root,
-              let name = places.sourceName(of: place) else {
+        guard let local = root.name, let kind = root.kind, let name = places.sourceName(of: place) else {
             preconditionFailure("a temporary owns its value, and a local of the source names each place inside it")
         }
 
@@ -106,12 +104,7 @@ private extension IRLocal {
     /// What the local holds a place as: a local of the kind the source declares it with, or a temporary that lowering
     /// adds.
     var holder: MoveSource.Holder {
-        switch self {
-        case .source(_, let kind, _, _):
-            .local(kind)
-        case .temporary:
-            .temporary
-        }
+        kind.map(MoveSource.Holder.local) ?? .temporary
     }
 }
 

@@ -82,19 +82,6 @@ extension FunctionLowering {
         at range: consuming SourceLocation,
         givenBy value: consuming CheckedExpr?
     ) {
-        if let value, case .place(let source, .lendForChange) = value.kind {
-            let borrowed = place(of: source)
-            // A nested match reborrows its payload and keeps the enclosing match live.
-            let access = builder.begin(Access(.modify, to: borrowed, at: copy range))
-            let pointer = mutablePointer(for: local, to: value.type)
-            let address = Place(root: .local(pointer))
-            let callee = Callee.builtin(.address(of: value.type, lent: .mutable))
-            let addressOfSubject = Rvalue.call(callee, arguments: [.access(access)])
-            let destination = Destination(address, at: copy range)
-            builder.emit(addressOfSubject, into: destination, range: range)
-            builder.emit(.depend(address, on: access))
-            return
-        }
         builder.emit(.declare(local))
 
         // A local declared without a value holds none until it is assigned.
@@ -102,17 +89,6 @@ extension FunctionLowering {
             return
         }
         compute(value, into: Destination(Place(root: .local(local)), at: range))
-    }
-
-    /// All alternatives of a grouped arm initialize the same pointer on separate control flow paths.
-    private mutating func mutablePointer(for local: consuming LocalID, to type: consuming RayoType) -> LocalID {
-        if let pointer = mutablePointers[local] {
-            builder.emit(.declare(pointer))
-            return pointer
-        }
-        let pointer = builder.newTemporary(.pointer(consume type))
-        mutablePointers[local] = pointer
-        return pointer
     }
 
     /// Leaves the function with `value`.
