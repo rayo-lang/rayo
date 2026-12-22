@@ -76,7 +76,7 @@ struct BindingChecker {
     }
 
     /// Declares the local of `kind` that `binding` names, of the type that `declared` gives it. The declaration fails
-    /// where nothing gives the local a type that it can have.
+    /// where nothing gives the local a type that it can have, or where the type is too large for the stack.
     private func declareLocal(
         of declared: borrowing Declared,
         for binding: borrowing Binding,

@@ -226,7 +226,7 @@ final class NameScopes {
         // Check the type before the name, so its error comes first where both are wrong.
         let fits = module.declarations.fitsOnStack(copy type, at: copy typeRange, reporting: module.errors)
 
-        // A type that doesn't fit leaves the local none, so its uses report nothing more.
+        // Declare the name as failed where the type doesn't fit, so its uses report nothing more.
         return declare(copy name, type: fits ? type : nil, kind: kind, at: range)
     }
 
