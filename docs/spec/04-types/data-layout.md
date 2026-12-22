@@ -40,7 +40,7 @@ func main() {
 - locals;
 - parameters;
 - result, which lies on its caller's stack;
-- temporaries, each of which holds a value that no local holds, such as a call's result whose field the code reads, or the value that `_ =` drops.
+- temporaries, each of which holds a value that no local holds, such as a call's result whose field the code reads, the value that a `when` takes as its subject, or the value that `_ =` drops.
 
 **A larger value is a compile error where the source gives its type**: at a local's type annotation, or at its value where it has none, and at a parameter's or a result's written type. A temporary's error is at the expression that makes it. A type may still be larger than the bound, since a value of it that never lies on the stack takes no stack.
 
