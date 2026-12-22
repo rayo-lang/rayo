@@ -154,8 +154,9 @@ struct PassModeTests {
             """, copies: 1),
         // The destination itself lies at an address, though the call takes no pointer.
         ("func replace(_ p: *Trio) { unsafe { p.pointee = make(3) } }", copies: 1),
-        // No code takes the destination's address.
+        // No code takes the destination's address, nor that of the local a `when` matches.
         ("func replace(_ t: mutable &Trio) { t = make(3) }", copies: 0),
+        ("func replace(_ e: mutable &Event) { when mutable e { .moved(t) { t = make(3) } .stopped {} } }", copies: 0),
     ])
     func `a call writes its result straight into its destination only where no pointer may reach it`(
         replace: String,

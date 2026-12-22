@@ -8,6 +8,9 @@ public struct BodyAccesses {
     /// Locals whose addresses may remain in use after a call returns.
     public private(set) var addressedLocals: Set<LocalID> = []
 
+    /// The place that each pointer of a mutable match points to.
+    private var matchedPlaces: [LocalID: Place] = [:]
+
     /// Indexes every access begun in the body and records which locals have their addresses taken.
     public init(_ body: borrowing IRBody) {
         // Index the accesses, and set aside the places whose addresses a call may keep.
@@ -22,17 +25,32 @@ public struct BodyAccesses {
             }
         }
 
-        // Most bodies take no address, so only the others look for the locals that hold those places.
-        guard !addressedPlaces.isEmpty else {
-            return
-        }
-        let subjects = matchedPlaces(in: body)
-        addressedLocals = Set(addressedPlaces.compactMap { Self.local(holding: $0, among: subjects) })
+        // Find those places' locals once every match pointer has its place.
+        matchedPlaces = matchedPlaces(in: body)
+        addressedLocals = Set(addressedPlaces.compactMap { local(holding: $0) })
     }
 
-    /// The place that each pointer of a mutable match points to. Grouped alternatives share a pointer, and point it to
-    /// parts of one subject.
+    /// The local whose storage holds `place`, following each pointer of a mutable match to the place it matched. A
+    /// pointer from the source can point anywhere, so a place at its address has none.
+    public func local(holding place: consuming Place) -> LocalID? {
+        var place = place
+        while case .pointee(let pointer) = place.root {
+            guard let matched = matchedPlaces[pointer] else {
+                return nil
+            }
+            place = matched
+        }
+        return place.local
+    }
+
+    /// The place each match pointer of `body` depends on its access to. Grouped alternatives share a pointer, and
+    /// point it to parts of one subject, so any of them leads to the same local.
     private func matchedPlaces(in body: borrowing IRBody) -> [LocalID: Place] {
+        // Most bodies match nothing for change, so they need no walk.
+        guard !body.mutableBindings.isEmpty else {
+            return [:]
+        }
+
         var places: [LocalID: Place] = [:]
         for block in body.blocks {
             for case .depend(let holder, let id) in block.statements {
@@ -42,19 +60,6 @@ public struct BodyAccesses {
             }
         }
         return places
-    }
-
-    /// The local whose storage holds `place`, following each match pointer to its subject. A pointer from the source
-    /// can point anywhere, so a place at its address has none.
-    private static func local(holding place: consuming Place, among subjects: borrowing [LocalID: Place]) -> LocalID? {
-        var place = place
-        while case .pointee(let pointer) = place.root {
-            guard let subject = subjects[pointer] else {
-                return nil
-            }
-            place = subject
-        }
-        return place.local
     }
 
     /// The access begun with this ID, or `nil` if the body never begins it.

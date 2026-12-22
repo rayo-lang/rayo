@@ -101,7 +101,8 @@ extension FunctionEmitter {
         passing arguments: borrowing [CallArgument]
     ) -> Bool {
         // A pointer may lead the callee to an addressed local, or to a place that itself lies at an address.
-        guard let local = destination.local, !addressedLocals.contains(local) else {
+        guard let local = bodyAccesses.local(holding: copy destination),
+              !bodyAccesses.addressedLocals.contains(local) else {
             return false
         }
         return !anyOf(arguments, overlaps: destination)
