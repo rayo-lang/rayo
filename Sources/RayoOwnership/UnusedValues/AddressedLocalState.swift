@@ -11,7 +11,7 @@ struct AddressedLocalState: DataflowState {
 
     /// The state on entry to `body`, where no path has lent any local yet.
     init(entering body: borrowing IRBody) {
-        locals = LocalSet(localCount: body.locals.count)
+        locals = LocalSet(count: body.locals.count)
     }
 
     func merged(with other: borrowing AddressedLocalState) -> AddressedLocalState {

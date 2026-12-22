@@ -166,4 +166,12 @@ struct BorrowTests {
     func `a move out of a 'ref let' is reported, with the copy to write`(body: String, message: String) {
         #expect(reports(ofMain: body) == [message])
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `the borrows of a long chain of branches are checked in about the time the same chain takes without them`() {
+        // Each branch borrows `x` anew, and `r` keeps every one of the borrows live until its last use.
+        let branches = (0..<800).map { "if n == \($0) { &x } else " }.joined()
+        let body = "    let n = 3\n    let x = 1\n    ref let r = \(branches){ &x }\n    print(r)"
+        #expect(reports(ofMain: body) == [])
+    }
 }

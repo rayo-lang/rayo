@@ -41,17 +41,18 @@ public struct DataflowSolver<State: DataflowState> {
         return DataflowResults(effects: effects, function: function, boundaryStates: solver.boundaryStates)
     }
 
-    /// Carries the state through `body` as `solve(from:through:knowing:)` does, but has `cross` take it across each
-    /// block, given the block and its effects, as applying all of them in the state's direction would. The last time
-    /// `cross` crosses a block, the state is the one the block settles on, since a block whose boundary state changes
-    /// waits to be crossed again.
+    /// Carries the state through `body` as `solve(from:through:effects:knowing:)` does, but has `cross` take it across
+    /// each block, given the block and its effects, from the block's boundary in the state's direction to its other
+    /// end. The last time `cross` crosses a block, the state is the one the block settles on, since a block whose
+    /// boundary state changes waits to be crossed again.
     @inlinable public static func solve(
         from start: consuming State,
         through body: consuming IRBody,
+        effects: consuming BodyEffects,
         knowing function: consuming State.Function,
         crossingEachBlock cross: borrowing (BlockID, inout State, BlockEffects) -> Void,
     ) {
-        var solver = DataflowSolver(from: start, through: body, effects: BodyEffects(body), knowing: function)
+        var solver = DataflowSolver(from: start, through: body, effects: effects, knowing: function)
         solver.settle(crossingEachBlock: cross)
     }
 

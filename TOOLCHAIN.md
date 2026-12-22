@@ -91,6 +91,7 @@ Each benchmark runs `rayoc` to one stop point over one program, and is named `st
 - `loop-nest-D` is a `main` of D loops, each in the body of the loop around it, and each testing a `let`: 5 lines.
 - `loop-call-nest-D` is a `main` of D loops, each in the body of the loop around it, the innermost printing the result of D calls, each an argument of the call around it: 7 lines.
 - `if-chain-M` is a `main` of M `if`s in a row, each testing a `var` and storing in it, so each adds the same few blocks: M + 4 lines.
+- `borrow-chain-M` is a `main` that binds a `ref let` to a chain of M `if`s, each in the `else` of the one before it, and each branch borrowing the same `let`: 5 lines.
 - `small-functions-M` is a `main` that prints the result of a call to each of M functions, each summing in a loop, so each adds the same small body: 11 M + 2 lines.
 - `small-functions-30-files-M` splits the same source across 30 files at function boundaries. One invocation checks all files together. This workload runs for sizes of at least 30.
 

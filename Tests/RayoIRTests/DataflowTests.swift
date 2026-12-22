@@ -71,7 +71,12 @@ struct DataflowTests {
 
         var lastStarts = [Set<Int>?](repeating: nil, count: body.blocks.count)
         var crossings = 0
-        DataflowSolver.solve(from: start, through: body, knowing: ()) { block, state, effects in
+        DataflowSolver.solve(
+            from: start,
+            through: body,
+            effects: BodyEffects(body),
+            knowing: ()
+        ) { block, state, effects in
             lastStarts[block.index] = state.lines
             crossings += 1
             state.apply(effects.all, in: ())
