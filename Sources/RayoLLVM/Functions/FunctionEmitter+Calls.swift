@@ -94,6 +94,19 @@ extension FunctionEmitter {
         }
     }
 
+    /// Whether a call passed `arguments` may write its result straight into `destination`. The callee must have no
+    /// other way to reach the destination's memory, since LLVM is told that it has none.
+    private func mayWriteResult(
+        into destination: borrowing Place,
+        passing arguments: borrowing [CallArgument]
+    ) -> Bool {
+        // A pointer may lead the callee to an addressed local, or to a place that itself lies at an address.
+        guard let local = destination.local, !addressedLocals.contains(local) else {
+            return false
+        }
+        return !anyOf(arguments, overlaps: destination)
+    }
+
     /// The access `id`, which every path to its use has begun.
     private func begun(_ id: consuming AccessID) -> BegunAccess {
         guard let access = accesses[id] else {
@@ -103,8 +116,8 @@ extension FunctionEmitter {
     }
 
     /// Emits a call of `target`, whose result is written to a slot, with `arguments`, the values that
-    /// `callArguments` pass. The slot is `destination`'s place, at `address`, where nothing the call reads shares it,
-    /// and otherwise a new one, copied into the destination after.
+    /// `callArguments` pass. The slot is `destination`'s place, at `address`, where nothing else leads the callee to
+    /// it, and otherwise a new one, copied into the destination after.
     private func callWritingSlot(
         of target: borrowing DeclaredFunction,
         passing arguments: borrowing [OperandValue],
@@ -113,14 +126,14 @@ extension FunctionEmitter {
         at address: consuming Address?,
         with builder: borrowing Builder,
     ) {
-        // A destination that no argument reads takes the result straight from the call.
-        if let destination, let address, !anyOf(callArguments, overlaps: destination) {
+        // A destination that only the result reaches takes it straight from the call.
+        if let destination, let address, mayWriteResult(into: destination, passing: callArguments) {
             emitCall(of: target, passing: arguments, resultSlot: address, with: builder)
             return
         }
 
-        // Any other result is written to a new slot, since the call reads the arguments as it writes the result, and
-        // copied into its destination, if any, once the call returns.
+        // Any other result is written to a new slot, since the call may read the destination as it writes the result,
+        // and copied into the destination, if any, once the call returns.
         let slot = newTemporarySlot(of: target.signature.resultType, with: builder)
         emitCall(of: target, passing: arguments, resultSlot: slot, with: builder)
         if let address {

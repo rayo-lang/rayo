@@ -10,15 +10,51 @@ public struct BodyAccesses {
 
     /// Indexes every access begun in the body and records which locals have their addresses taken.
     public init(_ body: borrowing IRBody) {
+        // Index the accesses, and set aside the places whose addresses a call may keep.
+        var addressedPlaces: [Place] = []
         for block in body.blocks {
             for case .begin(let id, let access) in block.statements {
                 accesses[id] = access
                 capacity = max(capacity, id.index + 1)
-                if access.isAddressed, let local = access.place.local {
-                    addressedLocals.insert(local)
+                if access.isAddressed {
+                    addressedPlaces.append(access.place)
                 }
             }
         }
+
+        // Most bodies take no address, so only the others look for the locals that hold those places.
+        guard !addressedPlaces.isEmpty else {
+            return
+        }
+        let subjects = matchedPlaces(in: body)
+        addressedLocals = Set(addressedPlaces.compactMap { Self.local(holding: $0, among: subjects) })
+    }
+
+    /// The place that each pointer of a mutable match points to. Grouped alternatives share a pointer, and point it to
+    /// parts of one subject.
+    private func matchedPlaces(in body: borrowing IRBody) -> [LocalID: Place] {
+        var places: [LocalID: Place] = [:]
+        for block in body.blocks {
+            for case .depend(let holder, let id) in block.statements {
+                if let pointer = holder.local, body.mutableBindings[pointer] != nil {
+                    places[pointer] = accesses[id]?.place
+                }
+            }
+        }
+        return places
+    }
+
+    /// The local whose storage holds `place`, following each match pointer to its subject. A pointer from the source
+    /// can point anywhere, so a place at its address has none.
+    private static func local(holding place: consuming Place, among subjects: borrowing [LocalID: Place]) -> LocalID? {
+        var place = place
+        while case .pointee(let pointer) = place.root {
+            guard let subject = subjects[pointer] else {
+                return nil
+            }
+            place = subject
+        }
+        return place.local
     }
 
     /// The access begun with this ID, or `nil` if the body never begins it.

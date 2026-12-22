@@ -111,6 +111,43 @@ struct CallTests {
         #expect(try run(source + functions + programStructs, in: build) == .init(printed: "2\n1\nfalse\n"))
     }
 
+    @Test(arguments: [Build.debug, .release])
+    func `a large result is built from what a pointer to its destination reads there before the call`(
+        build: Build,
+    ) throws {
+        // `reversed` calls itself, so a release build keeps the call, which writes a result of 16 Ints as it reads the
+        // 16 Ints of `row` through the pointer.
+        let source = """
+            func main() {
+                var row = counted(1)
+                let p = unsafe ptr(to: mutable row)
+                row = reversed(p, after: 3)
+                print(row.c[2])
+                print(row.d[0])
+                print(row.d[3])
+            }
+            func counted(_ n: Int) -> Row {
+                if n > 1 {
+                    return counted(n - 1)
+                }
+                return Row(a: [n, 2, 3, 4], b: [5, 6, 7, 8], c: [9, 10, 11, 12], d: [13, 14, 15, 16])
+            }
+            func reversed(_ p: *Row, after n: Int) -> Row {
+                if n > 0 {
+                    return reversed(p, after: n - 1)
+                }
+                return unsafe Row(
+                    a: [p.pointee.d[3], p.pointee.d[2], p.pointee.d[1], p.pointee.d[0]],
+                    b: [p.pointee.c[3], p.pointee.c[2], p.pointee.c[1], p.pointee.c[0]],
+                    c: [p.pointee.b[3], p.pointee.b[2], p.pointee.b[1], p.pointee.b[0]],
+                    d: [p.pointee.a[3], p.pointee.a[2], p.pointee.a[1], p.pointee.a[0]]
+                )
+            }
+            struct Row(var a: [4 of Int], var b: [4 of Int], var c: [4 of Int], var d: [4 of Int])
+            """
+        #expect(try run(source, in: build) == .init(printed: "6\n4\n1\n"))
+    }
+
     @Test func `a call with no destination still runs its function, whatever its result`() throws {
         // `double` prints the Int it is passed, and `trio` adds 1 to the one it is passed, which overflows.
         let source = """

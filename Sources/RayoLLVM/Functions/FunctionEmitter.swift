@@ -82,6 +82,8 @@ struct FunctionEmitter {
     let marksSlotLives: Bool
     /// The local that every `return` returns whole, which lies in the caller's result slot, or nil where there is none.
     let returned: LocalID?
+    /// The locals that a pointer may reach at any point of the body.
+    let addressedLocals: Set<LocalID>
     /// The pointer to each local's place, indexed by `LocalID`.
     var places: [PointerValue] = []
     var blocks: [LLVM.BasicBlock] = []
@@ -100,6 +102,7 @@ struct FunctionEmitter {
         runtimeDeclarations: consuming RuntimeDeclarations,
         in program: borrowing ModuleEmitter,
     ) {
+        addressedLocals = BodyAccesses(body).addressedLocals
         self.body = body
         self.declaration = declaration
         llvmFunction = declared.function
