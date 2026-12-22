@@ -149,35 +149,61 @@ struct WhenChecker: ~Copyable {
 
     private var truth: CheckedExpr { CheckedExpr(kind: .boolLiteral(true), type: .bool, range: range) }
 
+    /// What the match inspects: the value or the place that `syntax` gives it, held for as long as the arms run.
     private func subject(of syntax: consuming Expr) -> Subject? {
-        guard let value = expressions.value(of: syntax) else { return nil }
+        // Check the subject on its own, since how it is written says how the match takes it.
+        guard let value = expressions.value(of: syntax) else {
+            return nil
+        }
+
+        // Hold what it gives: a value, or a reference to a place the match borrows.
         switch value {
         case .typed(let owned):
-            if case .consume(let place) = owned.kind, !place.liesInTemporary {
-                let read = CheckedExpr(kind: .place(place, .borrow), type: owned.type, range: owned.range)
-                guard var subject = held(consume read, kind: .refLet) else { return nil }
-                subject.kind = .let
-                subject.move = owned
-                return subject
-            }
-            return held(consume owned, kind: .let)
+            return subject(taking: consume owned)
         case .waiting(let mutable as MutablyLentPlace):
             return held(mutable.placeExpression, kind: .refVar)
         case .waiting(let borrow as LentPlace):
-            if borrow.place.liesInTemporary {
-                guard var temporary = held(borrow.placeExpression(as: .lend), kind: .let) else { return nil }
-                temporary.kind = .refLet
-                return temporary
-            }
-            return held(borrow.placeExpression(as: .borrow), kind: .refLet)
+            return subject(borrowing: borrow)
         case .waiting(let bare as BarePlace):
             let position = Position.matchSubject(borrowAllowed(for: bare.place))
-            guard let settled = expressions.given(bare, to: position) else { return nil }
-            return held(consume settled, kind: .let)
+            return expressions.given(bare, to: position).flatMap { held($0, kind: .let) }
         default:
-            guard let settled = expressions.settled(value, toward: nil, at: .matchSubject(.none)) else { return nil }
-            return held(consume settled, kind: .let)
+            return expressions.settled(value, toward: nil, at: .matchSubject(.none)).flatMap { held($0, kind: .let) }
         }
+    }
+
+    /// The subject of a match that takes `owned`. A value that moves out of a place stays there while the arms are
+    /// tested, and moves into the arm they select.
+    private func subject(taking owned: consuming CheckedExpr) -> Subject? {
+        // Hold a value that moves out of no place.
+        guard case .consume(let place) = owned.kind, !place.liesInTemporary else {
+            return held(consume owned, kind: .let)
+        }
+
+        // Test the value where it lies.
+        let read = CheckedExpr(kind: .place(place, .borrow), type: owned.type, range: owned.range)
+        guard var subject = held(consume read, kind: .refLet) else {
+            return nil
+        }
+
+        // The selected arm then owns what it takes from the value.
+        subject.kind = .let
+        subject.move = consume owned
+        return subject
+    }
+
+    /// The subject of a match that borrows what `borrow` lends. A temporary has no place of its own to stay in, so the
+    /// match holds it, and still lends its parts to the arms.
+    private func subject(borrowing borrow: borrowing LentPlace) -> Subject? {
+        // Refer to a place that lasts as long as the match.
+        guard borrow.place.liesInTemporary else {
+            return held(borrow.placeExpression(as: .borrow), kind: .refLet)
+        }
+
+        // Hold a temporary, and lend its parts as a borrowed place's are lent.
+        var temporary = held(borrow.placeExpression(as: .lend), kind: .let)
+        temporary?.kind = .refLet
+        return temporary
     }
 
     private func borrowAllowed(for place: borrowing CheckedPlace) -> Position.MatchBorrow {
@@ -185,9 +211,15 @@ struct WhenChecker: ~Copyable {
         return rules.refusal(toLend: place) == nil ? .mutable : .shared
     }
 
+    /// Declares a hidden local of `kind` for `value`: one that holds the value, or a reference to the place it names.
     private func held(_ value: consuming CheckedExpr, kind: consuming LocalKind) -> Subject? {
+        // Declare the local under a name that no source can write.
         let name = "$subject\(names.locals.count)"
-        guard let local = names.declare(name, type: value.type, kind: kind, at: value.range) else { return nil }
+        guard let local = names.declare(name, type: value.type, kind: kind, at: value.range) else {
+            return nil
+        }
+
+        // Inspect the local in place of the value from here on.
         let place = CheckedPlace(root: .local(local, range: value.range))
         let type = value.type
         let binding = CheckedStmt.binding(local, at: value.range, consume value)
