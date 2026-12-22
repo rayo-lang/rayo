@@ -78,8 +78,7 @@ struct LLVMTypes {
     func scalars(of type: consuming RayoType) -> [Scalar] {
         switch type {
         // An integer, a Bool or a pointer is a scalar of its own.
-        case .scalar,
-            .pointer:
+        case .scalar, .pointer:
             [Scalar(steps: [], type: type)]
 
         // Void holds nothing.
@@ -100,15 +99,18 @@ struct LLVMTypes {
 
     /// The scalars of an array of `count` values of `element`: each element's in turn, each lying inside its element.
     private func scalars(ofArrayOf count: borrowing Int, _ element: consuming RayoType) -> [Scalar] {
+        // An array of no elements holds nothing.
         guard count > 0 else {
             return []
         }
+
         // An element with no scalars leaves none to list, however many elements there are, so they aren't walked.
         let elementScalars = scalars(of: element)
         guard !elementScalars.isEmpty else {
             return []
         }
 
+        // List the element's scalars once for each index.
         return (0..<count).flatMap { index in
             elementScalars.map { Scalar(steps: [.element(index)] + $0.steps, type: $0.type) }
         }
@@ -118,8 +120,7 @@ struct LLVMTypes {
     /// array of any count, since it counts an element's scalars once.
     func scalarCount(of type: consuming RayoType) -> Int {
         switch type {
-        case .scalar,
-            .pointer:
+        case .scalar, .pointer:
             1
         case .void:
             0

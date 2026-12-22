@@ -27,6 +27,7 @@ extension FunctionEmitter {
     /// Emits the return of `value`'s scalars: of nothing where it has none, of its one scalar, or of a struct of
     /// them all.
     private func returnDirectly(_ value: consuming OperandValue, with builder: borrowing Builder) {
+        // Load the scalars from where the value lies.
         let scalars = scalars(of: value, with: builder)
 
         // A value of more than one scalar returns them in the signature's struct.

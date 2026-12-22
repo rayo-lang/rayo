@@ -164,6 +164,8 @@ extension FunctionEmitter {
                 filledSlots.append(slot)
             }
         }
+
+        // Call the function with them.
         let result = builder.call(
             target.function,
             llvmArguments,
@@ -186,8 +188,7 @@ extension FunctionEmitter {
     ) -> (arguments: [AnyValue], filledSlot: PointerValue?) {
         switch passing {
         // An extended scalar is passed as it is, and the call's attribute has LLVM extend it.
-        case .direct,
-            .extended:
+        case .direct, .extended:
             (scalars(of: argument, with: builder), nil)
         case .callerPlace:
             ([placePointer(of: argument)], nil)

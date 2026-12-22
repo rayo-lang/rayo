@@ -87,8 +87,7 @@ public struct TypeTable: Equatable, Sendable {
         switch type {
         case .pointer:
             true
-        case .scalar,
-            .void:
+        case .scalar, .void:
             false
         case .array(_, let element):
             holdsPointer(element)
@@ -128,8 +127,9 @@ public struct TypeTable: Equatable, Sendable {
     /// The layout of the struct `type`, or nil where its size doesn't fit in an Int. No struct holds itself by value,
     /// so the recursion through its fields ends.
     private func structLayoutIfFits(_ type: borrowing RayoType) -> StructLayout? {
-        // A struct laid out already keeps its layout.
         let type = copy type
+
+        // A struct laid out already keeps its layout.
         if let known = layouts.cache.withLock({ $0[type] }) {
             return known
         }

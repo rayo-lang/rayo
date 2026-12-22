@@ -88,16 +88,18 @@ struct SignatureLowering {
         of parameter: borrowing FunctionParameter,
         keepingAddress keepsAddress: consuming Bool
     ) -> ParameterPassing {
-        let type = parameter.type
         // A mutable argument is changed in the caller's place, whatever its size.
+        let type = parameter.type
         if parameter.convention == .mutable {
             return .callerPlace(pointerAttributes(to: type, access: [.noAlias], keepingAddress: keepsAddress))
         }
+
         // A small value is passed in its scalars, whatever the parameter's convention.
         if isSmall(type) {
             return .direct(types.scalars(of: type))
         }
 
+        // A large value is passed as a pointer, to the place its parameter's convention calls for.
         return switch parameter.convention {
         // The caller keeps a large borrowed argument available for reading throughout the call.
         case .borrowed:
@@ -169,6 +171,7 @@ struct SignatureLowering {
             llvmParameters += llvmTypes(passing: parameter, in: context)
         }
 
+        // Put them together with what the function returns.
         let llvmResult = llvmType(returning: result, as: returnedStruct, in: context)
         return context.functionType(returning: llvmResult, taking: llvmParameters)
     }
@@ -199,8 +202,7 @@ struct SignatureLowering {
             scalars.map { types.llvmType($0.type) }
         case .extended(let scalar, _):
             [types.llvmType(scalar.type)]
-        case .callerPlace,
-            .filledSlot:
+        case .callerPlace, .filledSlot:
             [context.pointerType]
         }
     }
