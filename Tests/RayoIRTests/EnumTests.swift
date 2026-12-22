@@ -107,10 +107,7 @@ struct EnumTests {
             }
             """)
         let body = try program.body(of: "main.main()")
-        let bindings = body.mutableBindings.values.compactMap { id -> String? in
-            guard case .source(let name, _, _, _) = body.locals[id.index] else { return nil }
-            return name
-        }
+        let bindings = body.locals.filter { $0.kind == .refVar }.compactMap(\.name)
         #expect(bindings.filter { $0 == "a" }.count == 1)
         #expect(bindings.filter { $0 == "b" }.count == 1)
     }

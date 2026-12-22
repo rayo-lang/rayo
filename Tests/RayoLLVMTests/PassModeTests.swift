@@ -201,6 +201,38 @@ struct PassModeTests {
         }
     }
 
+    // A library keeps `name`, which no code calls.
+    @Test(arguments: [
+        "func name(_ t: &Trio) { ref let u = &t; read(u) }",
+        "func name(_ e: &Event) { when &e { .moved(t) { read(t) } .stopped {} } }",
+    ])
+    func `a name that borrows a large place copies nothing`(name: String) throws {
+        let source = name + """
+
+            func read(_ t: &Trio) {}
+            enum Event { case moved(Trio), stopped }
+            """
+        try withEmitted(.library(ownedProgram(source + structs))) { module in
+            let function = try #require(module.functions.first { $0.name.contains("name") })
+            #expect(!function.text.contains("@llvm.mem"))
+        }
+    }
+
+    @Test func `a call that reads a borrowed place writes its result straight into a local apart from it`() throws {
+        let source = """
+            func name(_ t: &Trio) -> Int {
+                ref let u = &t
+                let v = turned(u)
+                return v.a
+            }
+            func turned(_ t: &Trio) -> Trio { Trio(a: t.b, b: t.a, c: t.c) }
+            """
+        try withEmitted(.library(ownedProgram(source + structs))) { module in
+            let function = try #require(module.functions.first { $0.name.contains("name") })
+            #expect(!function.text.contains("@llvm.mem"))
+        }
+    }
+
     @Test func `a struct whose field reads its destination is built in a new slot, copied in after`() throws {
         // `main` swaps its Ints' two fields, building the new Ints from the old one's fields.
         let source = """

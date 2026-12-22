@@ -250,7 +250,9 @@ private func effectText(_ effect: Effect) -> String {
 private func placeText(_ place: Place) -> String {
     let root = switch place.root {
     case .local(let local): "%\(local.index)"
-    case .pointee(let pointer): "*%\(pointer.index)"
+    case .pointee(let holder),
+        .referent(let holder):
+        "*%\(holder.index)"
     }
     let steps = place.steps.map { step in
         switch step {

@@ -251,7 +251,7 @@ struct FunctionEmitter {
             return
         }
 
-        // A pointer can point into the middle of another value, so only two locals are sure not to overlap in part.
+        // An address can lead into the middle of another value, so only two locals are sure not to overlap in part.
         let mayPartlyOverlap = sourceLocal == nil || destination.local == nil
         copy(value, to: address(of: destination, with: builder), overlapping: mayPartlyOverlap, with: builder)
     }

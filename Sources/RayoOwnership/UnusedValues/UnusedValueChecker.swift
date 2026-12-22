@@ -28,7 +28,7 @@ enum UnusedValueChecker {
             )
         return unreadParameters(of: body, uses: uses) + body.blocks.indices.flatMap { index in
             let block = BlockID(index: index)
-            let stores = unreadStores(in: block, of: places, effects: effects[block], uses: uses)
+            let stores = unreadStores(in: block, of: places, effects: effects[block], uses: uses, accesses: accesses)
             guard let addressedAt else {
                 return stores.map(\.error)
             }
@@ -84,6 +84,7 @@ enum UnusedValueChecker {
         of places: borrowing PlaceTypes,
         effects: borrowing BlockEffects,
         uses: borrowing DataflowResults<AccessUseState>,
+        accesses: borrowing BodyAccesses,
     ) -> [UnreadStore] {
         let statementCount = places.body.blocks[block.index].statements.count
         var stores: [UnreadStore] = []
@@ -92,7 +93,14 @@ enum UnusedValueChecker {
             guard point > 0, point <= statementCount else {
                 return
             }
-            if let store = unreadStore(at: point - 1, making: effects[point - 1], followedBy: state, in: places) {
+            let store = unreadStore(
+                at: point - 1,
+                making: effects[point - 1],
+                followedBy: state,
+                in: places,
+                accesses: accesses
+            )
+            if let store {
                 stores.append(store)
             }
         }
@@ -106,14 +114,15 @@ enum UnusedValueChecker {
         making effects: borrowing ArraySlice<Effect>,
         followedBy uses: borrowing AccessUseState,
         in places: borrowing PlaceTypes,
+        accesses: borrowing BodyAccesses,
     ) -> UnreadStore? {
         // A statement that stores a value does so last, so the code after the statement is the code after the store.
         guard case .store(let destination)? = effects.last else {
             return nil
         }
-        // A store that some code reads leaves nothing to report, and nor does one through a pointer, which reaches no
-        // local.
-        guard !uses.values.reads(destination.place), let local = destination.place.local else {
+        // A store that some code reads leaves nothing to report, and nor does one that a pointer may lead to.
+        let holders = accesses.holders(of: destination.place)
+        guard !uses.values.reads(destination.place), !holders.includePointee else {
             return nil
         }
         // Lowering reads each temporary it writes, so only a local of the source leaves a value unread.
@@ -122,7 +131,7 @@ enum UnusedValueChecker {
         }
         return UnreadStore(
             statement: index,
-            local: local,
+            locals: holders.locals,
             error: Diagnostic(.unreadValue(name: name), at: destination.range)
         )
     }
@@ -149,7 +158,7 @@ enum UnusedValueChecker {
             pending.removeLast()
 
             // A pointer that escaped before this store could read the new value.
-            if !state.contains(store.local) {
+            if !store.locals.contains(where: { state.contains($0) }) {
                 errors.append(store.error)
             }
         }
@@ -157,10 +166,10 @@ enum UnusedValueChecker {
     }
 }
 
-/// A store of a value that no code reads: the index of the statement that makes it in its block, the local it stores
-/// in, and the error that reports it.
+/// A store of a value that no code reads: the index of the statement that makes it in its block, the locals that may
+/// hold the place it stores in, and the error that reports it.
 private struct UnreadStore {
     let statement: Int
-    let local: LocalID
+    let locals: Set<LocalID>
     let error: Diagnostic
 }

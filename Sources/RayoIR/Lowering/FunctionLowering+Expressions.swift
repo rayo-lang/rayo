@@ -18,17 +18,15 @@ extension FunctionLowering {
         borrowsPlaces: consuming Bool
     ) {
         switch expr.kind {
-        // A borrow makes the value of the local it declares depend on what it borrows, so it needs the local.
+        // A borrow makes the reference it declares depend on what it borrows, so it needs the reference.
         case .place(let place, .borrow):
-            // Checking gives only a `ref let` a place it borrows.
-            guard let destination else {
-                preconditionFailure("only a 'ref let' borrows a place")
-            }
-            borrow(place, at: expr.range, into: destination)
+            borrow(place, of: expr.type, lent: .read, at: expr.range, into: destination)
+        case .place(let place, .lendForChange):
+            borrow(place, of: expr.type, lent: .modify, at: expr.range, into: destination)
 
         // An `if` whose value is dropped runs the branch its condition picks, and computes that branch's value for
         // what it does, so a Void `if` needs no temporary. An `if` whose branches borrow places has the branch that
-        // runs compute its value into the `ref let` itself, so the local depends on the access of whichever branch ran.
+        // runs compute its value into the reference itself, so it depends on the access of whichever branch ran.
         case .if(let condition, let then, let otherwise) where destination == nil || borrowsPlaces:
             lowerIf(condition, then, otherwise, into: destination, borrowsPlaces: borrowsPlaces)
 
@@ -45,22 +43,28 @@ extension FunctionLowering {
         }
     }
 
-    /// Lowers the borrow of `place`, which the source names at `range`, into `destination`, the local of the `ref let`
-    /// that borrows it. The place is read through a read access, which the local's value then depends on, so the
-    /// access lasts for as long as the local is used.
+    /// Lowers the borrow of `place`, a place of `type` that the source names at `range`, into `destination`, the
+    /// reference that names it from then on. The reference holds the address that an access of `kind` finds, and
+    /// depends on the access, which so lasts for as long as the reference is used.
     private mutating func borrow(
         _ place: consuming CheckedPlace,
+        of type: consuming RayoType,
+        lent kind: consuming AccessKind,
         at range: consuming SourceLocation,
-        into destination: consuming Destination
+        into destination: consuming Destination?
     ) {
-        // Checking reports a place in a temporary given to a `ref let`, which has no place to refer to.
-        guard !place.liesInTemporary else {
-            preconditionFailure("only a place that no temporary holds is borrowed")
+        // Checking lets only a declared reference borrow, and reports one given a place in a temporary.
+        guard let destination, !place.liesInTemporary else {
+            preconditionFailure("only a reference borrows a place, and never one that a temporary holds")
         }
 
+        // Begin the access, which finds the place once, with each index in it.
         let borrowed = self.place(of: place)
-        let access = builder.begin(Access(.read, to: borrowed, at: copy range))
-        builder.emit(.operand(.read(borrowed, at: range)), into: destination, range: range)
+        let access = builder.begin(Access(copy kind, to: borrowed, at: copy range))
+
+        // Store the address the access found, and keep the access live while the reference is used.
+        let address = Callee.builtin(.address(of: type, lent: kind == .read ? .shared : .mutable))
+        builder.emit(.call(address, arguments: [.access(access)]), into: destination, range: range)
         builder.emit(.depend(destination.place, on: access))
     }
 
@@ -88,7 +92,7 @@ extension FunctionLowering {
             case .borrow:
                 preconditionFailure("a borrow is lowered into the local it declares, as no operand")
             case .lendForChange:
-                preconditionFailure("a place lent for change is passed as its argument, as no operand")
+                preconditionFailure("a place lent for change is lent to a call or a reference, as no operand")
             }
         // An array's count is a constant, which the type of the array it counts fixes.
         case .arrayCount(let place, let count):
@@ -126,11 +130,7 @@ extension FunctionLowering {
     mutating func place(of place: borrowing CheckedPlace) -> Place {
         let root: PlaceRoot = switch place.root {
         case .local(let local, _):
-            if let pointer = mutablePointers[local] {
-                .pointee(of: pointer)
-            } else {
-                .local(local)
-            }
+            builder.isReference(local) ? .referent(of: local) : .local(local)
         case .temporary(let value):
             .local(temporary(holding: value))
         case .pointee(let pointer, _):
@@ -304,7 +304,7 @@ extension FunctionLowering {
         at range: consuming SourceLocation
     ) -> LocalID {
         let temporary = builder.newTemporary(type)
-        // Only a `ref let` borrows places, into its own local, so no branch whose value a temporary holds borrows one.
+        // Only a reference borrows places, into its own local, so no branch whose value a temporary holds borrows one.
         let destination = Destination(Place(root: .local(temporary)), at: range)
         lowerIf(condition, then, otherwise, into: destination, borrowsPlaces: false)
         return temporary
@@ -312,7 +312,7 @@ extension FunctionLowering {
 
     /// Lowers `condition` and the branches it chooses between, computing the value of the branch that runs into
     /// `destination`, or dropping it where `destination` is nil. Where the branches borrow places, each computes its
-    /// value straight into the `ref let`'s local that `destination` names.
+    /// value straight into the reference that `destination` names.
     private mutating func lowerIf(
         _ condition: consuming CheckedExpr,
         _ then: consuming CheckedBranch,
@@ -488,7 +488,8 @@ private extension CheckedExpr {
     /// branches of a `ref let`'s value do.
     var borrowsPlaces: Bool {
         switch kind {
-        case .place(_, .borrow):
+        case .place(_, .borrow),
+            .place(_, .lendForChange):
             true
         case .if(_, let then, let otherwise):
             [then.value, otherwise.value].contains { $0?.borrowsPlaces == true }

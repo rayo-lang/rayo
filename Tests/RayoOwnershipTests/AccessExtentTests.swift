@@ -224,15 +224,15 @@ struct AccessExtentTests {
               %1 = operand 1
               declare %2
               begin a0 read %1
-              %2 = operand read %1
+              %2 = call builtin ptr(to: &Int)(a0)
               depend %2 on a0
               branch read %0, bb1, bb2
             bb1:
               retire %0
-              begin a1 read %2
+              begin a1 read *%2
+              retire %2
               _ = call "main.show(_: &Int)"(a1)
               end a1
-              retire %2
               end a0
               retire %1
               goto bb3
@@ -274,17 +274,17 @@ struct AccessExtentTests {
               %1 = operand 1
               declare %2
               begin a0 read %1
-              %2 = operand read %1
+              %2 = call builtin ptr(to: &Int)(a0)
               depend %2 on a0
               goto bb1
             bb1:
               branch read %0, bb2, bb5
             bb2:
               retire %0
-              begin a1 read %2
+              begin a1 read *%2
+              retire %2
               _ = call "main.show(_: &Int)"(a1)
               end a1
-              retire %2
               end a0
               retire %1
               goto bb3

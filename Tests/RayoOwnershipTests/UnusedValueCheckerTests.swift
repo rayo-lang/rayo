@@ -103,6 +103,224 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == [])
     }
 
+    @Test func `a value stored through a payload's name and overwritten before any read is reported`() throws {
+        let source = """
+            enum Event { case hit(Int), none }
+            func main() {
+                var e = Event.hit(0)
+                change(mutable e)
+                when &e { .hit(n) { show(n) } .none {} }
+            }
+            func change(_ e: mutable &Event) {
+                when mutable e {
+                    .hit(n) {
+                        n = 1
+                        if n > 0 { show(n) }
+                        n = 2
+                        n = 3
+                    }
+                    .none {}
+                }
+            }
+            """
+        #expect(try errors(in: source) == ["12:13: error[E0308]: the value assigned to 'n' is never read"])
+    }
+
+    // The enum keeps the value that the name's last store leaves, so code after the match may read it.
+    @Test(arguments: [
+        "n = 1",
+        "show(n)\nn = 1",
+        "while c { show(n)\nn = 1 }",
+        "if c { n = 1\nreturn }\nn = 2",
+        "while true { n = 1\nif c { break } }",
+    ])
+    func `the last value stored through a payload's name counts as read`(arm: String) throws {
+        let source = """
+            enum Event { case hit(Int), none }
+            func main() {
+                var e = Event.hit(0)
+                let c = true
+                _ = c
+                when mutable e {
+                    .hit(n) { \(arm) }
+                    .none {}
+                }
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test func `a value stored through the name of a payload that lies at a pointer's address counts as read`() throws {
+        let source = """
+            enum Event { case hit(Int), none }
+            func main() {
+                var e = Event.hit(0)
+                let p = unsafe ptr(to: mutable e)
+                unsafe {
+                    when mutable p.pointee {
+                        .hit(n) {
+                            n = 1
+                            n = 2
+                        }
+                        .none {}
+                    }
+                }
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    // No path from the match returns, so only the loop's own reads of the enum reach the stored value.
+    @Test(arguments: [
+        (arm: "n = 1", errors: []),
+        (arm: "n = 1\nif c { while true { look(e) } }\nn = 2", errors: []),
+        (arm: "n = 1\nn = 2", errors: ["8:19: error[E0308]: the value assigned to 'n' is never read"]),
+    ])
+    func `a value stored through a payload's name is read by a later loop that never ends and reads the enum`(
+        arm: String,
+        errors expected: [String],
+    ) throws {
+        let source = """
+            enum Event { case hit(Int), none }
+            func look(_ e: &Event) {}
+            func main() {
+                var e = Event.hit(0)
+                let c = true
+                _ = c
+                when mutable e {
+                    .hit(n) { \(arm) }
+                    .none {}
+                }
+                while true { look(e) }
+            }
+            """
+        #expect(try errors(in: source) == expected)
+    }
+
+    // The loop reads the payload of `outer` through its own name, `e`, and never `outer`.
+    @Test(arguments: [
+        "look(e)",
+        "when &e { .hit(m) { show(m) } .none {} }",
+    ], [
+        (arm: "n = 1", errors: []),
+        (arm: "n = 1\nif c { while true { look(e) } }\nn = 2", errors: []),
+        (arm: "n = 1\nn = 2", errors: ["11:27: error[E0308]: the value assigned to 'n' is never read"]),
+    ])
+    func `a value stored through a nested payload's name is read through the name of the payload around it`(
+        read: String,
+        inner: (arm: String, errors: [String]),
+    ) throws {
+        let source = """
+            enum Event { case hit(Int), none }
+            enum Outer { case event(Event), none }
+            func look(_ e: &Event) {}
+            func main() {
+                var outer = Outer.event(Event.hit(0))
+                let c = true
+                _ = c
+                when mutable outer {
+                    .event(e) {
+                        when mutable e {
+                            .hit(n) { \(inner.arm) }
+                            .none {}
+                        }
+                        while true { \(read) }
+                    }
+                    .none {}
+                }
+            }
+            """
+        #expect(try errors(in: source) == inner.errors)
+    }
+
+    // The function returns a part beside the one stored, and leaves the enum to its caller.
+    @Test func `a value stored through a payload's name just before a return of another part counts as read`() throws {
+        let source = """
+            enum Event { case hit(Pair), none }
+            struct Pair(var a: Int, var b: Int)
+            func main() {
+                var e = Event.hit(Pair(a: 1, b: 2))
+                let left = change(mutable e)
+                show(left)
+                _ = consume e
+            }
+            func change(_ e: mutable &Event) -> Int {
+                when mutable e {
+                    .hit(p) {
+                        p.a = 3
+                        return p.b
+                    }
+                    .none { return 0 }
+                }
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test(arguments: ["&e", "mutable e"])
+    func `a payload's name that no code uses is reported, whether the match borrows to read or to change`(
+        subject: String,
+    ) throws {
+        let source = """
+            enum Event { case hit(Int), none }
+            func main() {
+                var e = Event.hit(0)
+                when \(subject) {
+                    .hit(n) {}
+                    .none {}
+                }
+                e = .none
+                _ = consume e
+            }
+            """
+        #expect(try errors(in: source) == ["5:14: error[E0308]: the value assigned to 'n' is never read"])
+    }
+
+    @Test func `a value stored through a payload's name is read where a loop matches the enum again`() throws {
+        let source = """
+            enum Event { case hit(Int), none }
+            func main() {
+                var e = Event.hit(0)
+                while true {
+                    when mutable e {
+                        .hit(n) { n = 1 }
+                        .none {}
+                    }
+                }
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test func `a value stored in either place a 'ref let' may name may be read through a pointer to it`() throws {
+        let source = """
+            func main() {
+                let c = true
+                var a = 1
+                var b = 2
+                ref let r = if c { &a } else { &b }
+                let p = unsafe ptr(to: r)
+                a = 3
+                b = 4
+                show(unsafe p.pointee)
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test func `a value beside the part a 'ref let' names may be read through a pointer to that part`() throws {
+        let source = """
+            func main() {
+                var a = [1, 2]
+                a[1] = 3
+                ref let first = &a[0]
+                let p = unsafe ptr(to: first)
+                show(unsafe p.advanced(by: 1).pointee)
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
     @Test func `a store is skipped only where some path to it has lent its local to a call that may keep the address`()
         throws {
         // The last store comes after the path that lends `x`, and the store in the `else` doesn't.

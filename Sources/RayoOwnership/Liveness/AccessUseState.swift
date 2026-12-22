@@ -19,9 +19,9 @@ struct AccessUseState: DataflowState {
         return merged
     }
 
-    /// Takes the state across `effect`, an effect in the function whose places `places` gives the types of.
-    mutating func apply(_ effect: consuming Effect, in places: borrowing PlaceTypes) {
+    /// Takes the state across `effect`, an effect in `function`.
+    mutating func apply(_ effect: consuming Effect, in function: borrowing LivenessState.Function) {
         accesses.apply(copy effect, in: ())
-        values.apply(effect, in: places)
+        values.apply(effect, in: function)
     }
 }

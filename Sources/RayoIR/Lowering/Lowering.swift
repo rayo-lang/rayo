@@ -31,6 +31,16 @@ public enum Lowering {
 
 private extension IRLocal {
     init(_ local: borrowing CheckedLocal) {
-        self = .source(name: local.name, kind: local.kind, type: local.type, range: local.range)
+        self = switch local.kind {
+        case .refLet:
+            .reference(name: local.name, to: local.type, lent: .read, range: local.range)
+        case .refVar:
+            .reference(name: local.name, to: local.type, lent: .modify, range: local.range)
+        case .let,
+            .var,
+            .ownedPayload,
+            .parameter:
+            .source(name: local.name, kind: local.kind, type: local.type, range: local.range)
+        }
     }
 }

@@ -77,7 +77,7 @@ extension FunctionEmitter {
 
         // Preserve the old array when an element reads from it.
         let values = elements.map { value(of: $0, with: builder) }
-        let overlaps = elements.contains { $0.place?.mayOverlap(destination) ?? false }
+        let overlaps = elements.contains { $0.place.map { bodyAccesses.mayOverlap($0, destination) } ?? false }
         withAggregateDestination(destination, overlapping: overlaps, with: builder) { target in
             for (index, value) in values.enumerated() {
                 let element = elementAddress(of: index, in: target, with: builder)

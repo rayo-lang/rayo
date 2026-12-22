@@ -28,7 +28,7 @@ struct AddressedLocalState: DataflowState {
     mutating func apply(_ effect: consuming Effect, in accesses: borrowing BodyAccesses) {
         switch effect {
         case .begin(_, let access) where access.isAddressed:
-            if let local = accesses.local(holding: access.place) {
+            for local in accesses.holders(of: access.place).locals {
                 locals.insert(local)
             }
         // A declaration starts its local's life again, which no pointer to an earlier life reaches.
