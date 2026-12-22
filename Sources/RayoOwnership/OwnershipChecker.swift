@@ -62,7 +62,7 @@ public enum OwnershipChecker {
             in: places,
             effects: effects,
             uses: uses,
-            addressed: accesses.addressedLocals
+            accesses: accesses
         )
         guard unread.isEmpty else {
             return (nil, unread)
