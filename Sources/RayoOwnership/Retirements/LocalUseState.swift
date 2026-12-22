@@ -9,7 +9,7 @@ struct LocalUseState: DataflowState {
 
     /// The state at the end of `body`, after which no code uses any local.
     init(leaving body: borrowing IRBody) {
-        locals = LocalSet(localCount: body.locals.count)
+        locals = LocalSet(count: body.locals.count)
     }
 
     func merged(with other: borrowing LocalUseState) -> LocalUseState {
@@ -26,7 +26,7 @@ struct LocalUseState: DataflowState {
     /// The locals that later code uses here and not where `other`, a state in the same function, holds, in the order
     /// of their IDs.
     func localsUsed(notUsedIn other: borrowing LocalUseState) -> [LocalID] {
-        locals.locals(notIn: other.locals)
+        locals.ids(notIn: other.locals)
     }
 
     /// Takes the state across `effect`, where `uses` says which local each effect in the function uses.

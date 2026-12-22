@@ -62,6 +62,8 @@ PROGRAM_DESCRIPTIONS = [
     'loop-call-nest-D: a main of D loops, each in the body of the loop around it, the innermost printing the result '
     'of D calls, each an argument of the call around it: 7 lines',
     'if-chain-M: a main of M ifs in a row, each testing a var and storing in it: M + 4 lines',
+    'borrow-chain-M: a main that binds a ref let to a chain of M ifs, each in the else of the one before it, and each '
+    'branch borrowing the same let: 5 lines',
     'small-functions-M: a main that prints the result of a call to each of M functions, each summing in a loop: '
     '11 M + 2 lines',
     'small-functions-30-files-M: the same source split across 30 files at function boundaries, for M >= 30',
@@ -152,6 +154,13 @@ def if_chain(count):
     return f'func main() {{\n    var value = 3\n{chain}    print(value)\n}}\n'
 
 
+def borrow_chain(count):
+    """A `main` that binds a `ref let` to a chain of `count` `if`s, each in the `else` of the one before it. Each branch
+    borrows the same `let`, so the reference's value may depend on any of the borrows."""
+    chain = ''.join(f'if seed == {n} {{ &seed }} else ' for n in range(count))
+    return f'func main() {{\n    let seed = 3\n    ref let value = {chain}{{ &seed }}\n    print(value)\n}}\n'
+
+
 def small_functions(count):
     """A `main` that prints the result of a call to each of `count` functions, each of which sums in a loop, so each
     function adds the same small body."""
@@ -189,6 +198,7 @@ def programs(sizes):
     made += [(f'loop-nest-{size}', loop_nest(size)) for size in sizes]
     made += [(f'loop-call-nest-{size}', loop_call_nest(size)) for size in sizes]
     made += [(f'if-chain-{size}', if_chain(size)) for size in sizes]
+    made += [(f'borrow-chain-{size}', borrow_chain(size)) for size in sizes]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
     modules = [(name, [source]) for name, source in made]
     modules += [(f'small-functions-30-files-{size}', small_function_files(size, 30))

@@ -34,7 +34,7 @@ enum ExclusivityChecker {
         }
 
         // Each access ends after the last point where it is held.
-        let held = extents.held(given: live.map { $0?.atPoints })
+        let held = extents.held(given: live)
         return (AccessEnds.written(into: places.body, held: held), conflicts.errors)
     }
 }

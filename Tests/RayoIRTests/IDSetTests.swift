@@ -11,14 +11,14 @@ private let functions = [
 
 /// A set of `localCount` locals that holds `locals`.
 private func set(of locals: [LocalID], among localCount: Int) -> LocalSet {
-    var set = LocalSet(localCount: localCount)
+    var set = LocalSet(count: localCount)
     for local in locals {
         set.insert(local)
     }
     return set
 }
 
-struct LocalSetTests {
+struct IDSetTests {
     @Test(arguments: functions)
     func `a set holds the locals inserted into it, until they are removed`(localCount: Int, spread: [LocalID]) {
         var locals = set(of: spread, among: localCount)
@@ -56,8 +56,22 @@ struct LocalSetTests {
         let others = set(of: [spread[1], LocalID(index: 2)], among: localCount)
 
         let held = set(of: spread.reversed(), among: localCount)
-        #expect(held.locals(notIn: others) == [spread[0], spread[2], spread[3], spread[4]])
-        #expect(others.locals(notIn: set(of: spread, among: localCount)) == [LocalID(index: 2)])
-        #expect(others.locals(notIn: others).isEmpty)
+        #expect(held.ids(notIn: others) == [spread[0], spread[2], spread[3], spread[4]])
+        #expect(others.ids(notIn: set(of: spread, among: localCount)) == [LocalID(index: 2)])
+        #expect(others.ids(notIn: others).isEmpty)
+    }
+
+    @Test(arguments: functions)
+    func `an intersection holds the locals of both sets`(
+        localCount: Int,
+        spread: [LocalID],
+    ) {
+        let first = set(of: Array(spread.prefix(4)) + [LocalID(index: 2)], among: localCount)
+        let both = first.intersection(set(of: Array(spread.suffix(4)), among: localCount))
+
+        #expect(both == set(of: Array(spread[1...3]), among: localCount))
+        #expect(both.ids == Array(spread[1...3]))
+        #expect(first.intersection(first) == first)
+        #expect(first.intersection(LocalSet(count: localCount)).ids.isEmpty)
     }
 }

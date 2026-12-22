@@ -14,8 +14,14 @@ enum InitializationChecker {
         // that no path reaches is never crossed, and nothing in it is checked.
         let start = InitializationState(entering: places.body)
         var findings = Array(repeating: [Finding](), count: places.body.blocks.count)
-        DataflowSolver.solve(from: start, through: places.body, knowing: ()) { block, state, effects in
-            findings[block.index] = crossing(effects, with: &state)
+        let effects = BodyEffects(places.body)
+        DataflowSolver.solve(
+            from: start,
+            through: places.body,
+            effects: effects,
+            knowing: ()
+        ) { block, state, crossed in
+            findings[block.index] = crossing(crossed, with: &state)
         }
 
         // The findings go to the errors block by block, as a walk of the blocks in order hands them on.
