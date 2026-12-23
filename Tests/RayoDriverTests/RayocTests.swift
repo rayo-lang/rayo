@@ -9,8 +9,14 @@ struct RayocTests {
         ["--check", "--debug", "a.rayo"],
         ["--check", "--fast", "a.rayo"],
         ["--emit=ir", "--emit=checked", "a.rayo"],
-        ["-o", "--debug", "a.rayo"],
         ["-o", "a.o", "-o", "b.o", "a.rayo"],
+        ["-o", "a.o", "--debug", "--debug", "a.rayo"],
+        ["-o", "a.o", "--debug", "--release", "a.rayo"],
+        ["-o", "", "a.rayo"],
+        ["-o=", "a.rayo"],
+        ["-o"],
+        ["--check", "--library", "--library", "a.rayo"],
+        ["--check", "--module-name", "a", "--module-name", "a", "a.rayo"],
         ["--check", "--module-name=", "a.rayo"],
     ])
     func `invalid options report a usage error`(_ arguments: borrowing [String]) throws {
@@ -21,24 +27,59 @@ struct RayocTests {
         }
     }
 
-    @Test func `both commands accept a source name starting with a dash`() throws {
+    @Test(arguments: [
+        ["--libary", "--check", "a.rayo"],
+        ["--check", "--libary", "a.rayo"],
+        ["--check", "a.rayo", "--libary"],
+    ])
+    func `a mistyped option is reported as an option wherever it stands`(arguments: [String]) throws {
         try withTemporaryDirectory { directory in
-            // Run both commands in the directory containing the relative path.
-            try Data("func main() {}".utf8).write(to: directory.appendingPathComponent("-foo.rayo"))
-            let compiler = rayo(["--check", "-foo.rayo"], in: directory, running: builtProduct("rayoc"))
-            let driver = rayo(["check", "-foo.rayo"], in: directory)
-
-            // Both commands must reach the checker.
-            #expect(compiler.exitCode == 0)
-            #expect(driver.exitCode == 0)
+            _ = try save("func main() {}", as: "a.rayo", in: directory)
+            let result = rayo(arguments, in: directory, running: builtProduct("rayoc"))
+            #expect(result.exitCode == 2)
+            #expect(result.errors.contains("Unknown option '--libary'"))
         }
     }
 
-    @Test func `a terminator allows an option spelling as a filename`() throws {
+    @Test(arguments: ["-foo.rayo", "--check"])
+    func `both commands take a source name that starts with a dash only after '--'`(name: String) throws {
         try withTemporaryDirectory { directory in
-            try Data("func main() {}".utf8).write(to: directory.appendingPathComponent("--check"))
-            let result = rayo(["--check", "--", "--check"], in: directory, running: builtProduct("rayoc"))
+            // After `--`, both commands check the file.
+            _ = try save("func main() {}", as: name, in: directory)
+            let compiler = builtProduct("rayoc")
+            #expect(rayo(["--check", "--", name], in: directory, running: compiler).exitCode == 0)
+            #expect(rayo(["check", "--", name], in: directory).exitCode == 0)
+
+            // Without it, both take the name for an option.
+            #expect(rayo(["--check", name], in: directory, running: compiler).exitCode == 2)
+            #expect(rayo(["check", name], in: directory).exitCode == 2)
+        }
+    }
+
+    @Test(arguments: ["--name", "--debug", "-o"])
+    func `the word after '-o' is the output path, whatever it starts with`(name: String) throws {
+        try withTemporaryDirectory { directory in
+            _ = try save("func main() {}", as: "a.rayo", in: directory)
+            let result = rayo(["-o", name, "a.rayo"], in: directory, running: builtProduct("rayoc"))
+            #expect(result.exitCode == 0, "\(result.errors)")
+            #expect(try !Data(contentsOf: directory.appendingPathComponent(name)).isEmpty)
+        }
+    }
+
+    @Test func `help lists each option, and shows none as one to repeat`() throws {
+        try withTemporaryDirectory { directory in
+            // Every option has its place in the list, with the values and the default it has.
+            let result = rayo(["--help"], in: directory, running: builtProduct("rayoc"))
             #expect(result.exitCode == 0)
+            for option in ["--parse", "--check", "--emit", "-o", "--debug", "--release", "--library", "--module-name"] {
+                #expect(result.output.contains("\n  \(option) "))
+            }
+            #expect(result.output.contains("checked, ir"))
+            #expect(result.output.contains("default: main"))
+
+            // Only the source files may be several.
+            let usage = result.output.split(separator: "\n").filter { $0.hasPrefix("USAGE:") }
+            #expect(usage == ["USAGE: rayoc [<options>] [--] <file> ..."])
         }
     }
 

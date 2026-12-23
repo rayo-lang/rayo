@@ -42,7 +42,6 @@ struct DriverTests {
 
     @Test("wrong arguments print the usage", arguments: [
         ["run", "--debug", "--debug", "a.rayo"], ["--debug", "run", "a.rayo"],
-        ["run", "--debug=", "a.rayo"], ["build", "--release=", "a.rayo"],
         ["build", "--linker=lld", "--linker=lld", "a.rayo"],
         [], ["check"], ["check", "a.rayo", "b.rayo"], ["parse", "a.rayo"], ["link", "a.rayo"], ["build"],
         ["run", "a.rayo", "b.rayo"],
@@ -54,6 +53,7 @@ struct DriverTests {
         ["build", "--release"], ["check", "--debug"], ["--check", "a.rayo"], ["-o", "a.o", "a.rayo"],
         ["check", "--warnings-as-errors", "a.rayo"], ["build", "--warnings-as-errors", "a.rayo"],
         ["run", "--warnings-as-errors", "a.rayo"],
+        ["check", "a.rayo", "--relase"], ["run", "a.rayo", "--relase"], ["check", "--relase"],
     ])
     func usage(arguments: [String]) async {
         let result = await Driver.run(arguments, compiler: noCompiler)

@@ -13,9 +13,8 @@ struct DriverInvocation {
     let path: String
 
     init(_ arguments: borrowing [String]) throws {
-        // Catch repeated options before the parser discards earlier values.
-        let prepared = try CommandOptions.driver.prepare(arguments)
-        var parsed = try Rayo.parseAsRoot(prepared)
+        // Find the subcommand and its arguments.
+        var parsed = try Rayo.parseAsRoot(copy arguments)
 
         // Only build and run accept build settings.
         let options: BuildOptions
@@ -42,8 +41,8 @@ struct DriverInvocation {
 
         // Apply the same defaults to both commands.
         path = options.file
-        mode = options.mode ?? .release
-        linker = options.linker
+        mode = options.modes.first ?? .release
+        linker = options.linkers.first ?? BuildOptions.defaultLinker
     }
 
     static func message(for error: any Error) -> CommandResult {
@@ -65,26 +64,46 @@ struct DriverInvocation {
     }
 
     private struct Check: ParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Report errors and warnings without building.")
+        static let configuration = CommandConfiguration(
+            abstract: "Report errors and warnings without building.",
+            usage: "rayo check [--] <file>",
+        )
 
         @Argument(help: "The Rayo source file. Use -- before a name that starts with a dash.") var file: String
     }
 
     private struct Build: ParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Write an executable beside the source file.")
+        static let configuration = CommandConfiguration(
+            abstract: "Write an executable beside the source file.",
+            usage: "rayo build [<options>] [--] <file>",
+        )
 
         @OptionGroup var options: BuildOptions
     }
 
     private struct Run: ParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Compile and run the program.")
+        static let configuration = CommandConfiguration(
+            abstract: "Compile and run the program.",
+            usage: "rayo run [<options>] [--] <file>",
+        )
 
         @OptionGroup var options: BuildOptions
     }
 
     private struct BuildOptions: ParsableArguments {
-        @Flag var mode: BuildMode?
-        @Option(help: "Select the linker.") var linker: Linker = .lld
-        @Argument(help: "The Rayo source file. Use -- before a name that starts with a dash.") var file: String
+        static let defaultLinker = Linker.lld
+
+        @Flag var modes: [BuildMode] = []
+
+        @Option(name: .customLong("linker"), help: "Select the linker. (default: \(Self.defaultLinker.rawValue))")
+        var linkers: [Linker] = []
+
+        @Argument(help: "The Rayo source file. Use -- before a name that starts with a dash.")
+        var file: String
+
+        func validate() throws {
+            try modes.requireAtMostOne()
+            try linkers.requireAtMostOne()
+        }
     }
 }
