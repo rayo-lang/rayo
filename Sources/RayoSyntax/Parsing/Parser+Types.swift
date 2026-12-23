@@ -12,18 +12,24 @@ extension Parser {
             let pointee = try parseType()
             return .pointer(consume pointee, location: location(from: start))
         }
+
         // `()` is the Void type.
         if consume(.lparen) {
             try expect(.rparen, else: ErrorCode.unclosedEmptyParentheses)
             return .void(location: location(from: start))
         }
+
         // `[` starts an array type.
         if current.isPunct(.lbracket) {
-            return try parseNested(.arrayType) { parser throws(ParseFailure) in try parser.parseArrayType(from: start) }
+            return try parseNested(.arrayType) { parser throws(ParseFailure) in
+                try parser.parseArrayType(from: start)
+            }
         }
 
         // `Self` names the type whose body it is written in.
-        if consume(.Self) { return .named(Keyword.Self.rawValue, location: location(from: start)) }
+        if consume(.Self) {
+            return .named(Keyword.Self.rawValue, location: location(from: start))
+        }
 
         // Any other type is named.
         let identifier = try expectIdentifier(else: ErrorCode.missingType)
