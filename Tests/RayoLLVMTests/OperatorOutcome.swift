@@ -87,12 +87,12 @@ private func outcome(
 ) throws -> OperatorOutcome {
     // Compile a program that calls `f`, and find the symbol `f` is emitted under.
     let source = operatorProgram(expression, taking: operands.count, of: operandType, giving: resultType)
-    let program = try ownedProgram(source)
+    let program = try executable(source)
     let name = "main.f(\(Array(repeating: "_: \(operandType)", count: operands.count).joined(separator: ", ")))"
-    let symbol = try symbol(of: name, in: program)
+    let symbol = try symbol(of: name, in: program.ir)
 
     // Run `f` in this process, exported so that the optimiser keeps it, and read what it came to as the type it gave.
-    let jit = try jit(.executable(program), in: build, exporting: [symbol])
+    let jit = try jit(program, in: build, exporting: [symbol])
     let call = if operands.count == 1 {
         try jit.call(symbol, operands[0])
     } else {

@@ -132,7 +132,7 @@ struct PassModeTests {
         ]
 
         // Each function calls the one intrinsic, and not the other.
-        try withEmitted(.library(ownedProgram(source + structs))) { module in
+        try withEmitted(ownedProgram(source + structs)) { module in
             for (name, made, other) in copies {
                 let function = try #require(module.functions.first { $0.name.contains(name) })
                 #expect(function.text.contains("@llvm.\(made)."))
@@ -195,7 +195,7 @@ struct PassModeTests {
             func event(_ p: *Trio) -> Event { Event.moved(unsafe copy p.pointee) }
             enum Event { case moved(Trio), stopped }
             """
-        try withEmitted(.library(ownedProgram(source + structs))) { module in
+        try withEmitted(ownedProgram(source + structs)) { module in
             let function = try #require(module.functions.first { $0.name.contains("replace") })
             #expect(function.text.components(separatedBy: "@llvm.memcpy").count == copies + 1)
         }
@@ -212,7 +212,7 @@ struct PassModeTests {
             func read(_ t: &Trio) {}
             enum Event { case moved(Trio), stopped }
             """
-        try withEmitted(.library(ownedProgram(source + structs))) { module in
+        try withEmitted(ownedProgram(source + structs)) { module in
             let function = try #require(module.functions.first { $0.name.contains("name") })
             #expect(!function.text.contains("@llvm.mem"))
         }
@@ -227,7 +227,7 @@ struct PassModeTests {
             }
             func turned(_ t: &Trio) -> Trio { Trio(a: t.b, b: t.a, c: t.c) }
             """
-        try withEmitted(.library(ownedProgram(source + structs))) { module in
+        try withEmitted(ownedProgram(source + structs)) { module in
             let function = try #require(module.functions.first { $0.name.contains("name") })
             #expect(!function.text.contains("@llvm.mem"))
         }
@@ -296,7 +296,7 @@ struct PassModeTests {
             \(doubled)
             """)
 
-        #expect(try !compile(.library(program), for: build).isEmpty)
+        #expect(try !compile(program, for: build).isEmpty)
     }
 
     /// The structs the tests pass: a Pair of two scalars, a Trio and a Nested of three, a Holder of a Trio, a Flags

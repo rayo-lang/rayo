@@ -4,7 +4,7 @@ import RayoLLVM
 import RayoCheckedModule
 @testable import RayoDiagnostics
 @testable import RayoCompiler
-import RayoIR
+import RayoOwnership
 import RayoSema
 import RayoSource
 
@@ -44,7 +44,7 @@ struct PipelineTests {
 
     private enum FailingEmitter: ObjectCodeEmitter {
         static func objectCode(
-            for product: borrowing BuildProduct,
+            for program: borrowing OwnershipCheckedModule,
             sourcePaths: borrowing SourcePaths,
             build: borrowing Build,
         ) throws(LLVMError) -> [UInt8] {

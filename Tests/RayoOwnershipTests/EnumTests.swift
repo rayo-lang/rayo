@@ -16,8 +16,7 @@ struct EnumTests {
                 _ = copy e
             }
             """
-        let result = try checked(source)
-        #expect(result.errors.values.flatMap { $0 }.map(\.code) == [.usedAfterMove(name: "e")])
+        #expect(try diagnostics(in: source).map(\.code) == [.usedAfterMove(name: "e")])
     }
 
     @Test(arguments: ["&e", "copy e"])
@@ -43,8 +42,7 @@ struct EnumTests {
                 when &e { .hit(value) { show(value) } }
             }
             """
-        let result = try checked(source)
-        #expect(result.errors.values.flatMap { $0 }.map(\.code) == [.usedAfterMove(name: "h")])
+        #expect(try diagnostics(in: source).map(\.code) == [.usedAfterMove(name: "h")])
     }
 
     @Test func `a mutable payload releases the subject after its last use`() throws {

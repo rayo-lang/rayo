@@ -6,20 +6,20 @@ public struct CheckedModule: Sendable {
     public var functions: FunctionTable
     /// The body of each function that has one, and isn't tainted.
     public var bodies: [FunctionID: CheckedBody]
-    /// The executable entry point. Library functions named `main` have no special role.
-    public var main: FunctionID?
+    /// What the module is built as, with the function that an executable starts at.
+    public let product: Product
 
     public init(
         name: consuming ModuleName,
         types: consuming TypeTable,
         functions: consuming FunctionTable,
         bodies: consuming [FunctionID: CheckedBody],
-        main: consuming FunctionID?,
+        product: consuming Product,
     ) {
         self.name = consume name
         self.types = consume types
         self.functions = consume functions
         self.bodies = consume bodies
-        self.main = consume main
+        self.product = consume product
     }
 }

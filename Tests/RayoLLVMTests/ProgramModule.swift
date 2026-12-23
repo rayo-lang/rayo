@@ -1,6 +1,6 @@
 import LLVM
-import RayoIR
 import RayoLoweringTestSupport
+import RayoOwnership
 import RayoSource
 @testable import RayoLLVM
 
@@ -37,9 +37,9 @@ struct ProgramModule: ~Copyable {
         try emitter.linkedModule()
     }
 
-    /// Emits `executable` into the module, as the build does.
-    func emit(_ executable: borrowing BuildProduct) {
-        emitter.emit(executable)
+    /// Emits `program` into the module, as the build does.
+    func emit(_ program: borrowing OwnershipCheckedModule) {
+        emitter.emit(program)
     }
 }
 

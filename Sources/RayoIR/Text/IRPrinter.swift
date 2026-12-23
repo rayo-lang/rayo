@@ -45,7 +45,7 @@ public enum IRPrinter {
     /// `program` as text.
     public static func text(of program: borrowing IRModule) -> String {
         var sections = program.types.structs.map { $0.declarationLines.joined(separator: "\n") + "\n" }
-        if let main = program.main {
+        if let main = program.product.main {
             sections.append("main \(quoted(program.functions[main].qualifiedName))\n")
         }
 

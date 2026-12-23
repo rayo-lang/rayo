@@ -20,9 +20,8 @@ struct EnumLifetimeTests {
                 }
             }
             """
-        let (program, errors) = try checked(source)
-        try #require(errors.isEmpty)
-        let main = try #require(program.main)
+        let program = try checked(source)
+        let main = try #require(program.product.main)
         let body = try #require(program.bodies[main])
 
         // Gather what each path to a return does with the pair and its hits.

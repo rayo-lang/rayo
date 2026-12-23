@@ -9,24 +9,20 @@ import Testing
 func executable(
     _ source: borrowing String,
     preludeAdding preludeDeclarations: borrowing String = "",
-) throws -> BuildProduct {
-    .executable(try ownedProgram(source, preludeAdding: preludeDeclarations))
+) throws -> OwnershipCheckedModule {
+    // The runtime calls the program's `main`, so the source must declare one.
+    let program = try ownedProgram(source, preludeAdding: preludeDeclarations)
+    try #require(program.ir.product.main != nil, "the source declares no 'main'")
+    return program
 }
 
-/// The IR the ownership checks give for `source`, which `executable(_:preludeAdding:)` hands on to the emitter. The
-/// test fails where the checks find an error, since they drop the body of the function they find it in.
+/// The module the ownership checks give for `source`, an executable where it declares a `main` and a library where it
+/// doesn't. Throws where the checks find an error.
 func ownedProgram(
     _ source: borrowing String,
     preludeAdding preludeDeclarations: borrowing String = "",
-) throws -> IRModule {
-    // Check and lower the source beside the prelude its code prints through.
-    let lowered = try lowered(source, seeing: cPrintingPrelude(adding: preludeDeclarations))
-
-    // Every function must keep its body.
-    let (owned, errors) = OwnershipChecker.check(lowered)
-    try #require(errors.isEmpty, "the ownership checks found errors: \(errors)")
-    try #require(owned.bodies.keys == lowered.bodies.keys)
-    return owned
+) throws -> OwnershipCheckedModule {
+    try OwnershipChecker.check(lowered(source, seeing: cPrintingPrelude(adding: preludeDeclarations)))
 }
 
 /// The ID of the function of `program` whose qualified name is `name`, such as `main.f(_: Int)`.
