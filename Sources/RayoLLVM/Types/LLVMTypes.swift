@@ -212,7 +212,7 @@ struct LLVMTypes {
             zip(item.payload, offsets).map { part($0.type, at: $1) }
         }
         let tag = part(.scalar(enumeration.tag), at: layout.tagOffset)
-        let parts = EnumParts(tag: tag, payloads: payloads, starts: starts)
+        let parts = EnumParts(tag: consume tag, payloads: consume payloads, starts: consume starts)
         known.enumParts[copy id] = parts
         return parts
     }

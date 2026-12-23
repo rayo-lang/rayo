@@ -26,8 +26,11 @@ struct ValueTypeTests {
     }
 
     @Test func `an enum without payloads splits into its tag alone`() throws {
+        // Make an enum of two cases that hold nothing.
         let mode = EnumType(name: "Mode", cases: [EnumCase(name: "on"), EnumCase(name: "off")])
         let type = RayoType.named(.structure(StructID(index: 0, name: "Mode")))
+
+        // Its one scalar is the tag, which a byte holds.
         try withTypes(in: TypeTable(entries: [.enumeration(mode)])) { types in
             #expect(types.smallValueScalars(of: type) == [Scalar(steps: [.tag], type: .scalar(.uint8))])
         }

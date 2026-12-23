@@ -30,16 +30,30 @@ struct LayoutTests {
     }
 
     @Test func `an enum of cases without payloads takes its tag's memory alone`() throws {
+        // Lay out a tag of two bytes, and two cases that hold nothing.
         let tag = Layout(size: 2, alignment: 2)
         let result = try #require(EnumLayout(tag: tag, payloads: [[], []]))
+
+        // The payloads add nothing to the tag.
         #expect(result.payloadOffsets == [[], []])
         #expect(result.layout == tag)
     }
 
     @Test func `an enum must fit both the tag and its largest payload`() {
+        // Lay out a payload that takes all the memory an Int counts, and so leaves none for the tag.
         let tag = Layout(size: 1, alignment: 1)
         let payload = Layout(size: Int.max, alignment: 1)
         #expect(EnumLayout(tag: tag, payloads: [[payload]]) == nil)
+    }
+
+    @Test func `an enum has no layout where a payload's later value would start past what an Int counts`() {
+        // Lay out a case whose second value lies at its payload's last byte, and one that aligns the enum to 8.
+        let byte = Layout(size: 1, alignment: 1)
+        let payloads = [
+            [Layout(size: Int.max - 1, alignment: 1), byte],
+            [Layout(size: 8, alignment: 8)],
+        ]
+        #expect(EnumLayout(tag: byte, payloads: payloads) == nil)
     }
 
     @Test("a struct's fields lie in memory by decreasing alignment, fields of one alignment in declaration order")

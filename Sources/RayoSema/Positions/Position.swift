@@ -114,7 +114,7 @@ enum Position: Sendable {
             place.owned { .unmarkedReturnedPlace(type: place.typeName(), marks: $0) }
         case .arrayElement:
             place.owned { .unmarkedArrayElement(type: place.typeName(), marks: $0) }
-        // A match takes only an enum apart, so any other subject is reported as none, and reports no mark.
+        // Only an enum can be matched. Any other subject is reported as not being one, so it needs no mark.
         case .matchSubject(let borrow):
             if place.holdsEnum {
                 place.owned(lendable: borrow != .none, mutable: borrow == .mutable) { .bareEnumSubject(marks: $0) }

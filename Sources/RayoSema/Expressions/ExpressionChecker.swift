@@ -534,7 +534,7 @@ struct ExpressionChecker {
         return statics.enumCase?.isEmpty ?? false
     }
 
-    /// The tag of `value`, an enum of `type`.
+    /// The tag of `value`, an enum of `type`, or nil after reporting a value too large for the stack.
     private func tag(of value: consuming CheckedExpr, _ type: borrowing EnumType) -> CheckedExpr? {
         // Read the tag where a lent value lies, and put any other value in a temporary first.
         let place: CheckedPlace? = if case .place(let source, .lend) = value.kind {

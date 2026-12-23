@@ -23,7 +23,6 @@ public struct EnumLayout: Hashable, Sendable {
             guard let payload = StructLayout(fields: values) else {
                 return nil
             }
-            offsets.append(payload.fieldOffsets.map { payloadStart + $0 })
 
             // It must end where an Int can still count.
             let (payloadEnd, overflow) = payloadStart.addingReportingOverflow(payload.layout.size)
@@ -31,6 +30,9 @@ public struct EnumLayout: Hashable, Sendable {
                 return nil
             }
             end = max(end, payloadEnd)
+
+            // Its values lie before that end, so their offsets fit too.
+            offsets.append(payload.fieldOffsets.map { payloadStart + $0 })
         }
 
         // Pad the end, so that consecutive enums in an array are aligned.
@@ -39,6 +41,6 @@ public struct EnumLayout: Hashable, Sendable {
         }
         layout = Layout(size: size, alignment: alignment)
         tagOffset = 0
-        payloadOffsets = offsets
+        payloadOffsets = consume offsets
     }
 }
