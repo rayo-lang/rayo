@@ -56,7 +56,7 @@ _ = _setmode(standardError, _O_BINARY)
 
 do {
     // Resolve the requested operation before opening any files.
-    let options = try Rayoc.parse(HelpRequest.spelledOut(in: Array(CommandLine.arguments.dropFirst())))
+    let options = try HelpRequest.parsing(Array(CommandLine.arguments.dropFirst())) { try Rayoc.parse($0) }
     let invocation = CompilerInvocation(
         path: options.file,
         additionalFiles: options.additionalFiles,

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import RayoDriver
 
 /// Exercises argument parsing and file handling through the installed command interfaces.
 struct RayocTests {
@@ -28,18 +29,18 @@ struct RayocTests {
     }
 
     @Test(arguments: [
-        ["--libary", "--check", "a.rayo"],
-        ["--check", "--libary", "a.rayo"],
-        ["--check", "a.rayo", "--libary"],
-        ["-check", "a.rayo"],
-        ["--check", "a.rayo", "-check"],
+        ("--libary", ["--libary", "--check", "a.rayo"]),
+        ("--libary", ["--check", "--libary", "a.rayo"]),
+        ("--libary", ["--check", "a.rayo", "--libary"]),
+        ("-check", ["-check", "a.rayo"]),
+        ("-check", ["--check", "a.rayo", "-check"]),
     ])
-    func `a mistyped option is reported as an option wherever it stands`(arguments: [String]) throws {
+    func `a mistyped option is reported as an option wherever it stands`(option: String, arguments: [String]) throws {
         try withTemporaryDirectory { directory in
             _ = try save("func main() {}", as: "a.rayo", in: directory)
             let result = rayo(arguments, in: directory, running: builtProduct("rayoc"))
             #expect(result.exitCode == 2)
-            #expect(result.errors.contains("nknown option"), "\(result)")
+            #expect(result.errors.hasPrefix("Error: Unknown option '\(option)'"), "\(result)")
         }
     }
 
@@ -72,7 +73,7 @@ struct RayocTests {
         }
     }
 
-    @Test(arguments: ["-foo.rayo", "-hello.rayo", "-h", "--check"])
+    @Test(arguments: ["-foo.rayo", "-hello.rayo", "--check"])
     func `both commands take a source name that starts with a dash only after '--'`(name: String) throws {
         try withTemporaryDirectory { directory in
             // After `--`, both commands check the file.
@@ -81,14 +82,22 @@ struct RayocTests {
             #expect(rayo(["--check", "--", name], in: directory, running: compiler).exitCode == 0)
             #expect(rayo(["check", "--", name], in: directory).exitCode == 0)
 
-            // Without it, both take the name for an option, of which `-h` is one.
-            let exitCode: Int32 = name == "-h" ? 0 : 2
-            #expect(rayo(["--check", name], in: directory, running: compiler).exitCode == exitCode)
-            #expect(rayo(["check", name], in: directory).exitCode == exitCode)
+            // Without it, both take the name for an option.
+            #expect(rayo(["--check", name], in: directory, running: compiler).exitCode == 2)
+            #expect(rayo(["check", name], in: directory).exitCode == 2)
         }
     }
 
-    @Test(arguments: ["--name", "--debug", "-o"])
+    @Test func `a '-h' after '--' is a source name, and asks for no help`() throws {
+        try withTemporaryDirectory { directory in
+            _ = try save("func main() {}", as: "-h", in: directory)
+            let checked = CommandResult(exitCode: 0, output: "", errors: "")
+            #expect(rayo(["--check", "--", "-h"], in: directory, running: builtProduct("rayoc")) == checked)
+            #expect(rayo(["check", "--", "-h"], in: directory) == checked)
+        }
+    }
+
+    @Test(arguments: ["--name", "--debug", "-o", "-h", "--help"])
     func `the word after '-o' is the output path, whatever it starts with`(name: String) throws {
         try withTemporaryDirectory { directory in
             _ = try save("func main() {}", as: "a.rayo", in: directory)

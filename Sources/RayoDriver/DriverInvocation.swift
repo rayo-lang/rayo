@@ -14,7 +14,7 @@ struct DriverInvocation {
 
     init(_ arguments: borrowing [String]) throws {
         // Find the subcommand and its arguments.
-        var parsed = try Rayo.parseAsRoot(HelpRequest.spelledOut(in: arguments))
+        var parsed = try HelpRequest.parsing(arguments) { try Rayo.parseAsRoot($0) }
 
         // Only build and run accept build settings.
         let options: BuildOptions
