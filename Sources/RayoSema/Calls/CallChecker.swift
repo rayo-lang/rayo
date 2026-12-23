@@ -119,10 +119,10 @@ struct CallChecker {
     /// `name` of the struct `id`.
     private func staticCall(
         named name: consuming String,
-        at nameRange: consuming SourceLocation,
+        at nameRange: borrowing SourceLocation,
         of id: consuming StructID,
-        passing arguments: consuming [Argument],
-        in range: consuming SourceLocation,
+        passing arguments: borrowing [Argument],
+        in range: borrowing SourceLocation,
     ) -> CheckedExpr? {
         // A function or a case of the name whose declaration failed was reported there, and might have been the one the
         // call means, so the call fails, tainting its body.
@@ -520,12 +520,17 @@ struct CallChecker {
 
     /// The one of `candidates`, which the source names as `name`, whose labels and parameter types `arguments` fit,
     /// with the arguments settled to its parameters' types.
-    private func pick(among candidates: [Signature], named name: String, for arguments: [some CallArgument],
-                      in range: SourceLocation) -> Match? {
+    private func pick(
+        among candidates: borrowing [Signature],
+        named name: borrowing String,
+        for arguments: borrowing [some CallArgument],
+        in range: borrowing SourceLocation,
+    ) -> Match? {
         // Check each argument on its own, since the candidate that takes it isn't known yet, so an untyped one stays
         // untyped.
         let checked = arguments.map { $0.uncheckedValue(by: expressions) }
         let values = checked.compactMap { $0 }
+
         // An argument that failed was reported, and without it no candidate can be picked. The other arguments'
         // literals are settled to their default types, for their own errors.
         guard values.count == arguments.count else {
@@ -537,16 +542,19 @@ struct CallChecker {
         let labels = arguments.map(\.label)
         let fitting = fitting(candidates, passing: labels, values)
         let (remaining, takeWrittenReferences) = remaining(of: fitting, passing: values)
+
         // No candidate fits, which is reported with the arguments' types.
         guard !remaining.isEmpty else {
             reportNoMatch(of: name, labels: labels, values: values, in: range)
             return nil
         }
+
         // Several fit, each owning a `&` argument. A failed candidate was reported, so `chosen` passes over it.
         if !takeWrittenReferences, remaining.count > 1, !remaining.contains(where: \.hasFailed) {
             reportMiswritten(values, among: remaining, named: name, labels: labels, in: range)
             return nil
         }
+
         // Where several fit and none of them is the call's, the arguments' literals are settled for their own errors.
         guard let chosen = chosen(among: remaining, for: values, named: name, in: range) else {
             expressions.reportSettlingErrors(of: values)
@@ -563,36 +571,51 @@ struct CallChecker {
 
         // The chosen candidate's parameters settle the untyped arguments, and take each argument as it fits them.
         let settled = zip(values, expectations).compactMap { expressions.settled($0, expecting: $1) }
+
         // An argument that failed to settle to its parameter's type was reported.
-        guard settled.count == values.count else { return nil }
+        guard settled.count == values.count else {
+            return nil
+        }
         return (chosen, settled)
     }
 
     /// The candidate of `remaining` that a call passing `values` reaches. Reports a call that several fit, naming them
     /// as `name`, unless one of them failed, which was reported where it is declared.
-    private func chosen(among remaining: [Signature], for values: [CheckedValue], named name: String,
-                        in range: SourceLocation) -> Signature? {
+    private func chosen(
+        among remaining: borrowing [Signature],
+        for values: borrowing [CheckedValue],
+        named name: borrowing String,
+        in range: borrowing SourceLocation,
+    ) -> Signature? {
         // A candidate that alone remains is the call's.
-        if remaining.count == 1 { return remaining[0] }
+        if remaining.count == 1 {
+            return remaining[0]
+        }
 
         // A parameter whose type failed to resolve fits any argument, so several remain; that failure was reported
         // where the function is declared.
-        if remaining.contains(where: \.hasFailed) { return nil }
+        if remaining.contains(where: \.hasFailed) {
+            return nil
+        }
 
         // Of several, the one that alone takes each untyped argument as its default type is the call's, so `f(1)`
         // takes an `Int` as `let x = 1` does.
-        let defaulting = remaining.filter { $0.givesDefaultTypes(to: values) }
-        if defaulting.count == 1 { return defaulting[0] }
+        let defaulting = (copy remaining).filter { $0.givesDefaultTypes(to: values) }
+        if defaulting.count == 1 {
+            return defaulting[0]
+        }
 
         // Of several still, the one declared nearest the call is the call's, so a struct's static function beats a
         // program's function in the struct's own bodies.
-        let tied = defaulting.isEmpty ? remaining : defaulting
+        let tied = defaulting.isEmpty ? copy remaining : defaulting
         let nearest = tied.map(\.namespace.nearness).min()
         let nearestTied = tied.filter { $0.namespace.nearness == nearest }
-        if nearestTied.count == 1 { return nearestTied[0] }
+        if nearestTied.count == 1 {
+            return nearestTied[0]
+        }
 
         // Otherwise an argument that waits for a type fits more than one of the functions.
-        errors.report(.ambiguousCall(name: name), at: range)
+        errors.report(.ambiguousCall(name: copy name), at: copy range)
         return nil
     }
 
