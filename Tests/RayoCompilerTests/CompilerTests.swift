@@ -440,7 +440,7 @@ struct CompilerTests {
         #expect(compiled.written.isEmpty)
     }
 
-    @Test func `each place an error labels is shown after it, as the file's path, the position and the label`() {
+    @Test func `each note of an error is shown after it, as the file's path, the position and what happened there`() {
         let source = "func main() {\n    let x = 1\n    let y = consume x\n    print(x)\n}"
         let compiled = compile(.check, source)
         #expect(compiled.result.exitCode == 1)

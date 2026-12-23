@@ -107,7 +107,7 @@ private struct FunctionErrors {
 
         // Of the uses with the same cause, only the first in the source is kept, with the moves that caused it.
         let cause = Cause(place: missing.place, moves: missing.state.moves)
-        keep(Diagnostic(code, at: range, labeling: labeledMoves(missing.state)), for: cause)
+        keep(Diagnostic(code, at: range, notes: moveNotes(of: missing.state)), for: cause)
     }
 
     mutating func store(to destination: borrowing Destination, holding state: consuming PlaceState) {
@@ -149,10 +149,9 @@ private struct FunctionErrors {
         return state.isMovedOnEveryPath ? .usedAfterMove(name: name) : .usedAfterMaybeMove(name: name)
     }
 
-    /// The moves that may have left a place holding `state` without its value, each labeled where it is, in source
-    /// order.
-    private func labeledMoves(_ state: borrowing PlaceState) -> [Diagnostic.LabeledRange] {
-        state.moves.sorted { $0.start < $1.start }.map { Diagnostic.LabeledRange(.moved, at: $0) }
+    /// A note at each move that may have left a place holding `state` without its value, in source order.
+    private func moveNotes(of state: borrowing PlaceState) -> [Diagnostic.Note] {
+        state.moves.sorted { $0.start < $1.start }.map { Diagnostic.Note(.move, at: $0) }
     }
 
     /// The error for a use of the place called `name` whole, where the field called `field` inside it holds `state`,

@@ -127,7 +127,7 @@ struct MoveTests {
             """
         let found = diagnostics(source)
         #expect(found.map(\.description) == ["5:11: error[E0302]: 'e.stats' was moved"])
-        #expect(found.flatMap(\.notes) == ["3:13: note: moved here"])
+        #expect(found.flatMap(\.notes).map(\.description) == ["3:13: note: moved here"])
     }
 
     // A `consume` moves as any other move does, so it can't take what a borrowed parameter or an array holds.
@@ -162,7 +162,7 @@ struct MoveTests {
             """
         let found = diagnostics(source)
         #expect(found.map(\.description) == ["4:11: error[E0302]: 'boss' was moved"])
-        #expect(found.flatMap(\.notes) == ["3:10: note: moved here"])
+        #expect(found.flatMap(\.notes).map(\.description) == ["3:10: note: moved here"])
     }
 
     @Test func `a place moved into an initializer's argument can't be used after the call`() {
@@ -176,7 +176,7 @@ struct MoveTests {
             """
         let found = diagnostics(source)
         #expect(found.map(\.description) == ["4:27: error[E0302]: 'grid' was moved"])
-        #expect(found.flatMap(\.notes) == ["3:29: note: moved here"])
+        #expect(found.flatMap(\.notes).map(\.description) == ["3:29: note: moved here"])
     }
 
     @Test func `an array literal moves the element written with 'consume', and copies the one written with 'copy'`() {
@@ -192,7 +192,7 @@ struct MoveTests {
             """
         let found = diagnostics(source)
         #expect(found.map(\.description) == ["6:11: error[E0302]: 'e' was moved"])
-        #expect(found.flatMap(\.notes) == ["4:14: note: moved here"])
+        #expect(found.flatMap(\.notes).map(\.description) == ["4:14: note: moved here"])
     }
 
     @Test func `a field moved out of a parameter that owns it leaves the parameter unusable as a whole`() {
@@ -211,7 +211,7 @@ struct MoveTests {
         #expect(found.map(\.description) == [
             "4:10: error[E0309]: 'x.stats' was moved out of 'x', so 'x' can't be used as a whole",
         ])
-        #expect(found.flatMap(\.notes) == ["3:13: note: moved here"])
+        #expect(found.flatMap(\.notes).map(\.description) == ["3:13: note: moved here"])
     }
 
     // The array's elements are copies of the one value, so a place written bare is read, and keeps its value.
@@ -243,7 +243,7 @@ struct MoveTests {
             """
         let found = diagnostics(source)
         #expect(found.map(\.description) == ["4:11: error[E0302]: 'e' was moved"])
-        #expect(found.flatMap(\.notes) == ["3:44: note: moved here"])
+        #expect(found.flatMap(\.notes).map(\.description) == ["3:44: note: moved here"])
     }
 
     // A `copy` is a value, not a place. As with any temporary, its elements can't be moved out of it; `copy a[0]`

@@ -36,9 +36,6 @@ enum SampleCode: Equatable {
 
     @Code(1_005, warning: "'{name}' is never read")
     case unread(name: String)
-
-    @Code(1_006, error: "'{name}' was moved", labels: ["moved": "moved here", "kept": "'{name}' kept here"])
-    case moved(name: String)
 }
 
 struct DiagnosticsTests {
@@ -67,20 +64,15 @@ struct DiagnosticsTests {
         (SampleCode.noMain, 1), (.notDeclared(name: "x"), 2), (.typeMismatch(expected: "", found: ""), 3),
         (.arity(name: "", count: 0, passed: 0), 41), (.keywordLabel(in: ""), 80),
         (.braces(name: ""), 1000), (.qualified, 1001), (.edges(name: "", café: ""), 1002), (.ellipsis, 1003),
-        (.letters(name: ""), 1004), (.unread(name: ""), 1005), (.moved(name: ""), 1006),
+        (.letters(name: ""), 1004), (.unread(name: ""), 1005),
     ])
     func numbers(code: SampleCode, number: Int) {
         #expect(code.number == number)
     }
 
-    @Test(arguments: [(SampleCode.noMain, Severity.error), (.unread(name: "x"), .warning), (.moved(name: "x"), .error)])
+    @Test(arguments: [(SampleCode.noMain, Severity.error), (.unread(name: "x"), .warning)])
     func `each code is an error or a warning, as its '@Code' says`(code: SampleCode, severity: Severity) {
         #expect(code.severity == severity)
-    }
-
-    @Test func `a code's labels give their texts, filled with the code's values`() {
-        #expect(SampleCode.moved(name: "x").labels == [.moved: "moved here", .kept: "'x' kept here"])
-        #expect(SampleCode.noMain.labels.isEmpty)
     }
 }
 
@@ -108,16 +100,18 @@ struct DiagnosticTests {
         #expect(warning.description == "3:5: warning[E0302]: 'x' was moved")
     }
 
-    @Test func `each place a diagnostic labels is shown as a note of its position and its label's text, in order`() {
-        let moves = [range(2, 9), range(1, 7)].map { Diagnostic.LabeledRange(.moved, at: $0) }
-        let diagnostic = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5), labeling: moves)
-        #expect(diagnostic.notes == ["2:9: note: moved here", "1:7: note: moved here"])
+    @Test(arguments: [
+        (Diagnostic.Note.Kind.move, "2:9: note: moved here"), (.borrow, "2:9: note: borrowed here"),
+        (.mutableBorrow, "2:9: note: mutably borrowed here"),
+    ])
+    func `a note is shown as its position and what happened there`(kind: Diagnostic.Note.Kind, text: String) {
+        #expect(Diagnostic.Note(kind, at: range(2, 9)).description == text)
     }
 
-    @Test func `a diagnostic and each place it labels are shown after the path of the file each lies in`() {
+    @Test func `a diagnostic and each of its notes are shown after the path of the file each lies in`() {
         let other = SourceFileID(index: 1)
-        let moves = [Diagnostic.LabeledRange(.moved, at: range(2, 9, in: other))]
-        let diagnostic = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5), labeling: moves)
+        let moves = [Diagnostic.Note(.move, at: range(2, 9, in: other))]
+        let diagnostic = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5), notes: moves)
         #expect(diagnostic.lines(in: SourcePaths([.compiled: "main.rayo", other: "std/prelude.rayo"])) == [
             "main.rayo:3:5: error[E0302]: 'x' was moved", "std/prelude.rayo:2:9: note: moved here",
         ])
@@ -136,11 +130,6 @@ struct ErrorCodeTests {
     ])
     func identifiers(code: ErrorCode, identifier: String) {
         #expect(code.identifier == identifier)
-    }
-
-    @Test(arguments: [ErrorCode.usedAfterMove(name: "x"), .usedAfterMaybeMove(name: "x")])
-    func `a use of a moved local labels each move 'moved here'`(code: ErrorCode) {
-        #expect(code.labels == [.moved: "moved here"])
     }
 
     @Test(arguments: [

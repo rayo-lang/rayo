@@ -2,14 +2,25 @@ import RayoSource
 
 /// A compiler error or warning, with source locations when it refers to the input.
 public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
-    /// A place a diagnostic points to beside its own, and the label that says what happened there.
-    public struct LabeledRange: Sendable, Hashable {
-        public let label: ErrorCode.Label
+    /// A place that explains a diagnostic beside its own, and what happened there.
+    public struct Note: Sendable, Hashable, CustomStringConvertible {
+        /// What happened at a note's place.
+        public enum Kind: String, Sendable, Hashable {
+            case move = "moved here"
+            case borrow = "borrowed here"
+            case mutableBorrow = "mutably borrowed here"
+        }
+
+        public let kind: Kind
         public let range: SourceLocation
 
-        public init(_ label: ErrorCode.Label, at range: SourceLocation) {
-            self.label = label
+        public init(_ kind: Kind, at range: SourceLocation) {
+            self.kind = kind
             self.range = range
+        }
+
+        public var description: String {
+            "\(range.start): note: \(kind.rawValue)"
         }
     }
 
@@ -18,26 +29,19 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
     /// Compiler failures that affect the whole build have no source location.
     public let range: SourceLocation?
     /// The other places that explain the diagnostic, in the order a reader goes through them.
-    public let labeledRanges: [LabeledRange]
+    public let notes: [Note]
 
     /// Supply a range when the diagnostic refers to a specific part of the source.
-    public init(_ code: ErrorCode, at range: SourceLocation? = nil, labeling labeledRanges: [LabeledRange] = []) {
-        self.init(code, severity: code.severity, at: range, labeling: labeledRanges)
+    public init(_ code: ErrorCode, at range: SourceLocation? = nil, notes: [Note] = []) {
+        self.init(code, severity: code.severity, at: range, notes: notes)
     }
 
-    /// Override the default severity while retaining the code's message and labels.
-    init(
-        _ code: ErrorCode,
-        severity: Severity,
-        at range: SourceLocation?,
-        labeling labeledRanges: [LabeledRange] = [],
-    ) {
-        let labels = code.labels
-        precondition(labeledRanges.allSatisfy { labels[$0.label] != nil }, "\(code) declares no such label")
+    /// Override the default severity while retaining the code's message.
+    init(_ code: ErrorCode, severity: Severity, at range: SourceLocation?, notes: [Note] = []) {
         self.code = code
         self.severity = severity
         self.range = range
-        self.labeledRanges = labeledRanges
+        self.notes = notes
     }
 
     public var description: String {
@@ -45,23 +49,11 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
         return "\(origin): \(severity)[\(code.identifier)]: \(code.message)"
     }
 
-    /// Each labeled place, as its position and its label's text, in order.
-    public var notes: [String] {
-        labeledRanges.map(note(of:))
-    }
-
     /// Prefix source locations with their paths and leave compiler failures unqualified.
     public func lines(in paths: SourcePaths) -> [String] {
         // Each note carries its own location, independent of the main message.
         let message = range.map { "\(paths[$0.file]):\(description)" } ?? description
-        let notes = labeledRanges.map { "\(paths[$0.range.file]):\(note(of: $0))" }
-        return [message] + notes
-    }
-
-    /// The note of `labeled`, as its position and its label's text.
-    private func note(of labeled: LabeledRange) -> String {
-        // The initializer checked that the code declares each label.
-        "\(labeled.range.start): note: \(code.labels[labeled.label]!)"
+        return [message] + notes.map { "\(paths[$0.range.file]):\($0)" }
     }
 }
 

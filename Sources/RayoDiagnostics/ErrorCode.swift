@@ -581,10 +581,10 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")
     case moveFromParameter(name: String)
 
-    @Code(302, error: "'{name}' was moved", labels: ["moved": "moved here"])
+    @Code(302, error: "'{name}' was moved")
     case usedAfterMove(name: String)
 
-    @Code(303, error: "'{name}' may have been moved", labels: ["moved": "moved here"])
+    @Code(303, error: "'{name}' may have been moved")
     case usedAfterMaybeMove(name: String)
 
     @Code(304, error: "'{name}' isn't initialized")
@@ -602,26 +602,23 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(308, error: "the value assigned to '{name}' is never read")
     case unreadValue(name: String)
 
-    @Code(309, error: "'{field}' was moved out of '{name}', so '{name}' can't be used as a whole",
-          labels: ["moved": "moved here"])
+    @Code(309, error: "'{field}' was moved out of '{name}', so '{name}' can't be used as a whole")
     case usedPartlyMoved(name: String, field: String)
 
-    @Code(310, error: "'{field}' may have been moved out of '{name}', so '{name}' can't be used as a whole",
-          labels: ["moved": "moved here"])
+    @Code(310, error: "'{field}' may have been moved out of '{name}', so '{name}' can't be used as a whole")
     case usedMaybePartlyMoved(name: String, field: String)
 
     @Code(311, error:
         "can't move '{field}' out of the borrowed parameter '{parameter}'; write 'copy' before it to take a copy")
     case moveFieldFromParameter(field: String, parameter: String)
 
-    @Code(312, error: "'{name}' can't be used while '{borrowed}' is mutably borrowed",
-          labels: ["borrowed": "mutably borrowed here"])
+    @Code(312, error: "'{name}' can't be used while '{borrowed}' is mutably borrowed")
     case usedWhileMutablyBorrowed(name: String, borrowed: String)
 
-    @Code(313, error: "'{name}' can't change while '{borrowed}' is borrowed", labels: ["borrowed": "borrowed here"])
+    @Code(313, error: "'{name}' can't change while '{borrowed}' is borrowed")
     case changedWhileBorrowed(name: String, borrowed: String)
 
-    @Code(314, error: "'{name}' can't be moved while '{borrowed}' is borrowed", labels: ["borrowed": "borrowed here"])
+    @Code(314, error: "'{name}' can't be moved while '{borrowed}' is borrowed")
     case movedWhileBorrowed(name: String, borrowed: String)
 
     @Code(315, error: "can't move {part}; write 'copy' before it to take a copy")

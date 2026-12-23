@@ -84,7 +84,7 @@ struct AccessConflicts {
         }
 
         // Gather the errors, each with the borrows that cause it.
-        var conflicts: [(code: ErrorCode, borrows: [SourceLocation])] = []
+        var conflicts: [(code: ErrorCode, borrows: [Diagnostic.Note])] = []
         for id in live.sorted() {
             // Find the access that is live.
             guard let held = accesses[id] else {
@@ -110,17 +110,17 @@ struct AccessConflicts {
             }
 
             // Accesses that the use conflicts with in the same way share an error.
+            let borrow = Diagnostic.Note(held.kind == .modify ? .mutableBorrow : .borrow, at: held.range)
             if let same = conflicts.firstIndex(where: { $0.code == code }) {
-                conflicts[same].borrows.append(held.range)
+                conflicts[same].borrows.append(borrow)
             } else {
-                conflicts.append((code, [held.range]))
+                conflicts.append((code, [borrow]))
             }
         }
 
         // Report each error once, with all its borrows.
         for conflict in conflicts {
-            let labels = conflict.borrows.map { Diagnostic.LabeledRange(.borrowed, at: $0) }
-            errors.append(Diagnostic(conflict.code, at: range, labeling: labels))
+            errors.append(Diagnostic(conflict.code, at: range, notes: conflict.borrows))
         }
     }
 
