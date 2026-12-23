@@ -30,13 +30,15 @@ struct ChildProcess {
 
     /// Runs the process, waits for it to end, and returns how it ended. Calls `whenStarted` once the process runs.
     /// Cancelling the task ends the process early, with the rest of a process group it leads.
-    func run(whenStarted: () -> Void = {}) async throws -> Termination {
+    func run(whenStarted: borrowing () -> Void = {}) async throws -> Termination {
         // Give the process copies of the descriptors for its standard streams.
         let copies = try StreamCopies(
             input: Self.copy(for: standardInput, stream: .input),
             output: Self.copy(for: standardOutput, stream: .output),
             error: Self.copy(for: standardError, stream: .error),
         )
+
+        // Read them before the start closes them.
         let inputDescriptor = copies.input.descriptor
         let outputDescriptor = copies.output.descriptor
         let errorDescriptor = copies.error.descriptor
@@ -129,13 +131,19 @@ struct ChildProcess {
     #endif
 
     /// A copy of the descriptor that the process gets for `stream` from `file`.
-    private static func copy(for file: FileHandle?, stream: StandardStream) throws -> DescriptorCopy {
+    private static func copy(
+        for file: consuming FileHandle?,
+        stream: borrowing StandardStream,
+    ) throws -> DescriptorCopy {
         switch file {
         // No file gives the process `rayo`'s own stream, or the null device where `rayo` lacks it.
-        case nil: try copyOfOwn(stream)
+        case nil:
+            try copyOfOwn(copy stream)
         // `FileHandle.nullDevice` holds no descriptor, so the null device is opened for the process.
-        case let file? where file === FileHandle.nullDevice: try copyOfNullDevice()
-        case let file?: try copy(of: file)
+        case let file? where file === FileHandle.nullDevice:
+            try copyOfNullDevice()
+        case let file?:
+            try copy(of: file)
         }
     }
 
@@ -173,7 +181,9 @@ struct ChildProcess {
 extension ChildProcess {
     /// One of a process's standard streams, by the C library's number for it.
     private enum StandardStream: Int32 {
-        case input, output, error
+        case input
+        case output
+        case error
     }
 
     /// A copy of a file descriptor, which closes when the copy goes.

@@ -31,17 +31,20 @@ public final class StopRequests: Sendable {
 
     /// Runs `command` to its end, and returns its result. Where a request stopped the command, the process ends
     /// instead.
-    func run(_ command: @escaping @Sendable () async -> CommandResult) async -> CommandResult {
+    func run(_ command: consuming @escaping @Sendable () async -> CommandResult) async -> CommandResult {
         // Start the command, so that a request from now on cancels it.
         let running = state.withLock { state in
             let running = Task(operation: command)
             state = .running(running)
             return running
         }
+
+        // Wait for its end.
         let result = await running.value
 
         // End as the request asked, now that nothing is left to clean up.
         let request = state.withLock { state -> StopRequest? in
+            // A command that no request stopped leaves the process to go on.
             guard case .stopping(let request) = state else {
                 state = .idle
                 return nil

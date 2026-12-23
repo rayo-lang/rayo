@@ -7,12 +7,12 @@ public enum Driver {
     /// linker locations in search order. Cancelling the task ends the process the command is running and removes its
     /// temporary files. A command that one of `stopRequests` stops ends this process the same way.
     public static func run(
-        _ arguments: [String],
-        compiler: URL,
-        processOutput: ProcessOutput = .captured,
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        linkTools: [LinkTools] = [.installed],
-        stopRequests: StopRequests? = nil,
+        _ arguments: consuming [String],
+        compiler: consuming URL,
+        processOutput: consuming ProcessOutput = .captured,
+        environment: consuming [String: String] = ProcessInfo.processInfo.environment,
+        linkTools: consuming [LinkTools] = [.installed],
+        stopRequests: consuming StopRequests? = nil,
     ) async -> CommandResult {
         // Handle help and invalid arguments before starting any tools.
         let invocation: DriverInvocation
@@ -29,7 +29,7 @@ public enum Driver {
             linker: invocation.linker,
             output: processOutput,
             environment: environment,
-            stopRequests: stopRequests,
+            stopRequests: copy stopRequests,
         )
         let command = CommandRun(invocation: invocation, toolchain: toolchain)
 
@@ -41,7 +41,7 @@ public enum Driver {
     }
 
     /// Runs `command`, and returns what `rayo` gives, whether the command finishes or stops with an error.
-    private static func result(of command: CommandRun) async -> CommandResult {
+    private static func result(of command: borrowing CommandRun) async -> CommandResult {
         do {
             return try await command.result()
         } catch {
@@ -51,15 +51,22 @@ public enum Driver {
 
     /// Returns the `rayoc` that `rayo` compiles with: the one `RAYOC` in `environment` names, or else the one
     /// beside `executable`, the `rayo` that runs.
-    public static func compiler(in environment: [String: String], beside executable: URL) -> URL {
+    public static func compiler(
+        in environment: borrowing [String: String],
+        beside executable: borrowing URL,
+    ) -> URL {
         // `RAYOC` names the compiler to use.
-        if let path = environment["RAYOC"], !path.isEmpty { return URL(fileURLWithPath: path) }
+        if let path = environment["RAYOC"], !path.isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+
+        // Without it, a toolchain keeps the two together.
         return executable.deletingLastPathComponent().appendingPathComponent(Executable.fileName("rayoc"))
     }
 
     /// Returns where `rayo` looks for the tools a link runs, in order: beside `executable`, the `rayo` that runs, where
     /// a toolchain that bundles them keeps them, then in the LLVM install that `rayo` was built against.
-    public static func linkTools(beside executable: URL) -> [LinkTools] {
+    public static func linkTools(beside executable: borrowing URL) -> [LinkTools] {
         [LinkTools(in: executable.deletingLastPathComponent()), .installed]
     }
 
@@ -70,9 +77,12 @@ public enum Driver {
 
         func result() async throws(CommandError) -> CommandResult {
             switch invocation.command {
-            case .check: try await check()
-            case .build: try await build()
-            case .run: try await runProgram()
+            case .check:
+                try await check()
+            case .build:
+                try await build()
+            case .run:
+                try await runProgram()
             }
         }
 
@@ -104,15 +114,20 @@ public enum Driver {
             }
 
             // Show compiler warnings before the program's own error output.
-            return CommandResult(exitCode: compiled.value.exitCode, output: compiled.value.output,
-                                 errors: compiled.errors + compiled.value.errors)
+            return CommandResult(
+                exitCode: compiled.value.exitCode,
+                output: compiled.value.output,
+                errors: compiled.errors + compiled.value.errors,
+            )
         }
 
         /// Returns the executable for the source at `path`: the same path without `.rayo`, and on Windows with
         /// `.exe`. Fails when `path` doesn't end in `.rayo`, or has no name before it.
-        private func executable(building path: String) throws(CommandError) -> URL {
+        private func executable(building path: consuming String) throws(CommandError) -> URL {
             // Require a source extension so the executable cannot overwrite the source.
-            guard path.hasSuffix(".rayo") else { throw .failed("'\(path)' doesn't end in '.rayo'") }
+            guard path.hasSuffix(".rayo") else {
+                throw .failed("'\(path)' doesn't end in '.rayo'")
+            }
 
             // Reject names that would resolve to a directory after removing the extension.
             let name = URL(fileURLWithPath: path).lastPathComponent.dropLast(".rayo".count)
@@ -126,7 +141,7 @@ public enum Driver {
     }
 
     /// Returns what `rayo` gives when a command stops with `error`.
-    private static func result(of error: CommandError) -> CommandResult {
+    private static func result(of error: consuming CommandError) -> CommandResult {
         switch error {
         // A file `rayoc` didn't compile ends the command as `rayoc` ended, with its errors.
         case .compileFailed(let exitCode, let errors):

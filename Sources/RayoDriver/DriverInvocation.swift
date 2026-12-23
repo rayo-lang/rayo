@@ -4,7 +4,9 @@ import RayoCLI
 /// A driver command with its source path and build settings.
 struct DriverInvocation {
     enum Command {
-        case check, build, run
+        case check
+        case build
+        case run
     }
 
     let command: Command
@@ -45,13 +47,13 @@ struct DriverInvocation {
         linker = options.linkers.first ?? BuildOptions.defaultLinker
     }
 
-    static func message(for error: any Error) -> CommandResult {
+    static func message(for error: borrowing any Error) -> CommandResult {
         // End the message on its own line, including the top-level help screen.
-        let text = Rayo.fullMessage(for: error)
+        let text = Rayo.fullMessage(for: copy error)
         let message = text.hasSuffix("\n") ? text : text + "\n"
 
         // Send help to standard output and invalid arguments to standard error.
-        return if Rayo.exitCode(for: error) == .success {
+        return if Rayo.exitCode(for: copy error) == .success {
             CommandResult(exitCode: 0, output: message, errors: "")
         } else {
             CommandResult(exitCode: 2, output: "", errors: message)

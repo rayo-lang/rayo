@@ -27,20 +27,26 @@ struct Toolchain {
 
     /// Has `rayoc` check the source file at `path`, and returns what `rayoc` wrote to its standard error, where
     /// `output` captures it.
-    func check(_ path: String) async throws(CommandError) -> String {
-        try await runCompiler(["--check", "--", path])
+    func check(_ path: borrowing String) async throws(CommandError) -> String {
+        try await runCompiler(["--check", "--", copy path])
     }
 
     /// Has `rayoc` compile the source file at `path` to object code in `mode`, and runs `body` on the object file,
     /// which is removed once `body` ends. Returns what `body` returns, and what `rayoc` wrote to its standard error,
     /// where `output` captures it.
     func compile<Value>(
-        _ path: String, mode: BuildMode, _ body: (URL) async throws(CommandError) -> Value,
+        _ path: borrowing String,
+        mode: borrowing BuildMode,
+        _ body: borrowing (URL) async throws(CommandError) -> Value,
     ) async throws(CommandError) -> (value: Value, errors: String) {
-        try await Self.withTemporaryDirectory { directory throws(CommandError) in
+        // `rayoc` names each mode by an option of its own.
+        let modeOption = mode.rawValue
+
+        // Compile and run the body while the directory is there.
+        return try await Self.withTemporaryDirectory { directory throws(CommandError) in
             // Have `rayoc` write the object file inside the directory, so it goes with the directory.
             let objectFile = directory.appendingPathComponent("program.o")
-            let errors = try await runCompiler([mode.rawValue, "-o", objectFile.path, "--", path])
+            let errors = try await runCompiler([modeOption, "-o", objectFile.path, "--", copy path])
 
             // Run the body on the object file; what `rayoc` wrote comes before why the body stopped, if it did.
             do throws(CommandError) {
@@ -53,7 +59,7 @@ struct Toolchain {
     }
 
     /// Links the object file at `objectFile` with the C library into an executable at `executable`.
-    func link(_ objectFile: URL, to executable: URL) async throws(CommandError) {
+    func link(_ objectFile: borrowing URL, to executable: borrowing URL) async throws(CommandError) {
         // A link needs clang, which drives it, so a missing clang stops it; then the arguments that have clang run
         // the linker asked for.
         let clangs = linkTools.map(\.clang)
@@ -84,7 +90,7 @@ struct Toolchain {
     }
 
     /// Links the object file at `objectFile` into a temporary executable, runs it, and removes it.
-    func linkAndRun(_ objectFile: URL) async throws(CommandError) -> CommandResult {
+    func linkAndRun(_ objectFile: consuming URL) async throws(CommandError) -> CommandResult {
         try await Self.withTemporaryDirectory { directory throws(CommandError) in
             // Link the executable inside the directory, so it goes with the directory once the run ends.
             let executable = directory.appendingPathComponent(Executable.fileName("program"))
@@ -92,22 +98,28 @@ struct Toolchain {
 
             // Run it, and give how it ended and what of its output was captured.
             let run = try await runProgram(executable)
-            return CommandResult(exitCode: run.termination.exitCode, output: run.output, errors: run.errors)
+            return CommandResult(
+                exitCode: run.termination.exitCode,
+                output: run.output,
+                errors: run.errors,
+            )
         }
     }
 
     /// Runs the user's program at `executable` to completion, with what it writes captured or sent on as `output`
     /// asks.
-    private func runProgram(_ executable: URL) async throws(CommandError) -> ProcessRun {
+    private func runProgram(_ executable: consuming URL) async throws(CommandError) -> ProcessRun {
         // A program whose output is captured isn't attached to the terminal.
         guard output == .inherited else {
             return try await runCapturingOutput(executable)
         }
 
-        // An attached program gets the interrupts typed at the terminal, which are its own while it runs.
+        // Take the interrupts typed at the terminal back once the program has ended.
         defer {
             stopRequests?.takeInterruptsBack()
         }
+
+        // An attached program gets those interrupts, which are its own while it runs.
         let program = childProcess(executable, arguments: [])
         let termination = try await runToEnd(program) { stopRequests?.leaveInterruptsToProgram() }
         return ProcessRun(termination: termination, output: "", errors: "")
@@ -115,7 +127,7 @@ struct Toolchain {
 
     /// Runs `rayoc` with `arguments`, and returns what it wrote to its standard error, where `output` captures it,
     /// or fails as `rayoc` ended when it doesn't compile the file.
-    private func runCompiler(_ arguments: [String]) async throws(CommandError) -> String {
+    private func runCompiler(_ arguments: consuming [String]) async throws(CommandError) -> String {
         // Without `rayoc` there is nothing to compile with.
         guard Self.isExecutableFile(compiler) else {
             throw .failed("can't find rayoc at '\(compiler.path)'")
@@ -206,24 +218,34 @@ struct Toolchain {
     #endif
 
     /// The path of each of `places`, quoted and named once, in a list such as `'a' or 'b'`.
-    private static func listing(_ places: [URL]) -> String {
+    private static func listing(_ places: borrowing [URL]) -> String {
         // Sets of link tools can share a place, which is still only one place that was looked in.
         var paths: [String] = []
-        for place in places where !paths.contains(place.path) { paths.append(place.path) }
-        return paths.map { "'\($0)'" }.joined(separator: " or ")
+        for place in copy places where !paths.contains(place.path) {
+            paths.append(place.path)
+        }
+
+        // Quote each and join them.
+        return paths
+            .map { "'\($0)'" }
+            .joined(separator: " or ")
     }
 
     /// Whether `url` names a file, not a directory, that can be run.
-    private static func isExecutableFile(_ url: URL) -> Bool {
+    private static func isExecutableFile(_ url: borrowing URL) -> Bool {
+        // Find what is at the path.
         var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && !isDirectory.boolValue
-            && FileManager.default.isExecutableFile(atPath: url.path)
+        let path = url.path
+        let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+
+        // A directory can be marked as executable too.
+        return exists && !isDirectory.boolValue && FileManager.default.isExecutableFile(atPath: path)
     }
 
     /// Runs `executable` to completion, with what it writes captured or sent on as `output` asks.
     private func runSendingOutput(
-        _ executable: URL,
-        arguments: [String] = [],
+        _ executable: consuming URL,
+        arguments: consuming [String] = [],
     ) async throws(CommandError) -> ProcessRun {
         switch output {
         case .captured:
@@ -235,13 +257,14 @@ struct Toolchain {
 
     /// Runs `executable` to completion, and returns how it ended and what it wrote.
     private func runCapturingOutput(
-        _ executable: URL,
-        arguments: [String] = [],
+        _ executable: consuming URL,
+        arguments: consuming [String] = [],
     ) async throws(CommandError) -> ProcessRun {
         try await Self.withTemporaryDirectory { directory throws(CommandError) in
             // Give each output stream a file, so that neither fills up and stalls the process while the other is read.
             let outputFile = directory.appendingPathComponent("stdout")
             let errorFile = directory.appendingPathComponent("stderr")
+
             // `FileManager.createFile` renames a temporary file into place, and returns false unreported where
             // Windows refuses the rename, so each file is written in place.
             try await runOnHost { try Data().write(to: outputFile) }
@@ -264,17 +287,20 @@ struct Toolchain {
 
     /// What a process wrote to `file`, with each part that isn't UTF-8 replaced by U+FFFD: a tool may write a path or
     /// a message in another encoding.
-    private static func text(of file: URL) async throws(CommandError) -> String {
+    private static func text(of file: consuming URL) async throws(CommandError) -> String {
         String(decoding: try await runOnHost { try Data(contentsOf: file) }, as: UTF8.self)
     }
 
     /// Runs `executable` to completion on `rayo`'s own standard input, output and error, and returns how it ended.
-    private func runAttached(_ executable: URL, arguments: [String]) async throws(CommandError) -> Termination {
+    private func runAttached(
+        _ executable: borrowing URL,
+        arguments: borrowing [String],
+    ) async throws(CommandError) -> Termination {
         try await runToEnd(childProcess(executable, arguments: arguments))
     }
 
     /// Fails as cancelled where an interrupt ended a tool, as `termination` tells, and stops the command.
-    private func stopIfInterrupted(_ termination: Termination) throws(CommandError) {
+    private func stopIfInterrupted(_ termination: borrowing Termination) throws(CommandError) {
         if stopRequests?.receiveInterrupt(thatEndedTool: termination) == true {
             throw .cancelled
         }
@@ -283,8 +309,8 @@ struct Toolchain {
     /// Runs `process` to its end, and returns how it ended, or fails as cancelled where the command was. Calls
     /// `whenStarted` once the process runs.
     private func runToEnd(
-        _ process: ChildProcess,
-        whenStarted: () -> Void = {},
+        _ process: consuming ChildProcess,
+        whenStarted: borrowing () -> Void = {},
     ) async throws(CommandError) -> Termination {
         // Start nothing for a command that has stopped.
         guard !Task.isCancelled else {
@@ -301,13 +327,13 @@ struct Toolchain {
 
     /// The process that runs `executable` with `arguments` in the toolchain's environment, on `rayo`'s own standard
     /// input, output and error.
-    private func childProcess(_ executable: URL, arguments: [String]) -> ChildProcess {
-        ChildProcess(executable: executable, arguments: arguments, environment: environment)
+    private func childProcess(_ executable: borrowing URL, arguments: borrowing [String]) -> ChildProcess {
+        ChildProcess(executable: copy executable, arguments: copy arguments, environment: environment)
     }
 
     /// Runs `body` on a new, empty directory, and removes the directory once `body` ends.
     private static func withTemporaryDirectory<Value>(
-        _ body: (URL) async throws(CommandError) -> Value,
+        _ body: borrowing (URL) async throws(CommandError) -> Value,
     ) async throws(CommandError) -> Value {
         // Make the directory, under a name that tells which process it belongs to and that no other takes.
         let name = "rayo-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)"
@@ -324,18 +350,18 @@ struct Toolchain {
     }
 
     /// Removes the temporary `directory` and what it holds.
-    private static func remove(_ directory: URL) {
+    private static func remove(_ directory: borrowing URL) {
         #if os(Windows)
         // A process that Ctrl-C ends as it ends `rayo` may hold a file open a moment longer, and Windows removes no
         // open file, so try again for up to a second.
         for _ in 0..<100 {
-            if (try? FileManager.default.removeItem(at: directory)) != nil {
+            if (try? FileManager.default.removeItem(at: copy directory)) != nil {
                 return
             }
             Sleep(10)
         }
         #else
-        try? FileManager.default.removeItem(at: directory)
+        try? FileManager.default.removeItem(at: copy directory)
         #endif
     }
 }
@@ -349,8 +375,11 @@ private struct ProcessRun {
 
 /// Runs `operation`, a call into the host's files or processes, and gives what it gives, or fails with the
 /// description of the error it throws.
-private func runOnHost<Value>(_ operation: () async throws -> Value) async throws(CommandError) -> Value {
+private func runOnHost<Value>(
+    _ operation: borrowing () async throws -> Value,
+) async throws(CommandError) -> Value {
     do {
+        // Leave the work to the host.
         return try await operation()
     } catch {
         // The host's error stops the command, with the host's words for what went wrong.
