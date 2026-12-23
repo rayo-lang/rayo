@@ -79,6 +79,7 @@ struct WhenChecker: ~Copyable {
             if let (subject, _) = inspected {
                 append(arm, inspecting: subject, asStatement: asStatement, to: &result)
             } else {
+                _ = bindsValidNames(arm)
                 checkUnmatched(arm, asStatement: asStatement)
             }
         }
@@ -172,9 +173,12 @@ struct WhenChecker: ~Copyable {
             return
         }
 
-        // An arm whose patterns failed still has the rest of it checked.
-        guard let group = alternatives(of: arm, inspecting: subject, recording: &result) else {
-            result.hasFailedPattern = true
+        // Check the names the patterns bind and what each pattern matches, whichever of them fails.
+        let bindsValidNames = bindsValidNames(arm)
+        let group = alternatives(of: arm, inspecting: subject, recording: &result)
+
+        // An arm whose patterns or names failed still has the rest of it checked.
+        guard let group, bindsValidNames else {
             result.hasFailed = true
             checkUnmatched(arm, asStatement: asStatement)
             return
@@ -195,11 +199,16 @@ struct WhenChecker: ~Copyable {
     /// Checks the guard and the body of `arm` for their own errors, where its patterns can't say what its names stand
     /// for, so no use of a name is reported.
     private func checkUnmatched(_ arm: borrowing WhenExpr.Arm, asStatement: borrowing Bool) {
-        // Declare each name the patterns bind as failed.
+        // Declare each name the patterns bind as failed. A name they can't bind stands for what it does outside the
+        // match, and where that is nothing, the error of its pattern covers its uses.
         names.enterBlock()
         defer { names.leaveBlock() }
-        for name in arm.patterns.flatMap(\.boundNames) {
-            names.declareFailed(name)
+        for name in arm.patterns.flatMap({ $0.patternNames() }) {
+            if name.isBound {
+                names.declareFailed(name.identifier.text)
+            } else {
+                names.silenceIfUndeclared(name.identifier.text)
+            }
         }
 
         // Check what the names stand in, and settle the value the body ends in.
@@ -226,21 +235,8 @@ struct WhenChecker: ~Copyable {
         var signature: [String: RayoType]?
         for expression in arm.patterns {
             // Find the case the pattern matches and the parts its names stand for.
-            guard let pattern = pattern(expression, in: subject.place, of: subject.type),
-                  let bound = boundTypes(of: pattern) else {
-                continue
-            }
-
-            // The body reads the same names whichever pattern selects it.
-            if let signature, signature != bound {
-                errors.report(.differentBindings, at: expression.location)
-                continue
-            }
-
-            // The arm's names must be free where it stands, and the first pattern names them all.
-            let isFirst = signature == nil
-            signature = consume bound
-            if isFirst, !areFree(pattern.bindings) {
+            guard let pattern = pattern(expression, in: subject.place, of: subject.type) else {
+                result.hasFailedPattern = true
                 continue
             }
 
@@ -248,6 +244,14 @@ struct WhenChecker: ~Copyable {
             if arm.condition == nil {
                 result.coverage[pattern.variant.name, default: []].append(pattern.parts)
             }
+
+            // The body reads the same names whichever pattern selects it.
+            let bound = boundTypes(of: pattern)
+            if let signature, signature != bound {
+                errors.report(.differentBindings, at: expression.location)
+                continue
+            }
+            signature = consume bound
             patterns.append(consume pattern)
         }
 
@@ -261,22 +265,35 @@ struct WhenChecker: ~Copyable {
         return Group(patterns: consume patterns, test: consume test)
     }
 
-    /// The type of each name `pattern` binds, or nil where it binds one twice, which is reported.
-    private func boundTypes(of pattern: borrowing Pattern) -> [String: RayoType]? {
-        var types: [String: RayoType] = [:]
-        for binding in pattern.bindings {
-            guard types.updateValue(binding.type, forKey: binding.name) == nil else {
-                errors.report(.alreadyDeclared(name: binding.name), at: binding.range)
-                return nil
-            }
-        }
-        return types
+    /// The type of each name `pattern` binds, that of the first where it binds one again.
+    private func boundTypes(of pattern: borrowing Pattern) -> [String: RayoType] {
+        Dictionary(pattern.bindings.map { ($0.name, $0.type) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// Whether no local in scope has the name of any of `bindings`, reporting each that one has.
-    private func areFree(_ bindings: consuming [Binding]) -> Bool {
-        let taken = bindings.filter { names.isDeclared($0.name, reportingRedeclarationAt: $0.range) }
-        return taken.isEmpty
+    /// Whether every name that the patterns of `arm` bind can be declared. Reports each name that a pattern binds
+    /// again, and each that a local in scope has, where the arm first writes it.
+    private func bindsValidNames(_ arm: borrowing WhenExpr.Arm) -> Bool {
+        var areValid = true
+        var namesOfArm: Set<String> = []
+        for pattern in arm.patterns {
+            var namesOfPattern: Set<String> = []
+            for name in pattern.patternNames() where name.isBound {
+                // A pattern binds each of its names once.
+                let identifier = name.identifier
+                guard namesOfPattern.insert(identifier.text).inserted else {
+                    errors.report(.alreadyDeclared(name: identifier.text), at: identifier.location)
+                    areValid = false
+                    continue
+                }
+
+                // The patterns of an arm bind the same names, so only the first to bind this one looks it up.
+                if namesOfArm.insert(identifier.text).inserted,
+                   names.isDeclared(identifier.text, reportingRedeclarationAt: identifier.location) {
+                    areValid = false
+                }
+            }
+        }
+        return areValid
     }
 
     private var truth: CheckedExpr {
@@ -698,14 +715,31 @@ struct WhenChecker: ~Copyable {
     }
 }
 
+/// A name written alone in a pattern, apart from the names of its cases.
+private struct PatternName {
+    let identifier: Identifier
+    /// Whether the name stands where a pattern binds one: bare, inside a case's payload.
+    let isBound: Bool
+}
+
 private extension Expr {
-    /// The names that this expression binds as a pattern, or as a part of one, whether or not the pattern is valid.
-    var boundNames: [String] {
+    /// The names that this expression writes as a pattern, or as a part of a payload, whether or not the pattern is
+    /// valid.
+    func patternNames(insidePayload: borrowing Bool = false) -> [PatternName] {
         switch unparenthesized.kind {
         case .name(.unqualified, let identifier):
-            identifier.text == "_" ? [] : [identifier.text]
-        case .call(_, let arguments):
-            arguments.flatMap(\.value.boundNames)
+            identifier.text == "_" ? [] : [PatternName(identifier: identifier, isBound: insidePayload)]
+        // Only a case has a payload, so the arguments of any other call hold no patterns.
+        case .call(let callee, let arguments):
+            callee.unparenthesized.unqualifiedName == nil
+                ? arguments.flatMap { $0.value.patternNames(insidePayload: true) }
+                : []
+        // The mark says how the subject is taken, so a name can't be bound with one.
+        case .copy(let marked),
+            .consume(let marked),
+            .reference(let marked),
+            .mutableReference(let marked):
+            marked.patternNames()
         default:
             []
         }

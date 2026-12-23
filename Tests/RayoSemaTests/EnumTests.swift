@@ -156,6 +156,10 @@ struct EnumTests {
         (".zz, .yy(x)", [.invalidPattern(name: "E"), .invalidPattern(name: "E")]),
         (".on(x), .flag(x)", [.differentBindings]),
         (".on(x), .on(y)", [.differentBindings]),
+        (".on(&x)", [.invalidPattern(name: "Int")]),
+        (".on(mutable x)", [.invalidPattern(name: "Int")]),
+        (".on(consume x)", [.invalidPattern(name: "Int")]),
+        (".on(copy x)", [.invalidPattern(name: "Int")]),
         ("x", [.invalidPattern(name: "E")]),
     ])
     func `a name that a failed pattern binds is reported by no use of it`(pattern: String, expected: [ErrorCode]) {
@@ -198,6 +202,113 @@ struct EnumTests {
             """
         #expect(errors(source) == [
             .alreadyDeclared(name: "n"), .notDeclared(name: "nope1"), .notDeclared(name: "nope2"),
+        ])
+    }
+
+    @Test(arguments: [
+        ("&e", ".pair(.zz, n)", [ErrorCode.invalidPattern(name: "Int")]),
+        ("&e", ".zz(n)", [.invalidPattern(name: "E")]),
+        ("&e", ".on(n), .zz(n)", [.invalidPattern(name: "E")]),
+        ("nope", ".on(n)", [.notDeclared(name: "nope")]),
+    ])
+    func `a payload name that a local already has is reported once, whatever else of the match fails`(
+        subject: String,
+        pattern: String,
+        others: [ErrorCode],
+    ) {
+        let source = """
+            enum E { case off, on(Int), pair(Int, Int) }
+            func f(_ e: &E, _ n: Int) {
+                when \(subject) {
+                    \(pattern) { _ = n }
+                    else {}
+                }
+            }
+            """
+        let reported = errors(source)
+        #expect(reported.filter { $0 == .alreadyDeclared(name: "n") }.count == 1)
+        #expect(reported.filter { $0 != .alreadyDeclared(name: "n") } == others)
+    }
+
+    @Test(arguments: [("&e", []), ("nope", [ErrorCode.notDeclared(name: "nope")])])
+    func `every repeat of a name in a payload is reported, whether or not the subject failed`(
+        subject: String,
+        others: [ErrorCode],
+    ) {
+        let source = """
+            enum E { case off, four(Int, Int, Int, Int) }
+            func f(_ e: &E) { when \(subject) { .four(x, x, y, y) {} else {} } }
+            """
+        #expect(errors(source) == others + [.alreadyDeclared(name: "x"), .alreadyDeclared(name: "y")])
+    }
+
+    @Test func `a name that a pattern can't bind is free for a local of the arm's body`() {
+        let source = """
+            enum E { case red, blue }
+            func f(_ e: &E) { when &e { red { let red = 5; _ = red } .blue {} } }
+            """
+        #expect(errors(source) == [.invalidPattern(name: "E")])
+    }
+
+    @Test(arguments: [
+        (".on(n) {}", ErrorCode.alreadyDeclared(name: "n")),
+        (".on(x), .flag(x) {}", .differentBindings),
+    ])
+    func `the cases left out are reported where only the names of a pattern failed`(arm: String, expected: ErrorCode) {
+        let source = """
+            enum E { case off, on(Int), flag(Bool) }
+            func f(_ e: &E, _ n: Int) { when &e { \(arm) } }
+            """
+        let missing = expected == .differentBindings ? ".off" : ".off, .flag"
+        #expect(errors(source) == [.missingCases(cases: missing), expected])
+    }
+
+    @Test(arguments: [
+        ("&e", ".on(n) where nope", ErrorCode.notDeclared(name: "nope")),
+        ("&e", ".zz(n)", .invalidPattern(name: "E")),
+        ("nope", ".on(n)", .notDeclared(name: "nope")),
+    ])
+    func `an arm that fails before its body hides no error in the value the body ends in`(
+        subject: String,
+        pattern: String,
+        expected: ErrorCode,
+    ) {
+        let source = """
+            enum E { case off, on(Int) }
+            func f(_ e: &E) {
+                let v = when \(subject) { \(pattern) { 9223372036854775808 } else { 1 } }
+                _ = v
+            }
+            """
+        #expect(errors(source) == [expected, .literalDoesntFit(type: "Int")])
+    }
+
+    // Names bind only inside a payload, so the name at a pattern's top level is still the local.
+    @Test(arguments: ["n", "&n"])
+    func `a local named at a pattern's top level keeps its type in the arm`(pattern: String) {
+        let source = """
+            enum E { case on(Int), off }
+            func f(_ e: &E, _ n: Int) {
+                when &e {
+                    \(pattern) { let b: Bool = n; _ = b }
+                    else {}
+                }
+            }
+            """
+        #expect(errors(source) == [
+            .invalidPattern(name: "E"), .typeMismatch(expected: "Bool", found: "Int"),
+        ])
+    }
+
+    @Test func `a field named at a pattern's top level keeps its type in the arm`() {
+        let source = """
+            enum E { case on(Int), off }
+            struct S(let n: Int) {
+                func f(_ e: &E) { when &e { n { let b: Bool = n; _ = b } else {} } }
+            }
+            """
+        #expect(errors(source) == [
+            .invalidPattern(name: "E"), .typeMismatch(expected: "Bool", found: "Int"),
         ])
     }
 

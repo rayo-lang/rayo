@@ -75,15 +75,22 @@ final class NameScopes {
         // A call skips what can't be called, and no local or field can be, so a function or a type wins even over a
         // local whose declaration failed.
         case .call: functionMatch(for: name) ?? inScope ?? instanceField(named: name)
-        // A local or parameter shadows the fields of `self`, which shadow the struct's static functions, which shadow
-        // the module's functions and types.
+        // Any other use finds the nearest declaration, whatever its kind.
         case .ordinary:
-            inScope ?? instanceField(named: name) ?? staticMatch(for: name) ?? moduleMatch(for: name, use: use)
+            ordinaryMatch(for: name)
         }
         let match = found ?? unreachableInstanceMember(named: name, at: range)
 
         if match?.reachesFailedDeclaration == true { module.errors.taints.taint() }
         return match
+    }
+
+    /// What a use of `name` other than a call finds. A local or parameter shadows the fields of `self`, which shadow
+    /// the struct's static functions, which shadow the module's functions and types.
+    private func ordinaryMatch(for name: String) -> NameMatch? {
+        let inScope = entries[name].map { NameMatch.inScope($0) }
+        return inScope ?? instanceField(named: name) ?? staticMatch(for: name)
+            ?? moduleMatch(for: name, use: .ordinary)
     }
 
     /// Resolves a bare or parenthesized type name without reporting an error for a value expression.
@@ -273,14 +280,32 @@ final class NameScopes {
 
     /// Declares `name` in the innermost block as a failed declaration, whose uses report nothing more.
     func declareFailed(_ name: String) {
-        declareInInnermostBlock(name, as: .failed)
+        declareInInnermostBlock(name, as: .failed(holdsName: true))
+    }
+
+    /// Where `name` finds no declaration, makes its uses in the innermost block report nothing more. The name stays
+    /// free for a local.
+    func silenceIfUndeclared(_ name: String) {
+        guard ordinaryMatch(for: name) == nil else {
+            return
+        }
+        declareInInnermostBlock(name, as: .failed(holdsName: false))
     }
 
     /// Whether `name` already names a local or a parameter, even one whose declaration failed, reporting it when it
     /// does.
     func isDeclared(_ name: String, reportingRedeclarationAt range: SourceLocation) -> Bool {
         // A name in no enclosing block is free, even where a function has it.
-        guard entries[name] != nil else { return false }
+        switch entries[name] {
+        case nil,
+            .failed(holdsName: false):
+            return false
+        case .local,
+            .failed(holdsName: true):
+            break
+        }
+
+        // Any other name is taken.
         module.errors.report(.alreadyDeclared(name: name), at: range)
         return true
     }
