@@ -245,9 +245,7 @@ struct DriverTests {
         try withTemporaryDirectory { directory in
             // Put a clang beside a `rayo`, which raises Ctrl-C.
             let bin = directory.appendingPathComponent("toolchain", isDirectory: true)
-            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-            let copy = bin.appendingPathComponent("rayo.exe")
-            try FileManager.default.copyItem(at: builtProduct("rayo"), to: copy)
+            let rayo = try copyRayo(into: bin)
             _ = try install(ToolStandIn([], then: .interruptConsole), as: "clang", in: bin)
 
             // `rayo` keeps its temporary files where TMP names, and compiles with the `rayoc` that RAYOC names.
@@ -264,7 +262,7 @@ struct DriverTests {
                 ["run", "main.rayo"],
                 in: directory,
                 environment: environment,
-                running: copy,
+                running: rayo,
             )
             #expect(exitCode == 0xC000_013A)
             #expect(try FileManager.default.contentsOfDirectory(atPath: temporary.path) == [])
@@ -317,9 +315,7 @@ struct DriverTests {
             // A copy of `rayo` builds with the `rayoc` and clang beside it, which each read their standard input to
             // its end before they hand on to the real tool. A build runs `rayoc` first and clang after it.
             let bin = directory.appendingPathComponent("toolchain", isDirectory: true)
-            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-            let copy = bin.appendingPathComponent(Executable.fileName("rayo"))
-            try FileManager.default.copyItem(at: builtProduct("rayo"), to: copy)
+            let rayo = try copyRayo(into: bin)
             for (name, tool) in [("rayoc", builtProduct("rayoc")), ("clang", LinkTools.installed.clang)] {
                 let standIn = ToolStandIn([.requireEmptyStandardInput], then: .handOff(toToolAt: tool))
                 _ = try install(standIn, as: name, in: bin)
@@ -332,7 +328,7 @@ struct DriverTests {
                 ["build", "main.rayo"],
                 in: directory,
                 environment: environment,
-                running: copy,
+                running: rayo,
             )
             #expect(exitCode == 0)
         }
