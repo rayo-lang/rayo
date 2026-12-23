@@ -9,19 +9,32 @@ private let macros = [
 ]
 
 /// An error the expansion must report at `line` and `column`, with `notes`.
-private func error(_ error: CodeTableError, _ line: Int, _ column: Int,
-                   notes: [(CodeTableNote, line: Int, column: Int)] = []) -> DiagnosticSpec {
-    DiagnosticSpec(message: error.message, line: line, column: column,
-                   notes: notes.map { NoteSpec(message: $0.0.message, line: $0.line, column: $0.column) })
+private func error(
+    _ error: CodeTableError,
+    _ line: Int,
+    _ column: Int,
+    notes: [(CodeTableNote, line: Int, column: Int)] = [],
+) -> DiagnosticSpec {
+    DiagnosticSpec(
+        message: error.message,
+        line: line,
+        column: column,
+        notes: notes.map { NoteSpec(message: $0.0.message, line: $0.line, column: $0.column) },
+    )
 }
 
 /// Expands `source`, which must report `errors` and expand to `expanded`.
 private func expect(
-    _ source: String, expandsTo expanded: String, reporting errors: [DiagnosticSpec],
+    _ source: String,
+    expandsTo expanded: String,
+    reporting errors: [DiagnosticSpec],
     sourceLocation: SourceLocation = #_sourceLocation,
 ) {
     assertMacroExpansion(
-        source, expandedSource: expanded, diagnostics: errors, macroSpecs: macros,
+        source,
+        expandedSource: expanded,
+        diagnostics: errors,
+        macroSpecs: macros,
         failureHandler: { Issue.record(Comment(rawValue: $0.message), sourceLocation: sourceLocation) },
     )
 }
@@ -51,7 +64,8 @@ private let placeholderMembers = """
 struct DiagnosticsMacroTests {
     @Test("a number is used by one code only")
     func duplicateNumber() {
-        expect("""
+        expect(
+            """
             @Diagnostics
             enum E {
                 @Code(1, error: "a")
@@ -59,52 +73,64 @@ struct DiagnosticsMacroTests {
                 @Code(1, error: "b")
                 case b
             }
-            """, expandsTo: """
+            """,
+            expandsTo: """
             enum E {
                 case a
                 case b
 
             \(placeholderMembers)
             }
-            """, reporting: [error(.duplicateNumber(1), 5, 11, notes: [(.firstUse(1), line: 3, column: 11)])])
+            """,
+            reporting: [error(.duplicateNumber(1), 5, 11, notes: [(.firstUse(1), line: 3, column: 11)])],
+        )
     }
 
     @Test("a message names each of its case's values, and only those")
     func placeholders() {
-        expect("""
+        expect(
+            """
             @Diagnostics
             enum E {
                 @Code(1, error: "'{nmae}' isn't declared, nor is '{nmae}'")
                 case notDeclared(name: String)
             }
-            """, expandsTo: """
+            """,
+            expandsTo: """
             enum E {
                 case notDeclared(name: String)
 
             \(placeholderMembers)
             }
-            """, reporting: [error(.unknownPlaceholder("nmae"), 3, 21), error(.unusedValue("name"), 4, 22)])
+            """,
+            reporting: [error(.unknownPlaceholder("nmae"), 3, 21), error(.unusedValue("name"), 4, 22)],
+        )
     }
 
     @Test func `a placeholder that reads a property names one of its case's values too`() {
-        expect("""
+        expect(
+            """
             @Diagnostics
             enum E {
                 @Code(1, error: "'{name}' has {nmae.count} letters")
                 case letters(name: String)
             }
-            """, expandsTo: """
+            """,
+            expandsTo: """
             enum E {
                 case letters(name: String)
 
             \(placeholderMembers)
             }
-            """, reporting: [error(.unknownPlaceholder("nmae"), 3, 21)])
+            """,
+            reporting: [error(.unknownPlaceholder("nmae"), 3, 21)],
+        )
     }
 
     @Test("each case has one code, and each value a label for its message to name it, before placeholders are checked")
     func caseShape() {
-        expect("""
+        expect(
+            """
             @Diagnostics
             enum E {
                 case bare
@@ -117,7 +143,8 @@ struct DiagnosticsMacroTests {
                 @Code(4, error: "x") @Code(5, error: "y")
                 case twice
             }
-            """, expandsTo: """
+            """,
+            expandsTo: """
             enum E {
                 case bare
                 case unlabeled(String)
@@ -128,18 +155,21 @@ struct DiagnosticsMacroTests {
 
             \(placeholderMembers)
             }
-            """, reporting: [
+            """,
+            reporting: [
                 error(.caseWithoutCode("bare"), 3, 5),
                 error(.unlabeledValue("unlabeled"), 5, 20),
                 error(.unlabeledValue("wildcard"), 7, 19),
                 error(.oneCasePerCode, 9, 5),
                 error(.oneCodePerCase, 10, 26),
-            ])
+            ],
+        )
     }
 
     @Test("a code's number is a positive integer literal, its message a one-line string literal without interpolation")
     func literals() {
-        expect(#"""
+        expect(
+            #"""
             @Diagnostics
             enum E {
                 @Code(n, error: "a")
@@ -157,7 +187,8 @@ struct DiagnosticsMacroTests {
                     """)
                 case f
             }
-            """#, expandsTo: #"""
+            """#,
+            expandsTo: #"""
             enum E {
                 case a
                 case b
@@ -168,15 +199,18 @@ struct DiagnosticsMacroTests {
 
             \#(placeholderMembers)
             }
-            """#, reporting: [
+            """#,
+            reporting: [
                 error(.numberNotLiteral, 3, 11), error(.numberNotLiteral, 5, 11), error(.numberNotLiteral, 7, 11),
                 error(.messageNotPlain, 9, 21), error(.messageNotPlain, 11, 21), error(.messageNotPlain, 13, 21),
-            ])
+            ],
+        )
     }
 
     @Test("a case under '#if' can't have a code, since every case needs one")
     func conditionalCase() {
-        expect("""
+        expect(
+            """
             @Diagnostics
             enum E {
                 #if DEBUG
@@ -184,7 +218,8 @@ struct DiagnosticsMacroTests {
                 case a
                 #endif
             }
-            """, expandsTo: """
+            """,
+            expandsTo: """
             enum E {
                 #if DEBUG
                 case a
@@ -192,11 +227,14 @@ struct DiagnosticsMacroTests {
 
             \(placeholderMembers)
             }
-            """, reporting: [error(.conditionalCase, 5, 5)])
+            """,
+            reporting: [error(.conditionalCase, 5, 5)],
+        )
     }
 
     @Test func `a code is an error or a warning, as its '@Code' says`() {
-        expect("""
+        expect(
+            """
             @Diagnostics
             enum E {
                 @Code(1, error: "a")
@@ -204,7 +242,8 @@ struct DiagnosticsMacroTests {
                 @Code(2, warning: "b")
                 case b
             }
-            """, expandsTo: """
+            """,
+            expandsTo: """
             enum E {
                 case a
                 case b
@@ -243,11 +282,14 @@ struct DiagnosticsMacroTests {
                 enum Label: Sendable, Hashable {
                 }
             }
-            """, reporting: [])
+            """,
+            reporting: [],
+        )
     }
 
     @Test func `a code's labels each give their text, which may name the code's values, under a kind of their own`() {
-        expect("""
+        expect(
+            """
             @Diagnostics
             enum E {
                 @Code(1, error: "'{name}' was moved", labels: ["moved": "'{name}' moved here", "seen": "seen"])
@@ -257,7 +299,8 @@ struct DiagnosticsMacroTests {
                 @Code(3, error: "c")
                 case c
             }
-            """, expandsTo: """
+            """,
+            expandsTo: """
             enum E {
                 case moved(name: String)
                 case pair(a: Int, b: Int)
@@ -312,11 +355,14 @@ struct DiagnosticsMacroTests {
                     case seen
                 }
             }
-            """, reporting: [])
+            """,
+            reporting: [],
+        )
     }
 
     @Test func `a code's labels are a dictionary from identifiers to one-line strings that name only its values`() {
-        expect("""
+        expect(
+            """
             @Diagnostics
             enum E {
                 @Code(1, error: "a", labels: ["moved": "x", "moved": "again", "not a name": "x", "seen": "\\(x)"])
@@ -326,7 +372,8 @@ struct DiagnosticsMacroTests {
                 @Code(3, error: "{name}", labels: ["moved": "{nmae}"])
                 case c(name: Int)
             }
-            """, expandsTo: """
+            """,
+            expandsTo: """
             enum E {
                 case a
                 case b
@@ -334,18 +381,21 @@ struct DiagnosticsMacroTests {
 
             \(placeholderMembers)
             }
-            """, reporting: [
+            """,
+            reporting: [
                 error(.labelTwice("moved"), 3, 49),
                 error(.labelNameNotIdentifier, 3, 67),
                 error(.labelNotPlain, 3, 94),
                 error(.labelsNotLiteral, 5, 34),
                 error(.unknownPlaceholder("nmae"), 7, 49),
-            ])
+            ],
+        )
     }
 
     @Test("an enum can't declare what '@Diagnostics' generates")
     func memberTaken() {
-        expect("""
+        expect(
+            """
             @Diagnostics
             enum E {
                 @Code(1, error: "a")
@@ -353,7 +403,8 @@ struct DiagnosticsMacroTests {
                 static var message: String { "" }
                 var number: Int { 1 }
             }
-            """, expandsTo: """
+            """,
+            expandsTo: """
             enum E {
                 case a
                 static var message: String { "" }
@@ -374,18 +425,22 @@ struct DiagnosticsMacroTests {
                 enum Label: Sendable, Hashable {
                 }
             }
-            """, reporting: [error(.memberTaken("number"), 6, 5)])
+            """,
+            reporting: [error(.memberTaken("number"), 6, 5)],
+        )
     }
 
     @Test func `an enum can't declare a type named 'Label', which '@Diagnostics' generates`() {
-        expect("""
+        expect(
+            """
             @Diagnostics
             enum E {
                 @Code(1, error: "a")
                 case a
                 struct Label {}
             }
-            """, expandsTo: """
+            """,
+            expandsTo: """
             enum E {
                 case a
                 struct Label {}
@@ -406,33 +461,43 @@ struct DiagnosticsMacroTests {
                     [:]
                 }
             }
-            """, reporting: [error(.memberTaken("Label"), 5, 5)])
+            """,
+            reporting: [error(.memberTaken("Label"), 5, 5)],
+        )
     }
 
     @Test("'@Code' gives a code only to a case of a '@Diagnostics' enum")
     func codeOutsideTable() {
-        expect("""
+        expect(
+            """
             @Code(1, error: "a")
             func f() {}
             enum E {
                 @Code(2, error: "b")
                 case b
             }
-            """, expandsTo: """
+            """,
+            expandsTo: """
             func f() {}
             enum E {
                 case b
             }
-            """, reporting: [error(.codeOutsideTable, 1, 1), error(.codeOutsideTable, 4, 5)])
+            """,
+            reporting: [error(.codeOutsideTable, 1, 1), error(.codeOutsideTable, 4, 5)],
+        )
     }
 
     @Test("only an enum lists codes")
     func notAnEnum() {
-        expect("""
+        expect(
+            """
             @Diagnostics
             struct S {}
-            """, expandsTo: """
+            """,
+            expandsTo: """
             struct S {}
-            """, reporting: [error(.notAnEnum, 1, 1)])
+            """,
+            reporting: [error(.notAnEnum, 1, 1)],
+        )
     }
 }

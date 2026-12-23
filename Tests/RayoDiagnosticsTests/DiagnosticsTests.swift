@@ -86,8 +86,11 @@ struct DiagnosticsTests {
 
 /// The range from `line`, `column` to the end of that line, in `file`.
 private func range(_ line: Int, _ column: Int, in file: SourceFileID = .compiled) -> RayoSource.SourceLocation {
-    RayoSource.SourceLocation(SourceCoordinate(line: line, column: column, offset: line * 100 + column),
-                SourceCoordinate(line: line, column: 99, offset: line * 100 + 99), in: file)
+    RayoSource.SourceLocation(
+        SourceCoordinate(line: line, column: column, offset: line * 100 + column),
+        SourceCoordinate(line: line, column: 99, offset: line * 100 + 99),
+        in: file,
+    )
 }
 
 struct DiagnosticTests {
@@ -166,7 +169,8 @@ struct ErrorCodeTests {
 
     @Test(arguments: [(TypeName.named("Int"), "Int"), ("Shot", "Shot"), (.shadowedPrelude("Int"), "the prelude's Int")])
     func `a type is named by its name, or as the prelude's when a declaration of the file shadows it`(
-        type: TypeName, text: String,
+        type: TypeName,
+        text: String,
     ) {
         #expect(type.description == text)
     }
@@ -178,7 +182,10 @@ struct ErrorCodeTests {
         (.shadowedPrelude("Int"), "the prelude's Int", "the prelude's Int", "the prelude's type Int"),
     ])
     func `a type's name takes 'the', 'a' or 'an', or the word 'type', which a shadowed prelude type's fits to its own`(
-        type: TypeName, definite: String, withArticle: String, typePhrase: String,
+        type: TypeName,
+        definite: String,
+        withArticle: String,
+        typePhrase: String,
     ) {
         #expect(type.definite == definite)
         #expect(type.withArticle == withArticle)
