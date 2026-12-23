@@ -148,7 +148,7 @@ struct ExpressionChecker {
         // An `if` read for its value gives the value of the branch that runs, so its branches' values wait for its
         // position as the `if` does.
         case .if(let ifExpr):
-            IfChecker(expressions: self).value(of: ifExpr, in: expr.location).map { .waiting($0) }
+            BranchChecker(expressions: self).value(of: ifExpr, in: expr.location).map { .waiting($0) }
         case .when(let match):
             WhenChecker(expressions: self, range: expr.location).value(of: match)
 

@@ -145,7 +145,7 @@ struct WhenChecker: ~Copyable {
     private struct Arms: ~Copyable {
         var prefix: [CheckedStmt] = []
         var coverage: [String: [[PatternCoverage]]] = [:]
-        var branches: [(test: CheckedExpr, branch: IfValue.Branch)] = []
+        var branches: [(test: CheckedExpr, branch: BranchedValue.Branch)] = []
 
         /// Whether a pattern failed, which leaves unknown what the patterns cover.
         var hasFailedPattern = false
@@ -586,7 +586,7 @@ struct WhenChecker: ~Copyable {
         _ subject: borrowing Subject,
         _ statement: borrowing Bool,
         guardReads: borrowing Set<String>,
-    ) -> IfValue.Branch? {
+    ) -> BranchedValue.Branch? {
         // Leave out the names that only the guard reads, which it bound in its own scope.
         let uses = BranchUses(of: arm.body)
         let onlyInGuard = (copy guardReads).subtracting(uses.read).subtracting(uses.assigned)
@@ -674,19 +674,19 @@ struct WhenChecker: ~Copyable {
         return tail
     }
 
-    private func body(_ block: borrowing Block, asStatement: borrowing Bool) -> IfValue.Branch? {
+    private func body(_ block: borrowing Block, asStatement: borrowing Bool) -> BranchedValue.Branch? {
         // A statement's arm gives no value.
         if copy asStatement {
             let statements = BodyChecker(expressions: expressions).check(copy block)
-            return IfValue.Branch(statements: consume statements, end: .void(at: block.closingBrace))
+            return BranchedValue.Branch(statements: consume statements, end: .void(at: block.closingBrace))
         }
 
         // An arm of a match used for its value ends in one as an `if`'s branch does.
-        return IfChecker(expressions: expressions).branch(copy block)
+        return BranchChecker(expressions: expressions).branch(copy block)
     }
 
     private func joined(
-        _ branches: consuming [(test: CheckedExpr, branch: IfValue.Branch)],
+        _ branches: consuming [(test: CheckedExpr, branch: BranchedValue.Branch)],
         prefix: consuming [CheckedStmt],
     ) -> CheckedValue? {
         // Join the arms into one branch.
@@ -707,7 +707,9 @@ struct WhenChecker: ~Copyable {
     }
 
     /// Build the match from the last arm back so each failed test leads to the remaining arms.
-    private func folded(_ branches: consuming [(test: CheckedExpr, branch: IfValue.Branch)]) -> IfValue.Branch? {
+    private func folded(
+        _ branches: consuming [(test: CheckedExpr, branch: BranchedValue.Branch)],
+    ) -> BranchedValue.Branch? {
         // The last arm runs where every test before it fails.
         var remaining = consume branches
         guard var tail = remaining.popLast()?.branch else {
@@ -722,19 +724,19 @@ struct WhenChecker: ~Copyable {
                 let no = CheckedBranch(statements: tail.statements, value: nil)
                 let kind = CheckedExprKind.if(condition: consume condition, then: consume yes, otherwise: consume no)
                 let exit = CheckedExpr(kind: consume kind, type: .void, range: range)
-                tail = IfValue.Branch(statements: [.expression(consume exit)], end: .leaves)
+                tail = BranchedValue.Branch(statements: [.expression(consume exit)], end: .leaves)
                 continue
             }
 
             // Any other pair gives the value of the arm that runs.
-            let value = IfValue(
+            let value = BranchedValue(
                 condition: consume condition,
                 then: consume branch,
                 otherwise: consume tail,
                 range: range,
                 in: declarations,
             )
-            tail = IfValue.Branch(statements: [], end: .value(.waiting(consume value)))
+            tail = BranchedValue.Branch(statements: [], end: .value(.waiting(consume value)))
         }
         return consume tail
     }

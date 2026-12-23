@@ -924,8 +924,8 @@ struct CallChecker {
         switch copy value {
         case .waiting(let bare as BarePlace):
             namesSharedReference(bare.place)
-        case .waiting(let ifValue as IfValue):
-            endsInSharedReferences(ifValue)
+        case .waiting(let branched as BranchedValue):
+            endsInSharedReferences(branched)
         case .waiting(let block as BlockValue):
             holdsSharedReference(block.value)
         case .typed, .waiting:
@@ -944,10 +944,10 @@ struct CallChecker {
         return expressions.names[local].kind.holdsSharedReference
     }
 
-    /// Whether every branch of `ifValue` that runs to its end ends in a shared reference.
-    private func endsInSharedReferences(_ ifValue: borrowing IfValue) -> Bool {
+    /// Whether every branch of `branched` that runs to its end ends in a shared reference.
+    private func endsInSharedReferences(_ branched: borrowing BranchedValue) -> Bool {
         // Look only at the branches that run to their end, of which there must be one.
-        let reached = ifValue.ends.filter(\.isReached)
+        let reached = branched.reachedEnds
         return !reached.isEmpty && reached.allSatisfy { $0.value.map(holdsSharedReference) ?? false }
     }
 

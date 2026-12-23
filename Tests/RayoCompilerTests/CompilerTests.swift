@@ -137,7 +137,10 @@ struct CompilerTests {
     }
 
     @Test(arguments: CompilerInvocation.Dump.allCases)
-    func `nested matches identify each case and its own payload in both dumps`(dump: CompilerInvocation.Dump) {
+    func `nested matches identify each case and its own payload in both dumps`(
+        dump: borrowing CompilerInvocation.Dump,
+    ) {
+        // Dump a match that tests a case within another's payload.
         let source = """
             enum Inner { case idle, hit(Int) }
             enum Outer { case empty, other(Bool), wrap(Inner) }
@@ -149,11 +152,13 @@ struct CompilerTests {
                 }
             }
             """
-        let result = compile(.dump(dump), source).result
+        let result = compile(.dump(copy dump), source).result
         #expect(result.errors.isEmpty)
+
+        // Expect a test of each case, and a read of what each holds.
         #expect(result.standardOutput.contains("discriminant"))
         #expect(!result.standardOutput.contains("is_case"))
-        if dump == .checked {
+        if copy dump == .checked {
             #expect(result.standardOutput.contains("tag .wrap"))
             #expect(result.standardOutput.contains("tag .hit"))
         }
