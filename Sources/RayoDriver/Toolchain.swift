@@ -78,8 +78,8 @@ struct Toolchain {
             failure = "clang \(run.termination)"
         }
 
-        // Show what clang wrote, if anything, without its last newline.
-        let errors = run.errors.hasSuffix("\n") ? String(run.errors.dropLast()) : run.errors
+        // Show what clang wrote, if anything, without its last newline, which on Windows may be two characters.
+        let errors = run.errors.last?.isNewline == true ? String(run.errors.dropLast()) : run.errors
         throw .failed(errors.isEmpty ? failure : "\(failure):\n\(errors)")
     }
 

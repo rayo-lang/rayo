@@ -83,6 +83,14 @@ private func runEmptyMain(options: [String] = [], linkTools: LinkTools) async th
     }
 }
 
+/// Runs an empty `main`, linked by `clang` standing in for clang.
+private func runEmptyMain(linkedBy clang: ToolStandIn) async throws -> CommandResult {
+    try await withTemporaryDirectory { directory in
+        let tools = LinkTools(clang: try install(clang, as: "clang", in: directory), lld: LinkTools.installed.lld)
+        return try await runEmptyMain(linkTools: tools)
+    }
+}
+
 /// What `executable` writes to its standard output when run with `arguments`, once it exits with 0.
 private func runExecutable(_ executable: URL, arguments: [String] = []) throws -> String {
     let process = Process()
@@ -183,63 +191,55 @@ struct BuildTests {
         }
     }
 
-    @Test("a clang that fails has its errors reported")
-    func clangFails() async throws {
-        try await withTemporaryDirectory { directory in
-            let clang = try install(ToolStandIn([.write("clang: something broke\n")], then: .exit(1)),
-                                    as: "clang", in: directory)
-            let tools = LinkTools(clang: clang, lld: LinkTools.installed.lld)
-            #expect(try await runEmptyMain(linkTools: tools) ==
-                CommandResult(exitCode: 1, output: "", errors: "rayo: clang failed:\nclang: something broke\n"))
-        }
+    @Test(arguments: ["\n", "\r\n"])
+    func `a clang that fails has its errors reported, with one newline at their end`(newline: String) async throws {
+        let clang = ToolStandIn([.write("clang: something broke" + newline)], then: .exit(1))
+        #expect(try await runEmptyMain(linkedBy: clang) ==
+            CommandResult(exitCode: 1, output: "", errors: "rayo: clang failed:\nclang: something broke\n"))
     }
 
-    @Test("a clang that fails without writing anything is reported as failed")
-    func clangFailsSilently() async throws {
-        try await withTemporaryDirectory { directory in
-            let clang = try install(ToolStandIn([], then: .exit(1)), as: "clang", in: directory)
-            let tools = LinkTools(clang: clang, lld: LinkTools.installed.lld)
-            #expect(try await runEmptyMain(linkTools: tools) ==
-                CommandResult(exitCode: 1, output: "", errors: "rayo: clang failed\n"))
-        }
+    @Test func `a clang that fails without writing anything is reported as failed`() async throws {
+        #expect(try await runEmptyMain(linkedBy: ToolStandIn([], then: .exit(1))) ==
+            CommandResult(exitCode: 1, output: "", errors: "rayo: clang failed\n"))
     }
 
-    @Test("a clang that fails has its errors reported with each byte that isn't UTF-8 replaced")
-    func clangFailsWithoutUTF8() async throws {
-        try await withTemporaryDirectory { directory in
-            let written = Array("clang: can't open 'caf".utf8) + [0xE9] + Array("'\n".utf8)
-            let clang = try install(ToolStandIn([.writeBytes(written)], then: .exit(1)), as: "clang", in: directory)
-            let tools = LinkTools(clang: clang, lld: LinkTools.installed.lld)
-            #expect(try await runEmptyMain(linkTools: tools) == CommandResult(
-                exitCode: 1,
-                output: "",
-                errors: "rayo: clang failed:\nclang: can't open 'caf\u{FFFD}'\n",
-            ))
-        }
+    @Test func `a clang that fails has its errors reported with each byte that isn't UTF-8 replaced`() async throws {
+        let written = Array("clang: can't open 'caf".utf8) + [0xE9] + Array("'\n".utf8)
+        #expect(try await runEmptyMain(linkedBy: ToolStandIn([.writeBytes(written)], then: .exit(1))) ==
+            CommandResult(exitCode: 1, output: "", errors: "rayo: clang failed:\nclang: can't open 'caf\u{FFFD}'\n"))
     }
 
-    @Test("a clang that writes a byte that isn't UTF-8 and succeeds links the program")
-    func clangWarnsWithoutUTF8() async throws {
-        try await withTemporaryDirectory { directory in
-            let standIn = ToolStandIn([.writeBytes([0xE9])], then: .handOff(toToolAt: LinkTools.installed.clang))
-            let clang = try install(standIn, as: "clang", in: directory)
-            let tools = LinkTools(clang: clang, lld: LinkTools.installed.lld)
-            let source = try save("func main() { print(42) }", as: "main.rayo", in: directory)
-            let result = await Driver.run(["run", source], compiler: compiler, linkTools: [tools])
-            #expect(result == CommandResult(exitCode: 0, output: "42\n", errors: ""))
-        }
+    @Test func `a clang that writes a byte that isn't UTF-8 and succeeds links the program`() async throws {
+        let clang = ToolStandIn([.writeBytes([0xE9])], then: .handOff(toToolAt: LinkTools.installed.clang))
+        #expect(try await runEmptyMain(linkedBy: clang) == CommandResult(exitCode: 0, output: "", errors: ""))
     }
 
-    @Test("a clang that doesn't exit on its own is reported with how it ended", arguments: [
+    @Test(arguments: [
         ("", "rayo: clang \(crash.description)\n"),
         ("clang: started\n", "rayo: clang \(crash.description):\nclang: started\n"),
     ])
-    func clangCrashes(written: String, errors: String) async throws {
+    func `a clang that doesn't exit on its own is reported with how it ended`(
+        written: String,
+        errors: String,
+    ) async throws {
+        #expect(try await runEmptyMain(linkedBy: ToolStandIn([.write(written)], then: crash.end)) ==
+            CommandResult(exitCode: 1, output: "", errors: errors))
+    }
+
+    @Test func `a program whose captured output isn't UTF-8 has each such byte replaced`() async throws {
         try await withTemporaryDirectory { directory in
-            let clang = try install(ToolStandIn([.write(written)], then: crash.end), as: "clang", in: directory)
-            let tools = LinkTools(clang: clang, lld: LinkTools.installed.lld)
-            #expect(try await runEmptyMain(linkTools: tools) ==
-                CommandResult(exitCode: 1, output: "", errors: errors))
+            // Have the program write one byte, 0xE9, which begins a character that never ends.
+            let program = """
+                extern(c) func putchar(_ character: CInt) -> CInt
+                func main() {
+                    _ = unsafe putchar(233)
+                }
+                """
+            let source = try save(program, as: "main.rayo", in: directory)
+
+            // Run it with its output captured.
+            let result = await Driver.run(["run", source], compiler: compiler)
+            #expect(result == CommandResult(exitCode: 0, output: "\u{FFFD}", errors: ""))
         }
     }
 
