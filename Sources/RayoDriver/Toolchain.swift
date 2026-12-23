@@ -85,15 +85,27 @@ struct Toolchain {
             let executable = directory.appendingPathComponent(Executable.fileName("program"))
             try await link(objectFile, to: executable)
 
-            // Run it with the interrupts of the terminal its own, and give how it ended and what of its output was
-            // captured.
-            stopRequests?.leaveInterruptsToProgram()
-            defer {
-                stopRequests?.takeInterruptsBack()
-            }
-            let run = try await runSendingOutput(executable)
+            // Run it, and give how it ended and what of its output was captured.
+            let run = try await runProgram(executable)
             return CommandResult(exitCode: run.termination.exitCode, output: run.output, errors: run.errors)
         }
+    }
+
+    /// Runs the user's program at `executable` to completion, with what it writes captured or sent on as `output`
+    /// asks.
+    private func runProgram(_ executable: URL) async throws(CommandError) -> ProcessRun {
+        // A program whose output is captured isn't attached to the terminal.
+        guard output == .inherited else {
+            return try await runCapturingOutput(executable)
+        }
+
+        // An attached program gets the interrupts typed at the terminal, which are its own while it runs.
+        defer {
+            stopRequests?.takeInterruptsBack()
+        }
+        let program = childProcess(executable, arguments: [])
+        let termination = try await runToEnd(program) { stopRequests?.leaveInterruptsToProgram() }
+        return ProcessRun(termination: termination, output: "", errors: "")
     }
 
     /// Runs `rayoc` with `arguments`, and returns what it wrote to its standard error, where `output` captures it,
@@ -249,15 +261,19 @@ struct Toolchain {
         try await runToEnd(childProcess(executable, arguments: arguments))
     }
 
-    /// Runs `process` to its end, and returns how it ended, or fails as cancelled where the command was.
-    private func runToEnd(_ process: ChildProcess) async throws(CommandError) -> Termination {
+    /// Runs `process` to its end, and returns how it ended, or fails as cancelled where the command was. Calls
+    /// `whenStarted` once the process runs.
+    private func runToEnd(
+        _ process: ChildProcess,
+        whenStarted: () -> Void = {},
+    ) async throws(CommandError) -> Termination {
         // Start nothing for a command that has stopped.
         guard !Task.isCancelled else {
             throw .cancelled
         }
 
         // A process that was ended early tells nothing by how it ended.
-        let ended = await Result { try await process.run() }
+        let ended = await Result { try await process.run(whenStarted: whenStarted) }
         guard !Task.isCancelled else {
             throw .cancelled
         }

@@ -71,29 +71,33 @@ struct StopSignalTests {
         signal: Int32,
     ) throws {
         try withTemporaryDirectory { directory in
-            // Put a clang beside a `rayo`, which starts a linker that waits, and stays to wait for it.
-            let bin = directory.appendingPathComponent("toolchain", isDirectory: true)
-            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-            let copy = bin.appendingPathComponent("rayo")
-            try FileManager.default.copyItem(at: builtProduct("rayo"), to: copy)
+            // Link with a clang that starts a linker that waits, and stays to wait for it.
             let started = directory.appendingPathComponent("linker-started")
-            let linker = Self.script(writingProcessIDTo: started)
-            _ = try install(ToolStandIn([], then: .runScript("sh -c '\(linker)'; exit 1")), as: "clang", in: bin)
-
-            // Start a run that gets as far as the linker.
-            _ = try save("func main() {}", as: "main.rayo", in: directory)
-            let run = try RunningRayo(
-                ["run", "main.rayo"],
-                in: directory,
-                running: copy,
-                environment: ["RAYOC": builtProduct("rayoc").path],
-            )
+            let clang = "sh -c '\(Self.script(writingProcessIDTo: started))'; exit 1"
+            let run = try Self.link(with: ToolStandIn([], then: .runScript(clang)), in: directory)
             let linkerProcess = try run.processID(in: started)
             #expect(try run.temporaryFiles() != [])
 
             // Signal `rayo` alone, so that only `rayo` can end the others.
             kill(run.processID, signal)
             #expect(run.end() == .signaled(signal))
+            #expect(hasEnded(linkerProcess))
+            #expect(try run.temporaryFiles() == [])
+        }
+    }
+
+    @Test func `a linker that outlives clang and holds SIGTERM back is killed before the files are removed`() throws {
+        try withTemporaryDirectory { directory in
+            // Put a clang beside a `rayo`, which ends as soon as it is asked to, while its linker goes on.
+            let started = directory.appendingPathComponent("linker-started")
+            let linker = "trap \"\" TERM; \(Self.script(writingProcessIDTo: started))"
+            let clang = "sh -c '\(linker)' & trap 'exit 1' TERM; wait"
+            let run = try Self.link(with: ToolStandIn([], then: .runScript(clang)), in: directory)
+            let linkerProcess = try run.processID(in: started)
+
+            // Only a kill ends the linker.
+            kill(run.processID, SIGTERM)
+            #expect(run.end() == .signaled(SIGTERM))
             #expect(hasEnded(linkerProcess))
             #expect(try run.temporaryFiles() == [])
         }
@@ -169,6 +173,25 @@ extension StopSignalTests {
             while true { _ = unsafe pause() }
         }
         """
+
+    /// Starts a `rayo run` in `directory` that links with `clang`.
+    private static func link(with clang: ToolStandIn, in directory: URL) throws -> RunningRayo {
+        // `rayo` takes the clang beside it, so put a copy of it beside the stand-in.
+        let bin = directory.appendingPathComponent("toolchain", isDirectory: true)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let copy = bin.appendingPathComponent("rayo")
+        try FileManager.default.copyItem(at: builtProduct("rayo"), to: copy)
+        _ = try install(clang, as: "clang", in: bin)
+
+        // The built `rayoc` compiles, so that the run gets as far as the link.
+        _ = try save("func main() {}", as: "main.rayo", in: directory)
+        return try RunningRayo(
+            ["run", "main.rayo"],
+            in: directory,
+            running: copy,
+            environment: ["RAYOC": builtProduct("rayoc").path],
+        )
+    }
 
     /// A script that writes its process ID to `file`, whose path needs no quotes, and then waits for a signal to end
     /// it, for a minute at most.

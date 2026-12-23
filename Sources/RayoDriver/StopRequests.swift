@@ -18,6 +18,10 @@ internal import Synchronization
 /// `rayo` as it would have ended it at first. While the user's program is attached to the terminal, an interrupt
 /// typed there reaches the program too, which may handle it, so `rayo` leaves the interrupt to the program.
 public final class StopRequests: Sendable {
+    /// Whether interrupts are the user's program's. The system's handlers read it as a request comes, and they get
+    /// nothing that could lead them to an instance.
+    private static let programIsAttached = Atomic<Bool>(false)
+
     private let state = Mutex(State.idle)
 
     /// Takes the requests over from the system until the process ends. A process makes only one.
@@ -48,37 +52,26 @@ public final class StopRequests: Sendable {
         return result
     }
 
-    /// Leaves interrupts to the user's program, which is about to run attached to the terminal.
+    /// Leaves interrupts to the user's program, which now runs attached to the terminal.
     func leaveInterruptsToProgram() {
-        state.withLock { state in
-            if case .running(let command) = state {
-                state = .programAttached(command)
-            }
-        }
+        Self.programIsAttached.store(true, ordering: .sequentiallyConsistent)
     }
 
     /// Has an interrupt stop the command again, now that the user's program has ended.
     func takeInterruptsBack() {
-        state.withLock { state in
-            if case .programAttached(let command) = state {
-                state = .running(command)
-            }
-        }
+        Self.programIsAttached.store(false, ordering: .sequentiallyConsistent)
     }
 
     /// Stops what `rayo` is doing, as `request` asks.
     private func receive(_ request: StopRequest) {
-        // Find the command to cancel, if the request is one to act on.
+        // Find the command to cancel.
         let command = state.withLock { state -> Task<CommandResult, Never>? in
             switch state {
             // Without a command there is nothing to clean up.
             case .idle:
                 request.endProcess()
-            // The program gets the interrupt as well, and `rayo` ends once the program does.
-            case .programAttached where request.isInterrupt:
-                return nil
-            case .running(let command),
-                .programAttached(let command):
+            // The command ends `rayo` once it has cleaned up.
+            case .running(let command):
                 state = .stopping(request)
                 return command
             // The first request decides how `rayo` ends.
@@ -97,7 +90,6 @@ extension StopRequests {
     private enum State {
         case idle
         case running(Task<CommandResult, Never>)
-        case programAttached(Task<CommandResult, Never>)
         case stopping(StopRequest)
     }
 }
@@ -124,9 +116,18 @@ extension StopRequests {
 
     /// Handles each event of the console. Windows calls it on a thread of its own.
     private static let handler: PHANDLER_ROUTINE = { event in
-        // Pass the event on.
+        // An attached program gets the event too, so leave an interrupt to it, and give it time to end by any other
+        // event before `rayo` ends it.
         let request = StopRequest(event: event)
-        StopRequests.listening.withLock { $0 }?.receive(request)
+        if programIsAttached.load(ordering: .sequentiallyConsistent) {
+            if request.isInterrupt {
+                return true
+            }
+            Sleep(2_000)
+        }
+
+        // Pass the event on.
+        listening.withLock { $0 }?.receive(request)
 
         // Windows ends the process once the handler returns from an event such as the console's closing, so the
         // handler leaves it to the command's end to end the process.
@@ -183,11 +184,18 @@ extension StopRequests {
     private static let writeEnd = Atomic<Int32>(-1)
 
     /// Handles a signal by writing its number to the pipe, one of the few things that a handler may do, since it can
-    /// interrupt any code. The code it interrupts still finds its own error in `errno`.
+    /// interrupt any code.
     private static let forwarding: @convention(c) (Int32) -> Void = { signal in
+        // An attached program gets an interrupt too, so leave it to the program.
+        let request = StopRequest(number: signal)
+        guard !(request.isInterrupt && programIsAttached.load(ordering: .sequentiallyConsistent)) else {
+            return
+        }
+
+        // Write the number, and leave the interrupted code the error it may be about to read.
         let error = errno
         var number = UInt8(signal)
-        _ = write(StopRequests.writeEnd.load(ordering: .relaxed), &number, 1)
+        _ = write(writeEnd.load(ordering: .relaxed), &number, 1)
         errno = error
     }
 
