@@ -569,6 +569,7 @@ struct EnumTests {
         (".pair(x, x)", .alreadyDeclared(name: "x")),
         (".on(x), .flag(x)", .differentBindings),
         (".on(x), .on(y)", .differentBindings),
+        (".off, .on(x)", .differentBindings),
         (".on(x) where x", .typeMismatch(expected: "Bool", found: "Int")),
     ])
     func `patterns check the case payload bindings and guard`(

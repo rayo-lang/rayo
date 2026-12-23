@@ -17,7 +17,7 @@ struct BorrowTests {
         ])
     }
 
-    // The checks go as deep as the chain does, so they need the stack that the pipeline runs them on.
+    // The parser goes as deep as the chain does, so the source needs the stack that the pipeline runs on.
     @Test(.timeLimit(.minutes(1)))
     func `a long chain of branches that each borrow a place is checked within a minute`() {
         // Each branch borrows `x` anew, and `r` keeps every one of the borrows live until its last use.
