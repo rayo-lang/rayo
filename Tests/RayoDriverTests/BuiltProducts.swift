@@ -89,12 +89,23 @@ private func runProcess(
 }
 
 #if os(Windows)
-/// Runs the built `rayo` with `arguments` in `directory` and `environment`, on a console of its own with no window,
-/// so that a console event raised there reaches no process of these tests, and gives the code it exits with.
-/// `arguments` must need no quotes.
-func rayoOnConsoleOfItsOwn(_ arguments: [String], in directory: URL, environment: [String: String]) throws -> DWORD {
-    try runRayo(arguments, in: directory, environment: environment, running: builtProduct("rayo"),
-                creationFlags: DWORD(CREATE_NO_WINDOW), startupFlags: 0)
+/// Runs the `rayo` at `executable`, the built one unless another is named, with `arguments` in `directory` and
+/// `environment`, on a console of its own with no window, so that a console event raised there reaches no process of
+/// these tests, and gives the code it exits with. `arguments` must need no quotes.
+func rayoOnConsoleOfItsOwn(
+    _ arguments: [String],
+    in directory: URL,
+    environment: [String: String],
+    running executable: URL = builtProduct("rayo"),
+) throws -> DWORD {
+    try runRayo(
+        arguments,
+        in: directory,
+        environment: environment,
+        running: executable,
+        creationFlags: DWORD(CREATE_NO_WINDOW),
+        startupFlags: 0,
+    )
 }
 
 /// Runs the `rayo` at `executable` with `arguments` in `directory` and `environment`, with no standard input, and

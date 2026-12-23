@@ -35,6 +35,54 @@ struct EnumTests {
         #expect(mode.cases.map(\.name) == ["ready"])
     }
 
+    @Test(arguments: [
+        ("case a, b(x: ), c", ["a", "c"], ["b"]),
+        ("case a(Int, b: [2 of ]), c", ["c"], ["a"]),
+        ("case a, 1, c", ["a", "c"], [nil]),
+        ("case a, b(Int, d; case c", ["a", "c"], ["b"]),
+        ("case b(x: ), d(y: )", [], ["b", "d"]),
+    ] as [(String, [String], [String?])])
+    func `a case that fails to parse is kept by its name, beside the other cases of its line`(
+        line: String,
+        cases: [String],
+        failed: [String?],
+    ) {
+        let (file, diagnostics) = parseSource("enum E { \(line)\n}")
+        guard case .enumeration(let type)? = file.declarations.first?.kind else {
+            Issue.record("expected an enum, found \(file.declarations)")
+            return
+        }
+        #expect(type.cases.map(\.name) == cases)
+        #expect(type.failedCases.map { $0?.text } == failed)
+        #expect(diagnostics.count == failed.count)
+    }
+
+    @Test(arguments: [
+        ("case a = 0, b = 1, c", 2), ("case a b, c", 1), ("case a(x: Int)), c", 1), ("case a(x: Int) -> Int, c", 1),
+    ])
+    func `text after a case is reported once, and the cases after it are read`(line: String, errorCount: Int) {
+        let (file, diagnostics) = parseSource("enum E { \(line)\n}")
+        guard case .enumeration(let type)? = file.declarations.first?.kind else {
+            Issue.record("expected an enum, found \(file.declarations)")
+            return
+        }
+        #expect(type.cases.first?.name == "a")
+        #expect(type.cases.last?.name == "c")
+        #expect(type.failedCases.isEmpty)
+        #expect(diagnostics.count == errorCount)
+    }
+
+    @Test func `a member of an enum that fails to parse stays in the tree with its name`() {
+        let (file, _) = parseSource("enum E {\n    func go(a: ) {}\n    case a\n}")
+        guard case .enumeration(let type)? = file.declarations.first?.kind,
+              case .failed(let member)? = type.members.first?.kind else {
+            Issue.record("expected an enum with a failed member, found \(file.declarations)")
+            return
+        }
+        #expect(member.name == "go")
+        #expect(type.cases.map(\.name) == ["a"])
+    }
+
     @Test func `a trailing comma belongs to the payload before the next grouped case`() {
         let (file, diagnostics) = parseSource("enum E { case data(Int, ok: Bool,), empty }")
         #expect(diagnostics.isEmpty)

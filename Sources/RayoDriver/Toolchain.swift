@@ -22,6 +22,8 @@ struct Toolchain {
     var output: ProcessOutput
     /// The environment that `rayoc`, clang and a program run in.
     var environment: [String: String]
+    /// What may stop the command, where the command is the whole work of this process.
+    var stopRequests: StopRequests?
 
     /// Has `rayoc` check the source file at `path`, and returns what `rayoc` wrote to its standard error, where
     /// `output` captures it.
@@ -63,11 +65,22 @@ struct Toolchain {
         // Have clang link the object file into the executable.
         let arguments = linkerArguments + Self.stackArguments + [objectFile.path, "-o", executable.path]
         let run = try await runCapturingOutput(clang, arguments: arguments)
-        // A link that clang fails reports what clang wrote, without its last newline.
-        if run.termination.exitCode != 0 {
-            let errors = run.errors.hasSuffix("\n") ? String(run.errors.dropLast()) : run.errors
-            throw .failed("clang failed:\n\(errors)")
+        try stopIfInterrupted(run.termination)
+
+        // Go on where clang linked, and else say that it failed, or how it ended where it didn't exit on its own.
+        let failure: String
+        switch run.termination {
+        case .exited(0):
+            return
+        case .exited:
+            failure = "clang failed"
+        case .signaled, .raisedException:
+            failure = "clang \(run.termination)"
         }
+
+        // Show what clang wrote, if anything, without its last newline, which on Windows may be two characters.
+        let errors = run.errors.last?.isNewline == true ? String(run.errors.dropLast()) : run.errors
+        throw .failed(errors.isEmpty ? failure : "\(failure):\n\(errors)")
     }
 
     /// Links the object file at `objectFile` into a temporary executable, runs it, and removes it.
@@ -78,19 +91,39 @@ struct Toolchain {
             try await link(objectFile, to: executable)
 
             // Run it, and give how it ended and what of its output was captured.
-            let run = try await runSendingOutput(executable)
+            let run = try await runProgram(executable)
             return CommandResult(exitCode: run.termination.exitCode, output: run.output, errors: run.errors)
         }
+    }
+
+    /// Runs the user's program at `executable` to completion, with what it writes captured or sent on as `output`
+    /// asks.
+    private func runProgram(_ executable: URL) async throws(CommandError) -> ProcessRun {
+        // A program whose output is captured isn't attached to the terminal.
+        guard output == .inherited else {
+            return try await runCapturingOutput(executable)
+        }
+
+        // An attached program gets the interrupts typed at the terminal, which are its own while it runs.
+        defer {
+            stopRequests?.takeInterruptsBack()
+        }
+        let program = childProcess(executable, arguments: [])
+        let termination = try await runToEnd(program) { stopRequests?.leaveInterruptsToProgram() }
+        return ProcessRun(termination: termination, output: "", errors: "")
     }
 
     /// Runs `rayoc` with `arguments`, and returns what it wrote to its standard error, where `output` captures it,
     /// or fails as `rayoc` ended when it doesn't compile the file.
     private func runCompiler(_ arguments: [String]) async throws(CommandError) -> String {
         // Without `rayoc` there is nothing to compile with.
-        guard Self.isExecutableFile(compiler) else { throw .failed("can't find rayoc at '\(compiler.path)'") }
+        guard Self.isExecutableFile(compiler) else {
+            throw .failed("can't find rayoc at '\(compiler.path)'")
+        }
 
         // Run `rayoc`, and go on or stop as it ended.
         let run = try await runSendingOutput(compiler, arguments: arguments)
+        try stopIfInterrupted(run.termination)
         switch run.termination {
         // A `rayoc` that compiled the file leaves the command to go on.
         case .exited(0):
@@ -100,8 +133,10 @@ struct Toolchain {
             throw .compileFailed(exitCode: exitCode, errors: run.errors)
         // A `rayoc` that a signal or an exception ended couldn't say so, so `rayo` says how it ended.
         case .signaled, .raisedException:
-            throw .compileFailed(exitCode: run.termination.exitCode,
-                                 errors: run.errors + "rayo: rayoc \(run.termination)\n")
+            throw .compileFailed(
+                exitCode: run.termination.exitCode,
+                errors: run.errors + "rayo: rayoc \(run.termination)\n",
+            )
         }
     }
 
@@ -187,10 +222,12 @@ struct Toolchain {
 
     /// Runs `executable` to completion, with what it writes captured or sent on as `output` asks.
     private func runSendingOutput(
-        _ executable: URL, arguments: [String] = [],
+        _ executable: URL,
+        arguments: [String] = [],
     ) async throws(CommandError) -> ProcessRun {
         switch output {
-        case .captured: try await runCapturingOutput(executable, arguments: arguments)
+        case .captured:
+            try await runCapturingOutput(executable, arguments: arguments)
         case .inherited:
             ProcessRun(termination: try await runAttached(executable, arguments: arguments), output: "", errors: "")
         }
@@ -198,7 +235,8 @@ struct Toolchain {
 
     /// Runs `executable` to completion, and returns how it ended and what it wrote.
     private func runCapturingOutput(
-        _ executable: URL, arguments: [String] = [],
+        _ executable: URL,
+        arguments: [String] = [],
     ) async throws(CommandError) -> ProcessRun {
         try await Self.withTemporaryDirectory { directory throws(CommandError) in
             // Give each output stream a file, so that neither fills up and stalls the process while the other is read.
@@ -211,35 +249,54 @@ struct Toolchain {
 
             // Run the process on those files, with nothing to read, and give what it wrote.
             var process = childProcess(executable, arguments: arguments)
+            process.leadsProcessGroup = true
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = try await runOnHost { try FileHandle(forWritingTo: outputFile) }
             process.standardError = try await runOnHost { try FileHandle(forWritingTo: errorFile) }
-            let termination = try await runOnHost { try await process.run() }
-            return ProcessRun(termination: termination,
-                              output: try await runOnHost { try String(contentsOf: outputFile, encoding: .utf8) },
-                              errors: try await runOnHost { try String(contentsOf: errorFile, encoding: .utf8) })
+            let termination = try await runToEnd(process)
+            return ProcessRun(
+                termination: termination,
+                output: try await Self.text(of: outputFile),
+                errors: try await Self.text(of: errorFile),
+            )
         }
+    }
+
+    /// What a process wrote to `file`, with each part that isn't UTF-8 replaced by U+FFFD: a tool may write a path or
+    /// a message in another encoding.
+    private static func text(of file: URL) async throws(CommandError) -> String {
+        String(decoding: try await runOnHost { try Data(contentsOf: file) }, as: UTF8.self)
     }
 
     /// Runs `executable` to completion on `rayo`'s own standard input, output and error, and returns how it ended.
     private func runAttached(_ executable: URL, arguments: [String]) async throws(CommandError) -> Termination {
-        #if os(Windows)
-        // Ctrl-C and Ctrl-Break reach every process of the console, `rayo` too. `rayo` outlives them, so that it
-        // still removes its temporary files; the process inherits no handler, so it still ends by them.
-        SetConsoleCtrlHandler(ignoringInterrupts, true)
-        defer { SetConsoleCtrlHandler(ignoringInterrupts, false) }
-        #else
-        // An interrupt from the terminal reaches the process and `rayo` alike. `rayo` outlives it, so that
-        // it still removes its temporary files; a handled signal, unlike an ignored one, is reset in the process.
-        let interrupt = signal(SIGINT) { _ in }
-        let quit = signal(SIGQUIT) { _ in }
-        defer {
-            signal(SIGINT, interrupt)
-            signal(SIGQUIT, quit)
+        try await runToEnd(childProcess(executable, arguments: arguments))
+    }
+
+    /// Fails as cancelled where an interrupt ended a tool, as `termination` tells, and stops the command.
+    private func stopIfInterrupted(_ termination: Termination) throws(CommandError) {
+        if stopRequests?.receiveInterrupt(thatEndedTool: termination) == true {
+            throw .cancelled
         }
-        #endif
-        let process = childProcess(executable, arguments: arguments)
-        return try await runOnHost { try await process.run() }
+    }
+
+    /// Runs `process` to its end, and returns how it ended, or fails as cancelled where the command was. Calls
+    /// `whenStarted` once the process runs.
+    private func runToEnd(
+        _ process: ChildProcess,
+        whenStarted: () -> Void = {},
+    ) async throws(CommandError) -> Termination {
+        // Start nothing for a command that has stopped.
+        guard !Task.isCancelled else {
+            throw .cancelled
+        }
+
+        // A process that was ended early tells nothing by how it ended.
+        let ended = await Result { try await process.run(whenStarted: whenStarted) }
+        guard !Task.isCancelled else {
+            throw .cancelled
+        }
+        return try await runOnHost { try ended.get() }
     }
 
     /// The process that runs `executable` with `arguments` in the toolchain's environment, on `rayo`'s own standard
@@ -252,16 +309,34 @@ struct Toolchain {
     private static func withTemporaryDirectory<Value>(
         _ body: (URL) async throws(CommandError) -> Value,
     ) async throws(CommandError) -> Value {
-        // Make the directory, under a name no other run of rayo takes.
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("rayo-\(UUID().uuidString)", isDirectory: true)
+        // Make the directory, under a name that tells which process it belongs to and that no other takes.
+        let name = "rayo-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
         try await runOnHost {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         }
 
         // Run the body on it, and remove it whether the body returns or throws.
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer {
+            remove(directory)
+        }
         return try await body(directory)
+    }
+
+    /// Removes the temporary `directory` and what it holds.
+    private static func remove(_ directory: URL) {
+        #if os(Windows)
+        // A process that Ctrl-C ends as it ends `rayo` may hold a file open a moment longer, and Windows removes no
+        // open file, so try again for up to a second.
+        for _ in 0..<100 {
+            if (try? FileManager.default.removeItem(at: directory)) != nil {
+                return
+            }
+            Sleep(10)
+        }
+        #else
+        try? FileManager.default.removeItem(at: directory)
+        #endif
     }
 }
 
@@ -271,13 +346,6 @@ private struct ProcessRun {
     var output: String
     var errors: String
 }
-
-#if os(Windows)
-/// Handles Ctrl-C and Ctrl-Break so they don't end `rayo`, and passes every other console event on.
-private let ignoringInterrupts: PHANDLER_ROUTINE = { event in
-    WindowsBool(event == DWORD(CTRL_C_EVENT) || event == DWORD(CTRL_BREAK_EVENT))
-}
-#endif
 
 /// Runs `operation`, a call into the host's files or processes, and gives what it gives, or fails with the
 /// description of the error it throws.

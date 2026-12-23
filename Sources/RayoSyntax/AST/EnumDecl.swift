@@ -4,6 +4,8 @@ public import RayoSource
 public struct EnumDecl: NamedDeclaration {
     public let identifier: Identifier
     public let cases: [EnumCaseDecl]
+    /// The name of each case that failed to parse, or nil where the parser couldn't read it.
+    public let failedCases: [Identifier?]
     public let members: [Declaration]
 }
 
