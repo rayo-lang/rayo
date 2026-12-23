@@ -130,6 +130,21 @@ extension IfValue: WaitingValue {
         return !reached.isEmpty && reached.allSatisfy { $0.fits(type, in: declarations) }
     }
 
+    /// Reports the branches' errors, and that they don't agree on a type. Where no branch gives a type, as where each
+    /// ends in an implicit member, the failed expression would have given it, so its lack isn't reported.
+    func reportErrors(by expressions: ExpressionChecker) {
+        guard ruledType == nil, ends.contains(where: \.isReached) else {
+            _ = settled(toward: nil, at: .operand, by: expressions)
+            return
+        }
+        expressions.reportSettlingErrors(of: ends.map(\.value))
+    }
+
+    /// Whether the value a branch gives names a member that failed.
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        ends.contains { $0.value?.namesFailedMember(in: type, among: declarations) ?? false }
+    }
+
     /// Whether every branch that runs to its end gives a value that can settle to `type`, by the same rule.
     func canSettle(to type: RayoType, in declarations: Declarations) -> Bool {
         let reached = ends.filter(\.isReached)
