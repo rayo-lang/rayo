@@ -9,6 +9,7 @@ struct SourceRangeTests {
     @Test
     func `an operation and its temporary keep the range of the expression, and an operand the range of its local`()
         throws(RejectedSource) {
+        // Lower a division whose dividend is a local.
         let source = "func main() {\n    let a = 7\n    print(a / 0)\n}"
         let main = try lowered(source, seeing: standInPrelude).body(at: 0)
 
@@ -20,12 +21,15 @@ struct SourceRangeTests {
             Issue.record("the division isn't the fourth statement of \(main.blocks[0])")
             return
         }
+
+        // Each range covers its own text.
         #expect(text(of: range, in: source) == "a / 0")
         #expect(text(of: temporary.range, in: source) == "a / 0")
         #expect(text(of: dividend, in: source) == "a")
     }
 
     @Test func `a declaration and an assignment keep the range of their value`() throws(RejectedSource) {
+        // Lower a declaration with a value, and an assignment to its local.
         let source = "func main() {\n    var x = 1 + 2\n    x = 3\n}"
         let main = try lowered(source).body(at: 0)
 
@@ -37,6 +41,8 @@ struct SourceRangeTests {
             Issue.record("the declaration and the assignment aren't statements 2 and 3 of \(main.blocks[0])")
             return
         }
+
+        // Each statement has its value's range, and each destination the range of the local's name.
         #expect(text(of: declarationRange, in: source) == "1 + 2")
         #expect(text(of: declared.range, in: source) == "x")
         #expect(text(of: assignmentRange, in: source) == "3")
@@ -44,6 +50,7 @@ struct SourceRangeTests {
     }
 
     @Test func `a compound assignment keeps the range of its local's name`() throws(RejectedSource) {
+        // Lower a compound assignment to a local.
         let source = "func main() {\n    var x = 0\n    x += 1\n}"
         let main = try lowered(source).body(at: 0)
 
@@ -54,6 +61,8 @@ struct SourceRangeTests {
             Issue.record("the compound assignment isn't the third statement of \(main.blocks[0])")
             return
         }
+
+        // The statement, its destination and the read of the local all have the name's range.
         #expect(text(of: range, in: source) == "x")
         #expect(text(of: destination.range, in: source) == "x")
         #expect(text(of: operand, in: source) == "x")
