@@ -277,10 +277,13 @@ final class ModuleChecker {
         let id = copy owner
         let namespace = FunctionNamespace.staticMembers(of: id)
         for (tag, item) in cases.enumerated() {
+            // A case takes ownership of the value of each of its fields.
             let parameters = zip(item.labels, item.fields).map { label, field in
                 let part = FunctionParameter(label: label, convention: .owned, type: types[id].fields[field].type)
                 return Parameter(part, of: .function, lentTemporary: .unsupported)
             }
+
+            // Declare the case as a static function of the enum that makes a value of it.
             let signature = Signature(
                 name: namespace.signatureName(of: item.name),
                 target: .callee(.function(nextID)),
@@ -384,6 +387,7 @@ final class ModuleChecker {
         var namespace = FunctionNamespace.methods(of: id, receiver: .borrowed)
         var first: FuncModifier?
         for modifier in member.modifiers {
+            // Report a modifier after the first, which it can't join.
             if let first {
                 errors.report(
                     .conflictingModifiers(first: first.kind.rawValue, second: modifier.kind.rawValue),
@@ -391,6 +395,8 @@ final class ModuleChecker {
                 )
                 continue
             }
+
+            // Take the namespace that the first one says.
             first = modifier
             namespace = switch modifier.kind {
             case .static:
@@ -528,6 +534,7 @@ final class ModuleChecker {
     /// calls can reach it by its name. Reports a function whose name belongs to a type, which calls still reach, and
     /// one that takes arguments as a function before it does, which they don't.
     private func declare(_ signature: Signature, at nameRange: SourceLocation) -> Bool {
+        // Declare the function, and report a name or a signature that is taken.
         let isDeclared = declarations.declare(signature)
         if declarations.kind(of: signature.name) == .type {
             // A function whose name belongs to a type is reported, and still declared: a call looks up functions
@@ -538,6 +545,8 @@ final class ModuleChecker {
             // could reach it.
             errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: nameRange)
         }
+
+        // Record a function written in the source that calls reach by its name.
         if isDeclared, case .callee(.function(let id)) = signature.target {
             calledByName.append(id)
         }
@@ -588,6 +597,7 @@ final class ModuleChecker {
     /// Makes the signature's parameter from one that a C function's declaration writes, as a Rayo function's is made.
     /// A reference, or a type that C can't pass, is reported, and leaves the parameter without a type.
     private func cParameter(from written: Param) -> Parameter {
+        // A parameter left without a type was reported.
         var parameter = parameter(from: written, insideBodyOf: nil)
         guard let type = parameter.type else {
             return parameter
@@ -607,13 +617,17 @@ final class ModuleChecker {
     /// The result type that the C function `function` declares: Void where none is written. A type that C can't
     /// return is reported, and fails the declaration.
     private func cResult(of function: FuncDecl) -> DeclaredResult {
+        // A function without a written result returns nothing.
         guard let written = function.result else {
             return .type(.void)
         }
+
         // A written type that names no type was reported where it is written.
         guard let type = declarations.resolve(written, insideBodyOf: nil, reporting: errors) else {
             return .failed
         }
+
+        // Report a type that C can't return.
         guard type == .void || type.passesToC else {
             errors.report(.unsupportedCType(type: declarations.typeName(of: type)), at: written.location)
             return .failed
@@ -709,6 +723,7 @@ final class ModuleChecker {
     /// The declaration of the function `id`, whose body is checked already; nil when its signature failed, its body
     /// gives no result type, which fails it, or it is a C function of a symbol another declares.
     private func declaration(of id: FunctionID) -> FunctionDeclaration? {
+        // A function that failed has no declaration.
         let function = function(id)
         guard !function.signature.hasFailed, !rejectedCFunctions.contains(id) else {
             return nil
@@ -716,6 +731,7 @@ final class ModuleChecker {
         guard let result = body(of: id).result else {
             return nil
         }
+
         // The function is named by the types its parameters resolve to, so a C alias written there names the type it
         // stands for, as every later stage does.
         let namespace = function.signature.namespace

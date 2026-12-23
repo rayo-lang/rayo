@@ -429,6 +429,7 @@ struct CallChecker {
     /// for change, of the type that the argument's place binds, so the argument is checked on its own first. The
     /// compiler can't check what code does with the address, so only `unsafe` code takes one.
     private func addressCall(passing arguments: [Argument], in range: SourceLocation) -> CheckedExpr? {
+        // Report a call outside `unsafe`, and check the arguments on their own.
         expressions.requireUnsafe(for: "\(Builtin.addressName)(to:)", at: range)
         guard let checked = prechecked(arguments, checkingEach: expressions.addressedValue(of:)) else {
             return nil
@@ -446,6 +447,7 @@ struct CallChecker {
             return nil
         }
 
+        // Call the form that takes the place as the argument lends it.
         let forms = AddressLend.allCases.map { Signature(of: .address(of: pointee, lent: $0)) }
         return call(among: forms, named: Builtin.addressName, passing: checked, in: range)
     }
@@ -456,13 +458,17 @@ struct CallChecker {
         _ arguments: [Argument],
         checkingEach check: (Expr) -> CheckedValue?,
     ) -> [PrecheckedArgument]? {
+        // Check every value, so each one's errors are reported.
         let values = arguments.map { check($0.value) }
         let checked = values.compactMap { $0 }
+
         // An argument that failed was reported, and the others' literals are settled for their own errors.
         guard checked.count == values.count else {
             expressions.reportSettlingErrors(of: values)
             return nil
         }
+
+        // Give each value back its argument's label and location.
         return zip(arguments, checked).map { PrecheckedArgument(label: $0.label, value: $1, location: $0.location) }
     }
 
@@ -522,12 +528,15 @@ struct CallChecker {
     /// What a call of the function `signature` declares does: for a method, a call with `receiver` passed as the
     /// method takes `self`, or nil after reporting a receiver it can't take so.
     private func target(of signature: Signature, on receiver: TypedPlace?) -> CallTarget? {
+        // A function that isn't a method takes no receiver.
         guard case .methods(_, let convention) = signature.namespace else {
             return signature.target
         }
         guard let receiver, case .callee(.function(let id)) = signature.target else {
             preconditionFailure("only a call that names a receiver, or a body with a 'self', reaches a method")
         }
+
+        // Pass the receiver as the method takes `self`.
         let passed = receiverArgument(passing: receiver, as: convention)
         return passed.map { .structMethod(id, receiver: $0, receiverType: receiver.type) }
     }

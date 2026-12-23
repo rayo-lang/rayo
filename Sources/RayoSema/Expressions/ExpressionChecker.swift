@@ -495,11 +495,14 @@ struct ExpressionChecker {
     }
 
     private func tagValue(of value: consuming CheckedExpr, as tag: consuming ScalarType) -> CheckedExpr? {
+        // Read the tag where a lent value lies, and put any other value in a temporary first.
         let place: CheckedPlace? = if case .place(let source, .lend) = value.kind {
             source
         } else {
             temporary(holding: value)?.place
         }
+
+        // A value that no temporary can hold was reported.
         guard let place else {
             return nil
         }
