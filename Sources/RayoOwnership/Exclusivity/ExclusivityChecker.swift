@@ -2,16 +2,15 @@ import RayoCheckedModule
 import RayoDiagnostics
 import RayoIR
 
-/// Works out where a function's accesses are live, once for both what follows from it: the conflicts under the law of
-/// exclusivity, and the body with the end of each access.
-struct ExclusivityChecker {
+/// Works out once where a function's accesses are live, which gives both the conflicts under the law of exclusivity
+/// and the body with the end of each access.
+struct ExclusivityChecker: ~Copyable {
     private let places: PlaceTypes
     private let effects: BodyEffects
     private let accesses: BodyAccesses
-    /// Nil in a body that begins no access.
-    private let extents: AccessExtents?
-    /// The accesses live in each block, nil for a block that no path reaches. Empty in a body that begins no access.
-    private let live: [AccessExtents.BlockLiveness?]
+    /// Where the accesses are live, with what is live in each block, nil for a block that no path reaches. The whole
+    /// is nil in a body that begins no access.
+    private let trace: (extents: AccessExtents, live: [AccessExtents.BlockLiveness?])?
 
     /// Traces the accesses of the body whose places `places` gives the types of. `effects` are the body's, and `uses`
     /// says what code after each point of the body uses.
@@ -21,20 +20,8 @@ struct ExclusivityChecker {
         uses: consuming DataflowResults<AccessUseState>,
         accesses: consuming BodyAccesses,
     ) {
-        // Work out where each access is live, at each point of each block and after each of its effects.
-        if accesses.capacity > 0 {
-            let extents = AccessExtents(
-                places.body,
-                effects: copy effects,
-                uses: uses,
-                accessCount: accesses.capacity,
-            )
-            live = places.body.blocks.indices.map { extents.live(in: BlockID(index: $0)) }
-            self.extents = extents
-        } else {
-            live = []
-            extents = nil
-        }
+        // Work out where each access is live.
+        trace = Self.trace(places.body, effects: copy effects, uses: uses, accessCount: accesses.capacity)
 
         // Keep what the conflicts are checked against.
         self.places = places
@@ -42,11 +29,35 @@ struct ExclusivityChecker {
         self.accesses = accesses
     }
 
+    /// Where the `accessCount` accesses of `body` are live, and what is live in each block. Nil without any access.
+    private static func trace(
+        _ body: borrowing IRBody,
+        effects: consuming BodyEffects,
+        uses: consuming DataflowResults<AccessUseState>,
+        accessCount: Int,
+    ) -> (extents: AccessExtents, live: [AccessExtents.BlockLiveness?])? {
+        // A body that begins no access has nothing to trace.
+        guard accessCount > 0 else {
+            return nil
+        }
+
+        // Find what is live at each point of each block and after each of its effects.
+        let extents = AccessExtents(copy body, effects: effects, uses: uses, accessCount: accessCount)
+        let live = body.blocks.indices.map { extents.live(in: BlockID(index: $0)) }
+        return (extents, live)
+    }
+
     /// The conflicts between the body's accesses.
     func conflicts() -> [Diagnostic] {
+        // A body that begins no access has none that a change could conflict with.
+        guard let trace else {
+            return []
+        }
+
         // Check each block that a path reaches; one that none reaches runs no access.
         var conflicts = AccessConflicts(places: places, accesses: accesses)
-        for (index, blockLive) in live.enumerated() {
+        for (index, blockLive) in trace.live.enumerated() {
+            // Check the block's effects against what is live after each.
             guard let blockLive else {
                 continue
             }
@@ -58,9 +69,11 @@ struct ExclusivityChecker {
     /// The body with the end of each access written in after the last point on each path where it is held.
     func bodyWithEnds() -> IRBody {
         // A body that begins no access has none to end.
-        guard let extents else {
+        guard let trace else {
             return places.body
         }
-        return AccessEnds.written(into: places.body, held: extents.held(given: live))
+
+        // Each access ends after the last point where it is held.
+        return AccessEnds.written(into: places.body, held: trace.extents.held(given: trace.live))
     }
 }

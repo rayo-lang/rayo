@@ -45,7 +45,7 @@ public enum OwnershipChecker {
             return (nil, missing)
         }
 
-        // Look for conflicts only where no value is missing, so one misused local isn't reported twice.
+        // Look for conflicts only where initialization has no error, so one misused local isn't reported twice.
         let conflicts = exclusivity.conflicts()
         guard conflicts.isEmpty else {
             return (nil, conflicts)
