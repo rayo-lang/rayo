@@ -19,19 +19,22 @@ public struct CheckedPrinter: ~Copyable {
     private let program: CheckedModule
     private var lines: [String] = []
 
-    private init(_ program: CheckedModule) {
+    private init(_ program: consuming CheckedModule) {
         self.program = program
     }
 
     /// Returns the text printed by `rayoc --emit=checked`.
-    public static func text(of program: CheckedModule) -> String {
+    public static func text(of program: consuming CheckedModule) -> String {
+        // Write each line of the program.
         var printer = CheckedPrinter(program)
         printer.writeProgram()
+
+        // Join them, each with a newline at its end.
         return printer.lines.map { $0 + "\n" }.joined()
     }
 
     private mutating func writeProgram() {
-        // The structs and enums, the entry point, and then each function.
+        // Write the structs and enums, the entry point, and then each function.
         for type in program.types.structs {
             lines += type.declarationLines
             lines.append("")
@@ -43,15 +46,15 @@ public struct CheckedPrinter: ~Copyable {
             writeFunction(id)
         }
 
-        // The last item ends the text without a blank line after it.
+        // Leave no blank line after the last item.
         if lines.last == "" {
             lines.removeLast()
         }
     }
 
     /// Writes a function's declaration, then its locals and its statements where it has a body.
-    private mutating func writeFunction(_ id: FunctionID) {
-        // A function without a body is its declaration alone.
+    private mutating func writeFunction(_ id: consuming FunctionID) {
+        // Write the declaration, which is all there is of a function without a body.
         let function = program.functions[id]
         let parameters = function.parameters.map(\.description).joined(separator: ", ")
         let header = "\(function.kind.keyword) \(quoted(function.qualifiedName))(\(parameters)) -> \(function.result)"
@@ -60,7 +63,7 @@ public struct CheckedPrinter: ~Copyable {
             return
         }
 
-        // The locals and the statements stand between braces.
+        // Write the locals and the statements between braces.
         lines.append(header + " {")
         for (index, local) in body.locals.enumerated() {
             let declared = "\(local.kind.keyword) %\(index) \(local.name): \(local.kind.spelling(of: local.type))"
@@ -70,14 +73,14 @@ public struct CheckedPrinter: ~Copyable {
         lines += ["}", ""]
     }
 
-    private mutating func write(_ statements: [CheckedStmt], depth: Int) {
+    private mutating func write(_ statements: consuming [CheckedStmt], depth: borrowing Int) {
         for statement in statements {
             write(statement, depth: depth)
         }
     }
 
     /// Writes a line that names what `statement` does, and the expressions and places it holds under it.
-    private mutating func write(_ statement: CheckedStmt, depth: Int) {
+    private mutating func write(_ statement: consuming CheckedStmt, depth: borrowing Int) {
         switch statement {
         case .expression(let value):
             line("expression", depth)
@@ -120,11 +123,11 @@ public struct CheckedPrinter: ~Copyable {
 
     /// Writes a line that names what `expression` does, with its type and range, and the expressions and places it
     /// holds under it.
-    private mutating func write(_ expression: CheckedExpr, depth: Int) {
-        // The expression itself.
+    private mutating func write(_ expression: consuming CheckedExpr, depth: borrowing Int) {
+        // Name what the expression does, on a line of its own.
         line("\(head(of: expression.kind)): \(expression.type) \(expression.range.dumpText)", depth)
 
-        // What it holds.
+        // Write what it holds under that line.
         switch expression.kind {
         case .integerLiteral, .caseTag, .boolLiteral:
             break
@@ -160,7 +163,7 @@ public struct CheckedPrinter: ~Copyable {
     }
 
     /// What an expression of `kind` does, without the expressions it holds, such as `binary add` or `integer 3`.
-    private func head(of kind: CheckedExprKind) -> String {
+    private func head(of kind: consuming CheckedExprKind) -> String {
         switch kind {
         case .integerLiteral(let value, _):
             "integer \(value)"
@@ -196,7 +199,7 @@ public struct CheckedPrinter: ~Copyable {
     }
 
     /// What a position does with a place written bare, as a word after `value`, such as `value moved`.
-    private func participle(of use: PlaceUse) -> String {
+    private func participle(of use: borrowing PlaceUse) -> String {
         switch use {
         case .copy:
             "copied"
@@ -213,11 +216,11 @@ public struct CheckedPrinter: ~Copyable {
 
     /// Writes a branch of an `if`, or a block: its statements, then `value` and the expression that gives it, where it
     /// gives one.
-    private mutating func write(_ branch: CheckedBranch, depth: Int) {
-        // The statements, in order.
+    private mutating func write(_ branch: borrowing CheckedBranch, depth: borrowing Int) {
+        // Write the statements in order.
         write(branch.statements, depth: depth)
 
-        // The value they end in.
+        // Write the value they end in.
         if let value = branch.value {
             line("value", depth)
             write(value, depth: depth + 1)
@@ -226,7 +229,7 @@ public struct CheckedPrinter: ~Copyable {
 
     /// Writes a call's argument as the source would write it: an owned value as its expression, and a borrowed value
     /// or a mutable place under `&` or `mutable`.
-    private mutating func write(_ argument: CheckedArgument, depth: Int) {
+    private mutating func write(_ argument: consuming CheckedArgument, depth: borrowing Int) {
         switch argument {
         case .owned(let value):
             write(value, depth: depth)
@@ -242,8 +245,8 @@ public struct CheckedPrinter: ~Copyable {
     /// Writes a place as its root, then each step and where the source names the place it leads to, such as
     /// `place %0 @3:1-3:2 .1 @3:1-3:7 [of 4] @3:1-3:10`. A value that no local holds is written under the line, and
     /// each element's index under it in turn.
-    private mutating func write(_ place: CheckedPlace, depth: Int) {
-        // The steps from the root to the place.
+    private mutating func write(_ place: borrowing CheckedPlace, depth: borrowing Int) {
+        // Describe the steps from the root to the place.
         let steps = place.steps.map { step in
             switch step {
             case .field(let index, let range):
@@ -255,7 +258,7 @@ public struct CheckedPrinter: ~Copyable {
             }
         }.joined()
 
-        // The root, with the steps after it and the value it is reached through under it.
+        // Write the root with the steps after it, and the value it is reached through under it.
         switch place.root {
         case .local(let local, let range):
             line("place %\(local.index) \(range.dumpText)\(steps)", depth)
@@ -267,19 +270,19 @@ public struct CheckedPrinter: ~Copyable {
             write(pointer, depth: depth + 1)
         }
 
-        // Each index, in the order of its step.
+        // Write each index, in the order of its step.
         for case .element(let index, _, _) in place.steps {
             write(index, depth: depth + 1)
         }
     }
 
     /// Adds `text` as a line, indented two spaces for each level of `depth`.
-    private mutating func line(_ text: String, _ depth: Int) {
+    private mutating func line(_ text: borrowing String, _ depth: borrowing Int) {
         lines.append(String(repeating: "  ", count: depth) + text)
     }
 
     /// What a call calls: `builtin` and a built-in's name, or a function's qualified name, quoted.
-    private func text(of callee: Callee) -> String {
+    private func text(of callee: borrowing Callee) -> String {
         switch callee {
         case .builtin:
             "builtin \(quoted(callee.name(in: program.functions)))"
@@ -288,7 +291,7 @@ public struct CheckedPrinter: ~Copyable {
         }
     }
 
-    private func quoted(_ name: String) -> String {
+    private func quoted(_ name: borrowing String) -> String {
         "\"\(name)\""
     }
 }
