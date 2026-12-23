@@ -25,7 +25,9 @@ struct MutableTemporaryTests {
         ("bump(mutable -5)", "2:14", "-5"),
     ])
     func `'mutable' of a temporary, or of a part of one, names it and says to store it in a 'var'`(
-        body: String, position: String, temporary: String,
+        body: borrowing String,
+        position: borrowing String,
+        temporary: borrowing String,
     ) {
         #expect(errorLines(inMain: body, beside: declarations) == [changedTemporary(temporary, at: position)])
     }
@@ -40,7 +42,9 @@ struct MutableTemporaryTests {
         ("ref let e = mutable makeEnemy()", "2:21", "makeEnemy()"),
     ])
     func `'mutable' of a temporary reports it alone, wherever the 'mutable' stands`(
-        body: String, position: String, temporary: String,
+        body: borrowing String,
+        position: borrowing String,
+        temporary: borrowing String,
     ) {
         #expect(errorLines(inMain: body, beside: declarations) == [changedTemporary(temporary, at: position)])
     }

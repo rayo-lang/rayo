@@ -19,7 +19,8 @@ struct TemporaryAssignmentTests {
         ("[1, 2][0] = 3", "[1, 2]"),
     ])
     func `an assignment into a temporary, whole or part, names it and says to store it in a 'var'`(
-        body: String, temporary: String,
+        body: borrowing String,
+        temporary: borrowing String,
     ) {
         #expect(errorLines(inMain: body, beside: declarations) == [changedTemporary(temporary, at: "2:1")])
     }
@@ -52,7 +53,9 @@ struct TemporaryAssignmentTests {
         ("(makeHP()) + (makeHP()) = 1", "2:1", "(makeHP()) + (makeHP())"),
     ])
     func `the temporary is named as the source writes it, on one line, without comments or parentheses around it`(
-        body: String, position: String, temporary: String,
+        body: borrowing String,
+        position: borrowing String,
+        temporary: borrowing String,
     ) {
         #expect(errorLines(inMain: body, beside: declarations) == [changedTemporary(temporary, at: position)])
     }

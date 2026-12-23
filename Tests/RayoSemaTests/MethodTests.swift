@@ -194,11 +194,15 @@ struct ReceiverErrorTests {
         ),
     ])
     func `a 'mutating' call on a place that can't change is the error for that place, which names it`(
-        body: String, error: String,
+        body: borrowing String,
+        error: borrowing String,
     ) {
+        // Run the body beside a struct that holds an enemy in a field of each kind.
         let declarations = "struct W(var e: Enemy, let fixed: Enemy)\n" + enemy
         let source = "func main() {\nlet e = Enemy.grunt()\n\(body)\n}\n" + declarations
-        #expect(diagnostics(source).map(\.description).filter { !$0.contains("never read") } == [error])
+
+        // Expect the one error, beside any warning of a value that is never read.
+        #expect(diagnostics(source).map(\.description).filter { !$0.contains("never read") } == [copy error])
     }
 
     @Test func `a 'mutating' call on a '&T' parameter is the error for changing it`() {

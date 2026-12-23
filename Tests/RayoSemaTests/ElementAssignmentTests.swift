@@ -10,7 +10,7 @@ private let declarations = """
 
 /// The errors that `body`, as the body of a function that borrows the array `p`, reports, each as its position, code
 /// and message. The body starts on line 3.
-private func errorLines(_ body: String) -> [String] {
+private func errorLines(_ body: borrowing String) -> [String] {
     diagnostics("func main() {}\nfunc f(_ p: &[2 of Int]) {\n\(body)\n}\n\(declarations)").map(\.description)
 }
 
@@ -25,7 +25,7 @@ struct ElementAssignmentTests {
         "var e = Enemy(slots: [1, 2], fixed: [3, 4])\ne.slots[1] = 5\ne.slots[0] *= 2\ntake(e.slots[0] + e.slots[1])",
         "var grid = [[1, 2], [3, 4]]\ngrid[1][0] = 5\ngrid[0] = [6, 7]\ntake(grid[0][1] + grid[1][0] + grid[1][1])",
     ])
-    func `an element of a 'var' place is assigned a value of its type`(body: String) {
+    func `an element of a 'var' place is assigned a value of its type`(body: borrowing String) {
         #expect(errorLines(body) == [])
     }
 
@@ -43,7 +43,7 @@ struct ElementAssignmentTests {
         ("p[1] -= 1", borrowedArray),
         ("made()[0] = 1", changedTemporary("made()", at: "3:1")),
     ])
-    func `an element is assigned only where a field would be`(body: String, expected: String) {
-        #expect(errorLines(body) == [expected])
+    func `an element is assigned only where a field would be`(body: borrowing String, expected: borrowing String) {
+        #expect(errorLines(body) == [copy expected])
     }
 }
