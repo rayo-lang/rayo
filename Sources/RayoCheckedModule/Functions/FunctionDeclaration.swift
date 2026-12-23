@@ -52,13 +52,13 @@ public struct FunctionDeclaration: Equatable, Sendable {
     }
 
     /// Formats the name with each parameter's label, ownership, and type, as in `f(_: &Int)`.
-    public static func name(_ base: consuming String, parameters: borrowing [FunctionParameter]) -> String {
+    public static func name(_ base: borrowing String, parameters: borrowing [FunctionParameter]) -> String {
         name(base, parameters: parameters.map { (label: $0.label, type: $0.convention.spelling(of: $0.type)) })
     }
 
     /// Formats the name using the supplied type spellings, including any ownership markers.
     public static func name(
-        _ base: consuming String,
+        _ base: borrowing String,
         parameters: borrowing [(label: String?, type: String)],
     ) -> String {
         let parameterList = parameters.map { "\($0.label ?? "_"): \($0.type)" }.joined(separator: ", ")
