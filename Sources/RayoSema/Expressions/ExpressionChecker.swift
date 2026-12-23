@@ -496,10 +496,9 @@ struct ExpressionChecker {
         // is written as a case without one.
         let type = left.type
         if op == .comparison(.equal) || op == .comparison(.notEqual), type == right.type,
-           case .named(.structure(let id)) = type, let cases = module.declarations.types.cases(of: id),
-           type.isImplicitlyCopyable || isEmptyCase(leftExpr, of: type) || isEmptyCase(rightExpr, of: type) {
-            let tag = EnumCase.tagType(forCount: cases.count)
-            guard let leftTag = tagValue(of: left, as: tag), let rightTag = tagValue(of: right, as: tag) else {
+           let enumeration = module.declarations.types.enumeration(type),
+           !enumeration.hasPayload || isEmptyCase(leftExpr, of: type) || isEmptyCase(rightExpr, of: type) {
+            guard let leftTag = tag(of: left, enumeration), let rightTag = tag(of: right, enumeration) else {
                 return nil
             }
             return CheckedExpr(kind: .binary(op, leftTag, rightTag), type: .bool, range: range)
@@ -535,7 +534,8 @@ struct ExpressionChecker {
         return statics.enumCase?.isEmpty ?? false
     }
 
-    private func tagValue(of value: consuming CheckedExpr, as tag: consuming ScalarType) -> CheckedExpr? {
+    /// The tag of `value`, an enum of `type`.
+    private func tag(of value: consuming CheckedExpr, _ type: borrowing EnumType) -> CheckedExpr? {
         // Read the tag where a lent value lies, and put any other value in a temporary first.
         let place: CheckedPlace? = if case .place(let source, .lend) = value.kind {
             source
@@ -547,7 +547,7 @@ struct ExpressionChecker {
         guard let place else {
             return nil
         }
-        return CheckedExpr(kind: .discriminant(consume place), type: .scalar(tag), range: value.range)
+        return CheckedExpr(kind: .discriminant(consume place), type: .scalar(type.tag), range: value.range)
     }
 
     /// Checks an expression that names a place, such as `e.stats.hp` or `e.party[i]`, under the rules of the position
@@ -570,7 +570,7 @@ struct ExpressionChecker {
     /// case such as `State.idle` produces a value even when it starts a longer expression.
     private func enumType(ofCase name: borrowing String, on base: borrowing Expr) -> RayoType? {
         // Only an enum has cases.
-        guard let type = names.type(namedBy: base), case .named(.structure(let id)) = type, id.kind != .structure else {
+        guard let type = names.type(namedBy: base), module.declarations.types.enumeration(type) != nil else {
             return nil
         }
 

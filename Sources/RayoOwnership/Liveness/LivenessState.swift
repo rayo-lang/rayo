@@ -193,21 +193,28 @@ struct LivenessState: DataflowState {
                 add(narrowed)
             }
 
-        // A payload store preserves the active case and its other values. Inactive cases share these bytes.
-        case .named(.structure(let id)) where places.types[id].cases != nil:
-            guard case .payload(let variant, let position) = step, let cases = places.types[id].cases else {
-                preconditionFailure("a match can only write the active payload")
-            }
-            add(LiveRead(place: read.place.appending(.discriminant)))
-            for index in cases[variant.index].labels.indices where index != position {
-                add(LiveRead(place: read.place.appending(.payload(variant, index))))
+        case .named(.structure(let id)):
+            switch places.types[id] {
+            // A payload store preserves the active case and its other values. Inactive cases share these bytes.
+            case .enumeration(let enumeration):
+                guard case .payload(let variant, let position) = step else {
+                    preconditionFailure("a match can only write the active payload")
+                }
+                add(LiveRead(place: read.place.appending(.discriminant)))
+                for index in enumeration.cases[variant.index].payload.indices where index != position {
+                    add(LiveRead(place: read.place.appending(.payload(variant, index))))
+                }
+
+            // A struct's other fields stay live one by one.
+            case .structure(let structure):
+                for field in structure.fields.indices where PlaceStep.field(field) != step {
+                    add(LiveRead(place: read.place.appending(.field(field))))
+                }
             }
 
-        // A struct's other fields stay live one by one.
-        case let holder:
-            for field in places.types.fields(of: holder).indices where PlaceStep.field(field) != step {
-                add(LiveRead(place: read.place.appending(.field(field))))
-            }
+        // No step leads into any other value.
+        case .scalar, .void, .pointer:
+            preconditionFailure("a store replaces a part of a value that has none")
         }
     }
 

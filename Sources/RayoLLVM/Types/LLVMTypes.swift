@@ -7,14 +7,14 @@ struct LLVMTypes {
     /// The most scalars a small value splits into.
     static let smallValueScalarLimit = 2
 
-    /// The program's structs, which the types follow.
+    /// The program's structs and enums, which the types follow.
     let table: TypeTable
     private let int8: IntegerType
     private let void: AnyType
-    /// Makes each struct's LLVM type when it is first needed.
+    /// Makes the LLVM type of each struct and enum when it is first needed.
     private let maker: TypeMaker
-    /// What was worked out for each struct so far, which every copy of these types shares.
-    private let structs = StructTypes()
+    /// What was worked out for each struct and enum so far, which every copy of these types shares.
+    private let known = KnownTypes()
 
     init(_ table: consuming TypeTable, in context: borrowing Context) {
         self.table = table
@@ -40,8 +40,8 @@ struct LLVMTypes {
             format(of: scalar).type.anyType
         case .void:
             void
-        case .named(.structure):
-            llvmStruct(type).anyType
+        case .named(.structure(let id)):
+            llvmStruct(id).anyType
         // An LLVM array's elements lie end to end, as each element type's size apart, which is its layout's size.
         case .array(let count, let element):
             maker.arrayType(of: llvmType(element), count: count)
@@ -51,17 +51,17 @@ struct LLVMTypes {
         }
     }
 
-    /// The LLVM type that holds a value of `type`, which must be a struct. The first ask makes it.
-    func llvmStruct(_ type: consuming RayoType) -> LLVM.StructType {
-        // A struct whose type was made already keeps it.
-        if let made = structs.made[copy type] {
+    /// The LLVM type that holds a value of the struct or enum `id`. The first ask makes it.
+    func llvmStruct(_ id: borrowing StructID) -> LLVM.StructType {
+        // A type whose LLVM type was made already keeps it.
+        if let made = known.made[copy id] {
             return made
         }
 
         // Make the LLVM type, and keep it for the next ask.
-        let made = maker.makeStructType(named: type.description)
-        made.setFields(elements(of: copy type), packed: true)
-        structs.made[type] = made
+        let made = maker.makeStructType(named: id.name)
+        made.setFields(elements(of: id), packed: true)
+        known.made[copy id] = made
         return made
     }
 
@@ -76,8 +76,9 @@ struct LLVMTypes {
     }
 
     /// The scalars a small value of `type` splits into, at most `smallValueScalarLimit`: an integer, a Bool or a
-    /// pointer is one, a struct is its fields' scalars in the order it declares the fields, an array its elements' in
-    /// order, and Void is none. Nil where the value is large, and so travels in memory.
+    /// pointer is one, a struct is its fields' scalars in the order it declares the fields, an enum without payloads
+    /// its tag, an array its elements' in order, and Void is none. Nil where the value is large, and so travels in
+    /// memory.
     func smallValueScalars(of type: consuming RayoType) -> [Scalar]? {
         switch type {
         // An integer, a Bool or a pointer is a scalar of its own.
@@ -87,29 +88,30 @@ struct LLVMTypes {
         case .void:
             []
         case .named(.structure(let id)):
-            smallValueScalars(ofStruct: id, type)
+            smallValueScalars(ofNamed: id)
         case .array(let count, let element):
             smallValueScalars(ofArrayOf: count, element)
         }
     }
 
-    /// The scalars of a small value of `type`, the struct `id`, or nil where the value is large. The first ask works
+    /// The scalars of a small value of the struct or enum `id`, or nil where the value is large. The first ask works
     /// them out.
-    private func smallValueScalars(ofStruct id: borrowing StructID, _ type: consuming RayoType) -> [Scalar]? {
-        // A struct split already keeps its answer.
-        if let known = structs.smallValueScalars[copy type] {
-            return known
+    private func smallValueScalars(ofNamed id: borrowing StructID) -> [Scalar]? {
+        // A type split already keeps its answer.
+        if let scalars = known.smallValueScalars[copy id] {
+            return scalars
         }
 
         // Overlapping payloads travel in memory, since splitting them would read the cases the value isn't.
-        let scalars: [Scalar]? = if id.kind == .enumeration(hasPayload: true) {
-            nil
-        } else {
-            smallValueScalars(ofFields: table.fields(of: type))
+        let scalars: [Scalar]? = switch table[copy id] {
+        case .structure(let structure):
+            smallValueScalars(ofFields: structure.fields)
+        case .enumeration(let enumeration):
+            enumeration.hasPayload ? nil : [Scalar(steps: [.tag], type: .scalar(enumeration.tag))]
         }
 
         // Keep the answer for the next ask.
-        structs.smallValueScalars.updateValue(scalars, forKey: type)
+        known.smallValueScalars.updateValue(scalars, forKey: copy id)
         return scalars
     }
 
@@ -157,56 +159,83 @@ struct LLVMTypes {
         }
     }
 
-    /// Each field's type and LLVM element index, in declaration order.
-    func fields(of type: borrowing RayoType) -> [(type: RayoType, element: Int)] {
-        fieldMap(of: type).fields
+    /// The part that each field of the struct `id` is, in declaration order. The first ask works them out.
+    func fields(of id: borrowing StructID) -> [AggregatePart] {
+        // A struct asked for already keeps its answer.
+        if let fields = known.fields[copy id] {
+            return fields
+        }
+
+        // Lowering steps into a field only of a struct.
+        guard case .structure(let structure) = table[copy id] else {
+            preconditionFailure("only a struct has fields")
+        }
+
+        // The LLVM type has an element for each field, in layout order.
+        var elements = Array(repeating: 0, count: structure.fields.count)
+        for (element, field) in table.structLayout(of: id).layoutOrder.enumerated() {
+            elements[field] = element
+        }
+
+        // Keep the answer for the next ask.
+        let fields = zip(structure.fields, elements).map { AggregatePart(type: $0.type, element: $1) }
+        known.fields[copy id] = fields
+        return fields
     }
 
-    /// Build the mapping once so field accesses and the LLVM type use the same element boundaries.
-    private func fieldMap(of value: borrowing RayoType) -> FieldMap {
-        // A struct mapped already keeps its mapping.
-        let type = copy value
-        if let cached = structs.fieldMaps[type] {
-            return cached
+    /// The parts that the tag and the payloads of the enum `id` are. The first ask works them out.
+    func parts(ofEnum id: borrowing StructID) -> EnumParts {
+        // An enum asked for already keeps its answer.
+        if let parts = known.enumParts[copy id] {
+            return parts
         }
 
-        // Look up the fields and where they lie.
-        let fields = table.fields(of: type)
-        let layout = table.structLayout(of: type)
-        let isEnum = if case .named(.structure(let id)) = type, case .enumeration = id.kind {
-            true
-        } else {
-            false
+        // Lowering steps into a tag or a payload only of an enum.
+        guard case .enumeration(let enumeration) = table[copy id] else {
+            preconditionFailure("only an enum has a tag and payloads")
         }
 
-        // Number the elements in layout order, with one for all of an enum's fields that start at the same byte.
-        var indices = Array(repeating: 0, count: fields.count)
-        var starts: [Int] = []
-        for field in layout.layoutOrder {
-            let offset = layout.fieldOffsets[field]
-            if !isEnum || starts.last != offset {
-                starts.append(offset)
+        // The LLVM type has an element for each byte that a part starts at, which cases may share.
+        let layout = table.enumLayout(of: id)
+        let starts = Set([layout.tagOffset] + layout.payloadOffsets.joined()).sorted()
+        let elements = Dictionary(uniqueKeysWithValues: zip(starts, starts.indices))
+        func part(_ type: consuming RayoType, at offset: borrowing Int) -> AggregatePart {
+            // Every part's offset is among the starts.
+            guard let element = elements[copy offset] else {
+                preconditionFailure("an enum's part starts at no element")
             }
-            indices[field] = starts.count - 1
+            return AggregatePart(type: type, element: element)
         }
 
-        // Keep the mapping for the next ask.
-        let mapping = FieldMap(fields: zip(fields, indices).map { ($0.type, $1) }, starts: consume starts)
-        structs.fieldMaps[type] = mapping
-        return mapping
+        // Keep the answer for the next ask.
+        let payloads = zip(enumeration.cases, layout.payloadOffsets).map { item, offsets in
+            zip(item.payload, offsets).map { part($0.type, at: $1) }
+        }
+        let tag = part(.scalar(enumeration.tag), at: layout.tagOffset)
+        let parts = EnumParts(tag: tag, payloads: payloads, starts: starts)
+        known.enumParts[copy id] = parts
+        return parts
     }
 
-    /// LLVM packs the elements so their addresses match the offsets chosen by the type checker.
-    private func elements(of type: consuming RayoType) -> [any TypeHandle] {
-        // An enum's elements are bytes, one run for each offset its fields start at.
-        let layout = table.structLayout(of: type)
-        if case .named(.structure(let id)) = type, case .enumeration = id.kind {
-            let offsets = fieldMap(of: type).starts + [layout.layout.size]
-            return zip(offsets, offsets.dropFirst()).map { maker.arrayType(of: int8, count: $1 - $0) }
+    /// The elements of the LLVM type that holds a value of the struct or enum `id`. LLVM packs them, so their
+    /// addresses match the offsets that the layout gives.
+    private func elements(of id: borrowing StructID) -> [any TypeHandle] {
+        switch table[copy id] {
+        case .structure(let structure):
+            elements(of: structure, laidOutAs: table.structLayout(of: id))
+        // An enum's elements are bytes, one run for each offset that a part of it starts at.
+        case .enumeration:
+            byteRuns(from: parts(ofEnum: id).starts, upTo: table.enumLayout(of: id).layout.size)
         }
+    }
 
-        // A struct's elements are its fields in layout order.
-        let fields = table.fields(of: type)
+    /// The elements of `structure`'s LLVM type: its fields in layout order, and the bytes that pad its end.
+    private func elements(
+        of structure: borrowing LaidOutStruct,
+        laidOutAs layout: borrowing StructLayout,
+    ) -> [any TypeHandle] {
+        // Each field is an element of its type.
+        let fields = structure.fields
         var elements: [any TypeHandle] = layout.layoutOrder.map { llvmType(fields[$0].type) }
 
         // The bytes that pad the end, if there are any, hold nothing.
@@ -215,18 +244,38 @@ struct LLVMTypes {
         }
         return elements
     }
+
+    /// An array of bytes for each of `starts`, which reaches to the next one, or to `end` from the last.
+    private func byteRuns(from starts: borrowing [Int], upTo end: consuming Int) -> [any TypeHandle] {
+        // Each run ends where the next one starts.
+        let bounds = copy starts + [end]
+        return zip(bounds, bounds.dropFirst()).map { maker.arrayType(of: int8, count: $1 - $0) }
+    }
 }
 
-/// Each field selects an LLVM element. Cases can share an element when their fields start at the same byte.
-private struct FieldMap {
-    let fields: [(type: RayoType, element: Int)]
+/// The checked module's record of a struct, which LLVM's own struct types share the name of.
+private typealias LaidOutStruct = RayoCheckedModule.StructType
+
+/// A part of a struct or an enum: its type, and the element of the LLVM type that it starts at.
+struct AggregatePart {
+    let type: RayoType
+    let element: Int
+}
+
+/// The parts of an enum. Cases share an element where their payloads have values that start at the same byte.
+struct EnumParts {
+    let tag: AggregatePart
+    /// The values of each case's payload, as the enum declares them.
+    let payloads: [[AggregatePart]]
+    /// The byte each element of the enum's LLVM type starts at.
     let starts: [Int]
 }
 
-/// Copies of LLVMTypes share the same LLVM types, field mappings and scalars.
-private final class StructTypes {
-    var fieldMaps: [RayoType: FieldMap] = [:]
-    var made: [RayoType: LLVM.StructType] = [:]
-    /// The scalars of each struct that is small, and nil for each that is large.
-    var smallValueScalars: [RayoType: [Scalar]?] = [:]
+/// Copies of LLVMTypes share the same LLVM types, parts and scalars.
+private final class KnownTypes {
+    var fields: [StructID: [AggregatePart]] = [:]
+    var enumParts: [StructID: EnumParts] = [:]
+    var made: [StructID: LLVM.StructType] = [:]
+    /// The scalars of each struct or enum that is small, and nil for each that is large.
+    var smallValueScalars: [StructID: [Scalar]?] = [:]
 }

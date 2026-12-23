@@ -64,7 +64,8 @@ extension ExpressionChecker {
         // Name the place and its type for an error, only where one asks.
         let (range, type) = (place.range, copy type)
         return GivenPlace(
-            type: type,
+            isImplicitlyCopyable: module.declarations.types.isImplicitlyCopyable(type),
+            holdsEnum: module.declarations.types.enumeration(type) != nil,
             source: moveSource(of: place),
             spelling: { module.diagnosticText(at: range) },
             typeName: { typeName(of: type) },
@@ -113,7 +114,8 @@ extension ExpressionChecker {
         }
 
         // A place needs the mark that fits what holds it.
-        return moveSource(of: place).dropMark(for: value.type)
+        let isImplicitlyCopyable = module.declarations.types.isImplicitlyCopyable(value.type)
+        return moveSource(of: place).dropMark(isImplicitlyCopyable: isImplicitlyCopyable)
     }
 
     /// `lent`, a `&` of a place, as it stands where a position expects what `expected` names. The argument of a

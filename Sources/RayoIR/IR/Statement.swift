@@ -30,8 +30,6 @@ public enum Rvalue: Equatable, Sendable {
     /// The operand's value as it is, with no operation applied: a constant, or the value read or moved out of a
     /// place.
     case operand(Operand)
-    /// The integer identifying the active case. Its payload remains untouched.
-    case discriminant(Place, at: SourceLocation)
     /// An operator applied to one operand, such as negation.
     case unary(CheckedUnaryOperator, Operand)
     /// An operator applied to two operands, such as addition or a comparison.
@@ -50,8 +48,6 @@ public enum Rvalue: Equatable, Sendable {
     /// access, rather than a value, isn't an operand.
     func forEachOperand(_ visit: borrowing (Operand) -> Void) {
         switch self {
-        case .discriminant(let subject, let site):
-            visit(.read(subject.appending(.discriminant), at: site))
         case .operand(let operand),
             .unary(_, let operand),
             .filledArray(let operand, _),

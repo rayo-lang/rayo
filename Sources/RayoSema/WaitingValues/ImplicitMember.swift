@@ -18,18 +18,14 @@ struct ImplicitMember {
         arguments?.compactMap(\.value) ?? []
     }
 
-    /// Whether an expected type can supply an array initializer or enum case.
-    static func isSupported(in type: borrowing RayoType) -> Bool {
-        // An enum has cases.
-        if case .named(.structure(let id)) = copy type, case .enumeration = id.kind {
-            return true
-        }
-
-        // An array has initializers.
+    /// Whether an expected type, one that `declarations` knows, can supply an array initializer or enum case.
+    static func isSupported(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        // An array has initializers, and an enum has cases.
         if case .array = copy type {
-            return true
+            true
+        } else {
+            declarations.types.enumeration(type) != nil
         }
-        return false
     }
 }
 
@@ -44,7 +40,7 @@ extension ImplicitMember: TypeWaitingValue {
     /// member of it can't be written without the type's name.
     fileprivate func found(in type: borrowing RayoType, among declarations: borrowing Declarations) -> TypeMember? {
         // Any other type takes no member without its name.
-        guard Self.isSupported(in: type) else {
+        guard Self.isSupported(in: type, among: declarations) else {
             return nil
         }
 
@@ -129,7 +125,7 @@ private struct ImplicitMemberChecker {
         }
 
         // Only an enum or an array has members that can be written without naming the type.
-        guard ImplicitMember.isSupported(in: type) else {
+        guard ImplicitMember.isSupported(in: type, among: expressions.module.declarations) else {
             let code = ErrorCode.unsupportedImplicitMember(type: expressions.typeName(of: type))
             return failed(member, reporting: code, at: member.nameRange)
         }

@@ -7,8 +7,9 @@ enum TypeMember {
 
     /// The type's initializers, which a call of the type's name or of its `init` reaches.
     enum Initializers {
-        /// A struct's primary initializer, which takes each field's value labeled by its name, in the struct's order.
-        case primary(StructID)
+        /// A struct's primary initializer, which takes the value of each of its fields labeled by the field's name, in
+        /// the struct's order.
+        case primary(StructID, fields: [Field])
         /// Initializers among which a call chooses by its arguments' labels and types.
         case overloads([Signature])
     }
@@ -47,5 +48,5 @@ struct CaseMember {
     let signature: Signature
 
     /// Whether the case has no payload, and so is a value, which can't be called.
-    var isEmpty: Bool { declared.fields.isEmpty }
+    var isEmpty: Bool { declared.payload.isEmpty }
 }

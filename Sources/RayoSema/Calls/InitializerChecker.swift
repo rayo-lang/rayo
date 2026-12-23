@@ -41,16 +41,17 @@ struct InitializerChecker {
 
     private var errors: ErrorList { expressions.module.errors }
 
-    /// Checks a call that makes a struct, such as `Enemy(hp: 100, armor: 5)`, and returns the checked call, or nil
-    /// when it has a mistake, which is reported. Each argument is matched to the field it gives a value for, so that
-    /// an error about it names the field. Every argument is checked, even when the call as a whole doesn't fit.
+    /// Checks a call that makes the struct `id`, which declares `fields`, such as `Enemy(hp: 100, armor: 5)`, and
+    /// returns the checked call, or nil when it has a mistake, which is reported. Each argument is matched to the field
+    /// it gives a value for, so that an error about it names the field. Every argument is checked, even when the call
+    /// as a whole doesn't fit.
     func checkCall(
         making id: borrowing StructID,
+        of fields: borrowing [Field],
         passing arguments: borrowing [CallArgument],
         in range: borrowing SourceLocation,
     ) -> CheckedExpr? {
         // Match each argument to its field, and check its value against the field's type.
-        let fields = expressions.module.declarations.types.fields(of: id)
         let given = fieldsGiven(by: arguments, among: fields, of: id)
         let values = values(of: arguments, givenTo: given, among: fields, of: id)
         let hasEveryField = reportLeftOut(of: fields, given: given, in: range)

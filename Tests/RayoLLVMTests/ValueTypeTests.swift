@@ -14,47 +14,43 @@ struct ValueTypeTests {
     @Test func `an enum with a payload never splits into scalars, even where its tag and payload are only two`()
         throws {
         // Make an enum whose one case holds an Int.
-        let maybe = StructType(
-            name: "Maybe",
-            fields: [
-                Field(name: "tag", kind: .let, type: .scalar(.uint8)),
-                Field(name: "count", kind: .var, type: .int),
-            ],
-            cases: [EnumCase(name: "some", labels: [nil], startingAt: 1)],
-        )
-        let id = StructID(index: 0, name: "Maybe", kind: .enumeration(hasPayload: true))
-        let type = RayoType.named(.structure(id))
+        let maybe = EnumType(name: "Maybe", cases: [EnumCase(name: "some", payload: [PayloadValue(type: .int)])])
+        let type = RayoType.named(.structure(StructID(index: 0, name: "Maybe")))
 
         // An array of one Maybe holds it, and one of none holds nothing.
-        try withTypes(of: [maybe]) { types in
+        try withTypes(in: TypeTable(entries: [.enumeration(maybe)])) { types in
             #expect(types.smallValueScalars(of: type) == nil)
             #expect(types.smallValueScalars(of: .array(count: 1, element: type)) == nil)
             #expect(types.smallValueScalars(of: .array(count: 0, element: type)) == [])
         }
     }
 
-    @Test func `overlapping enum fields share one LLVM element at each byte offset`() throws {
+    @Test func `an enum without payloads splits into its tag alone`() throws {
+        let mode = EnumType(name: "Mode", cases: [EnumCase(name: "on"), EnumCase(name: "off")])
+        let type = RayoType.named(.structure(StructID(index: 0, name: "Mode")))
+        try withTypes(in: TypeTable(entries: [.enumeration(mode)])) { types in
+            #expect(types.smallValueScalars(of: type) == [Scalar(steps: [.tag], type: .scalar(.uint8))])
+        }
+    }
+
+    @Test func `overlapping payloads of an enum share one LLVM element at each byte offset`() throws {
         // Make an enum with a case of a Bool and an Int, and one of an Int.
-        let state = StructType(
+        let state = EnumType(
             name: "State",
-            fields: [
-                Field(name: "tag", kind: .let, type: .scalar(.uint8)),
-                Field(name: "flag", kind: .var, type: .bool),
-                Field(name: "count", kind: .var, type: .int),
-                Field(name: "other", kind: .var, type: .int),
-            ],
             cases: [
-                EnumCase(name: "pair", labels: [nil, nil], startingAt: 1),
-                EnumCase(name: "single", labels: [nil], startingAt: 3),
+                EnumCase(name: "pair", payload: [PayloadValue(type: .bool), PayloadValue(type: .int)]),
+                EnumCase(name: "single", payload: [PayloadValue(type: .int)]),
             ],
         )
-        let id = StructID(index: 0, name: "State", kind: .enumeration(hasPayload: true))
-        let type = RayoType.named(.structure(id))
+        let id = StructID(index: 0, name: "State")
 
         // Both Ints start after the tag, and the Bool after them.
-        try withTypes(of: [state]) { types in
-            #expect(types.fields(of: type).map(\.element) == [0, 2, 1, 1])
-            #expect(types.llvmType(type).text == "%State = type <{ [8 x i8], [8 x i8], [8 x i8] }>")
+        try withTypes(in: TypeTable(entries: [.enumeration(state)])) { types in
+            let parts = types.parts(ofEnum: id)
+            #expect(parts.tag.element == 0)
+            #expect(parts.payloads.map { $0.map(\.element) } == [[2, 1], [1]])
+            #expect(types.llvmType(.named(.structure(id))).text ==
+                "%State = type <{ [8 x i8], [8 x i8], [8 x i8] }>")
         }
     }
 
@@ -169,7 +165,12 @@ struct ValueTypeTests {
 
     /// Runs `body` on the LLVM types of a program whose structs are `structs`, made in a new module for the host.
     private func withTypes(of structs: consuming [StructType], _ body: borrowing (LLVMTypes) throws -> Void) throws {
-        let table = TypeTable(structs: structs)
+        try withTypes(in: TypeTable(structs: structs), body)
+    }
+
+    /// Runs `body` on the LLVM types of a program whose types are `table`'s, made in a new module for the host.
+    private func withTypes(in table: borrowing TypeTable, _ body: borrowing (LLVMTypes) throws -> Void) throws {
+        let table = copy table
         try withProgramModule(for: .debug) { programModule in
             try body(LLVMTypes(table, in: programModule.emitter.context))
         }

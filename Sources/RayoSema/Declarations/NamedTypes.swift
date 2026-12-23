@@ -81,22 +81,41 @@ struct NamedTypes {
         return table.layout(of: type).size > 0
     }
 
-    /// The cases of the enum `id`, in the order it declares them, or nil where it is a struct, or can't be laid out.
-    func cases(of id: borrowing StructID) -> [EnumCase]? {
-        // A type that can't be laid out has no entry in the table.
-        guard !hasFailed(named: id.name) else {
-            return nil
+    /// Whether `type` is implicitly copyable, so that a position copies a value of it from a place with no `copy`
+    /// written. Only a body asks, once the types are laid out.
+    func isImplicitlyCopyable(_ type: borrowing RayoType) -> Bool {
+        // Laying the types out comes before every body.
+        guard let table else {
+            preconditionFailure("the types aren't laid out yet, so no body is checked")
         }
-        return table?[id].cases
+        return table.isImplicitlyCopyable(type)
     }
 
-    /// The fields of the struct `id`, which must be laid out, in the order it declares them.
-    func fields(of id: borrowing StructID) -> [Field] {
-        // The checker lays out the types before it checks a body, which alone asks for fields.
-        guard let table else {
-            preconditionFailure("the types aren't laid out yet, so '\(id.name)' has no fields")
+    /// The struct that `type` is, or nil where it is any other type, or can't be laid out.
+    func structure(_ type: borrowing RayoType) -> StructType? {
+        if case .structure(let structure)? = declared(type) {
+            structure
+        } else {
+            nil
         }
-        return table[copy id].fields
+    }
+
+    /// The enum that `type` is, or nil where it is any other type, or can't be laid out.
+    func enumeration(_ type: borrowing RayoType) -> EnumType? {
+        if case .enumeration(let enumeration)? = declared(type) {
+            enumeration
+        } else {
+            nil
+        }
+    }
+
+    /// The struct or the enum that `type` is, or nil where it is neither, or can't be laid out.
+    private func declared(_ type: borrowing RayoType) -> NamedType? {
+        // A type that can't be laid out has no entry in the table.
+        guard case .named(.structure(let id)) = copy type, !hasFailed(named: id.name) else {
+            return nil
+        }
+        return table?[id]
     }
 
     /// What `callee`, whose parameters are of `parameters` and whose result is a value of `result`, may do through

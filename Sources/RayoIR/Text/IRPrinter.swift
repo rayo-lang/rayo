@@ -5,7 +5,7 @@ import RayoSource
 ///
 /// The dump lists structs and enums, the entry point, and then functions in ID order. Each function name
 /// includes its module and parameter types. Each block ends with a jump, a branch, a return, or `unreachable`.
-/// A `discriminant` reads an enum's tag. A `switch_int` lists integer values and their destination blocks,
+/// A place that ends in `.discriminant` is an enum's tag. A `switch_int` lists integer values and their blocks,
 /// followed by the fallback block.
 ///
 /// ```
@@ -44,7 +44,7 @@ import RayoSource
 public enum IRPrinter {
     /// `program` as text.
     public static func text(of program: borrowing IRModule) -> String {
-        var sections = program.types.structs.map { $0.declarationLines.joined(separator: "\n") + "\n" }
+        var sections = program.types.declared.map { $0.declarationLines.joined(separator: "\n") + "\n" }
         if let main = program.product.main {
             sections.append("main \(quoted(program.functions[main].qualifiedName))\n")
         }
@@ -132,8 +132,6 @@ public enum IRPrinter {
         switch value {
         case .operand(let operand):
             "operand \(text(of: operand))"
-        case .discriminant(let subject, _):
-            "discriminant \(text(of: subject))"
         case .unary(let op, let operand):
             "\(op) \(text(of: operand))"
         case .binary(let op, let left, let right):

@@ -7,6 +7,8 @@ struct Scalar: Equatable {
     enum Step: Equatable {
         /// Into a struct's field, by its place in its struct's declaration.
         case field(Int)
+        /// Into the tag of an enum, which holds nothing else where the enum is small.
+        case tag
         /// Into an array's element, by its index.
         case element(Int)
     }

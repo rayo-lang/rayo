@@ -1,4 +1,4 @@
-import RayoCheckedModule
+@testable import RayoCheckedModule
 import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
@@ -623,7 +623,7 @@ struct EnumTests {
     ])
     func `the tag fits the highest zero based index`(count: consuming Int, expected: consuming ScalarType) {
         let wanted = consume expected
-        #expect(EnumCase.tagType(forCount: count) == wanted)
+        #expect(EnumType.tagType(forCount: count) == wanted)
     }
 
     @Test func `nested cases and complementary boolean literals together cover a payload`() {
@@ -646,13 +646,16 @@ struct EnumTests {
             enum State { case idle, chase(Int), hit(amount: Int, critical: Bool) }
             struct Player(let state: State)
             """
+        // Check an enum, and a struct that holds it.
         let input = ParsedModule([parseSource(source).file])
         let checked = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host)
         #expect(checked.diagnostics.isEmpty)
-        guard let state = checked.module.types.structs.first(where: { $0.name == "Player" })?.fields.first else {
+        guard case .structure(let player)? = checked.module.types.declared.last, let state = player.fields.first else {
             Issue.record("expected the player to store a state")
             return
         }
+
+        // The payloads start 8 bytes in, and the larger one takes 16.
         let layout = checked.module.types.layout(of: state.type)
         #expect(layout.size == 24)
         #expect(layout.alignment == 8)

@@ -16,4 +16,13 @@ public struct Layout: Hashable, Sendable {
         let (size, overflowed) = count.multipliedReportingOverflow(by: size)
         return overflowed ? nil : Layout(size: size, alignment: alignment)
     }
+
+    /// The first multiple of `alignment` at or after `offset`, or nil where an Int can't hold it.
+    static func aligned(_ offset: borrowing Int, to alignment: borrowing Int) -> Int? {
+        // Add what the offset lacks to the next multiple of the alignment.
+        let remainder = offset % alignment
+        let padding = remainder == 0 ? 0 : alignment - remainder
+        let (result, overflow) = offset.addingReportingOverflow(padding)
+        return overflow ? nil : result
+    }
 }

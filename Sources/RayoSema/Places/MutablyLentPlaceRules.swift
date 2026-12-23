@@ -38,7 +38,11 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
             switch steps[step] {
             // A `let` field refuses the change of anything in it.
             case .field(let index, let range):
-                let field = expressions.module.declarations.types.fields(of: structID(of: type))[index]
+                // Only a struct has fields to step into.
+                guard let structure = expressions.module.declarations.types.structure(type) else {
+                    preconditionFailure("a field is a struct's")
+                }
+                let field = structure.fields[index]
                 if field.kind == .let {
                     return (.changeOfLetField(field: field.name), range)
                 }
@@ -76,15 +80,6 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
             }
             return pointee
         }
-    }
-
-    /// The struct `type` is, which a field step goes into.
-    private func structID(of type: borrowing RayoType) -> StructID {
-        // Only a struct has fields to step into.
-        guard case .named(.structure(let id)) = copy type else {
-            preconditionFailure("a field is a struct's")
-        }
-        return id
     }
 
     /// Refuses a temporary, which dies with its statement, as the address `ptr(to:)` would give of it, and as a change

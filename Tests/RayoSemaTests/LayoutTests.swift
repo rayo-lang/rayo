@@ -8,41 +8,38 @@ import Testing
 struct LayoutTests {
     @Test func `the final padding of an enum must fit in memory`() {
         // Lay a word, which aligns the enum to 8, over a payload that ends past the last multiple of 8.
-        let fields = [
-            Layout(size: 1, alignment: 1),
-            Layout(size: 8, alignment: 8),
-            Layout(size: Int.max - 8, alignment: 1),
+        let payloads = [
+            [Layout(size: 8, alignment: 8)],
+            [Layout(size: Int.max - 8, alignment: 1)],
         ]
-        let cases = [
-            EnumCase(name: "word", labels: [nil], startingAt: 1),
-            EnumCase(name: "bytes", labels: [nil], startingAt: 2),
-        ]
-        #expect(StructLayout(fields: fields, cases: cases) == nil)
+        #expect(EnumLayout(tag: Layout(size: 1, alignment: 1), payloads: payloads) == nil)
     }
 
-    @Test func `enum fields follow their byte offsets even when cases share storage`() throws {
+    @Test func `every payload of an enum starts at one offset after the tag, and arranges its values like a struct`()
+        throws {
         // Lay out a case of a byte and a word, and one of 17 bytes.
         let byte = Layout(size: 1, alignment: 1)
         let word = Layout(size: 8, alignment: 8)
         let bytes = Layout(size: 17, alignment: 1)
-        let cases = [
-            EnumCase(name: "pair", labels: [nil, nil], startingAt: 1),
-            EnumCase(name: "bytes", labels: [nil], startingAt: 3),
-        ]
-        let result = try #require(StructLayout(fields: [byte, byte, word, bytes], cases: cases))
+        let result = try #require(EnumLayout(tag: byte, payloads: [[byte, word], [bytes]]))
 
         // Both payloads start at the first multiple of 8 after the tag.
-        #expect(result.fieldOffsets == [0, 16, 8, 8])
-        #expect(result.layoutOrder == [0, 2, 3, 1])
+        #expect(result.tagOffset == 0)
+        #expect(result.payloadOffsets == [[16, 8], [8]])
         #expect(result.layout == Layout(size: 32, alignment: 8))
-        #expect(result.endPadding == 7)
+    }
+
+    @Test func `an enum of cases without payloads takes its tag's memory alone`() throws {
+        let tag = Layout(size: 2, alignment: 2)
+        let result = try #require(EnumLayout(tag: tag, payloads: [[], []]))
+        #expect(result.payloadOffsets == [[], []])
+        #expect(result.layout == tag)
     }
 
     @Test func `an enum must fit both the tag and its largest payload`() {
         let tag = Layout(size: 1, alignment: 1)
         let payload = Layout(size: Int.max, alignment: 1)
-        let item = EnumCase(name: "bytes", labels: [nil], startingAt: 1)
-        #expect(StructLayout(fields: [tag, payload], cases: [item]) == nil)
+        #expect(EnumLayout(tag: tag, payloads: [[payload]]) == nil)
     }
 
     @Test("a struct's fields lie in memory by decreasing alignment, fields of one alignment in declaration order")
@@ -138,10 +135,10 @@ struct LayoutTests {
             struct Hit(var crit: Bool, var damage: Int, let team: Bool)
             struct Other(var count: Int)
             """)
-        let outer = RayoType.named(.structure(StructID(index: 0, name: "Outer")))
-        let hit = RayoType.named(.structure(StructID(index: 1, name: "Hit")))
+        let outer = StructID(index: 0, name: "Outer")
+        let hit = StructID(index: 1, name: "Hit")
 
-        _ = table.layout(of: outer)
+        _ = table.layout(of: .named(.structure(outer)))
         #expect(table.laidOut == [outer, hit])
     }
 }
@@ -155,10 +152,10 @@ private func types(_ declarations: consuming String) throws -> TypeTable {
     return checked.module.types
 }
 
-/// The layout of the struct `name` among `table`'s structs.
+/// The layout of the struct `name` among `table`'s types.
 private func layout(of name: borrowing String, in table: borrowing TypeTable) throws -> StructLayout {
-    // A struct's ID is its place among the structs, none of which failed.
-    let (name, structs) = (copy name, table.structs)
-    let index = try #require(structs.firstIndex { $0.name == name })
-    return table.structLayout(of: .named(.structure(StructID(index: index, name: name))))
+    // A struct's ID is its place among the types, none of which failed.
+    let (name, types) = (copy name, table.declared)
+    let index = try #require(types.firstIndex { $0.name == name })
+    return table.structLayout(of: StructID(index: index, name: name))
 }

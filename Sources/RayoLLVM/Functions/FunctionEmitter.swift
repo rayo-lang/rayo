@@ -198,8 +198,6 @@ struct FunctionEmitter {
         // An operand's value is copied as it is.
         case .operand(let operand):
             copyValue(of: operand, into: destination, with: program.builder)
-        case .discriminant(let subject, let site):
-            copyValue(of: .read(subject.appending(.discriminant), at: site), into: destination, with: program.builder)
 
         // An operator computes on its operands' values, as their type says.
         case .unary(let op, let operand):
