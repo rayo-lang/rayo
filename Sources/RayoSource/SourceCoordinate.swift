@@ -1,5 +1,5 @@
-/// A point in a file with a one-based line and column and a zero-based byte offset.
-/// Comparisons use only the line and column so callers can omit the byte offset by passing zero.
+/// A point in a file, with a one-based line and column and a zero-based byte offset. The offset finds the file's text
+/// there, so it must be the point's own. Points inside one character share a line and a column.
 public struct SourceCoordinate: Sendable, Hashable, Comparable, CustomStringConvertible {
     public var line: Int
     public var column: Int
@@ -11,17 +11,8 @@ public struct SourceCoordinate: Sendable, Hashable, Comparable, CustomStringConv
         self.offset = offset
     }
 
-    public static func == (a: borrowing SourceCoordinate, b: borrowing SourceCoordinate) -> Bool {
-        (a.line, a.column) == (b.line, b.column)
-    }
-
     public static func < (a: borrowing SourceCoordinate, b: borrowing SourceCoordinate) -> Bool {
-        (a.line, a.column) < (b.line, b.column)
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(line)
-        hasher.combine(column)
+        (a.line, a.column, a.offset) < (b.line, b.column, b.offset)
     }
 
     public var description: String { "\(line):\(column)" }
