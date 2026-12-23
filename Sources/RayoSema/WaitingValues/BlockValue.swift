@@ -38,6 +38,10 @@ extension BlockValue: WaitingValue {
         value.fits(type, in: declarations)
     }
 
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        value.namesFailedMember(in: type, among: declarations)
+    }
+
     func canSettle(to type: RayoType, in declarations: Declarations) -> Bool {
         value.canSettle(to: type, in: declarations)
     }

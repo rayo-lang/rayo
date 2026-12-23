@@ -61,6 +61,141 @@ struct ErrorContainmentTests {
         #expect(reported.mainHasBody == false)
     }
 
+    @Test(arguments: ["enum Broken { case a", "enum Broken\n"])
+    func `a use of an enum that failed to parse reports nothing more`(declaration: String) {
+        let uses = """
+            func take(_ b: &Broken) { when &b { .a {} } }
+            func main() { let b: Broken = .a; take(&b); _ = Broken.a }
+
+            """
+        #expect(errors(uses + declaration) == errors(declaration))
+        #expect(errors(declaration).count == 1)
+    }
+
+    @Test(arguments: [
+        // The type, and a value of it, give a member that failed.
+        "_ = State.go(1)",
+        "_ = State.go",
+        "_ = s.hit(1)",
+        // A case that failed might make a value wherever one of its enum stands.
+        "_ = State.running(speed: 1)",
+        "_ = State.running",
+        "let t: State = .running(speed: 1)\n_ = t",
+        "let t: State = .running\n_ = t",
+        "take(.running(speed: 1))",
+        "take(.running)",
+        "_ = s == .running",
+        // A pattern that names the case binds names that nothing says the type of.
+        "when &s { .running(_) {} else {} }",
+        "when &s { .running(v) where v > 1 { _ = v } .idle {} }",
+        "when &s { State.running(speed: v) { _ = v } else {} }",
+        "when &w { .on(.running(v)) { _ = v } .off {} }",
+        // The other cases are all that a match is known to need.
+        "when &s { .idle {} }",
+        // Nothing says that a value of the enum isn't copyable, or that it is.
+        "when s { .idle {} }",
+        "let t = copy s\n_ = t",
+        "let t = consume s\n_ = t",
+        // A failed function might be what a call means, where a case has its name.
+        "_ = State.idle(a: 1)",
+        "let t: State = .idle(a: 1)\n_ = t",
+    ])
+    func `a use of a member of an enum that failed to parse reports nothing more`(use: String) {
+        let declarations = """
+            enum State {
+                case idle
+                case running(speed: )
+                static func go(a: ) -> Int { 1 }
+                static func idle(a: ) -> State { .idle }
+                func hit(a: ) -> Int { 1 }
+            }
+            enum Wrapper { case on(State), off }
+            func take(_ s: State) { _ = consume s }
+
+            """
+        let reported = errors(declarations + "func f(_ s: State, _ w: Wrapper) {\n\(use)\n}")
+        #expect(reported == errors(declarations))
+        #expect(reported.count == 4)
+    }
+
+    @Test(arguments: [
+        "take(.running(count: 1))",
+        "take(.halted)",
+        "take(if n == 1 { .halted } else { .halted })",
+        "take(unsafe { .halted })",
+        "takeAll([.halted])",
+        "takeAll(.init(repeating: .halted))",
+        "takeWrapped(.on(.halted))",
+        // Each function owns the argument that the call lends.
+        "takeBeside(.halted, &n)",
+    ])
+    func `a call that may pass a case that failed to parse to one of several functions reports nothing more`(
+        call: String,
+    ) {
+        let declarations = """
+            enum State { case idle, running(speed: ), halted(speed: ) }
+            enum Other { case running(count: Int), halted }
+            enum StateWrapper { case on(State), off }
+            enum OtherWrapper { case on(Other), off }
+            func take(_ s: State) { _ = consume s }
+            func take(_ o: Other) { _ = consume o }
+            func takeAll(_ s: [1 of State]) { _ = consume s }
+            func takeAll(_ o: [1 of Other]) { _ = consume o }
+            func takeWrapped(_ s: StateWrapper) { _ = consume s }
+            func takeWrapped(_ o: OtherWrapper) { _ = consume o }
+            func takeBeside(_ s: State, _ n: Int) { _ = consume s }
+            func takeBeside(_ o: Other, _ n: Int) { _ = consume o }
+
+            """
+        let reported = errors(declarations + "func f(_ n: Int) { \(call) }")
+        #expect(reported == errors(declarations))
+        #expect(reported.count == 2)
+    }
+
+    @Test func `an 'if' in a call that fails for another reason isn't asked for the type the call would give it`() {
+        let source = """
+            enum State { case idle, load(Int) }
+            func take(_ s: State, _ n: Int) { _ = consume s }
+            func take(_ s: State, _ b: Bool) { _ = consume s }
+            func f(_ n: Int) { take(if n == 1 { .idle } else { .load(9223372036854775808) }, nope) }
+            """
+        #expect(errors(source) == [.literalDoesntFit(type: "Int"), .notDeclared(name: "nope")])
+    }
+
+    @Test(arguments: [
+        "enum State { case idle = 0, running = 1 }",
+        "enum State { case idle(x: Int)), running }",
+        "enum State { case idle(x: Int) -> Int, running }",
+    ])
+    func `a case written before text that belongs to no case leaves the cases after it in use`(declaration: String) {
+        let uses = """
+            func f(_ s: &State) { when &s { .idle {} .running {} } }
+            func main() { let s: State = .running; f(&s); _ = State.running }
+
+            """
+        #expect(errors(uses + declaration) == errors(declaration))
+        #expect(!errors(declaration).isEmpty)
+    }
+
+    @Test func `a use of a case that failed to parse hides no error in its arguments`() {
+        let source = """
+            enum State { case idle, running(speed: ) }
+            func f() {
+                _ = State.running(nope1)
+                let s: State = .running(speed: 9223372036854775808)
+                _ = s
+            }
+            """
+        #expect(errors(source) == [
+            .missingType(found: .token(")")), .notDeclared(name: "nope1"), .literalDoesntFit(type: "Int"),
+        ])
+    }
+
+    @Test(arguments: ["case only(x: )", "case"])
+    func `an enum whose every case failed to parse isn't reported as empty`(line: String) {
+        #expect(errors("enum E {\n    \(line)\n}").count == 1)
+    }
+
     @Test func `no missing 'return' is reported after a statement that failed to parse`() {
         #expect(errors("func main() {}\nfunc f() -> Int {\n    return )\n}") == [
             .missingExpression(found: .token(")")),
