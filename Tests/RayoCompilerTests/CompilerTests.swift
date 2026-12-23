@@ -106,7 +106,7 @@ struct CompilerTests {
         #expect(files.readPaths == ["start.rayo", "player.rayo"])
     }
 
-    @Test(arguments: [CompilerInvocation.Dump.checked, .ir])
+    @Test(arguments: CompilerInvocation.Dump.allCases)
     func `a dump says which file each position is in, after the first file's`(dump: CompilerInvocation.Dump) {
         // Give each file a value at a position of its own.
         var files = InMemoryFileSystem([
