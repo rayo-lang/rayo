@@ -6,8 +6,11 @@ public enum Driver {
     /// Runs a command with the supplied compiler and environment. Pass the arguments after `rayo` and list
     /// linker locations in search order.
     public static func run(
-        _ arguments: [String], compiler: URL, processOutput: ProcessOutput = .captured,
-        environment: [String: String] = ProcessInfo.processInfo.environment, linkTools: [LinkTools] = [.installed],
+        _ arguments: [String],
+        compiler: URL,
+        processOutput: ProcessOutput = .captured,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        linkTools: [LinkTools] = [.installed],
     ) async -> CommandResult {
         // Handle help and invalid arguments before starting any tools.
         let invocation: DriverInvocation
@@ -18,8 +21,13 @@ public enum Driver {
         }
 
         // Configure the host tools with the selected linker and process settings.
-        let toolchain = Toolchain(compiler: compiler, linkTools: linkTools, linker: invocation.linker,
-                                  output: processOutput, environment: environment)
+        let toolchain = Toolchain(
+            compiler: compiler,
+            linkTools: linkTools,
+            linker: invocation.linker,
+            output: processOutput,
+            environment: environment,
+        )
         let command = CommandRun(invocation: invocation, toolchain: toolchain)
 
         // Preserve the compiler's exit status when it rejects the source.

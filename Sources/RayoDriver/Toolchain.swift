@@ -187,10 +187,12 @@ struct Toolchain {
 
     /// Runs `executable` to completion, with what it writes captured or sent on as `output` asks.
     private func runSendingOutput(
-        _ executable: URL, arguments: [String] = [],
+        _ executable: URL,
+        arguments: [String] = [],
     ) async throws(CommandError) -> ProcessRun {
         switch output {
-        case .captured: try await runCapturingOutput(executable, arguments: arguments)
+        case .captured:
+            try await runCapturingOutput(executable, arguments: arguments)
         case .inherited:
             ProcessRun(termination: try await runAttached(executable, arguments: arguments), output: "", errors: "")
         }
@@ -198,7 +200,8 @@ struct Toolchain {
 
     /// Runs `executable` to completion, and returns how it ended and what it wrote.
     private func runCapturingOutput(
-        _ executable: URL, arguments: [String] = [],
+        _ executable: URL,
+        arguments: [String] = [],
     ) async throws(CommandError) -> ProcessRun {
         try await Self.withTemporaryDirectory { directory throws(CommandError) in
             // Give each output stream a file, so that neither fills up and stalls the process while the other is read.
@@ -215,9 +218,11 @@ struct Toolchain {
             process.standardOutput = try await runOnHost { try FileHandle(forWritingTo: outputFile) }
             process.standardError = try await runOnHost { try FileHandle(forWritingTo: errorFile) }
             let termination = try await runOnHost { try await process.run() }
-            return ProcessRun(termination: termination,
-                              output: try await runOnHost { try String(contentsOf: outputFile, encoding: .utf8) },
-                              errors: try await runOnHost { try String(contentsOf: errorFile, encoding: .utf8) })
+            return ProcessRun(
+                termination: termination,
+                output: try await runOnHost { try String(contentsOf: outputFile, encoding: .utf8) },
+                errors: try await runOnHost { try String(contentsOf: errorFile, encoding: .utf8) },
+            )
         }
     }
 

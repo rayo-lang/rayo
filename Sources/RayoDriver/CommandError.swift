@@ -8,8 +8,10 @@ enum CommandError: Error, Equatable {
     /// The same error, with `written`, which `rayoc` wrote before it, written first.
     func after(_ written: String) -> CommandError {
         switch self {
-        case .compileFailed(let exitCode, let errors): .compileFailed(exitCode: exitCode, errors: written + errors)
-        case .failed(let message, let errors): .failed(message, errors: written + errors)
+        case .compileFailed(let exitCode, let errors):
+            .compileFailed(exitCode: exitCode, errors: written + errors)
+        case .failed(let message, let errors):
+            .failed(message, errors: written + errors)
         }
     }
 }
