@@ -41,16 +41,22 @@ public enum Driver {
             await command.result()
         }
 
-        // Say why a command stopped, after what its processes wrote.
-        switch result {
+        // Give the code the command ends with, or say why it stopped.
+        return switch result {
         case .success(let exitCode):
-            return exitCode
+            exitCode
         case .failure(let error):
-            if let message = error.message {
-                streams.writeError("rayo: \(message)\n")
-            }
-            return error.exitCode
+            report(error, on: streams)
         }
+    }
+
+    /// Writes why a command stopped with `error` to `streams`, unless `rayoc` has said it, and returns the code that
+    /// `rayo` exits with.
+    private static func report(_ error: borrowing CommandError, on streams: borrowing StandardStreams) -> Int32 {
+        if let message = error.message {
+            streams.writeError("rayo: \(message)\n")
+        }
+        return error.exitCode
     }
 
     /// Returns the `rayoc` that `rayo` compiles with: the one `RAYOC` in `environment` names, or else the one
@@ -88,18 +94,22 @@ public enum Driver {
         private func run() async throws(CommandError) -> Int32 {
             switch invocation.command {
             case .check:
-                try await toolchain.check(invocation.path)
-                return 0
+                try await check()
             case .build:
                 try await build()
-                return 0
             case .run:
-                return try await runProgram()
+                try await runProgram()
             }
         }
 
-        /// Compiles the file to an executable beside it.
-        private func build() async throws(CommandError) {
+        /// Checks the file without producing an executable, and returns the exit code of a file without errors.
+        private func check() async throws(CommandError) -> Int32 {
+            try await toolchain.check(invocation.path)
+            return 0
+        }
+
+        /// Compiles the file to an executable beside it, and returns the exit code of a build that worked.
+        private func build() async throws(CommandError) -> Int32 {
             // Validate the destination before compiling.
             let executable = try executable(building: invocation.path)
 
@@ -107,11 +117,12 @@ public enum Driver {
             try await toolchain.compile(invocation.path, mode: invocation.mode) {
                 objectFile throws(CommandError) in try await toolchain.link(objectFile, to: executable)
             }
+            return 0
         }
 
         /// Compiles the file and runs the program, and returns its exit code.
         private func runProgram() async throws(CommandError) -> Int32 {
-            // Link while the temporary object file still exists.
+            // Link and run the program while the temporary object file still exists.
             try await toolchain.compile(invocation.path, mode: invocation.mode) {
                 objectFile throws(CommandError) in try await toolchain.linkAndRun(objectFile)
             }

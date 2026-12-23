@@ -102,7 +102,7 @@ struct Toolchain {
             stopRequests?.takeInterruptsBack()
         }
 
-        // An attached program gets those interrupts, which are its own while it runs.
+        // The program gets those interrupts, which are its own while it runs.
         let program = childProcess(executable, arguments: [])
         return try await runToEnd(consume program) { stopRequests?.leaveInterruptsToProgram() }
     }
@@ -237,7 +237,7 @@ struct Toolchain {
                 )
             }
             var process = childProcess(copy executable, arguments: copy arguments)
-            process.streams = files
+            process.streams = consume files
             process.leadsProcessGroup = true
             let termination = try await runToEnd(process)
             return ProcessRun(
