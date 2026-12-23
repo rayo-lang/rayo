@@ -4,7 +4,8 @@ import RayoCheckedModule
 /// checked against, apart from the function's body. Each function the module declares has one, and so does each
 /// struct's primary initializer, each of the prelude's built-ins, and an array's `init(repeating:)`.
 struct Signature: CustomStringConvertible {
-    var name: String
+    /// The name alone, such as `grunt` in `Enemy.grunt`.
+    var ownName: String
     var target: CallTarget
     var parameters: [Parameter]
     var result: DeclaredResult
@@ -12,6 +13,11 @@ struct Signature: CustomStringConvertible {
     var isUnsafe = false
     /// Where the function's name is declared.
     var namespace = FunctionNamespace.module
+
+    /// The function's own name, after the name of the type that declares it where one does, such as `Enemy.grunt`.
+    var name: String {
+        namespace.declaredOwner.qualifying(ownName)
+    }
 
     /// The name and the parameters, such as `f(_: Int, by: Bool)`, which tell the function apart from every other.
     var description: String {
@@ -175,7 +181,7 @@ extension Signature {
             Parameter($0, of: .function, lentTemporary: lentTemporary)
         }
         self.init(
-            name: builtin.name.spelling,
+            ownName: builtin.name.spelling,
             target: .callee(.builtin(builtin)),
             parameters: parameters,
             result: .type(builtin.result),
@@ -187,7 +193,7 @@ extension Signature {
     init(of method: Builtin, calledOn receiver: CheckedExpr) {
         let parameters = method.parameters.dropFirst().map { Parameter($0, of: .function, lentTemporary: .lent) }
         self.init(
-            name: method.name.spelling,
+            ownName: method.name.spelling,
             target: .method(method, receiver: receiver),
             parameters: parameters,
             result: .type(method.result),
@@ -203,7 +209,7 @@ extension Signature {
             lentTemporary: .unsupported,
         )
         self.init(
-            name: TypeMember.initializerName,
+            ownName: TypeMember.initializerName,
             target: .filledArray,
             parameters: [parameter],
             result: .type(.array(count: count, element: element)),

@@ -176,5 +176,5 @@ struct TaintedBodiesTests {
 
 /// The signature of a module's function that takes nothing and returns `result`.
 private func signature(returning result: RayoType) -> Signature {
-    Signature(name: "f", target: .callee(.function(FunctionID(index: 0))), parameters: [], result: .type(result))
+    Signature(ownName: "f", target: .callee(.function(FunctionID(index: 0))), parameters: [], result: .type(result))
 }
