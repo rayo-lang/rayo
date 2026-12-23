@@ -39,6 +39,7 @@ extension Parser {
 
     /// At the `*` at `start`: the `*` and the type it points to.
     private mutating func parsePointerType(from start: borrowing SourceLocation) throws(ParseFailure) -> TypeExpr {
+        // Take the `*`, then the type it points to.
         advance()
         let pointee = try parseType()
         return .pointer(consume pointee, location: location(from: start))

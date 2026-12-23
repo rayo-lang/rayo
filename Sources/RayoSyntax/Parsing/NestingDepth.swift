@@ -42,22 +42,22 @@ struct NestingDepth: ~Copyable {
                 return false
             }
             expressionDepth += 1
+            return true
         case .typeBody:
-            guard typeBodyDepth < kind.maximumDepth else {
-                return false
-            }
-            typeBodyDepth += 1
+            return Self.enter(&typeBodyDepth, upTo: kind.maximumDepth)
         case .arrayType:
-            guard arrayTypeDepth < kind.maximumDepth else {
-                return false
-            }
-            arrayTypeDepth += 1
+            return Self.enter(&arrayTypeDepth, upTo: kind.maximumDepth)
         case .pointerType:
-            guard pointerTypeDepth < kind.maximumDepth else {
-                return false
-            }
-            pointerTypeDepth += 1
+            return Self.enter(&pointerTypeDepth, upTo: kind.maximumDepth)
         }
+    }
+
+    /// Enters one level of the construct that `depth` counts, unless it is already at `limit`.
+    private static func enter(_ depth: inout Int, upTo limit: borrowing Int) -> Bool {
+        guard depth < limit else {
+            return false
+        }
+        depth += 1
         return true
     }
 
