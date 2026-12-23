@@ -72,7 +72,7 @@ struct UnusedValueCheckerTests {
 
     @Test(arguments: ["unsafe ptr(to: mutable x)", "kept(mutable x)"])
     func `a value stored in a local lent to a call that may keep its address may be read through a pointer`(
-        lending: String,
+        lending: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -177,7 +177,7 @@ struct UnusedValueCheckerTests {
         (arm: "n = 1\nn = 2", errors: ["8:19: error[E0308]: the value assigned to 'n' is never read"]),
     ])
     func `a value stored through a payload's name is read by a later loop that never ends and reads the enum`(
-        arm: String,
+        arm: borrowing String,
         errors expected: [String],
     ) throws {
         let source = """
@@ -207,7 +207,7 @@ struct UnusedValueCheckerTests {
         (arm: "n = 1\nn = 2", errors: ["11:27: error[E0308]: the value assigned to 'n' is never read"]),
     ])
     func `a value stored through a nested payload's name is read through the name of the payload around it`(
-        read: String,
+        read: borrowing String,
         inner: (arm: String, errors: [String]),
     ) throws {
         let source = """
@@ -259,7 +259,7 @@ struct UnusedValueCheckerTests {
 
     @Test(arguments: ["&e", "mutable e"])
     func `a payload's name that no code uses is reported, whether the match borrows to read or to change`(
-        subject: String,
+        subject: borrowing String,
     ) throws {
         let source = """
             enum Event { case hit(Int), none }
@@ -368,7 +368,8 @@ struct UnusedValueCheckerTests {
         ),
     ])
     func `a value stored in a loop's body is used when the next pass reads it`(
-        value: String, expected: [String],
+        value: borrowing String,
+        expected: borrowing [String],
     ) throws {
         let source = """
             func main() {
@@ -380,7 +381,7 @@ struct UnusedValueCheckerTests {
                 }
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test func `a branch's condition and a return's result read the locals they name`() throws {
@@ -416,7 +417,8 @@ struct UnusedValueCheckerTests {
         ("show(s.range)", ["3:5: error[E0308]: the value assigned to 's.hit.damage' is never read"]),
     ])
     func `a value stored in a field is read by a later read of the field, or of a struct that holds it`(
-        later: String, expected: [String],
+        later: borrowing String,
+        expected: borrowing [String],
     ) throws {
         // The last read, of `range`, reads the Shot that `s` is given, so only the store to `damage` may go unread.
         let source = """
@@ -427,7 +429,7 @@ struct UnusedValueCheckerTests {
                 show(s.range)
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test func `a store to a field leaves the struct's other fields as they were, which a later read still reads`()
@@ -449,7 +451,8 @@ struct UnusedValueCheckerTests {
         ("s.hit = Hit(damage: 9)", "s.hit"),
     ])
     func `a later read of the whole struct doesn't read a field's value that a store replaced before it`(
-        assignment: String, field: String,
+        assignment: borrowing String,
+        field: borrowing String,
     ) throws {
         // The struct's other fields keep the values the first store to `s` gave them, which the move reads.
         let source = """
@@ -483,7 +486,8 @@ struct UnusedValueCheckerTests {
         ("a[1] = Hit(damage: 4)\n    _ = consume a", "2:9: error[E0308]: the value assigned to 'a' is never read"),
     ])
     func `a value stored in an element is read by a later read of the element, or of the array`(
-        later: String, error: String,
+        later: borrowing String,
+        error: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -492,7 +496,7 @@ struct UnusedValueCheckerTests {
                 \(later)
             }
             """
-        #expect(try errors(in: source) == [error])
+        #expect(try errors(in: source) == [copy error])
     }
 
     @Test func `a value stored in an element, and one a compound assignment stores in a part of it, are read later`()
@@ -542,7 +546,8 @@ struct UnusedValueCheckerTests {
         ),
     ])
     func `an element of an array of a quarter of a billion is stored to and borrowed in the time a small array takes`(
-        statements: String, expected: [String],
+        statements: borrowing String,
+        expected: borrowing [String],
     ) throws {
         let source = """
             func main() {
@@ -551,7 +556,7 @@ struct UnusedValueCheckerTests {
             }
             func total(_ a: &[250000000 of Int]) -> Int { 0 }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -614,7 +619,9 @@ struct UnusedValueCheckerTests {
         ("[2 of Int]", "[1, 2]", "'_ = consume n'"),
     ])
     func `an owned parameter that no code reads is reported where it is declared, with the drop that fits its type`(
-        type: String, argument: String, drop: String,
+        type: borrowing String,
+        argument: borrowing String,
+        drop: borrowing String,
     ) throws {
         let source = """
             func main() {

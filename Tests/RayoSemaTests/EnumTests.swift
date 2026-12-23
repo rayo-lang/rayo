@@ -47,7 +47,9 @@ struct EnumTests {
         ("_ b: mutable &Box", "b.e", "'copy b.e' or '&b.e'"),
     ])
     func `a bare match suggests only marks the subject accepts`(
-        parameter: consuming String, subject: consuming String, marks: consuming String,
+        parameter: consuming String,
+        subject: consuming String,
+        marks: consuming String,
     ) {
         let source = """
             enum E { case on(Int), off }
@@ -130,7 +132,7 @@ struct EnumTests {
         ("1", .requiresEnum),
     ])
     func `a subject that fails hides no error in a guard or a body, and the names in the patterns aren't reported`(
-        subject: String,
+        subject: borrowing String,
         expected: ErrorCode,
     ) {
         let source = """
@@ -216,8 +218,8 @@ struct EnumTests {
         ("nope", ".on(n)", [.notDeclared(name: "nope")]),
     ])
     func `a payload name that a local already has is reported once, whatever else of the match fails`(
-        subject: String,
-        pattern: String,
+        subject: borrowing String,
+        pattern: borrowing String,
         others: [ErrorCode],
     ) {
         let source = """
@@ -236,7 +238,7 @@ struct EnumTests {
 
     @Test(arguments: [("&e", []), ("nope", [ErrorCode.notDeclared(name: "nope")])])
     func `every repeat of a name in a payload is reported, whether or not the subject failed`(
-        subject: String,
+        subject: borrowing String,
         others: [ErrorCode],
     ) {
         let source = """
@@ -274,8 +276,8 @@ struct EnumTests {
         ("nope", ".on(n)", .notDeclared(name: "nope")),
     ])
     func `an arm that fails before its body hides no error in the value the body ends in`(
-        subject: String,
-        pattern: String,
+        subject: borrowing String,
+        pattern: borrowing String,
         expected: ErrorCode,
     ) {
         let source = """
@@ -457,7 +459,8 @@ struct EnumTests {
         (".unknown", .noSuchMember(type: "E", name: "unknown")),
     ])
     func `case constructors check names labels and payload types`(
-        value: consuming String, expected: consuming ErrorCode,
+        value: consuming String,
+        expected: consuming ErrorCode,
     ) {
         let source = "enum E { case off, on(n: Int) }\nfunc f() -> E { \(value) }"
         let wanted = [consume expected]
@@ -517,7 +520,8 @@ struct EnumTests {
         (".on(x) where x", .typeMismatch(expected: "Bool", found: "Int")),
     ])
     func `patterns check the case payload bindings and guard`(
-        pattern: consuming String, expected: consuming ErrorCode,
+        pattern: consuming String,
+        expected: consuming ErrorCode,
     ) {
         let source = """
             enum Other { case off }
@@ -550,7 +554,8 @@ struct EnumTests {
         ("else {}", []),
     ])
     func `coverage combines wildcards and excludes guarded arms`(
-        arms: consuming String, expected: consuming [ErrorCode],
+        arms: consuming String,
+        expected: consuming [ErrorCode],
     ) {
         let source = "enum E { case off, pair(Bool, Bool) }\nfunc f(_ e: &E) { when &e { \(arms) } }"
         let wanted = consume expected

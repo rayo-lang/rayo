@@ -43,7 +43,9 @@ struct AccessExtentTests {
         ("a[0].damage", "a[0]", "'a[0]' can't be used while 'a[0].damage' is mutably borrowed"),
     ])
     func `accesses to two elements of one array conflict, unless the source writes both indices and they differ`(
-        changed: String, read: String, message: String,
+        changed: borrowing String,
+        read: borrowing String,
+        message: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -73,7 +75,8 @@ struct AccessExtentTests {
         ("let h = consume s.hit", "4:13: error[E0314]: 's.hit' can't be moved while 's.hit' is borrowed"),
     ])
     func `a change to a place that a live read access overlaps conflicts with it`(
-        change: String, error: String,
+        change: borrowing String,
+        error: borrowing String,
     ) throws {
         // `r`'s value depends on the borrow of `s.hit`, so the borrow is live until the last read of `r`.
         let source = """
@@ -84,7 +87,7 @@ struct AccessExtentTests {
                 show(r.damage)
             }
             """
-        #expect(try errors(in: source) == [error, "3:17: note: borrowed here"])
+        #expect(try errors(in: source) == [copy error, "3:17: note: borrowed here"])
     }
 
     @Test(arguments: [
@@ -96,7 +99,8 @@ struct AccessExtentTests {
         ("let m = consume h.damage\n    pair(r.damage, m)", 13),
     ])
     func `a move conflicts with a borrow that a value later code reads depends on`(
-        statements: String, moveColumn: Int,
+        statements: borrowing String,
+        moveColumn: borrowing Int,
     ) throws {
         let source = """
             func main() {

@@ -60,7 +60,8 @@ struct InitializationCheckerTests {
 
     @Test(arguments: [("&Int", "n"), ("Int", "n"), ("mutable &Int", "mutable n")])
     func `a parameter holds its argument from the function's entry, whatever its convention`(
-        parameter: String, argument: String,
+        parameter: borrowing String,
+        argument: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -83,7 +84,8 @@ struct InitializationCheckerTests {
         ),
     ])
     func `a local moved on some of the paths that join may have been moved, and one moved on all of them was moved`(
-        moves: String, expected: [String],
+        moves: borrowing String,
+        expected: borrowing [String],
     ) throws {
         let source = """
             func main() {
@@ -93,7 +95,7 @@ struct InitializationCheckerTests {
                 show(x)
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test(arguments: [
@@ -101,7 +103,8 @@ struct InitializationCheckerTests {
         ("_ = consume x\n        x = 2", []),
     ])
     func `a move in a loop's body leaves the local without a value on the next pass, unless the body assigns it again`(
-        body: String, expected: [String],
+        body: borrowing String,
+        expected: borrowing [String],
     ) throws {
         let source = """
             func main() {
@@ -113,7 +116,7 @@ struct InitializationCheckerTests {
                 }
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test func `a branch's condition and a return's result are uses, and a return's result may be a move`() throws {
@@ -210,7 +213,8 @@ struct InitializationCheckerTests {
         ("if c { x = 1 } else { x = 2 }", []),
     ])
     func `a local assigned on some of the paths that join isn't initialized on every path, unlike one assigned on all`(
-        assignments: String, expected: [String],
+        assignments: borrowing String,
+        expected: borrowing [String],
     ) throws {
         let source = """
             func main() {
@@ -220,7 +224,7 @@ struct InitializationCheckerTests {
                 show(x)
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test func `a local moved on one path and never assigned on the other may have been moved`() throws {
@@ -308,7 +312,8 @@ struct InitializationCheckerTests {
         ("if n < 3 { k = 1 }\n    k = 2", "5:5"),
     ])
     func `a 'let' assigned on some of the paths that join, or on an earlier pass of a loop, may have been assigned`(
-        assignments: String, position: String,
+        assignments: borrowing String,
+        position: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -350,7 +355,8 @@ struct InitializationCheckerTests {
         ),
     ])
     func `a store to a field uses its local, which must hold the rest of its value`(
-        emptying: String, expected: [String],
+        emptying: borrowing String,
+        expected: borrowing [String],
     ) throws {
         // The read after the store has the same cause as the store, so the store alone is reported.
         let source = """
@@ -360,7 +366,7 @@ struct InitializationCheckerTests {
                 show(s)
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test func `a store to a field leaves its local holding its value, which a move may then take`() throws {
@@ -420,7 +426,8 @@ struct InitializationCheckerTests {
         ("if c {\n        x = 1\n        return\n    }", "8:10"),
     ])
     func `a path that returns doesn't reach the code after it, so a local only that path assigns holds no value there`(
-        branch: String, use: String,
+        branch: borrowing String,
+        use: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -439,7 +446,7 @@ struct InitializationCheckerTests {
         "while true {\n        if c {\n            x = 1\n            break\n        }\n    }",
     ])
     func `a local that every path to a use assigns holds a value there, though another path returns or loops`(
-        assignment: String,
+        assignment: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -461,7 +468,8 @@ struct InitializationCheckerTests {
         ("while true {\n        if c { break }\n        x = 1\n        break\n    }", "10:10"),
     ])
     func `a loop may leave without assigning a local its body assigns, so the local isn't initialized on every path`(
-        loop: String, use: String,
+        loop: borrowing String,
+        use: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -515,7 +523,8 @@ struct InitializationCheckerTests {
         ("_ = consume x", []),
     ])
     func `a 'continue' after a move goes back to the loop's header without the local's value`(
-        leaving: String, expected: [String],
+        leaving: borrowing String,
+        expected: borrowing [String],
     ) throws {
         // The body reads the local, then may move it and `continue` past the assignment that gives it a value again.
         let source = """
@@ -533,7 +542,7 @@ struct InitializationCheckerTests {
                 }
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test func `the uses in a loop that the same moves reach are reported once, at the first of them in the source`()
