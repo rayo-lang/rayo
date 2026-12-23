@@ -11,7 +11,7 @@ final class ModuleChecker {
     private let allowsEntryPoint: Bool
     /// The machine the module is compiled for, which decides the branch each `static if` takes.
     let target: Target
-    /// The module's declarations that the target keeps, and those of each `static if` whose condition failed.
+    /// The module's declarations that the target keeps, and those of each `static if` that failed.
     private let topLevel: TopLevelDeclarations
     /// The ID of the module's first function. The program numbers its modules' functions in one sequence, so a later
     /// module's start after an earlier one's.
@@ -90,8 +90,8 @@ final class ModuleChecker {
         declarations = Declarations(names: TopLevelNames(of: topLevel.kept + topLevel.unresolved), for: target)
 
         // A function that failed is declared before any other, so every use of its name finds it: one that failed to
-        // parse, and any function of a `static if` whose condition failed. A type that failed is declared with the
-        // other types' names.
+        // parse, and any function of a `static if` that failed. A type that failed is declared with the other types'
+        // names.
         for declaration in topLevel.kept {
             guard case .failed(let failed) = declaration.kind, !declaration.declaresType, let name = failed.name else {
                 continue
@@ -211,8 +211,8 @@ final class ModuleChecker {
         }
     }
 
-    /// Declares the name of each type of a `static if` whose condition failed as a type that failed, so its uses report
-    /// nothing more, unless a type the target keeps has the name already.
+    /// Declares the name of each type of a `static if` that failed as a type that failed, so its uses report nothing
+    /// more, unless a type the target keeps has the name already.
     private func declareUnresolvedTypes() {
         for declaration in topLevel.unresolved where declaration.declaresType {
             guard let name = declaration.name, !declarations.types.isDeclared(name) else { continue }
@@ -595,6 +595,12 @@ final class ModuleChecker {
 
     /// A malformed function or an unresolved `static if` can hide the program's entry point.
     private var mainMayHaveFailed: Bool {
+        // The parser may have skipped it.
+        if topLevel.mayLackDeclarations {
+            return true
+        }
+
+        // Otherwise it kept the declaration that failed.
         let failedToParse = topLevel.kept.contains { declaration in
             guard case .failed = declaration.kind else {
                 return false

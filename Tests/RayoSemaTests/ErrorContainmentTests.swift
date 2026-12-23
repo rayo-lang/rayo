@@ -61,6 +61,25 @@ struct ErrorContainmentTests {
         #expect(reported.mainHasBody == false)
     }
 
+    @Test(arguments: [
+        "static if true {\n    DECLARATIONS",
+        "static if false {\n    DECLARATIONS",
+        "static if true {} else {\n    DECLARATIONS",
+        "static if true {\n    DECLARATIONS\n} else if false {}",
+        "static if true {\n    static if true {\n    DECLARATIONS",
+    ])
+    func `a use of a declaration in a 'static if' that failed to parse reports nothing more`(staticIf: String) {
+        let uses = """
+            func f(_ s: &S) { g(); take(E.a) }
+            func main() { let s = S(); f(&s) }
+
+            """
+        let declarations = "func g() {}\n struct S\n enum E { case a }\n func take(_ e: E) {}"
+        let source = staticIf.replacing("DECLARATIONS", with: declarations)
+        #expect(errors(uses + source) == errors(source))
+        #expect(!errors(source).isEmpty)
+    }
+
     @Test(arguments: ["enum Broken { case a", "enum Broken\n"])
     func `a use of an enum that failed to parse reports nothing more`(declaration: String) {
         let uses = """
@@ -231,6 +250,11 @@ struct ErrorContainmentTests {
         ("struct main(", true),
         ("func main() {\n    let = 1\n}", false),
         ("static if true {\n    func helper() {}\n    struct main\n}", true),
+        ("static if target.platform == .macOS {\nfunc main() {}", false),
+        // The parser skips what follows a branch it can't read, and any `main` there.
+        ("static if true {} else if false {\n    func main() {}\n}", false),
+        ("static if 1 {\n    static if true {} else if false {\n        func main() {}\n    }\n}", false),
+        ("static struct main", true),
     ])
     func `an executable reports missing main only when earlier errors cannot explain its absence`(
         source: String, reportsMissingMain: Bool,

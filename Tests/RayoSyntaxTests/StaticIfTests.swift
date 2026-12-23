@@ -4,12 +4,15 @@ import RayoSyntax
 import RayoSyntaxTestSupport
 
 /// Each of `items` as a summary: a declaration as its name, and a `static if` as its condition's text and its
-/// branches' summaries, as `static if c {f} else static if d {g} else {h}`.
+/// branches' summaries, as `static if c {f} else static if d {g} else {h}`, or `failed static if {f; g}` for one that
+/// failed.
 private func summaries(of items: [FileItem], in source: String) -> [String] {
     items.map { item in
         switch item {
         case .declaration(let declaration): declaration.name ?? "unnamed"
         case .staticIf(let staticIf): summary(of: staticIf, in: source)
+        case .failedStaticIf(let items):
+            "failed static if {\(joined(items, in: source))}"
         }
     }
 }
@@ -98,6 +101,22 @@ struct StaticIfTests {
         let (file, diagnostics) = parseSource(source)
         #expect(diagnostics.map(\.code) == [.missingExpression(found: .token("{"))])
         #expect(summaries(of: file.items, in: source) == ["static if failed {f} else {g}"])
+    }
+
+    @Test(arguments: [
+        ("static if a {\n    func f() {}\n    struct S", ["failed static if {f; S}"]),
+        ("static if a {\n    func f() {}\n} else {\n    func g() {}", ["failed static if {f; g}"]),
+        ("static if a { func f() {} } else static if b { func g() {}", ["failed static if {f; g}"]),
+        ("static if a {\n    func f() {}\n} else if b {}\nfunc h() {}", ["failed static if {f}", "h"]),
+        ("static if a {\n    static if b {\n        func f() {}", ["failed static if {failed static if {f}}"]),
+        ("static if a\nfunc h() {}", ["failed static if {}", "h"]),
+        // Without its `if`, a `static` starts no `static if`.
+        ("static struct S\nfunc h() {}", ["h"]),
+    ])
+    func `a file's 'static if' that fails keeps the items read before the error`(source: String, expected: [String]) {
+        let (file, diagnostics) = parseSource(source)
+        #expect(!diagnostics.isEmpty)
+        #expect(summaries(of: file.items, in: source) == expected)
     }
 
     @Test func `a syntax error in either branch is reported, and the parser goes on after it`() {

@@ -20,10 +20,15 @@ extension Parser {
 
     /// Parses a file's items, one to a line, up to the end of the file or a `}`.
     private mutating func parseFileItems() -> [FileItem] {
-        parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(DeclarationFailure) in
+        parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(FileItemFailure) in
             try parser.parseFileItem()
         } ifFailed: { failure, location in
-            Self.failedDeclaration(failure, covering: location).map(FileItem.declaration)
+            switch failure {
+            case .declaration(let failed):
+                Self.failedDeclaration(failed, covering: location).map(FileItem.declaration)
+            case .staticIf(let items):
+                .failedStaticIf(items)
+            }
         }
     }
 
@@ -48,25 +53,45 @@ extension Parser {
     }
 
     /// A top-level `static` can introduce a conditional or modify a function.
-    private mutating func parseFileItem() throws(DeclarationFailure) -> FileItem {
+    private mutating func parseFileItem() throws(FileItemFailure) -> FileItem {
+        // Any other `static` is a function's modifier.
         guard current.isKeyword(.static), !peek().isKeyword(.func), peek().functionModifier == nil else {
-            return .declaration(try parseDeclaration())
+            do throws(DeclarationFailure) {
+                return .declaration(try parseDeclaration())
+            } catch {
+                throw .declaration(error)
+            }
         }
 
+        // Without an `if`, nothing says what the `static` starts.
         advance()
+        guard current.isKeyword(.if) else {
+            throw .declaration(failedDeclaration(reporting: ErrorCode.missingStaticIf))
+        }
+
+        // Keep the items of each branch as they are read, for a `static if` that fails after them.
+        var itemsRead: [FileItem] = []
         do throws(ParseFailure) {
-            return .staticIf(try parseStaticIf { parser throws(ParseFailure) in try parser.parseFileBranch() })
+            return .staticIf(try parseStaticIf { parser throws(ParseFailure) in
+                try parser.parseFileBranch(recordingIn: &itemsRead)
+            })
         } catch {
-            // A `static if` that fails keeps none of its items.
-            throw DeclarationFailure()
+            throw .staticIf(itemsRead)
         }
     }
 
-    /// `'{' item* '}'`: a branch of a `static if` at a file's top level, a level deeper than the items around it.
-    private mutating func parseFileBranch() throws(ParseFailure) -> [FileItem] {
+    /// `'{' item* '}'`: a branch of a `static if` at a file's top level, a level deeper than the items around it. Adds
+    /// its items to `itemsRead` too, whether or not the branch ends as it should.
+    private mutating func parseFileBranch(
+        recordingIn itemsRead: inout [FileItem],
+    ) throws(ParseFailure) -> [FileItem] {
         try parseNested { parser throws(ParseFailure) in
+            // Read the items between the braces.
             try parser.expect(.lbrace, else: ErrorCode.missingBlock)
             let items = parser.parseFileItems()
+            itemsRead += items
+
+            // The branch ends with its closing brace.
             try parser.expect(.rbrace, else: ErrorCode.unclosedBlock)
             return items
         }
