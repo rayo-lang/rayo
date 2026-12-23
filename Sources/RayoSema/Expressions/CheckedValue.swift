@@ -40,6 +40,16 @@ enum CheckedValue {
         }
     }
 
+    /// Whether the value names a member of an enum that failed to parse, where it stands for a value of `type`.
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        switch self {
+        case .typed:
+            false
+        case .waiting(let value):
+            value.namesFailedMember(in: type, among: declarations)
+        }
+    }
+
     /// Whether a position that expects `type` takes the value, though a literal in it may be one `type` can't hold.
     func canSettle(to type: RayoType, in declarations: Declarations) -> Bool {
         switch self {

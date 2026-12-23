@@ -57,22 +57,23 @@ extension Parser {
         return items
     }
 
-    /// Reads function parameters or struct fields through the closing `)`.
-    /// A placeholder preserves each invalid item's position in the list.
-    mutating func parseParametersOrFields<T: Sendable>(
-        into items: inout [HeaderItem<T>],
+    /// Reads function parameters or struct fields through the closing `)`, and gives nil where any of them failed. It
+    /// goes on past an item that failed, so each one's errors are reported.
+    mutating func parseParametersOrFields<T>(
         ifUnclosed unclosed: borrowing ErrorCase,
         _ item: borrowing (inout Parser) throws(ParseFailure) -> T,
-    ) throws(ParseFailure) {
+    ) throws(ParseFailure) -> [T]? {
         // Read each item up to the closing parenthesis.
+        var items: [T] = []
+        var hasFailed = false
         while !current.isPunct(.rparen) {
             // Read the item, or skip it where it fails and more of the list follows.
             let start = position
             do {
-                items.append(.parsed(try item(&self)))
+                items.append(try item(&self))
             } catch {
                 skipFailedItem(openedSince: start)
-                items.append(.failed)
+                hasFailed = true
                 guard current.isPunct(.comma) || current.isPunct(.rparen) else {
                     throw error
                 }
@@ -86,6 +87,7 @@ extension Parser {
 
         // The list ends with its closing parenthesis.
         try expect(.rparen, else: unclosed)
+        return hasFailed ? nil : items
     }
 
     /// Skips a malformed parameter or field up to the next comma or closing parenthesis.
@@ -116,7 +118,7 @@ extension Parser {
 
     /// How many tokens past the current one the `)` at its level comes, or nil where the declaration ends first. `open`
     /// counts the brackets the current token is inside, which close before that level.
-    private func closingParenthesisAhead(insideBrackets open: consuming Int = 0) -> Int? {
+    func closingParenthesisAhead(insideBrackets open: consuming Int = 0) -> Int? {
         var depth = open
         var ahead = 0
         while true {

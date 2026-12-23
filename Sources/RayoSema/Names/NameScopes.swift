@@ -127,8 +127,8 @@ final class NameScopes {
         return .failed
     }
 
-    /// The static functions called `name` of the body's struct, `.failed` where a function of the name failed in its
-    /// body, or nil where it has none.
+    /// The static functions called `name` of the body's struct, `.failed` where a function or a case of the name failed
+    /// in its body, or nil where it has none.
     private func staticMatch(for name: String) -> NameMatch? {
         guard let owner else { return nil }
         if module.declarations.hasFailedMember(named: name, of: owner) { return .failed }
@@ -144,11 +144,11 @@ final class NameScopes {
 
     /// What a call of `name` finds among the functions. The methods of the body's `self`, its struct's static
     /// functions and the module's functions of the name are its candidates together, and the module's type of the name
-    /// is found where there are none. A function of the name that failed in the struct's body fails the call.
+    /// is found where there are none. A function or a case of the name that failed in the struct's body fails the call.
     private func functionMatch(for name: String) -> NameMatch? {
         let moduleMatch = moduleMatch(for: name, use: .call)
         let staticMatch = staticMatch(for: name)
-        // A function of the struct's body of the name that failed might have been the one the call means.
+        // A function or a case of the struct's body of the name that failed might have been the one the call means.
         if case .failed? = staticMatch { return .failed }
         let staticFunctions: [Signature] = if case .functions(let found)? = staticMatch { found } else { [] }
         let members = methods(named: name) + staticFunctions

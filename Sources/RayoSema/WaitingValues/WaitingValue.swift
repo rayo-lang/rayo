@@ -20,6 +20,10 @@ protocol WaitingValue {
     /// an implicit member names.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool
 
+    /// Whether the value names a member of an enum that failed to parse, where it stands for a value of `type`, so
+    /// nothing says whether it fits. The value fits then, so its use reports nothing more.
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool
+
     /// Whether settling the value to `type` gives a value of that type. A literal in it that `type` can't hold is
     /// reported as it settles, so the value can settle to a type it doesn't fit.
     func canSettle(to type: RayoType, in declarations: Declarations) -> Bool
@@ -58,6 +62,9 @@ extension WaitingValue {
     func canSettle(to type: RayoType, in declarations: Declarations) -> Bool {
         fits(type, in: declarations)
     }
+
+    /// Only an implicit member, or a value that holds one, names a member without its type.
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool { false }
 
     /// No value but a `&` of a place, or an `if` whose branches end in one, is written as a `&`.
     var lendsPlace: Bool { false }

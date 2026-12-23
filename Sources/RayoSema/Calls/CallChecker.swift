@@ -124,18 +124,18 @@ struct CallChecker {
         passing arguments: borrowing [Argument],
         in range: borrowing SourceLocation,
     ) -> CheckedExpr? {
+        // A function or a case of the name whose declaration failed was reported there, and might have been the one the
+        // call means, so the call fails, tainting its body.
+        guard !declarations.hasFailedMember(named: name, of: id) else {
+            errors.taints.taint()
+            return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
+        }
+
         // A case without a payload is a value, which can't be called.
         let candidates = declarations.staticFunctions(named: name, of: id)
         if declarations.types.cases(of: id)?.contains(where: { $0.name == name && $0.fields.isEmpty }) == true,
            candidates.count == 1 {
             return reachingNothing(reporting: .calledEmptyCase(name: name), at: nameRange, passing: arguments)
-        }
-
-        // A function of the name whose declaration failed was reported there, and might have been the one the call
-        // means, so the call fails, tainting its body.
-        guard !declarations.hasFailedMember(named: name, of: id) else {
-            errors.taints.taint()
-            return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
         }
 
         // A method is called on a value of the struct, and the struct has no other member of the name.
@@ -549,8 +549,17 @@ struct CallChecker {
             return nil
         }
 
-        // Several fit, each owning a `&` argument. A failed candidate was reported, so `chosen` passes over it.
-        if !takeWrittenReferences, remaining.count > 1, !remaining.contains(where: \.hasFailed) {
+        // A parameter whose type failed fits any argument, and an enum fits a case that failed in it. So where several
+        // fit, one of them may do so only for a failure, which was reported where it is, and none is the call's.
+        if remaining.count > 1,
+           remaining.contains(where: { $0.hasFailed || $0.passesFailedMember(among: values, in: declarations) }) {
+            errors.taints.taint()
+            expressions.reportSettlingErrors(of: values)
+            return nil
+        }
+
+        // Several fit, each owning a `&` argument.
+        if !takeWrittenReferences, remaining.count > 1 {
             reportMiswritten(values, among: remaining, named: name, labels: labels, in: range)
             return nil
         }
@@ -579,8 +588,8 @@ struct CallChecker {
         return (chosen, settled)
     }
 
-    /// The candidate of `remaining` that a call passing `values` reaches. Reports a call that several fit, naming them
-    /// as `name`, unless one of them failed, which was reported where it is declared.
+    /// The candidate of `remaining`, none of which failed, that a call passing `values` reaches. Reports a call that
+    /// several fit, naming them as `name`.
     private func chosen(
         among remaining: borrowing [Signature],
         for values: borrowing [CheckedValue],
@@ -590,12 +599,6 @@ struct CallChecker {
         // A candidate that alone remains is the call's.
         if remaining.count == 1 {
             return remaining[0]
-        }
-
-        // A parameter whose type failed to resolve fits any argument, so several remain; that failure was reported
-        // where the function is declared.
-        if remaining.contains(where: \.hasFailed) {
-            return nil
         }
 
         // Of several, the one that alone takes each untyped argument as its default type is the call's, so `f(1)`

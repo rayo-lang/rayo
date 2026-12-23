@@ -92,9 +92,9 @@ struct StructChecker {
         id: consuming StructID?,
         in declarations: borrowing Declarations,
     ) -> DeclaredStruct? {
-        // Report members and an enum without cases that rayoc doesn't support.
+        // Report members and an enum without cases, which rayoc doesn't support. A case that failed is still one.
         reportMembers(type.members)
-        if type.cases.isEmpty {
+        if type.cases.isEmpty, type.failedCases.isEmpty {
             errors.report(.unsupportedEmptyEnum, at: type.identifier.location)
         }
 
