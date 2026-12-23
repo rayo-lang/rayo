@@ -41,7 +41,9 @@ func folding(of op: String, _ left: Int64, _ right: Int64) throws -> Folding {
 /// What the optimiser folds `function`'s result to.
 private func folding(returnedBy function: Function) -> Folding {
     // Where the optimiser left `function` no `ret`, every path through it reaches behaviour LLVM leaves undefined.
-    guard let returned = returnedValue(of: function) else { return .undefined }
+    guard let returned = returnedValue(of: function) else {
+        return .undefined
+    }
 
     return if let result = IntValue<I64>(returned)?.constantValue {
         // An Int constant is the result the optimiser computed.

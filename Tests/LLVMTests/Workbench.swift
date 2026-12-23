@@ -22,7 +22,9 @@ struct Workbench: ~Copyable {
     /// Adds a function named `name` that takes `parameters` and returns `result`, and positions the builder at the
     /// end of its entry block.
     func function(
-        named name: String, returning result: some TypeHandle, taking parameters: [any TypeHandle] = [],
+        named name: String,
+        returning result: some TypeHandle,
+        taking parameters: [any TypeHandle] = [],
     ) -> Function {
         let type = context.functionType(returning: result, taking: parameters)
         let function = module.addFunction(named: name, type: type)

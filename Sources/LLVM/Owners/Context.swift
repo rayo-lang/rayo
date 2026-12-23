@@ -38,7 +38,9 @@ public struct Context: ~Copyable {
         let failed = LLVMParseIRInContext2(ref, buffer, &parsed, &message) != 0
         let report = takeMessage(message)
         // Text LLVM can't parse fails with LLVM's report of it.
-        guard !failed, let parsed else { throw LLVMError(message: "LLVM couldn't parse \(name):\n\(report)") }
+        guard !failed, let parsed else {
+            throw LLVMError(message: "LLVM couldn't parse \(name):\n\(report)")
+        }
         return Module(parsed, in: owned)
     }
 

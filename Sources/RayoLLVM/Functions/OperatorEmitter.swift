@@ -126,12 +126,14 @@ struct OperatorEmitter {
         to: consuming NumberFormat,
         with builder: borrowing Builder
     ) -> IntValue<I1> {
+        // Between formats of one signedness, the value is lost only where converting it back changes it.
         let back = resize(copy converted, from: copy to, to: copy from, with: builder)
         let changed = builder.compare(.notEqual, back, value)
         guard from.signedness != to.signedness else {
             return changed
         }
 
+        // Between a signed and an unsigned one, a negative value is lost too.
         let (signed, signedFormat) = from.signedness == .signed ? (value, from) : (converted, to)
         let isNegative = builder.compare(.signedLess, signed, signedFormat.constant(0))
         return builder.or(changed, isNegative)
@@ -154,6 +156,7 @@ struct OperatorEmitter {
         to: consuming NumberFormat,
         with builder: borrowing Builder
     ) -> AnyIntValue {
+        // A narrower integer keeps the low bits, and one of the same width every bit.
         let (fromWidth, toWidth) = (from.type.bitWidth, to.type.bitWidth)
         if toWidth < fromWidth {
             return builder.truncate(value, to: to.type)
@@ -161,6 +164,8 @@ struct OperatorEmitter {
         if toWidth == fromWidth {
             return value
         }
+
+        // A wider one keeps the value, as the format it comes from reads it.
         return switch from.signedness {
         case .signed:
             builder.signExtend(value, to: to.type)
@@ -219,6 +224,7 @@ struct OperatorEmitter {
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
+        // LLVM leaves a division by zero undefined, so it panics first.
         panic(ifZero: right, of: format, .divisionByZero, at: range, in: program)
 
         // No unsigned quotient overflows.
@@ -237,6 +243,7 @@ struct OperatorEmitter {
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
+        // Only a division by -1 can overflow.
         let isMinusOne = program.builder.compare(.equal, right, format.constant(-1))
 
         // Where overflow is checked, the most negative value divided by -1, the one quotient that overflows, panics.
@@ -261,7 +268,10 @@ struct OperatorEmitter {
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
+        // LLVM leaves a remainder by zero undefined, so it panics first.
         panic(ifZero: right, of: format, .remainderByZero, at: range, in: program)
+
+        // LLVM defines every other unsigned remainder.
         guard format.signedness == .signed else {
             return program.builder.unsignedRemainder(left, right)
         }
