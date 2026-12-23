@@ -20,9 +20,7 @@ final class ModuleChecker {
     private var functions: [DeclaredFunction] = []
     /// The functions a call reaches by their names, in the order the module declares them.
     private var calledByName: [FunctionID] = []
-    /// The module's structs, once they are declared.
-    private(set) var types = TypeTable.empty
-    /// The module's first `main`, once its functions are declared.
+    /// The module's first `main`.
     private(set) var main: FunctionID?
     /// The C functions declared so far, by name, each of which is a C symbol.
     private var cFunctions: [String: CFunction] = [:]
@@ -46,7 +44,6 @@ final class ModuleChecker {
     ) -> (module: ModuleChecker, prelude: ModuleChecker) {
         // Reserve local function IDs before numbering dependencies.
         let program = ModuleChecker(module, for: copy target, as: kind)
-        program.declare()
 
         // Make the prelude visible only after resolving its own declarations in isolation.
         let std = checkedPrelude(prelude, numberingFunctionsFrom: program.functions.count, for: target)
@@ -66,12 +63,13 @@ final class ModuleChecker {
         for target: borrowing Target,
     ) -> ModuleChecker {
         let prelude = ModuleChecker(module, numberingFunctionsFrom: firstFunction, for: copy target, as: .library)
-        prelude.declare()
         prelude.checkBodies()
         return prelude
     }
 
-    /// Collect the module's top-level names before resolving any references.
+    /// Declares every type and function of `module`. Every type's name is declared before any type is laid out, since
+    /// a field's type may name a type declared further down the module, and every type is laid out before any function
+    /// is declared, since a signature's types must be.
     init(
         _ module: consuming ParsedModule,
         numberingFunctionsFrom firstFunction: consuming Int = 0,
@@ -86,7 +84,13 @@ final class ModuleChecker {
         self.target = target
 
         // Kept declarations come first, so they give a name its kind before a declaration in a failed `static if` does.
-        declarations = Declarations(names: TopLevelNames(of: topLevel.kept + topLevel.unresolved), for: self.target)
+        let names = TopLevelNames(of: topLevel.kept + topLevel.unresolved)
+
+        // Declare the types' names, then lay the types out.
+        let (typeNames, typeIDs) = TypeNameChecker(errors: errors, names: names).declare(topLevel)
+        let written = TypeResolver(names: names, for: self.target, among: typeNames)
+        let types = StructChecker(errors: errors, resolver: written).layOut(topLevel.kept, withIDs: typeIDs)
+        declarations = Declarations(resolver: written.finding(among: types))
 
         // A function that failed is declared before any other, so every use of its name finds it: one that failed to
         // parse, and any function of a `static if` that failed. A type that failed is declared with the other types'
@@ -102,19 +106,15 @@ final class ModuleChecker {
                 declarations.declareFailedFunction(named: name)
             }
         }
+
+        // Declare the functions, the initializers and cases of the types first.
+        declarePrimaryInitializers(of: typeIDs, in: types.table)
+        main = declareFunctions(withTypeIDs: typeIDs)
     }
 
-    /// Declares every struct and function of the module. Every type's name is declared before any struct's fields are
-    /// checked, since a field's type may name a struct declared further down the module.
-    private func declare() {
-        // Declare the types.
-        let typeIDs = TypeNameChecker(errors: errors).declare(topLevel.kept, in: &declarations)
-        declareUnresolvedTypes()
-        types = StructChecker(errors: errors).declare(topLevel.kept, withIDs: typeIDs, in: &declarations)
-
-        // Declare the functions, whose signatures name them.
-        declarePrimaryInitializers(of: typeIDs, in: types)
-        main = declareFunctions(withTypeIDs: typeIDs)
+    /// The module's structs and enums.
+    var types: TypeTable {
+        declarations.types.table
     }
 
     /// Declares the prelude's functions, which `signatures` gives, where the module's own types and functions leave
@@ -227,17 +227,6 @@ final class ModuleChecker {
                 errors.bodies.taint()
             }
             return result
-        }
-    }
-
-    /// Declares the name of each type of a `static if` that failed as a type that failed, so its uses report nothing
-    /// more, unless a type the target keeps has the name already.
-    private func declareUnresolvedTypes() {
-        for declaration in topLevel.unresolved where declaration.declaresType {
-            guard let name = declaration.name, !declarations.types.isDeclared(name) else {
-                continue
-            }
-            declarations.types.declareUnparsed(name)
         }
     }
 

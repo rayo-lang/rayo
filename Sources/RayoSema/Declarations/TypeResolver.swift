@@ -1,0 +1,189 @@
+import RayoCheckedModule
+import RayoDiagnostics
+import RayoSource
+import RayoSyntax
+
+/// Finds the types that a module's code writes, among the module's own, which `Types` looks up, and the prelude's that
+/// none of the module's declarations shadows. A field's type is found before the types are laid out, and a signature's
+/// or a body's after.
+struct TypeResolver<Types: TypeLookup> {
+    /// The module's top-level names, which shadow the prelude's.
+    private let names: TopLevelNames
+    /// The machine the module is compiled for, which decides the types C's integer aliases name.
+    private let target: Target
+    let types: Types
+
+    /// Finds the types of a module compiled for `target` whose top-level names are `names`, its own among `types`.
+    init(names: consuming TopLevelNames, for target: consuming Target, among types: consuming Types) {
+        self.names = names
+        self.target = target
+        self.types = types
+    }
+
+    /// Finds the same names among `types`, the module's own types once more is known of them.
+    func finding<Known: TypeLookup>(among types: consuming Known) -> TypeResolver<Known> {
+        TypeResolver<Known>(names: names, for: target, among: types)
+    }
+
+    /// The kind of the module's declarations that `name` belongs to, nil when no type or function of the module has it.
+    func kind(of name: borrowing String) -> TopLevelNames.Kind? {
+        names.kind(of: copy name)
+    }
+
+    /// The prelude type called `name`, one of C's integer aliases among them, or nil where no prelude type has the
+    /// name or a type or a function of the module shadows it.
+    func preludeType(named name: borrowing String) -> RayoType? {
+        // A declaration of the module shadows it.
+        guard kind(of: name) == nil else {
+            return nil
+        }
+
+        // An alias names the target's type.
+        let name = copy name
+        return RayoType.prelude(named: name) ?? CIntegerAlias(rawValue: name).map { .scalar($0.type(on: target)) }
+    }
+
+    /// The name an error gives `type`, which tells a prelude type apart from the module's declaration of its name.
+    func typeName(of type: borrowing RayoType) -> TypeName {
+        // A C alias is the program's own spelling, and resolves only where nothing of the module shadows it.
+        if case .scalar(let scalar) = copy type, let alias = scalar.alias {
+            return .named(alias.rawValue)
+        }
+
+        // Any other type is named by its kind.
+        let name = type.description
+        return switch type {
+        // A named type is the module's own, so its name alone tells it apart.
+        case .named:
+            .named(name)
+        // A prelude type is shadowed where a type or a function of the module has its name.
+        case .scalar, .void:
+            kind(of: name) == nil ? .named(name) : .shadowedPrelude(name)
+        // An array is named by its count and its element's name.
+        case .array(let count, let element):
+            .named("[\(count) of \(typeName(of: element))]")
+        // A pointer is named by its pointee's name.
+        case .pointer(let pointee):
+            .named("*\(typeName(of: pointee))")
+        }
+    }
+
+    /// The type that `type` names, written in the body of the struct `owner` where there is one, which `Self` names,
+    /// or nil after reporting a name that names no type, or an array or a pointer that can't be.
+    func resolve(
+        _ type: borrowing TypeExpr,
+        insideBodyOf owner: borrowing StructID?,
+        reporting errors: borrowing ErrorList,
+    ) -> RayoType? {
+        switch type {
+        // `()` is Void.
+        case .void:
+            .void
+        // `Self` names the struct whose body it is written in.
+        case .named(Keyword.Self.rawValue, let range):
+            resolveSelf(insideBodyOf: owner, at: range, reporting: errors)
+        // A name names one of the module's types, or one of the prelude's types that no function shadows.
+        case .named(let name, let range):
+            resolve(named: name, at: range, reporting: errors)
+        // An array holds values of its element's type.
+        case .array(let count, let element, let range):
+            resolveArray(of: count, element, at: range, insideBodyOf: owner, reporting: errors)
+        // A pointer holds the address of a value of its pointee's type.
+        case .pointer(let pointee, _):
+            resolvePointer(to: pointee, insideBodyOf: owner, reporting: errors)
+        }
+    }
+
+    /// The struct `owner`, which `Self`, written at `range`, names in its body, or nil after reporting `Self` outside
+    /// every type's body. A struct that can't be laid out names no type, as its name would.
+    private func resolveSelf(
+        insideBodyOf owner: borrowing StructID?,
+        at range: borrowing SourceLocation,
+        reporting errors: borrowing ErrorList,
+    ) -> RayoType? {
+        // Only a type's body has a `Self`.
+        guard let owner = copy owner else {
+            errors.report(.selfOutsideType, at: copy range)
+            return nil
+        }
+
+        // It stands for the type's own name.
+        return resolve(named: owner.name, at: range, reporting: errors)
+    }
+
+    /// The array of `count` values of the type `element` names, which the source writes at `range`, or nil after
+    /// reporting an element type that names no type or names Void, or an array whose size in bytes doesn't fit in
+    /// an Int.
+    private func resolveArray(
+        of count: borrowing UInt64,
+        _ element: borrowing TypeExpr,
+        at range: borrowing SourceLocation,
+        insideBodyOf owner: borrowing StructID?,
+        reporting errors: borrowing ErrorList,
+    ) -> RayoType? {
+        // An element type that names no type was reported.
+        guard let elementType = resolve(element, insideBodyOf: owner, reporting: errors) else {
+            return nil
+        }
+
+        // No element holds a Void value.
+        guard elementType != .void else {
+            errors.report(.voidElement(type: typeName(of: .void)), at: element.location)
+            return nil
+        }
+
+        // An Int counts the elements, even ones that take no memory, and the module's types may admit fewer.
+        let array = Int(exactly: copy count).map { RayoType.array(count: $0, element: elementType) }
+        guard let array, types.admits(array) else {
+            errors.report(.arrayTooLarge, at: copy range)
+            return nil
+        }
+        return array
+    }
+
+    /// The pointer to a value of the type `pointee` names, or nil after reporting a pointee type that names no type or
+    /// names Void.
+    private func resolvePointer(
+        to pointee: borrowing TypeExpr,
+        insideBodyOf owner: borrowing StructID?,
+        reporting errors: borrowing ErrorList,
+    ) -> RayoType? {
+        // A pointee type that names no type was reported.
+        guard let pointeeType = resolve(pointee, insideBodyOf: owner, reporting: errors) else {
+            return nil
+        }
+
+        // No value of Void lies at an address.
+        guard pointeeType != .void else {
+            errors.report(.voidPointee(type: typeName(of: .void)), at: pointee.location)
+            return nil
+        }
+        return .pointer(pointeeType)
+    }
+
+    /// Resolves `name` to one of the module's types or one of the prelude's types that no function shadows, or
+    /// reports that `name`, written at `range`, names neither, and returns nil.
+    private func resolve(
+        named name: borrowing String,
+        at range: borrowing SourceLocation,
+        reporting errors: borrowing ErrorList,
+    ) -> RayoType? {
+        // A type of the module shadows the prelude's type of its name. One that failed taints the body that names it,
+        // since no stage after checking can use it, and reports nothing more.
+        if types.isDeclared(name) {
+            guard let type = types.type(named: name), !types.hasFailed(named: name) else {
+                errors.bodies.taint()
+                return nil
+            }
+            return type
+        }
+
+        // A function shadows it too, though it names no type. The module's names are known before any is declared, so
+        // a field's type is shadowed even by a function declared after it.
+        guard let resolved = preludeType(named: name) else {
+            errors.report(.notAType(name: copy name), at: copy range)
+            return nil
+        }
+        return resolved
+    }
+}

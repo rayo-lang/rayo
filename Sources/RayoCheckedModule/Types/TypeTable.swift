@@ -26,9 +26,6 @@ public struct TypeTable: Equatable, Sendable {
         entries.compactMap(\.self)
     }
 
-    /// The table of a program that declares no struct or enum.
-    public static let empty = TypeTable(structs: [])
-
     /// The struct or enum `id`, which must have checked.
     public subscript(id: StructID) -> NamedType {
         // A body that reaches a failed declaration is tainted, and no stage after checking sees it.

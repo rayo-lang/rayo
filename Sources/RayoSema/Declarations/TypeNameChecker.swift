@@ -6,20 +6,23 @@ import RayoSyntax
 /// type of the module. Types of every kind share one namespace.
 struct TypeNameChecker {
     let errors: ErrorList
+    /// The module's top-level names, which say whether a name belongs to a type or to functions.
+    let names: TopLevelNames
 
-    /// Declares the name of each type among `topLevel`, the module's top-level declarations, in `declarations`, in
-    /// source order, and returns the ID of the type each of them declares, nil for one that declares no type or gets
-    /// no ID. A type whose name is `_` or another type's is reported, and gets no ID. A type whose name belongs to the
+    /// Declares the name of each type among `topLevel`, in source order, and returns the names, with the ID of the type
+    /// that each declaration the target keeps declares, nil for one that declares no type or gets no ID.
+    ///
+    /// A type whose name is `_` or another type's is reported, and gets no ID. A type whose name belongs to the
     /// module's functions is reported, and still declared. A type whose declaration failed to parse after its name
     /// takes the name, so its uses find it, and gets no ID.
     func declare(
-        _ topLevel: borrowing [Declaration],
-        in declarations: inout Declarations,
-    ) -> [TypeID?] {
+        _ topLevel: borrowing TopLevelDeclarations,
+    ) -> (types: TypeNames, ids: [TypeID?]) {
         // Give each declaration its ID, or none, in source order.
+        var types = TypeNames()
         var ids: [TypeID?] = []
         var numbering = TypeID.Numbering()
-        for declaration in copy topLevel {
+        for declaration in topLevel.kept {
             // A function and a type that failed before its name get no ID.
             guard declaration.declaresType, let identifier = declaration.identifier else {
                 ids.append(nil)
@@ -28,7 +31,7 @@ struct TypeNameChecker {
 
             // A type that can't take its name gets no ID either.
             let name = identifier.text
-            guard takesName(name, at: identifier.location, in: declarations) else {
+            guard takesName(name, at: identifier.location, besides: types) else {
                 ids.append(nil)
                 continue
             }
@@ -37,13 +40,22 @@ struct TypeNameChecker {
             // takes the name with no ID.
             let id = numbering.id(for: declaration)
             if let id {
-                declarations.types.declare(name, as: id)
+                types.declare(name, as: id)
             } else {
-                declarations.types.declareUnparsed(name)
+                types.declareUnparsed(name)
             }
             ids.append(id)
         }
-        return ids
+
+        // A type of a `static if` that failed is one whose uses report nothing more, unless a type the target keeps
+        // has the name.
+        for declaration in topLevel.unresolved where declaration.declaresType {
+            guard let name = declaration.name, !types.isDeclared(name) else {
+                continue
+            }
+            types.declareUnparsed(name)
+        }
+        return (types, ids)
     }
 
     /// Whether a type may take `name`, which is written at `range`. Reports a name that is `_` or another type's,
@@ -51,7 +63,7 @@ struct TypeNameChecker {
     private func takesName(
         _ name: borrowing String,
         at range: borrowing SourceLocation,
-        in declarations: borrowing Declarations,
+        besides types: borrowing TypeNames,
     ) -> Bool {
         // `_` names nothing.
         let name = copy name
@@ -60,14 +72,14 @@ struct TypeNameChecker {
         }
 
         // A type before it holds the name already, whatever its kind.
-        guard !declarations.types.isDeclared(name) else {
+        guard !types.isDeclared(name) else {
             errors.report(.alreadyDeclared(name: name), at: copy range)
             return false
         }
 
         // The type takes the name even when it belongs to functions: a type is looked up apart from a function, so
         // the type's uses still find it, and raise no error of their own.
-        if declarations.kind(of: name) == .functions {
+        if names.kind(of: name) == .functions {
             errors.report(.alreadyDeclared(name: name), at: copy range)
         }
         return true

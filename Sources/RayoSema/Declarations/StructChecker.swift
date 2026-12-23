@@ -74,18 +74,18 @@ struct StructChecker {
     }
 
     let errors: ErrorList
+    /// Finds the types that fields and payloads name, among the module's names alone, since none is laid out yet.
+    let resolver: TypeResolver<TypeNames>
 
-    /// Checks what each struct and enum among `topLevel`, the module's top-level declarations, declares, declares the
-    /// table of the types they make, and returns it. `ids` gives the ID of the type each of them declares, nil for one
-    /// whose name couldn't be declared. A type that can't be laid out is declared as such, and is left out of the
-    /// table.
-    func declare(
+    /// Checks what each struct and enum among `topLevel`, the module's top-level declarations, declares, and returns
+    /// the types they make, laid out. `ids` gives the ID of the type each of them declares, nil for one whose name
+    /// couldn't be declared.
+    func layOut(
         _ topLevel: borrowing [Declaration],
         withIDs ids: borrowing [TypeID?],
-        in declarations: inout Declarations,
-    ) -> TypeTable {
+    ) -> NamedTypes {
         // Check what each type holds.
-        let declared = checkTypes(of: topLevel, withIDs: ids, in: declarations)
+        let declared = checkTypes(of: topLevel, withIDs: ids)
 
         // Only once what every type holds is known can the types that fail be told, and only once those are left out
         // can the others be laid out, to tell those too large to lie in memory.
@@ -93,13 +93,12 @@ struct StructChecker {
         let tooLarge = tooLargeTypes(among: declared, besides: failed)
         let unlaidOut = failed.union(tooLarge)
 
-        // Declare the types that can't be laid out as such, and the table of the others.
-        for id in unlaidOut {
-            declarations.types.declareUnlaidOut(.structure(id))
-        }
-        let table = table(of: declared, besides: unlaidOut)
-        declarations.types.declare(table)
-        return table
+        // Lay out the others.
+        return NamedTypes(
+            names: resolver.types,
+            unlaidOut: Set(unlaidOut.map(TypeID.structure)),
+            table: table(of: declared, besides: unlaidOut),
+        )
     }
 
     /// Checks what every struct and enum declares, and returns each that has an ID, with what checking it found. `ids`
@@ -107,7 +106,6 @@ struct StructChecker {
     private func checkTypes(
         of topLevel: borrowing [Declaration],
         withIDs ids: borrowing [TypeID?],
-        in declarations: borrowing Declarations,
     ) -> [DeclaredType] {
         // Check each declaration of a struct or an enum.
         var declared: [DeclaredType] = []
@@ -121,9 +119,9 @@ struct StructChecker {
             let checked: (body: CheckedBody, hasValidNames: Bool)
             switch declaration.kind {
             case .structure(let type):
-                checked = checkStruct(type, id: id, in: declarations)
+                checked = checkStruct(type, id: id)
             case .enumeration(let type):
-                checked = checkEnum(type, id: id, in: declarations)
+                checked = checkEnum(type, id: id)
             case .function, .failed:
                 continue
             }
@@ -150,7 +148,6 @@ struct StructChecker {
     private func checkStruct(
         _ type: borrowing StructDecl,
         id: borrowing StructID?,
-        in declarations: borrowing Declarations,
     ) -> (CheckedBody, hasValidNames: Bool) {
         // Check each field in turn, since each needs a name that none before it has.
         var names: Set<String> = []
@@ -162,7 +159,7 @@ struct StructChecker {
                 hasValidNames = false
             }
             reportDefault(of: field)
-            let type = checkType(of: field, declaredIn: id, in: declarations)
+            let type = checkType(of: field, declaredIn: id)
 
             // Keep what the checks found.
             let value = HeldValue(writtenType: field.type, type: type)
@@ -179,7 +176,6 @@ struct StructChecker {
     private func checkEnum(
         _ type: borrowing EnumDecl,
         id: borrowing StructID?,
-        in declarations: borrowing Declarations,
     ) -> (CheckedBody, hasValidNames: Bool) {
         // Report members and an enum without cases, which rayoc doesn't support. A case that failed is still one.
         reportMembers(type.members)
@@ -212,7 +208,7 @@ struct StructChecker {
                 }
 
                 // Keep its type, which must hold a value.
-                let type = checkPayloadType(part.type, ofCase: item.name, declaredIn: id, in: declarations)
+                let type = checkPayloadType(part.type, ofCase: item.name, declaredIn: id)
                 let value = HeldValue(writtenType: part.type, type: type)
                 payload.append(CheckedPayloadValue(label: part.label?.text, value: value))
             }
@@ -227,12 +223,11 @@ struct StructChecker {
         _ written: borrowing TypeExpr,
         ofCase name: borrowing String,
         declaredIn id: borrowing StructID?,
-        in declarations: borrowing Declarations,
     ) -> RayoType? {
         // Resolve the written type, which must hold a value.
-        let type = declarations.resolve(copy written, insideBodyOf: copy id, reporting: errors)
+        let type = resolver.resolve(copy written, insideBodyOf: copy id, reporting: errors)
         guard type != .void else {
-            let code = ErrorCode.voidField(name: copy name, type: declarations.typeName(of: .void))
+            let code = ErrorCode.voidField(name: copy name, type: resolver.typeName(of: .void))
             errors.report(code, at: written.location)
             return nil
         }
@@ -289,7 +284,6 @@ struct StructChecker {
     private func checkType(
         of field: borrowing FieldDecl,
         declaredIn id: borrowing StructID?,
-        in declarations: borrowing Declarations,
     ) -> RayoType? {
         // A field that writes no type has none to check.
         guard let written = field.type else {
@@ -302,9 +296,9 @@ struct StructChecker {
         }
 
         // Resolve the written type, which must hold a value, as Void doesn't.
-        let type = declarations.resolve(written, insideBodyOf: copy id, reporting: errors)
+        let type = resolver.resolve(written, insideBodyOf: copy id, reporting: errors)
         guard type != .void else {
-            errors.report(.voidField(name: field.name, type: declarations.typeName(of: .void)), at: written.location)
+            errors.report(.voidField(name: field.name, type: resolver.typeName(of: .void)), at: written.location)
             return nil
         }
         return type
