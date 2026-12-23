@@ -27,7 +27,7 @@ final class Reachability {
     }
 
     /// Whether a run can go on past `statement`.
-    private func canComplete(_ statement: Stmt) -> Bool {
+    private func canComplete(_ statement: borrowing Stmt) -> Bool {
         switch statement.kind {
         // A `return`, a `break` and a `continue` go elsewhere.
         case .returnStmt, .breakStmt, .continueStmt:
@@ -50,7 +50,9 @@ final class Reachability {
         // A loop completes once its condition fails, and one whose condition always holds only where a `break` leaves
         // it.
         case .whileStmt(let condition, let body):
-            if Self.alwaysHolds(condition) { return breaks(body) }
+            if Self.alwaysHolds(condition) {
+                return breaks(body)
+            }
             return canComplete(condition)
 
         // Any other statement completes once the values it evaluates do.
@@ -77,16 +79,21 @@ final class Reachability {
     }
 
     /// Whether a run can go on past `expr`, which it can't where an `if` it evaluates can't.
-    private func canComplete(_ expression: Expr) -> Bool {
+    private func canComplete(_ expression: borrowing Expr) -> Bool {
         let expr = expression.unparenthesized
         return switch expr.kind {
         // An `if` completes when a run gets through it.
-        case .if(let ifExpr): canComplete(ifExpr)
-        case .when(let match): canComplete(match.subject) && match.arms.contains { canComplete($0.body) }
+        case .if(let ifExpr):
+            canComplete(ifExpr)
+        case .when(let match):
+            canComplete(match.subject) && match.arms.contains { canComplete($0.body) }
         // `&&` and `||` evaluate their right operand on some runs only, so their left operand decides.
-        case .binary(.and, let left, _), .binary(.or, let left, _): canComplete(left)
+        case .binary(.and, let left, _),
+            .binary(.or, let left, _):
+            canComplete(left)
         // Every other expression evaluates each of its operands.
-        default: expr.children.allSatisfy(canComplete)
+        default:
+            expr.children.allSatisfy(canComplete)
         }
     }
 

@@ -88,7 +88,7 @@ struct BodyChecker {
 
     /// Checks `statement`, giving a checked statement, or nil where one fails, for each binding of a declaration
     /// and for any other statement.
-    private func check(_ statement: Stmt) -> [CheckedStmt?] {
+    private func check(_ statement: borrowing Stmt) -> [CheckedStmt?] {
         switch statement.kind {
         case .declaration(let kind, let bindings):
             return bindings.map { bindingChecker.check($0, declaredWith: kind) }
@@ -124,20 +124,24 @@ struct BodyChecker {
         // declared as failed, so their uses report nothing more.
         case .error(let boundNames):
             errors.taints.taint()
-            for name in boundNames { expressions.names.declareFailed(name) }
+            for name in boundNames {
+                expressions.names.declareFailed(name)
+            }
             return [nil]
         }
     }
 
     /// Checks `ifExpr`, the `if` that `range` covers, as a statement, whose branches give no value.
-    private func checkIf(_ ifExpr: IfExpr, in range: SourceLocation) -> CheckedStmt? {
+    private func checkIf(_ ifExpr: borrowing IfExpr, in range: consuming SourceLocation) -> CheckedStmt? {
         // Check the condition, and each branch as a block of statements.
         let condition = expressions.check(ifExpr.condition, expecting: Expectation(.bool, at: .operand))
         let then = CheckedBranch(statements: check(ifExpr.then), value: nil)
         let otherwise = CheckedBranch(statements: ifExpr.otherwise.map { check($0) } ?? [], value: nil)
 
         // A condition that failed was reported.
-        guard let condition else { return nil }
+        guard let condition else {
+            return nil
+        }
         let kind = CheckedExprKind.if(condition: condition, then: then, otherwise: otherwise)
         return .expression(CheckedExpr(kind: kind, type: .void, range: range))
     }
