@@ -18,6 +18,18 @@ private let stackOverflowExitCode = Int32(bitPattern: 0xC000_00FD)
 private let stackOverflowExitCode = 128 + SIGSEGV
 #endif
 
+#if os(Windows)
+/// An end that Windows reports as an access violation's, 0xC0000005, and how `rayo` describes it. A stand-in can't
+/// raise one, but exiting with its code ends the stand-in the same way as Windows reports it.
+private let crash = (
+    end: ToolStandIn.End.exit(Int32(bitPattern: 0xC000_0005)),
+    description: "crashed with exception 0xC0000005",
+)
+#else
+/// An end by a signal, and how `rayo` describes it.
+private let crash = (end: ToolStandIn.End.signal(9), description: "was ended by signal 9")
+#endif
+
 /// Compiles `source`, saved as `main.rayo` in a directory of its own, in the build mode `options` name, and runs
 /// it, with `rayo run` in that directory. A source that can't be saved is recorded as an issue, and gives exit
 /// code -1.
@@ -179,6 +191,55 @@ struct BuildTests {
             let tools = LinkTools(clang: clang, lld: LinkTools.installed.lld)
             #expect(try await runEmptyMain(linkTools: tools) ==
                 CommandResult(exitCode: 1, output: "", errors: "rayo: clang failed:\nclang: something broke\n"))
+        }
+    }
+
+    @Test("a clang that fails without writing anything is reported as failed")
+    func clangFailsSilently() async throws {
+        try await withTemporaryDirectory { directory in
+            let clang = try install(ToolStandIn([], then: .exit(1)), as: "clang", in: directory)
+            let tools = LinkTools(clang: clang, lld: LinkTools.installed.lld)
+            #expect(try await runEmptyMain(linkTools: tools) ==
+                CommandResult(exitCode: 1, output: "", errors: "rayo: clang failed\n"))
+        }
+    }
+
+    @Test("a clang that fails has its errors reported with each byte that isn't UTF-8 replaced")
+    func clangFailsWithoutUTF8() async throws {
+        try await withTemporaryDirectory { directory in
+            let written = Array("clang: can't open 'caf".utf8) + [0xE9] + Array("'\n".utf8)
+            let clang = try install(ToolStandIn([.writeBytes(written)], then: .exit(1)), as: "clang", in: directory)
+            let tools = LinkTools(clang: clang, lld: LinkTools.installed.lld)
+            #expect(try await runEmptyMain(linkTools: tools) == CommandResult(
+                exitCode: 1,
+                output: "",
+                errors: "rayo: clang failed:\nclang: can't open 'caf\u{FFFD}'\n",
+            ))
+        }
+    }
+
+    @Test("a clang that writes a byte that isn't UTF-8 and succeeds links the program")
+    func clangWarnsWithoutUTF8() async throws {
+        try await withTemporaryDirectory { directory in
+            let standIn = ToolStandIn([.writeBytes([0xE9])], then: .handOff(toToolAt: LinkTools.installed.clang))
+            let clang = try install(standIn, as: "clang", in: directory)
+            let tools = LinkTools(clang: clang, lld: LinkTools.installed.lld)
+            let source = try save("func main() { print(42) }", as: "main.rayo", in: directory)
+            let result = await Driver.run(["run", source], compiler: compiler, linkTools: [tools])
+            #expect(result == CommandResult(exitCode: 0, output: "42\n", errors: ""))
+        }
+    }
+
+    @Test("a clang that doesn't exit on its own is reported with how it ended", arguments: [
+        ("", "rayo: clang \(crash.description)\n"),
+        ("clang: started\n", "rayo: clang \(crash.description):\nclang: started\n"),
+    ])
+    func clangCrashes(written: String, errors: String) async throws {
+        try await withTemporaryDirectory { directory in
+            let clang = try install(ToolStandIn([.write(written)], then: crash.end), as: "clang", in: directory)
+            let tools = LinkTools(clang: clang, lld: LinkTools.installed.lld)
+            #expect(try await runEmptyMain(linkTools: tools) ==
+                CommandResult(exitCode: 1, output: "", errors: errors))
         }
     }
 
