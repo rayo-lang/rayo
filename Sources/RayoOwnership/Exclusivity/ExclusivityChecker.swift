@@ -2,39 +2,65 @@ import RayoCheckedModule
 import RayoDiagnostics
 import RayoIR
 
-/// Works out where each access of a function ends, checks the law of exclusivity over those extents, and writes the
-/// ends into the function's body.
-enum ExclusivityChecker {
-    /// The body whose places `places` gives the types of, with the end of each access written in after the access's
-    /// last live point on each path, and the conflicts between its accesses. `effects` are the body's, and `uses` says
-    /// what code after each point of the body uses.
-    static func check(
+/// Works out where a function's accesses are live, once for both what follows from it: the conflicts under the law of
+/// exclusivity, and the body with the end of each access.
+struct ExclusivityChecker {
+    private let places: PlaceTypes
+    private let effects: BodyEffects
+    private let accesses: BodyAccesses
+    /// Nil in a body that begins no access.
+    private let extents: AccessExtents?
+    /// The accesses live in each block, nil for a block that no path reaches. Empty in a body that begins no access.
+    private let live: [AccessExtents.BlockLiveness?]
+
+    /// Traces the accesses of the body whose places `places` gives the types of. `effects` are the body's, and `uses`
+    /// says what code after each point of the body uses.
+    init(
         _ places: consuming PlaceTypes,
         effects: consuming BodyEffects,
         uses: consuming DataflowResults<AccessUseState>,
         accesses: consuming BodyAccesses,
-    ) -> (body: IRBody, errors: [Diagnostic]) {
-        // A body that begins no access has none to end, and none that a change could conflict with.
-        guard accesses.capacity > 0 else {
-            return (places.body, [])
+    ) {
+        // Work out where each access is live, at each point of each block and after each of its effects.
+        if accesses.capacity > 0 {
+            let extents = AccessExtents(
+                places.body,
+                effects: copy effects,
+                uses: uses,
+                accessCount: accesses.capacity,
+            )
+            live = places.body.blocks.indices.map { extents.live(in: BlockID(index: $0)) }
+            self.extents = extents
+        } else {
+            live = []
+            extents = nil
         }
 
-        // Work out where each access is live, at each point of each block and after each of its effects.
-        let extents = AccessExtents(places.body, effects: copy effects, uses: uses, accessCount: accesses.capacity)
-        let blocks = places.body.blocks.indices.map { BlockID(index: $0) }
-        let live = blocks.map { extents.live(in: $0) }
+        // Keep what the conflicts are checked against.
+        self.places = places
+        self.effects = effects
+        self.accesses = accesses
+    }
 
+    /// The conflicts between the body's accesses.
+    func conflicts() -> [Diagnostic] {
         // Check each block that a path reaches; one that none reaches runs no access.
-        var conflicts = AccessConflicts(places: copy places, accesses: accesses)
-        for (block, blockLive) in zip(blocks, live) {
+        var conflicts = AccessConflicts(places: places, accesses: accesses)
+        for (index, blockLive) in live.enumerated() {
             guard let blockLive else {
                 continue
             }
-            conflicts.check(effects[block].all, liveAfter: blockLive.afterEffects)
+            conflicts.check(effects[BlockID(index: index)].all, liveAfter: blockLive.afterEffects)
         }
+        return conflicts.errors
+    }
 
-        // Each access ends after the last point where it is held.
-        let held = extents.held(given: live)
-        return (AccessEnds.written(into: places.body, held: held), conflicts.errors)
+    /// The body with the end of each access written in after the last point on each path where it is held.
+    func bodyWithEnds() -> IRBody {
+        // A body that begins no access has none to end.
+        guard let extents else {
+            return places.body
+        }
+        return AccessEnds.written(into: places.body, held: extents.held(given: live))
     }
 }
