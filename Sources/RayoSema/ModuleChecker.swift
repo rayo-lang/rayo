@@ -243,8 +243,11 @@ final class ModuleChecker {
 
     /// Declares the primary initializer of each struct among `ids` that can be laid out, whose fields `types` gives.
     /// A struct that can't be laid out has none, since no call reaches it.
-    private func declarePrimaryInitializers(of ids: [TypeID?], in types: TypeTable) {
-        for case .structure(let id)? in ids where !declarations.types.hasFailed(named: id.name) {
+    private func declarePrimaryInitializers(
+        of ids: borrowing [TypeID?],
+        in types: borrowing TypeTable,
+    ) {
+        for case .structure(let id)? in copy ids where !declarations.types.hasFailed(named: id.name) {
             // An enum has its cases in place of an initializer.
             if let cases = types[id].cases {
                 declareCases(cases, of: id, in: types)
@@ -273,6 +276,7 @@ final class ModuleChecker {
         }
     }
 
+    /// Declares each of `cases` as a static function of the enum `owner`, whose payloads' types `types` gives.
     private func declareCases(
         _ cases: borrowing [EnumCase],
         of owner: borrowing StructID,
