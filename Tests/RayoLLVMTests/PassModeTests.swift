@@ -281,6 +281,24 @@ struct PassModeTests {
         #expect(try !compile(program, for: build).isEmpty)
     }
 
+    @Test(.timeLimit(.minutes(1)), arguments: ["[0 of Int]", "[1 of Int]"], Build.allCases)
+    func `structs that each hold two of the one before compile without walking every part of the last`(
+        part: String,
+        build: Build,
+    ) throws {
+        // S26 holds 67 million S0s, so walking each of them for every parameter, result and copy takes minutes.
+        let doubled = (1...26).map { "struct S\($0)(var a: S\($0 - 1), var b: S\($0 - 1))" }.joined(separator: "\n")
+        let program = try ownedProgram("""
+            func relay(_ value: &S26) -> S26 {
+                copy value
+            }
+            struct S0(var part: \(part))
+            \(doubled)
+            """)
+
+        #expect(try !compile(.library(program), for: build).isEmpty)
+    }
+
     /// The structs the tests pass: a Pair of two scalars, a Trio and a Nested of three, a Holder of a Trio, a Flags
     /// of two Bools, and an Ints of two Ints.
     private let structs = """

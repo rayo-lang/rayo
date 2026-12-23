@@ -7,7 +7,28 @@ struct ValueTypeTests {
     @Test func `a zero length array passes no scalars even when its element contains many`() throws {
         try withTypes(of: []) { types in
             let element = RayoType.array(count: 1024, element: .int)
-            #expect(types.scalars(of: .array(count: 0, element: element)).isEmpty)
+            #expect(types.smallValueScalars(of: .array(count: 0, element: element)) == [])
+        }
+    }
+
+    @Test func `an enum with a payload never splits into scalars, even where its tag and payload are only two`()
+        throws {
+        let maybe = StructType(
+            name: "Maybe",
+            fields: [
+                Field(name: "tag", kind: .let, type: .scalar(.uint8)),
+                Field(name: "count", kind: .var, type: .int),
+            ],
+            cases: [EnumCase(name: "some", labels: [nil], startingAt: 1)],
+        )
+        let id = StructID(index: 0, name: "Maybe", kind: .enumeration(hasPayload: true))
+        let type = RayoType.named(.structure(id))
+
+        // An array of one Maybe holds it, and one of none holds nothing.
+        try withTypes(of: [maybe]) { types in
+            #expect(types.smallValueScalars(of: type) == nil)
+            #expect(types.smallValueScalars(of: .array(count: 1, element: type)) == nil)
+            #expect(types.smallValueScalars(of: .array(count: 0, element: type)) == [])
         }
     }
 

@@ -69,8 +69,8 @@ struct FunctionEmitter {
     let signature: LoweredSignature
     /// What a call of each of the program's functions reaches.
     let callTargets: [FunctionID: CallTarget]
-    /// The rules that say how values are passed, and which are small.
-    let lowering: SignatureLowering
+    /// The LLVM types of the program's values.
+    let types: LLVMTypes
     /// The panics the body emits, each a call of the runtime's panic.
     let panics: PanicEmitter
     let operators: OperatorEmitter
@@ -90,15 +90,12 @@ struct FunctionEmitter {
     /// Addresses computed at the start of each access, indexed by access ID.
     var accesses: [AccessID: BegunAccess] = [:]
 
-    /// The LLVM types of the program's values.
-    var types: LLVMTypes { lowering.types }
-
     init(
         body: consuming IRBody,
         of declaration: consuming FunctionDeclaration,
         into declared: borrowing DeclaredFunction,
         callTargets: consuming [FunctionID: CallTarget],
-        lowering: consuming SignatureLowering,
+        types: consuming LLVMTypes,
         runtimeDeclarations: consuming RuntimeDeclarations,
         in program: borrowing ModuleEmitter,
     ) {
@@ -109,9 +106,9 @@ struct FunctionEmitter {
         signature = declared.signature
         returned = Self.returnedLocal(of: body, declaredAs: declaration, passing: declared.signature.result)
         self.callTargets = callTargets
-        self.lowering = lowering
-        panics = PanicEmitter(into: declared.function, runtimeDeclarations: runtimeDeclarations, types: lowering.types)
-        operators = OperatorEmitter(types: lowering.types, panics: panics)
+        self.types = types
+        panics = PanicEmitter(into: declared.function, runtimeDeclarations: runtimeDeclarations, types: copy types)
+        operators = OperatorEmitter(types: copy types, panics: panics)
         entry = program.context.appendBlock(named: "entry", to: declared.function)
         fixedFrame = FixedFrame(room: program.fixedFrameRoom)
         marksSlotLives = program.build.marksSlotLives

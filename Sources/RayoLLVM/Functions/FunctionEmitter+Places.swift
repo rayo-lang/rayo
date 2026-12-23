@@ -27,8 +27,13 @@ extension FunctionEmitter {
         let llvmParameters = signature.llvmParameters(of: index)
         return switch signature.parameters[index] {
         // A value passed directly is put back together from its scalars, in a slot of its own.
-        case .direct:
-            slot(of: body.locals[index].type, holdingParameters: llvmParameters, with: builder).pointer
+        case .direct(let scalars):
+            slot(
+                of: body.locals[index].type,
+                holding: scalars,
+                passedIn: llvmParameters,
+                with: builder
+            ).pointer
         // A value passed in a pointer lies where it points.
         case .callerPlace, .filledSlot:
             pointerParameter(at: llvmParameters.lowerBound)
@@ -38,19 +43,20 @@ extension FunctionEmitter {
         }
     }
 
-    /// Emits a new slot for a value of `type`, and the stores in it of the scalars the LLVM parameters at
+    /// Emits a new slot for a value of `type`, and the stores in it of its `scalars`, which the LLVM parameters at
     /// `llvmParameters` pass, and returns its address.
     private func slot(
         of type: consuming RayoType,
-        holdingParameters llvmParameters: borrowing Range<Int>,
+        holding scalars: borrowing [Scalar],
+        passedIn llvmParameters: borrowing Range<Int>,
         with builder: borrowing Builder,
     ) -> Address {
         // Make the slot, which holds nothing yet.
         let slot = newSlot(of: type, with: builder)
 
         // Store each LLVM parameter where its scalar lies in the slot.
-        let scalars = llvmParameters.map { llvmFunction.parameter(at: $0) }
-        storeScalars(scalars, at: slot, with: builder)
+        let values = llvmParameters.map { llvmFunction.parameter(at: $0) }
+        store(values, as: scalars, at: slot, with: builder)
         return slot
     }
 
@@ -273,22 +279,30 @@ extension FunctionEmitter {
         }
     }
 
-    /// Emits the loads of the scalars `value` splits into, and returns them in order.
-    func scalars(of value: consuming OperandValue, with builder: borrowing Builder) -> [AnyValue] {
+    /// Emits the loads of `scalars`, which `value` splits into, and returns what they hold, in order.
+    func load(
+        _ scalars: borrowing [Scalar],
+        of value: consuming OperandValue,
+        with builder: borrowing Builder
+    ) -> [AnyValue] {
         switch value {
         // A constant is an integer or a Bool, each one scalar.
         case .constant(let constant, _):
             [constant]
         // A value in a place is read one scalar at a time, from where each lies.
         case .place(let address):
-            loadScalars(at: address, with: builder)
+            load(scalars, at: address, with: builder)
         }
     }
 
-    /// Emits the loads of the scalars that the value at `address` splits into, and returns them in order.
-    private func loadScalars(at address: consuming Address, with builder: borrowing Builder) -> [AnyValue] {
+    /// Emits the loads of `scalars`, which the value at `address` splits into, and returns what they hold, in order.
+    private func load(
+        _ scalars: borrowing [Scalar],
+        at address: consuming Address,
+        with builder: borrowing Builder
+    ) -> [AnyValue] {
         var loaded: [AnyValue] = []
-        for scalar in types.scalars(of: address.type) {
+        for scalar in copy scalars {
             // Find where the scalar lies.
             let scalarAddress = self.address(following: scalar.steps, from: copy address, with: builder)
 
@@ -299,9 +313,14 @@ extension FunctionEmitter {
         return loaded
     }
 
-    /// Emits the stores of `scalars`, the scalars a value splits into, in order, in the place at `address`.
-    func storeScalars(_ scalars: borrowing [AnyValue], at address: consuming Address, with builder: borrowing Builder) {
-        for (scalar, value) in zip(types.scalars(of: address.type), scalars) {
+    /// Emits the stores of `values`, what the `scalars` a value splits into hold, in order, in the place at `address`.
+    func store(
+        _ values: borrowing [AnyValue],
+        as scalars: borrowing [Scalar],
+        at address: consuming Address,
+        with builder: borrowing Builder,
+    ) {
+        for (scalar, value) in zip(copy scalars, copy values) {
             // Find where the scalar lies.
             let scalarAddress = self.address(following: scalar.steps, from: copy address, with: builder)
 
@@ -341,7 +360,7 @@ extension FunctionEmitter {
     ) {
         switch value {
         // A large value in a place is copied byte for byte, never loaded whole.
-        case .place(let source) where !lowering.isSmall(source.type):
+        case .place(let source) where types.smallValueScalars(of: source.type) == nil:
             let layout = types.layout(of: source.type)
             if overlapping {
                 builder.moveMemory(

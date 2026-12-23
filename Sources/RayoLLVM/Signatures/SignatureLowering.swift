@@ -3,9 +3,6 @@ import RayoCheckedModule
 
 /// Maps Rayo and C calling conventions to LLVM parameter types, result types and attributes.
 struct SignatureLowering {
-    /// The most scalars a small value splits into.
-    static let smallValueScalarLimit = 2
-
     let types: LLVMTypes
 
     /// How a function that takes `parameters` and returns a value of `resultType` passes each parameter and its
@@ -49,7 +46,7 @@ struct SignatureLowering {
         let passings = parameters.map { cPassing(of: $0.type, on: argumentExtension) }
 
         // The caller reads the declared width even when the C ABI extends the return value.
-        let result = ResultPassing.direct(types.scalars(of: copy resultType))
+        let result = cPassing(ofResult: copy resultType)
 
         // Construct the LLVM signature from the selected passing modes.
         let type = functionType(passing: passings, returning: result, as: nil, in: context)
@@ -76,10 +73,10 @@ struct SignatureLowering {
         return .extended(scalar, `extension`)
     }
 
-    /// Whether a value of `type` is small: whether it splits into at most `smallValueScalarLimit` scalars. A small
-    /// value moves between places whole, and a larger one byte for byte.
-    func isSmall(_ type: consuming RayoType) -> Bool {
-        types.scalarCount(of: type) <= Self.smallValueScalarLimit
+    /// How a result of `type`, an integer, a Bool, a pointer or Void, comes back from a C function: as itself, or not
+    /// at all where it is Void.
+    private func cPassing(ofResult type: consuming RayoType) -> ResultPassing {
+        .direct(copy type == .void ? [] : [Scalar(steps: [], type: type)])
     }
 
     /// How `parameter` is passed. A pointer that passes it may outlive the call where its function may keep the
@@ -95,8 +92,8 @@ struct SignatureLowering {
         }
 
         // A small value is passed in its scalars, whatever the parameter's convention.
-        if isSmall(type) {
-            return .direct(types.scalars(of: type))
+        if let scalars = types.smallValueScalars(of: type) {
+            return .direct(scalars)
         }
 
         // A large value is passed as a pointer, to the place its parameter's convention calls for.
@@ -117,8 +114,8 @@ struct SignatureLowering {
     /// How a result of `type` comes back.
     private func passing(ofResult type: consuming RayoType) -> ResultPassing {
         // Void and a small value are returned in their scalars, which LLVM returns in registers.
-        if type == .void || isSmall(copy type) {
-            return .direct(types.scalars(of: type))
+        if let scalars = types.smallValueScalars(of: copy type) {
+            return .direct(scalars)
         }
 
         // A large one is written to a slot the caller passes.

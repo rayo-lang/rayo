@@ -57,9 +57,9 @@ extension FunctionEmitter {
 
         // Emit the call, which returns the result directly or writes it to a slot.
         switch function.signature.result {
-        case .direct:
+        case .direct(let scalars):
             let result = emitCall(of: function, passing: values, resultSlot: nil, with: builder)
-            storeResult(result, in: destinationAddress, with: builder)
+            storeResult(result, splitInto: scalars, in: destinationAddress, with: builder)
         case .slot:
             callWritingSlot(
                 of: function,
@@ -187,9 +187,11 @@ extension FunctionEmitter {
         with builder: borrowing Builder,
     ) -> (arguments: [AnyValue], filledSlot: PointerValue?) {
         switch passing {
+        case .direct(let scalars):
+            (load(scalars, of: argument, with: builder), nil)
         // An extended scalar is passed as it is, and the call's attribute has LLVM extend it.
-        case .direct, .extended:
-            (scalars(of: argument, with: builder), nil)
+        case .extended(let scalar, _):
+            (load([scalar], of: argument, with: builder), nil)
         case .callerPlace:
             ([placePointer(of: argument)], nil)
         case .filledSlot:
@@ -218,10 +220,11 @@ extension FunctionEmitter {
         return ([slot.pointer.anyValue], slot.pointer)
     }
 
-    /// Emits the stores of `result`, which a call returns directly, in the place at `destination`, where there is
-    /// one.
+    /// Emits the stores of `result`, which a call returns directly as `scalars`, in the place at `destination`,
+    /// where there is one.
     private func storeResult(
         _ result: consuming AnyValue?,
+        splitInto scalars: borrowing [Scalar],
         in destination: consuming Address?,
         with builder: borrowing Builder
     ) {
@@ -232,10 +235,9 @@ extension FunctionEmitter {
 
         // A result of one scalar returns it, and one of more returns them in a struct.
         guard let returnedStruct = AggregateValue(result) else {
-            return storeScalars([result], at: destination, with: builder)
+            return store([result], as: scalars, at: destination, with: builder)
         }
-        let count = types.scalarCount(of: destination.type)
-        let scalars = (0..<count).map { builder.extractValue(from: returnedStruct, at: $0) }
-        storeScalars(scalars, at: destination, with: builder)
+        let values = scalars.indices.map { builder.extractValue(from: returnedStruct, at: $0) }
+        store(values, as: scalars, at: destination, with: builder)
     }
 }
