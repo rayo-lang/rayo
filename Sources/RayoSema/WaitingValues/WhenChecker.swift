@@ -38,43 +38,63 @@ struct WhenChecker: ~Copyable {
     }
 
     func statement(_ match: borrowing WhenExpr) -> [CheckedStmt]? {
-        guard let arms = check(match, asStatement: true) else { return nil }
-        // The only arm of an exhaustive match always runs, so its moves and assignments are definite.
-        if arms.branches.count == 1 { return arms.prefix + arms.branches[0].1.statements }
+        // Check the arms, whose values a statement leaves unused.
+        guard let arms = check(match, asStatement: true) else {
+            return nil
+        }
 
+        // The only arm of an exhaustive match always runs, so its moves and assignments are definite.
+        if arms.branches.count == 1 {
+            return arms.prefix + arms.branches[0].branch.statements
+        }
+
+        // Any other match runs the arm its tests select.
         guard let value = joined(arms.branches, prefix: arms.prefix),
-              let result = expressions.settled(consume value, expecting: Expectation(.void, at: .statement))
-        else { return nil }
+              let result = expressions.settled(consume value, expecting: Expectation(.void, at: .statement)) else {
+            return nil
+        }
         return [.expression(consume result)]
     }
 
     func value(of match: borrowing WhenExpr) -> CheckedValue? {
-        guard let arms = check(match, asStatement: false) else { return nil }
+        // Check the arms, each of which gives the match a value.
+        guard let arms = check(match, asStatement: false) else {
+            return nil
+        }
+
+        // The match gives the value of the arm its tests select.
         return joined(arms.branches, prefix: arms.prefix)
     }
 
     private func check(_ match: borrowing WhenExpr, asStatement: borrowing Bool) -> Arms? {
+        // Hold the subject, which must be an enum, in a scope around the arms.
         names.enterBlock()
         defer { names.leaveBlock() }
-        guard let subject = subject(of: match.subject) else { return nil }
+        guard let subject = subject(of: match.subject) else {
+            return nil
+        }
         guard case .named(.structure(let id)) = subject.type, let cases = declarations.types.cases(of: id) else {
             errors.report(.requiresEnum, at: match.subject.location)
             return nil
         }
 
+        // Check each arm in source order.
         var result = Arms()
         for arm in match.arms {
-            guard append(arm, inspecting: subject, asStatement: asStatement, to: &result) else { return nil }
+            guard append(arm, inspecting: subject, asStatement: asStatement, to: &result) else {
+                return nil
+            }
         }
 
+        // The patterns must cover every case, unless an `else` takes the rest.
         let missing = cases.filter { !PatternCoverage.coversAll(result.coverage[$0.name] ?? []) }.map { "." + $0.name }
         guard missing.isEmpty || match.arms.last?.patterns.isEmpty == true else {
             errors.report(.missingCases(cases: missing.joined(separator: ", ")), at: match.subject.location)
             return nil
         }
 
-        result.prefix = subject.prefix
         // Even an irrefutable match evaluates its subject and checks that it holds a value.
+        result.prefix = subject.prefix
         if result.branches.count == 1 {
             let read = CheckedExpr(
                 kind: .place(subject.place, .lend),
@@ -90,24 +110,36 @@ struct WhenChecker: ~Copyable {
     private struct Arms: ~Copyable {
         var prefix: [CheckedStmt] = []
         var coverage: [String: [[PatternCoverage]]] = [:]
-        var branches: [(CheckedExpr, IfValue.Branch)] = []
+        var branches: [(test: CheckedExpr, branch: IfValue.Branch)] = []
     }
 
     private func append(
-        _ arm: borrowing WhenExpr.Arm, inspecting subject: borrowing Subject,
-        asStatement: borrowing Bool, to result: inout Arms,
+        _ arm: borrowing WhenExpr.Arm,
+        inspecting subject: borrowing Subject,
+        asStatement: borrowing Bool,
+        to result: inout Arms,
     ) -> Bool {
+        // An `else` runs whenever no arm before it does.
         if arm.patterns.isEmpty {
-            guard var branch = body(arm.body, asStatement: asStatement) else { return false }
-            if let move = subject.move { branch.statements.insert(.expression(move), at: 0) }
+            guard var branch = body(arm.body, asStatement: asStatement) else {
+                return false
+            }
+            if let move = subject.move {
+                branch.statements.insert(.expression(move), at: 0)
+            }
             result.branches.append((truth, consume branch))
             return true
         }
 
-        guard let group = alternatives(of: arm, inspecting: subject, recording: &result) else { return false }
+        // Any other arm runs where one of its patterns and its guard hold.
+        guard let group = alternatives(of: arm, inspecting: subject, recording: &result) else {
+            return false
+        }
         let reads = arm.condition.map { BranchUses(of: $0).read } ?? []
         guard let test = guarded(group, by: arm.condition, reading: reads, inspecting: subject),
-              let branch = selected(arm, group, subject, asStatement, guardReads: reads) else { return false }
+              let branch = selected(arm, group, subject, asStatement, guardReads: reads) else {
+            return false
+        }
         result.branches.append((consume test, consume branch))
         return true
     }
@@ -119,12 +151,20 @@ struct WhenChecker: ~Copyable {
     }
 
     private func alternatives(
-        of arm: borrowing WhenExpr.Arm, inspecting subject: borrowing Subject, recording result: inout Arms,
+        of arm: borrowing WhenExpr.Arm,
+        inspecting subject: borrowing Subject,
+        recording result: inout Arms,
     ) -> Group? {
+        // Check each pattern, whose names must match those of the patterns before it.
         var patterns: [Pattern] = []
         var signature: [String: RayoType]?
         for expression in arm.patterns {
-            guard let pattern = pattern(expression, in: subject.place, of: subject.type) else { return nil }
+            // Find the case the pattern matches and the parts its names stand for.
+            guard let pattern = pattern(expression, in: subject.place, of: subject.type) else {
+                return nil
+            }
+
+            // Each name stands for one part of the value.
             var bound: [String: RayoType] = [:]
             for binding in pattern.bindings {
                 if bound.updateValue(binding.type, forKey: binding.name) != nil {
@@ -132,22 +172,32 @@ struct WhenChecker: ~Copyable {
                     return nil
                 }
             }
+
+            // The body reads the same names whichever pattern selects it.
             if let signature, signature != bound {
                 errors.report(.differentBindings, at: expression.location)
                 return nil
             }
             signature = consume bound
 
-            if arm.condition == nil { result.coverage[pattern.variant.name, default: []].append(pattern.parts) }
+            // A guard may refuse what its pattern matches, so only an unguarded pattern covers its case.
+            if arm.condition == nil {
+                result.coverage[pattern.variant.name, default: []].append(pattern.parts)
+            }
             patterns.append(consume pattern)
         }
 
-        guard let first = patterns.first else { return nil }
+        // The arm is selected where any of its patterns matches.
+        guard let first = patterns.first else {
+            return nil
+        }
         let test = patterns.dropFirst().reduce(first.test) { binary(.or, $0, $1.test) }
         return Group(patterns: consume patterns, test: consume test)
     }
 
-    private var truth: CheckedExpr { CheckedExpr(kind: .boolLiteral(true), type: .bool, range: range) }
+    private var truth: CheckedExpr {
+        CheckedExpr(kind: .boolLiteral(true), type: .bool, range: range)
+    }
 
     /// What the match inspects: the value or the place that `syntax` gives it, held for as long as the arms run.
     private func subject(of syntax: consuming Expr) -> Subject? {
@@ -242,11 +292,15 @@ struct WhenChecker: ~Copyable {
     }
 
     private func decoded(_ syntax: consuming Expr, of type: borrowing RayoType) -> (String?, [Argument]?) {
+        // Separate the payload's patterns from the case.
         let (callee, arguments): (Expr, [Argument]?) = switch syntax.unparenthesized.kind {
-        case .call(let called, let parts): (called, parts)
-        default: (syntax, nil)
+        case .call(let called, let parts):
+            (called, parts)
+        default:
+            (syntax, nil)
         }
 
+        // Find the name of the case, which may follow the enum's own.
         let name: String? = switch callee.unparenthesized.kind {
         case .name(.implicit, let member):
             member.text
@@ -263,8 +317,11 @@ struct WhenChecker: ~Copyable {
     }
 
     private func pattern(
-        _ syntax: consuming Expr, in place: borrowing CheckedPlace, of type: consuming RayoType,
+        _ syntax: consuming Expr,
+        in place: borrowing CheckedPlace,
+        of type: consuming RayoType,
     ) -> Pattern? {
+        // Find the case the pattern names, which must hold as many values as the pattern has parts.
         let (name, arguments) = decoded(copy syntax, of: type)
         guard let name, case .named(.structure(let id)) = type, let cases = declarations.types.cases(of: id),
               let index = cases.firstIndex(where: { $0.name == name }),
@@ -273,54 +330,86 @@ struct WhenChecker: ~Copyable {
             return nil
         }
 
+        // Test that the value is of the case.
         let variant = EnumCaseID(index: index, name: consume name)
         let scalar = EnumCase.tagType(forCount: cases.count)
         let actual = CheckedExpr(kind: .discriminant(copy place), type: .scalar(scalar), range: syntax.location)
         let tag = CheckedExpr(kind: .caseTag(variant, scalar), type: .scalar(scalar), range: syntax.location)
         let test = CheckedExpr(kind: .binary(.equal, consume actual, consume tag), type: .bool, range: syntax.location)
         var result = Pattern(test: consume test, variant: variant, count: cases.count)
-        if arguments == nil { result.parts = Array(repeating: .any, count: cases[index].fields.count) }
+
+        // A case written without its payload matches any payload.
+        if arguments == nil {
+            result.parts = Array(repeating: .any, count: cases[index].fields.count)
+        }
+
+        // Match each value of the payload against its part.
         for (argument, field) in zip(arguments ?? [], cases[index].fields) {
+            // A label the pattern writes must be the one the case declares there.
             let offset = field - cases[index].fields.lowerBound
             if let label = argument.label, label != cases[index].labels[offset] {
                 errors.report(.invalidPattern(name: type.description), at: argument.location)
                 return nil
             }
+
+            // Match the part where it lies in the subject.
             let part = place.appending(.payload(variant, offset, range: argument.location))
             let fieldType = declarations.types.fields(of: id)[field].type
-            guard add(argument.value, at: consume part, of: consume fieldType, to: &result) else { return nil }
+            guard add(argument.value, at: consume part, of: consume fieldType, to: &result) else {
+                return nil
+            }
         }
         return result
     }
 
     private func add(
-        _ part: consuming Expr, at place: consuming CheckedPlace, of type: consuming RayoType,
+        _ part: consuming Expr,
+        at place: consuming CheckedPlace,
+        of type: consuming RayoType,
         to pattern: inout Pattern,
     ) -> Bool {
         switch part.unparenthesized.kind {
+        // A name matches any value, and stands for it unless it is `_`.
         case .name(.unqualified, let identifier):
             pattern.parts.append(.any)
             let name = identifier.text
             if name != "_" {
                 pattern.bindings.append(Binding(name: name, range: part.location, place: place, type: type))
             }
+        // A literal matches the value it is equal to.
         case .boolLiteral,
-             _ where part.isIntegerLiteral:
+            _ where part.isIntegerLiteral:
+            // The literal must be a value of the part's type.
             let expected = Expectation(copy type, at: .operand)
-            guard let literal = expressions.check(part, expecting: expected) else { return false }
+            guard let literal = expressions.check(part, expecting: expected) else {
+                return false
+            }
+
+            // Test that the part is equal to it.
             let read = CheckedExpr(kind: .place(consume place, .lend), type: copy type, range: part.location)
             pattern.test = binary(.and, pattern.test, binary(.equal, consume read, literal))
+
+            // Record which of the type's values it covers.
             switch literal.kind {
-            case .boolLiteral(let value): pattern.parts.append(.choice(value ? 1 : 0, of: 2, parts: []))
+            case .boolLiteral(let value):
+                pattern.parts.append(.choice(value ? 1 : 0, of: 2, parts: []))
             case .integerLiteral(let value, let scalar):
-                guard case .integer(let width, _) = scalar.kind else { return false }
+                guard case .integer(let width, _) = scalar.kind else {
+                    return false
+                }
                 pattern.parts.append(.choice(value, of: 1 << width, parts: []))
             default:
                 errors.report(.invalidPattern(name: type.description), at: part.location)
                 return false
             }
+        // Any other part is the pattern of an enum the payload holds.
         default:
-            guard let nested = self.pattern(part, in: place, of: type) else { return false }
+            // Check the pattern where the part lies.
+            guard let nested = self.pattern(part, in: place, of: type) else {
+                return false
+            }
+
+            // Add its test, its names and the case it covers to those of the pattern around it.
             pattern.test = binary(.and, pattern.test, nested.test)
             pattern.bindings += nested.bindings
             pattern.parts.append(.choice(Int128(nested.variant.index), of: Int128(nested.count), parts: nested.parts))
@@ -329,23 +418,34 @@ struct WhenChecker: ~Copyable {
     }
 
     private func binary(
-        _ op: consuming CheckedBinaryOperator, _ lhs: consuming CheckedExpr, _ rhs: consuming CheckedExpr,
+        _ op: consuming CheckedBinaryOperator,
+        _ lhs: consuming CheckedExpr,
+        _ rhs: consuming CheckedExpr,
     ) -> CheckedExpr {
         CheckedExpr(kind: .binary(consume op, consume lhs, consume rhs), type: .bool, range: range)
     }
 
     private func guarded(
-        _ group: borrowing Group, by condition: consuming Expr?, reading reads: borrowing Set<String>,
+        _ group: borrowing Group,
+        by condition: consuming Expr?,
+        reading reads: borrowing Set<String>,
         inspecting subject: borrowing Subject,
     ) -> CheckedExpr? {
-        guard let condition else { return group.test }
+        // An arm with no guard runs wherever one of its patterns matches.
+        guard let condition else {
+            return group.test
+        }
+
+        // Check the guard, which reads the parts it names where they lie, in a scope of its own.
         names.enterBlock()
         defer { names.leaveBlock() }
-
         guard let bindings = bind(group, as: .refLet, using: reads),
               let guardValue = expressions.check(condition, expecting: Expectation(.bool, at: .operand)),
-              let result = held(consume guardValue, kind: .let) else { return nil }
+              let result = held(consume guardValue, kind: .let) else {
+            return nil
+        }
 
+        // Test the guard once a pattern matches.
         let scope = CheckedStmt.guardScope(subject: subject.place, statements: bindings + result.prefix)
         let answer = CheckedExpr(kind: .place(result.place, .copy), type: .bool, range: condition.location)
         let kind = CheckedExprKind.block(statements: [consume scope], value: consume answer)
@@ -353,60 +453,91 @@ struct WhenChecker: ~Copyable {
     }
 
     private func selected(
-        _ arm: borrowing WhenExpr.Arm, _ group: borrowing Group, _ subject: borrowing Subject,
-        _ statement: borrowing Bool, guardReads: borrowing Set<String>,
+        _ arm: borrowing WhenExpr.Arm,
+        _ group: borrowing Group,
+        _ subject: borrowing Subject,
+        _ statement: borrowing Bool,
+        guardReads: borrowing Set<String>,
     ) -> IfValue.Branch? {
-        names.enterBlock()
-        defer { names.leaveBlock() }
-
+        // Leave out the names that only the guard reads, which it bound in its own scope.
         let uses = BranchUses(of: arm.body)
         let onlyInGuard = (copy guardReads).subtracting(uses.read).subtracting(uses.assigned)
         let used = Set(group.patterns[0].bindings.map(\.name)).subtracting(onlyInGuard)
+
+        // Check the body after the parts it names, in one scope.
+        names.enterBlock()
+        defer { names.leaveBlock() }
         let kind: LocalKind = subject.kind == .let ? .ownedPayload : subject.kind
         guard let bindings = bind(group, as: consume kind, using: used, moving: subject.move),
-              var branch = body(arm.body, asStatement: statement) else { return nil }
+              var branch = body(arm.body, asStatement: statement) else {
+            return nil
+        }
         branch.statements = bindings + branch.statements
         return branch
     }
 
     /// Reserve all names in the scope, but only take the payloads that this part of the arm uses.
     private func bind(
-        _ group: borrowing Group, as kind: consuming LocalKind, using used: borrowing Set<String>,
+        _ group: borrowing Group,
+        as kind: consuming LocalKind,
+        using used: borrowing Set<String>,
         moving move: consuming CheckedExpr? = nil,
     ) -> [CheckedStmt]? {
+        // Declare every name, and keep the locals of those used.
         var locals: [String: LocalID] = [:]
         for part in group.patterns[0].bindings {
-            guard let local = names.declare(part.name, type: part.type, kind: kind, at: part.range) else { return nil }
-            if used.contains(part.name) { locals[part.name] = local }
+            guard let local = names.declare(part.name, type: part.type, kind: kind, at: part.range) else {
+                return nil
+            }
+            if used.contains(part.name) {
+                locals[part.name] = local
+            }
         }
-        if locals.isEmpty { return move.map { [.expression($0)] } ?? [] }
+        if locals.isEmpty {
+            return move.map { [.expression($0)] } ?? []
+        }
 
-        let use: PlaceUse = switch kind {
-        case .refLet: .borrow
-        case .refVar: .lendForChange
-        default: .move
-        }
+        // Declare a local to hold a consumed subject, which each pattern's branch moves in before it binds the names.
         var owner: Subject?
         if let move {
-            guard let held = held(consume move, kind: .let) else { return nil }
+            guard let held = held(consume move, kind: .let) else {
+                return nil
+            }
             owner = consume held
+        }
+
+        // Take each part as the arm's names hold it.
+        let use: PlaceUse = switch kind {
+        case .refLet:
+            .borrow
+        case .refVar:
+            .lendForChange
+        default:
+            .move
         }
 
         // Tests only read the held subject. Select the fields before moving it into the winning branch.
         var tail: [CheckedStmt] = []
         for pattern in group.patterns.reversed() {
+            // Bind each name to its part, as this pattern places it.
             var bindings = owner?.prefix ?? []
             for part in pattern.bindings {
-                guard let local = locals[part.name] else { continue }
+                guard let local = locals[part.name] else {
+                    continue
+                }
                 let root = owner?.place.root ?? part.place.root
                 let place = CheckedPlace(root: consume root, steps: part.place.steps)
                 let value = CheckedExpr(kind: .place(consume place, use), type: part.type, range: part.range)
                 bindings.append(.binding(local, at: part.range, consume value))
             }
+
+            // The last pattern needs no test, since one of them matched.
             if tail.isEmpty {
                 tail = consume bindings
                 continue
             }
+
+            // Any other binds its parts where it matches, and leaves the rest to the patterns after it.
             let yes = CheckedBranch(statements: consume bindings, value: nil)
             let no = CheckedBranch(statements: consume tail, value: nil)
             let choice = CheckedExprKind.if(condition: pattern.test, then: consume yes, otherwise: consume no)
@@ -416,17 +547,26 @@ struct WhenChecker: ~Copyable {
     }
 
     private func body(_ block: borrowing Block, asStatement: borrowing Bool) -> IfValue.Branch? {
+        // A statement's arm gives no value.
         if copy asStatement {
             let statements = BodyChecker(expressions: expressions).check(copy block)
             return IfValue.Branch(statements: consume statements, end: .void(at: block.closingBrace))
         }
+
+        // An arm of a match used for its value ends in one as an `if`'s branch does.
         return IfChecker(expressions: expressions).branch(copy block)
     }
 
     private func joined(
-        _ branches: consuming [(CheckedExpr, IfValue.Branch)], prefix: consuming [CheckedStmt],
+        _ branches: consuming [(test: CheckedExpr, branch: IfValue.Branch)],
+        prefix: consuming [CheckedStmt],
     ) -> CheckedValue? {
-        guard let result = folded(consume branches) else { return nil }
+        // Join the arms into one branch.
+        guard let result = folded(consume branches) else {
+            return nil
+        }
+
+        // Run the subject's statements before it, and give the value it ends in.
         let statements = prefix + result.statements
         return switch result.end {
         case .value(let value):
@@ -439,9 +579,14 @@ struct WhenChecker: ~Copyable {
     }
 
     /// Build the match from the last arm back so each failed test leads to the remaining arms.
-    private func folded(_ branches: consuming [(CheckedExpr, IfValue.Branch)]) -> IfValue.Branch? {
+    private func folded(_ branches: consuming [(test: CheckedExpr, branch: IfValue.Branch)]) -> IfValue.Branch? {
+        // The last arm runs where every test before it fails.
         var remaining = consume branches
-        guard var tail = remaining.popLast()?.1 else { return nil }
+        guard var tail = remaining.popLast()?.branch else {
+            return nil
+        }
+
+        // Each arm before it runs where its test holds, and leads to the arms joined so far where it fails.
         while let (condition, branch) = remaining.popLast() {
             // A suffix in which all paths leave cannot constrain the type of an earlier arm.
             if !branch.end.isReached && !tail.end.isReached {
@@ -452,8 +597,15 @@ struct WhenChecker: ~Copyable {
                 tail = IfValue.Branch(statements: [.expression(consume exit)], end: .leaves)
                 continue
             }
-            let value = IfValue(condition: consume condition, then: consume branch, otherwise: consume tail,
-                                range: range, in: declarations)
+
+            // Any other pair gives the value of the arm that runs.
+            let value = IfValue(
+                condition: consume condition,
+                then: consume branch,
+                otherwise: consume tail,
+                range: range,
+                in: declarations,
+            )
             tail = IfValue.Branch(statements: [], end: .value(.waiting(consume value)))
         }
         return consume tail
