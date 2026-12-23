@@ -382,8 +382,11 @@ struct ChangeThroughPointerTests {
         "unsafe {\nmakeHolder(p).p.pointee = 2\n}",
         "let h = Holder(p: p)\nchange(h)",
     ])
-    func `the place at a pointer's address changes, whatever holds the pointer`(body: String) {
+    func `the place at a pointer's address changes, whatever holds the pointer`(body: borrowing String) {
+        // Run the body between the pointer's declaration and a use of what it points at.
         let source = mainSource("var x = 1\nlet p = unsafe ptr(to: mutable x)\n\(body)\nprint(x)") + "\n" + holders
+
+        // Every change is allowed.
         #expect(errors(source) == [])
     }
 
