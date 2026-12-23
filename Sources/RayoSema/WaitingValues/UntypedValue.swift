@@ -72,12 +72,12 @@ indirect enum UntypedValue {
     /// Settles the integer literal of `magnitude`, negated where `isNegative`, which the source gives at `range`, to
     /// `type`, reporting it where `type` can't hold its value.
     private static func literal(
-        _ magnitude: UInt64,
-        isNegative: Bool,
-        as type: RayoType,
-        named typeName: TypeName,
-        at range: SourceLocation,
-        reporting errors: ErrorList,
+        _ magnitude: borrowing UInt64,
+        isNegative: borrowing Bool,
+        as type: consuming RayoType,
+        named typeName: consuming TypeName,
+        at range: consuming SourceLocation,
+        reporting errors: borrowing ErrorList,
     ) -> CheckedExpr? {
         // Only an integer type takes an integer literal, which fits where its value is among the type's values.
         guard case .scalar(let scalar) = type, let values = scalar.literalRange else {
@@ -95,11 +95,11 @@ indirect enum UntypedValue {
 
     /// Settles `-operand`, which the source gives at `range`, to `type`, reporting it where `type` has no sign.
     private static func negation(
-        _ operand: UntypedValue,
-        as type: RayoType,
-        named typeName: TypeName,
-        at range: SourceLocation,
-        reporting errors: ErrorList,
+        _ operand: borrowing UntypedValue,
+        as type: consuming RayoType,
+        named typeName: consuming TypeName,
+        at range: consuming SourceLocation,
+        reporting errors: borrowing ErrorList,
     ) -> CheckedExpr? {
         // Negating an unsigned value overflows for every value but 0, so only a signed type has `-`. The operand
         // isn't settled then, since a negation inside it would report the same mistake again.
@@ -107,20 +107,23 @@ indirect enum UntypedValue {
             errors.report(.signedOperand(op: UnaryOperator.negate.rawValue, found: typeName), at: range)
             return nil
         }
-        return operand.settled(to: type, named: typeName, reporting: errors).map {
-            CheckedExpr(kind: .unary(.negate, $0), type: type, range: range)
+
+        // An operand that failed was reported.
+        guard let operand = operand.settled(to: type, named: typeName, reporting: errors) else {
+            return nil
         }
+        return CheckedExpr(kind: .unary(.negate, operand), type: type, range: range)
     }
 
     /// Settles `left op right`, which the source gives at `range`, to `type`, settling both operands to it.
     private static func arithmetic(
-        _ op: CheckedBinaryOperator,
-        _ left: UntypedValue,
-        _ right: UntypedValue,
-        as type: RayoType,
-        named typeName: TypeName,
-        at range: SourceLocation,
-        reporting errors: ErrorList,
+        _ op: consuming CheckedBinaryOperator,
+        _ left: borrowing UntypedValue,
+        _ right: borrowing UntypedValue,
+        as type: consuming RayoType,
+        named typeName: borrowing TypeName,
+        at range: consuming SourceLocation,
+        reporting errors: borrowing ErrorList,
     ) -> CheckedExpr? {
         // Both operands settle, so each one's errors are reported.
         let left = left.settled(to: type, named: typeName, reporting: errors)

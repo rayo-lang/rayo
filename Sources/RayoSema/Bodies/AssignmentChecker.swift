@@ -9,7 +9,12 @@ struct AssignmentChecker {
 
     /// Checks an assignment, or a compound assignment such as `+=`. The value is checked even when the target can't
     /// be assigned, so mistakes in it are still reported.
-    func assign(_ valueExpr: Expr, op: AssignOperator, to target: Expr, in range: SourceLocation) -> CheckedStmt? {
+    func assign(
+        _ valueExpr: borrowing Expr,
+        op: borrowing AssignOperator,
+        to target: borrowing Expr,
+        in range: consuming SourceLocation,
+    ) -> CheckedStmt? {
         // Check both sides, so each one's errors are reported.
         let current = changedPlace(target)
         let value = checkAssigned(valueExpr, by: op, to: current?.type)
@@ -28,7 +33,11 @@ struct AssignmentChecker {
 
     /// Checks the value an assignment gives its target. It is checked against the target's type where that is known,
     /// and by itself where the target can't be assigned.
-    private func checkAssigned(_ expr: Expr, by op: AssignOperator, to type: RayoType?) -> CheckedExpr? {
+    private func checkAssigned(
+        _ expr: borrowing Expr,
+        by op: borrowing AssignOperator,
+        to type: borrowing RayoType?,
+    ) -> CheckedExpr? {
         // A plain assignment takes the value, which must have the place's type. Its target owns what it holds, so
         // the value's position reports a place it can't take.
         if op.binary == nil {
@@ -43,26 +52,27 @@ struct AssignmentChecker {
     /// Checks a compound assignment such as `x += 1` the way it checks the operation it applies, `x + 1`, so it
     /// reports the same mistakes in the operands.
     private func compoundAssign(
-        _ value: CheckedExpr,
-        _ op: CheckedBinaryOperator,
-        spelled: String,
-        to place: TypedPlace,
-        in range: SourceLocation,
+        _ value: consuming CheckedExpr,
+        _ op: borrowing CheckedBinaryOperator,
+        spelled: borrowing String,
+        to place: consuming TypedPlace,
+        in range: consuming SourceLocation,
     ) -> CheckedStmt? {
         // The operator reads the target as its left operand. Operands the operator doesn't take were reported.
-        let target = BarePlace(place: place.place, placeType: place.type, range: place.place.range)
-        guard let current = expressions.given(target, to: .operand),
-              expressions.binary(op, current, value, spelled: spelled, in: range) != nil
+        let (target, type) = place
+        let bare = BarePlace(place: target, placeType: type, range: target.range)
+        guard let current = expressions.given(bare, to: .operand),
+              expressions.binary(copy op, current, copy value, spelled: spelled, in: range) != nil
         else {
             return nil
         }
 
         // The operation's value goes back into the target, so the value must widen to the target's type, as an
         // assigned one does; a wider value is reported.
-        guard let fitted = expressions.fitted(value, to: Expectation(place.type, at: .operand)) else {
+        guard let fitted = expressions.fitted(value, to: Expectation(type, at: .operand)) else {
             return nil
         }
-        return .compoundAssign(place.place, op, fitted)
+        return .compoundAssign(target, copy op, fitted)
     }
 }
 
