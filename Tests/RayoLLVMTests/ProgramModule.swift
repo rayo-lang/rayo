@@ -38,7 +38,7 @@ struct ProgramModule: ~Copyable {
     }
 
     /// Emits `executable` into the module, as the build does.
-    func emit(_ executable: BuildProduct) {
+    func emit(_ executable: borrowing BuildProduct) {
         emitter.emit(executable)
     }
 }

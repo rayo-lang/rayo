@@ -79,9 +79,13 @@ private func resultType(of op: String, on type: ScalarType) -> ScalarType {
 /// Emits the function `f` of an operator program, as `build` does, and runs it on `operands`, the bits of values of
 /// `operandType`, in this process.
 private func outcome(
-    of expression: String, on operands: [Int64], of operandType: ScalarType, giving resultType: ScalarType,
-    in build: Build,
+    of expression: borrowing String,
+    on operands: borrowing [Int64],
+    of operandType: borrowing ScalarType,
+    giving resultType: borrowing ScalarType,
+    in build: borrowing Build,
 ) throws -> OperatorOutcome {
+    // Compile a program that calls `f`, and find the symbol `f` is emitted under.
     let source = operatorProgram(expression, taking: operands.count, of: operandType, giving: resultType)
     let program = try ownedProgram(source)
     let name = "main.f(\(Array(repeating: "_: \(operandType)", count: operands.count).joined(separator: ", ")))"
@@ -95,8 +99,10 @@ private func outcome(
         try jit.call(symbol, operands[0], operands[1])
     }
     return switch call {
-    case .returned(let bits): OperatorOutcome(returned: bits, as: resultType)
-    case .panicked(let message): .panic(message)
+    case .returned(let bits):
+        OperatorOutcome(returned: bits, as: copy resultType)
+    case .panicked(let message):
+        .panic(message)
     }
 }
 

@@ -128,7 +128,8 @@ struct CArgumentExtensionTests {
 
     /// The declaration, as LLVM IR writes it, of a C function `f` that takes an Int8, a UInt16, an Int32, a UInt32, an
     /// Int64 and a Bool, and returns nothing, as `targetName`'s C calling convention passes them.
-    private func cFunctionDeclaration(on targetName: String) throws -> String {
+    private func cFunctionDeclaration(on targetName: borrowing String) throws -> String {
+        // Find `f` in a program that calls it, so checking keeps it.
         let program = try ownedProgram("""
             extern(c) func f(_ a: Int8, _ b: UInt16, _ c: Int32, _ d: UInt32, _ e: Int64, _ g: Bool)
             func main() {
@@ -138,12 +139,16 @@ struct CArgumentExtensionTests {
         let f = try functionID(named: "main.f(_: Int8, _: UInt16, _: Int32, _: UInt32, _: Int64, _: Bool)", in: program)
         let declaration = program.functions[f]
 
+        // Declare it in an empty module with the signature the convention gives it.
         let context = Context()
         let module = context.makeModule(named: "main.rayo")
         let lowering = SignatureLowering(types: LLVMTypes(program.types, in: context))
         let argumentExtension = CArgumentExtension(targetName: targetName)
         let signature = lowering.lowerC(
-            declaration.parameters, returning: declaration.result, on: argumentExtension, in: context,
+            declaration.parameters,
+            returning: declaration.result,
+            on: argumentExtension,
+            in: context,
         )
         module.addFunction(named: "f", type: signature.type, parameterAttributes: signature.parameterAttributes)
         return try function(named: "f", in: module).text

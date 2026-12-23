@@ -6,6 +6,7 @@ import Testing
 struct ControlFlowTests {
     @Test(arguments: [Build.debug, .release])
     func `an access can begin in a higher numbered block than its use`(build: borrowing Build) throws {
+        // Take the body of a `main` that lends a local to a call.
         let source = """
             func main() {
                 let x = 42
@@ -32,6 +33,7 @@ struct ControlFlowTests {
         body.blocks = [setup, use, borrow]
         program.bodies[main] = body
 
+        // The program prints what it would with the block whole.
         #expect(try run(.executable(program), in: copy build) == .init(printed: "42\n"))
     }
 

@@ -7,7 +7,10 @@ public enum Checker {
     /// Check every declaration before selecting the functions needed for emission.
     /// With no product specified, a top-level `main` is optional but must be a valid entry point.
     public static func check(
-        _ source: ParsedModule, seeing prelude: ParsedModule, for target: Target, as kind: ProductKind? = nil,
+        _ source: borrowing ParsedModule,
+        seeing prelude: borrowing ParsedModule,
+        for target: borrowing Target,
+        as kind: borrowing ProductKind? = nil,
     ) -> (module: CheckedModule, diagnostics: [Diagnostic]) {
         // Check the module against the prelude and enforce the requested entry point policy.
         let (local, dependency) = ModuleChecker.checkedModule(source, beside: prelude, for: target, as: kind)
@@ -20,13 +23,20 @@ public enum Checker {
 
         // Keep the dependency's function IDs after the local IDs so calls resolve across modules.
         let functions = local.checkedFunctions + dependency.checkedFunctions
-        let module = checkedModule(named: source.name, functions: functions, types: local.types, main: local.main)
+        let module = checkedModule(
+            named: source.name,
+            functions: functions,
+            types: local.types,
+            main: local.main,
+        )
         return (module, (local.errors.list + dependency.errors.list).inSourceOrder)
     }
 
     private static func checkedModule(
-        named name: ModuleName, functions: [(declaration: FunctionDeclaration?, body: CheckedBody?)],
-        types: TypeTable, main: FunctionID?,
+        named name: consuming ModuleName,
+        functions: consuming [(declaration: FunctionDeclaration?, body: CheckedBody?)],
+        types: consuming TypeTable,
+        main: consuming FunctionID?,
     ) -> CheckedModule {
         // Reserve a slot even for a failed declaration so later IDs keep their meaning.
         var table = FunctionTable()

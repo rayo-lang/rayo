@@ -44,7 +44,9 @@ struct PipelineTests {
 
     private enum FailingEmitter: ObjectCodeEmitter {
         static func objectCode(
-            for product: BuildProduct, sourcePaths: SourcePaths, build: Build,
+            for product: borrowing BuildProduct,
+            sourcePaths: borrowing SourcePaths,
+            build: borrowing Build,
         ) throws(LLVMError) -> [UInt8] {
             throw LLVMError(message: "target unavailable")
         }
