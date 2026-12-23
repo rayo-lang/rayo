@@ -17,10 +17,8 @@ struct ChildProcess {
     var executable: URL
     var arguments: [String]
     var environment: [String: String]
-    /// The files the process has for its standard input, output and error; nil gives it `rayo`'s own.
-    var standardInput: FileHandle? = nil
-    var standardOutput: FileHandle? = nil
-    var standardError: FileHandle? = nil
+    /// The files the process has for its standard input, output and error.
+    var streams: StandardStreams
     /// Whether the process leads a process group of its own, so that ending it early also ends the processes it
     /// started. A process that reads the terminal stays in `rayo`'s group, the one that the terminal lets read.
     var leadsProcessGroup = false
@@ -33,9 +31,9 @@ struct ChildProcess {
     func run(whenStarted: borrowing () -> Void = {}) async throws -> Termination {
         // Give the process copies of the descriptors for its standard streams.
         let copies = try StreamCopies(
-            input: Self.copy(for: standardInput, stream: .input),
-            output: Self.copy(for: standardOutput, stream: .output),
-            error: Self.copy(for: standardError, stream: .error),
+            input: Self.copy(for: streams.input, stream: .input),
+            output: Self.copy(for: streams.output, stream: .output),
+            error: Self.copy(for: streams.error, stream: .error),
         )
 
         // Read them before the start closes them.

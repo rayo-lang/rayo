@@ -1,4 +1,3 @@
-import RayoDriver
 import Testing
 
 struct EnumTests {

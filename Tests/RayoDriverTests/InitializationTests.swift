@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct InitializationTests {
     @Test("a local declared without a value is given one later, in debug and in release",

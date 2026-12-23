@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct ParameterTests {
     @Test("a call passes its arguments to the parameters in order, labeled as the parameters are declared")

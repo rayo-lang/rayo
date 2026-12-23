@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-import RayoDriver
 
 /// Exercises argument parsing and file handling through the installed command interfaces.
 struct RayocTests {

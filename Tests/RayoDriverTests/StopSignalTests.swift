@@ -1,7 +1,6 @@
 #if !os(Windows)
 import Foundation
 import Testing
-import RayoDriver
 import RayoLLVMInstall
 import ToolStandIn
 
@@ -170,7 +169,7 @@ struct StopSignalTests {
             let waiting = ToolStandIn([], then: .runScript(Self.script(writingProcessIDTo: started)))
             let compiler = try install(waiting, as: "rayoc", in: directory)
             let source = try save("func main() {}", as: "main.rayo", in: directory)
-            let command = Task { await Driver.run(["run", source], compiler: compiler) }
+            let command = Task { await rayoInThisProcess(["run", source], compiler: compiler) }
             while (try? String(contentsOf: started, encoding: .utf8))?.hasSuffix("\n") != true {
                 try await Task.sleep(for: .milliseconds(10))
             }

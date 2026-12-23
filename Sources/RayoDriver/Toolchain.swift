@@ -18,27 +18,25 @@ struct Toolchain {
     /// Where a link looks for each tool it runs, in order: it runs the tool from the first that holds it.
     var linkTools: [LinkTools]
     var linker: Linker
-    /// Where what `rayoc` and a program write goes.
-    var output: ProcessOutput
+    /// What `rayoc` and a program read and write.
+    var streams: StandardStreams
     /// The environment that `rayoc`, clang and a program run in.
     var environment: [String: String]
     /// What may stop the command, where the command is the whole work of this process.
     var stopRequests: StopRequests?
 
-    /// Has `rayoc` check the source file at `path`, and returns what `rayoc` wrote to its standard error, where
-    /// `output` captures it.
-    func check(_ path: consuming String) async throws(CommandError) -> String {
+    /// Has `rayoc` check the source file at `path`.
+    func check(_ path: consuming String) async throws(CommandError) {
         try await runCompiler(["--check", "--", path])
     }
 
     /// Has `rayoc` compile the source file at `path` to object code in `mode`, and runs `body` on the object file,
-    /// which is removed once `body` ends. Returns what `body` returns, and what `rayoc` wrote to its standard error,
-    /// where `output` captures it.
+    /// which is removed once `body` ends. Returns what `body` returns.
     func compile<Value>(
         _ path: borrowing String,
         mode: borrowing BuildMode,
         _ body: borrowing (URL) async throws(CommandError) -> Value,
-    ) async throws(CommandError) -> (value: Value, errors: String) {
+    ) async throws(CommandError) -> Value {
         // `rayoc` names each mode by an option of its own.
         let modeOption = mode.rawValue
 
@@ -46,15 +44,10 @@ struct Toolchain {
         return try await Self.withTemporaryDirectory { directory throws(CommandError) in
             // Have `rayoc` write the object file inside the directory, so it goes with the directory.
             let objectFile = directory.appendingPathComponent("program.o")
-            let errors = try await runCompiler([modeOption, "-o", objectFile.path, "--", copy path])
+            try await runCompiler([modeOption, "-o", objectFile.path, "--", copy path])
 
-            // Run the body on the object file; what `rayoc` wrote comes before why the body stopped, if it did.
-            do throws(CommandError) {
-                return (try await body(objectFile), errors)
-            } catch {
-                // A body that stops does so after what `rayoc` wrote.
-                throw error.after(errors)
-            }
+            // Run the body on the object file.
+            return try await body(objectFile)
         }
     }
 
@@ -89,31 +82,21 @@ struct Toolchain {
         throw .failed(errors.isEmpty ? failure : "\(failure):\n\(errors)")
     }
 
-    /// Links the object file at `objectFile` into a temporary executable, runs it, and removes it.
-    func linkAndRun(_ objectFile: consuming URL) async throws(CommandError) -> CommandResult {
+    /// Links the object file at `objectFile` into a temporary executable, runs it, and removes it. Returns the exit
+    /// code that a shell gives the run.
+    func linkAndRun(_ objectFile: consuming URL) async throws(CommandError) -> Int32 {
         try await Self.withTemporaryDirectory { directory throws(CommandError) in
             // Link the executable inside the directory, so it goes with the directory once the run ends.
             let executable = directory.appendingPathComponent(Executable.fileName("program"))
             try await link(objectFile, to: executable)
 
-            // Run it, and give how it ended and what of its output was captured.
-            let run = try await runProgram(executable)
-            return CommandResult(
-                exitCode: run.termination.exitCode,
-                output: run.output,
-                errors: run.errors,
-            )
+            // Run it to its end.
+            return try await runProgram(executable).exitCode
         }
     }
 
-    /// Runs the user's program at `executable` to completion, with what it writes captured or sent on as `output`
-    /// asks.
-    private func runProgram(_ executable: consuming URL) async throws(CommandError) -> ProcessRun {
-        // A program whose output is captured isn't attached to the terminal.
-        guard output == .inherited else {
-            return try await runCapturingOutput(executable)
-        }
-
+    /// Runs the user's program at `executable` to completion on the command's streams, and returns how it ended.
+    private func runProgram(_ executable: consuming URL) async throws(CommandError) -> Termination {
         // Take the interrupts typed at the terminal back once the program has ended.
         defer {
             stopRequests?.takeInterruptsBack()
@@ -121,34 +104,22 @@ struct Toolchain {
 
         // An attached program gets those interrupts, which are its own while it runs.
         let program = childProcess(executable, arguments: [])
-        let termination = try await runToEnd(consume program) { stopRequests?.leaveInterruptsToProgram() }
-        return ProcessRun(termination: termination, output: "", errors: "")
+        return try await runToEnd(consume program) { stopRequests?.leaveInterruptsToProgram() }
     }
 
-    /// Runs `rayoc` with `arguments`, and returns what it wrote to its standard error, where `output` captures it,
-    /// or fails as `rayoc` ended when it doesn't compile the file.
-    private func runCompiler(_ arguments: consuming [String]) async throws(CommandError) -> String {
+    /// Runs `rayoc` with `arguments` on the command's streams, and fails as `rayoc` ended when it doesn't compile the
+    /// file.
+    private func runCompiler(_ arguments: consuming [String]) async throws(CommandError) {
         // Without `rayoc` there is nothing to compile with.
         guard Self.isExecutableFile(compiler) else {
             throw .failed("can't find rayoc at '\(compiler.path)'")
         }
 
-        // Run `rayoc`, and go on or stop as it ended.
-        let run = try await runSendingOutput(compiler, arguments: arguments)
-        try stopIfInterrupted(run.termination)
-        switch run.termination {
-        // A `rayoc` that compiled the file leaves the command to go on.
-        case .exited(0):
-            return run.errors
-        // A file that `rayoc` doesn't compile ends the command as `rayoc` ended.
-        case .exited(let exitCode):
-            throw .compileFailed(exitCode: exitCode, errors: run.errors)
-        // A `rayoc` that a signal or an exception ended couldn't say so, so `rayo` says how it ended.
-        case .signaled, .raisedException:
-            throw .compileFailed(
-                exitCode: run.termination.exitCode,
-                errors: run.errors + "rayo: rayoc \(run.termination)\n",
-            )
+        // Run `rayoc`, and go on only where it compiled the file.
+        let termination = try await runToEnd(childProcess(compiler, arguments: arguments))
+        try stopIfInterrupted(termination)
+        guard termination == .exited(0) else {
+            throw .compileFailed(termination)
         }
     }
 
@@ -242,20 +213,7 @@ struct Toolchain {
         return exists && !isDirectory.boolValue && FileManager.default.isExecutableFile(atPath: path)
     }
 
-    /// Runs `executable` to completion, with what it writes captured or sent on as `output` asks.
-    private func runSendingOutput(
-        _ executable: consuming URL,
-        arguments: consuming [String] = [],
-    ) async throws(CommandError) -> ProcessRun {
-        switch output {
-        case .captured:
-            try await runCapturingOutput(executable, arguments: arguments)
-        case .inherited:
-            ProcessRun(termination: try await runAttached(executable, arguments: arguments), output: "", errors: "")
-        }
-    }
-
-    /// Runs `executable` to completion, and returns how it ended and what it wrote.
+    /// Runs the tool at `executable` to completion, and returns how it ended and what it wrote.
     private func runCapturingOutput(
         _ executable: consuming URL,
         arguments: consuming [String] = [],
@@ -271,11 +229,16 @@ struct Toolchain {
             try await runOnHost { try Data().write(to: errorFile) }
 
             // Run the process on those files, with nothing to read, and give what it wrote.
+            let files = try await runOnHost {
+                StandardStreams(
+                    input: .nullDevice,
+                    output: try FileHandle(forWritingTo: outputFile),
+                    error: try FileHandle(forWritingTo: errorFile),
+                )
+            }
             var process = childProcess(copy executable, arguments: copy arguments)
+            process.streams = files
             process.leadsProcessGroup = true
-            process.standardInput = FileHandle.nullDevice
-            process.standardOutput = try await runOnHost { try FileHandle(forWritingTo: outputFile) }
-            process.standardError = try await runOnHost { try FileHandle(forWritingTo: errorFile) }
             let termination = try await runToEnd(process)
             return ProcessRun(
                 termination: termination,
@@ -289,14 +252,6 @@ struct Toolchain {
     /// a message in another encoding.
     private static func text(of file: consuming URL) async throws(CommandError) -> String {
         String(decoding: try await runOnHost { try Data(contentsOf: file) }, as: UTF8.self)
-    }
-
-    /// Runs `executable` to completion on `rayo`'s own standard input, output and error, and returns how it ended.
-    private func runAttached(
-        _ executable: consuming URL,
-        arguments: consuming [String],
-    ) async throws(CommandError) -> Termination {
-        try await runToEnd(childProcess(executable, arguments: arguments))
     }
 
     /// Fails as cancelled where an interrupt ended a tool, as `termination` tells, and stops the command.
@@ -325,10 +280,14 @@ struct Toolchain {
         return try await runOnHost { try ended.get() }
     }
 
-    /// The process that runs `executable` with `arguments` in the toolchain's environment, on `rayo`'s own standard
-    /// input, output and error.
+    /// The process that runs `executable` with `arguments` in the toolchain's environment, on the command's streams.
     private func childProcess(_ executable: consuming URL, arguments: consuming [String]) -> ChildProcess {
-        ChildProcess(executable: executable, arguments: arguments, environment: environment)
+        ChildProcess(
+            executable: executable,
+            arguments: arguments,
+            environment: environment,
+            streams: streams,
+        )
     }
 
     /// Runs `body` on a new, empty directory, and removes the directory once `body` ends.
@@ -366,7 +325,7 @@ struct Toolchain {
     }
 }
 
-/// How a process that `Toolchain` ran ended, and what it wrote, where that was captured.
+/// How a tool that `Toolchain` ran ended, and what it wrote.
 private struct ProcessRun {
     var termination: Termination
     var output: String

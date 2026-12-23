@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct WideningTests {
     // `small` widens as a `let`'s value, an argument, a returned value, an assigned value and a field's value. The

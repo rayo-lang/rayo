@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct FixedWidthIntegerTests {
     // Each local holds its type's smallest or largest value, and prints it through the conversion to `Int` or `UInt`

@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct StaticFunctionTests {
     @Test(arguments: [["--debug"], ["--release"]])

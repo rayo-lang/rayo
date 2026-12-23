@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct ImplicitCopyTests {
     // An initializer's arguments and an array literal's elements take an Int, a UInt or a Bool from a local that is

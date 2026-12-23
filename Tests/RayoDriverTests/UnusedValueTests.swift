@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct UnusedValueTests {
     @Test("'_ =' drops a value on purpose, which is still computed")
