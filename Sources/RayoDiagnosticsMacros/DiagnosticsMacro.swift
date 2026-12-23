@@ -135,7 +135,7 @@ public struct DiagnosticsMacro: MemberMacro {
         let cases = enumDecl.memberBlock.members.compactMap { $0.decl.as(EnumCaseDeclSyntax.self) }
         let entries = cases.map { CodeEntry.read($0, reporting: &errors) }
 
-        // Compare the numbers of those that have one.
+        // Report each number that an earlier entry has.
         errors += duplicateNumbers(in: entries.compactMap(\.self))
         return entries
     }

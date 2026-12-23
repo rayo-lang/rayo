@@ -53,7 +53,7 @@ struct MessageTemplate {
 
     /// The source text inside `expression`, when it is a one-line string literal without interpolation.
     private static func plainSource(of expression: ExprSyntax) -> String? {
-        // Only a literal between single quotation marks, without `#`, counts.
+        // Only a one-line literal, between `"` and without `#`, counts.
         guard let literal = expression.as(StringLiteralExprSyntax.self), literal.openingPounds == nil,
               literal.openingQuote.tokenKind == .stringQuote else {
             return nil
@@ -148,7 +148,7 @@ struct MessageTemplate {
             return nil
         }
 
-        // It goes on for as long as its characters may.
+        // It ends before the first character that can't continue it.
         var end = start + 1
         while end < scalars.count, scalars[end].properties.isXIDContinue {
             end += 1

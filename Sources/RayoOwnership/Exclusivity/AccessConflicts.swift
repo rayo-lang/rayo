@@ -86,6 +86,7 @@ struct AccessConflicts {
         // Gather the errors, each with the borrows that cause it.
         var conflicts: [(code: ErrorCode, borrows: [SourceLocation])] = []
         for id in live.sorted() {
+            // Find the access that is live.
             guard let held = accesses[id] else {
                 preconditionFailure("a\(id.index) is live, but nothing begins it")
             }
