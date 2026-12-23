@@ -459,7 +459,7 @@ struct WhenChecker: ~Copyable {
         _ statement: borrowing Bool,
         guardReads: borrowing Set<String>,
     ) -> IfValue.Branch? {
-        // Leave out the names that only the guard reads, which it took for itself.
+        // Leave out the names that only the guard reads, which it bound in its own scope.
         let uses = BranchUses(of: arm.body)
         let onlyInGuard = (copy guardReads).subtracting(uses.read).subtracting(uses.assigned)
         let used = Set(group.patterns[0].bindings.map(\.name)).subtracting(onlyInGuard)
@@ -497,7 +497,7 @@ struct WhenChecker: ~Copyable {
             return move.map { [.expression($0)] } ?? []
         }
 
-        // Move a consumed subject out of its place first, so each name takes its part of the moved value.
+        // Declare a local to hold a consumed subject, which each pattern's branch moves in before it binds the names.
         var owner: Subject?
         if let move {
             guard let held = held(consume move, kind: .let) else {
