@@ -106,6 +106,23 @@ struct CompilerTests {
         #expect(files.readPaths == ["start.rayo", "player.rayo"])
     }
 
+    @Test(arguments: [CompilerInvocation.Dump.checked, .ir])
+    func `a dump says which file each position is in, after the first file's`(dump: CompilerInvocation.Dump) {
+        // Give each file a value at a position of its own.
+        var files = InMemoryFileSystem([
+            "start.rayo": Array("func main() { print(score(7)) }".utf8),
+            "player.rayo": Array("func score(_ n: Int) -> Int {\n    n\n}".utf8),
+        ])
+        let invocation = CompilerInvocation(path: "start.rayo", additionalFiles: ["player.rayo"], output: .dump(dump))
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.errors.isEmpty)
+
+        // The call lies in the first file, and the parameter's use in the second.
+        #expect(result.standardOutput.contains("@1:21-1:29"))
+        #expect(result.standardOutput.contains("@#1 2:5-2:6"))
+        #expect(!result.standardOutput.contains("@2:5-2:6"))
+    }
+
     @Test func `diagnostics use the file and position of the failing declaration`() {
         var files = InMemoryFileSystem([
             "start.rayo": Array("func main() { helper() }".utf8),

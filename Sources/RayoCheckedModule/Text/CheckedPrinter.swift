@@ -4,7 +4,7 @@ import RayoSource
 ///
 /// Struct and enum declarations come first, followed by the entry point and the functions it reaches.
 /// Each function lists its locals before its statements. Indentation shows how expressions nest.
-/// Each expression ends with its type and source range.
+/// Each expression ends with its type and source range, which names the file by its index where it isn't the first.
 ///
 /// ```
 /// func "main.main()"() -> Void {
@@ -64,7 +64,7 @@ public struct CheckedPrinter: ~Copyable {
         lines.append(header + " {")
         for (index, local) in body.locals.enumerated() {
             let declared = "\(local.kind.keyword) %\(index) \(local.name): \(local.kind.spelling(of: local.type))"
-            lines.append("  \(declared) \(text(of: local.range))")
+            lines.append("  \(declared) \(local.range.dumpText)")
         }
         write(body.statements, depth: 1)
         lines += ["}", ""]
@@ -83,7 +83,7 @@ public struct CheckedPrinter: ~Copyable {
             line("expression", depth)
             write(value, depth: depth + 1)
         case .binding(let local, let range, let value):
-            line("bind %\(local.index) \(text(of: range))", depth)
+            line("bind %\(local.index) \(range.dumpText)", depth)
             if let value {
                 write(value, depth: depth + 1)
             }
@@ -122,7 +122,7 @@ public struct CheckedPrinter: ~Copyable {
     /// holds under it.
     private mutating func write(_ expression: CheckedExpr, depth: Int) {
         // The expression itself.
-        line("\(head(of: expression.kind)): \(expression.type) \(text(of: expression.range))", depth)
+        line("\(head(of: expression.kind)): \(expression.type) \(expression.range.dumpText)", depth)
 
         // What it holds.
         switch expression.kind {
@@ -247,23 +247,23 @@ public struct CheckedPrinter: ~Copyable {
         let steps = place.steps.map { step in
             switch step {
             case .field(let index, let range):
-                " .\(index) \(text(of: range))"
+                " .\(index) \(range.dumpText)"
             case .payload(let variant, let index, let range):
-                " .\(variant.name)[\(index)] \(text(of: range))"
+                " .\(variant.name)[\(index)] \(range.dumpText)"
             case .element(_, let count, let range):
-                " [of \(count)] \(text(of: range))"
+                " [of \(count)] \(range.dumpText)"
             }
         }.joined()
 
         // The root, with the steps after it and the value it is reached through under it.
         switch place.root {
         case .local(let local, let range):
-            line("place %\(local.index) \(text(of: range))\(steps)", depth)
+            line("place %\(local.index) \(range.dumpText)\(steps)", depth)
         case .temporary(let value):
             line("place temporary\(steps)", depth)
             write(value, depth: depth + 1)
         case .pointee(let pointer, let range):
-            line("place pointee \(text(of: range))\(steps)", depth)
+            line("place pointee \(range.dumpText)\(steps)", depth)
             write(pointer, depth: depth + 1)
         }
 
@@ -276,10 +276,6 @@ public struct CheckedPrinter: ~Copyable {
     /// Adds `text` as a line, indented two spaces for each level of `depth`.
     private mutating func line(_ text: String, _ depth: Int) {
         lines.append(String(repeating: "  ", count: depth) + text)
-    }
-
-    private func text(of range: SourceLocation) -> String {
-        "@\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
     }
 
     /// What a call calls: `builtin` and a built-in's name, or a function's qualified name, quoted.

@@ -20,4 +20,11 @@ public struct SourceLocation: Sendable, Hashable, CustomStringConvertible {
     }
 
     public var description: String { start.description }
+
+    /// This section as a dump of the program writes it: `@2:9-2:10`, or `@#1 2:9-2:10` in a file after the first,
+    /// which the `#` and the file's index name.
+    public var dumpText: String {
+        let file = file == .compiled ? "" : "#\(file.index) "
+        return "@\(file)\(start)-\(end)"
+    }
 }
