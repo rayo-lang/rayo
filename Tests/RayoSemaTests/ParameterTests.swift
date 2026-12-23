@@ -16,24 +16,37 @@ struct ParameterTests {
         #expect(coveredText(reported, in: source) == covered)
     }
 
-    // The value is checked before the call finds the parameter or the field that takes it.
+    // The value is checked before the call finds the parameter or the field that takes it. Taking an address outside
+    // `unsafe` is an error that still leaves a value.
     @Test(arguments: [
-        ("scaled(by: nope)", []),
-        ("scaled(nope)", [ErrorCode.argumentLabel(expected: .label("by"), found: .none)]),
-        ("Scale(nope)", [.argumentLabel(expected: .label("by"), found: .none)]),
-        ("Scale(by: 1, nope)", [.argumentNamesNoField(type: "Scale")]),
+        ("scaled(by: nope)", [ErrorCode.notDeclared(name: "nope")]),
+        ("scaled(nope)", [.notDeclared(name: "nope"), .argumentLabel(expected: .label("by"), found: .none)]),
+        ("Scale(nope)", [.notDeclared(name: "nope"), .argumentLabel(expected: .label("by"), found: .none)]),
+        ("Scale(by: 1, nope)", [.notDeclared(name: "nope"), .argumentNamesNoField(type: "Scale")]),
+        ("moved(ptr(to: n))", [
+            .needsUnsafe(operation: "ptr(to:)"),
+            .argumentLabel(expected: .label("by"), found: .none),
+        ]),
+        ("Scale(by: 1, ptr(to: n))", [
+            .needsUnsafe(operation: "ptr(to:)"),
+            .argumentNamesNoField(type: "Scale"),
+        ]),
     ])
-    func `a value that fails is reported once, ahead of its argument's label`(
+    func `an error in a value is reported once, ahead of its argument's label`(
         call: consuming String,
-        labelErrors: consuming [ErrorCode],
+        expected: borrowing [ErrorCode],
     ) {
         let source = """
-            func main() { _ = \(call) }
+            func main() {
+                let n = 1
+                _ = \(call)
+                print(n)
+            }
             func scaled(by: Int) -> Int { by * 2 }
+            func moved(by: *Int) -> Int { 2 }
             struct Scale(var by: Int)
             """
-        let expected = [.notDeclared(name: "nope")] + labelErrors
-        #expect(errors(source) == expected)
+        #expect(errors(source) == copy expected)
     }
 
     @Test("a '&T' parameter is borrowed: it can't change, and an expression reads it", arguments: [

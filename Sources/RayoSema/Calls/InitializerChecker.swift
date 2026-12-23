@@ -156,7 +156,7 @@ struct InitializerChecker {
         // Check every argument, so each one's errors are reported, before any failure fails the call.
         var values: [CheckedExpr] = []
         for (argument, given) in zip(arguments, given) {
-            // An argument that gives no field was reported, and its value is checked on its own for its own errors.
+            // An argument that gives no field was reported, and its value settles on its own, for its own errors.
             guard let index = given.field else {
                 expressions.reportSettlingErrors(of: [argument.value])
                 continue

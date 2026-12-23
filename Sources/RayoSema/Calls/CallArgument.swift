@@ -7,7 +7,7 @@ struct CallArgument {
     var label: String?
     /// Where the source writes the argument, its label included.
     var location: SourceLocation
-    /// The value, or nil where checking it reported a mistake. An untyped value stays so until a parameter settles it.
+    /// The value, or nil where it failed, which was reported. An untyped value stays so until a parameter settles it.
     var value: CheckedValue?
 
     /// The value settled to the type that `expected` names, or nil where it failed or can't take the type.

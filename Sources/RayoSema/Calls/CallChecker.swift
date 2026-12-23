@@ -477,10 +477,9 @@ struct CallChecker {
         passing arguments: borrowing [Argument],
         in range: borrowing SourceLocation,
     ) -> CheckedValue? {
-        // An argument that failed was reported, and leaves no call to wait for a type.
+        // An argument that fails leaves no call to wait for a type.
         let checked = checked(arguments)
-        guard checked.allSatisfy({ $0.value != nil }) else {
-            reportErrors(of: checked)
+        guard values(of: checked) != nil else {
             return nil
         }
 
@@ -500,18 +499,22 @@ struct CallChecker {
         passing arguments: borrowing [Argument],
         in range: borrowing SourceLocation,
     ) -> CheckedExpr? {
-        // Report a call outside `unsafe`, and check the arguments on their own.
+        // Report a call outside `unsafe`, and check the arguments on their own. One that fails leaves no call to
+        // choose a form for.
         expressions.requireUnsafe(for: "\(Builtin.addressName)(to:)", at: range)
         let checked = checked(arguments, by: expressions.addressedValue(of:))
+        guard let values = values(of: checked) else {
+            return nil
+        }
 
         // A call that passes no argument binds no type, and is reported as passing too few. An argument that settles
         // to no type, such as `[]`, reports that as it settles.
-        guard let argument = checked.first else {
+        guard let value = values.first else {
             errors.report(.argumentCount(name: Builtin.addressName, takes: ArgumentCount(1), passes: 0), at: range)
             return nil
         }
-        guard let pointee = argument.value?.typeOrDefault else {
-            _ = argument.value.flatMap { expressions.settled($0, toward: nil, at: .operand) }
+        guard let pointee = value.typeOrDefault else {
+            _ = expressions.settled(value, toward: nil, at: .operand)
             reportErrors(of: Array(checked.dropFirst()))
             return nil
         }
@@ -726,7 +729,7 @@ struct CallChecker {
         against parameter: borrowing Parameter,
         of name: borrowing String,
     ) -> CheckedExpr? {
-        // A label other than the parameter's is reported, and fails the argument once its value is checked.
+        // A label other than the parameter's is reported, and fails the argument once its value settles.
         let isLabeledRight = argument.label == parameter.label
         if !isLabeledRight {
             let expected = ArgumentLabel(parameter.label)
@@ -734,7 +737,7 @@ struct CallChecker {
             errors.report(.argumentLabel(expected: expected, found: found), at: argument.location)
         }
 
-        // A parameter whose type isn't known was reported where it is declared; the value is checked on its own.
+        // A parameter whose type isn't known was reported where it is declared; the value settles on its own.
         guard let expected = parameter.expectation(calledAs: name, isBorrowedByOverload: false) else {
             expressions.reportSettlingErrors(of: [argument.value])
             return nil
@@ -751,11 +754,8 @@ struct CallChecker {
         for arguments: borrowing [CallArgument],
         in range: borrowing SourceLocation,
     ) -> Match? {
-        // An argument that failed was reported, and without it no candidate can be picked. The other arguments'
-        // literals are settled to their default types, for their own errors.
-        let values = arguments.compactMap(\.value)
-        guard values.count == arguments.count else {
-            reportErrors(of: arguments)
+        // Without an argument that failed, no candidate can be picked.
+        guard let values = values(of: arguments) else {
             return nil
         }
 
@@ -1026,6 +1026,20 @@ struct CallChecker {
         } else {
             .owned
         }
+    }
+
+    /// The values of `arguments`, or nil where one failed, which was reported. The others then settle on their own, for
+    /// their own errors.
+    private func values(of arguments: borrowing [CallArgument]) -> [CheckedValue]? {
+        // Settle the values that are left where one failed.
+        let values = arguments.compactMap(\.value)
+        guard values.count == arguments.count else {
+            reportErrors(of: arguments)
+            return nil
+        }
+
+        // Every argument has its value.
+        return values
     }
 
     /// Reports the errors that the values of `arguments` give as they settle, where no function's parameters take them.
