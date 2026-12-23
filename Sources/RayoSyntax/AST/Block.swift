@@ -7,7 +7,9 @@ public struct Block: Sendable {
 
     /// The expression in a block that contains exactly one expression statement.
     public var singleExpression: Expr? {
-        guard statements.count == 1, case .expression(let expr) = statements[0].kind else { return nil }
+        guard statements.count == 1, case .expression(let expr) = statements[0].kind else {
+            return nil
+        }
         return expr
     }
 

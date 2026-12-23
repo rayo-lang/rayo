@@ -321,13 +321,16 @@ extension Parser {
     /// After the `else`: a block, or an `if` that is the one statement of the block it stands for.
     private mutating func parseElse() throws(ParseFailure) -> Block {
         // An `else` without an `if` after it takes a block of its own.
-        guard current.isKeyword(.if) else { return try parseNestedBlock() }
+        guard current.isKeyword(.if) else {
+            return try parseNestedBlock()
+        }
 
         // The block an `else if` stands for is a level too, so each arm of a chain lies a level deeper than the last.
         let start = advance().location
         let nested = try parseNested { parser throws(ParseFailure) in
             Stmt(kind: .ifStmt(try parser.parseIf()), location: parser.location(from: start))
         }
+
         // The nested `if` ends with the `}` of its last block, which ends this one too.
         return Block(statements: [consume nested], closingBrace: previousTokenLocation)
     }

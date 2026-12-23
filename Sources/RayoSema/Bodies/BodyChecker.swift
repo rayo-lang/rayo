@@ -88,20 +88,12 @@ struct BodyChecker {
 
     /// Checks `statement`, giving a checked statement, or nil where one fails, for each binding of a declaration
     /// and for any other statement.
-    private func check(_ statement: Stmt) -> [CheckedStmt?] {
+    private func check(_ statement: borrowing Stmt) -> [CheckedStmt?] {
         switch statement.kind {
         case .declaration(let kind, let bindings):
             return bindings.map { bindingChecker.check($0, declaredWith: kind) }
         case .expression(let expr):
-            if case .unsafeBlock(let unsafeBlock) = expr.kind {
-                let body = BodyChecker(expressions: expressions.insideUnsafe)
-                return body.check(unsafeBlock.block).map(Optional.some)
-            }
-            if case .when(let match) = expr.unparenthesized.kind {
-                let checker = WhenChecker(expressions: expressions, range: expr.location)
-                return checker.statement(match)?.map(Optional.some) ?? [nil]
-            }
-            return [checkUnused(expr).map { .expression($0) }]
+            return checkExpressionStatement(expr)
         case .drop(let value):
             return [checkDropped(value).map { .expression($0) }]
         case .assign(let target, let op, let value):
@@ -124,20 +116,44 @@ struct BodyChecker {
         // declared as failed, so their uses report nothing more.
         case .error(let boundNames):
             errors.taints.taint()
-            for name in boundNames { expressions.names.declareFailed(name) }
+            for name in boundNames {
+                expressions.names.declareFailed(name)
+            }
             return [nil]
         }
     }
 
+    /// Checks `expr` as a statement, giving the checked statements it stands for, or nil in place of one that fails.
+    private func checkExpressionStatement(_ expr: borrowing Expr) -> [CheckedStmt?] {
+        // An `unsafe` block runs its statements where it stands.
+        if case .unsafeBlock(let unsafeBlock) = expr.kind {
+            let body = BodyChecker(expressions: expressions.insideUnsafe)
+            return body.check(unsafeBlock.block).map(Optional.some)
+        }
+
+        // A `when` runs the statements of the arm it chooses.
+        if case .when(let match) = expr.unparenthesized.kind {
+            let checker = WhenChecker(expressions: expressions, range: expr.location)
+            return checker.statement(match)?.map(Optional.some) ?? [nil]
+        }
+
+        // Any other expression gives a value that no code uses.
+        return [checkUnused(copy expr).map { .expression($0) }]
+    }
+
     /// Checks `ifExpr`, the `if` that `range` covers, as a statement, whose branches give no value.
-    private func checkIf(_ ifExpr: IfExpr, in range: SourceLocation) -> CheckedStmt? {
+    private func checkIf(_ ifExpr: borrowing IfExpr, in range: consuming SourceLocation) -> CheckedStmt? {
         // Check the condition, and each branch as a block of statements.
         let condition = expressions.check(ifExpr.condition, expecting: Expectation(.bool, at: .operand))
         let then = CheckedBranch(statements: check(ifExpr.then), value: nil)
         let otherwise = CheckedBranch(statements: ifExpr.otherwise.map { check($0) } ?? [], value: nil)
 
         // A condition that failed was reported.
-        guard let condition else { return nil }
+        guard let condition else {
+            return nil
+        }
+
+        // Build the `if` as an expression that gives no value.
         let kind = CheckedExprKind.if(condition: condition, then: then, otherwise: otherwise)
         return .expression(CheckedExpr(kind: kind, type: .void, range: range))
     }

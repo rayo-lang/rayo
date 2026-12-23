@@ -520,9 +520,14 @@ final class ModuleChecker {
 
     /// The result type that `function`, which is `id`, declares in the body of the struct `owner` where there is one,
     /// or `.givenByBody` where its body gives it.
-    private func declaredResult(of function: FuncDecl, _ id: FunctionID, insideBodyOf owner: StructID?)
-        -> DeclaredResult {
-        let isMain = allowsEntryPoint && owner == nil && function.name == "main"
+    private func declaredResult(
+        of function: borrowing FuncDecl,
+        _ id: consuming FunctionID,
+        insideBodyOf owner: borrowing StructID?,
+    ) -> DeclaredResult {
+        // Only a function outside every type can be the program's entry point.
+        let isMain = allowsEntryPoint && copy owner == nil && function.name == "main"
+
         // An implicit return determines the result type of a function without a written result.
         guard let written = function.result else {
             if !isMain, case .body(let body) = function.implementation, body.implicitReturn != nil {
@@ -530,13 +535,18 @@ final class ModuleChecker {
             }
             return .type(.void)
         }
+
         // A written type that names no type was reported where it is written.
-        guard let type = declarations.resolve(written, insideBodyOf: owner, reporting: errors) else { return .failed }
+        guard let type = declarations.resolve(written, insideBodyOf: owner, reporting: errors) else {
+            return .failed
+        }
+
         // A `main` that returns a value is reported.
         if isMain && type != .void {
             errors.report(.mainReturnsNonVoid(type: declarations.typeName(of: .void)), at: written.location)
             return .failed
         }
+
         // A result lies on the stack of the function that calls it, so one too large for it is reported.
         guard declarations.fitsOnStack(type, at: written.location, reporting: errors) else {
             return .tooLargeForStack(type)
@@ -637,22 +647,31 @@ final class ModuleChecker {
 
     /// Checks the body that `function` writes, with its parameters as its first locals, as the body of the function
     /// that `signature` declares.
-    private func checkBody(_ block: Block, of function: FuncDecl, as signature: Signature) -> BodyCheck {
+    private func checkBody(
+        _ block: borrowing Block,
+        of function: borrowing FuncDecl,
+        as signature: borrowing Signature,
+    ) -> BodyCheck {
         // Give the body a checker of its own.
-        let body = BodyChecker(module: self, function: function, declaredAs: signature)
+        let body = BodyChecker(module: self, function: copy function, declaredAs: copy signature)
 
         // Check an implicit return against the function's result type.
         if signature.result.type != .void, let value = block.implicitReturn {
             let returned = body.returned(value).flatMap { fittingWhereGivenByBody($0, of: signature) }
             let statements = body.receiverUse + body.statements(returning: returned)
-            return BodyCheck(result: bodyResult(of: signature, returning: returned),
-                             body: CheckedBody(locals: body.locals, statements: statements))
+            return BodyCheck(
+                result: bodyResult(of: signature, returning: returned),
+                body: CheckedBody(locals: body.locals, statements: statements)
+            )
         }
 
         // Any other body is checked statement by statement, and a missing `return` on a path to its end is reported.
         let statements = body.receiverUse + body.check(block)
         reportMissingReturn(from: block, as: signature)
-        return BodyCheck(result: signature.result.type, body: CheckedBody(locals: body.locals, statements: statements))
+        return BodyCheck(
+            result: signature.result.type,
+            body: CheckedBody(locals: body.locals, statements: statements)
+        )
     }
 
     /// `returned`, the single expression the body of the function that `signature` declares returns, or nil where
@@ -672,7 +691,7 @@ final class ModuleChecker {
     }
 
     /// Reports a missing return when a function that promises a value can reach its closing brace.
-    private func reportMissingReturn(from block: Block, as signature: Signature) {
+    private func reportMissingReturn(from block: borrowing Block, as signature: borrowing Signature) {
         // A function that returns Void, or whose result type failed and was reported, needs no `return`; nor does a
         // body that can't run to its end.
         guard let result = signature.result.type, result != .void,
