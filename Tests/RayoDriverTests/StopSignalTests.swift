@@ -122,6 +122,28 @@ struct StopSignalTests {
         }
     }
 
+    @Test(arguments: ["rayoc", "clang"])
+    func `a tool that an interrupt ended stops the command, though rayo got no signal itself`(tool: String) throws {
+        try withTemporaryDirectory { directory in
+            // Have the tool end itself as an interrupt would, and the tools before it do their work.
+            let interrupted = ToolStandIn([], then: .signal(SIGINT))
+            let run = if tool == "clang" {
+                try Self.link(with: interrupted, in: directory)
+            } else {
+                try RunningRayo(
+                    ["run", save("func main() {}", as: "main.rayo", in: directory)],
+                    in: directory,
+                    environment: ["RAYOC": install(interrupted, as: tool, in: directory).path],
+                )
+            }
+
+            // `rayo` ends as if the interrupt had come to it, and reports no failed tool.
+            #expect(run.end() == .signaled(SIGINT))
+            #expect(try String(contentsOf: run.errors, encoding: .utf8) == "")
+            #expect(try run.temporaryFiles() == [])
+        }
+    }
+
     @Test func `a rayo started to ignore SIGHUP, as by 'nohup', goes on after one`() throws {
         try withTemporaryDirectory { directory in
             // Start `rayo` from a shell that ignores the signal, which `rayo` inherits.
