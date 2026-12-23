@@ -21,8 +21,14 @@ struct ChildProcess {
     var standardInput: FileHandle? = nil
     var standardOutput: FileHandle? = nil
     var standardError: FileHandle? = nil
+    /// Whether the process leads a process group of its own, so that ending it early also ends the processes it
+    /// started. A process that reads the terminal stays in `rayo`'s group, the one that the terminal lets read.
+    var leadsProcessGroup = false
 
-    /// Runs the process, waits for it to end, and returns how it ended.
+    /// How long a process that is asked to end early has to do so before it is killed.
+    private static let timeToEnd = Duration.seconds(2)
+
+    /// Runs the process, waits for it to end, and returns how it ended. Cancelling the task ends the process early.
     func run() async throws -> Termination {
         // Give the process copies of the descriptors for its standard streams.
         let copies = try StreamCopies(
@@ -42,6 +48,7 @@ struct ChildProcess {
                 .path(.init(executable.path)),
                 arguments: .init(arguments),
                 environment: .custom(Self.variables(environment)),
+                platformOptions: platformOptions,
                 input: .fileDescriptor(.init(rawValue: inputDescriptor), closeAfterSpawningProcess: false),
                 output: .fileDescriptor(.init(rawValue: outputDescriptor), closeAfterSpawningProcess: false),
                 error: .fileDescriptor(.init(rawValue: errorDescriptor), closeAfterSpawningProcess: false),
@@ -56,6 +63,22 @@ struct ChildProcess {
             throw NSError(domain: "Subprocess", code: 0, userInfo: [NSLocalizedDescriptionKey: "\(error)"])
         }
         return Self.termination(status)
+    }
+
+    /// What swift-subprocess does with the process beyond running it: its process group, and how to end it early.
+    private var platformOptions: PlatformOptions {
+        // Windows sends an interrupt to every process of the console, so a process that is still there is killed.
+        var options = PlatformOptions()
+        #if !os(Windows)
+        // Ask the process to end, or its whole group.
+        if leadsProcessGroup {
+            options.processGroupID = 0
+        }
+        options.teardownSequence = [
+            .send(signal: .terminate, toProcessGroup: leadsProcessGroup, allowedDurationToNextStep: Self.timeToEnd),
+        ]
+        #endif
+        return options
     }
 
     /// A copy of the descriptor that the process gets for `stream` from `file`.

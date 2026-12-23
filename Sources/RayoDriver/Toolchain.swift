@@ -22,6 +22,8 @@ struct Toolchain {
     var output: ProcessOutput
     /// The environment that `rayoc`, clang and a program run in.
     var environment: [String: String]
+    /// What may stop the command, where the command is the whole work of this process.
+    var stopRequests: StopRequests?
 
     /// Has `rayoc` check the source file at `path`, and returns what `rayoc` wrote to its standard error, where
     /// `output` captures it.
@@ -77,7 +79,12 @@ struct Toolchain {
             let executable = directory.appendingPathComponent(Executable.fileName("program"))
             try await link(objectFile, to: executable)
 
-            // Run it, and give how it ended and what of its output was captured.
+            // Run it with the interrupts of the terminal its own, and give how it ended and what of its output was
+            // captured.
+            stopRequests?.leaveInterruptsToProgram()
+            defer {
+                stopRequests?.takeInterruptsBack()
+            }
             let run = try await runSendingOutput(executable)
             return CommandResult(exitCode: run.termination.exitCode, output: run.output, errors: run.errors)
         }
@@ -214,10 +221,11 @@ struct Toolchain {
 
             // Run the process on those files, with nothing to read, and give what it wrote.
             var process = childProcess(executable, arguments: arguments)
+            process.leadsProcessGroup = true
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = try await runOnHost { try FileHandle(forWritingTo: outputFile) }
             process.standardError = try await runOnHost { try FileHandle(forWritingTo: errorFile) }
-            let termination = try await runOnHost { try await process.run() }
+            let termination = try await runToEnd(process)
             return ProcessRun(
                 termination: termination,
                 output: try await runOnHost { try String(contentsOf: outputFile, encoding: .utf8) },
@@ -228,23 +236,22 @@ struct Toolchain {
 
     /// Runs `executable` to completion on `rayo`'s own standard input, output and error, and returns how it ended.
     private func runAttached(_ executable: URL, arguments: [String]) async throws(CommandError) -> Termination {
-        #if os(Windows)
-        // Ctrl-C and Ctrl-Break reach every process of the console, `rayo` too. `rayo` outlives them, so that it
-        // still removes its temporary files; the process inherits no handler, so it still ends by them.
-        SetConsoleCtrlHandler(ignoringInterrupts, true)
-        defer { SetConsoleCtrlHandler(ignoringInterrupts, false) }
-        #else
-        // An interrupt from the terminal reaches the process and `rayo` alike. `rayo` outlives it, so that
-        // it still removes its temporary files; a handled signal, unlike an ignored one, is reset in the process.
-        let interrupt = signal(SIGINT) { _ in }
-        let quit = signal(SIGQUIT) { _ in }
-        defer {
-            signal(SIGINT, interrupt)
-            signal(SIGQUIT, quit)
+        try await runToEnd(childProcess(executable, arguments: arguments))
+    }
+
+    /// Runs `process` to its end, and returns how it ended, or fails as cancelled where the command was.
+    private func runToEnd(_ process: ChildProcess) async throws(CommandError) -> Termination {
+        // Start nothing for a command that has stopped.
+        guard !Task.isCancelled else {
+            throw .cancelled
         }
-        #endif
-        let process = childProcess(executable, arguments: arguments)
-        return try await runOnHost { try await process.run() }
+
+        // A process that was ended early tells nothing by how it ended.
+        let ended = await Result { try await process.run() }
+        guard !Task.isCancelled else {
+            throw .cancelled
+        }
+        return try await runOnHost { try ended.get() }
     }
 
     /// The process that runs `executable` with `arguments` in the toolchain's environment, on `rayo`'s own standard
@@ -257,16 +264,34 @@ struct Toolchain {
     private static func withTemporaryDirectory<Value>(
         _ body: (URL) async throws(CommandError) -> Value,
     ) async throws(CommandError) -> Value {
-        // Make the directory, under a name no other run of rayo takes.
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("rayo-\(UUID().uuidString)", isDirectory: true)
+        // Make the directory, under a name that tells which process it belongs to and that no other takes.
+        let name = "rayo-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
         try await runOnHost {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         }
 
         // Run the body on it, and remove it whether the body returns or throws.
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer {
+            remove(directory)
+        }
         return try await body(directory)
+    }
+
+    /// Removes the temporary `directory` and what it holds.
+    private static func remove(_ directory: URL) {
+        #if os(Windows)
+        // A process that Ctrl-C ends as it ends `rayo` may hold a file open a moment longer, and Windows removes no
+        // open file, so try again for up to a second.
+        for _ in 0..<100 {
+            if (try? FileManager.default.removeItem(at: directory)) != nil {
+                return
+            }
+            Sleep(10)
+        }
+        #else
+        try? FileManager.default.removeItem(at: directory)
+        #endif
     }
 }
 
@@ -276,13 +301,6 @@ private struct ProcessRun {
     var output: String
     var errors: String
 }
-
-#if os(Windows)
-/// Handles Ctrl-C and Ctrl-Break so they don't end `rayo`, and passes every other console event on.
-private let ignoringInterrupts: PHANDLER_ROUTINE = { event in
-    WindowsBool(event == DWORD(CTRL_C_EVENT) || event == DWORD(CTRL_BREAK_EVENT))
-}
-#endif
 
 /// Runs `operation`, a call into the host's files or processes, and gives what it gives, or fails with the
 /// description of the error it throws.

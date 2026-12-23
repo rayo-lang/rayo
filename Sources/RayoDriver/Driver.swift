@@ -4,13 +4,15 @@ import RayoLLVMInstall
 /// Checks, builds and runs Rayo programs using the host toolchain.
 public enum Driver {
     /// Runs a command with the supplied compiler and environment. Pass the arguments after `rayo` and list
-    /// linker locations in search order.
+    /// linker locations in search order. Cancelling the task ends the process the command is running and removes its
+    /// temporary files. A command that one of `stopRequests` stops ends this process the same way.
     public static func run(
         _ arguments: [String],
         compiler: URL,
         processOutput: ProcessOutput = .captured,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         linkTools: [LinkTools] = [.installed],
+        stopRequests: StopRequests? = nil,
     ) async -> CommandResult {
         // Handle help and invalid arguments before starting any tools.
         let invocation: DriverInvocation
@@ -27,10 +29,19 @@ public enum Driver {
             linker: invocation.linker,
             output: processOutput,
             environment: environment,
+            stopRequests: stopRequests,
         )
         let command = CommandRun(invocation: invocation, toolchain: toolchain)
 
-        // Preserve the compiler's exit status when it rejects the source.
+        // Run the command, letting a request to stop cancel it.
+        guard let stopRequests else {
+            return await result(of: command)
+        }
+        return await stopRequests.run { await result(of: command) }
+    }
+
+    /// Runs `command`, and returns what `rayo` gives, whether the command finishes or stops with an error.
+    private static func result(of command: CommandRun) async -> CommandResult {
         do {
             return try await command.result()
         } catch {
@@ -123,6 +134,9 @@ public enum Driver {
         // A reason of rayo's own is shown as its message, after what `rayoc` wrote.
         case .failed(let message, let errors):
             CommandResult(exitCode: 1, output: "", errors: errors + "rayo: \(message)\n")
+        // Whoever cancelled the command knows why.
+        case .cancelled:
+            CommandResult(exitCode: 1, output: "", errors: "rayo: the command was cancelled\n")
         }
     }
 }
