@@ -10,6 +10,8 @@ public struct ToolStandIn: Codable {
     public enum Step: Codable {
         /// Writes the text to standard error.
         case write(String)
+        /// Writes the bytes, which may not be UTF-8, to standard error.
+        case writeBytes([UInt8])
         /// Makes an empty file at the URL.
         case touch(URL)
         /// Fails, writing why, when one of the stand-in's arguments ends in one of the suffixes.
@@ -19,7 +21,7 @@ public struct ToolStandIn: Codable {
     }
 
     /// How the stand-in ends, once its steps are done.
-    public enum End: Codable {
+    public enum End: Codable, Sendable {
         /// Exits with the code.
         case exit(Int32)
         /// Runs the tool at the URL with the stand-in's own arguments, and ends as that tool ends.
@@ -82,6 +84,9 @@ public struct ToolStandIn: Codable {
         // The text goes out at once, before anything that follows it.
         case .write(let text):
             FileHandle.standardError.write(Data(text.utf8))
+        // The bytes go out as they are.
+        case .writeBytes(let bytes):
+            FileHandle.standardError.write(Data(bytes))
         // The file shows that the stand-in ran.
         case .touch(let url):
             makeEmptyFile(at: url, as: path)

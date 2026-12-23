@@ -67,11 +67,20 @@ struct Toolchain {
         let run = try await runCapturingOutput(clang, arguments: arguments)
         try stopIfInterrupted(run.termination)
 
-        // A link that clang fails reports what clang wrote, without its last newline.
-        if run.termination.exitCode != 0 {
-            let errors = run.errors.hasSuffix("\n") ? String(run.errors.dropLast()) : run.errors
-            throw .failed("clang failed:\n\(errors)")
+        // Go on where clang linked, and else say that it failed, or how it ended where it didn't exit on its own.
+        let failure: String
+        switch run.termination {
+        case .exited(0):
+            return
+        case .exited:
+            failure = "clang failed"
+        case .signaled, .raisedException:
+            failure = "clang \(run.termination)"
         }
+
+        // Show what clang wrote, if anything, without its last newline, which on Windows may be two characters.
+        let errors = run.errors.last?.isNewline == true ? String(run.errors.dropLast()) : run.errors
+        throw .failed(errors.isEmpty ? failure : "\(failure):\n\(errors)")
     }
 
     /// Links the object file at `objectFile` into a temporary executable, runs it, and removes it.
@@ -247,10 +256,16 @@ struct Toolchain {
             let termination = try await runToEnd(process)
             return ProcessRun(
                 termination: termination,
-                output: try await runOnHost { try String(contentsOf: outputFile, encoding: .utf8) },
-                errors: try await runOnHost { try String(contentsOf: errorFile, encoding: .utf8) },
+                output: try await Self.text(of: outputFile),
+                errors: try await Self.text(of: errorFile),
             )
         }
+    }
+
+    /// What a process wrote to `file`, with each part that isn't UTF-8 replaced by U+FFFD: a tool may write a path or
+    /// a message in another encoding.
+    private static func text(of file: URL) async throws(CommandError) -> String {
+        String(decoding: try await runOnHost { try Data(contentsOf: file) }, as: UTF8.self)
     }
 
     /// Runs `executable` to completion on `rayo`'s own standard input, output and error, and returns how it ended.
