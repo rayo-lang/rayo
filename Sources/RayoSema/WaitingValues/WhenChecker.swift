@@ -427,7 +427,7 @@ struct WhenChecker: ~Copyable {
         guard let name, case .named(.structure(let id)) = type, let cases = declarations.types.cases(of: id),
               let index = cases.firstIndex(where: { $0.name == name }),
               arguments == nil || arguments?.count == cases[index].fields.count else {
-            errors.report(.invalidPattern(name: type.description), at: syntax.location)
+            reportInvalidPattern(at: syntax.location, naming: name, in: type)
             return nil
         }
 
@@ -463,6 +463,21 @@ struct WhenChecker: ~Copyable {
             }
         }
         return hasFailed ? nil : result
+    }
+
+    /// Reports a pattern, written at `range`, that matches no case of `type`, unless it names one that failed to parse,
+    /// which was reported there.
+    private func reportInvalidPattern(
+        at range: borrowing SourceLocation,
+        naming name: borrowing String?,
+        in type: borrowing RayoType,
+    ) {
+        if let name = copy name, case .named(.structure(let id)) = copy type,
+           declarations.hasFailedMember(named: name, of: id) {
+            errors.taints.taint()
+        } else {
+            errors.report(.invalidPattern(name: type.description), at: copy range)
+        }
     }
 
     private func add(

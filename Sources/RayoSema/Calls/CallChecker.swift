@@ -124,18 +124,18 @@ struct CallChecker {
         passing arguments: [Argument],
         in range: SourceLocation,
     ) -> CheckedExpr? {
+        // A function or a case of the name whose declaration failed was reported there, and might have been the one the
+        // call means, so the call fails, tainting its body.
+        guard !declarations.hasFailedMember(named: name, of: id) else {
+            errors.taints.taint()
+            return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
+        }
+
         // A case without a payload is a value, which can't be called.
         let candidates = declarations.staticFunctions(named: name, of: id)
         if declarations.types.cases(of: id)?.contains(where: { $0.name == name && $0.fields.isEmpty }) == true,
            candidates.count == 1 {
             return reachingNothing(reporting: .calledEmptyCase(name: name), at: nameRange, passing: arguments)
-        }
-
-        // A function of the name whose declaration failed was reported there, and might have been the one the call
-        // means, so the call fails, tainting its body.
-        guard !declarations.hasFailedMember(named: name, of: id) else {
-            errors.taints.taint()
-            return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
         }
 
         // A method is called on a value of the struct, and the struct has no other member of the name.

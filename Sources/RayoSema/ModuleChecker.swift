@@ -297,7 +297,8 @@ final class ModuleChecker {
         return main
     }
 
-    /// Declares the static functions and methods in the body of `declaration`, which declares the struct `id`.
+    /// Declares the static functions and methods in the body of `declaration`, which declares the struct `id`, and the
+    /// names of the functions and cases that failed to parse there.
     private func declareMembers(of declaration: borrowing Declaration, in id: borrowing StructID) {
         // Declare each function with a Rayo body.
         let members = declaration.members.lazy.map(\.kind)
@@ -310,9 +311,17 @@ final class ModuleChecker {
 
         // A function of the body that failed to parse might have been the one a call means.
         for case .failed(let member) in members {
-            guard case .function(_, _, .body) = member.parts, let name = member.name else {
+            guard member.kind == .function, let name = member.name else {
                 continue
             }
+            declarations.declareFailedMember(named: name, of: copy id)
+        }
+
+        // So might a case.
+        guard case .enumeration(let type) = declaration.kind else {
+            return
+        }
+        for name in type.failedCases.compactMap({ $0?.text }) {
             declarations.declareFailedMember(named: name, of: copy id)
         }
     }
@@ -602,10 +611,7 @@ final class ModuleChecker {
             }
             return function.name == "main"
         case .failed(let failed):
-            guard case .function(_, _, .body) = failed.parts else {
-                return false
-            }
-            return failed.name == nil || failed.name == "main"
+            return failed.kind == .function && (failed.name == nil || failed.name == "main")
         case .structure,
             .enumeration:
             return false

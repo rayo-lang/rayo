@@ -45,8 +45,21 @@ extension ImplicitMember: TypeWaitingValue {
         return declarations.staticFunctions(named: name, of: id).first
     }
 
+    /// Whether the member might be one of `type`, an enum, that failed to parse, whose uses report nothing more.
+    fileprivate func mayHaveFailed(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        guard Self.isSupported(in: type), case .named(.structure(let id)) = copy type else {
+            return false
+        }
+        return declarations.hasFailedMember(named: name, of: id)
+    }
+
     /// Whether the arguments fit an enum case or an initializer of the expected type.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
+        // Nothing says what a member that failed to parse takes.
+        if mayHaveFailed(in: type, among: declarations) {
+            return true
+        }
+
         // A case is called where it has a payload, and only there.
         if let signature = caseSignature(in: type, among: declarations) {
             guard signature.parameters.isEmpty == (arguments == nil) else {
@@ -91,8 +104,15 @@ private struct ImplicitMemberChecker {
             return failed(member, reporting: .implicitMemberWithoutType(name: member.name), at: member.nameRange)
         }
 
-        // A case makes a value of its enum from its payload.
+        // A member that failed to parse was reported there, so its use fails, tainting its body.
         let declarations = expressions.module.declarations
+        if member.mayHaveFailed(in: type, among: declarations) {
+            errors.taints.taint()
+            expressions.reportSettlingErrors(of: member.argumentValues)
+            return nil
+        }
+
+        // A case makes a value of its enum from its payload.
         if let signature = member.caseSignature(in: type, among: declarations) {
             if signature.parameters.isEmpty && member.arguments != nil {
                 return failed(member, reporting: .calledEmptyCase(name: member.name))
