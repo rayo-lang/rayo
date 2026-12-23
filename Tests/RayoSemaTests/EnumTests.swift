@@ -160,6 +160,10 @@ struct EnumTests {
         (".on(mutable x)", [.invalidPattern(name: "Int")]),
         (".on(consume x)", [.invalidPattern(name: "Int")]),
         (".on(copy x)", [.invalidPattern(name: "Int")]),
+        (".on(-x)", [.invalidPattern(name: "Int")]),
+        (".on([x])", [.invalidPattern(name: "Int")]),
+        ("on(x)", [.invalidPattern(name: "E")]),
+        (".pair(on(x), _)", [.invalidPattern(name: "Int")]),
         ("x", [.invalidPattern(name: "E")]),
     ])
     func `a name that a failed pattern binds is reported by no use of it`(pattern: String, expected: [ErrorCode]) {
@@ -242,10 +246,11 @@ struct EnumTests {
         #expect(errors(source) == others + [.alreadyDeclared(name: "x"), .alreadyDeclared(name: "y")])
     }
 
-    @Test func `a name that a pattern can't bind is free for a local of the arm's body`() {
+    @Test(arguments: ["red", "on(red)"])
+    func `a name that a pattern can't bind is free for a local of the arm's body`(pattern: String) {
         let source = """
-            enum E { case red, blue }
-            func f(_ e: &E) { when &e { red { let red = 5; _ = red } .blue {} } }
+            enum E { case on(Int), blue }
+            func f(_ e: &E) { when &e { \(pattern) { let red = 5; _ = red } .blue {} } }
             """
         #expect(errors(source) == [.invalidPattern(name: "E")])
     }
@@ -309,6 +314,18 @@ struct EnumTests {
             """
         #expect(errors(source) == [
             .invalidPattern(name: "E"), .typeMismatch(expected: "Bool", found: "Int"),
+        ])
+    }
+
+    @Test func `a field that a pattern names hides no error where a static function can't reach it`() {
+        let source = """
+            enum E { case on(Int), off }
+            struct S(let n: Int) {
+                static func f(_ e: &E) { when &e { n { _ = n } else {} } }
+            }
+            """
+        #expect(errors(source) == [
+            .invalidPattern(name: "E"), .instanceMemberInStaticBody(name: "n", type: .named("S")),
         ])
     }
 

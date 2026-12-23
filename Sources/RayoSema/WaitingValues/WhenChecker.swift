@@ -715,7 +715,7 @@ struct WhenChecker: ~Copyable {
     }
 }
 
-/// A name written alone in a pattern, apart from the names of its cases.
+/// A name that a pattern writes, apart from the names of its cases.
 private struct PatternName {
     let identifier: Identifier
     /// Whether the name stands where a pattern binds one: bare, inside a case's payload.
@@ -729,19 +729,17 @@ private extension Expr {
         switch unparenthesized.kind {
         case .name(.unqualified, let identifier):
             identifier.text == "_" ? [] : [PatternName(identifier: identifier, isBound: insidePayload)]
-        // Only a case has a payload, so the arguments of any other call hold no patterns.
-        case .call(let callee, let arguments):
-            callee.unparenthesized.unqualifiedName == nil
-                ? arguments.flatMap { $0.value.patternNames(insidePayload: true) }
-                : []
-        // The mark says how the subject is taken, so a name can't be bound with one.
-        case .copy(let marked),
-            .consume(let marked),
-            .reference(let marked),
-            .mutableReference(let marked):
-            marked.patternNames()
+        // Only a case has a payload.
+        case .call(let callee, let arguments) where callee.unparenthesized.unqualifiedName == nil:
+            arguments.flatMap { $0.value.patternNames(insidePayload: true) }
+        // Any other expression, such as a name with a mark, binds none of the names in it.
         default:
-            []
+            children.flatMap { child -> [PatternName] in
+                guard case .expression(let part) = child else {
+                    return []
+                }
+                return part.patternNames()
+            }
         }
     }
 }

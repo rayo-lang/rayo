@@ -162,22 +162,32 @@ final class NameScopes {
     /// Reports `name`, written at `range`, where it names an instance member of the body's struct, or `self`, which
     /// the body of a static function can't reach, and gives a failed match. Gives nil where it names none.
     private func unreachableInstanceMember(named name: String, at range: SourceLocation) -> NameMatch? {
-        guard let owner, selfParameter == nil else { return nil }
+        guard let code = unreachableInstanceMemberError(for: name) else {
+            return nil
+        }
+        module.errors.report(code, at: range)
+        return .failed
+    }
+
+    /// The error of using `name` in the body of a static function where it names an instance member of the body's
+    /// struct, or `self`, and nil where it names neither.
+    private func unreachableInstanceMemberError(for name: String) -> ErrorCode? {
+        // Only a static function has a struct and no `self`.
+        guard let owner, selfParameter == nil else {
+            return nil
+        }
+        if name == Keyword.`self`.rawValue {
+            return .selfInStaticFunction
+        }
+
+        // The struct's fields and methods are its instance members.
         let declarations = module.declarations
         let isInstanceMember = declarations.hasField(named: name, of: owner)
             || !declarations.methods(named: name, of: owner).isEmpty
-        let typeName = declarations.typeName(of: .named(.structure(owner)))
-        let code: ErrorCode? = if name == Keyword.`self`.rawValue {
-            .selfInStaticFunction
-        } else if isInstanceMember {
-            .instanceMemberInStaticBody(name: name, type: typeName)
-        } else {
-            nil
+        guard isInstanceMember else {
+            return nil
         }
-
-        guard let code else { return nil }
-        module.errors.report(code, at: range)
-        return .failed
+        return .instanceMemberInStaticBody(name: name, type: declarations.typeName(of: .named(.structure(owner))))
     }
 
     /// The place of the body's `self`, which the source names at `range`, or nil where the body has none.
@@ -283,10 +293,10 @@ final class NameScopes {
         declareInInnermostBlock(name, as: .failed(holdsName: true))
     }
 
-    /// Where `name` finds no declaration, makes its uses in the innermost block report nothing more. The name stays
-    /// free for a local.
+    /// Where nothing declares `name`, makes its uses in the innermost block report nothing more. The name stays free
+    /// for a local.
     func silenceIfUndeclared(_ name: String) {
-        guard ordinaryMatch(for: name) == nil else {
+        guard ordinaryMatch(for: name) == nil, unreachableInstanceMemberError(for: name) == nil else {
             return
         }
         declareInInnermostBlock(name, as: .failed(holdsName: false))
