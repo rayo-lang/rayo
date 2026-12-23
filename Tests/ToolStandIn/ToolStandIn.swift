@@ -63,38 +63,35 @@ public struct ToolStandIn: Codable {
     /// Does the steps, as the stand-in installed at `path`, with `arguments`, the arguments it was run with, and
     /// ends as `end` says.
     public func run(as path: String, arguments: [String]) -> Never {
-        // Do each step in order; a refused argument ends the run there.
+        // Do each step in order; one that fails ends the run there.
         for step in steps {
-            switch step {
-            // The text goes out at once, before anything that follows it.
-            case .write(let text):
-                FileHandle.standardError.write(Data(text.utf8))
-            // The file shows that the stand-in ran, so a stand-in that can't write it fails the run, and says why.
-            // `FileManager.createFile` renames a temporary file into place, and returns false unreported where
-            // Windows refuses the rename, so the file is written in place.
-            case .touch(let url):
-                do {
-                    try Data().write(to: url)
-                } catch {
-                    FileHandle.standardError.write(Data("\(path): can't write '\(url.path)': \(error)\n".utf8))
-                    Foundation.exit(1)
-                }
-            // An argument the tool wasn't meant to be given fails the run, and says which.
-            case .refuseArguments(let suffixes):
-                if let refused = Self.firstArgument(of: arguments, endingIn: suffixes) {
-                    FileHandle.standardError.write(Data("\(path): given '\(refused)'\n".utf8))
-                    Foundation.exit(1)
-                }
-            // A standard input that can't be read, or that holds something, fails the run, and says which.
-            case .requireEmptyStandardInput:
-                if let problem = Self.standardInputProblem() {
-                    FileHandle.standardError.write(Data("\(path): \(problem)\n".utf8))
-                    Foundation.exit(1)
-                }
-            }
+            Self.perform(step, as: path, arguments: arguments)
         }
 
+        // End as a test asked.
         finish(as: path, arguments: arguments)
+    }
+
+    /// Does `step`, as the stand-in installed at `path` run with `arguments`.
+    private static func perform(_ step: Step, as path: String, arguments: [String]) {
+        switch step {
+        // The text goes out at once, before anything that follows it.
+        case .write(let text):
+            FileHandle.standardError.write(Data(text.utf8))
+        // The file shows that the stand-in ran.
+        case .touch(let url):
+            makeEmptyFile(at: url, as: path)
+        // An argument the tool wasn't meant to be given fails the run, and says which.
+        case .refuseArguments(let suffixes):
+            if let refused = firstArgument(of: arguments, endingIn: suffixes) {
+                fail(as: path, "given '\(refused)'")
+            }
+        // A standard input that can't be read, or that holds something, fails the run, and says which.
+        case .requireEmptyStandardInput:
+            if let problem = standardInputProblem() {
+                fail(as: path, problem)
+            }
+        }
     }
 
     /// Ends the stand-in installed at `path` as `end` says, handing `arguments` on to a tool that `end` names.
@@ -103,22 +100,9 @@ public struct ToolStandIn: Codable {
         // The code is the stand-in's own.
         case .exit(let code):
             Foundation.exit(code)
-        // The tool runs on the stand-in's own standard input, output and error.
+        // The tool ends the stand-in as it ends.
         case .handOff(let tool):
-            let process = Process()
-            process.executableURL = tool
-            process.arguments = arguments
-            do {
-                try process.run()
-            } catch {
-                // A tool that can't start ends the stand-in as a shell ends a command it can't run.
-                FileHandle.standardError.write(Data("\(path): can't run '\(tool.path)': \(error)\n".utf8))
-                Foundation.exit(127)
-            }
-            process.waitUntilExit()
-            // A tool that a signal ended ends the stand-in by the same signal, as if the tool had run in its place.
-            if process.terminationReason == .uncaughtSignal { Self.end(by: process.terminationStatus) }
-            Foundation.exit(process.terminationStatus)
+            Self.handOff(to: tool, as: path, arguments: arguments)
         // The signal is the stand-in's own.
         case .signal(let signal):
             Self.end(by: signal)
@@ -132,6 +116,44 @@ public struct ToolStandIn: Codable {
             Foundation.exit(1)
         #endif
         }
+    }
+
+    /// Runs `tool` with `arguments` on the stand-in's own standard input, output and error, and ends the stand-in
+    /// installed at `path` as the tool ends.
+    private static func handOff(to tool: URL, as path: String, arguments: [String]) -> Never {
+        // Start the tool; one that can't start ends the stand-in as a shell ends a command it can't run.
+        let process = Process()
+        process.executableURL = tool
+        process.arguments = arguments
+        do {
+            try process.run()
+        } catch {
+            fail(as: path, "can't run '\(tool.path)': \(error)", exitCode: 127)
+        }
+
+        // Wait for the tool, and end as it ended: by the signal that ended it, or with its exit code.
+        process.waitUntilExit()
+        if process.terminationReason == .uncaughtSignal {
+            end(by: process.terminationStatus)
+        }
+        Foundation.exit(process.terminationStatus)
+    }
+
+    /// Makes an empty file at `url`, for the stand-in installed at `path`, which fails where it can't.
+    private static func makeEmptyFile(at url: URL, as path: String) {
+        // `FileManager.createFile` renames a temporary file into place, and returns false unreported where Windows
+        // refuses the rename, so the file is written in place.
+        do {
+            try Data().write(to: url)
+        } catch {
+            fail(as: path, "can't write '\(url.path)': \(error)")
+        }
+    }
+
+    /// Ends the stand-in installed at `path` with `exitCode`, once it has written `problem` to standard error.
+    private static func fail(as path: String, _ problem: String, exitCode: Int32 = 1) -> Never {
+        FileHandle.standardError.write(Data("\(path): \(problem)\n".utf8))
+        Foundation.exit(exitCode)
     }
 
     /// Ends the process by `signal`; a signal that the process handles, and so doesn't end it, ends it with 128 plus

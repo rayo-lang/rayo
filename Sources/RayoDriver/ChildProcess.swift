@@ -25,9 +25,11 @@ struct ChildProcess {
     /// Runs the process, waits for it to end, and returns how it ended.
     func run() async throws -> Termination {
         // Give the process copies of the descriptors for its standard streams.
-        let copies = try StreamCopies(input: Self.copy(for: standardInput, stream: .input),
-                                      output: Self.copy(for: standardOutput, stream: .output),
-                                      error: Self.copy(for: standardError, stream: .error))
+        let copies = try StreamCopies(
+            input: Self.copy(for: standardInput, stream: .input),
+            output: Self.copy(for: standardOutput, stream: .output),
+            error: Self.copy(for: standardError, stream: .error),
+        )
         let inputDescriptor = copies.input.descriptor
         let outputDescriptor = copies.output.descriptor
         let errorDescriptor = copies.error.descriptor
@@ -37,7 +39,8 @@ struct ChildProcess {
         let status: TerminationStatus
         do {
             status = try await Subprocess.run(
-                .path(.init(executable.path)), arguments: .init(arguments),
+                .path(.init(executable.path)),
+                arguments: .init(arguments),
                 environment: .custom(Self.variables(environment)),
                 input: .fileDescriptor(.init(rawValue: inputDescriptor), closeAfterSpawningProcess: false),
                 output: .fileDescriptor(.init(rawValue: outputDescriptor), closeAfterSpawningProcess: false),
