@@ -21,32 +21,51 @@ struct ChildProcess {
     var standardInput: FileHandle? = nil
     var standardOutput: FileHandle? = nil
     var standardError: FileHandle? = nil
+    /// Whether the process leads a process group of its own, so that ending it early also ends the processes it
+    /// started. A process that reads the terminal stays in `rayo`'s group, the one that the terminal lets read.
+    var leadsProcessGroup = false
 
-    /// Runs the process, waits for it to end, and returns how it ended.
-    func run() async throws -> Termination {
+    /// How long a process that is asked to end early has to do so before it is killed.
+    static let timeToEnd = Duration.seconds(2)
+
+    /// Runs the process, waits for it to end, and returns how it ended. Calls `whenStarted` once the process runs.
+    /// Cancelling the task ends the process early, with the rest of a process group it leads.
+    func run(whenStarted: () -> Void = {}) async throws -> Termination {
         // Give the process copies of the descriptors for its standard streams.
-        let copies = try StreamCopies(input: Self.copy(for: standardInput, stream: .input),
-                                      output: Self.copy(for: standardOutput, stream: .output),
-                                      error: Self.copy(for: standardError, stream: .error))
+        let copies = try StreamCopies(
+            input: Self.copy(for: standardInput, stream: .input),
+            output: Self.copy(for: standardOutput, stream: .output),
+            error: Self.copy(for: standardError, stream: .error),
+        )
         let inputDescriptor = copies.input.descriptor
         let outputDescriptor = copies.output.descriptor
         let errorDescriptor = copies.error.descriptor
         var openCopies = Optional(copies)
 
-        // Run the process on them, in exactly its environment.
+        // Run the process on them, in exactly its environment, and leave nothing of a cancelled one behind.
+        var processID: ProcessIdentifier?
+        defer {
+            await endGroupIfCancelled(ledBy: processID)
+        }
         let status: TerminationStatus
         do {
             status = try await Subprocess.run(
-                .path(.init(executable.path)), arguments: .init(arguments),
+                .path(.init(executable.path)),
+                arguments: .init(arguments),
                 environment: .custom(Self.variables(environment)),
+                platformOptions: platformOptions,
                 input: .fileDescriptor(.init(rawValue: inputDescriptor), closeAfterSpawningProcess: false),
                 output: .fileDescriptor(.init(rawValue: outputDescriptor), closeAfterSpawningProcess: false),
                 error: .fileDescriptor(.init(rawValue: errorDescriptor), closeAfterSpawningProcess: false),
-            ) { _ in
+            ) { execution in
                 // A started process has descriptors of its own, and Windows lets another process inherit a copy while
                 // it is open, so the copies close as soon as this one starts. swift-subprocess would close only the
                 // handle a Windows descriptor holds, so the copies close themselves.
                 _ = openCopies.take()
+
+                // Tell who waits for the start.
+                processID = execution.processIdentifier
+                whenStarted()
             }.terminationStatus
         } catch {
             // swift-subprocess says what went wrong in its description, and not in its localized one.
@@ -54,6 +73,60 @@ struct ChildProcess {
         }
         return Self.termination(status)
     }
+
+    /// What swift-subprocess does with the process beyond running it: its process group, and how to end it early.
+    private var platformOptions: PlatformOptions {
+        // Windows has neither process groups nor signals. What asks `rayo` to stop there reaches the process too, so
+        // one that is still there is killed, as the options have it by default.
+        var options = PlatformOptions()
+        #if !os(Windows)
+        // Put the process in the group it is to be in.
+        if leadsProcessGroup {
+            options.processGroupID = 0
+        }
+
+        // Ask it to end, or its whole group, before killing it.
+        options.teardownSequence = [
+            .send(signal: .terminate, toProcessGroup: leadsProcessGroup, allowedDurationToNextStep: Self.timeToEnd),
+        ]
+        #endif
+        return options
+    }
+
+    /// Waits for what is left of the process group that the ended process `leader` led to end too, and kills what
+    /// doesn't in time. Does nothing unless the task was cancelled, and the process led a group.
+    private func endGroupIfCancelled(ledBy leader: ProcessIdentifier?) async {
+        #if !os(Windows)
+        guard Task.isCancelled, leadsProcessGroup, let leader else {
+            return
+        }
+
+        // The group was asked to end with its leader. A killed process ends at once, but where nothing clears it away,
+        // as in some containers, its group stays, so the wait for it is limited too.
+        let group = leader.value
+        if await !Self.groupEnds(group, within: Self.timeToEnd) {
+            kill(-group, SIGKILL)
+            _ = await Self.groupEnds(group, within: Self.timeToEnd)
+        }
+        #endif
+    }
+
+    #if !os(Windows)
+    /// Whether every process of `group` ends within `limit`.
+    private static func groupEnds(_ group: pid_t, within limit: Duration) async -> Bool {
+        // A task of its own can wait even though the command's task was cancelled.
+        await Task {
+            let deadline = ContinuousClock.now + limit
+            while kill(-group, 0) == 0 {
+                guard ContinuousClock.now < deadline else {
+                    return false
+                }
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            return true
+        }.value
+    }
+    #endif
 
     /// A copy of the descriptor that the process gets for `stream` from `file`.
     private static func copy(for file: FileHandle?, stream: StandardStream) throws -> DescriptorCopy {

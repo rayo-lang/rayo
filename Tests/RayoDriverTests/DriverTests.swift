@@ -185,6 +185,36 @@ struct DriverTests {
             #expect(try FileManager.default.contentsOfDirectory(atPath: temporary.path) == [])
         }
     }
+
+    @Test func `Ctrl-C while clang links ends rayo, which removes its temporary files`() throws {
+        try withTemporaryDirectory { directory in
+            // Put a clang beside a `rayo`, which raises Ctrl-C.
+            let bin = directory.appendingPathComponent("toolchain", isDirectory: true)
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            let copy = bin.appendingPathComponent("rayo.exe")
+            try FileManager.default.copyItem(at: builtProduct("rayo"), to: copy)
+            _ = try install(ToolStandIn([], then: .interruptConsole), as: "clang", in: bin)
+
+            // `rayo` keeps its temporary files where TMP names, and compiles with the `rayoc` that RAYOC names.
+            let temporary = directory.appendingPathComponent("temporary", isDirectory: true)
+            try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+            let environment = ProcessInfo.processInfo.environment
+                .setting("TMP", to: temporary.path)
+                .setting("TEMP", to: temporary.path)
+                .setting("RAYOC", to: builtProduct("rayoc").path)
+
+            // The run ends with the code Windows gives a process that Ctrl-C ends.
+            _ = try save("func main() {}", as: "main.rayo", in: directory)
+            let exitCode = try rayoOnConsoleOfItsOwn(
+                ["run", "main.rayo"],
+                in: directory,
+                environment: environment,
+                running: copy,
+            )
+            #expect(exitCode == 0xC000_013A)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: temporary.path) == [])
+        }
+    }
     #else
     @Test(arguments: ["check", "build", "run"])
     func `a rayoc that a signal ends fails the command, as a shell reports it, with how rayoc ended`(

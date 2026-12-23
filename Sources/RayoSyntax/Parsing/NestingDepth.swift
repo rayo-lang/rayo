@@ -6,14 +6,15 @@ public enum NestingKind {
     case typeBody
     /// Each array nested inside another array adds one level, including arrays inferred from literals.
     case arrayType
+    /// Each `*` of a written type adds one level, wherever in the type it is.
+    case pointerType
 
     /// Bounds recursion in the parser and type checker and the work of computing nested array layouts.
     public var maximumDepth: Int {
         switch self {
         case .expression:
             10_000
-        case .typeBody,
-            .arrayType:
+        case .typeBody, .arrayType, .pointerType:
             64
         }
     }
@@ -26,6 +27,7 @@ struct NestingDepth: ~Copyable {
 
     private var typeBodyDepth = 0
     private var arrayTypeDepth = 0
+    private var pointerTypeDepth = 0
 
     /// Counts the levels below the root of the expression being measured.
     var levels: Int {
@@ -36,21 +38,31 @@ struct NestingDepth: ~Copyable {
     mutating func enter(_ kind: borrowing NestingKind) -> Bool {
         switch kind {
         case .expression:
-            guard record(levels: 1) else {
-                return false
-            }
-            expressionDepth += 1
+            enterExpression()
         case .typeBody:
-            guard typeBodyDepth < kind.maximumDepth else {
-                return false
-            }
-            typeBodyDepth += 1
+            Self.enter(&typeBodyDepth, upTo: kind.maximumDepth)
         case .arrayType:
-            guard arrayTypeDepth < kind.maximumDepth else {
-                return false
-            }
-            arrayTypeDepth += 1
+            Self.enter(&arrayTypeDepth, upTo: kind.maximumDepth)
+        case .pointerType:
+            Self.enter(&pointerTypeDepth, upTo: kind.maximumDepth)
         }
+    }
+
+    /// Enters one level of an expression or a block, and includes it in the measurement, if it fits.
+    private mutating func enterExpression() -> Bool {
+        guard record(levels: 1) else {
+            return false
+        }
+        expressionDepth += 1
+        return true
+    }
+
+    /// Enters one level of the construct that `depth` counts, unless it is already at `limit`.
+    private static func enter(_ depth: inout Int, upTo limit: borrowing Int) -> Bool {
+        guard depth < limit else {
+            return false
+        }
+        depth += 1
         return true
     }
 
@@ -62,6 +74,8 @@ struct NestingDepth: ~Copyable {
             typeBodyDepth -= 1
         case .arrayType:
             arrayTypeDepth -= 1
+        case .pointerType:
+            pointerTypeDepth -= 1
         }
     }
 

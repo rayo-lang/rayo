@@ -276,6 +276,56 @@ struct ArrayTypeNestingTests {
     }
 }
 
+/// How many levels deep a written type may nest pointer types.
+private let pointerTypeLimit = NestingKind.pointerType.maximumDepth
+
+/// Types whose pointers nest a level past the limit, each as the text before the `*` that passes it and the text
+/// after that `*`.
+private let pointerTypesPastTheLimit = [
+    (String(repeating: "*", count: pointerTypeLimit), "Int"),
+    ("*[1 of " + String(repeating: "*", count: pointerTypeLimit - 1), "Int]"),
+]
+
+struct PointerTypeNestingTests {
+    @Test(arguments: everyOutputButTheCheckedModule + [.dump(.checked)])
+    private func `every stage takes a pointer type as deep as the limit`(output: CompilerInvocation.Output) {
+        let type = String(repeating: "*", count: pointerTypeLimit) + "Int"
+        let result = run(output, on: "func f(p: \(type)) -> \(type) { p }\nfunc main() {}\n")
+        #expect(result.exitCode == 0, "\(result.errors)")
+    }
+
+    @Test(arguments: typePlaces, pointerTypesPastTheLimit)
+    private func `a pointer type a level past the limit is reported once, at its star, wherever it is written`(
+        place: (before: String, after: String),
+        type: (before: String, after: String),
+    ) {
+        // Write the type in its place.
+        let codeBefore = place.before + type.before
+        let diagnostics = run(.check, on: codeBefore + "*" + type.after + place.after).diagnostics
+
+        // The error is where the limit is passed.
+        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: pointerTypeLimit)])
+        #expect(diagnostics.first?.range?.start.offset == codeBefore.utf8.count)
+    }
+
+    @Test func `the error names the limit, which is 64 levels`() {
+        let type = String(repeating: "*", count: 65) + "Int"
+        let diagnostics = run(.check, on: "func f(p: \(type)) {}\nfunc main() {}\n").diagnostics
+        #expect(diagnostics.map(\.code.message) == ["the code nests more than 64 levels deep"])
+    }
+
+    @Test(arguments: [pointerTypeLimit + 1, 800_000])
+    private func `a pointer type past the limit fails alone, and the compile goes on after it`(levels: Int) {
+        let type = String(repeating: "*", count: levels) + "Int"
+        let source = "func f(p: \(type)) {}\nfunc main() {}\nfunc g() { copy }\n"
+        let diagnostics = run(.check, on: source).diagnostics
+        #expect(diagnostics.map(\.code) == [
+            .nestingTooDeep(limit: pointerTypeLimit),
+            .missingCopiedName(found: .token("}")),
+        ])
+    }
+}
+
 /// The file up to the statements of `main`.
 private let programUpToMainBody = "func main() {\n"
 
