@@ -25,10 +25,12 @@ struct TypeTests {
 
     @Test(arguments: [1, 8, 32, 64])
     func `an integer value of any width converts to an integer whose width it carries`(width: Int) throws {
+        // Make an integer of the width, and convert it.
         let bench = Workbench()
         let type = bench.context.typeMaker.integerType(bitWidth: width)
         let value = try #require(AnyIntValue(type.constant(1)))
 
+        // The value and its type both give the width.
         #expect(value.bitWidth == width)
         #expect(type.bitWidth == width)
         #expect(type.anyType.text == "i\(width)")

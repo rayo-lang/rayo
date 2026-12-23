@@ -50,11 +50,14 @@ extension FunctionEmitter {
         into destination: consuming Place?,
         with builder: borrowing Builder,
     ) {
+        // Read the pointer and the count that the call passes.
         guard let start = PointerValue(whole(value(of: pointer, with: builder), with: builder)),
               let steps = AnyIntValue(whole(value(of: count, with: builder), with: builder))
         else {
             preconditionFailure("the IR gives 'advanced(by:)' a non-pointer or a non-Int")
         }
+
+        // The values lie end to end, so point at the element at the count.
         let moved = builder.elementPointer(to: steps, of: types.llvmType(pointee), at: start)
         keep(moved.anyValue, in: destination, with: builder)
     }

@@ -16,7 +16,7 @@ struct ControlFlowTests {
         bench.builder.position(atEndOf: otherwise)
         bench.builder.unreachable()
 
-        // Each block ends in its branch.
+        // The first two blocks end in their branches, and the last in `unreachable`.
         try bench.module.verify()
         #expect(function.text == """
             define void @f(i1 %0) {

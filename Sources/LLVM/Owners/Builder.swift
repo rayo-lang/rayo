@@ -103,20 +103,29 @@ public struct Builder: ~Copyable {
 
     /// Builds `trunc`, which keeps the low bits of `value` that `type` holds. `type` must be narrower than `value`.
     public func truncate<To: IntegerTypeHandle>(_ value: some IntegerHandle, to type: To) -> To.Value {
+        // LLVM has no `trunc` to the same width or to a wider one.
         precondition(type.bitWidth < value.bitWidth, "LLVM truncates an integer only to a narrower one")
+
+        // Build the conversion.
         return integer(LLVMBuildTrunc(ref, value.anyValue.ref, type.anyType.ref, ""))
     }
 
     /// Builds `zext`, which pads `value` with zero bits to the width of `type`. `type` must be wider than `value`.
     public func zeroExtend<To: IntegerTypeHandle>(_ value: some IntegerHandle, to type: To) -> To.Value {
+        // LLVM has no `zext` to the same width or to a narrower one.
         precondition(type.bitWidth > value.bitWidth, "LLVM zero-extends an integer only to a wider one")
+
+        // Build the conversion.
         return integer(LLVMBuildZExt(ref, value.anyValue.ref, type.anyType.ref, ""))
     }
 
     /// Builds `sext`, which pads `value` with copies of its top bit to the width of `type`. `type` must be wider than
     /// `value`.
     public func signExtend<To: IntegerTypeHandle>(_ value: some IntegerHandle, to type: To) -> To.Value {
+        // LLVM has no `sext` to the same width or to a narrower one.
         precondition(type.bitWidth > value.bitWidth, "LLVM sign-extends an integer only to a wider one")
+
+        // Build the conversion.
         return integer(LLVMBuildSExt(ref, value.anyValue.ref, type.anyType.ref, ""))
     }
 

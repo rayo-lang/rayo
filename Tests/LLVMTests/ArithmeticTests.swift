@@ -106,7 +106,8 @@ struct ArithmeticTests {
         let minusOne = bench.int64.constant(-1)
         bench.builder.return(bench.builder.add(minusOne, bench.int64.constant(.max)))
 
-        // LLVM writes each constant as a signed value, and works out the sum as it builds it.
+        // LLVM writes a constant as a signed value, or an i1 as `true` or `false`, and works out the sum as it
+        // builds it.
         try bench.module.verify()
         #expect(minusOne.anyValue.text == "i64 -1")
         #expect(bench.bool.constant(1).anyValue.text == "i1 true")
@@ -161,7 +162,7 @@ struct ArithmeticTests {
     }
 
     @Test func `a constant of an integer whose width the program decides holds the low bits of its value`() {
-        // Make a type wider than a word, and one narrower than the value it is given.
+        // Make a type wider than a word, and one that can't hold its value as a signed integer.
         let bench = Workbench()
         let int128 = bench.context.typeMaker.integerType(bitWidth: 128)
         let int8 = bench.context.typeMaker.integerType(bitWidth: 8)
