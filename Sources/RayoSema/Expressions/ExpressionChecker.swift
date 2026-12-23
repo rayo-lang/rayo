@@ -462,8 +462,8 @@ struct ExpressionChecker {
         }
         if checkedOp == .equal || checkedOp == .notEqual, settledLeft.type == settledRight.type,
            case .named(.structure(let id)) = settledLeft.type, let cases = module.declarations.types.cases(of: id),
-           settledLeft.type.isImplicitlyCopyable || isEmptyCase(leftExpr, among: cases)
-               || isEmptyCase(rightExpr, among: cases) {
+           settledLeft.type.isImplicitlyCopyable || isEmptyCase(leftExpr, of: settledLeft.type)
+               || isEmptyCase(rightExpr, of: settledLeft.type) {
             let tag = EnumCase.tagType(forCount: cases.count)
             guard let lhs = tagValue(of: settledLeft, as: tag), let rhs = tagValue(of: settledRight, as: tag)
             else {
@@ -474,7 +474,9 @@ struct ExpressionChecker {
         return binary(checkedOp, settledLeft, settledRight, spelled: op.rawValue, in: range).map { .typed($0) }
     }
 
-    private func isEmptyCase(_ expression: borrowing Expr, among cases: borrowing [EnumCase]) -> Bool {
+    /// Whether `expression` names a case of the enum `type` that has no payload.
+    private func isEmptyCase(_ expression: borrowing Expr, of type: borrowing RayoType) -> Bool {
+        // Only a name can be a case's.
         guard case .name(let qualification, let identifier) = expression.unparenthesized.kind else {
             return false
         }
@@ -491,7 +493,11 @@ struct ExpressionChecker {
             }
         }
 
-        return cases.contains { $0.name == identifier.text && $0.fields.isEmpty }
+        // Find the member that the enum has of the name.
+        guard case .statics(let statics)? = module.declarations.typeMember(named: identifier.text, of: copy type) else {
+            return false
+        }
+        return statics.enumCase?.isEmpty ?? false
     }
 
     private func tagValue(of value: consuming CheckedExpr, as tag: consuming ScalarType) -> CheckedExpr? {
@@ -528,14 +534,21 @@ struct ExpressionChecker {
     /// The enum that `base` names, where `name` is one of its cases, or may be one that failed to parse. A qualified
     /// case such as `State.idle` produces a value even when it starts a longer expression.
     private func enumType(ofCase name: borrowing String, on base: borrowing Expr) -> RayoType? {
-        guard case .named(.structure(let id))? = names.type(namedBy: base),
-              let cases = module.declarations.types.cases(of: id),
-              cases.contains(where: { $0.name == name })
-              || module.declarations.hasFailedMember(named: copy name, of: id) else {
+        // Only an enum has cases.
+        guard let type = names.type(namedBy: base), case .named(.structure(let id)) = type, id.kind != .structure else {
             return nil
         }
 
-        return .named(.structure(id))
+        // Find what the enum has of the name.
+        return switch module.declarations.typeMember(named: name, of: type) {
+        case .statics(let statics)?:
+            statics.enumCase == nil ? nil : type
+        case .failed?:
+            type
+        case .initializers?,
+            nil:
+            nil
+        }
     }
 
     /// Checks an expression that names a place under the given rules. The flag says whether the place goes on into
@@ -603,6 +616,8 @@ struct ExpressionChecker {
         // A function or a type is no place.
         case .functions, .addressBuiltin:
             noPlace(reporting: rules.error(naming: .function, name), at: range)
+        case .method(let type):
+            noPlace(reporting: rules.error(naming: .method(of: type), name), at: range)
         case .type:
             noPlace(reporting: rules.error(naming: .type, name), at: range)
 
@@ -709,7 +724,7 @@ struct ExpressionChecker {
             return nil
         }
 
-        switch module.declarations.member(named: name, of: holder.type) {
+        switch module.declarations.instanceMember(named: name, of: holder.type, for: .ordinary) {
         // A field is the part of its base's place that holds it, where the rules admit it here; one they don't was
         // reported.
         case .field(let index, let field)?:
@@ -739,10 +754,17 @@ struct ExpressionChecker {
         case .pointerMethod?:
             errors.report(rules.error(naming: .function, name), at: nameRange)
             return nil
+        case .methods?:
+            errors.report(rules.error(naming: .method(of: typeName(of: holder.type)), name), at: nameRange)
+            return nil
 
-        // A type's initializers are no property of a value of it, and nor is a name the type lacks.
-        case .initializers?,
-            nil:
+        // A declaration that failed might have been the member's, and was reported there.
+        case .failed?:
+            errors.taints.taint()
+            return nil
+
+        // The type has no member of the name.
+        case nil:
             reportNoProperty(named: name, at: nameRange, of: holder.type)
             return nil
         }
@@ -1041,6 +1063,8 @@ extension ExpressionChecker: PlaceRules {
             .underscoreValue
         case .function:
             .functionAsValue(name: name)
+        case .method(let type):
+            .methodAsValue(name: name, type: type)
         case .type:
             .typeAsValue(name: name)
         }

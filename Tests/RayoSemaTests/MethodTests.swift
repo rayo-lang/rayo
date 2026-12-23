@@ -113,6 +113,40 @@ struct MethodBodyTests {
         #expect(errorLines(inStructBody: members) == [error])
     }
 
+    @Test(arguments: [
+        ("func f(_ s: S) { let q = s.hit }", "2:32: error[E0427]: 'hit' is a method of S, not a value"),
+        ("func f() { let q = hit }", "2:24: error[E0427]: 'hit' is a method of S, not a value"),
+        ("static func f() { let q = hit }", "2:31: error[E0427]: 'hit' is a method of S, not a value"),
+        ("mutating func f() { self.hit = 1 }", "2:30: error[E0428]: 'hit' is a method of S, so it can't change"),
+        ("mutating func f() { hit = 1 }", "2:25: error[E0428]: 'hit' is a method of S, so it can't change"),
+        ("static func f() { hit = 1 }", "2:23: error[E0428]: 'hit' is a method of S, so it can't change"),
+    ])
+    func `a method that is named and not called is reported as a method`(function: String, error: String) {
+        #expect(errorLines(inStructBody: "    \(function)\n    func hit() -> Int { 1 }") == [error])
+    }
+
+    @Test func `an enum's method that is named and not called is reported as a method`() {
+        #expect(diagnostics("""
+            enum E {
+                case idle
+                func hit() -> Int { 1 }
+            }
+            func f(_ e: E) { let q = e.hit }
+            """).map(\.code) == [.methodAsValue(name: "hit", type: "E")])
+    }
+
+    @Test func `a method whose declaration failed reports nothing more where it is named and not called`() {
+        let enemy = """
+            struct Enemy(var hp: Int) {
+                func boss(hp: ) -> Int { 1 }
+                func grunt() { let q = boss }
+            }
+            """
+        let lines = errorLines(inMain: "let e = Enemy(hp: 1)\nlet q = e.boss", beside: enemy)
+        #expect(lines.count == 1)
+        #expect(lines.allSatisfy { $0.contains("error[E0109]") })
+    }
+
     @Test func `with a program's function of the name, a static function's body calls it, not the method`() {
         // The program's function returns `Int` and the method `Bool`, so a call of the method would be a type error.
         let source = """

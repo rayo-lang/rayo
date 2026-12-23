@@ -203,7 +203,7 @@ extension Signature {
             lentTemporary: .unsupported,
         )
         self.init(
-            name: Member.initializerName,
+            name: TypeMember.initializerName,
             target: .filledArray,
             parameters: [parameter],
             result: .type(.array(count: count, element: element)),

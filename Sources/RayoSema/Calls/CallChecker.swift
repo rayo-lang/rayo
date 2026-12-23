@@ -63,9 +63,11 @@ struct CallChecker {
             typeCall(of: type, named: name, at: nameRange, passing: arguments, in: range)
 
         // The name's functions are the call's candidates, and a method among them is called on the body's `self`.
-        case .functions(let functions):
+        case .functions(let candidates):
             call(
-                among: functions,
+                among: candidates,
+                writtenAs: name,
+                at: nameRange,
                 named: name,
                 passing: arguments,
                 in: range,
@@ -76,9 +78,10 @@ struct CallChecker {
         case .addressBuiltin:
             addressCall(passing: arguments, in: range)
 
-        // A local or a field of `self` can't be called.
+        // A local or a field of `self` can't be called, and a call finds a method among the functions.
         case .inScope(.local),
-            .instanceField:
+            .instanceField,
+            .method:
             reachingNothing(reporting: .notAFunction(name: name), at: nameRange, passing: arguments)
 
         // A local, a function or a struct whose declaration failed was reported there.
@@ -102,8 +105,8 @@ struct CallChecker {
         in range: SourceLocation,
     ) -> CheckedExpr? {
         // A type without initializers makes no value by a call.
-        let initializerName = Member.initializerName
-        guard case .initializers(let initializers)? = declarations.member(named: initializerName, of: type) else {
+        let initializerName = TypeMember.initializerName
+        guard case .initializers(let initializers)? = declarations.typeMember(named: initializerName, of: type) else {
             let code = ErrorCode.noSuchMember(type: expressions.typeName(of: type), name: initializerName)
             return reachingNothing(reporting: code, at: nameRange, passing: arguments)
         }
@@ -119,7 +122,7 @@ struct CallChecker {
 
     /// Checks a call of one of `initializers`, which the source names as `name`, that passes `arguments`.
     func call(
-        _ initializers: Member.Initializers,
+        _ initializers: TypeMember.Initializers,
         named name: String,
         passing arguments: [some CallArgument],
         in range: SourceLocation,
@@ -144,34 +147,65 @@ struct CallChecker {
         passing arguments: borrowing [Argument],
         in range: borrowing SourceLocation,
     ) -> CheckedExpr? {
-        // A function or a case of the name whose declaration failed was reported there, and might have been the one the
-        // call means, so the call fails, tainting its body.
-        guard !declarations.hasFailedMember(named: name, of: id) else {
+        let type = RayoType.named(.structure(id))
+        switch declarations.typeMember(named: name, of: type) {
+        // The call chooses among the cases and static functions of the name.
+        case .statics(let statics)?:
+            let calledName = FunctionNamespace.staticMembers(of: id).signatureName(of: name)
+            return call(
+                among: statics.candidates,
+                writtenAs: name,
+                at: nameRange,
+                named: calledName,
+                passing: arguments,
+                in: range,
+            )
+
+        // A function or a case of the name whose declaration failed was reported there, and might have been the one
+        // the call means, so the call fails, tainting its body.
+        case .failed?:
             errors.taints.taint()
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
+
+        // A type's name calls its initializers, and the type has no static member of the name.
+        case .initializers?,
+            nil:
+            break
         }
 
-        // A case without a payload is a value, which can't be called.
-        let candidates = declarations.staticFunctions(named: name, of: id)
-        if declarations.types.cases(of: id)?.contains(where: { $0.name == name && $0.fields.isEmpty }) == true,
-           candidates.count == 1 {
-            return reachingNothing(reporting: .calledEmptyCase(name: name), at: nameRange, passing: arguments)
+        // A method is called on a value of the type, which has no other member of the name.
+        let typeName = expressions.typeName(of: type)
+        let code: ErrorCode = if case .methods? = declarations.instanceMember(named: name, of: type, for: .call) {
+            .methodThroughType(name: name, type: typeName)
+        } else {
+            .noSuchMember(type: typeName, name: name)
         }
+        return reachingNothing(reporting: code, at: nameRange, passing: arguments)
+    }
 
-        // A method is called on a value of the struct, and the struct has no other member of the name.
-        guard !candidates.isEmpty else {
-            let typeName = expressions.typeName(of: .named(.structure(id)))
-            let code: ErrorCode = if declarations.methods(named: name, of: id).isEmpty {
-                .noSuchMember(type: typeName, name: name)
-            } else {
-                .methodThroughType(name: name, type: typeName)
-            }
-            return reachingNothing(reporting: code, at: nameRange, passing: arguments)
+    /// Checks a call of one of `candidates`, whose name the source writes as `written` at `nameRange`, that passes
+    /// `arguments`. An error names the function as `name`, and a method is called on `receiver`. Reports a call that
+    /// means a case without a payload, which is a value and can't be called.
+    private func call(
+        among candidates: borrowing CallCandidates,
+        writtenAs written: borrowing String,
+        at nameRange: borrowing SourceLocation,
+        named name: borrowing String,
+        passing arguments: borrowing [Argument],
+        in range: borrowing SourceLocation,
+        receiver: consuming TypedPlace? = nil,
+    ) -> CheckedExpr? {
+        guard !candidates.meanEmptyCase(passing: arguments.count) else {
+            let code = ErrorCode.calledEmptyCase(name: copy written)
+            return reachingNothing(reporting: code, at: copy nameRange, passing: copy arguments)
         }
-
-        // Any other call chooses among the static functions of the name.
-        let calledName = FunctionNamespace.staticMembers(of: id).signatureName(of: name)
-        return call(among: candidates, named: calledName, passing: arguments, in: range)
+        return call(
+            among: candidates.functions,
+            named: copy name,
+            passing: copy arguments,
+            in: copy range,
+            receiver: receiver,
+        )
     }
 
     /// Checks `base.name(arguments)`, written at `range`, with `name` at `nameRange` and `base.name` at `calleeRange`:
@@ -191,11 +225,10 @@ struct CallChecker {
         }
 
         // A struct's value is the receiver of one of its methods.
-        if case .named(.structure(let id)) = receiver.type {
+        if case .named = receiver.type {
             return methodCall(
                 named: name,
                 at: nameRange,
-                of: id,
                 on: receiver,
                 calledAt: calleeRange,
                 passing: arguments,
@@ -209,7 +242,7 @@ struct CallChecker {
         }
 
         // Call the member, or report why it can't be called.
-        let call = switch declarations.member(named: name, of: value.type) {
+        let call = switch declarations.instanceMember(named: name, of: value.type, for: .call) {
         // A pointer's method takes the pointer the call is made through.
         case .pointerMethod(let method, let pointee)?:
             pointerMethodCall(method, of: value, pointingTo: pointee, passing: arguments, in: range)
@@ -218,8 +251,9 @@ struct CallChecker {
             .count?,
             .pointee?:
             reachingNothing(reporting: .notAFunction(name: name), at: nameRange, passing: arguments)
-        // A type's initializers aren't called through a value of the type, and any other member would be a method.
-        case .initializers?,
+        // Only a struct or an enum declares methods, so the value's type has no member of the name.
+        case .methods?,
+            .failed?,
             nil:
             missingMethodCall(
                 named: name,
@@ -233,41 +267,46 @@ struct CallChecker {
     }
 
     /// Checks `receiver.name(arguments)`, written at `range`, with `name` at `nameRange` and `receiver.name` at
-    /// `calleeRange`: a call of one of the methods `name` of the struct `id`, on `receiver`. Reports a field, a static
-    /// function or nothing of that name.
+    /// `calleeRange`: a call of one of the methods `name` of the struct or enum on `receiver`. Reports a field, a
+    /// static function, a case or nothing of that name.
     private func methodCall(
         named name: String,
         at nameRange: SourceLocation,
-        of id: StructID,
         on receiver: TypedPlace,
         calledAt calleeRange: SourceLocation,
         passing arguments: [Argument],
         in range: SourceLocation,
     ) -> CheckedExpr? {
+        switch declarations.instanceMember(named: name, of: receiver.type, for: .call) {
+        // The call chooses among the methods of the name.
+        case .methods(let candidates)?:
+            return call(among: candidates, named: name, passing: arguments, in: range, receiver: receiver)
+
         // A function of the name whose declaration failed was reported there, and might have been the one the call
         // means, so the call fails, tainting its body.
-        if declarations.hasFailedMember(named: name, of: id) {
+        case .failed?:
             errors.taints.taint()
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
+
+        // A property gives a value, which can't be called. A struct's are its fields.
+        case .field?,
+            .count?,
+            .pointee?,
+            .pointerMethod?:
+            return reachingNothing(reporting: .notAFunction(name: name), at: nameRange, passing: arguments)
+
+        case nil:
+            break
         }
 
-        // Choose among the methods of the name.
-        let candidates = declarations.methods(named: name, of: id)
-        if !candidates.isEmpty {
-            return call(among: candidates, named: name, passing: arguments, in: range, receiver: receiver)
-        }
-
-        // Without a method of the name, a field gives a value, a static function is called through the struct, and
-        // the struct has no other member.
+        // A case or a static function is called through the type, which has no other member of the name.
         let typeName = expressions.typeName(of: receiver.type)
-        let (code, codeRange): (ErrorCode, SourceLocation) = if declarations.hasField(named: name, of: id) {
-            (.notAFunction(name: name), nameRange)
-        } else if !declarations.staticFunctions(named: name, of: id).isEmpty {
-            (.staticMemberThroughValue(name: name, type: typeName), calleeRange)
-        } else {
-            (.noSuchMember(type: typeName, name: name), nameRange)
+        guard case .statics? = declarations.typeMember(named: name, of: receiver.type) else {
+            let code = ErrorCode.noSuchMember(type: typeName, name: name)
+            return reachingNothing(reporting: code, at: nameRange, passing: arguments)
         }
-        return reachingNothing(reporting: code, at: codeRange, passing: arguments)
+        let code = ErrorCode.staticMemberThroughValue(name: name, type: typeName)
+        return reachingNothing(reporting: code, at: calleeRange, passing: arguments)
     }
 
     /// Reports a call of `name`, written at `nameRange`, through a value of `type`, which has no method of that name,

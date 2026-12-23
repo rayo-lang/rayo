@@ -51,7 +51,7 @@ struct BuiltinTests {
 
 /// The initializers that `declarations` gives the prelude type `type` as its members, none where it has none.
 private func initializers(of type: RayoType, in declarations: Declarations) -> [Signature] {
-    guard case .initializers(.overloads(let initializers))? = declarations.member(named: "init", of: type) else {
+    guard case .initializers(.overloads(let initializers))? = declarations.typeMember(named: "init", of: type) else {
         return []
     }
     return initializers

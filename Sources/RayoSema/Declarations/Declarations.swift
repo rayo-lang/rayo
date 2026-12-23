@@ -11,19 +11,14 @@ struct Declarations {
     /// The machine the module is compiled for, which decides the types C's integer aliases name.
     private let target: Target
     private var functions: [String: [Signature]] = [:]
-    /// Each struct's static functions, by the name a call writes after the struct's.
-    private var staticFunctions: [StructID: [String: [Signature]]] = [:]
-    /// Each struct's methods, by the name a call writes after a value of the struct.
-    private var methods: [StructID: [String: [Signature]]] = [:]
+    /// What the body of each struct and enum declares.
+    private(set) var members: [StructID: DeclaredMembers] = [:]
     /// The module's types of every kind.
     var types = NamedTypes()
     /// The primary initializer of each struct that can be laid out.
     private var primaryInitializers: [StructID: Signature] = [:]
     /// The names of the functions whose declarations failed, whose uses report nothing more.
     private var failedFunctions: Set<String> = []
-    /// The names of the functions and enum cases whose declarations failed in each struct's body, whose uses report
-    /// nothing more.
-    private var failedMembers: [StructID: Set<String>] = [:]
 
     /// Declarations of a module whose top-level names are `names`, compiled for `target`, holding none of the module's
     /// declarations yet.
@@ -42,16 +37,19 @@ struct Declarations {
         return true
     }
 
-    /// Declares `signature` as the static function `name` of the struct `id`, unless one with its name, labels and
-    /// parameter types is declared already, and returns whether it did.
-    mutating func declareStatic(_ signature: Signature, named name: String, of id: StructID) -> Bool {
-        // Add it to the functions of its name, unless a call couldn't tell it apart from one of them.
-        let others = staticFunctions[id, default: [:]][name, default: []]
-        guard let declared = Self.adding(signature, to: others) else {
-            return false
-        }
-        staticFunctions[id, default: [:]][name] = declared
-        return true
+    /// Declares `enumCase` as a case of the enum `id`.
+    mutating func declare(_ enumCase: consuming CaseMember, of id: consuming StructID) {
+        members[id, default: DeclaredMembers()].declare(enumCase)
+    }
+
+    /// Declares `signature` as the static function `name` of the struct or enum `id`, unless a call couldn't tell it
+    /// apart from a case or another static function of the name, and returns whether it did.
+    mutating func declareStatic(
+        _ signature: consuming Signature,
+        named name: borrowing String,
+        of id: consuming StructID,
+    ) -> Bool {
+        members[id, default: DeclaredMembers()].declareStatic(signature, named: name)
     }
 
     /// `others`, functions of one name, with `signature` added, or nil where one of them takes arguments with the
@@ -60,29 +58,15 @@ struct Declarations {
         others.contains { $0.takesArguments(like: signature) } ? nil : others + [signature]
     }
 
-    /// Declares `signature` as the method `name` of the struct `id`, and returns nil, unless a method declared
+    /// Declares `signature` as the method `name` of the struct or enum `id`, and returns nil, unless a method declared
     /// already takes arguments with its labels and parameter types, which it returns, and which it isn't declared
     /// beside, whether or not the two take `self` alike.
-    mutating func declareMethod(_ signature: Signature, named name: String, of id: StructID) -> Signature? {
-        // Find a method that no call could tell apart from this one.
-        let others = methods[id, default: [:]][name, default: []]
-        if let clash = others.first(where: { $0.takesArguments(like: signature) }) {
-            return clash
-        }
-
-        // Add this one after the others of its name.
-        methods[id, default: [:]][name] = others + [signature]
-        return nil
-    }
-
-    /// The methods of the struct `id` called `name`.
-    func methods(named name: String, of id: StructID) -> [Signature] {
-        methods[id]?[name] ?? []
-    }
-
-    /// The static functions of the struct `id` called `name`.
-    func staticFunctions(named name: String, of id: StructID) -> [Signature] {
-        staticFunctions[id]?[name] ?? []
+    mutating func declareMethod(
+        _ signature: consuming Signature,
+        named name: borrowing String,
+        of id: consuming StructID,
+    ) -> Signature? {
+        members[id, default: DeclaredMembers()].declareMethod(signature, named: name)
     }
 
     /// Declares `name` as the name of a function whose declaration failed, whose uses report nothing more.
@@ -95,15 +79,10 @@ struct Declarations {
         failedFunctions.contains(name)
     }
 
-    /// Declares `name` as the name of a function or an enum case whose declaration failed in the body of the struct
-    /// `id`, whose uses report nothing more.
-    mutating func declareFailedMember(named name: String, of id: StructID) {
-        failedMembers[id, default: []].insert(name)
-    }
-
-    /// Whether the declaration of a function or an enum case called `name` failed in the body of the struct `id`.
-    func hasFailedMember(named name: String, of id: StructID) -> Bool {
-        failedMembers[id]?.contains(name) ?? false
+    /// Declares `name` as the name of a function or an enum case whose declaration failed in the body of the struct or
+    /// enum `id`, whose uses report nothing more.
+    mutating func declareFailedMember(named name: consuming String, of id: consuming StructID) {
+        members[id, default: DeclaredMembers()].declareFailed(named: name)
     }
 
     /// Declares the function whose signature is `initializer` as the primary initializer of the struct `id`.

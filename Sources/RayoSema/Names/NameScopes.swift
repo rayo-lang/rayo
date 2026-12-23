@@ -87,7 +87,7 @@ final class NameScopes {
         case .ordinary:
             ordinaryMatch(for: name)
         }
-        let match = found ?? unreachableInstanceMember(named: name, at: range)
+        let match = found ?? unreachableMatch(for: name, at: range, use: use)
 
         // Taint the body where the name reaches a declaration that failed.
         if match?.reachesFailedDeclaration == true {
@@ -96,12 +96,11 @@ final class NameScopes {
         return match
     }
 
-    /// What a use of `name` other than a call finds. A local or parameter shadows the fields of `self`, which shadow
-    /// the struct's static functions, which shadow the module's functions and types.
+    /// What a use of `name` other than a call finds. A local or parameter shadows the fields and methods of `self`,
+    /// which shadow the struct's cases and static functions, which shadow the module's functions and types.
     private func ordinaryMatch(for name: String) -> NameMatch? {
         let inScope = entries[name].map { NameMatch.inScope($0) }
-        return inScope ?? instanceField(named: name) ?? staticMatch(for: name)
-            ?? moduleMatch(for: name, use: .ordinary)
+        return inScope ?? instanceMatch(for: name) ?? staticMatch(for: name) ?? moduleMatch(for: name, use: .ordinary)
     }
 
     /// Resolves a bare or parenthesized type name without reporting an error for a value expression.
@@ -141,91 +140,150 @@ final class NameScopes {
         return .failed
     }
 
-    /// The static functions called `name` of the body's struct, `.failed` where a function or a case of the name failed
-    /// in its body, or nil where it has none.
-    private func staticMatch(for name: String) -> NameMatch? {
+    /// The case and the static functions called `name` of the body's struct, `.failed` where a function or a case of
+    /// the name failed in its body, or nil where it has none.
+    private func staticMatch(for name: borrowing String) -> NameMatch? {
         // A body outside every type has no static functions.
         guard let owner else {
             return nil
         }
 
-        // Find a declaration that failed before the static functions, since a use might have meant it.
-        if module.declarations.hasFailedMember(named: name, of: owner) {
-            return .failed
+        // Tell what the name stands for in the body's struct.
+        return switch module.declarations.typeMember(named: name, of: .named(.structure(owner))) {
+        case .statics(let statics)?:
+            .functions(statics.candidates)
+        case .failed?:
+            .failed
+        // A call names an initializer through its type.
+        case .initializers?,
+            nil:
+            nil
         }
-        let staticFunctions = module.declarations.staticFunctions(named: name, of: owner)
-        return staticFunctions.isEmpty ? nil : .functions(staticFunctions)
     }
 
-    /// The methods called `name` of the body's `self`, or none where the body has no `self`.
-    private func methods(named name: String) -> [Signature] {
-        guard selfParameter != nil, let owner else {
-            return []
+    /// The field or the method called `name` of the body's `self`, `.failed` where a function or a case of the name
+    /// failed in its struct's body, or nil where the body has no `self` or its type has no such member.
+    private func instanceMatch(for name: borrowing String) -> NameMatch? {
+        // Look in the type of the body's `self`.
+        guard let selfParameter else {
+            return nil
         }
-        return module.declarations.methods(named: name, of: owner)
+        let type = self[selfParameter].type
+
+        // Tell what the name stands for there.
+        switch module.declarations.instanceMember(named: name, of: type, for: .ordinary) {
+        case .field(let index, let field)?:
+            return .instanceField(selfParameter: selfParameter, index: index, field)
+        case .methods?:
+            return .method(of: module.declarations.typeName(of: type))
+        case .failed?:
+            return .failed
+        // The type of a `self` is a struct or an enum, whose values have no other members.
+        case .count?,
+            .pointee?,
+            .pointerMethod?,
+            nil:
+            return nil
+        }
     }
 
     /// What a call of `name` finds among the functions. The methods of the body's `self`, its struct's static
     /// functions and the module's functions of the name are its candidates together, and the module's type of the name
     /// is found where there are none. A function or a case of the name that failed in the struct's body fails the call.
     private func functionMatch(for name: String) -> NameMatch? {
-        // Find the struct's static functions. One of the name that failed, or a case that did, might have been the one
-        // the call means.
-        let staticMatch = staticMatch(for: name)
-        if case .failed? = staticMatch {
-            return .failed
-        }
-        let staticFunctions: [Signature] = if case .functions(let found)? = staticMatch {
-            found
-        } else {
-            []
+        // Find the methods of the body's `self`. A declaration that failed might have been the one the call means.
+        var functions: [Signature] = []
+        if let selfParameter {
+            switch module.declarations.instanceMember(named: name, of: self[selfParameter].type, for: .call) {
+            case .methods(let methods)?:
+                functions = methods
+            case .failed?:
+                return .failed
+            // A property can't be called.
+            case .field?,
+                .count?,
+                .pointee?,
+                .pointerMethod?,
+                nil:
+                break
+            }
         }
 
-        // Join the struct's functions with the module's, and find the module's type where there are none.
+        // Add the static functions of its struct.
+        var shareNameWithEmptyCase = false
+        switch staticMatch(for: name) {
+        case .functions(let statics)?:
+            functions += statics.functions
+            shareNameWithEmptyCase = statics.shareNameWithEmptyCase
+        case .failed?:
+            return .failed
+        default:
+            break
+        }
+
+        // Add the module's functions, or find its type of the name where there are no functions.
         let moduleMatch = moduleMatch(for: name, use: .call)
-        let members = methods(named: name) + staticFunctions
-        guard !members.isEmpty else {
+        if case .functions(let found)? = moduleMatch {
+            functions += found.functions
+        } else if functions.isEmpty, let moduleMatch {
             return moduleMatch
         }
-        return switch moduleMatch {
-        case .functions(let functions)?:
-            .functions(members + functions)
-        default:
-            .functions(members)
-        }
-    }
-
-    /// Reports `name`, written at `range`, where it names an instance member of the body's struct, or `self`, which
-    /// the body of a static function can't reach, and gives a failed match. Gives nil where it names none.
-    private func unreachableInstanceMember(named name: String, at range: SourceLocation) -> NameMatch? {
-        guard let code = unreachableInstanceMemberError(for: name) else {
+        guard !functions.isEmpty || shareNameWithEmptyCase else {
             return nil
         }
-        module.errors.report(code, at: range)
-        return .failed
+        return .functions(CallCandidates(functions, sharingNameWithEmptyCase: shareNameWithEmptyCase))
     }
 
-    /// The error of using `name` in the body of a static function where it names an instance member of the body's
-    /// struct, or `self`, and nil where it names neither.
-    private func unreachableInstanceMemberError(for name: String) -> ErrorCode? {
+    /// What `name`, written at `range`, finds where it names an instance member of the body's struct, or `self`, which
+    /// the body of a static function can't reach. Reports a member that code with a value of the struct could use so.
+    private func unreachableMatch(
+        for name: borrowing String,
+        at range: borrowing SourceLocation,
+        use: borrowing NameUse,
+    ) -> NameMatch? {
+        guard let (match, error) = unreachableMatch(for: name, use: use) else {
+            return nil
+        }
+        if let error {
+            module.errors.report(error, at: copy range)
+        }
+        return match
+    }
+
+    /// What `name` finds where it names an instance member of the struct of a static function's body, or `self`, with
+    /// the error of naming it there, or nil where it names neither.
+    private func unreachableMatch(
+        for name: borrowing String,
+        use: borrowing NameUse,
+    ) -> (match: NameMatch, error: ErrorCode?)? {
         // Only a static function has a struct and no `self`.
         guard let owner, selfParameter == nil else {
             return nil
         }
 
-        // Report `self` itself, which such a function lacks.
-        if name == Keyword.`self`.rawValue {
-            return .selfInStaticFunction
+        // Give the error of `self` itself, which such a function lacks.
+        if copy name == Keyword.`self`.rawValue {
+            return (.failed, .selfInStaticFunction)
         }
 
-        // The struct's fields and methods are its instance members.
-        let declarations = module.declarations
-        let isInstanceMember = declarations.hasField(named: name, of: owner)
-            || !declarations.methods(named: name, of: owner).isEmpty
-        guard isInstanceMember else {
+        // Find the member that a value of the struct has.
+        let type = RayoType.named(.structure(owner))
+        let typeName = module.declarations.typeName(of: type)
+        let unreachable = ErrorCode.instanceMemberInStaticBody(name: copy name, type: typeName)
+        switch module.declarations.instanceMember(named: name, of: type, for: use) {
+        case .field?:
+            return (.failed, unreachable)
+        // A method that isn't called is no value anywhere.
+        case .methods?:
+            return copy use == .call ? (.failed, unreachable) : (.method(of: typeName), nil)
+        case .failed?:
+            return (.failed, nil)
+        case .count?,
+            .pointee?,
+            .pointerMethod?,
+            nil:
             return nil
         }
-        return .instanceMemberInStaticBody(name: name, type: declarations.typeName(of: .named(.structure(owner))))
     }
 
     /// The place of the body's `self`, which the source names at `range`, or nil where the body has none.
@@ -299,12 +357,9 @@ final class NameScopes {
         entries[name] = entry
     }
 
-    /// The field of `self` called `name`, or nil where the body has no `self` or its type has no such field. A field
-    /// is the one instance member a struct has.
-    private func instanceField(named name: String) -> NameMatch? {
-        guard let selfParameter,
-              case .field(let index, let field)? = module.declarations.member(named: name, of: self[selfParameter].type)
-        else {
+    /// The field of `self` called `name`, or nil where the body has no `self` or its type has no such field.
+    private func instanceField(named name: borrowing String) -> NameMatch? {
+        guard case .instanceField(let selfParameter, let index, let field)? = instanceMatch(for: name) else {
             return nil
         }
         return .instanceField(selfParameter: selfParameter, index: index, field)
@@ -316,7 +371,7 @@ final class NameScopes {
     private func moduleMatch(for name: String, use: NameUse) -> NameMatch? {
         let declarations = module.declarations
         let functions = declarations.functions(named: name)
-        let declaredFunctions = functions.isEmpty ? nil : NameMatch.functions(functions)
+        let declaredFunctions = functions.isEmpty ? nil : NameMatch.functions(CallCandidates(functions))
         let declaredType = declarations.types.type(named: name).map(NameMatch.type)
         let functionMatch = match(declaredFunctions, unlessFailed: declarations.hasFailedFunction(named: name))
         let typeMatch = match(declaredType, unlessFailed: declarations.types.hasFailed(named: name))
@@ -344,7 +399,7 @@ final class NameScopes {
     /// Where nothing declares `name`, makes its uses in the innermost block report nothing more. The name stays free
     /// for a local.
     func silenceIfUndeclared(_ name: String) {
-        guard ordinaryMatch(for: name) == nil, unreachableInstanceMemberError(for: name) == nil else {
+        guard ordinaryMatch(for: name) == nil, unreachableMatch(for: name, use: .ordinary) == nil else {
             return
         }
         declareInInnermostBlock(name, as: .failed(holdsName: false))

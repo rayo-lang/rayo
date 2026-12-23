@@ -1,4 +1,5 @@
 import RayoCheckedModule
+import RayoDiagnostics
 
 /// What an unqualified name stands for where a function body uses it.
 enum NameMatch {
@@ -7,8 +8,10 @@ enum NameMatch {
     /// A field of `self`, which the parameter `selfParameter` holds: the field at `index` in its struct's declaration.
     /// The bare name names the same place as `self.name`.
     case instanceField(selfParameter: LocalID, index: Int, Field)
-    /// The module's functions of that name, the prelude's among them.
-    case functions([Signature])
+    /// The functions of that name that the body reaches, in its struct and in the module, the prelude's among them.
+    case functions(CallCandidates)
+    /// A method of the type, which the body names without calling it.
+    case method(of: TypeName)
     /// The module's type of that name, or the prelude's that no type or function of the module shadows.
     case type(RayoType)
     /// The prelude's `ptr(to:)`, which no type or function of the module shadows. The place its argument names binds
@@ -27,10 +30,11 @@ enum NameMatch {
             .inScope(.failed):
             true
         // A call might have meant any of the functions, so one that failed is reached among them.
-        case .functions(let functions):
-            functions.contains(where: \.hasFailed)
+        case .functions(let candidates):
+            candidates.functions.contains(where: \.hasFailed)
         case .inScope(.local),
             .instanceField,
+            .method,
             .type,
             .addressBuiltin:
             false
