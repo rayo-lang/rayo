@@ -15,8 +15,9 @@ struct AssignmentChecker {
         to target: borrowing Expr,
         in range: consuming SourceLocation,
     ) -> CheckedStmt? {
-        // Check both sides, so each one's errors are reported.
-        let current = changedPlace(target)
+        // Check both sides, so each one's errors are reported. An assignment may also give a whole `let` its value,
+        // and the initialization check reports each such store but the `let`'s first on a path.
+        let current = expressions.changedPlace(target, by: .store)
         let value = checkAssigned(valueExpr, by: op, to: current?.type)
         guard let current, let value else {
             return nil
@@ -73,36 +74,5 @@ struct AssignmentChecker {
             return nil
         }
         return .compoundAssign(target, copy op, fitted)
-    }
-}
-
-/// An assignment's target is a changeable place, though an assignment may also give a whole `let` its value.
-extension AssignmentChecker: ChangeablePlaceRules {
-    func error(naming nonPlace: NonPlaceName, _ name: String) -> ErrorCode {
-        switch nonPlace {
-        // `_` names no place; it only drops a value.
-        case .underscore:
-            .assignToUnderscore
-        case .function:
-            .assignToFunction(name: name)
-        case .method(let type):
-            .assignToMethod(name: name, type: type)
-        case .type:
-            .assignToType(name: name)
-        }
-    }
-
-    /// An assignment stores a value in its target, so it may give a whole `let` or `ref let` its value. The
-    /// initialization check reports each such store but a `let`'s first on a path.
-    var change: PlaceChange { .store }
-
-    /// Refuses a part of a `let`, the one place of a `let` that a store may not change.
-    func refusal(toChangeLet name: String) -> ErrorCode {
-        .changeOfPartOfLet(name: name)
-    }
-
-    /// Refuses a part of a `ref let` as a part of a `let`.
-    func refusal(toChangeReferenceLet name: String, holdsParts: Bool) -> ErrorCode {
-        refusal(toChangeLet: name)
     }
 }

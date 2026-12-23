@@ -95,7 +95,7 @@ extension FunctionLowering {
                 preconditionFailure("a place lent for change is lent to a call or a reference, as no operand")
             }
         // An array's count is a constant, which the type of the array it counts fixes.
-        case .arrayCount(let place, let count):
+        case .arrayCount(let place, let count, _):
             arrayCount(of: place, fixedAt: count, at: expr.range)
         // `&&` evaluates its right operand only when its left one is true.
         case .shortCircuit(.and, let left, let right):
@@ -149,7 +149,7 @@ extension FunctionLowering {
     /// Lowers `step`, computing the index of an element it steps into where the IR can't write it.
     private mutating func step(_ step: borrowing CheckedPlaceStep) -> PlaceStep {
         switch step {
-        case .field(let index, _):
+        case .field(let index, _, _, _):
             .field(index)
         case .payload(let variant, let index, _):
             .payload(variant, index)

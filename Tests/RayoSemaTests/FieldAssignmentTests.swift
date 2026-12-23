@@ -6,7 +6,7 @@ private let enemyAndStats = """
 
     func made() -> Enemy { Enemy(stats: Stats(alive: true, hp: 100), armor: 5) }
     struct Enemy(var stats: Stats, var armor: Int)
-    struct Stats(let alive: Bool, var hp: Int)
+    struct Stats(let alive: Bool, var hp: Int) { func look() {} }
     """
 
 /// A program whose `f` holds the `let` `l` and the `var` `e`, takes the borrowed parameter `p`, and runs `body`.
@@ -70,8 +70,10 @@ struct FieldAssignmentTests {
         ("b.stats.hp = 1", ErrorCode.changeOfLetField(field: "stats"), "stats"),
         ("b.level *= 2", .changeOfLetField(field: "level"), "level"),
         ("b.stats.hp /= 2", .changeOfLetField(field: "stats"), "stats"),
+        ("b.stats.mana = 1", .noSuchField(type: "Stats", field: "mana"), "mana"),
+        ("b.stats.look = 1", .assignToMethod(name: "look", type: "Stats"), "look"),
     ])
-    func `a 'let' field anywhere on the target's path rules out an assignment or a compound one`(
+    func `a 'let' field anywhere on the target's path rules out a change of what the target names`(
         body: borrowing String,
         expected: borrowing ErrorCode,
         covered: borrowing String,
@@ -86,7 +88,7 @@ struct FieldAssignmentTests {
             """ + enemyAndStats
         let reported = diagnostics(source)
 
-        // The one error covers the field.
+        // The one error covers the field, or the name that is no field.
         #expect(reported.map(\.code) == [copy expected])
         #expect(coveredText(reported, in: source) == [copy covered])
     }

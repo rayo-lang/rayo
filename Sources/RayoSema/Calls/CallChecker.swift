@@ -231,7 +231,7 @@ struct CallChecker {
         in range: borrowing SourceLocation,
     ) -> CheckedValue? {
         // A base that failed was reported, and gives no type to find the member in.
-        guard let receiver = expressions.place(base, under: expressions) else {
+        guard let receiver = expressions.place(base, as: .value) else {
             return reachingNothing(reporting: nil, at: calleeRange, passing: checked(arguments)).map { .typed($0) }
         }
 
@@ -634,9 +634,8 @@ struct CallChecker {
 
         // A `mutating` method changes the place where it is, so the place must be changeable.
         case .mutable:
-            let rules = MutablyLentPlaceRules(expressions: expressions, isLentForAddress: false)
-            if let (refusal, range) = rules.refusal(toLend: place) {
-                errors.report(refusal, at: range)
+            if let refusal = expressions.refusal(of: .lend, to: place) {
+                errors.report(refusal.error, at: refusal.range)
                 return nil
             }
             return .mutable(place)

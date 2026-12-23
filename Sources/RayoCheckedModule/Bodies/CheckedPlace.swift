@@ -33,7 +33,7 @@ public struct CheckedPlace: Sendable {
     /// Where the source names the whole place.
     public var range: SourceLocation {
         switch steps.last {
-        case .field(_, let range)?,
+        case .field(_, _, _, let range)?,
             .element(_, _, let range)?,
             .payload(_, _, let range)?:
             range

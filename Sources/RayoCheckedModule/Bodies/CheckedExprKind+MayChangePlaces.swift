@@ -8,7 +8,7 @@ extension CheckedExprKind {
         case .place(let place, let use):
             use == .move || use == .lendForChange || place.mayChangePlaces
         case .copy(let place),
-            .arrayCount(let place, _),
+            .arrayCount(let place, _, _),
             .discriminant(let place):
             place.mayChangePlaces
         case .consume:
