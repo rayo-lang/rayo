@@ -134,6 +134,13 @@ public enum Driver {
         // A reason of rayo's own is shown as its message, after what `rayoc` wrote.
         case .failed(let message, let errors):
             CommandResult(exitCode: 1, output: "", errors: errors + "rayo: \(message)\n")
+        // A command that Ctrl-C ended through one of its tools ends with Ctrl-C's code.
+        case .interrupted(let tool, let errors):
+            CommandResult(
+                exitCode: Int32(bitPattern: Termination.interruptedCode),
+                output: "",
+                errors: errors + "rayo: \(tool) was interrupted\n",
+            )
         // Whoever cancelled the command knows why.
         case .cancelled:
             CommandResult(exitCode: 1, output: "", errors: "rayo: the command was cancelled\n")

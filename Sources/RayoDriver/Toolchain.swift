@@ -65,6 +65,12 @@ struct Toolchain {
         // Have clang link the object file into the executable.
         let arguments = linkerArguments + Self.stackArguments + [objectFile.path, "-o", executable.path]
         let run = try await runCapturingOutput(clang, arguments: arguments)
+
+        // A link that Ctrl-C ended didn't fail, so what clang wrote doesn't matter.
+        guard run.termination != .raisedException(Termination.interruptedCode) else {
+            throw .interrupted(tool: "clang")
+        }
+
         // A link that clang fails reports what clang wrote, without its last newline.
         if run.termination.exitCode != 0 {
             let errors = run.errors.hasSuffix("\n") ? String(run.errors.dropLast()) : run.errors
