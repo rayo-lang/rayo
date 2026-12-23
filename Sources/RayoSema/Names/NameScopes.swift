@@ -67,7 +67,7 @@ final class NameScopes {
     /// Looks `name`, written at `range`, up in the scopes the body sees, the nearest first, as `use` uses it. A name
     /// that reaches a declaration that failed taints the body.
     func lookUp(_ name: String, at range: SourceLocation, for use: NameUse) -> NameMatch? {
-        // Find `Self` and a misplaced `self` by the struct whose body declares the function.
+        // Resolve `Self` to the body's struct, and report `self` outside every type.
         if name == Keyword.Self.rawValue {
             return selfType(at: range)
         }
@@ -106,15 +106,18 @@ final class NameScopes {
 
     /// Resolves a bare or parenthesized type name without reporting an error for a value expression.
     func type(namedBy expression: borrowing Expr) -> RayoType? {
+        // Only a name can be a type's here.
         guard let identifier = expression.unparenthesized.unqualifiedName else {
             return nil
         }
 
+        // Resolve `Self` to the body's struct.
         let name = identifier.text
         if name == Keyword.Self.rawValue {
             return owner.map { .named(.structure($0)) }
         }
 
+        // Find the module's type or the prelude's, unless a nearer declaration has the name.
         guard entries[name] == nil, instanceField(named: name) == nil, staticMatch(for: name) == nil,
               case .type(let type)? = moduleMatch(for: name, use: .ordinary) else {
             return nil
@@ -141,7 +144,7 @@ final class NameScopes {
     /// The static functions called `name` of the body's struct, `.failed` where a function or a case of the name failed
     /// in its body, or nil where it has none.
     private func staticMatch(for name: String) -> NameMatch? {
-        // Look in no struct where the body belongs to none.
+        // A body outside every type has no static functions.
         guard let owner else {
             return nil
         }
@@ -168,14 +171,14 @@ final class NameScopes {
     private func functionMatch(for name: String) -> NameMatch? {
         // Find the struct's static functions. One of the name that failed, or a case that did, might have been the one
         // the call means.
-        let staticFunctions: [Signature]
-        switch staticMatch(for: name) {
-        case .failed?:
+        let staticMatch = staticMatch(for: name)
+        if case .failed? = staticMatch {
             return .failed
-        case .functions(let found)?:
-            staticFunctions = found
-        default:
-            staticFunctions = []
+        }
+        let staticFunctions: [Signature] = if case .functions(let found)? = staticMatch {
+            found
+        } else {
+            []
         }
 
         // Join the struct's functions with the module's, and find the module's type where there are none.
@@ -210,7 +213,7 @@ final class NameScopes {
             return nil
         }
 
-        // Such a function has no `self`.
+        // Report `self` itself, which such a function lacks.
         if name == Keyword.`self`.rawValue {
             return .selfInStaticFunction
         }

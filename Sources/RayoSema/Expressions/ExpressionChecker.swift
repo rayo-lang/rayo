@@ -813,6 +813,7 @@ struct ExpressionChecker {
         pointingTo pointee: RayoType,
         in range: SourceLocation,
     ) -> TypedPlace? {
+        // Report an element outside `unsafe`, or of a pointee that takes no memory.
         let operation = module.diagnosticText(at: range)
         requireUnsafe(for: operation, at: range)
         guard takesMemory(pointee, for: operation, at: range), let index, let start = pointerValue(at: pointer) else {
@@ -825,6 +826,7 @@ struct ExpressionChecker {
         let conversion = toInt.target.call(passing: [index], to: toInt.parameters, returning: .int, among: types)
         let offset = CheckedExpr(kind: conversion, type: .int, range: index.range)
 
+        // The element lies where the pointer advanced by the index points.
         let advanced = Signature(of: .advanced(of: pointee), calledOn: start)
         let call = advanced.target.call(
             passing: [offset],

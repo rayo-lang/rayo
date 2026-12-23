@@ -102,7 +102,11 @@ struct Signature: CustomStringConvertible {
 
     /// Whether the function is one of the prelude's built-ins.
     var isBuiltin: Bool {
-        if case .callee(.builtin) = target { true } else { false }
+        if case .callee(.builtin) = target {
+            true
+        } else {
+            false
+        }
     }
 
     /// Whether a call may pass arguments with these labels, in this order.
@@ -159,7 +163,14 @@ extension Signature {
     /// The signature of a built-in function, under the name a call writes to reach it. A borrowing built-in is lent
     /// bare temporaries, but for `ptr(to:)`, whose result is its argument's address.
     init(of builtin: Builtin) {
-        let lentTemporary: LentTemporary = if case .address = builtin { .refused } else { .lent }
+        // Refuse a bare temporary only where the result would outlive it.
+        let lentTemporary: LentTemporary = if case .address = builtin {
+            .refused
+        } else {
+            .lent
+        }
+
+        // Take the built-in's own parameters and result.
         let parameters = builtin.parameters.map {
             Parameter($0, of: .function, lentTemporary: lentTemporary)
         }

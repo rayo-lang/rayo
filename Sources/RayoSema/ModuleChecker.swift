@@ -441,6 +441,7 @@ final class ModuleChecker {
         of owner: StructID,
         at nameRange: SourceLocation,
     ) -> Bool {
+        // Report a name that a field has, which a use couldn't tell from the method's.
         if declarations.hasField(named: name, of: owner) {
             let typeName = declarations.typeName(of: .named(.structure(owner)))
             errors.report(.fieldAndMethodShareName(name: name, type: typeName), at: nameRange)

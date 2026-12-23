@@ -303,9 +303,12 @@ struct CallChecker {
         passing arguments: [Argument],
         in range: SourceLocation,
     ) -> CheckedExpr? {
+        // Report a method that needs `unsafe` where the call isn't in any.
         if method.needsUnsafe {
             expressions.requireUnsafe(for: method.operation, at: range)
         }
+
+        // Check the call by the kind of the method.
         return switch method {
         case .advanced, .distance:
             steppingCall(method, over: pointee, on: receiver, passing: arguments, in: range)
@@ -324,12 +327,17 @@ struct CallChecker {
         passing arguments: [Argument],
         in range: SourceLocation,
     ) -> CheckedExpr? {
+        // Find the built-in that steps over values of the pointee's type.
         guard let builtin = method.builtin(pointingTo: pointee) else {
             preconditionFailure("a cast takes a type, and steps over no values")
         }
+
+        // A pointee that takes no memory was reported.
         guard expressions.takesMemory(pointee, for: method.operation, at: range) else {
             return reachingNothing(reporting: nil, at: range, passing: arguments)
         }
+
+        // Call the built-in on the receiver.
         return call(
             among: [Signature(of: builtin, calledOn: receiver)],
             named: method.name,
@@ -347,6 +355,7 @@ struct CallChecker {
         passing arguments: [Argument],
         in range: SourceLocation,
     ) -> CheckedExpr? {
+        // Report a call that doesn't pass one argument.
         let method = PointerMethod.cast
         guard arguments.count == 1 else {
             let code = ErrorCode.argumentCount(name: method.name, takes: ArgumentCount(1), passes: arguments.count)
@@ -368,6 +377,8 @@ struct CallChecker {
         guard let target = castTarget(argument.value), isLabeledRight else {
             return nil
         }
+
+        // Call the cast, whose signature the types of both pointers give.
         let signature = Signature(of: .cast(from: pointee, to: target), calledOn: receiver)
         return call(among: [signature], named: method.name, passing: [Argument](), in: range)
     }
@@ -485,6 +496,8 @@ struct CallChecker {
         guard let match = match(arguments, among: candidates, named: name, in: range) else {
             return nil
         }
+
+        // Report a function that needs `unsafe` where the call isn't in any.
         if match.signature.isUnsafe {
             expressions.requireUnsafe(for: match.signature.labeledName, at: range)
         }
@@ -493,8 +506,10 @@ struct CallChecker {
         // receiver the method can't take as it takes `self` was reported.
         guard let result = expressions.module.result(of: match.signature, calledAt: range),
               let target = target(of: match.signature, on: receiver) else {
-                  return nil
-              }
+            return nil
+        }
+
+        // Give the value that the call makes.
         let call = target.call(
             passing: match.arguments,
             to: match.signature.parameters,
@@ -847,6 +862,7 @@ struct CallChecker {
         labels: [String?],
         in range: SourceLocation,
     ) {
+        // Candidates that take the arguments in different ways can't tell how to write them.
         let conventions = candidates[0].parameters.map(\.convention)
         guard candidates.allSatisfy({ $0.parameters.map(\.convention) == conventions }) else {
             reportNoMatch(of: name, labels: labels, values: values, in: range)

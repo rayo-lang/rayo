@@ -10,12 +10,14 @@ struct AssignmentChecker {
     /// Checks an assignment, or a compound assignment such as `+=`. The value is checked even when the target can't
     /// be assigned, so mistakes in it are still reported.
     func assign(_ valueExpr: Expr, op: AssignOperator, to target: Expr, in range: SourceLocation) -> CheckedStmt? {
+        // Check both sides, so each one's errors are reported.
         let current = changedPlace(target)
         let value = checkAssigned(valueExpr, by: op, to: current?.type)
         guard let current, let value else {
             return nil
         }
 
+        // Store the value, or what the operator makes of it and the target's.
         return switch op.binary {
         case nil:
             .assign(current.place, value)
