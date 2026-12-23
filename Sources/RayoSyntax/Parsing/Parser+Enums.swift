@@ -10,10 +10,13 @@ extension Parser {
     mutating func parseEnum() throws(DeclarationFailure) -> EnumDecl {
         advance()
         do throws(ParseFailure) {
+            // Read the name and the items of the body in order.
             let identifier = try expectIdentifier(else: ErrorCode.missingEnumName)
             let items = try parseNested(.typeBody) { parser throws(ParseFailure) in
                 try parser.parseEnumBody()
             }
+
+            // Keep the cases apart from the other members, each in source order.
             var cases: [EnumCaseDecl] = []
             var members: [Declaration] = []
             for item in items {
@@ -24,6 +27,8 @@ extension Parser {
                     members.append(member)
                 }
             }
+
+            // Make the enum from its parts.
             return EnumDecl(
                 identifier: consume identifier,
                 cases: consume cases,
@@ -35,17 +40,27 @@ extension Parser {
     }
 
     private mutating func parseEnumBody() throws(ParseFailure) -> [EnumItem] {
+        // A brace opens the body.
         try expect(.lbrace, else: ErrorCode.missingBlock)
+
+        // Read its items, one to a line, and leave out those that fail.
         let items: [EnumItem] = parseLines(ifUnended: ErrorCode.unendedDeclaration) {
             parser throws(DeclarationFailure) in
             try parser.parseEnumItem()
         } ifFailed: { _, _ in nil }
+
+        // The body ends with its closing brace.
         try expect(.rbrace, else: ErrorCode.unclosedBlock)
         return items
     }
 
     private mutating func parseEnumItem() throws(DeclarationFailure) -> EnumItem {
-        guard consume(.case) else { return .member(try parseDeclaration()) }
+        // Anything but a `case` declares a member, as it does in a struct's body.
+        guard consume(.case) else {
+            return .member(try parseDeclaration())
+        }
+
+        // Read the cases that the line declares, separated by commas.
         do throws(ParseFailure) {
             var cases: [EnumCaseDecl] = []
             repeat {
