@@ -99,7 +99,7 @@ private func runProcess(
     // Describe the run.
     let process = Process()
     process.executableURL = executable
-    process.arguments = arguments
+    process.arguments = copy arguments
     process.currentDirectoryURL = directory
     process.standardOutput = output
     process.standardError = errors
