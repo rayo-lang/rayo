@@ -6,14 +6,15 @@ public enum NestingKind {
     case typeBody
     /// Each array nested inside another array adds one level, including arrays inferred from literals.
     case arrayType
+    /// Each `*` of a written type adds one level, wherever in the type it is.
+    case pointerType
 
     /// Bounds recursion in the parser and type checker and the work of computing nested array layouts.
     public var maximumDepth: Int {
         switch self {
         case .expression:
             10_000
-        case .typeBody,
-            .arrayType:
+        case .typeBody, .arrayType, .pointerType:
             64
         }
     }
@@ -26,6 +27,7 @@ struct NestingDepth: ~Copyable {
 
     private var typeBodyDepth = 0
     private var arrayTypeDepth = 0
+    private var pointerTypeDepth = 0
 
     /// Counts the levels below the root of the expression being measured.
     var levels: Int {
@@ -50,6 +52,11 @@ struct NestingDepth: ~Copyable {
                 return false
             }
             arrayTypeDepth += 1
+        case .pointerType:
+            guard pointerTypeDepth < kind.maximumDepth else {
+                return false
+            }
+            pointerTypeDepth += 1
         }
         return true
     }
@@ -62,6 +69,8 @@ struct NestingDepth: ~Copyable {
             typeBodyDepth -= 1
         case .arrayType:
             arrayTypeDepth -= 1
+        case .pointerType:
+            pointerTypeDepth -= 1
         }
     }
 

@@ -8,9 +8,10 @@ extension Parser {
         let start = current.location
 
         // `*` makes a pointer to the type after it.
-        if consume(.star) {
-            let pointee = try parseType()
-            return .pointer(consume pointee, location: location(from: start))
+        if current.isPunct(.star) {
+            return try parseNested(.pointerType) { parser throws(ParseFailure) in
+                try parser.parsePointerType(from: start)
+            }
         }
 
         // `()` is the Void type.
@@ -34,6 +35,13 @@ extension Parser {
         // Any other type is named.
         let identifier = try expectIdentifier(else: ErrorCode.missingType)
         return .named(identifier.text, location: location(from: start))
+    }
+
+    /// At the `*` at `start`: the `*` and the type it points to.
+    private mutating func parsePointerType(from start: borrowing SourceLocation) throws(ParseFailure) -> TypeExpr {
+        advance()
+        let pointee = try parseType()
+        return .pointer(consume pointee, location: location(from: start))
     }
 
     /// At the `[` at `start`: the `[`, the count, `of`, the element's type and the `]`.
