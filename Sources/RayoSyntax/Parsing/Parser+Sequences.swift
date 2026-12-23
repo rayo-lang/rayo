@@ -27,7 +27,9 @@ extension Parser {
                 // An item that failed is skipped, up to its end, and kept as `failed` says. The item covers at least
                 // its first token, which it either read or the skipping did.
                 recover()
-                if let kept = failed(error, location(from: start)) { items.append(consume kept) }
+                if let kept = failed(error, location(from: start)) {
+                    items.append(consume kept)
+                }
             }
             skipSeparators()
         }
@@ -37,15 +39,20 @@ extension Parser {
     /// After an opening bracket: parses items separated by commas, with an optional trailing comma, and `closing`, the
     /// bracket that closes it.
     mutating func parseList<T>(
-        upTo closing: borrowing Punct, ifUnclosed unclosed: borrowing ErrorCase,
+        upTo closing: borrowing Punct,
+        ifUnclosed unclosed: borrowing ErrorCase,
         _ item: borrowing (inout Parser) throws(ParseFailure) -> T,
     ) throws(ParseFailure) -> [T] {
+        // An item without a comma after it is the last.
         var items: [T] = []
         while !current.isPunct(closing) {
             items.append(try item(&self))
-            // An item without a comma after it is the last.
-            if !consume(.comma) { break }
+            if !consume(.comma) {
+                break
+            }
         }
+
+        // Only the closing bracket can come after it.
         try expect(closing, else: unclosed)
         return items
     }
@@ -57,7 +64,9 @@ extension Parser {
         ifUnclosed unclosed: borrowing ErrorCase,
         _ item: borrowing (inout Parser) throws(ParseFailure) -> T,
     ) throws(ParseFailure) {
+        // An item without a comma after it is the last.
         while !current.isPunct(.rparen) {
+            // Read the item, or skip it where it fails and more of the list follows.
             let start = position
             do {
                 items.append(.parsed(try item(&self)))
@@ -68,10 +77,13 @@ extension Parser {
                     throw error
                 }
             }
+
             if !consume(.comma) {
                 break
             }
         }
+
+        // Only the closing parenthesis can come after it.
         try expect(.rparen, else: unclosed)
     }
 
@@ -88,13 +100,17 @@ extension Parser {
     /// first, the skip goes past it, so a `{` inside the header's list isn't taken for the body.
     mutating func skipHeader() {
         if let ahead = closingParenthesisAhead() {
-            for _ in 0...ahead { advance() }
+            for _ in 0...ahead {
+                advance()
+            }
         }
         recover(upTo: [.lbrace])
     }
 
     mutating func skipSeparators() {
-        while current.kind == .newline || current.isPunct(.semicolon) { advance() }
+        while current.kind == .newline || current.isPunct(.semicolon) {
+            advance()
+        }
     }
 
     /// How many tokens past the current one the `)` at its level comes, or nil where the declaration ends first. `open`
@@ -104,10 +120,19 @@ extension Parser {
         var ahead = 0
         while true {
             let token = peek(ahead)
-            if token.kind == .eof { return nil }
+            if token.kind == .eof {
+                return nil
+            }
+
             // At the parser's level, a `)` closes the bracket it is in, unless the declaration ends first.
-            if depth == 0, token.isPunct(.rparen) { return ahead }
-            if depth == 0, token.endsStatement { return nil }
+            if depth == 0, token.isPunct(.rparen) {
+                return ahead
+            }
+            if depth == 0, token.endsStatement {
+                return nil
+            }
+
+            // Every other token is passed over.
             depth = token.bracketDepth(from: depth)
             ahead += 1
         }
@@ -119,7 +144,10 @@ extension Parser {
         var depth = open
         while !reachedEof {
             // Outside the item's brackets, the end of its statement or one of `stops` ends it.
-            if depth == 0, atStatementEnd || stops.contains(where: current.isPunct) { return }
+            if depth == 0, atStatementEnd || stops.contains(where: current.isPunct) {
+                return
+            }
+
             // Every other token is skipped, a bracket with all it holds, and a stray closer on its own.
             depth = current.bracketDepth(from: depth)
             advance()

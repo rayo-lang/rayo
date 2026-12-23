@@ -117,21 +117,29 @@ struct CallChecker {
 
     /// Checks `Type.name(arguments)`, written at `range`, with `name` at `nameRange`: a call of the static function
     /// `name` of the struct `id`.
-    private func staticCall(named name: String, at nameRange: SourceLocation, of id: StructID,
-                            passing arguments: [Argument], in range: SourceLocation) -> CheckedExpr? {
+    private func staticCall(
+        named name: String,
+        at nameRange: SourceLocation,
+        of id: StructID,
+        passing arguments: [Argument],
+        in range: SourceLocation,
+    ) -> CheckedExpr? {
+        // A case without a payload is a value, which can't be called.
         let candidates = declarations.staticFunctions(named: name, of: id)
         if declarations.types.cases(of: id)?.contains(where: { $0.name == name && $0.fields.isEmpty }) == true,
            candidates.count == 1 {
             return reachingNothing(reporting: .calledEmptyCase(name: name), at: nameRange, passing: arguments)
         }
+
         // A function of the name whose declaration failed was reported there, and might have been the one the call
         // means, so the call fails, tainting its body.
         guard !declarations.hasFailedMember(named: name, of: id) else {
             errors.taints.taint()
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
         }
+
+        // A method is called on a value of the struct, and the struct has no other member of the name.
         guard !candidates.isEmpty else {
-            // A method is called on a value of the struct, and the struct has no other member of the name.
             let typeName = expressions.typeName(of: .named(.structure(id)))
             let code: ErrorCode = if declarations.methods(named: name, of: id).isEmpty {
                 .noSuchMember(type: typeName, name: name)
@@ -140,6 +148,8 @@ struct CallChecker {
             }
             return reachingNothing(reporting: code, at: nameRange, passing: arguments)
         }
+
+        // Any other call chooses among the static functions of the name.
         let calledName = FunctionNamespace.staticMembers(of: id).signatureName(of: name)
         return call(among: candidates, named: calledName, passing: arguments, in: range)
     }

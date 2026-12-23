@@ -268,41 +268,53 @@ final class ModuleChecker {
         for (declaration, typeID) in zip(topLevel.kept, typeIDs) {
             switch declaration.kind {
             case .function(let function):
+                // A C function is declared as the symbol it names.
                 reportModifiers(of: function)
                 if case .external(let language) = function.implementation {
                     declareExternal(function, language: language)
                     continue
                 }
 
+                // Any other function may be the program's entry point.
                 guard let id = declareWritten(function, in: .module), allowsEntryPoint, function.name == "main" else {
                     continue
                 }
-                // A `main` takes no parameters.
-                if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.location) }
+                if let first = function.parameters.first {
+                    errors.report(.mainTakesParameters, at: first.location)
+                }
                 main = main ?? id
             case .structure,
                 .enumeration:
-                let members = declaration.members.lazy.map(\.kind)
                 // A type that can't be laid out has no value to call a method on.
-                guard case .structure(let id)? = typeID, !declarations.types.hasFailed(named: id.name) else { continue }
-                for case .function(let member) in members {
-                    guard case .body = member.implementation else {
-                        continue
-                    }
-                    _ = declareWritten(member, in: namespace(of: member, in: id))
+                guard case .structure(let id)? = typeID, !declarations.types.hasFailed(named: id.name) else {
+                    continue
                 }
-                // A function of the body that failed to parse might have been the one a call means.
-                for case .failed(let member) in members {
-                    guard case .function(_, _, .body) = member.parts, let name = member.name else {
-                        continue
-                    }
-                    declarations.declareFailedMember(named: name, of: id)
-                }
+                declareMembers(of: declaration, in: id)
             case .failed:
                 continue
             }
         }
         return main
+    }
+
+    /// Declares the static functions and methods in the body of `declaration`, which declares the struct `id`.
+    private func declareMembers(of declaration: borrowing Declaration, in id: borrowing StructID) {
+        // Declare each function with a Rayo body.
+        let members = declaration.members.lazy.map(\.kind)
+        for case .function(let member) in members {
+            guard case .body = member.implementation else {
+                continue
+            }
+            _ = declareWritten(member, in: namespace(of: member, in: copy id))
+        }
+
+        // A function of the body that failed to parse might have been the one a call means.
+        for case .failed(let member) in members {
+            guard case .function(_, _, .body) = member.parts, let name = member.name else {
+                continue
+            }
+            declarations.declareFailedMember(named: name, of: copy id)
+        }
     }
 
     /// Reports member modifiers on top-level functions.

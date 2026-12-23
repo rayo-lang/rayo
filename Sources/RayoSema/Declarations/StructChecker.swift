@@ -85,45 +85,82 @@ struct StructChecker {
         return fields
     }
 
+    /// Checks the cases and members of one enum, `id` where it has an ID, and returns what checking its cases found: a
+    /// field for the tag and one for each value of a payload.
     private func checkEnum(
-        _ type: borrowing EnumDecl, id: consuming StructID?, in declarations: borrowing Declarations
+        _ type: borrowing EnumDecl,
+        id: consuming StructID?,
+        in declarations: borrowing Declarations,
     ) -> DeclaredStruct? {
+        // Report members and an enum without cases that rayoc doesn't support.
         reportMembers(type.members)
-        if type.cases.isEmpty { errors.report(.unsupportedEmptyEnum, at: type.identifier.location) }
+        if type.cases.isEmpty {
+            errors.report(.unsupportedEmptyEnum, at: type.identifier.location)
+        }
+
+        // The tag comes before every payload.
         let tag = EnumCase.tagType(forCount: type.cases.count)
         var fields = [CheckedField(name: "$tag", kind: .let, type: .scalar(tag), hasOwnName: true)]
         var written: [TypeExpr?] = [nil]
+
+        // Check each case, whose payload takes the fields after those of the cases before it.
         var names: Set<String> = []
         var cases: [EnumCase] = []
         var hasValidNames = true
         for item in type.cases {
+            // Each case has a name of its own.
             if !names.insert(item.name).inserted {
                 errors.report(.alreadyDeclared(name: item.name), at: item.identifier.location)
                 hasValidNames = false
             }
-            if !errors.isNaming(item.name, at: item.identifier.location) { hasValidNames = false }
+            if !errors.isNaming(item.name, at: item.identifier.location) {
+                hasValidNames = false
+            }
+
+            // Its fields start after those added so far.
             let payloadLabels = item.payload.map(\.label?.text)
             cases.append(EnumCase(name: item.name, labels: consume payloadLabels, startingAt: fields.count))
 
+            // Add a field for each value of its payload.
             var labels: Set<String> = []
             for part in item.payload {
+                // No other value of the payload has its label.
                 if let label = part.label, !labels.insert(label.text).inserted {
                     errors.report(.alreadyDeclared(name: label.text), at: label.location)
                     hasValidNames = false
                 }
+
+                // Its type must hold a value.
                 let resolved = declarations.resolve(part.type, insideBodyOf: id, reporting: errors)
                 if resolved == .void {
                     let code = ErrorCode.voidField(name: item.name, type: declarations.typeName(of: .void))
                     errors.report(code, at: part.type.location)
                 }
+
+                // Name the field so that no source can.
+                let field = CheckedField(
+                    name: "$\(fields.count)",
+                    kind: .var,
+                    type: resolved == .void ? nil : resolved,
+                    hasOwnName: true,
+                )
                 written.append(part.type)
-                fields.append(CheckedField(name: "$\(fields.count)", kind: .var,
-                                           type: resolved == .void ? nil : resolved, hasOwnName: true))
+                fields.append(consume field)
             }
         }
-        guard let id else { return nil }
-        return DeclaredStruct(id: id, nameRange: type.identifier.location, writtenTypes: consume written,
-                              fields: consume fields, cases: consume cases, hasValidNames: hasValidNames)
+
+        // An enum with no ID is declared no further.
+        guard let id else {
+            return nil
+        }
+        return DeclaredStruct(
+            id: id,
+            nameRange: type.identifier.location,
+            writtenTypes: consume written,
+            fields: consume fields,
+            cases: consume cases,
+            hasValidNames: hasValidNames,
+        )
     }
 
     private func reportMembers(_ members: borrowing [Declaration]) {

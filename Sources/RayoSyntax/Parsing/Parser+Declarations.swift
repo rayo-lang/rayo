@@ -135,9 +135,11 @@ extension Parser {
         modifiers: consuming [FuncModifier],
         language: consuming Identifier?
     ) throws(DeclarationFailure) -> FuncDecl {
+        // Read the header, or as much of it as parses.
         advance()
         let header = parseFunctionHeader(modifiers: consume modifiers)
 
+        // An external function has no body.
         if let language {
             rejectExternalBody()
             return try header.declaration(implementation: .external(language: consume language))
@@ -213,7 +215,9 @@ extension Parser {
         let writtenLabel = parseWrittenLabel()
         let identifier = try expectIdentifier(else: ErrorCode.missingParameterName)
         // Every parameter has a type.
-        guard consume(.colon) else { throw fail(ErrorCode.missingParameterType) }
+        guard consume(.colon) else {
+            throw fail(ErrorCode.missingParameterType)
+        }
         let convention = parseConvention()
         let type = try parseType()
         let defaultValue = consume(.assign) ? try parseExpression() : nil
@@ -243,24 +247,34 @@ extension Parser {
 
     /// `&` or `mutable &`, before a parameter's type, when one is written.
     private mutating func parseConvention() -> ParamConvention? {
-        if consume(.ampersand) { return .borrowed }
+        // A `&` alone borrows the argument.
+        if consume(.ampersand) {
+            return .borrowed
+        }
+
         // A `mutable` without a `&` after it is left to be reported where a type is expected.
         if current.isKeyword(.mutable), peek().isPunct(.ampersand) {
             advance()
             advance()
             return .mutable
         }
+
         // Any other token starts the type.
         return nil
     }
 
     /// Parses a struct starting at `struct`, recovering at the body if the header is malformed.
     private mutating func parseStruct() throws(DeclarationFailure) -> StructDecl {
+        // Read the header, or as much of it as parses.
         advance()
         let header = parseStructHeader()
 
         // A struct may leave its body out. A body that fails is reported, and kept as none.
-        let members: [Declaration]? = if current.isPunct(.lbrace) { try? parseStructBody() } else { [] }
+        let members: [Declaration]? = if current.isPunct(.lbrace) {
+            try? parseStructBody()
+        } else {
+            []
+        }
 
         return try header.declaration(members: consume members)
     }
@@ -392,8 +406,13 @@ private struct StructHeader: ~Copyable {
     /// The struct that the header and `members` declare. Where any part of either failed, it throws what the parser
     /// read of them.
     consuming func declaration(members: consuming [Declaration]?) throws(DeclarationFailure) -> StructDecl {
-        guard readToEnd, let name, let fields = fields.allParsed() else { throw failure(members: members) }
-        guard let members = consume members else { throw failure(members: nil) }
+        guard readToEnd, let name, let fields = fields.allParsed() else {
+            throw failure(members: members)
+        }
+        guard let members = consume members else {
+            throw failure(members: nil)
+        }
+
         return StructDecl(
             identifier: name,
             fields: consume fields,
@@ -413,7 +432,9 @@ private extension Array {
     func allParsed<Item>() -> [Item]? where Element == HeaderItem<Item> {
         var parsed: [Item] = []
         for element in self {
-            guard case .parsed(let item) = element else { return nil }
+            guard case .parsed(let item) = element else {
+                return nil
+            }
             parsed.append(item)
         }
         return parsed

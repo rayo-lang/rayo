@@ -33,24 +33,34 @@ extension ImplicitMember: TypeWaitingValue {
     /// None, for the same reason.
     var defaultType: RayoType? { nil }
 
+    /// The signature of the case the member names of `type`, or nil where `type` has no such case.
     fileprivate func caseSignature(
-        in type: borrowing RayoType, among declarations: borrowing Declarations,
+        in type: borrowing RayoType,
+        among declarations: borrowing Declarations,
     ) -> Signature? {
         guard case .named(.structure(let id)) = copy type,
-              declarations.types.cases(of: id)?.contains(where: { $0.name == name }) == true else { return nil }
+              declarations.types.cases(of: id)?.contains(where: { $0.name == name }) == true else {
+            return nil
+        }
         return declarations.staticFunctions(named: name, of: id).first
     }
 
     /// Whether the arguments fit an enum case or an initializer of the expected type.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
+        // A case is called where it has a payload, and only there.
         if let signature = caseSignature(in: type, among: declarations) {
-            guard signature.parameters.isEmpty == (arguments == nil) else { return false }
+            guard signature.parameters.isEmpty == (arguments == nil) else {
+                return false
+            }
             return signature.takesLabels((arguments ?? []).map(\.label)) &&
                 signature.takes(argumentValues, in: declarations, where: { _ in true })
         }
+
+        // Any other member is an initializer, which is always called.
         guard Self.isSupported(in: type), let arguments,
-              case .initializers(.overloads(let candidates))? = declarations.member(named: name, of: type)
-        else { return false }
+              case .initializers(.overloads(let candidates))? = declarations.member(named: name, of: type) else {
+            return false
+        }
         let labels = arguments.map(\.label)
         return candidates.contains {
             $0.takesLabels(labels) && $0.takes(argumentValues, in: declarations, where: { _ in true })
@@ -80,27 +90,39 @@ private struct ImplicitMemberChecker {
         guard let type else {
             return failed(member, reporting: .implicitMemberWithoutType(name: member.name), at: member.nameRange)
         }
+
+        // A case makes a value of its enum from its payload.
         let declarations = expressions.module.declarations
         if let signature = member.caseSignature(in: type, among: declarations) {
             if signature.parameters.isEmpty && member.arguments != nil {
                 return failed(member, reporting: .calledEmptyCase(name: member.name))
             }
-            return CallChecker(expressions: expressions).call(among: [signature], named: member.name,
-                                                              passing: member.arguments ?? [], in: member.range)
+            return CallChecker(expressions: expressions).call(
+                among: [signature],
+                named: member.name,
+                passing: member.arguments ?? [],
+                in: member.range,
+            )
         }
+
+        // Of the other types, only an array has a member that needs no type named.
         guard ImplicitMember.isSupported(in: type) else {
             let code = ErrorCode.unsupportedImplicitMember(type: expressions.typeName(of: type))
             return failed(member, reporting: code, at: member.nameRange)
         }
 
-        switch expressions.module.declarations.member(named: member.name, of: type) {
+        switch declarations.member(named: member.name, of: type) {
         // The type's initializers make a value of it.
         case .initializers(let initializers)?:
             return initializerCall(member, of: initializers)
 
         // A property or a method belongs to a value of the type, so it is no implicit member, nor is a name the type
         // lacks.
-        case .field?, .count?, .pointee?, .pointerMethod?, nil:
+        case .field?,
+            .count?,
+            .pointee?,
+            .pointerMethod?,
+            nil:
             let code = ErrorCode.noSuchMember(type: expressions.typeName(of: type), name: member.name)
             return failed(member, reporting: code, at: member.nameRange)
         }
