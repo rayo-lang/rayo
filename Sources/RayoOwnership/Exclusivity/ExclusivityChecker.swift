@@ -34,7 +34,7 @@ struct ExclusivityChecker: ~Copyable {
         _ body: borrowing IRBody,
         effects: consuming BodyEffects,
         uses: consuming DataflowResults<AccessUseState>,
-        accessCount: Int,
+        accessCount: consuming Int,
     ) -> (extents: AccessExtents, live: [AccessExtents.BlockLiveness?])? {
         // A body that begins no access has nothing to trace.
         guard accessCount > 0 else {
@@ -57,7 +57,6 @@ struct ExclusivityChecker: ~Copyable {
         // Check each block that a path reaches; one that none reaches runs no access.
         var conflicts = AccessConflicts(places: places, accesses: accesses)
         for (index, blockLive) in trace.live.enumerated() {
-            // Check the block's effects against what is live after each.
             guard let blockLive else {
                 continue
             }
