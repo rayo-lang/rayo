@@ -202,45 +202,65 @@ private let terminatorEffects = [
 
 /// `effect` as a test writes it: what it does, then the place, local or access it does it to, and, for a read, a move
 /// or a store, where the source names the place, as in `read %2[%1] @1:3-1:8`.
-private func effectText(_ effect: Effect) -> String {
+private func effectText(_ effect: consuming Effect) -> String {
     switch effect {
-    case .read(let place, let range): "read \(placeText(place)) \(rangeText(range))"
-    case .move(let place, let range): "move \(placeText(place)) \(rangeText(range))"
-    case .store(let destination): "store \(placeText(destination.place)) \(rangeText(destination.range))"
-    case .begin(let id, let access): "begin a\(id.index) \(access.kind.rawValue) \(placeText(access.place))"
-    case .use(let id): "use a\(id.index)"
-    case .end(let id): "end a\(id.index)"
-    case .depend(let place, let id): "depend \(placeText(place)) on a\(id.index)"
-    case .declare(let local): "declare %\(local.index)"
-    case .retire(let local): "retire %\(local.index)"
-    case .exit: "exit"
-    case .otherTargetRead(let local): "other_target_read %\(local.index)"
+    case .read(let place, let range):
+        "read \(placeText(place)) \(rangeText(range))"
+    case .move(let place, let range):
+        "move \(placeText(place)) \(rangeText(range))"
+    case .store(let destination):
+        "store \(placeText(destination.place)) \(rangeText(destination.range))"
+    case .begin(let id, let access):
+        "begin a\(id.index) \(access.kind.rawValue) \(placeText(access.place))"
+    case .use(let id):
+        "use a\(id.index)"
+    case .end(let id):
+        "end a\(id.index)"
+    case .depend(let place, let id):
+        "depend \(placeText(place)) on a\(id.index)"
+    case .declare(let local):
+        "declare %\(local.index)"
+    case .retire(let local):
+        "retire %\(local.index)"
+    case .exit:
+        "exit"
+    case .otherTargetRead(let local):
+        "other_target_read %\(local.index)"
     }
 }
 
 /// `place` as the IR's text writes it, such as `%1.0[%4]`, or `*%2.1` at the address `%2` holds.
-private func placeText(_ place: Place) -> String {
+private func placeText(_ place: borrowing Place) -> String {
+    // Describe the root.
     let root = switch place.root {
-    case .local(let local): "%\(local.index)"
+    case .local(let local):
+        "%\(local.index)"
     case .pointee(let holder),
         .referent(let holder):
         "*%\(holder.index)"
     }
+
+    // Describe the steps from it to the place.
     let steps = place.steps.map { step in
         switch step {
-        case .field(let index): ".\(index)"
+        case .field(let index):
+            ".\(index)"
         case .discriminant:
             ".discriminant"
         case .payload(let variant, let index):
             ".\(variant.name)[\(index)]"
-        case .element(let index): "[\(index)]"
-        case .elementAt(let local): "[%\(local.index)]"
+        case .element(let index):
+            "[\(index)]"
+        case .elementAt(let local):
+            "[%\(local.index)]"
         }
     }
+
+    // Put the steps after the root.
     return root + steps.joined()
 }
 
 /// `range` as the IR's text writes it, such as `@1:3-1:8`.
-private func rangeText(_ range: RayoSource.SourceLocation) -> String {
+private func rangeText(_ range: borrowing RayoSource.SourceLocation) -> String {
     "@\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
 }
