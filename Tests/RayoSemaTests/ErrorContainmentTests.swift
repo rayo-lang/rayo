@@ -69,6 +69,8 @@ struct ErrorContainmentTests {
         "static if true {\n    static if true {\n    DECLARATIONS",
         "static if true {} else if false {\n    DECLARATIONS\n}",
         "static if true {} else if false {} else {\n    DECLARATIONS\n}",
+        "static if true {} else static false {\n    DECLARATIONS\n}",
+        "static if true {} else static {\n    DECLARATIONS\n}",
         "static if target.platform = .macOS {\n    DECLARATIONS\n}",
     ])
     func `a use of a declaration in a 'static if' that failed to parse reports nothing more`(staticIf: String) {
