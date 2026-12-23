@@ -205,11 +205,11 @@ private let terminatorEffects = [
 private func effectText(_ effect: consuming Effect) -> String {
     switch effect {
     case .read(let place, let range):
-        "read \(placeText(place)) \(rangeText(range))"
+        "read \(placeText(place)) \(range.dumpText)"
     case .move(let place, let range):
-        "move \(placeText(place)) \(rangeText(range))"
+        "move \(placeText(place)) \(range.dumpText)"
     case .store(let destination):
-        "store \(placeText(destination.place)) \(rangeText(destination.range))"
+        "store \(placeText(destination.place)) \(destination.range.dumpText)"
     case .begin(let id, let access):
         "begin a\(id.index) \(access.kind.rawValue) \(placeText(access.place))"
     case .use(let id):
@@ -258,9 +258,4 @@ private func placeText(_ place: borrowing Place) -> String {
 
     // Put the steps after the root.
     return root + steps.joined()
-}
-
-/// `range` as the IR's text writes it, such as `@1:3-1:8`.
-private func rangeText(_ range: borrowing RayoSource.SourceLocation) -> String {
-    "@\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
 }
