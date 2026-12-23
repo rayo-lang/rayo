@@ -11,8 +11,12 @@ public struct GivenPlace {
     /// The place's type as an error names it.
     var typeName: () -> TypeName
 
-    public init(type: RayoType, source: MoveSource, spelling: @escaping () -> String,
-                 typeName: @escaping () -> TypeName) {
+    public init(
+        type: consuming RayoType,
+        source: consuming MoveSource,
+        spelling: consuming @escaping () -> String,
+        typeName: consuming @escaping () -> TypeName,
+    ) {
         self.type = type
         self.source = source
         self.spelling = spelling
@@ -22,7 +26,9 @@ public struct GivenPlace {
     /// What a statement writes before the place to drop its value: `_ =` alone where that copies the value, and
     /// otherwise `_ = consume` where code may move the value out of the place, and `_ = copy` where it can't.
     public var dropMark: DropMark {
-        guard Position.drop.taking(self).error != nil else { return .bare }
+        guard Position.drop.taking(self).error != nil else {
+            return .bare
+        }
         return source.allowsMove ? .consume : .copy
     }
 }

@@ -30,49 +30,73 @@ public enum Position: Sendable {
 
     /// The strongest borrow a match accepts from its subject.
     public enum MatchBorrow: Sendable {
-        case none, shared, mutable
+        case none
+        case shared
+        case mutable
     }
 
     /// What the position does with `place`, written bare there, and the error it reports where the source must write
     /// a mark before the place.
-    public func taking(_ place: GivenPlace) -> PlaceTaking {
+    public func taking(_ place: borrowing GivenPlace) -> PlaceTaking {
+        // Ask what the position does with a place that no temporary holds.
         let taking = takingFromPlace(place)
+
         // A part of a temporary, such as `makeEnemy().pos`, is a value that dies with its statement, so no mark is
         // written before it, and the position reports what `takingValue` says of a value no local holds.
-        guard place.source.holder != .temporary else { return PlaceTaking(use: taking.use) }
+        guard place.source.holder != .temporary else {
+            return PlaceTaking(use: taking.use)
+        }
         return taking
     }
 
     /// What the position does with a value that no local holds, such as a call's result or a part of one, which lies
     /// in the temporary that `temporary` spells as the source writes it.
-    public func takingValue(heldBy temporary: () -> String) -> ValueTaking {
+    public func takingValue(heldBy temporary: borrowing () -> String) -> ValueTaking {
         switch self {
         case .argument(let parameter):
             parameter.takingValue(heldBy: temporary)
         // A `ref let` refers to a place, and the value has none to refer to.
         case .referenceDeclaration:
             .takes(reporting: .referenceToValue)
-        case .ownerDeclaration, .mutableReferenceDeclaration, .unnamedDeclaration, .assignment, .drop, .returned,
-             .arrayElement, .statement, .operand, .matchSubject:
+        // Any other position takes the value as it stands.
+        case .ownerDeclaration,
+            .mutableReferenceDeclaration,
+            .unnamedDeclaration,
+            .assignment,
+            .drop,
+            .returned,
+            .arrayElement,
+            .statement,
+            .operand,
+            .matchSubject:
             .takes(reporting: nil)
         }
     }
 
     /// Whether the position is a parameter that borrows its argument for change, which takes only a place.
     public var borrowsForChange: Bool {
-        if case .argument(let parameter) = self { parameter.convention == .mutable } else { false }
+        if case .argument(let parameter) = self {
+            parameter.convention == .mutable
+        } else {
+            false
+        }
     }
 
     /// Whether the position takes a value that no local holds with nothing to report, such as a place's value read
-    /// and widened to the position's type. A `ref var` refers to the place itself, so no value stands in for it.
+    /// and widened to the position's type.
     public var takesAnyValue: Bool {
-        if case .mutableReferenceDeclaration = self { return false }
-        // Only a position that refuses the value spells its temporary, in an error this question has no use for.
+        // A `ref var` refers to the place itself, so no value stands in for it.
+        if case .mutableReferenceDeclaration = self {
+            return false
+        }
+
+        // Any other position says so itself. Only one that refuses the value spells its temporary, in an error this
+        // question has no use for.
         return takingValue(heldBy: { "" }) == .takes(reporting: nil)
     }
 
     /// What the position does with `place`, and the error it reports, as it does where no temporary holds the place.
-    private func takingFromPlace(_ place: GivenPlace) -> PlaceTaking {
+    private func takingFromPlace(_ place: borrowing GivenPlace) -> PlaceTaking {
         switch self {
         case .argument(let parameter):
             parameter.taking(place)
@@ -115,8 +139,13 @@ public struct ArgumentParameter: Sendable {
     /// the argument, so that a `&` of it reaches that function.
     private var isBorrowedByOverload: Bool
 
-    public init(callee: String, convention: ParameterConvention, kind: ParameterKind, lentTemporary: LentTemporary,
-                 isBorrowedByOverload: Bool) {
+    public init(
+        callee: consuming String,
+        convention: consuming ParameterConvention,
+        kind: consuming ParameterKind,
+        lentTemporary: consuming LentTemporary,
+        isBorrowedByOverload: consuming Bool,
+    ) {
         self.callee = callee
         self.convention = convention
         self.kind = kind
@@ -125,7 +154,7 @@ public struct ArgumentParameter: Sendable {
     }
 
     /// What the parameter does with `place`, and the error it reports, as it does where a local holds the place.
-    fileprivate func taking(_ place: GivenPlace) -> PlaceTaking {
+    fileprivate func taking(_ place: borrowing GivenPlace) -> PlaceTaking {
         switch (convention, kind) {
         // A borrowing parameter is lent the place, whatever its type.
         case (.borrowed, _):
@@ -146,22 +175,27 @@ public struct ArgumentParameter: Sendable {
     }
 
     /// What the parameter does with a value that no local holds, which lies in the temporary `temporary` spells.
-    fileprivate func takingValue(heldBy temporary: () -> String) -> ValueTaking {
+    fileprivate func takingValue(heldBy temporary: borrowing () -> String) -> ValueTaking {
         switch (convention, lentTemporary) {
         // An owning parameter takes the value itself, and is lent no temporary.
-        case (.owned, _): .takes(reporting: nil)
+        case (.owned, _):
+            .takes(reporting: nil)
         // The temporary's address would outlive it, whether the parameter is lent it shared or for change.
-        case (_, .refused): .refused(.addressOfTemporary(temporary: temporary()))
+        case (_, .refused):
+            .refused(.addressOfTemporary(temporary: temporary()))
         // Changing a temporary would do nothing, since it dies with its statement.
-        case (.mutable, _): .refused(.assignToTemporary(temporary: temporary()))
+        case (.mutable, _):
+            .refused(.assignToTemporary(temporary: temporary()))
         // A temporary is lent only to a parameter that is lent temporaries, as a built-in's is.
-        case (.borrowed, .lent): .takes(reporting: nil)
-        case (.borrowed, .unsupported): .takes(reporting: .unsupportedLentValue)
+        case (.borrowed, .lent):
+            .takes(reporting: nil)
+        case (.borrowed, .unsupported):
+            .takes(reporting: .unsupportedLentValue)
         }
     }
 
     /// The error at `place`, given bare to the parameter, which borrows it for change, naming the `mutable` to write.
-    private func unmarkedLendForChange(of place: GivenPlace) -> ErrorCode {
+    private func unmarkedLendForChange(of place: borrowing GivenPlace) -> ErrorCode {
         let type = convention.reference + "\(place.typeName())"
         return .unmarkedMutableLend(name: callee, type: type, place: place.spelling())
     }
@@ -183,9 +217,17 @@ private extension GivenPlace {
     /// The place as a position takes it that owns what it takes: a copy of its value where its type is implicitly
     /// copyable, and otherwise the error `code` gives for the marks that fit, since nothing written says whether to
     /// copy the value or move it. A position that also accepts borrows names the ones that fit.
-    func owned(lendable: consuming Bool = false, mutable: consuming Bool = false,
-               as code: borrowing (PlaceMarks) -> ErrorCode) -> PlaceTaking {
-        guard !type.isImplicitlyCopyable else { return PlaceTaking(use: .copy) }
+    func owned(
+        lendable: consuming Bool = false,
+        mutable: consuming Bool = false,
+        as code: borrowing (PlaceMarks) -> ErrorCode,
+    ) -> PlaceTaking {
+        // An implicitly copyable value is copied without a mark.
+        guard !type.isImplicitlyCopyable else {
+            return PlaceTaking(use: .copy)
+        }
+
+        // Any other needs one of the marks that fit.
         let marks = PlaceMarks(spelling(), mayMove: source.allowsMove, mayLend: lendable, mayLendForChange: mutable)
         return PlaceTaking(use: .move, error: PlaceError(code(marks)))
     }

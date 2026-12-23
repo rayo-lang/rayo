@@ -6,7 +6,12 @@ extension ExpressionChecker {
     /// The value of `place`, which the source writes at `range`, as an operand takes it: a temporary's own value, or
     /// the place's, as a bare place given to an operand gives it.
     func value(at place: TypedPlace, writtenAt range: SourceLocation) -> CheckedExpr? {
-        if place.place.steps.isEmpty, case .temporary(let value) = place.place.root { return value }
+        // The whole of a temporary is the value it holds.
+        if place.place.steps.isEmpty, case .temporary(let value) = place.place.root {
+            return value
+        }
+
+        // Any other place is given to an operand.
         return given(BarePlace(place: place.place, placeType: place.type, range: range), to: .operand)
     }
 
@@ -20,8 +25,11 @@ extension ExpressionChecker {
             return nil
         }
 
+        // Report what the position can't take of the place, and use the place as the position does.
         let taking = position.taking(given(bare.place, of: bare.placeType))
-        if let error = taking.error { report(error, at: bare.range) }
+        if let error = taking.error {
+            report(error, at: bare.range)
+        }
         return taking.use.map(bare.expression)
     }
 
@@ -34,11 +42,16 @@ extension ExpressionChecker {
 
     /// Whether `position` takes a value that no local holds, which the source writes at `range` and which lies in the
     /// temporary the source writes at `temporary`, reporting what the position can't take of it.
-    private func takesValue(at range: SourceLocation, inTemporaryAt temporary: SourceLocation,
-                            by position: Position) -> Bool {
-        switch position.takingValue(heldBy: { module.diagnosticText(at: temporary) }) {
+    private func takesValue(
+        at range: borrowing SourceLocation,
+        inTemporaryAt temporary: borrowing SourceLocation,
+        by position: borrowing Position,
+    ) -> Bool {
+        switch position.takingValue(heldBy: { [temporary = copy temporary] in module.diagnosticText(at: temporary) }) {
         case .takes(let error):
-            if let error { module.errors.report(error, at: range) }
+            if let error {
+                module.errors.report(error, at: range)
+            }
             return true
         case .refused(let error):
             module.errors.report(error, at: temporary)
@@ -47,25 +60,36 @@ extension ExpressionChecker {
     }
 
     /// `place`, which holds a value of `type`, as a position is given it.
-    private func given(_ place: CheckedPlace, of type: RayoType) -> GivenPlace {
+    private func given(_ place: borrowing CheckedPlace, of type: borrowing RayoType) -> GivenPlace {
+        // Say what holds the place, and whether it lies in an element.
         let liesInElement = place.steps.contains {
-            if case .element = $0 { true } else { false }
+            if case .element = $0 {
+                true
+            } else {
+                false
+            }
         }
         let source = MoveSource(holder: holder(of: place), liesInElement: liesInElement)
+
+        // Name the place and its type for an error, only where one asks.
+        let (range, type) = (place.range, copy type)
         return GivenPlace(
             type: type,
             source: source,
-            spelling: { module.diagnosticText(at: place.range) },
+            spelling: { module.diagnosticText(at: range) },
             typeName: { typeName(of: type) },
         )
     }
 
     /// What holds `place`, which decides, with whether it lies in an element, whether code may move its value out.
-    private func holder(of place: CheckedPlace) -> MoveSource.Holder {
+    private func holder(of place: borrowing CheckedPlace) -> MoveSource.Holder {
         switch place.root {
-        case .local(let local, _): .local(names[local].kind)
-        case .temporary: .temporary
-        case .pointee: .pointee
+        case .local(let local, _):
+            .local(names[local].kind)
+        case .temporary:
+            .temporary
+        case .pointee:
+            .pointee
         }
     }
 
@@ -79,10 +103,14 @@ extension ExpressionChecker {
     }
 
     /// What a statement writes before `value`, which no code uses, to drop it.
-    func dropMark(of value: CheckedExpr) -> DropMark {
+    func dropMark(of value: borrowing CheckedExpr) -> DropMark {
         // `_ =` takes a value that no place holds as it stands. An `if` that ends in places is dropped as it stands
         // too, since `consume` and `copy` take a place, and `_ =` names the mark each branch needs.
-        guard case .place(let place, _) = value.kind else { return .bare }
+        guard case .place(let place, _) = value.kind else {
+            return .bare
+        }
+
+        // A place needs the mark that fits what holds it.
         return given(place, of: value.type).dropMark
     }
 
@@ -110,7 +138,13 @@ extension ExpressionChecker {
             refused(.unsupportedHeldReference(keyword: keyword), at: lent.range)
 
         // No other position takes a reference.
-        case .assignment, .drop, .returned, .arrayElement, .statement, .operand, .matchSubject:
+        case .assignment,
+            .drop,
+            .returned,
+            .arrayElement,
+            .statement,
+            .operand,
+            .matchSubject:
             refused(.unsupportedReference, at: lent.range)
         }
     }
@@ -124,8 +158,10 @@ extension ExpressionChecker {
         case .borrowed:
             heldPlace(of: lent, fitting: expected, as: .lend)
         case .owned:
-            refused(.referenceToOwnedParameter(name: parameter.callee, type: typeName(of: expected.type)),
-                    at: lent.range)
+            refused(
+                .referenceToOwnedParameter(name: parameter.callee, type: typeName(of: expected.type)),
+                at: lent.range,
+            )
         case .mutable:
             lent.barePlace.settled(expecting: expected, by: self)
         }
@@ -149,11 +185,20 @@ extension ExpressionChecker {
         case .mutableReferenceDeclaration, .unnamedDeclaration:
             referenceFitted(lent.placeExpression, to: expected)
         case .argument(let parameter):
-            refused(.mutableToNonMutableParameter(name: parameter.callee, type: spelling(of: parameter, expected.type)),
-                    at: lent.range)
+            refused(
+                .mutableToNonMutableParameter(name: parameter.callee, type: spelling(of: parameter, expected.type)),
+                at: lent.range,
+            )
         // No other position takes a mutable reference.
-        case .ownerDeclaration, .referenceDeclaration, .assignment, .drop, .returned, .arrayElement, .statement,
-             .operand, .matchSubject:
+        case .ownerDeclaration,
+            .referenceDeclaration,
+            .assignment,
+            .drop,
+            .returned,
+            .arrayElement,
+            .statement,
+            .operand,
+            .matchSubject:
             refused(.unsupportedMutableReference, at: lent.range)
         }
     }
@@ -161,7 +206,12 @@ extension ExpressionChecker {
     /// The place that `lent` lends, as a value of the type `expected` names that its position makes `use` of, where no
     /// temporary holds it. A `&` of a temporary is reported as unsupported.
     private func heldPlace(of lent: LentPlace, fitting expected: Expectation, as use: PlaceUse) -> CheckedExpr? {
-        guard !lent.place.liesInTemporary else { return refused(.unsupportedLentValue, at: lent.range) }
+        // A temporary dies with its statement, so nothing may refer to it.
+        guard !lent.place.liesInTemporary else {
+            return refused(.unsupportedLentValue, at: lent.range)
+        }
+
+        // Any other place is lent as it stands, where its type fits.
         return referenceFitted(lent.placeExpression(as: use), to: expected)
     }
 

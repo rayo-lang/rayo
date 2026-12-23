@@ -6,7 +6,7 @@ public struct PlaceError: Equatable {
     /// Whether the body keeps its meaning all the same, so the later stages still compile it.
     public var keepsMeaning: Bool
 
-    public init(_ code: ErrorCode, keepsMeaning: Bool = false) {
+    public init(_ code: consuming ErrorCode, keepsMeaning: consuming Bool = false) {
         self.code = code
         self.keepsMeaning = keepsMeaning
     }
