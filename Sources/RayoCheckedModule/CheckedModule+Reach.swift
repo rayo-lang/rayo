@@ -12,7 +12,9 @@ extension CheckedModule {
         var reached: Set<FunctionID> = []
         var unvisited = roots
         while let id = unvisited.popLast() {
-            guard reached.insert(id).inserted else { continue }
+            guard reached.insert(id).inserted else {
+                continue
+            }
             bodies[id]?.statements.forEach { $0.addCalledFunctions(to: &unvisited) }
         }
 
@@ -31,9 +33,12 @@ private extension CheckedStmt {
     /// code adds to one list, in place of returning its own, which keeps the walk linear in how deep code nests.
     func addCalledFunctions(to called: inout [FunctionID]) {
         switch self {
-        case .expression(let value), .returnStmt(let value?), .binding(_, _, let value?):
+        case .expression(let value),
+            .returnStmt(let value?),
+            .binding(_, _, let value?):
             value.addCalledFunctions(to: &called)
-        case .assign(let place, let value), .compoundAssign(let place, _, let value):
+        case .assign(let place, let value),
+            .compoundAssign(let place, _, let value):
             place.addCalledFunctions(to: &called)
             value.addCalledFunctions(to: &called)
         case .whileStmt(let condition, _, let body):
@@ -42,7 +47,11 @@ private extension CheckedStmt {
         case .guardScope(let subject, let statements):
             subject.addCalledFunctions(to: &called)
             statements.forEach { $0.addCalledFunctions(to: &called) }
-        case .returnStmt(nil), .binding(_, _, nil), .otherTargetReads, .breakStmt, .continueStmt:
+        case .returnStmt(nil),
+            .binding(_, _, nil),
+            .otherTargetReads,
+            .breakStmt,
+            .continueStmt:
             break
         }
     }
@@ -53,18 +62,24 @@ private extension CheckedExpr {
         switch kind {
         case .integerLiteral, .caseTag, .boolLiteral:
             break
-        case .place(let place, _), .copy(let place), .consume(let place), .arrayCount(let place, _),
-             .discriminant(let place):
+        case .place(let place, _),
+            .copy(let place),
+            .consume(let place),
+            .arrayCount(let place, _),
+            .discriminant(let place):
             place.addCalledFunctions(to: &called)
-        case .unary(_, let operand), .filledArray(let operand):
+        case .unary(_, let operand),
+            .filledArray(let operand):
             operand.addCalledFunctions(to: &called)
         case .binary(_, let left, let right):
             left.addCalledFunctions(to: &called)
             right.addCalledFunctions(to: &called)
         case .call(let callee, let arguments, _):
             switch callee {
-            case .function(let id): called.append(id)
-            case .builtin: break
+            case .function(let id):
+                called.append(id)
+            case .builtin:
+                break
             }
             arguments.forEach { $0.addCalledFunctions(to: &called) }
         case .if(let condition, let then, let otherwise):
@@ -91,8 +106,11 @@ private extension CheckedPlace {
     /// Adds the functions that naming the place calls: in the value its root lies in, and in its elements' indices.
     func addCalledFunctions(to called: inout [FunctionID]) {
         switch root {
-        case .temporary(let value), .pointee(let value, _): value.addCalledFunctions(to: &called)
-        case .local: break
+        case .temporary(let value),
+            .pointee(let value, _):
+            value.addCalledFunctions(to: &called)
+        case .local:
+            break
         }
         for case .element(let index, _, _) in steps {
             index.addCalledFunctions(to: &called)
@@ -103,8 +121,11 @@ private extension CheckedPlace {
 private extension CheckedArgument {
     func addCalledFunctions(to called: inout [FunctionID]) {
         switch self {
-        case .borrowed(let value), .owned(let value): value.addCalledFunctions(to: &called)
-        case .mutable(let place): place.addCalledFunctions(to: &called)
+        case .borrowed(let value),
+            .owned(let value):
+            value.addCalledFunctions(to: &called)
+        case .mutable(let place):
+            place.addCalledFunctions(to: &called)
         }
     }
 }

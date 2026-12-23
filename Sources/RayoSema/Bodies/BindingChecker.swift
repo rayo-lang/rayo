@@ -252,8 +252,18 @@ private extension CheckedExpr {
             [then, otherwise].flatMap { $0.value?.handedPlaces ?? [] }
         case .block(_, let value):
             value?.handedPlaces ?? []
-        case .integerLiteral, .caseTag, .boolLiteral, .copy, .consume, .arrayCount, .discriminant,
-             .unary, .binary, .call, .arrayLiteral, .filledArray:
+        case .integerLiteral,
+            .caseTag,
+            .boolLiteral,
+            .copy,
+            .consume,
+            .arrayCount,
+            .discriminant,
+            .unary,
+            .binary,
+            .call,
+            .arrayLiteral,
+            .filledArray:
             []
         }
     }

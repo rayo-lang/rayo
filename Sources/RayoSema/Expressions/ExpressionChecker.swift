@@ -437,6 +437,7 @@ struct ExpressionChecker {
         // Both operands are checked, so each one's errors are reported, before the operator is.
         let left = value(of: leftExpr)
         let right = value(of: rightExpr)
+
         // An operand that failed was reported already, and the other one's literals are settled for their own errors.
         guard let left, let right else {
             reportSettlingErrors(of: [left, right])
@@ -460,18 +461,24 @@ struct ExpressionChecker {
         guard let settledLeft, let settledRight else {
             return nil
         }
+
+        // Two values of an enum compare by their tags where the enum has no payload to compare, or where one of them
+        // is written as a case without one.
         if checkedOp == .equal || checkedOp == .notEqual, settledLeft.type == settledRight.type,
            case .named(.structure(let id)) = settledLeft.type, let cases = module.declarations.types.cases(of: id),
            settledLeft.type.isImplicitlyCopyable || isEmptyCase(leftExpr, of: settledLeft.type)
                || isEmptyCase(rightExpr, of: settledLeft.type) {
             let tag = EnumCase.tagType(forCount: cases.count)
-            guard let lhs = tagValue(of: settledLeft, as: tag), let rhs = tagValue(of: settledRight, as: tag)
-            else {
+            guard let lhs = tagValue(of: settledLeft, as: tag), let rhs = tagValue(of: settledRight, as: tag) else {
                 return nil
             }
             return .typed(CheckedExpr(kind: .binary(checkedOp, lhs, rhs), type: .bool, range: range))
         }
-        return binary(checkedOp, settledLeft, settledRight, spelled: op.rawValue, in: range).map { .typed($0) }
+
+        // Any other operands must be of the types that the operator takes.
+        return binary(checkedOp, settledLeft, settledRight, spelled: op.rawValue, in: range).map {
+            .typed($0)
+        }
     }
 
     /// Whether `expression` names a case of the enum `type` that has no payload.

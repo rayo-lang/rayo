@@ -15,7 +15,10 @@ indirect enum UntypedValue {
 
     var range: SourceLocation {
         switch self {
-        case .integer(_, _, let range), .negation(_, let range), .arithmetic(_, _, _, let range): range
+        case .integer(_, _, let range),
+            .negation(_, let range),
+            .arithmetic(_, _, _, let range):
+            range
         }
     }
 
@@ -34,9 +37,12 @@ indirect enum UntypedValue {
     /// Whether `values`, those an integer type holds, include the value of each literal in the value.
     private func holdsLiterals(_ values: ClosedRange<Int128>) -> Bool {
         switch self {
-        case .integer(let magnitude, let isNegative, _): values.contains(Self.value(magnitude, isNegative: isNegative))
-        case .negation(let operand, _): operand.holdsLiterals(values)
-        case .arithmetic(_, let left, let right, _): left.holdsLiterals(values) && right.holdsLiterals(values)
+        case .integer(let magnitude, let isNegative, _):
+            values.contains(Self.value(magnitude, isNegative: isNegative))
+        case .negation(let operand, _):
+            operand.holdsLiterals(values)
+        case .arithmetic(_, let left, let right, _):
+            left.holdsLiterals(values) && right.holdsLiterals(values)
         }
     }
 
@@ -65,8 +71,14 @@ indirect enum UntypedValue {
 
     /// Settles the integer literal of `magnitude`, negated where `isNegative`, which the source gives at `range`, to
     /// `type`, reporting it where `type` can't hold its value.
-    private static func literal(_ magnitude: UInt64, isNegative: Bool, as type: RayoType, named typeName: TypeName,
-                                at range: SourceLocation, reporting errors: ErrorList) -> CheckedExpr? {
+    private static func literal(
+        _ magnitude: UInt64,
+        isNegative: Bool,
+        as type: RayoType,
+        named typeName: TypeName,
+        at range: SourceLocation,
+        reporting errors: ErrorList,
+    ) -> CheckedExpr? {
         // Only an integer type takes an integer literal, which fits where its value is among the type's values.
         guard case .scalar(let scalar) = type, let values = scalar.literalRange else {
             preconditionFailure("an integer literal settles only to an integer type")
@@ -82,8 +94,13 @@ indirect enum UntypedValue {
     }
 
     /// Settles `-operand`, which the source gives at `range`, to `type`, reporting it where `type` has no sign.
-    private static func negation(_ operand: UntypedValue, as type: RayoType, named typeName: TypeName,
-                                 at range: SourceLocation, reporting errors: ErrorList) -> CheckedExpr? {
+    private static func negation(
+        _ operand: UntypedValue,
+        as type: RayoType,
+        named typeName: TypeName,
+        at range: SourceLocation,
+        reporting errors: ErrorList,
+    ) -> CheckedExpr? {
         // Negating an unsigned value overflows for every value but 0, so only a signed type has `-`. The operand
         // isn't settled then, since a negation inside it would report the same mistake again.
         guard type.isSigned else {
@@ -97,14 +114,22 @@ indirect enum UntypedValue {
 
     /// Settles `left op right`, which the source gives at `range`, to `type`, settling both operands to it.
     private static func arithmetic(
-        _ op: CheckedBinaryOperator, _ left: UntypedValue, _ right: UntypedValue, as type: RayoType,
-        named typeName: TypeName, at range: SourceLocation, reporting errors: ErrorList,
+        _ op: CheckedBinaryOperator,
+        _ left: UntypedValue,
+        _ right: UntypedValue,
+        as type: RayoType,
+        named typeName: TypeName,
+        at range: SourceLocation,
+        reporting errors: ErrorList,
     ) -> CheckedExpr? {
         // Both operands settle, so each one's errors are reported.
         let left = left.settled(to: type, named: typeName, reporting: errors)
         let right = right.settled(to: type, named: typeName, reporting: errors)
-        // An operand that failed was reported.
-        guard let left, let right else { return nil }
+
+        // The operator gives a value of their type. An operand that failed was reported.
+        guard let left, let right else {
+            return nil
+        }
         return CheckedExpr(kind: .binary(op, left, right), type: type, range: range)
     }
 }
@@ -117,14 +142,19 @@ extension UntypedValue: TypeWaitingValue {
 
     /// Whether `type` is an integer type that takes the value as written, with no arithmetic worked out.
     func fits(_ type: RayoType, in _: Declarations) -> Bool {
-        guard case .scalar(let scalar) = type, let values = scalar.literalRange else { return false }
+        guard case .scalar(let scalar) = type, let values = scalar.literalRange else {
+            return false
+        }
         return switch self {
         // A literal fits where its value is among the type's.
-        case .integer(let magnitude, let isNegative, _): values.contains(Self.value(magnitude, isNegative: isNegative))
+        case .integer(let magnitude, let isNegative, _):
+            values.contains(Self.value(magnitude, isNegative: isNegative))
         // Only a signed type has `-`.
-        case .negation: scalar.isSigned
+        case .negation:
+            scalar.isSigned
         // Arithmetic fits every integer type, whatever its operands hold.
-        case .arithmetic: true
+        case .arithmetic:
+            true
         }
     }
 
