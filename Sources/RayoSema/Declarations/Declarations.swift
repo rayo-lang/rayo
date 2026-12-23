@@ -283,7 +283,7 @@ struct Declarations {
         // since no stage after checking can use it, and reports nothing more.
         if types.isDeclared(name) {
             guard let type = types.type(named: name), !types.hasFailed(named: name) else {
-                errors.taints.taint()
+                errors.bodies.taint()
                 return nil
             }
             return type

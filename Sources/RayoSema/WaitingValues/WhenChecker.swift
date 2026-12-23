@@ -473,7 +473,7 @@ struct WhenChecker: ~Copyable {
         in type: borrowing RayoType,
     ) {
         if let name = copy name, case .failed? = declarations.typeMember(named: name, of: copy type) {
-            errors.taints.taint()
+            errors.bodies.taint()
         } else {
             errors.report(.invalidPattern(name: type.description), at: copy range)
         }

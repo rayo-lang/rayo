@@ -78,7 +78,7 @@ struct BodyChecker {
         // and compile it as if it were whole.
         let kept = checked.compactMap { $0 }
         precondition(
-            kept.count == checked.count || errors.taints.isCheckingTaintedBody,
+            kept.count == checked.count || errors.bodies.isCheckingTaintedBody,
             "a statement whose check fails is left out only of a tainted body",
         )
         return kept
@@ -118,7 +118,7 @@ struct BodyChecker {
         // A statement that failed to parse was reported there, and leaves the body tainted. The names it binds are
         // declared as failed, so their uses report nothing more.
         case .error(let boundNames):
-            errors.taints.taint()
+            errors.bodies.taint()
             for name in boundNames {
                 expressions.names.declareFailed(name)
             }
@@ -172,7 +172,7 @@ struct BodyChecker {
     private func checkStaticIf(_ staticIf: borrowing StaticIf<Block>) -> [CheckedStmt?] {
         // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
         guard let branches = expressions.module.target.branches(of: staticIf, reporting: errors) else {
-            errors.taints.taint()
+            errors.bodies.taint()
             return [nil]
         }
 

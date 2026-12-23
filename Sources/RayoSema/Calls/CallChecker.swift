@@ -172,7 +172,7 @@ struct CallChecker {
         // A function or a case of the name whose declaration failed was reported there, and might have been the one
         // the call means, so the call fails, tainting its body.
         case .failed?:
-            errors.taints.taint()
+            errors.bodies.taint()
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
 
         // A type's name calls its initializers, and the type has no static member of the name.
@@ -298,7 +298,7 @@ struct CallChecker {
         // A function of the name whose declaration failed was reported there, and might have been the one the call
         // means, so the call fails, tainting its body.
         case .failed?:
-            errors.taints.taint()
+            errors.bodies.taint()
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
 
         // A property gives a value, which can't be called. A struct's are its fields.
@@ -774,7 +774,7 @@ struct CallChecker {
         // fit, one of them may do so only for a failure, which was reported where it is, and none is the call's.
         if remaining.count > 1,
            remaining.contains(where: { $0.hasFailed || $0.passesFailedMember(among: values, in: declarations) }) {
-            errors.taints.taint()
+            errors.bodies.taint()
             expressions.reportSettlingErrors(of: values)
             return nil
         }
@@ -974,7 +974,7 @@ struct CallChecker {
         for (value, expected) in zip(values, expectations) {
             _ = expressions.settled(value, expecting: expected)
         }
-        errors.taints.taint()
+        errors.bodies.taint()
     }
 
     /// Reports a call of `name` whose arguments, with `labels` and `values`, fit none of its functions, unless an
@@ -992,7 +992,7 @@ struct CallChecker {
         // An argument that reports an error as it settles, such as a literal its default type can't hold, is the
         // error in place of the mismatch. The call still fails, so its body is tainted.
         guard types.count == values.count, errors.list.count == reportedBefore else {
-            errors.taints.taint()
+            errors.bodies.taint()
             return
         }
 

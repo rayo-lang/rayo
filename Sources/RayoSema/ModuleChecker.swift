@@ -24,21 +24,11 @@ final class ModuleChecker {
     private(set) var types = TypeTable.empty
     /// The module's first `main`, once its functions are declared.
     private(set) var main: FunctionID?
-    private var bodies: [FunctionID: BodyCheck] = [:]
-    /// The functions whose bodies are being checked.
-    private var checking: Set<FunctionID> = []
     /// The C functions declared so far, by name, each of which is a C symbol.
     private var cFunctions: [String: CFunction] = [:]
     /// The C functions reported for a C symbol that another C function declares, which fail, so the checked program
     /// declares each symbol once.
     private var rejectedCFunctions: Set<FunctionID> = []
-
-    /// What checking a body gave: the body, nil for a function without one, and its function's result type, which
-    /// is nil when it isn't known.
-    private struct BodyCheck {
-        var result: RayoType?
-        var body: CheckedBody?
-    }
 
     /// A C function the module declares: its signature, and its declaration as the source writes it.
     private struct CFunction {
@@ -188,7 +178,7 @@ final class ModuleChecker {
             let declaration = declaration(of: id)
 
             // A function whose declaration failed has no body a later stage could use, and nor has a tainted one.
-            let isUsable = declaration != nil && !errors.taints.functions.contains(id)
+            let isUsable = declaration != nil && !errors.bodies.isTainted(id)
             return (declaration, isUsable ? body(of: id).body : nil)
         }
     }
@@ -225,7 +215,7 @@ final class ModuleChecker {
             return nil
 
         // A body being checked can't give its result type to a call inside it, directly or through other calls.
-        case .givenByBody(let id) where checking.contains(id):
+        case .givenByBody(let id) where errors.bodies.isBeingChecked(id):
             errors.report(.resultDependsOnItself(signature: "\(copy signature)"), at: copy range)
             return nil
 
@@ -234,7 +224,7 @@ final class ModuleChecker {
         case .givenByBody(let id):
             let result = body(of: id).result
             if result == nil {
-                errors.taints.taint()
+                errors.bodies.taint()
             }
             return result
         }
@@ -771,19 +761,9 @@ final class ModuleChecker {
 
     /// The body of the function `id`, checked when this first asks for it.
     private func body(of id: borrowing FunctionID) -> BodyCheck {
-        // A body checked already gives what it gave then.
+        // The record marks it as being checked while it is, so a call back into it finds the cycle.
         let id = copy id
-        if let body = bodies[id] {
-            return body
-        }
-
-        // Check the body, marked as being checked while it is, so a call back into it finds the cycle, and so what it
-        // reports taints it.
-        checking.insert(id)
-        let body = errors.taints.checkingBody(of: id) { checkBody(of: id) }
-        checking.remove(id)
-        bodies[id] = body
-        return body
+        return errors.bodies.check(of: id) { checkBody(of: id) }
     }
 
     /// Checks the body of the function `id`.
