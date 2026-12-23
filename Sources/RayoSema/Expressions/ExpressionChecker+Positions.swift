@@ -61,7 +61,18 @@ extension ExpressionChecker {
 
     /// `place`, which holds a value of `type`, as a position is given it.
     private func given(_ place: borrowing CheckedPlace, of type: borrowing RayoType) -> GivenPlace {
-        // Say what holds the place, and whether it lies in an element.
+        // Name the place and its type for an error, only where one asks.
+        let (range, type) = (place.range, copy type)
+        return GivenPlace(
+            type: type,
+            source: moveSource(of: place),
+            spelling: { module.diagnosticText(at: range) },
+            typeName: { typeName(of: type) },
+        )
+    }
+
+    /// What decides whether code may move the value out of `place`.
+    private func moveSource(of place: borrowing CheckedPlace) -> MoveSource {
         let liesInElement = place.steps.contains {
             if case .element = $0 {
                 true
@@ -69,16 +80,7 @@ extension ExpressionChecker {
                 false
             }
         }
-        let source = MoveSource(holder: holder(of: place), liesInElement: liesInElement)
-
-        // Name the place and its type for an error, only where one asks.
-        let (range, type) = (place.range, copy type)
-        return GivenPlace(
-            type: type,
-            source: source,
-            spelling: { module.diagnosticText(at: range) },
-            typeName: { typeName(of: type) },
-        )
+        return MoveSource(holder: holder(of: place), liesInElement: liesInElement)
     }
 
     /// What holds `place`, which decides, with whether it lies in an element, whether code may move its value out.
@@ -111,7 +113,7 @@ extension ExpressionChecker {
         }
 
         // A place needs the mark that fits what holds it.
-        return given(place, of: value.type).dropMark
+        return moveSource(of: place).dropMark(for: value.type)
     }
 
     /// `lent`, a `&` of a place, as it stands where a position expects what `expected` names. The argument of a

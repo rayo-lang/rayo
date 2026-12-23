@@ -1,7 +1,8 @@
+import RayoCheckedModule
 import RayoDiagnostics
 
 /// A part of the code that takes a value, which decides what happens to a place that the source writes there bare.
-public enum Position: Sendable {
+enum Position: Sendable {
     /// A call's argument, given to the parameter.
     case argument(ArgumentParameter)
     /// The value of a `let` or a `var`, which owns it. The keyword is the one that starts the declaration.
@@ -29,7 +30,7 @@ public enum Position: Sendable {
     case matchSubject(MatchBorrow)
 
     /// The strongest borrow a match accepts from its subject.
-    public enum MatchBorrow: Sendable {
+    enum MatchBorrow: Sendable {
         case none
         case shared
         case mutable
@@ -37,7 +38,7 @@ public enum Position: Sendable {
 
     /// What the position does with `place`, written bare there, and the error it reports where the source must write
     /// a mark before the place.
-    public func taking(_ place: borrowing GivenPlace) -> PlaceTaking {
+    func taking(_ place: borrowing GivenPlace) -> PlaceTaking {
         // Ask what the position does with a place that no temporary holds.
         let taking = takingFromPlace(place)
 
@@ -51,7 +52,7 @@ public enum Position: Sendable {
 
     /// What the position does with a value that no local holds, such as a call's result or a part of one, which lies
     /// in the temporary that `temporary` spells as the source writes it.
-    public func takingValue(heldBy temporary: borrowing () -> String) -> ValueTaking {
+    func takingValue(heldBy temporary: borrowing () -> String) -> ValueTaking {
         switch self {
         case .argument(let parameter):
             parameter.takingValue(heldBy: temporary)
@@ -74,7 +75,7 @@ public enum Position: Sendable {
     }
 
     /// Whether the position is a parameter that borrows its argument for change, which takes only a place.
-    public var borrowsForChange: Bool {
+    var borrowsForChange: Bool {
         if case .argument(let parameter) = self {
             parameter.convention == .mutable
         } else {
@@ -84,7 +85,7 @@ public enum Position: Sendable {
 
     /// Whether the position takes a value that no local holds with nothing to report, such as a place's value read
     /// and widened to the position's type.
-    public var takesAnyValue: Bool {
+    var takesAnyValue: Bool {
         // A `ref var` refers to the place itself, so no value stands in for it.
         if case .mutableReferenceDeclaration = self {
             return false
@@ -128,10 +129,10 @@ public enum Position: Sendable {
 }
 
 /// The parameter a call's argument is given to, as a position.
-public struct ArgumentParameter: Sendable {
+struct ArgumentParameter: Sendable {
     /// The name the call writes for what it calls, such as `show`, `Enemy` or `.init`, for an error to name it by.
-    public var callee: String
-    public var convention: ParameterConvention
+    var callee: String
+    var convention: ParameterConvention
     private var kind: ParameterKind
     /// What the parameter does with a value that no local holds, where it is lent its argument.
     private var lentTemporary: LentTemporary
@@ -139,7 +140,7 @@ public struct ArgumentParameter: Sendable {
     /// the argument, so that a `&` of it reaches that function.
     private var isBorrowedByOverload: Bool
 
-    public init(
+    init(
         callee: consuming String,
         convention: consuming ParameterConvention,
         kind: consuming ParameterKind,

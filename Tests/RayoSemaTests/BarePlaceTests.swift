@@ -1,5 +1,6 @@
 import RayoCheckedModule
 import RayoDiagnostics
+@testable import RayoSema
 import Testing
 
 /// A struct's type, which isn't implicitly copyable.
@@ -341,23 +342,39 @@ private enum PositionCase: CaseIterable {
 
 @Suite struct `The mark that drops a place` {
     @Test func `is '_ =' alone for a place of an implicitly copyable type`() {
-        #expect(boss(.int).dropMark == .bare)
-        #expect(boss(.uint, in: .local(.parameter(.borrowed))).dropMark == .bare)
+        #expect(dropMark(of: boss(.int)) == .bare)
+        #expect(dropMark(of: boss(.uint, in: .local(.parameter(.borrowed)))) == .bare)
     }
 
     @Test(arguments: [enemy, pair])
     func `is '_ = consume' where code may move out of the place`(_ type: RayoType) {
-        #expect(boss(type).dropMark == .consume)
-        #expect(boss(type, in: .local(.parameter(.owned))).dropMark == .consume)
+        #expect(dropMark(of: boss(type)) == .consume)
+        #expect(dropMark(of: boss(type, in: .local(.parameter(.owned)))) == .consume)
     }
 
     @Test(arguments: [enemy, pair])
     func `is '_ = copy' where code can't move out of the place`(_ type: RayoType) {
-        #expect(boss(type, in: .local(.parameter(.borrowed))).dropMark == .copy)
-        #expect(boss(type, liesInElement: true).dropMark == .copy)
+        #expect(dropMark(of: boss(type, in: .local(.parameter(.borrowed)))) == .copy)
+        #expect(dropMark(of: boss(type, liesInElement: true)) == .copy)
     }
 
     @Test func `is '_ =' alone for a place in a temporary`() {
-        #expect(boss(enemy, in: .temporary).dropMark == .bare)
+        #expect(dropMark(of: boss(enemy, in: .temporary)) == .bare)
+    }
+
+    @Test(arguments: [RayoType.int, enemy, pair])
+    func `is '_ =' alone just where '_ =' takes the place bare`(_ type: RayoType) {
+        let holders: [MoveSource.Holder] = [.local(.let), .local(.parameter(.borrowed)), .temporary, .pointee]
+        for holder in holders {
+            for liesInElement in [false, true] {
+                let place = boss(type, in: holder, liesInElement: liesInElement)
+                #expect((dropMark(of: place) == .bare) == (Position.drop.taking(place).error == nil))
+            }
+        }
+    }
+
+    /// The mark that drops the value of `place`.
+    private func dropMark(of place: borrowing GivenPlace) -> DropMark {
+        place.source.dropMark(for: place.type)
     }
 }
