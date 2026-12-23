@@ -131,8 +131,11 @@ public struct DiagnosticsMacro: MemberMacro {
 
     /// Each case's entry, in order, nil for a case that has none. Reports a number used twice.
     private static func entries(of enumDecl: EnumDeclSyntax, reporting errors: inout [Diagnostic]) -> [CodeEntry?] {
+        // Read the entry of each case.
         let cases = enumDecl.memberBlock.members.compactMap { $0.decl.as(EnumCaseDeclSyntax.self) }
         let entries = cases.map { CodeEntry.read($0, reporting: &errors) }
+
+        // Compare the numbers of those that have one.
         errors += duplicateNumbers(in: entries.compactMap(\.self))
         return entries
     }

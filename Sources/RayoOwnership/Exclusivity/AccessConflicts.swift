@@ -78,15 +78,19 @@ struct AccessConflicts {
         at range: consuming SourceLocation,
         against live: borrowing Set<AccessID>,
     ) {
+        // What a pointer leads to isn't tracked, so it conflicts with nothing.
         if case .pointee = place.root {
             return
         }
 
+        // Gather the errors, each with the borrows that cause it.
         var conflicts: [(code: ErrorCode, borrows: [SourceLocation])] = []
         for id in live.sorted() {
             guard let held = accesses[id] else {
                 preconditionFailure("a\(id.index) is live, but nothing begins it")
             }
+
+            // Skip an access that can't conflict with the use.
             guard held.place.root == place.root, held.place.mayOverlap(place),
                   reach.kind == .modify || held.kind == .modify
             else {
@@ -104,6 +108,7 @@ struct AccessConflicts {
                 .changedWhileBorrowed(name: name, borrowed: borrowed)
             }
 
+            // Accesses that the use conflicts with in the same way share an error.
             if let same = conflicts.firstIndex(where: { $0.code == code }) {
                 conflicts[same].borrows.append(held.range)
             } else {
@@ -111,6 +116,7 @@ struct AccessConflicts {
             }
         }
 
+        // Report each error once, with all its borrows.
         for conflict in conflicts {
             let labels = conflict.borrows.map { Diagnostic.LabeledRange(.borrowed, at: $0) }
             errors.append(Diagnostic(conflict.code, at: range, labeling: labels))

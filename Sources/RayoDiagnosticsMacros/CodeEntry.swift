@@ -22,7 +22,7 @@ struct CodeEntry {
 
     /// Reads `caseDecl`'s entry, or reports what keeps it from having one and returns nil.
     static func read(_ caseDecl: EnumCaseDeclSyntax, reporting errors: inout [Diagnostic]) -> CodeEntry? {
-        // Find the one case and its one `@Code`.
+        // Find the one case, its one `@Code`, and that code's arguments.
         guard let element = onlyElement(of: caseDecl, reporting: &errors),
               let code = onlyCode(on: caseDecl, named: element.name.text, reporting: &errors),
               let arguments = CodeArguments(code) else {
@@ -124,7 +124,7 @@ struct CodeEntry {
             return nil
         }
 
-        // Report each code after the first, which the case keeps.
+        // The case keeps its first code, and each one after it is reported.
         errors += codes.dropFirst().map { Diagnostic(node: $0, message: CodeTableError.oneCodePerCase) }
         return code
     }
