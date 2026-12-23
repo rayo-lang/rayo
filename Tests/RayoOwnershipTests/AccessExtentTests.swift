@@ -349,7 +349,9 @@ struct AccessExtentTests {
         "heal(mutable s, x)",
         "bump(mutable x)\n    bump(mutable x)",
     ])
-    func `calls that change disjoint places, or one place after another, don't conflict`(statement: String) throws {
+    func `calls that change disjoint places, or one place after another, don't conflict`(
+        statement: borrowing String,
+    ) throws {
         #expect(try errors(in: changing(statement)) == [])
     }
 
@@ -359,9 +361,9 @@ struct AccessExtentTests {
         ("heal(mutable s, s.range)", 21, "'s.range' can't be used while 's' is mutably borrowed"),
     ])
     func `a call that changes one place twice, or reads a part of what it changes, conflicts`(
-        statement: String,
-        column: Int,
-        message: String,
+        statement: borrowing String,
+        column: borrowing Int,
+        message: borrowing String,
     ) throws {
         #expect(try errors(in: changing(statement)) == [
             "7:\(column): error[E0312]: \(message)",
@@ -372,7 +374,7 @@ struct AccessExtentTests {
 
 /// A program whose `main` runs `statement`, on its seventh line, after locals for it to change, and reads each local
 /// after it.
-private func changing(_ statement: String) -> String {
+private func changing(_ statement: borrowing String) -> String {
     """
     func main() {
         var x = 1

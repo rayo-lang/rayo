@@ -8,14 +8,14 @@ private let declarations = """
     """
 
 /// The errors of a `main` that runs `body`, whose first line is the source's second, each followed by its notes.
-private func errors(inMain body: String) throws -> [String] {
+private func errors(inMain body: borrowing String) throws -> [String] {
     try errors(in: "func main() {\n\(body)\n}\n\(declarations)")
 }
 
 /// How long a match borrows its subject, and what its arms and guards may do with the subject and its payload.
 struct MatchBorrowTests {
     @Test(arguments: ["return", "break", "continue"])
-    func `a guard can't move its subject, even where it then leaves the match`(jump: String) throws {
+    func `a guard can't move its subject, even where it then leaves the match`(jump: borrowing String) throws {
         let body = """
                 while true {
                     let m = Mode.on(1)
@@ -56,7 +56,10 @@ struct MatchBorrowTests {
         (".on where if true { _ = reset(mutable m); return } else { true } {}", 47),
         (".on(x) where reset(mutable m) { show(x) }", 36),
     ])
-    func `a guard can't change the subject of a match that consumes it`(arm: String, column: Int) throws {
+    func `a guard can't change the subject of a match that consumes it`(
+        arm: borrowing String,
+        column: borrowing Int,
+    ) throws {
         let body = """
                 var m = Mode.on(1)
                 when consume m {
@@ -131,7 +134,10 @@ struct MatchBorrowTests {
     }
 
     @Test(arguments: [("&m", 28), ("mutable m", 35)])
-    func `a payload can't be moved out of an enum that its match borrows`(subject: String, column: Int) throws {
+    func `a payload can't be moved out of an enum that its match borrows`(
+        subject: borrowing String,
+        column: borrowing Int,
+    ) throws {
         let body = """
                 var m = Mode.on(1)
                 when \(subject) { .on(x) { _ = consume x } .off {} }

@@ -167,8 +167,8 @@ struct MoveCheckerTests {
         ("boxes[i].hits[j].damage", "a part out of an element of 'boxes'"),
     ])
     func `a move out of an array inside another value names the innermost array that the source names`(
-        place: String,
-        part: String,
+        place: borrowing String,
+        part: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -211,8 +211,8 @@ struct MoveCheckerTests {
         ("copy p[0].hit", false),
     ])
     func `a move out of the place a pointer points to, or of a part of it, is reported, and a copy isn't`(
-        value: String,
-        isReported: Bool,
+        value: borrowing String,
+        isReported: consuming Bool,
     ) throws {
         let source = """
             func main() {

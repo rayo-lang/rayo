@@ -652,7 +652,7 @@ struct UnusedValueCheckerTests {
         "if c { _ = consume s }",
         "while c {\n        _ = consume s.hit\n        return\n    }",
     ])
-    func `an owned parameter that one path reads, or moves in part, is used`(statement: String) throws {
+    func `an owned parameter that one path reads, or moves in part, is used`(statement: borrowing String) throws {
         let source = """
             func main() {
                 f(Shot(range: 1, hit: Hit(damage: 2)), true)
@@ -665,7 +665,11 @@ struct UnusedValueCheckerTests {
     }
 
     @Test(arguments: [("Int", "1", "n"), ("Int", "1", "consume n"), ("Hit", "Hit(damage: 1)", "consume n")])
-    func `an owned parameter that '_ =' drops is used`(type: String, argument: String, dropped: String) throws {
+    func `an owned parameter that '_ =' drops is used`(
+        type: borrowing String,
+        argument: borrowing String,
+        dropped: borrowing String,
+    ) throws {
         let source = """
             func main() {
                 f(\(argument))
@@ -678,7 +682,10 @@ struct UnusedValueCheckerTests {
     }
 
     @Test(arguments: [("Hit(damage: 1)", "n.damage"), ("[4, 5]", "n[0]")])
-    func `a local that '_ = copy' drops a copy of keeps its value`(value: String, read: String) throws {
+    func `a local that '_ = copy' drops a copy of keeps its value`(
+        value: borrowing String,
+        read: borrowing String,
+    ) throws {
         let source = """
             func main() {
                 let n = \(value)
@@ -706,7 +713,7 @@ struct UnusedValueCheckerTests {
     }
 
     @Test(arguments: ["ptr(to: a[0])", "ptr(to: mutable a[0])"])
-    func `a value stored in one element may be read through a pointer to another`(address: String) throws {
+    func `a value stored in one element may be read through a pointer to another`(address: borrowing String) throws {
         // `advanced(by:)` leads from one element to the others.
         let source = """
             func main() {

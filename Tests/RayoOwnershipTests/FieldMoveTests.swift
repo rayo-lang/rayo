@@ -240,8 +240,8 @@ struct FieldMoveTests {
         ("_ = consume s.hit\n    show(s.range)", []),
     ])
     func `a parameter that owns its argument is moved, whole or in part, as a local is`(
-        statements: String,
-        expected: [String],
+        statements: borrowing String,
+        expected: borrowing [String],
     ) throws {
         let source = """
             func main() {
@@ -251,7 +251,7 @@ struct FieldMoveTests {
                 \(statements)
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test func `a field taken from a copy moves out of the copy, so what was copied keeps its field`() throws {

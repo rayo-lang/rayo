@@ -7,7 +7,7 @@ private let declarations = """
     """
 
 /// The errors of a `main` that runs `body`, whose first line is the source's second, each followed by its notes.
-private func errors(inMain body: String) throws -> [String] {
+private func errors(inMain body: borrowing String) throws -> [String] {
     try errors(in: "func main() {\n\(body)\n}\n\(declarations)")
 }
 
@@ -22,7 +22,7 @@ struct ReferenceLocalTests {
         "\(enemy)\n    ref let h = &e.hit\n    ref let d = &h.damage\n    _ = d + h.damage + e.hit.damage",
         "\(enemy)\n    let c = true\n    ref let v = if c { &e.slots[0] } else { &e.slots[1] }\n    _ = v + e.slots[0]",
     ])
-    func `a place can be read while a 'ref let' refers to it`(body: String) throws {
+    func `a place can be read while a 'ref let' refers to it`(body: borrowing String) throws {
         #expect(try errors(inMain: body) == [])
     }
 
@@ -53,11 +53,11 @@ struct ReferenceLocalTests {
         ),
     ])
     func `an array can be read, and not changed, while a 'ref let' refers to an element at an index in a local`(
-        statements: String,
-        expected: [String],
+        statements: borrowing String,
+        expected: borrowing [String],
     ) throws {
         let locals = "    var a = [1, 2]\n    let i: UInt = 1\n    ref let x = &a[i]"
-        #expect(try errors(inMain: "\(locals)\n    \(statements)") == expected)
+        #expect(try errors(inMain: "\(locals)\n    \(statements)") == copy expected)
     }
 
     @Test(arguments: [
@@ -79,10 +79,10 @@ struct ReferenceLocalTests {
         ),
     ])
     func `a change or a move of a place is reported where a 'ref let' of it, or of a part of it, is used later`(
-        body: String,
-        expected: [String],
+        body: borrowing String,
+        expected: borrowing [String],
     ) throws {
-        #expect(try errors(inMain: body) == expected)
+        #expect(try errors(inMain: body) == copy expected)
     }
 
     @Test(arguments: [
@@ -90,7 +90,7 @@ struct ReferenceLocalTests {
         "    var a = 1\n    while a < 3 {\n        ref let b = &a\n        show(b)\n        a += 1\n    }",
         "\(enemy)\n    ref let h = &e.hit\n    show(h)\n    let t = consume e\n    show(t.hit)",
     ])
-    func `a place can change or move once the 'ref let' of it was last used`(body: String) throws {
+    func `a place can change or move once the 'ref let' of it was last used`(body: borrowing String) throws {
         #expect(try errors(inMain: body) == [])
     }
 
@@ -123,9 +123,9 @@ struct ReferenceLocalTests {
         ),
     ])
     func `a 'ref let' of an 'if' keeps the borrow that one branch makes through another 'ref let'`(
-        otherwise: String,
-        statements: String,
-        expected: [String],
+        otherwise: borrowing String,
+        statements: borrowing String,
+        expected: borrowing [String],
     ) throws {
         let body = """
             \(enemy)
@@ -137,7 +137,7 @@ struct ReferenceLocalTests {
                 show(n)
                 show(e.hit)
             """
-        #expect(try errors(inMain: body) == expected)
+        #expect(try errors(inMain: body) == copy expected)
     }
 
     @Test func `a move that conflicts with the borrow of each branch is reported once, with a note for each`() throws {
@@ -166,7 +166,10 @@ struct ReferenceLocalTests {
                 + "take a copy",
         ),
     ])
-    func `a move out of a 'ref let' is reported, with the copy to write`(body: String, message: String) throws {
-        #expect(try errors(inMain: body) == [message])
+    func `a move out of a 'ref let' is reported, with the copy to write`(
+        body: borrowing String,
+        message: borrowing String,
+    ) throws {
+        #expect(try errors(inMain: body) == [copy message])
     }
 }

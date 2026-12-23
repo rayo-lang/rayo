@@ -573,8 +573,8 @@ struct InitializationCheckerTests {
         ("let a: [2 of Hit] = .init(repeating: consume h)\n    _ = consume a", 42),
     ])
     func `a place moved into an argument or an array literal can't be used after it, and one copied there can`(
-        statement: String,
-        column: Int,
+        statement: borrowing String,
+        column: borrowing Int,
     ) throws {
         let source = """
             func main() {
@@ -591,7 +591,9 @@ struct InitializationCheckerTests {
     }
 
     @Test(arguments: ["h", "copy h"])
-    func `a place that '.init(repeating:)' takes bare, or a copy of, keeps its value`(element: String) throws {
+    func `a place that '.init(repeating:)' takes bare, or a copy of, keeps its value`(
+        element: borrowing String,
+    ) throws {
         let source = """
             func main() {
                 let h = Hit(damage: 1)

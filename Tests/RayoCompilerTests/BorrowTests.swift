@@ -3,7 +3,7 @@ import RayoDiagnostics
 
 /// The diagnostics that `body`, as `main`'s body, reports, each as its description followed by its notes. The body
 /// starts on the source's second line.
-private func reports(ofMain body: String) -> [String] {
+private func reports(ofMain body: borrowing String) -> [String] {
     diagnostics("func main() {\n\(body)\n}").flatMap { [$0.description] + $0.notes.map(\.description) }
 }
 

@@ -460,8 +460,8 @@ struct EnumTests {
         ("struct A(let children: [2 of B])\nenum B { case leaf, node(A) }", ["A", "B"]),
     ])
     func `an enum can't hold itself through another enum, or through an array in a struct`(
-        source: String,
-        names: [String],
+        source: borrowing String,
+        names: borrowing [String],
     ) {
         #expect(errors(source) == names.map { .containsItself(name: $0) })
     }
@@ -481,15 +481,17 @@ struct EnumTests {
         ("when consume s { .off {} .on(x) { x = 2 } }", .reassignedPayload(name: "x")),
     ])
     func `a match of a 'let' reports a mark that a 'let' can't take, a name taken twice and a change of a payload`(
-        match: String,
-        expected: ErrorCode,
+        match: borrowing String,
+        expected: borrowing ErrorCode,
     ) {
         let source = "enum Mode { case off, on(Int) }\nfunc main() {\n    let s = Mode.on(1)\n    \(match)\n}"
-        #expect(errors(source) == [expected])
+        #expect(errors(source) == [copy expected])
     }
 
     @Test(arguments: ["&s", "mutable s", "consume s"])
-    func `a guard can't lend its payload for change, whatever the match does with its subject`(subject: String) {
+    func `a guard can't lend its payload for change, whatever the match does with its subject`(
+        subject: borrowing String,
+    ) {
         let source = """
             enum E { case n(Int) }
             func test(_ n: mutable &Int) -> Bool { n += 1; return true }

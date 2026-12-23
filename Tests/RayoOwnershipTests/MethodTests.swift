@@ -17,12 +17,12 @@ private let enemy = """
 
 /// The errors of a `main` that runs `body`, whose first line is the source's second, each followed by its notes. The
 /// source goes on with `declarations`.
-private func errors(inMain body: String, beside declarations: String = enemy) throws -> [String] {
+private func errors(inMain body: borrowing String, beside declarations: borrowing String = enemy) throws -> [String] {
     try errors(in: "func main() {\n\(body)\n}\n\(declarations)")
 }
 
 /// The message of the error for moving out of the borrowed parameter `name`.
-private func movingBorrowedMessage(_ name: String) -> String {
+private func movingBorrowedMessage(_ name: borrowing String) -> String {
     "error[E0301]: can't move the borrowed parameter '\(name)'; write 'copy' before it to take a copy"
 }
 
@@ -57,17 +57,17 @@ struct MethodTests {
         ),
     ])
     func `a 'consuming' call on a place that can't be moved from is reported as any move out of it is`(
-        body: String,
-        error: String,
+        body: borrowing String,
+        error: borrowing String,
     ) throws {
-        #expect(try errors(inMain: body) == [error])
+        #expect(try errors(inMain: body) == [copy error])
     }
 
     @Test(arguments: [("&Enemy", "e", "16:36"), ("mutable &Enemy", "mutable e", "16:44")])
     func `a 'consuming' call on a borrowing parameter is reported as a move out of it`(
-        type: String,
-        argument: String,
-        position: String,
+        type: borrowing String,
+        argument: borrowing String,
+        position: borrowing String,
     ) throws {
         let declarations = enemy + "\nfunc take(_ held: \(type)) -> Int { held.loot() }"
         let body = "var e = Enemy(hp: 1, armor: 0)\n_ = take(\(argument))"
@@ -80,8 +80,8 @@ struct MethodTests {
         ("func f() { end() }", "6:16"),
     ])
     func `a plain or a 'mutating' method can't move 'self', with 'consume' or by calling a 'consuming' method`(
-        method: String,
-        position: String,
+        method: borrowing String,
+        position: borrowing String,
     ) throws {
         let declarations = "struct S(var hp: Int) {\n    \(method)\n    consuming func end() {}\n}"
         #expect(try errors(inMain: "var s = S(hp: 1)\ns.f()", beside: declarations)
@@ -95,8 +95,8 @@ struct MethodTests {
 
     @Test(arguments: [("swapHp(mutable boss)", 21), ("absorb(boss)", 13)])
     func `a 'mutating' call that also lends its receiver as an argument is a conflict`(
-        call: String,
-        column: Int,
+        call: borrowing String,
+        column: borrowing Int,
     ) throws {
         #expect(try errors(inMain: "var boss = Enemy(hp: 1, armor: 0)\nboss.\(call)") == [
             "3:\(column): error[E0312]: 'boss' can't be used while 'boss' is mutably borrowed",
