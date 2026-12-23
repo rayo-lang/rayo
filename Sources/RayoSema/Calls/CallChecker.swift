@@ -24,6 +24,7 @@ struct CallChecker {
         _ arguments: borrowing [Argument],
         in range: borrowing SourceLocation,
     ) -> CheckedValue? {
+        // Take the name that the call is made by.
         guard case .name(let qualification, let identifier) = callee.kind else {
             preconditionFailure("a call requires a name")
         }
@@ -152,6 +153,7 @@ struct CallChecker {
         passing arguments: borrowing [Argument],
         in range: borrowing SourceLocation,
     ) -> CheckedExpr? {
+        // Look the name up among the type's own members.
         let type = RayoType.named(.structure(id))
         switch declarations.typeMember(named: name, of: type) {
         // The call chooses among the cases and static functions of the name.
@@ -200,10 +202,13 @@ struct CallChecker {
         in range: borrowing SourceLocation,
         receiver: consuming TypedPlace? = nil,
     ) -> CheckedExpr? {
+        // A call that means a case without a payload is reported.
         guard !candidates.meanEmptyCase(passing: arguments.count) else {
             let code = ErrorCode.calledEmptyCase(name: copy written)
             return reachingNothing(reporting: code, at: copy nameRange, passing: copy arguments)
         }
+
+        // Call the candidate that the arguments fit.
         return call(
             among: candidates.functions,
             named: copy name,
@@ -325,6 +330,7 @@ struct CallChecker {
         calledAt calleeRange: borrowing SourceLocation,
         passing arguments: borrowing [Argument],
     ) -> CheckedExpr? {
+        // The type tells which error the call gets, and where.
         let typeName = expressions.typeName(of: type)
         let (code, range): (ErrorCode, SourceLocation) = switch type {
         // A pointer has methods, so it lacks only this one, as it would lack a property of the name.
@@ -337,6 +343,8 @@ struct CallChecker {
             .array:
             (.noMethods(type: typeName), copy calleeRange)
         }
+
+        // Report it, with each argument's own errors.
         return reachingNothing(reporting: code, at: range, passing: arguments)
     }
 
@@ -433,6 +441,7 @@ struct CallChecker {
     /// The type that `target` names as `T.self`, which a cast's pointer points to a value of, or nil after reporting
     /// a target that is no type, or is Void, which no pointer points to.
     private func castTarget(_ target: borrowing Expr) -> RayoType? {
+        // Report a target that isn't written as a type.
         guard let (name, nameRange) = Self.typeName(writtenAs: target) else {
             errors.report(.typeValueExpected(operation: PointerMethod.cast.operation), at: target.location)
             return nil
@@ -449,12 +458,14 @@ struct CallChecker {
 
     /// The name that `expr` writes as `Name.self`, and where it writes it, or nil where `expr` is anything else.
     private static func typeName(writtenAs expr: borrowing Expr) -> (name: String, range: SourceLocation)? {
+        // Only `self` after an unqualified name writes a type.
         guard case .name(.explicit(let base), let member) = expr.unparenthesized.kind,
               member.text == Keyword.`self`.rawValue,
               let name = base.unparenthesized.unqualifiedName else {
             return nil
         }
 
+        // The base is the type's name.
         return (name.text, base.location)
     }
 
@@ -466,9 +477,12 @@ struct CallChecker {
         passing arguments: borrowing [Argument],
         in range: borrowing SourceLocation,
     ) -> CheckedValue? {
+        // An argument that failed was reported, and leaves no call to wait for a type.
         guard let checked = prechecked(arguments, checkingEach: expressions.value(of:)) else {
             return nil
         }
+
+        // The member's position settles the call.
         return .waiting(ImplicitMember(
             name: copy name,
             nameRange: copy nameRange,
@@ -603,6 +617,7 @@ struct CallChecker {
         passing receiver: consuming TypedPlace,
         as convention: borrowing ParameterConvention,
     ) -> CheckedArgument? {
+        // Take the receiver's place and type apart.
         let (place, type) = receiver
 
         // A temporary is a receiver whole alone: a part of one is no place a method reaches. A `mutating` call on one
@@ -612,6 +627,7 @@ struct CallChecker {
             return nil
         }
 
+        // Pass the place the way the method takes `self`.
         switch convention {
         // A plain method borrows the place, which may be a temporary that ends with the statement.
         case .borrowed:
@@ -638,10 +654,12 @@ struct CallChecker {
 
     /// Returns the integer literal passed as the only unlabeled argument.
     private func soleLiteral(of arguments: borrowing [Argument]) -> Expr? {
+        // Any other arguments pass no sole literal.
         guard arguments.count == 1, let argument = arguments.first, argument.label == nil else {
             return nil
         }
 
+        // The argument counts only where it is an integer literal.
         return argument.value.isIntegerLiteral ? argument.value : nil
     }
 
@@ -655,6 +673,8 @@ struct CallChecker {
         guard let value = expressions.check(literal, expecting: Expectation(copy type, at: .operand)) else {
             return nil
         }
+
+        // The call is the literal's value, at the call's own range.
         return CheckedExpr(kind: value.kind, type: type, range: range)
     }
 
@@ -897,10 +917,13 @@ struct CallChecker {
         by candidates: borrowing [Signature],
     ) -> [Bool] {
         values.indices.map { index in
+            // Where every candidate takes the value the same way, it counts as they take it.
             let conventions = Set(candidates.map { $0.parameters[index].convention })
             if conventions.count == 1 {
                 return conventions.first == .borrowed
             }
+
+            // Otherwise the value counts as what it is.
             return values[index].lendsPlace || holdsSharedReference(values[index])
         }
     }
@@ -921,14 +944,18 @@ struct CallChecker {
 
     /// Whether `place` is a whole local that holds a shared reference.
     private func namesSharedReference(_ place: borrowing CheckedPlace) -> Bool {
+        // A part of a local, or a place outside one, isn't a whole local.
         guard place.steps.isEmpty, let local = place.local else {
             return false
         }
+
+        // The local's kind tells what it holds.
         return expressions.names[local].kind.holdsSharedReference
     }
 
     /// Whether every branch of `ifValue` that runs to its end ends in a shared reference.
     private func endsInSharedReferences(_ ifValue: borrowing IfValue) -> Bool {
+        // Look only at the branches that run to their end, of which there must be one.
         let reached = ifValue.ends.filter(\.isReached)
         return !reached.isEmpty && reached.allSatisfy { $0.value.map(holdsSharedReference) ?? false }
     }
@@ -977,6 +1004,8 @@ struct CallChecker {
             errors.taints.taint()
             return
         }
+
+        // Report the mismatch with the arguments as the call writes them.
         let typed = values.indices.map {
             (label: labels[$0], type: types[$0], convention: writtenConvention(of: values[$0]))
         }
@@ -1017,6 +1046,7 @@ struct CallChecker {
 
     /// The arguments as an error writes them.
     private func spelling(of arguments: borrowing [TypedArgument]) -> String {
+        // Write each argument's label, its reference mark and its type.
         let written = arguments.map { argument in
             let label = argument.label.map { "\($0): " } ?? ""
             return label + argument.convention.reference + "\(expressions.typeName(of: argument.type))"

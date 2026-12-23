@@ -96,6 +96,8 @@ struct InitializerChecker {
                 given[index] = GivenField.noField
                 continue
             }
+
+            // The argument gives the field its label names.
             given[index] = .field(field)
         }
 
@@ -108,6 +110,8 @@ struct InitializerChecker {
                 given[index] = GivenField.noField
                 continue
             }
+
+            // Report the label, which isn't the field's.
             let expected = ArgumentLabel(fields[index].name)
             let found = ArgumentLabel(argument.label)
             errors.report(.argumentLabel(expected: expected, found: found), at: argument.location)
@@ -120,12 +124,15 @@ struct InitializerChecker {
 
     /// Reports an argument that gives none of the struct's fields, naming its label where it has one.
     private func reportNoField(for argument: borrowing some CallArgument, of id: borrowing StructID) {
+        // The error names the label, or says that there is none.
         let code: ErrorCode = switch argument.label {
         case let label?:
             .noSuchField(type: expressions.typeName(of: .named(.structure(copy id))), field: label)
         case nil:
             .argumentNamesNoField(type: expressions.typeName(of: .named(.structure(copy id))))
         }
+
+        // Report it at the argument.
         errors.report(code, at: argument.location)
     }
 
@@ -192,6 +199,7 @@ struct InitializerChecker {
         by arguments: borrowing [some CallArgument],
         among fields: borrowing [Field],
     ) -> Bool {
+        // Follow the arguments in order, with the latest field given so far.
         var latest: Int?
         var isInOrder = true
         for (argument, given) in zip(arguments, given) {
