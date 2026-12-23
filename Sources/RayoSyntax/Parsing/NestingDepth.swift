@@ -38,18 +38,23 @@ struct NestingDepth: ~Copyable {
     mutating func enter(_ kind: borrowing NestingKind) -> Bool {
         switch kind {
         case .expression:
-            guard record(levels: 1) else {
-                return false
-            }
-            expressionDepth += 1
-            return true
+            enterExpression()
         case .typeBody:
-            return Self.enter(&typeBodyDepth, upTo: kind.maximumDepth)
+            Self.enter(&typeBodyDepth, upTo: kind.maximumDepth)
         case .arrayType:
-            return Self.enter(&arrayTypeDepth, upTo: kind.maximumDepth)
+            Self.enter(&arrayTypeDepth, upTo: kind.maximumDepth)
         case .pointerType:
-            return Self.enter(&pointerTypeDepth, upTo: kind.maximumDepth)
+            Self.enter(&pointerTypeDepth, upTo: kind.maximumDepth)
         }
+    }
+
+    /// Enters one level of an expression or a block, and includes it in the measurement, if it fits.
+    private mutating func enterExpression() -> Bool {
+        guard record(levels: 1) else {
+            return false
+        }
+        expressionDepth += 1
+        return true
     }
 
     /// Enters one level of the construct that `depth` counts, unless it is already at `limit`.
