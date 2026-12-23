@@ -118,11 +118,11 @@ struct CallChecker {
     /// Checks `Type.name(arguments)`, written at `range`, with `name` at `nameRange`: a call of the static function
     /// `name` of the struct `id`.
     private func staticCall(
-        named name: String,
-        at nameRange: SourceLocation,
-        of id: StructID,
-        passing arguments: [Argument],
-        in range: SourceLocation,
+        named name: consuming String,
+        at nameRange: consuming SourceLocation,
+        of id: consuming StructID,
+        passing arguments: consuming [Argument],
+        in range: consuming SourceLocation,
     ) -> CheckedExpr? {
         // A function or a case of the name whose declaration failed was reported there, and might have been the one the
         // call means, so the call fails, tainting its body.

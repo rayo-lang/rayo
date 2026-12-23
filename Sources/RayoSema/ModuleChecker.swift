@@ -268,14 +268,16 @@ final class ModuleChecker {
         for (declaration, typeID) in zip(topLevel.kept, typeIDs) {
             switch declaration.kind {
             case .function(let function):
-                // A C function is declared as the symbol it names.
+                // A modifier that only a member takes is reported.
                 reportModifiers(of: function)
+
+                // A C function is declared as the symbol it names.
                 if case .external(let language) = function.implementation {
                     declareExternal(function, language: language)
                     continue
                 }
 
-                // Any other function may be the program's entry point.
+                // Declare any other function. The program starts at the first `main`, which takes no parameters.
                 guard let id = declareWritten(function, in: .module), allowsEntryPoint, function.name == "main" else {
                     continue
                 }

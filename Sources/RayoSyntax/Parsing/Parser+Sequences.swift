@@ -43,7 +43,7 @@ extension Parser {
         ifUnclosed unclosed: borrowing ErrorCase,
         _ item: borrowing (inout Parser) throws(ParseFailure) -> T,
     ) throws(ParseFailure) -> [T] {
-        // An item without a comma after it is the last.
+        // Read each item, up to the one without a comma after it.
         var items: [T] = []
         while !current.isPunct(closing) {
             items.append(try item(&self))
@@ -52,7 +52,7 @@ extension Parser {
             }
         }
 
-        // Only the closing bracket can come after it.
+        // The list ends with its closing bracket.
         try expect(closing, else: unclosed)
         return items
     }
@@ -63,7 +63,7 @@ extension Parser {
         ifUnclosed unclosed: borrowing ErrorCase,
         _ item: borrowing (inout Parser) throws(ParseFailure) -> T,
     ) throws(ParseFailure) -> [T]? {
-        // An item without a comma after it is the last.
+        // Read each item up to the closing parenthesis.
         var items: [T] = []
         var hasFailed = false
         while !current.isPunct(.rparen) {
@@ -79,12 +79,13 @@ extension Parser {
                 }
             }
 
+            // An item without a comma after it is the last.
             if !consume(.comma) {
                 break
             }
         }
 
-        // Only the closing parenthesis can come after it.
+        // The list ends with its closing parenthesis.
         try expect(.rparen, else: unclosed)
         return hasFailed ? nil : items
     }
@@ -121,6 +122,7 @@ extension Parser {
         var depth = open
         var ahead = 0
         while true {
+            // The file may end before any `)`.
             let token = peek(ahead)
             if token.kind == .eof {
                 return nil

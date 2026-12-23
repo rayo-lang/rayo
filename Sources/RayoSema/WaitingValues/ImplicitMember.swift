@@ -125,7 +125,7 @@ private struct ImplicitMemberChecker {
             )
         }
 
-        // Of the other types, only an array has a member that needs no type named.
+        // Only an enum or an array has members that can be written without naming the type.
         guard ImplicitMember.isSupported(in: type) else {
             let code = ErrorCode.unsupportedImplicitMember(type: expressions.typeName(of: type))
             return failed(member, reporting: code, at: member.nameRange)
