@@ -108,12 +108,14 @@ struct DiagnosticTests {
         #expect(Diagnostic.Note(kind, at: range(2, 9)).description == text)
     }
 
-    @Test func `a diagnostic and each of its notes are shown after the path of the file each lies in`() {
+    @Test func `a diagnostic and its notes, in order, are shown after the path of the file each lies in`() {
         let other = SourceFileID(index: 1)
-        let moves = [Diagnostic.Note(.move, at: range(2, 9, in: other))]
+        let moves = [Diagnostic.Note(.move, at: range(2, 9, in: other)), Diagnostic.Note(.move, at: range(1, 7))]
         let diagnostic = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5), notes: moves)
         #expect(diagnostic.lines(in: SourcePaths([.compiled: "main.rayo", other: "std/prelude.rayo"])) == [
-            "main.rayo:3:5: error[E0302]: 'x' was moved", "std/prelude.rayo:2:9: note: moved here",
+            "main.rayo:3:5: error[E0302]: 'x' was moved",
+            "std/prelude.rayo:2:9: note: moved here",
+            "main.rayo:1:7: note: moved here",
         ])
     }
 

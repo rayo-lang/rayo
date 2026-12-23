@@ -14,7 +14,7 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
         public let kind: Kind
         public let range: SourceLocation
 
-        public init(_ kind: Kind, at range: SourceLocation) {
+        public init(_ kind: consuming Kind, at range: consuming SourceLocation) {
             self.kind = kind
             self.range = range
         }
@@ -32,12 +32,22 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
     public let notes: [Note]
 
     /// Supply a range when the diagnostic refers to a specific part of the source.
-    public init(_ code: ErrorCode, at range: SourceLocation? = nil, notes: [Note] = []) {
-        self.init(code, severity: code.severity, at: range, notes: notes)
+    public init(
+        _ code: consuming ErrorCode,
+        at range: consuming SourceLocation? = nil,
+        notes: consuming [Note] = [],
+    ) {
+        let severity = code.severity
+        self.init(consume code, severity: severity, at: consume range, notes: consume notes)
     }
 
     /// Override the default severity while retaining the code's message.
-    init(_ code: ErrorCode, severity: Severity, at range: SourceLocation?, notes: [Note] = []) {
+    init(
+        _ code: consuming ErrorCode,
+        severity: consuming Severity,
+        at range: consuming SourceLocation?,
+        notes: consuming [Note] = [],
+    ) {
         self.code = code
         self.severity = severity
         self.range = range
