@@ -27,8 +27,8 @@ struct Toolchain {
 
     /// Has `rayoc` check the source file at `path`, and returns what `rayoc` wrote to its standard error, where
     /// `output` captures it.
-    func check(_ path: borrowing String) async throws(CommandError) -> String {
-        try await runCompiler(["--check", "--", copy path])
+    func check(_ path: consuming String) async throws(CommandError) -> String {
+        try await runCompiler(["--check", "--", path])
     }
 
     /// Has `rayoc` compile the source file at `path` to object code in `mode`, and runs `body` on the object file,
@@ -121,7 +121,7 @@ struct Toolchain {
 
         // An attached program gets those interrupts, which are its own while it runs.
         let program = childProcess(executable, arguments: [])
-        let termination = try await runToEnd(program) { stopRequests?.leaveInterruptsToProgram() }
+        let termination = try await runToEnd(consume program) { stopRequests?.leaveInterruptsToProgram() }
         return ProcessRun(termination: termination, output: "", errors: "")
     }
 
@@ -271,7 +271,7 @@ struct Toolchain {
             try await runOnHost { try Data().write(to: errorFile) }
 
             // Run the process on those files, with nothing to read, and give what it wrote.
-            var process = childProcess(executable, arguments: arguments)
+            var process = childProcess(copy executable, arguments: copy arguments)
             process.leadsProcessGroup = true
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = try await runOnHost { try FileHandle(forWritingTo: outputFile) }
@@ -293,8 +293,8 @@ struct Toolchain {
 
     /// Runs `executable` to completion on `rayo`'s own standard input, output and error, and returns how it ended.
     private func runAttached(
-        _ executable: borrowing URL,
-        arguments: borrowing [String],
+        _ executable: consuming URL,
+        arguments: consuming [String],
     ) async throws(CommandError) -> Termination {
         try await runToEnd(childProcess(executable, arguments: arguments))
     }
@@ -327,8 +327,8 @@ struct Toolchain {
 
     /// The process that runs `executable` with `arguments` in the toolchain's environment, on `rayo`'s own standard
     /// input, output and error.
-    private func childProcess(_ executable: borrowing URL, arguments: borrowing [String]) -> ChildProcess {
-        ChildProcess(executable: copy executable, arguments: copy arguments, environment: environment)
+    private func childProcess(_ executable: consuming URL, arguments: consuming [String]) -> ChildProcess {
+        ChildProcess(executable: executable, arguments: arguments, environment: environment)
     }
 
     /// Runs `body` on a new, empty directory, and removes the directory once `body` ends.

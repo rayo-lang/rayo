@@ -31,7 +31,7 @@ public enum Driver {
             environment: environment,
             stopRequests: copy stopRequests,
         )
-        let command = CommandRun(invocation: invocation, toolchain: toolchain)
+        let command = CommandRun(invocation: consume invocation, toolchain: consume toolchain)
 
         // Run the command, letting a request to stop cancel it.
         guard let stopRequests else {

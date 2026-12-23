@@ -67,16 +67,19 @@ public final class StopRequests: Sendable {
 
     /// Stops the command where an interrupt ended a tool, as `termination` tells, and returns whether one did. An
     /// interrupt from the terminal reaches `rayo` too, but the tool may end before `rayo` hears of it.
-    func receiveInterrupt(thatEndedTool termination: Termination) -> Bool {
-        guard let interrupt = StopRequest(interruptThatCaused: termination) else {
+    func receiveInterrupt(thatEndedTool termination: borrowing Termination) -> Bool {
+        // Find the interrupt that ended the tool, where one did.
+        guard let interrupt = StopRequest(interruptThatCaused: copy termination) else {
             return false
         }
+
+        // Stop the command for it.
         receive(interrupt)
         return true
     }
 
     /// Stops what `rayo` is doing, as `request` asks.
-    private func receive(_ request: StopRequest) {
+    private func receive(_ request: consuming StopRequest) {
         // Find the command to cancel.
         let command = state.withLock { state -> Task<CommandResult, Never>? in
             switch state {
@@ -85,7 +88,7 @@ public final class StopRequests: Sendable {
                 request.endProcess()
             // The command ends `rayo` once it has cleaned up.
             case .running(let command):
-                state = .stopping(request)
+                state = .stopping(copy request)
                 return command
             // The first request decides how `rayo` ends.
             case .stopping:
