@@ -26,7 +26,7 @@ struct ChildProcess {
     var leadsProcessGroup = false
 
     /// How long a process that is asked to end early has to do so before it is killed.
-    private static let timeToEnd = Duration.seconds(2)
+    static let timeToEnd = Duration.seconds(2)
 
     /// Runs the process, waits for it to end, and returns how it ended. Calls `whenStarted` once the process runs.
     /// Cancelling the task ends the process early, with the rest of a process group it leads.

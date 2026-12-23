@@ -62,6 +62,16 @@ public final class StopRequests: Sendable {
         Self.programIsAttached.store(false, ordering: .sequentiallyConsistent)
     }
 
+    /// Stops the command where an interrupt ended a tool, as `termination` tells, and returns whether one did. An
+    /// interrupt from the terminal reaches `rayo` too, but the tool may end before `rayo` hears of it.
+    func receiveInterrupt(thatEndedTool termination: Termination) -> Bool {
+        guard let interrupt = StopRequest(interruptThatCaused: termination) else {
+            return false
+        }
+        receive(interrupt)
+        return true
+    }
+
     /// Stops what `rayo` is doing, as `request` asks.
     private func receive(_ request: StopRequest) {
         // Find the command to cancel.
@@ -104,6 +114,18 @@ private struct StopRequest {
         event == DWORD(CTRL_C_EVENT) || event == DWORD(CTRL_BREAK_EVENT)
     }
 
+    init(event: DWORD) {
+        self.event = event
+    }
+
+    /// The interrupt that ended a process as `termination` tells, or nil where none did.
+    init?(interruptThatCaused termination: Termination) {
+        guard termination == .raisedException(Termination.interruptedCode) else {
+            return nil
+        }
+        self.init(event: DWORD(CTRL_C_EVENT))
+    }
+
     /// Ends the process with the code that Windows gives one that such an event ends.
     func endProcess() -> Never {
         exit(Int32(bitPattern: Termination.interruptedCode))
@@ -123,7 +145,7 @@ extension StopRequests {
             if request.isInterrupt {
                 return true
             }
-            Sleep(2_000)
+            Sleep(DWORD(ChildProcess.timeToEnd.components.seconds * 1_000))
         }
 
         // Pass the event on.
@@ -139,6 +161,7 @@ extension StopRequests {
 
     /// Has the console's events come here. A process that `rayo` starts doesn't inherit the handler.
     private func listen() {
+        Self.programIsAttached.store(false, ordering: .sequentiallyConsistent)
         Self.listening.withLock { $0 = self }
         SetConsoleCtrlHandler(Self.handler, true)
     }
@@ -154,6 +177,18 @@ private struct StopRequest {
     /// Whether the signal is one that a key sends to every process of the terminal's foreground.
     var isInterrupt: Bool {
         number == SIGINT || number == SIGQUIT
+    }
+
+    init(number: Int32) {
+        self.number = number
+    }
+
+    /// The interrupt that ended a process as `termination` tells, or nil where none did.
+    init?(interruptThatCaused termination: Termination) {
+        guard case .signaled(let number) = termination, Self(number: number).isInterrupt else {
+            return nil
+        }
+        self.init(number: number)
     }
 
     /// Ends the process by the signal.
@@ -209,8 +244,11 @@ extension StopRequests {
         for end in ends {
             _ = fcntl(end, F_SETFD, FD_CLOEXEC)
         }
+
+        // Give the handler what it reads now: a global that is first used in it would be made in it, which isn't safe.
         let readEnd = ends[0]
         Self.writeEnd.store(ends[1], ordering: .relaxed)
+        Self.programIsAttached.store(false, ordering: .sequentiallyConsistent)
 
         // Handle the signals, but for one that `rayo` was started to ignore, as `nohup` has it ignore SIGHUP.
         for number in StopRequest.signals {

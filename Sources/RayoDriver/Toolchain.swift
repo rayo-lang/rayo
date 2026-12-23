@@ -65,11 +65,7 @@ struct Toolchain {
         // Have clang link the object file into the executable.
         let arguments = linkerArguments + Self.stackArguments + [objectFile.path, "-o", executable.path]
         let run = try await runCapturingOutput(clang, arguments: arguments)
-
-        // A link that Ctrl-C ended didn't fail, so what clang wrote doesn't matter.
-        guard run.termination != .raisedException(Termination.interruptedCode) else {
-            throw .interrupted(tool: "clang")
-        }
+        try stopIfInterrupted(run.termination)
 
         // A link that clang fails reports what clang wrote, without its last newline.
         if run.termination.exitCode != 0 {
@@ -118,6 +114,7 @@ struct Toolchain {
 
         // Run `rayoc`, and go on or stop as it ended.
         let run = try await runSendingOutput(compiler, arguments: arguments)
+        try stopIfInterrupted(run.termination)
         switch run.termination {
         // A `rayoc` that compiled the file leaves the command to go on.
         case .exited(0):
@@ -259,6 +256,13 @@ struct Toolchain {
     /// Runs `executable` to completion on `rayo`'s own standard input, output and error, and returns how it ended.
     private func runAttached(_ executable: URL, arguments: [String]) async throws(CommandError) -> Termination {
         try await runToEnd(childProcess(executable, arguments: arguments))
+    }
+
+    /// Fails as cancelled where an interrupt ended a tool, as `termination` tells, and stops the command.
+    private func stopIfInterrupted(_ termination: Termination) throws(CommandError) {
+        if stopRequests?.receiveInterrupt(thatEndedTool: termination) == true {
+            throw .cancelled
+        }
     }
 
     /// Runs `process` to its end, and returns how it ended, or fails as cancelled where the command was. Calls
