@@ -8,27 +8,25 @@ private func covered(by declaration: Declaration, in source: String) -> String {
     return String(decoding: bytes[declaration.location.start.offset..<declaration.location.end.offset], as: UTF8.self)
 }
 
-/// The names of the items in a failed declaration's header, with `failed` for each item that failed.
-private func names<Item>(of items: [HeaderItem<Item>], _ name: KeyPath<Item, String>) -> [String] {
-    items.map { item in
-        switch item {
-        case .parsed(let parsed): parsed[keyPath: name]
-        case .failed: "failed"
-        }
-    }
-}
-
 struct FailedSyntaxTests {
     @Test(arguments: [
-        ("func f(x) {\n    print(1)\n}", false, "f" as String?, "func f(x) {\n    print(1)\n}"),
-        ("func (", false, nil, "func ("),
-        ("struct S(var x Int)", true, "S", "struct S(var x Int)"),
-        ("struct", true, nil, "struct"),
-        ("extern(c) func f(x) -> Int", false, "f", "extern(c) func f(x) -> Int"),
-        ("extern c func f()", false, nil, "extern c func f()"),
+        ("func f(x) {\n    print(1)\n}", FailedDecl.Kind.function, "f" as String?, "func f(x) {\n    print(1)\n}"),
+        ("func (", .function, nil, "func ("),
+        ("struct S(var x Int)", .type, "S", "struct S(var x Int)"),
+        ("struct", .type, nil, "struct"),
+        ("struct S {\n    func f() {}", .type, "S", "struct S {\n    func f() {}"),
+        ("enum E {\n    case a", .type, "E", "enum E {\n    case a"),
+        ("enum E", .type, "E", "enum E"),
+        ("enum { case a }", .type, nil, "enum { case a }"),
+        ("extern(c) func f(x) -> Int", .externalFunction, "f", "extern(c) func f(x) -> Int"),
+        ("extern c func f()", .externalFunction, nil, "extern c func f()"),
+        ("extern(c) f()", .externalFunction, nil, "extern(c) f()"),
     ])
     func `a declaration that fails to parse stays in the tree, with its kind and the name it reached`(
-        source: String, declaresType: Bool, name: String?, coveredText: String,
+        source: String,
+        kind: FailedDecl.Kind,
+        name: String?,
+        coveredText: String,
     ) throws {
         let text = "func g() {}\n" + source
         let file = parseSource(text).file
@@ -37,7 +35,8 @@ struct FailedSyntaxTests {
             Issue.record("expected a failed declaration, found \(file.declarations[1])")
             return
         }
-        #expect((file.declarations[1].declaresType, failed.name) == (declaresType, name))
+        #expect((failed.kind, failed.name) == (kind, name))
+        #expect(file.declarations[1].declaresType == (kind == .type))
         #expect(covered(by: file.declarations[1], in: text) == coveredText)
         // The declaration before it is parsed as usual.
         guard case .function(let function) = file.declarations[0].kind else {
@@ -45,62 +44,6 @@ struct FailedSyntaxTests {
             return
         }
         #expect(function.name == "g")
-    }
-
-    @Test func `a function whose header fails keeps its parameters and its body in the tree`() throws {
-        let file = parseSource("func f(a: Int, b, c: Bool) -> Int {\n    print(1)\n    copy\n}").file
-        guard case .failed(let failed)? = file.declarations.first?.kind,
-              case .function(let parameters, let result, .body(let body)) = failed.parts
-        else {
-            Issue.record("expected a failed function, found \(file.declarations)")
-            return
-        }
-        #expect(names(of: parameters, \.name) == ["a", "failed", "c"])
-        #expect(result?.spelling == "Int")
-        let statements = try #require(body).statements
-        try #require(statements.count == 2)
-        guard case .error = statements[1].kind else {
-            Issue.record("expected an error statement, found \(statements[1].kind)")
-            return
-        }
-    }
-
-    @Test(arguments: ["extern(c) f()", "extern(c func f()"])
-    func `an incomplete external prefix preserves the language already read`(_ source: String) {
-        let file = parseSource(source).file
-        guard case .failed(let failed)? = file.declarations.first?.kind,
-              case .function(_, _, .external(let language)) = failed.parts else {
-            Issue.record("Expected an incomplete external function")
-            return
-        }
-
-        #expect(language?.text == "c")
-    }
-
-    @Test func `a malformed external function keeps its language and partial signature`() {
-        let file = parseSource("extern(c) func f(a: Int, b) -> Int").file
-        guard case .failed(let failed)? = file.declarations.first?.kind,
-              case .function(let parameters, let result, .external(let language)) = failed.parts else {
-            Issue.record("Expected an incomplete external function")
-            return
-        }
-
-        #expect(language?.text == "c")
-        #expect(failed.name == "f")
-        #expect(names(of: parameters, \.name) == ["a", "failed"])
-        #expect(result?.spelling == "Int")
-    }
-
-    @Test func `a struct with a field that fails keeps its other fields and its members in the tree`() {
-        let file = parseSource("struct S(var a: Int, b: Bool, let c: Int) {\n    func f() {}\n}").file
-        guard case .failed(let failed)? = file.declarations.first?.kind,
-              case .structure(let fields, let members) = failed.parts
-        else {
-            Issue.record("expected a failed struct, found \(file.declarations)")
-            return
-        }
-        #expect(names(of: fields, \.name) == ["a", "failed", "c"])
-        #expect(members.map(\.name) == ["f"])
     }
 
     @Test func `text that begins no declaration leaves nothing in the tree`() {
