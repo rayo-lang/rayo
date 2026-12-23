@@ -206,7 +206,7 @@ extension ExpressionChecker {
     /// The place that `lent` lends, as a value of the type `expected` names that its position makes `use` of, where no
     /// temporary holds it. A `&` of a temporary is reported as unsupported.
     private func heldPlace(of lent: LentPlace, fitting expected: Expectation, as use: PlaceUse) -> CheckedExpr? {
-        // A temporary dies with its statement, so nothing may refer to it.
+        // Lending a temporary isn't supported, so report the `&`.
         guard !lent.place.liesInTemporary else {
             return refused(.unsupportedLentValue, at: lent.range)
         }
