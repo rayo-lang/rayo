@@ -73,11 +73,12 @@ extension Parser {
     }
 
     /// After `case`: `caseDeclaration (',' caseDeclaration)*`. One that fails keeps its name, and the parser goes on to
-    /// the next.
+    /// the next, as it does after text that belongs to no case.
     private mutating func parseCases() -> EnumItem {
         var cases: [EnumCaseDecl] = []
         var failed: [Identifier?] = []
         repeat {
+            // Read the case, or keep its name where it fails.
             let start = position
             var name: Identifier?
             do throws(ParseFailure) {
@@ -85,6 +86,13 @@ extension Parser {
             } catch {
                 failed.append(name)
                 skipFailedCase(openedSince: start)
+                continue
+            }
+
+            // Only a comma or the end of the line can come after a case.
+            if !current.isPunct(.comma), !atStatementEnd {
+                _ = fail(ErrorCode.unendedDeclaration)
+                recover(upTo: [.comma])
             }
         } while consume(.comma)
         return .cases(consume cases, failed: consume failed)
@@ -92,8 +100,11 @@ extension Parser {
 
     /// `identifier ('(' payload ')')?`. Gives its name in `name` as soon as it is read.
     private mutating func parseCase(naming name: inout Identifier?) throws(ParseFailure) -> EnumCaseDecl {
+        // Read the name, which the caller keeps whatever comes after it.
         let identifier = try expectIdentifier(else: ErrorCode.missingCaseName)
         name = identifier
+
+        // Read the payload, where the case has one.
         let payload = consume(.lparen) ? try parsePayload() : []
         let covered = location(from: identifier.location)
         return EnumCaseDecl(

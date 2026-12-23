@@ -118,6 +118,65 @@ struct ErrorContainmentTests {
         #expect(reported.count == 4)
     }
 
+    @Test(arguments: [
+        "take(.running(count: 1))",
+        "take(.halted)",
+        "take(if n == 1 { .halted } else { .halted })",
+        "take(unsafe { .halted })",
+        "takeAll([.halted])",
+        "takeAll(.init(repeating: .halted))",
+        "takeWrapped(.on(.halted))",
+        // Each function owns the argument that the call lends.
+        "takeBeside(.halted, &n)",
+    ])
+    func `a call that may pass a case that failed to parse to one of several functions reports nothing more`(
+        call: String,
+    ) {
+        let declarations = """
+            enum State { case idle, running(speed: ), halted(speed: ) }
+            enum Other { case running(count: Int), halted }
+            enum StateWrapper { case on(State), off }
+            enum OtherWrapper { case on(Other), off }
+            func take(_ s: State) { _ = consume s }
+            func take(_ o: Other) { _ = consume o }
+            func takeAll(_ s: [1 of State]) { _ = consume s }
+            func takeAll(_ o: [1 of Other]) { _ = consume o }
+            func takeWrapped(_ s: StateWrapper) { _ = consume s }
+            func takeWrapped(_ o: OtherWrapper) { _ = consume o }
+            func takeBeside(_ s: State, _ n: Int) { _ = consume s }
+            func takeBeside(_ o: Other, _ n: Int) { _ = consume o }
+
+            """
+        let reported = errors(declarations + "func f(_ n: Int) { \(call) }")
+        #expect(reported == errors(declarations))
+        #expect(reported.count == 2)
+    }
+
+    @Test func `an 'if' in a call that fails for another reason isn't asked for the type the call would give it`() {
+        let source = """
+            enum State { case idle, load(Int) }
+            func take(_ s: State, _ n: Int) { _ = consume s }
+            func take(_ s: State, _ b: Bool) { _ = consume s }
+            func f(_ n: Int) { take(if n == 1 { .idle } else { .load(9223372036854775808) }, nope) }
+            """
+        #expect(errors(source) == [.literalDoesntFit(type: "Int"), .notDeclared(name: "nope")])
+    }
+
+    @Test(arguments: [
+        "enum State { case idle = 0, running = 1 }",
+        "enum State { case idle(x: Int)), running }",
+        "enum State { case idle(x: Int) -> Int, running }",
+    ])
+    func `a case written before text that belongs to no case leaves the cases after it in use`(declaration: String) {
+        let uses = """
+            func f(_ s: &State) { when &s { .idle {} .running {} } }
+            func main() { let s: State = .running; f(&s); _ = State.running }
+
+            """
+        #expect(errors(uses + declaration) == errors(declaration))
+        #expect(!errors(declaration).isEmpty)
+    }
+
     @Test func `a use of a case that failed to parse hides no error in its arguments`() {
         let source = """
             enum State { case idle, running(speed: ) }

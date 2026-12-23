@@ -115,6 +115,20 @@ struct Signature: CustomStringConvertible {
         }
     }
 
+    /// Whether one of `arguments` names a member that failed to parse, of its parameter's type, so nothing says whether
+    /// the function takes it.
+    func passesFailedMember(
+        among arguments: borrowing [CheckedValue],
+        in declarations: borrowing Declarations,
+    ) -> Bool {
+        zip(parameters, copy arguments).contains { parameter, argument in
+            guard let type = parameter.type else {
+                return false
+            }
+            return argument.namesFailedMember(in: type, among: declarations)
+        }
+    }
+
     /// Whether `argument` fits a parameter of `type`, where `declarations` gives the members an implicit member
     /// names.
     private func takes(_ argument: CheckedValue, as type: RayoType, in declarations: Declarations) -> Bool {

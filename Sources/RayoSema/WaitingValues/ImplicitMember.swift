@@ -45,12 +45,29 @@ extension ImplicitMember: TypeWaitingValue {
         return declarations.staticFunctions(named: name, of: id).first
     }
 
-    /// Whether the member might be one of `type`, an enum, that failed to parse, whose uses report nothing more.
+    /// Whether the member itself may be one of `type`, an enum, that failed to parse, whose uses report nothing more.
     fileprivate func mayHaveFailed(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
         guard Self.isSupported(in: type), case .named(.structure(let id)) = copy type else {
             return false
         }
         return declarations.hasFailedMember(named: name, of: id)
+    }
+
+    /// Whether the member, or one that an argument names, may be one that failed.
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        if mayHaveFailed(in: type, among: declarations) {
+            return true
+        }
+
+        // Look in the arguments, as the function the member names takes them.
+        let candidates: [Signature] = if let signature = caseSignature(in: type, among: declarations) {
+            [signature]
+        } else if case .initializers(.overloads(let initializers))? = declarations.member(named: name, of: type) {
+            initializers
+        } else {
+            []
+        }
+        return candidates.contains { $0.passesFailedMember(among: argumentValues, in: declarations) }
     }
 
     /// Whether the arguments fit an enum case or an initializer of the expected type.
