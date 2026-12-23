@@ -530,10 +530,12 @@ final class ModuleChecker {
 
         // An implicit return determines the result type of a function without a written result.
         guard let written = function.result else {
-            if !isMain, case .body(let body) = function.implementation, body.implicitReturn != nil {
-                return .givenByBody(id)
+            let reachability = Reachability(target: target)
+            guard !isMain, case .body(let body) = function.implementation,
+                  body.implicitReturn(declaresResult: false, following: reachability) != nil else {
+                return .type(.void)
             }
-            return .type(.void)
+            return .givenByBody(id)
         }
 
         // A written type that names no type was reported where it is written.
@@ -656,7 +658,9 @@ final class ModuleChecker {
         let body = BodyChecker(module: self, function: copy function, declaredAs: copy signature)
 
         // Check an implicit return against the function's result type.
-        if signature.result.type != .void, let value = block.implicitReturn {
+        let reachability = Reachability(target: target)
+        if signature.result.type != .void,
+           let value = block.implicitReturn(declaresResult: true, following: reachability) {
             let returned = body.returned(value).flatMap { fittingWhereGivenByBody($0, of: signature) }
             let statements = body.receiverUse + body.statements(returning: returned)
             return BodyCheck(
@@ -667,7 +671,7 @@ final class ModuleChecker {
 
         // Any other body is checked statement by statement, and a missing `return` on a path to its end is reported.
         let statements = body.receiverUse + body.check(block)
-        reportMissingReturn(from: block, as: signature)
+        reportMissingReturn(from: block, as: signature, following: reachability)
         return BodyCheck(
             result: signature.result.type,
             body: CheckedBody(locals: body.locals, statements: statements)
@@ -691,11 +695,15 @@ final class ModuleChecker {
     }
 
     /// Reports a missing return when a function that promises a value can reach its closing brace.
-    private func reportMissingReturn(from block: borrowing Block, as signature: borrowing Signature) {
+    private func reportMissingReturn(
+        from block: borrowing Block,
+        as signature: borrowing Signature,
+        following reachability: borrowing Reachability,
+    ) {
         // A function that returns Void, or whose result type failed and was reported, needs no `return`; nor does a
         // body that can't run to its end.
         guard let result = signature.result.type, result != .void,
-              Reachability(target: target).canComplete(block) else {
+              reachability.canComplete(block) else {
             return
         }
         errors.report(.missingReturn(signature: "\(signature)"), at: block.closingBrace)
@@ -733,17 +741,4 @@ private struct DeclaredFunction {
 
     var signature: Signature
     var kind: Kind
-}
-
-private extension Block {
-    /// A standalone unsafe block runs its statements, including any explicit returns from the function.
-    var implicitReturn: Expr? {
-        guard let expression = singleExpression else {
-            return nil
-        }
-        if case .unsafeBlock = expression.kind {
-            return nil
-        }
-        return expression
-    }
 }

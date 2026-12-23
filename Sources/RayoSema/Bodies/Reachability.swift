@@ -38,10 +38,6 @@ final class Reachability {
         case .error:
             return false
 
-        // An `if` completes as it does as a value.
-        case .ifStmt(let ifExpr):
-            return canComplete(ifExpr)
-
         // A `static if` completes as the branch the target takes does. One with a condition that fails is a statement
         // that failed.
         case .staticIf(let staticIf):
@@ -79,7 +75,7 @@ final class Reachability {
     }
 
     /// Whether a run can go on past `expr`, which it can't where an `if` it evaluates can't.
-    private func canComplete(_ expression: borrowing Expr) -> Bool {
+    func canComplete(_ expression: borrowing Expr) -> Bool {
         let expr = expression.unparenthesized
         return switch expr.kind {
         // An `if` completes when a run gets through it.

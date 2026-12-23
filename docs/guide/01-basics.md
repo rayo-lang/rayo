@@ -182,6 +182,14 @@ let bonus = if boosted { 10 } else { 0 }
 
 Without this, you'd have to declare `bonus` as a `var` and set it in each branch. It also takes the place of the `? :` operator of C and Java, which Rayo doesn't have. Since the `if` has to produce a value either way, it needs an `else`, and both branches must give the same type, here an `Int` ([04](../spec/04-types/enums.md#matching-with-when-and-choosing-with-if)).
 
+An `if` can be the one expression in a function's body too, so a function that declares a result returns the value of the branch that ran:
+
+```rayo
+func bonus(boosted: Bool) -> Int {
+    if boosted { 10 } else { 0 }
+}
+```
+
 ## Loops
 
 A `while` loop repeats its body for as long as a condition holds, checking it before each pass. This one counts how many seconds an enemy lasts under steady damage:
