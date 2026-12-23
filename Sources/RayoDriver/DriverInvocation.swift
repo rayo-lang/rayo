@@ -14,7 +14,7 @@ struct DriverInvocation {
 
     init(_ arguments: borrowing [String]) throws {
         // Find the subcommand and its arguments.
-        var parsed = try Rayo.parseAsRoot(copy arguments)
+        var parsed = try Rayo.parseAsRoot(HelpRequest.spelledOut(in: arguments))
 
         // Only build and run accept build settings.
         let options: BuildOptions
@@ -60,7 +60,10 @@ struct DriverInvocation {
 
     private struct Rayo: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Check, build, or run a Rayo program.", subcommands: [Check.self, Build.self, Run.self])
+            abstract: "Check, build, or run a Rayo program.",
+            subcommands: [Check.self, Build.self, Run.self],
+            helpNames: HelpRequest.names,
+        )
     }
 
     private struct Check: ParsableCommand {
@@ -102,8 +105,8 @@ struct DriverInvocation {
         var file: String
 
         func validate() throws {
-            try modes.requireAtMostOne()
-            try linkers.requireAtMostOne()
+            try modes.requireAtMostOne("build modes")
+            try linkers.requireAtMostOne("linkers")
         }
     }
 }

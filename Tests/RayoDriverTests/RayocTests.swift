@@ -17,7 +17,7 @@ struct RayocTests {
         ["-o"],
         ["--check", "--library", "--library", "a.rayo"],
         ["--check", "--module-name", "a", "--module-name", "a", "a.rayo"],
-        ["--check", "--module-name=", "a.rayo"],
+        ["--check", "--module-name", "", "a.rayo"],
     ])
     func `invalid options report a usage error`(_ arguments: borrowing [String]) throws {
         try withTemporaryDirectory { directory in
@@ -31,17 +31,48 @@ struct RayocTests {
         ["--libary", "--check", "a.rayo"],
         ["--check", "--libary", "a.rayo"],
         ["--check", "a.rayo", "--libary"],
+        ["-check", "a.rayo"],
+        ["--check", "a.rayo", "-check"],
     ])
     func `a mistyped option is reported as an option wherever it stands`(arguments: [String]) throws {
         try withTemporaryDirectory { directory in
             _ = try save("func main() {}", as: "a.rayo", in: directory)
             let result = rayo(arguments, in: directory, running: builtProduct("rayoc"))
             #expect(result.exitCode == 2)
-            #expect(result.errors.contains("Unknown option '--libary'"))
+            #expect(result.errors.contains("nknown option"), "\(result)")
         }
     }
 
-    @Test(arguments: ["-foo.rayo", "--check"])
+    @Test(arguments: [
+        (["--check", "--module-name", "a", "--module-name", "b", "a.rayo"], "Got two module names, 'a' and 'b'."),
+        (["-o", "a.o", "--debug", "--release", "a.rayo"], "Got two build modes, 'debug' and 'release'."),
+        (["--parse", "--check", "a.rayo"], "Got two operations, 'parse' and 'check'."),
+        (["a.rayo"], "Choose exactly one of the operations that the help lists."),
+        (["--check", "--debug", "a.rayo"], "A build mode applies only where object code is written."),
+    ])
+    func `a usage error says what is wrong`(arguments: [String], message: String) throws {
+        try withTemporaryDirectory { directory in
+            let result = rayo(arguments, in: directory, running: builtProduct("rayoc"))
+            #expect(result.exitCode == 2)
+            #expect(result.errors.hasPrefix("Error: \(message)"), "\(result.errors)")
+        }
+    }
+
+    @Test(arguments: ["-h", "--help"])
+    func `both commands show their help for each of its names`(name: String) throws {
+        try withTemporaryDirectory { directory in
+            let compiler = rayo(["--check", name], in: directory, running: builtProduct("rayoc"))
+            #expect(compiler.exitCode == 0)
+            #expect(compiler.output.contains("\n  -h, --help "))
+            for arguments in [[name], ["check", name]] {
+                let driver = rayo(arguments, in: directory)
+                #expect(driver.exitCode == 0)
+                #expect(driver.output.contains("\n  -h, --help "))
+            }
+        }
+    }
+
+    @Test(arguments: ["-foo.rayo", "-hello.rayo", "-h", "--check"])
     func `both commands take a source name that starts with a dash only after '--'`(name: String) throws {
         try withTemporaryDirectory { directory in
             // After `--`, both commands check the file.
@@ -50,9 +81,10 @@ struct RayocTests {
             #expect(rayo(["--check", "--", name], in: directory, running: compiler).exitCode == 0)
             #expect(rayo(["check", "--", name], in: directory).exitCode == 0)
 
-            // Without it, both take the name for an option.
-            #expect(rayo(["--check", name], in: directory, running: compiler).exitCode == 2)
-            #expect(rayo(["check", name], in: directory).exitCode == 2)
+            // Without it, both take the name for an option, of which `-h` is one.
+            let exitCode: Int32 = name == "-h" ? 0 : 2
+            #expect(rayo(["--check", name], in: directory, running: compiler).exitCode == exitCode)
+            #expect(rayo(["check", name], in: directory).exitCode == exitCode)
         }
     }
 
@@ -74,6 +106,7 @@ struct RayocTests {
             for option in ["--parse", "--check", "--emit", "-o", "--debug", "--release", "--library", "--module-name"] {
                 #expect(result.output.contains("\n  \(option) "))
             }
+            #expect(result.output.contains("OPERATIONS:\n  --parse "))
             #expect(result.output.contains("checked, ir"))
             #expect(result.output.contains("default: main"))
 

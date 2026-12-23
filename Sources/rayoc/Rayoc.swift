@@ -7,21 +7,13 @@ extension CompilerInvocation.Dump: ExpressibleByArgument {}
 /// The module inputs and output options accepted by `rayoc`.
 struct Rayoc: ParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Choose one operation. Build modes apply only to an object file.",
+        abstract: "Compile a module of Rayo source files. Choose one operation.",
         usage: "rayoc [<options>] [--] <file> ...",
+        helpNames: HelpRequest.names,
     )
 
-    @Flag private var checks: [CheckOnly] = []
-
-    @Option(name: .customLong("emit"), help: .init("Print the checked program or Rayo IR.", valueName: "format"))
-    private var dumps: [CompilerInvocation.Dump] = []
-
-    @Option(
-        name: .customShort("o"),
-        parsing: .unconditionalSingleValue,
-        help: .init("Write object code for the host.", valueName: "object"),
-    )
-    private var objects: [String] = []
+    @OptionGroup(title: "Operations")
+    private var operation: Operation
 
     @Flag private var modes: [BuildMode] = []
 
@@ -55,17 +47,9 @@ struct Rayoc: ParsableCommand {
 
     func validate() throws {
         // Take each option once.
-        try checks.requireAtMostOne()
-        try dumps.requireAtMostOne()
-        try objects.requireAtMostOne()
-        try modes.requireAtMostOne()
-        try products.requireAtMostOne()
-        try moduleNames.requireAtMostOne()
-
-        // An object needs a path to write it to.
-        guard objects.first != "" else {
-            throw ValidationError("Name the object file to write.")
-        }
+        try modes.requireAtMostOne("build modes")
+        try products.requireAtMostOne("products")
+        try moduleNames.requireAtMostOne("module names")
 
         // The module's name becomes a part of the names it declares.
         guard moduleName != "std",
@@ -79,11 +63,43 @@ struct Rayoc: ParsableCommand {
 
     /// What the options ask `rayoc` to write.
     func output() throws(ValidationError) -> CompilerInvocation.Output {
+        try operation.output(mode: modes.first)
+    }
+}
+
+/// What `rayoc` is to do with the module, of which a command line chooses one.
+private struct Operation: ParsableArguments {
+    @Flag var checks: [CheckOnly] = []
+
+    @Option(name: .customLong("emit"), help: .init("Print the checked program or Rayo IR.", valueName: "format"))
+    var dumps: [CompilerInvocation.Dump] = []
+
+    @Option(
+        name: .customShort("o"),
+        parsing: .unconditionalSingleValue,
+        help: .init("Write object code for the host, in the build mode chosen.", valueName: "object"),
+    )
+    var objects: [String] = []
+
+    func validate() throws {
+        // Take each option once.
+        try checks.requireAtMostOne("operations")
+        try dumps.requireAtMostOne("dump formats")
+        try objects.requireAtMostOne("object files")
+
+        // An object needs a path to write it to.
+        guard objects.first != "" else {
+            throw ValidationError("The path of the object file is empty.")
+        }
+    }
+
+    /// What the operation writes, in `mode` where the command line chose one.
+    func output(mode: BuildMode?) throws(ValidationError) -> CompilerInvocation.Output {
         switch (checks.first, dumps.first, objects.first) {
         case (nil, nil, let path?):
-            .objectFile(path: path, build: modes.first == .debug ? .debug : .release)
-        case _ where !modes.isEmpty && objects.isEmpty:
-            throw ValidationError("Build modes require an object file to write.")
+            .objectFile(path: path, build: mode == .debug ? .debug : .release)
+        case _ where mode != nil && objects.isEmpty:
+            throw ValidationError("A build mode applies only where object code is written.")
         case (.parse?, nil, nil):
             .parse
         case (.check?, nil, nil):
@@ -91,7 +107,7 @@ struct Rayoc: ParsableCommand {
         case (nil, let dump?, nil):
             .dump(dump)
         default:
-            throw ValidationError("Choose exactly one operation.")
+            throw ValidationError("Choose exactly one of the operations that the help lists.")
         }
     }
 }

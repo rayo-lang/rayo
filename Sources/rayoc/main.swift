@@ -8,6 +8,7 @@ import Darwin
 import CRT
 #endif
 import ArgumentParser
+import RayoCLI
 import RayoCompiler
 #if RAYO_BENCHMARK
 import RayoBenchmark
@@ -55,7 +56,7 @@ _ = _setmode(standardError, _O_BINARY)
 
 do {
     // Resolve the requested operation before opening any files.
-    let options = try Rayoc.parse(Array(CommandLine.arguments.dropFirst()))
+    let options = try Rayoc.parse(HelpRequest.spelledOut(in: Array(CommandLine.arguments.dropFirst())))
     let invocation = CompilerInvocation(
         path: options.file,
         additionalFiles: options.additionalFiles,
