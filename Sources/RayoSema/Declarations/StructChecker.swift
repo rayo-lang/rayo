@@ -130,22 +130,11 @@ struct StructChecker {
                     hasValidNames = false
                 }
 
-                // Its type must hold a value.
-                let resolved = declarations.resolve(part.type, insideBodyOf: id, reporting: errors)
-                if resolved == .void {
-                    let code = ErrorCode.voidField(name: item.name, type: declarations.typeName(of: .void))
-                    errors.report(code, at: part.type.location)
-                }
-
                 // Name the field so that no source can.
-                let field = CheckedField(
-                    name: "$\(fields.count)",
-                    kind: .var,
-                    type: resolved == .void ? nil : resolved,
-                    hasOwnName: true,
-                )
+                let type = checkPayloadType(part.type, ofCase: item.name, declaredIn: id, in: declarations)
+                let name = "$\(fields.count)"
+                fields.append(CheckedField(name: name, kind: .var, type: type, hasOwnName: true))
                 written.append(part.type)
-                fields.append(consume field)
             }
         }
 
@@ -161,6 +150,23 @@ struct StructChecker {
             cases: consume cases,
             hasValidNames: hasValidNames,
         )
+    }
+
+    /// The type that `written` names for a value of the payload of the case `name`, in the enum `id` where it has an
+    /// ID, or nil where it isn't known. Reports a type that holds no value.
+    private func checkPayloadType(
+        _ written: borrowing TypeExpr,
+        ofCase name: borrowing String,
+        declaredIn id: borrowing StructID?,
+        in declarations: borrowing Declarations,
+    ) -> RayoType? {
+        let type = declarations.resolve(copy written, insideBodyOf: copy id, reporting: errors)
+        guard type != .void else {
+            let code = ErrorCode.voidField(name: copy name, type: declarations.typeName(of: .void))
+            errors.report(code, at: written.location)
+            return nil
+        }
+        return type
     }
 
     private func reportMembers(_ members: borrowing [Declaration]) {

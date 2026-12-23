@@ -276,6 +276,7 @@ extension Parser {
             []
         }
 
+        // The struct is whole where both of them are.
         return try header.declaration(members: consume members)
     }
 
@@ -406,6 +407,7 @@ private struct StructHeader: ~Copyable {
     /// The struct that the header and `members` declare. Where any part of either failed, it throws what the parser
     /// read of them.
     consuming func declaration(members: consuming [Declaration]?) throws(DeclarationFailure) -> StructDecl {
+        // Every part of the header and the body must have parsed.
         guard readToEnd, let name, let fields = fields.allParsed() else {
             throw failure(members: members)
         }
@@ -413,6 +415,7 @@ private struct StructHeader: ~Copyable {
             throw failure(members: nil)
         }
 
+        // Make the struct from its parts.
         return StructDecl(
             identifier: name,
             fields: consume fields,

@@ -118,11 +118,11 @@ struct CallChecker {
     /// Checks `Type.name(arguments)`, written at `range`, with `name` at `nameRange`: a call of the static function
     /// `name` of the struct `id`.
     private func staticCall(
-        named name: String,
-        at nameRange: SourceLocation,
-        of id: StructID,
-        passing arguments: [Argument],
-        in range: SourceLocation,
+        named name: consuming String,
+        at nameRange: consuming SourceLocation,
+        of id: consuming StructID,
+        passing arguments: consuming [Argument],
+        in range: consuming SourceLocation,
     ) -> CheckedExpr? {
         // A case without a payload is a value, which can't be called.
         let candidates = declarations.staticFunctions(named: name, of: id)
