@@ -278,7 +278,7 @@ final class NameScopes {
 
     /// Whether `name` already names a local or a parameter, even one whose declaration failed, reporting it when it
     /// does.
-    private func isDeclared(_ name: String, reportingRedeclarationAt range: SourceLocation) -> Bool {
+    func isDeclared(_ name: String, reportingRedeclarationAt range: SourceLocation) -> Bool {
         // A name in no enclosing block is free, even where a function has it.
         guard entries[name] != nil else { return false }
         module.errors.report(.alreadyDeclared(name: name), at: range)
