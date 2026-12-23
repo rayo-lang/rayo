@@ -15,7 +15,7 @@ package enum HelpRequest {
         do {
             return try parse(arguments)
         } catch {
-            // A `-h` that is an option's value, or comes after a `--`, asks for nothing.
+            // Only a `-h` before any `--` can ask for help.
             guard arguments.prefix(while: { $0 != "--" }).contains("-h") else {
                 throw error
             }
