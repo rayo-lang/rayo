@@ -43,7 +43,7 @@ public struct Declaration: SyntaxNode {
             .enumeration:
             true
         case .failed(let failed):
-            failed.declaresType
+            failed.kind == .type
         }
     }
 }
@@ -54,7 +54,7 @@ public enum DeclarationKind: Sendable {
     case structure(StructDecl)
     case enumeration(EnumDecl)
 
-    /// A partial declaration recovered after a syntax error.
+    /// A declaration that failed to parse, which keeps its name and what it would have declared.
     case failed(FailedDecl)
 }
 
