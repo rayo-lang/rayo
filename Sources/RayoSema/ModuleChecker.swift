@@ -49,7 +49,10 @@ final class ModuleChecker {
 
     /// Check the prelude in isolation, then make its functions available to the input module.
     static func checkedModule(
-        _ module: ParsedModule, beside prelude: ParsedModule, for target: Target, as kind: ProductKind? = nil,
+        _ module: ParsedModule,
+        beside prelude: ParsedModule,
+        for target: Target,
+        as kind: ProductKind? = nil,
     ) -> (module: ModuleChecker, prelude: ModuleChecker) {
         // Reserve local function IDs before numbering dependencies.
         let program = ModuleChecker(module, for: target, as: kind)
@@ -66,7 +69,9 @@ final class ModuleChecker {
     /// The checker of `module`, std's prelude, compiled for `target`, once it has checked every body, numbering its
     /// functions from `firstFunction` on. The prelude sees its own declarations and the built-ins alone.
     private static func checkedPrelude(
-        _ module: ParsedModule, numberingFunctionsFrom firstFunction: Int, for target: Target,
+        _ module: ParsedModule,
+        numberingFunctionsFrom firstFunction: Int,
+        for target: Target,
     ) -> ModuleChecker {
         let prelude = ModuleChecker(module, numberingFunctionsFrom: firstFunction, for: target, as: .library)
         prelude.declare()
@@ -76,8 +81,10 @@ final class ModuleChecker {
 
     /// Collect the module's top-level names before resolving any references.
     init(
-        _ module: ParsedModule, numberingFunctionsFrom firstFunction: Int = 0,
-        for target: Target, as kind: ProductKind? = nil,
+        _ module: ParsedModule,
+        numberingFunctionsFrom firstFunction: Int = 0,
+        for target: Target,
+        as kind: ProductKind? = nil,
     ) {
         // Collect declarations from all source files in a single namespace.
         self.module = module
@@ -99,7 +106,9 @@ final class ModuleChecker {
             declarations.declareFailedFunction(named: name)
         }
         for declaration in topLevel.unresolved where !declaration.declaresType {
-            if let name = declaration.name { declarations.declareFailedFunction(named: name) }
+            if let name = declaration.name {
+                declarations.declareFailedFunction(named: name)
+            }
         }
     }
 
@@ -119,13 +128,17 @@ final class ModuleChecker {
         declarations.declarePrelude(signatures)
     }
 
-    /// Reports each C function of the module whose name the prelude declares, among `preludeCFunctions`, as a C function
-    /// with other types. Both are one C symbol, which takes one set of types, so the module's fails, and the calls of
-    /// its name report nothing more.
+    /// Reports each C function of the module whose name the prelude declares, among `preludeCFunctions`, as a C
+    /// function with other types. Both are one C symbol, which takes one set of types, so the module's fails, and the
+    /// calls of its name report nothing more.
     private func checkCFunctions(beside preludeCFunctions: [String: CFunction]) {
         for (name, own) in cFunctions {
-            guard let prelude = preludeCFunctions[name] else { continue }
-            if own.signature.agreesOnCTypes(with: prelude.signature) { continue }
+            guard let prelude = preludeCFunctions[name] else {
+                continue
+            }
+            if own.signature.agreesOnCTypes(with: prelude.signature) {
+                continue
+            }
             let code = ErrorCode.cSymbolDeclaredByPrelude(name: name, declaration: spelling(of: prelude.declaration))
             errors.report(code, at: own.declaration.identifier.location)
             rejectedCFunctions.insert(own.id)
@@ -143,7 +156,9 @@ final class ModuleChecker {
 
     /// Checks the body of each function the module declares.
     private func checkBodies() {
-        for index in functions.indices { _ = body(of: id(at: index)) }
+        for index in functions.indices {
+            _ = body(of: id(at: index))
+        }
     }
 
     /// The signature of each function the module declares that a call reaches by its name, with its result type known.
@@ -151,7 +166,9 @@ final class ModuleChecker {
     private var calledSignatures: [Signature] {
         calledByName.compactMap { id in
             var signature = function(id).signature
-            guard !signature.hasFailed, let result = body(of: id).result else { return nil }
+            guard !signature.hasFailed, let result = body(of: id).result else {
+                return nil
+            }
             signature.result = .type(result)
             return signature
         }
@@ -206,7 +223,9 @@ final class ModuleChecker {
         // failed the function's declaration, which taints the body that calls it.
         case .givenByBody(let id):
             let result = body(of: id).result
-            if result == nil { errors.taints.taint() }
+            if result == nil {
+                errors.taints.taint()
+            }
             return result
         }
     }
@@ -215,7 +234,9 @@ final class ModuleChecker {
     /// more, unless a type the target keeps has the name already.
     private func declareUnresolvedTypes() {
         for declaration in topLevel.unresolved where declaration.declaresType {
-            guard let name = declaration.name, !declarations.types.isDeclared(name) else { continue }
+            guard let name = declaration.name, !declarations.types.isDeclared(name) else {
+                continue
+            }
             declarations.types.declareUnparsed(name)
         }
     }
@@ -231,18 +252,27 @@ final class ModuleChecker {
             // The initializer takes each field's value, owned and labeled by its name, and makes the struct.
             let initializer = nextID
             let parameters = types[id].fields.map { field in
-                Parameter(FunctionParameter(label: field.name, convention: .owned, type: field.type), of: .function,
-                          lentTemporary: .unsupported)
+                Parameter(
+                    FunctionParameter(label: field.name, convention: .owned, type: field.type),
+                    of: .function,
+                    lentTemporary: .unsupported,
+                )
             }
-            let signature = Signature(name: id.name, target: .callee(.function(initializer)), parameters: parameters,
-                                      result: .type(.named(.structure(id))))
+            let signature = Signature(
+                name: id.name,
+                target: .callee(.function(initializer)),
+                parameters: parameters,
+                result: .type(.named(.structure(id))),
+            )
             functions.append(DeclaredFunction(signature: signature, kind: .primaryInitializer(id)))
             declarations.declarePrimaryInitializer(signature, of: id)
         }
     }
 
     private func declareCases(
-        _ cases: borrowing [EnumCase], of owner: borrowing StructID, in types: borrowing TypeTable,
+        _ cases: borrowing [EnumCase],
+        of owner: borrowing StructID,
+        in types: borrowing TypeTable,
     ) {
         let id = copy owner
         let namespace = FunctionNamespace.staticMembers(of: id)
@@ -252,8 +282,11 @@ final class ModuleChecker {
                 return Parameter(part, of: .function, lentTemporary: .unsupported)
             }
             let signature = Signature(
-                name: namespace.signatureName(of: item.name), target: .callee(.function(nextID)),
-                parameters: parameters, result: .type(.named(.structure(id))), namespace: namespace,
+                name: namespace.signatureName(of: item.name),
+                target: .callee(.function(nextID)),
+                parameters: parameters,
+                result: .type(.named(.structure(id))),
+                namespace: namespace,
             )
             functions.append(DeclaredFunction(signature: signature, kind: .enumCase(id, tag: tag)))
             _ = declarations.declareStatic(signature, named: item.name, of: id)
@@ -352,8 +385,10 @@ final class ModuleChecker {
         var first: FuncModifier?
         for modifier in member.modifiers {
             if let first {
-                errors.report(.conflictingModifiers(first: first.kind.rawValue, second: modifier.kind.rawValue),
-                              at: modifier.location)
+                errors.report(
+                    .conflictingModifiers(first: first.kind.rawValue, second: modifier.kind.rawValue),
+                    at: modifier.location,
+                )
                 continue
             }
             first = modifier
@@ -378,9 +413,13 @@ final class ModuleChecker {
         let id = nextID
         let owner = namespace.owningStruct
         let parameters = function.parameters.map { parameter(from: $0, insideBodyOf: owner) }
-        let signature = Signature(name: namespace.signatureName(of: function.name), target: .callee(.function(id)),
-                                  parameters: parameters, result: declaredResult(of: function, id, insideBodyOf: owner),
-                                  namespace: namespace)
+        let signature = Signature(
+            name: namespace.signatureName(of: function.name),
+            target: .callee(.function(id)),
+            parameters: parameters,
+            result: declaredResult(of: function, id, insideBodyOf: owner),
+            namespace: namespace,
+        )
         functions.append(DeclaredFunction(signature: signature, kind: .function(function)))
 
         return switch namespace {
@@ -396,15 +435,21 @@ final class ModuleChecker {
     /// Declares the method `signature` describes as `name` among the struct `owner`'s, and returns whether calls can
     /// reach it. One that takes the same arguments as an earlier one is reported at `nameRange`, and so is one whose
     /// name a field of the struct has.
-    private func declareMethod(_ signature: Signature, named name: String, of owner: StructID,
-                               at nameRange: SourceLocation) -> Bool {
+    private func declareMethod(
+        _ signature: Signature,
+        named name: String,
+        of owner: StructID,
+        at nameRange: SourceLocation,
+    ) -> Bool {
         if declarations.hasField(named: name, of: owner) {
             let typeName = declarations.typeName(of: .named(.structure(owner)))
             errors.report(.fieldAndMethodShareName(name: name, type: typeName), at: nameRange)
         }
 
         // Two methods that differ only in how they take `self` are reported naming both, as each declares it.
-        guard let clash = declarations.declareMethod(signature, named: name, of: owner) else { return true }
+        guard let clash = declarations.declareMethod(signature, named: name, of: owner) else {
+            return true
+        }
         let code: ErrorCode = if clash.namespace == signature.namespace {
             .functionDeclaredTwice(signature: "\(signature)")
         } else {
@@ -417,9 +462,13 @@ final class ModuleChecker {
     /// The method `signature` declares, as its declaration writes it, such as `mutating takeHit(_: Int)`.
     private static func spelling(ofMethod signature: Signature) -> String {
         let modifier = switch signature.namespace.receiver {
-        case .mutable?: "mutating "
-        case .owned?: "consuming "
-        case .borrowed?, nil: ""
+        case .mutable?:
+            "mutating "
+        case .owned?:
+            "consuming "
+        case .borrowed?,
+            nil:
+            ""
         }
         return modifier + "\(signature)"
     }
@@ -427,10 +476,16 @@ final class ModuleChecker {
     /// Declares the static function `signature` describes as `name` among the struct `owner`'s, and returns whether
     /// calls can reach it. One that takes the same arguments as an earlier one is reported at `nameRange`, since no
     /// call could tell the two apart.
-    private func declareStatic(_ signature: Signature, named name: String, of owner: StructID,
-                               at nameRange: SourceLocation) -> Bool {
+    private func declareStatic(
+        _ signature: Signature,
+        named name: String,
+        of owner: StructID,
+        at nameRange: SourceLocation,
+    ) -> Bool {
         let isDeclared = declarations.declareStatic(signature, named: name, of: owner)
-        if !isDeclared { errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: nameRange) }
+        if !isDeclared {
+            errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: nameRange)
+        }
         return isDeclared
     }
 
@@ -449,8 +504,13 @@ final class ModuleChecker {
         // Give the function its ID and its signature, and add it to the checker's functions.
         let id = nextID
         let parameters = function.parameters.map(cParameter(from:))
-        let signature = Signature(name: function.name, target: .callee(.function(id)), parameters: parameters,
-                                  result: cResult(of: function), isUnsafe: true)
+        let signature = Signature(
+            name: function.name,
+            target: .callee(.function(id)),
+            parameters: parameters,
+            result: cResult(of: function),
+            isUnsafe: true,
+        )
         functions.append(DeclaredFunction(signature: signature, kind: .function(function)))
 
         // A C function whose name another has already is reported, and fails, so no call reaches it.
@@ -477,7 +537,9 @@ final class ModuleChecker {
             // could reach it.
             errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: nameRange)
         }
-        if isDeclared, case .callee(.function(let id)) = signature.target { calledByName.append(id) }
+        if isDeclared, case .callee(.function(let id)) = signature.target {
+            calledByName.append(id)
+        }
         return isDeclared
     }
 
@@ -487,13 +549,18 @@ final class ModuleChecker {
     /// more.
     private func parameter(from parameter: Param, insideBodyOf owner: StructID?) -> Parameter {
         // A default value is reported, since every call writes every argument.
-        if let defaultValue = parameter.defaultValue { errors.report(.defaultArgument, at: defaultValue.location) }
+        if let defaultValue = parameter.defaultValue {
+            errors.report(.defaultArgument, at: defaultValue.location)
+        }
 
         // Resolve the type the parameter is written with, and the convention its reference, or the lack of one, says.
         let convention: ParameterConvention = switch parameter.convention {
-        case nil: .owned
-        case .borrowed: .borrowed
-        case .mutable: .mutable
+        case nil:
+            .owned
+        case .borrowed:
+            .borrowed
+        case .mutable:
+            .mutable
         }
         var type = declarations.resolve(parameter.type, insideBodyOf: owner, reporting: errors)
         // A parameter of type Void is reported and keeps no type, since no local holds a Void value.
@@ -507,15 +574,23 @@ final class ModuleChecker {
             type = nil
         }
         // Only a built-in is lent a temporary.
-        return Parameter(label: parameter.label, convention: convention, type: type,
-                         spelledType: parameter.spelledType, lentTemporary: .unsupported, kind: .function)
+        return Parameter(
+            label: parameter.label,
+            convention: convention,
+            type: type,
+            spelledType: parameter.spelledType,
+            lentTemporary: .unsupported,
+            kind: .function,
+        )
     }
 
     /// Makes the signature's parameter from one that a C function's declaration writes, as a Rayo function's is made.
     /// A reference, or a type that C can't pass, is reported, and leaves the parameter without a type.
     private func cParameter(from written: Param) -> Parameter {
         var parameter = parameter(from: written, insideBodyOf: nil)
-        guard let type = parameter.type else { return parameter }
+        guard let type = parameter.type else {
+            return parameter
+        }
 
         // A reference is named as the source writes it, and any other type by its name.
         if parameter.convention != .owned {
@@ -531,9 +606,13 @@ final class ModuleChecker {
     /// The result type that the C function `function` declares: Void where none is written. A type that C can't
     /// return is reported, and fails the declaration.
     private func cResult(of function: FuncDecl) -> DeclaredResult {
-        guard let written = function.result else { return .type(.void) }
+        guard let written = function.result else {
+            return .type(.void)
+        }
         // A written type that names no type was reported where it is written.
-        guard let type = declarations.resolve(written, insideBodyOf: nil, reporting: errors) else { return .failed }
+        guard let type = declarations.resolve(written, insideBodyOf: nil, reporting: errors) else {
+            return .failed
+        }
         guard type == .void || type.passesToC else {
             errors.report(.unsupportedCType(type: declarations.typeName(of: type)), at: written.location)
             return .failed
@@ -630,21 +709,33 @@ final class ModuleChecker {
     /// gives no result type, which fails it, or it is a C function of a symbol another declares.
     private func declaration(of id: FunctionID) -> FunctionDeclaration? {
         let function = function(id)
-        guard !function.signature.hasFailed, !rejectedCFunctions.contains(id) else { return nil }
-        guard let result = body(of: id).result else { return nil }
+        guard !function.signature.hasFailed, !rejectedCFunctions.contains(id) else {
+            return nil
+        }
+        guard let result = body(of: id).result else {
+            return nil
+        }
         // The function is named by the types its parameters resolve to, so a C alias written there names the type it
         // stands for, as every later stage does.
         let namespace = function.signature.namespace
         let parameters = namespace.receiverParameter + function.signature.parameters.compactMap(\.declared)
         let name = FunctionDeclaration.name(function.signature.name, parameters: parameters)
-        return FunctionDeclaration(name: name, module: module.name, parameters: parameters, result: result,
-                                   kind: function.kind.functionKind, owner: namespace.declaredOwner)
+        return FunctionDeclaration(
+            name: name,
+            module: module.name,
+            parameters: parameters,
+            result: result,
+            kind: function.kind.functionKind,
+            owner: namespace.declaredOwner,
+        )
     }
 
     /// The body of the function `id`, checked when this first asks for it.
     private func body(of id: FunctionID) -> BodyCheck {
         // A body checked already gives what it gave then.
-        if let body = bodies[id] { return body }
+        if let body = bodies[id] {
+            return body
+        }
 
         // Check the body, marked as being checked while it is, so a call back into it finds the cycle, and so what it
         // reports taints it.
@@ -705,7 +796,9 @@ final class ModuleChecker {
     /// it gives the function's result type and is too large for the stack, which is reported.
     private func fittingWhereGivenByBody(_ returned: CheckedExpr, of signature: Signature) -> CheckedExpr? {
         // A written result type was checked where it is written.
-        guard case .givenByBody = signature.result else { return returned }
+        guard case .givenByBody = signature.result else {
+            return returned
+        }
         return declarations.fittingOnStack(returned, reporting: errors)
     }
 
@@ -713,7 +806,9 @@ final class ModuleChecker {
     /// `returned`: the declared type, or the expression's when no type is written.
     private func bodyResult(of signature: Signature, returning returned: CheckedExpr?) -> RayoType? {
         // A declared result type is the function's, whatever the expression's type.
-        guard case .givenByBody = signature.result else { return signature.result.type }
+        guard case .givenByBody = signature.result else {
+            return signature.result.type
+        }
         return returned?.type
     }
 

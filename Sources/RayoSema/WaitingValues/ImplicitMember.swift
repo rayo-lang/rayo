@@ -20,8 +20,12 @@ struct ImplicitMember {
 
     /// Whether an expected type can supply an array initializer or enum case.
     static func isSupported(in type: borrowing RayoType) -> Bool {
-        if case .named(.structure(let id)) = copy type, case .enumeration = id.kind { return true }
-        if case .array = copy type { return true }
+        if case .named(.structure(let id)) = copy type, case .enumeration = id.kind {
+            return true
+        }
+        if case .array = copy type {
+            return true
+        }
         return false
     }
 }
@@ -168,7 +172,9 @@ private struct ImplicitMemberChecker {
     /// Checks `member`, which names `initializers`, as a call of one of them.
     private func initializerCall(_ member: ImplicitMember, of initializers: Member.Initializers) -> CheckedExpr? {
         // An initializer makes a value only when it is called.
-        guard let arguments = member.arguments else { return failed(member, reporting: .uncalledInitializer) }
+        guard let arguments = member.arguments else {
+            return failed(member, reporting: .uncalledInitializer)
+        }
         // An array's `.init(each:)`, which calls a function for each element, is an initializer of the language
         // that rayoc doesn't build, so it is reported as unsupported rather than as a call that fits no initializer.
         if arguments.count == 1, arguments[0].label == "each" {
@@ -181,7 +187,9 @@ private struct ImplicitMemberChecker {
     /// Reports `code` at `range`, or at the whole member where there is none, settles `member`'s arguments for their
     /// own errors, and returns nil.
     private func failed(
-        _ member: ImplicitMember, reporting code: ErrorCode, at range: SourceLocation? = nil,
+        _ member: ImplicitMember,
+        reporting code: ErrorCode,
+        at range: SourceLocation? = nil,
     ) -> CheckedExpr? {
         errors.report(code, at: range ?? member.range)
         expressions.reportSettlingErrors(of: member.argumentValues)
