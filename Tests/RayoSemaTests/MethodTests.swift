@@ -135,6 +135,25 @@ struct MethodBodyTests {
             """).map(\.code) == [.methodAsValue(name: "hit", type: "E")])
     }
 
+    @Test(arguments: [
+        // A static member of the struct.
+        ("struct S { TESTS\nstatic func hit(x: Int) -> Int { x } }", ErrorCode.functionAsValue(name: "hit")),
+        ("enum S { case hit, other\nTESTS }", .functionAsValue(name: "hit")),
+        // A declaration of the module.
+        ("struct S { TESTS }\nfunc hit(x: Int) -> Int { x }", .functionAsValue(name: "hit")),
+        ("struct S { TESTS }\nstruct hit(var a: Int)", .typeAsValue(name: "hit")),
+        // One that failed, whose own error is the only one.
+        ("struct S { TESTS }\nfunc hit(x: ) -> Int { 1 }", .missingType(found: .token(")"))),
+        ("struct S { TESTS }\nstruct hit(var a: )", .missingType(found: .token(")"))),
+        ("struct S { TESTS }\nstatic if 1 { func hit() {} }", .unsupportedStaticCondition),
+    ])
+    func `a name that isn't called skips a method for what else has the name`(source: String, error: ErrorCode) {
+        for function in ["func f() { let q = hit }", "static func f() { let q = hit }"] {
+            let members = "\(function)\nfunc hit() -> Int { 1 }"
+            #expect(errors(source.replacing("TESTS", with: members)) == [error], "\(function)")
+        }
+    }
+
     @Test func `a method whose declaration failed reports nothing more where it is named and not called`() {
         let enemy = """
             struct Enemy(var hp: Int) {

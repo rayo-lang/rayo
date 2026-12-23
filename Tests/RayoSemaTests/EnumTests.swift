@@ -485,6 +485,11 @@ struct EnumTests {
         #expect(errors(source) == [])
     }
 
+    @Test func `a bare call of an empty case's name reaches the module's type of the name`() {
+        let source = "enum E { case hit, other\nstatic func f() -> hit { hit(x: 1) } }\nstruct hit(var x: Int)"
+        #expect(errors(source) == [])
+    }
+
     @Test func `a call that no function of an empty case's name takes is reported with its arguments`() {
         let source = """
             enum E {

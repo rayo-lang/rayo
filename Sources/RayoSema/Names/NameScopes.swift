@@ -87,20 +87,27 @@ final class NameScopes {
         case .ordinary:
             ordinaryMatch(for: name)
         }
-        let match = found ?? unreachableMatch(for: name, at: range, use: use)
+
+        // Where nothing else has the name, it may be an instance member that the use can't have.
+        let unusable = found == nil ? unusableMember(named: name, for: use) : nil
+        if let error = unusable?.error {
+            module.errors.report(error, at: range)
+        }
 
         // Taint the body where the name reaches a declaration that failed.
+        let match = found ?? unusable?.match
         if match?.reachesFailedDeclaration == true {
             module.errors.taints.taint()
         }
         return match
     }
 
-    /// What a use of `name` other than a call finds. A local or parameter shadows the fields and methods of `self`,
-    /// which shadow the struct's cases and static functions, which shadow the module's functions and types.
+    /// What a use of `name` other than a call finds. A local or parameter shadows the fields of `self`, which shadow
+    /// the struct's cases and static functions, which shadow the module's functions and types. Such a use skips the
+    /// methods of `self`, since a method is no value.
     private func ordinaryMatch(for name: String) -> NameMatch? {
         let inScope = entries[name].map { NameMatch.inScope($0) }
-        return inScope ?? instanceMatch(for: name) ?? staticMatch(for: name) ?? moduleMatch(for: name, use: .ordinary)
+        return inScope ?? instanceField(named: name) ?? staticMatch(for: name) ?? moduleMatch(for: name, use: .ordinary)
     }
 
     /// Resolves a bare or parenthesized type name without reporting an error for a value expression.
@@ -161,32 +168,6 @@ final class NameScopes {
         }
     }
 
-    /// The field or the method called `name` of the body's `self`, `.failed` where a function or a case of the name
-    /// failed in its struct's body, or nil where the body has no `self` or its type has no such member.
-    private func instanceMatch(for name: borrowing String) -> NameMatch? {
-        // Look in the type of the body's `self`.
-        guard let selfParameter else {
-            return nil
-        }
-        let type = self[selfParameter].type
-
-        // Tell what the name stands for there.
-        switch module.declarations.instanceMember(named: name, of: type, for: .ordinary) {
-        case .field(let index, let field)?:
-            return .instanceField(selfParameter: selfParameter, index: index, field)
-        case .methods?:
-            return .method(of: module.declarations.typeName(of: type))
-        case .failed?:
-            return .failed
-        // The type of a `self` is a struct or an enum, whose values have no other members.
-        case .count?,
-            .pointee?,
-            .pointerMethod?,
-            nil:
-            return nil
-        }
-    }
-
     /// What a call of `name` finds among the functions. The methods of the body's `self`, its struct's static
     /// functions and the module's functions of the name are its candidates together, and the module's type of the name
     /// is found where there are none. A function or a case of the name that failed in the struct's body fails the call.
@@ -234,34 +215,19 @@ final class NameScopes {
         return .functions(CallCandidates(functions, sharingNameWithEmptyCase: shareNameWithEmptyCase))
     }
 
-    /// What `name`, written at `range`, finds where it names an instance member of the body's struct, or `self`, which
-    /// the body of a static function can't reach. Reports a member that code with a value of the struct could use so.
-    private func unreachableMatch(
-        for name: borrowing String,
-        at range: borrowing SourceLocation,
-        use: borrowing NameUse,
-    ) -> NameMatch? {
-        guard let (match, error) = unreachableMatch(for: name, use: use) else {
-            return nil
-        }
-        if let error {
-            module.errors.report(error, at: copy range)
-        }
-        return match
-    }
-
-    /// What `name` finds where it names an instance member of the struct of a static function's body, or `self`, with
-    /// the error of naming it there, or nil where it names neither.
-    private func unreachableMatch(
-        for name: borrowing String,
-        use: borrowing NameUse,
+    /// What `name` finds where only an instance member of the body's struct has it, and `use` can't have that member:
+    /// a method that isn't called, or, in the body of a static function, any member or `self`. A method that isn't
+    /// called comes without an error, which its use reports.
+    private func unusableMember(
+        named name: borrowing String,
+        for use: borrowing NameUse,
     ) -> (match: NameMatch, error: ErrorCode?)? {
-        // Only a static function has a struct and no `self`.
-        guard let owner, selfParameter == nil else {
+        // A body outside every type has no instance members.
+        guard let owner else {
             return nil
         }
 
-        // Give the error of `self` itself, which such a function lacks.
+        // Only the body of a static function finds no `self` before.
         if copy name == Keyword.`self`.rawValue {
             return (.failed, .selfInStaticFunction)
         }
@@ -359,7 +325,13 @@ final class NameScopes {
 
     /// The field of `self` called `name`, or nil where the body has no `self` or its type has no such field.
     private func instanceField(named name: borrowing String) -> NameMatch? {
-        guard case .instanceField(let selfParameter, let index, let field)? = instanceMatch(for: name) else {
+        // Look in the type of the body's `self`.
+        guard let selfParameter,
+              case .field(let index, let field)? = module.declarations.instanceMember(
+                  named: name,
+                  of: self[selfParameter].type,
+                  for: .ordinary,
+              ) else {
             return nil
         }
         return .instanceField(selfParameter: selfParameter, index: index, field)
@@ -399,7 +371,7 @@ final class NameScopes {
     /// Where nothing declares `name`, makes its uses in the innermost block report nothing more. The name stays free
     /// for a local.
     func silenceIfUndeclared(_ name: String) {
-        guard ordinaryMatch(for: name) == nil, unreachableMatch(for: name, use: .ordinary) == nil else {
+        guard ordinaryMatch(for: name) == nil, unusableMember(named: name, for: .ordinary) == nil else {
             return
         }
         declareInInnermostBlock(name, as: .failed(holdsName: false))

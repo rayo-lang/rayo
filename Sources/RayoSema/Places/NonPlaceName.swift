@@ -4,7 +4,7 @@ import RayoDiagnostics
 enum NonPlaceName {
     /// `_`, which only drops a value or leaves a parameter unnamed.
     case underscore
-    /// The functions of the name that a body reaches, but for a method.
+    /// The functions of the name that a body reaches, but for a method, or an enum's case, with a payload or without.
     case function
     /// A method of the type.
     case method(of: TypeName)
