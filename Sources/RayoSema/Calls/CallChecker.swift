@@ -754,7 +754,7 @@ struct CallChecker {
         for arguments: borrowing [CallArgument],
         in range: borrowing SourceLocation,
     ) -> Match? {
-        // Without an argument that failed, no candidate can be picked.
+        // Where an argument failed, no candidate can be picked.
         guard let values = values(of: arguments) else {
             return nil
         }
