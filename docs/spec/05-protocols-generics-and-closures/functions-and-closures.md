@@ -87,7 +87,9 @@ func walk(_ node: &Node) {                                  // returns Void
 func pick(_ early: Bool) { if early { 1 } else { 2 } }      // error: neither value is used
 ```
 
-**Every path returns.** A body that is a single expression returns its value, unless the result type is `Void`, where the value must itself be a `Void` or a `Never`, since any other would go unused ([below](#unused-values)). Otherwise, in a function, closure, `get` or `task` body whose result type isn't `Void` or a `Void!E`, every path ends in a `return` with a value, a `throw` or a call that never returns ([04](../04-types/enums.md#enums)). So does every path of a `borrow` or `mutate` body, whose `return` hands out a place. A path that reaches the end of a `Void!E` body returns `.success(())`.
+**Every path returns.** A body that is a single expression returns its value, unless the result type is `Void`, where the value must itself be a `Void` or a `Never`, since any other would go unused ([below](#unused-values)). An `if`, a `when` or an `unsafe { }` in which no path ends in a value, such as an `if` with no `else`, is a statement and returns none.
+
+In any other function, closure, `get` or `task` body whose result type isn't `Void` or a `Void!E`, every path ends in a `return` with a value, a `throw` or a call that never returns ([04](../04-types/enums.md#enums)). So does every path of a `borrow` or `mutate` body, whose `return` hands out a place. A path that reaches the end of a `Void!E` body returns `.success(())`.
 
 **A function whose result type is `Never` has no `return`**, and no path reaches its end. A `while true` loop that no `break` leaves never completes, so no path continues past it.
 

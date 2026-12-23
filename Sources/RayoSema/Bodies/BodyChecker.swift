@@ -44,6 +44,9 @@ struct BodyChecker {
     /// The body's locals, indexed by `LocalID`, its parameters first.
     var locals: [CheckedLocal] { expressions.names.locals }
 
+    /// Follows the body's runs, and keeps what it works out for every checker of the body.
+    var reachability: Reachability { expressions.reachability }
+
     private var errors: ErrorList { expressions.module.errors }
     private var declarations: Declarations { expressions.module.declarations }
     private var jumps: JumpTargets { expressions.jumps }

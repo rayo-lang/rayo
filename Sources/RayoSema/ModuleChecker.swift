@@ -530,9 +530,8 @@ final class ModuleChecker {
 
         // An implicit return determines the result type of a function without a written result.
         guard let written = function.result else {
-            let reachability = Reachability(target: target)
             guard !isMain, case .body(let body) = function.implementation,
-                  body.implicitReturn(declaresResult: false, following: reachability) != nil else {
+                  body.expressionGivingResultType != nil else {
                 return .type(.void)
             }
             return .givenByBody(id)
@@ -658,9 +657,7 @@ final class ModuleChecker {
         let body = BodyChecker(module: self, function: copy function, declaredAs: copy signature)
 
         // Check an implicit return against the function's result type.
-        let reachability = Reachability(target: target)
-        if signature.result.type != .void,
-           let value = block.implicitReturn(declaresResult: true, following: reachability) {
+        if signature.result.type != .void, let value = block.implicitReturn(following: body.reachability) {
             let returned = body.returned(value).flatMap { fittingWhereGivenByBody($0, of: signature) }
             let statements = body.receiverUse + body.statements(returning: returned)
             return BodyCheck(
@@ -671,7 +668,7 @@ final class ModuleChecker {
 
         // Any other body is checked statement by statement, and a missing `return` on a path to its end is reported.
         let statements = body.receiverUse + body.check(block)
-        reportMissingReturn(from: block, as: signature, following: reachability)
+        reportMissingReturn(from: block, as: signature, following: body.reachability)
         return BodyCheck(
             result: signature.result.type,
             body: CheckedBody(locals: body.locals, statements: statements)

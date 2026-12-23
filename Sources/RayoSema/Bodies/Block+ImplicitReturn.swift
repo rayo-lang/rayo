@@ -2,24 +2,29 @@ import RayoSyntax
 
 /// The value a function's body returns with no `return` written.
 extension Block {
-    /// The expression whose value a function with this body returns, which is the body's only statement, or nil where
-    /// the body returns no value by itself. `declaresResult` says whether the function's declaration gives a result
-    /// type, and `reachability` follows the body's runs.
-    func implicitReturn(
-        declaresResult: consuming Bool,
-        following reachability: borrowing Reachability
-    ) -> Expr? {
+    /// The expression that gives a function with this body its result type where its declaration gives none, or nil
+    /// where the function returns Void. An `if`, a `when` or an `unsafe` block gives none, since it is as often a
+    /// statement, and code that calls its own function in a branch then needs no result type.
+    var expressionGivingResultType: Expr? {
+        guard let expression = singleExpression, !expression.isBranchingOrUnsafeBlock else {
+            return nil
+        }
+        return expression
+    }
+
+    /// The expression whose value a function with this body returns, where it returns one, or nil where the body's
+    /// statements say what it returns. `reachability` follows the body's runs.
+    func implicitReturn(following reachability: borrowing Reachability) -> Expr? {
         // A body of several statements says what it returns.
         guard let expression = singleExpression else {
             return nil
         }
 
-        // An `if`, a `when` or an `unsafe` block is as often a statement, so it returns its value only from a function
-        // that declares a result. Code that calls its own function in a branch then needs no result type.
+        // An `if`, a `when` or an `unsafe` block has a value only where some run gets through it and ends in one.
         guard expression.isBranchingOrUnsafeBlock else {
             return expression
         }
-        guard declaresResult, expression.endsInValue, reachability.canComplete(expression) else {
+        guard expression.endsInValue, reachability.canComplete(expression) else {
             return nil
         }
         return expression

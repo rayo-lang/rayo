@@ -28,6 +28,18 @@ struct LoneConstructBodyTests {
         #expect(coveredText(reported, in: source) == ["true"])
     }
 
+    @Test("ends in the value Void where a branch ends in a call that returns nothing", arguments: [
+        "func f(_ n: Int, _ m: Mode) -> Int { if n < 0 { return -1 } else { print(1) } }",
+        "func f(_ n: Int, _ m: Mode) -> Int { when m { .on { return 1 } .off { print(1) } } }",
+        "func f(_ n: Int, _ m: Mode) -> Int { unsafe { print(1) } }",
+    ])
+    func endsInVoid(function: String) {
+        let source = program(function)
+        let reported = diagnostics(source)
+        #expect(reported.map(\.code) == [.typeMismatch(expected: "Int", found: "Void")])
+        #expect(coveredText(reported, in: source) == ["print(1)"])
+    }
+
     @Test("is a statement where the function declares no result, so its value is unused", arguments: [
         "func f(_ n: Int, _ m: Mode) { if n < 0 { 5 } else { print(1) } }",
         "func f(_ n: Int, _ m: Mode) { when m { .on { 5 } .off { print(1) } } }",
