@@ -99,8 +99,11 @@ struct TaintTests {
     }
 
     @Test func `a use of a parameter whose type failed taints the body`() {
+        // Check a function that uses such a parameter beside one that is well-formed.
         let file = parseSource("func f(n: Nope) {\n    g(n)\n    g(1)\n}\nfunc g(_ x: Int) {}").file
         let checker = ModuleChecker.checkedModule(.init([file]), beside: .init([], named: .std), for: .host).module
+
+        // Only the first is tainted.
         #expect(checker.errors.taints.functions == [FunctionID(index: 0)])
     }
 }

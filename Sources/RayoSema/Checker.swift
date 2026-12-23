@@ -13,7 +13,12 @@ public enum Checker {
         as kind: borrowing ProductKind? = nil,
     ) -> (module: CheckedModule, diagnostics: [Diagnostic]) {
         // Check the module against the prelude and enforce the requested entry point policy.
-        let (local, dependency) = ModuleChecker.checkedModule(source, beside: prelude, for: target, as: kind)
+        let (local, dependency) = ModuleChecker.checkedModule(
+            copy source,
+            beside: copy prelude,
+            for: target,
+            as: copy kind,
+        )
         if kind == .executable {
             local.requireMain()
         }

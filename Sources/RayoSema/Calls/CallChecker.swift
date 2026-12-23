@@ -511,7 +511,7 @@ struct CallChecker {
         // A call that passes no argument binds no type, and is reported as passing too few. An argument that settles
         // to no type, such as `[]`, reports that as it settles.
         guard let value = values.first else {
-            errors.report(.argumentCount(name: Builtin.addressName, takes: ArgumentCount(1), passes: 0), at: range)
+            errors.report(.argumentCount(name: Builtin.addressName, takes: ArgumentCount(1), passes: 0), at: copy range)
             return nil
         }
         guard let pointee = value.typeOrDefault else {
@@ -549,7 +549,7 @@ struct CallChecker {
     ) -> CheckedExpr? {
         // A name whose declaration failed comes with no error, since its error was reported there.
         if let error {
-            errors.report(error, at: range)
+            errors.report(error, at: copy range)
         }
 
         // No parameter takes the arguments, so they settle for their own errors.
@@ -712,7 +712,7 @@ struct CallChecker {
         let parameters = signature.parameters
         guard arguments.count == parameters.count else {
             let takes = ArgumentCount(parameters.count)
-            errors.report(.argumentCount(name: copy name, takes: takes, passes: arguments.count), at: range)
+            errors.report(.argumentCount(name: copy name, takes: takes, passes: arguments.count), at: copy range)
             reportErrors(of: arguments)
             return nil
         }
@@ -1000,7 +1000,7 @@ struct CallChecker {
         let typed = values.indices.map {
             (label: labels[$0], type: types[$0], convention: writtenConvention(of: values[$0]))
         }
-        errors.report(.noMatchingFunction(name: copy name, arguments: spelling(of: typed)), at: range)
+        errors.report(.noMatchingFunction(name: copy name, arguments: spelling(of: typed)), at: copy range)
     }
 
     /// The type an error naming the call's arguments spells `value` by, or nil where it fails to settle, which is

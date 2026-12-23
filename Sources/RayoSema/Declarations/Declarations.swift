@@ -22,7 +22,7 @@ struct Declarations {
 
     /// Declarations of a module whose top-level names are `names`, compiled for `target`, holding none of the module's
     /// declarations yet.
-    init(names: TopLevelNames, for target: Target) {
+    init(names: consuming TopLevelNames, for target: consuming Target) {
         self.names = names
         self.target = target
     }
@@ -100,8 +100,8 @@ struct Declarations {
     }
 
     /// The kind of the module's declarations that `name` belongs to, nil when no type or function of the module has it.
-    func kind(of name: String) -> TopLevelNames.Kind? {
-        names.kind(of: name)
+    func kind(of name: borrowing String) -> TopLevelNames.Kind? {
+        names.kind(of: copy name)
     }
 
     func functions(named name: String) -> [Signature] {
@@ -120,21 +120,26 @@ struct Declarations {
 
     /// The prelude type called `name`, one of C's integer aliases among them, or nil where no prelude type has the
     /// name or a type or a function of the module shadows it.
-    func preludeType(named name: String) -> RayoType? {
+    func preludeType(named name: borrowing String) -> RayoType? {
+        // A declaration of the module shadows it.
         guard kind(of: name) == nil else {
             return nil
         }
+
+        // An alias names the target's type.
+        let name = copy name
         return RayoType.prelude(named: name) ?? CIntegerAlias(rawValue: name).map { .scalar($0.type(on: target)) }
     }
 
     /// The name an error gives `type`, which tells a prelude type apart from the module's declaration of its name.
-    func typeName(of type: RayoType) -> TypeName {
+    func typeName(of type: borrowing RayoType) -> TypeName {
         // A C alias is the program's own spelling, and resolves only where nothing of the module shadows it.
-        if case .scalar(let scalar) = type, let alias = scalar.alias {
+        if case .scalar(let scalar) = copy type, let alias = scalar.alias {
             return .named(alias.rawValue)
         }
-        let name = type.description
 
+        // Any other type is named by its kind.
+        let name = type.description
         return switch type {
         // A named type is the module's own, so its name alone tells it apart.
         case .named:
@@ -159,7 +164,11 @@ struct Declarations {
 
     /// The type that `type` names, written in the body of the struct `owner` where there is one, which `Self` names,
     /// or nil after reporting a name that names no type, or an array or a pointer that can't be.
-    func resolve(_ type: TypeExpr, insideBodyOf owner: StructID?, reporting errors: ErrorList) -> RayoType? {
+    func resolve(
+        _ type: borrowing TypeExpr,
+        insideBodyOf owner: borrowing StructID?,
+        reporting errors: borrowing ErrorList,
+    ) -> RayoType? {
         switch type {
         // `()` is Void.
         case .void:
@@ -182,14 +191,17 @@ struct Declarations {
     /// The struct `owner`, which `Self`, written at `range`, names in its body, or nil after reporting `Self` outside
     /// every type's body. A struct that can't be laid out names no type, as its name would.
     private func resolveSelf(
-        insideBodyOf owner: StructID?,
-        at range: SourceLocation,
-        reporting errors: ErrorList,
+        insideBodyOf owner: borrowing StructID?,
+        at range: borrowing SourceLocation,
+        reporting errors: borrowing ErrorList,
     ) -> RayoType? {
-        guard let owner else {
-            errors.report(.selfOutsideType, at: range)
+        // Only a type's body has a `Self`.
+        guard let owner = copy owner else {
+            errors.report(.selfOutsideType, at: copy range)
             return nil
         }
+
+        // It stands for the type's own name.
         return resolve(named: owner.name, at: range, reporting: errors)
     }
 
@@ -213,16 +225,17 @@ struct Declarations {
     /// reporting an element type that names no type or names Void, or an array whose size in bytes doesn't fit in
     /// an Int.
     private func resolveArray(
-        of count: UInt64,
-        _ element: TypeExpr,
-        at range: SourceLocation,
-        insideBodyOf owner: StructID?,
-        reporting errors: ErrorList,
+        of count: borrowing UInt64,
+        _ element: borrowing TypeExpr,
+        at range: borrowing SourceLocation,
+        insideBodyOf owner: borrowing StructID?,
+        reporting errors: borrowing ErrorList,
     ) -> RayoType? {
         // An element type that names no type was reported.
         guard let elementType = resolve(element, insideBodyOf: owner, reporting: errors) else {
             return nil
         }
+
         // No element holds a Void value.
         guard elementType != .void else {
             errors.report(.voidElement(type: typeName(of: .void)), at: element.location)
@@ -231,9 +244,9 @@ struct Declarations {
 
         // An array's size in bytes must fit in an Int, which counts its elements too, even ones that take no memory.
         // A field's array is resolved before the types are laid out, so its size is checked with its type's.
-        let array = Int(exactly: count).map { RayoType.array(count: $0, element: elementType) }
+        let array = Int(exactly: copy count).map { RayoType.array(count: $0, element: elementType) }
         guard let array, types.fitsInMemory(array) else {
-            errors.report(.arrayTooLarge, at: range)
+            errors.report(.arrayTooLarge, at: copy range)
             return nil
         }
         return array
@@ -242,14 +255,15 @@ struct Declarations {
     /// The pointer to a value of the type `pointee` names, or nil after reporting a pointee type that names no type or
     /// names Void.
     private func resolvePointer(
-        to pointee: TypeExpr,
-        insideBodyOf owner: StructID?,
-        reporting errors: ErrorList,
+        to pointee: borrowing TypeExpr,
+        insideBodyOf owner: borrowing StructID?,
+        reporting errors: borrowing ErrorList,
     ) -> RayoType? {
         // A pointee type that names no type was reported.
         guard let pointeeType = resolve(pointee, insideBodyOf: owner, reporting: errors) else {
             return nil
         }
+
         // No value of Void lies at an address.
         guard pointeeType != .void else {
             errors.report(.voidPointee(type: typeName(of: .void)), at: pointee.location)
@@ -260,10 +274,13 @@ struct Declarations {
 
     /// Resolves `name` to one of the module's types or one of the prelude's types that no function shadows, or
     /// reports that `name`, written at `range`, names neither, and returns nil.
-    private func resolve(named name: String, at range: SourceLocation, reporting errors: ErrorList) -> RayoType? {
-        // A type of the module shadows the prelude's type of its name. One that failed names no type, and taints the
-        // body that names it, which reports nothing more. A type that can't be laid out has a type, which no stage
-        // after checking can use, so it names none either.
+    private func resolve(
+        named name: borrowing String,
+        at range: borrowing SourceLocation,
+        reporting errors: borrowing ErrorList,
+    ) -> RayoType? {
+        // A type of the module shadows the prelude's type of its name. One that failed taints the body that names it,
+        // since no stage after checking can use it, and reports nothing more.
         if types.isDeclared(name) {
             guard let type = types.type(named: name), !types.hasFailed(named: name) else {
                 errors.taints.taint()
@@ -271,11 +288,11 @@ struct Declarations {
             }
             return type
         }
+
         // A function shadows it too, though it names no type. The module's names are known before any is declared, so
-        // a type written before the function is declared, such as a field's, is shadowed as well. Such a name, and
-        // one that no prelude type has, names no type, and is reported where it is written.
+        // a field's type is shadowed even by a function declared after it.
         guard let resolved = preludeType(named: name) else {
-            errors.report(.notAType(name: name), at: range)
+            errors.report(.notAType(name: copy name), at: copy range)
             return nil
         }
         return resolved

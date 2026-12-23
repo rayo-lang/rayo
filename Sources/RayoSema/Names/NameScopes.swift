@@ -66,13 +66,18 @@ final class NameScopes {
 
     /// Looks `name`, written at `range`, up in the scopes the body sees, the nearest first, as `use` uses it. A name
     /// that reaches a declaration that failed taints the body.
-    func lookUp(_ name: String, at range: SourceLocation, for use: NameUse) -> NameMatch? {
+    func lookUp(
+        _ name: borrowing String,
+        at range: borrowing SourceLocation,
+        for use: borrowing NameUse,
+    ) -> NameMatch? {
         // Resolve `Self` to the body's struct, and report `self` outside every type.
+        let name = copy name
         if name == Keyword.Self.rawValue {
-            return selfType(at: range)
+            return selfType(at: copy range)
         }
         if name == Keyword.`self`.rawValue, owner == nil {
-            return selfOutsideMethod(at: range)
+            return selfOutsideMethod(at: copy range)
         }
 
         // Find any other name in the levels that the use picks. A level is searched only where the levels before it
@@ -91,7 +96,7 @@ final class NameScopes {
         // Where nothing else has the name, it may be an instance member that the use can't have.
         let unusable = found == nil ? unusableMember(named: name, for: use) : nil
         if let error = unusable?.error {
-            module.errors.report(error, at: range)
+            module.errors.report(error, at: copy range)
         }
 
         // Taint the body where the name reaches a declaration that failed.

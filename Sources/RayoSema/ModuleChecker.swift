@@ -49,19 +49,21 @@ final class ModuleChecker {
 
     /// Check the prelude in isolation, then make its functions available to the input module.
     static func checkedModule(
-        _ module: ParsedModule,
-        beside prelude: ParsedModule,
-        for target: Target,
-        as kind: ProductKind? = nil,
+        _ module: consuming ParsedModule,
+        beside prelude: consuming ParsedModule,
+        for target: borrowing Target,
+        as kind: consuming ProductKind? = nil,
     ) -> (module: ModuleChecker, prelude: ModuleChecker) {
         // Reserve local function IDs before numbering dependencies.
-        let program = ModuleChecker(module, for: target, as: kind)
+        let program = ModuleChecker(module, for: copy target, as: kind)
         program.declare()
 
         // Make the prelude visible only after resolving its own declarations in isolation.
         let std = checkedPrelude(prelude, numberingFunctionsFrom: program.functions.count, for: target)
         program.declarePrelude(std.calledSignatures)
         program.checkCFunctions(beside: std.cFunctions)
+
+        // Check the bodies, which may call the prelude's functions.
         program.checkBodies()
         return (program, std)
     }
@@ -69,11 +71,11 @@ final class ModuleChecker {
     /// The checker of `module`, std's prelude, compiled for `target`, once it has checked every body, numbering its
     /// functions from `firstFunction` on. The prelude sees its own declarations and the built-ins alone.
     private static func checkedPrelude(
-        _ module: ParsedModule,
-        numberingFunctionsFrom firstFunction: Int,
-        for target: Target,
+        _ module: consuming ParsedModule,
+        numberingFunctionsFrom firstFunction: consuming Int,
+        for target: borrowing Target,
     ) -> ModuleChecker {
-        let prelude = ModuleChecker(module, numberingFunctionsFrom: firstFunction, for: target, as: .library)
+        let prelude = ModuleChecker(module, numberingFunctionsFrom: firstFunction, for: copy target, as: .library)
         prelude.declare()
         prelude.checkBodies()
         return prelude
@@ -81,20 +83,20 @@ final class ModuleChecker {
 
     /// Collect the module's top-level names before resolving any references.
     init(
-        _ module: ParsedModule,
-        numberingFunctionsFrom firstFunction: Int = 0,
-        for target: Target,
-        as kind: ProductKind? = nil,
+        _ module: consuming ParsedModule,
+        numberingFunctionsFrom firstFunction: consuming Int = 0,
+        for target: consuming Target,
+        as kind: borrowing ProductKind? = nil,
     ) {
         // Collect declarations from all source files in a single namespace.
+        topLevel = TopLevelDeclarations(of: module.files.flatMap(\.items), for: copy target, reporting: errors)
         self.module = module
-        allowsEntryPoint = kind != .library
+        allowsEntryPoint = copy kind != .library
         self.firstFunction = firstFunction
         self.target = target
-        topLevel = TopLevelDeclarations(of: module.files.flatMap(\.items), for: target, reporting: errors)
 
         // Kept declarations come first, so they give a name its kind before a declaration in a failed `static if` does.
-        declarations = Declarations(names: TopLevelNames(of: topLevel.kept + topLevel.unresolved), for: target)
+        declarations = Declarations(names: TopLevelNames(of: topLevel.kept + topLevel.unresolved), for: self.target)
 
         // A function that failed is declared before any other, so every use of its name finds it: one that failed to
         // parse, and any function of a `static if` that failed. A type that failed is declared with the other types'
@@ -115,9 +117,12 @@ final class ModuleChecker {
     /// Declares every struct and function of the module. Every type's name is declared before any struct's fields are
     /// checked, since a field's type may name a struct declared further down the module.
     private func declare() {
+        // Declare the types.
         let typeIDs = TypeNameChecker(errors: errors).declare(topLevel.kept, in: &declarations)
         declareUnresolvedTypes()
         types = StructChecker(errors: errors).declare(topLevel.kept, withIDs: typeIDs, in: &declarations)
+
+        // Declare the functions, whose signatures name them.
         declarePrimaryInitializers(of: typeIDs, in: types)
         main = declareFunctions(withTypeIDs: typeIDs)
     }
@@ -178,8 +183,10 @@ final class ModuleChecker {
     /// where it has none or it is tainted. Only once every body is checked is each one's taint known.
     var checkedFunctions: [(declaration: FunctionDeclaration?, body: CheckedBody?)] {
         functions.indices.map { index in
+            // Find the function's declaration, nil where it failed.
             let id = id(at: index)
             let declaration = declaration(of: id)
+
             // A function whose declaration failed has no body a later stage could use, and nor has a tainted one.
             let isUsable = declaration != nil && !errors.taints.functions.contains(id)
             return (declaration, isUsable ? body(of: id).body : nil)
@@ -203,7 +210,10 @@ final class ModuleChecker {
 
     /// The result type of a call to a function, or nil when it isn't known. A result type that depends on itself is
     /// reported at the call.
-    func result(of signature: Signature, calledAt range: SourceLocation) -> RayoType? {
+    func result(
+        of signature: borrowing Signature,
+        calledAt range: borrowing SourceLocation,
+    ) -> RayoType? {
         switch signature.result {
         // A declared result type is the call's.
         case .type(let type):
@@ -216,7 +226,7 @@ final class ModuleChecker {
 
         // A body being checked can't give its result type to a call inside it, directly or through other calls.
         case .givenByBody(let id) where checking.contains(id):
-            errors.report(.resultDependsOnItself(signature: "\(signature)"), at: range)
+            errors.report(.resultDependsOnItself(signature: "\(copy signature)"), at: copy range)
             return nil
 
         // Any other body that gives the result type is checked for it, if it hasn't been yet. A body that gives none
@@ -760,8 +770,9 @@ final class ModuleChecker {
     }
 
     /// The body of the function `id`, checked when this first asks for it.
-    private func body(of id: FunctionID) -> BodyCheck {
+    private func body(of id: borrowing FunctionID) -> BodyCheck {
         // A body checked already gives what it gave then.
+        let id = copy id
         if let body = bodies[id] {
             return body
         }

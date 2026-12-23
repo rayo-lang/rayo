@@ -72,13 +72,15 @@ struct BodyChecker {
     }
 
     /// `checked`, without the statements that failed, which only a tainted body leaves out.
-    private func kept(_ checked: [CheckedStmt?]) -> [CheckedStmt] {
+    private func kept(_ checked: borrowing [CheckedStmt?]) -> [CheckedStmt] {
         // A body missing a statement has lost its meaning, so it must be tainted, which keeps it out of the checked
         // program. If a check failed without tainting the body, lowering would get a body with a statement missing
         // and compile it as if it were whole.
         let kept = checked.compactMap { $0 }
-        precondition(kept.count == checked.count || errors.taints.isCheckingTaintedBody,
-                     "a statement whose check fails is left out only of a tainted body")
+        precondition(
+            kept.count == checked.count || errors.taints.isCheckingTaintedBody,
+            "a statement whose check fails is left out only of a tainted body",
+        )
         return kept
     }
 
@@ -167,14 +169,18 @@ struct BodyChecker {
     /// Checks the branch of `staticIf` that the target takes, whose statements run where it stands, in a scope of their
     /// own. The other branches aren't checked, so they may name what only another target declares, but what they do
     /// with the locals in scope counts where the `static if` stands.
-    private func checkStaticIf(_ staticIf: StaticIf<Block>) -> [CheckedStmt?] {
+    private func checkStaticIf(_ staticIf: borrowing StaticIf<Block>) -> [CheckedStmt?] {
         // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
         guard let branches = expressions.module.target.branches(of: staticIf, reporting: errors) else {
             errors.taints.taint()
             return [nil]
         }
+
+        // Find the locals that only another target's branch uses, before the taken branch declares its own.
         let names = namesReadElsewhere(untaken: branches.untaken)
             .union(namesKeptElsewhere(assignedBy: branches.taken, in: staticIf))
+
+        // Count those uses first, then run the branch taken.
         let taken = branches.taken.map { check($0) } ?? []
         return (otherTargetReads(of: names).map { [$0] } ?? []) + taken.map(Optional.some)
     }
