@@ -130,7 +130,7 @@ struct StructChecker {
                     hasValidNames = false
                 }
 
-                // Name the field so that no source can.
+                // Check its type, and add its field under a name that no source can write.
                 let type = checkPayloadType(part.type, ofCase: item.name, declaredIn: id, in: declarations)
                 let name = "$\(fields.count)"
                 fields.append(CheckedField(name: name, kind: .var, type: type, hasOwnName: true))
@@ -160,6 +160,7 @@ struct StructChecker {
         declaredIn id: borrowing StructID?,
         in declarations: borrowing Declarations,
     ) -> RayoType? {
+        // Resolve the written type, which must hold a value.
         let type = declarations.resolve(copy written, insideBodyOf: copy id, reporting: errors)
         guard type != .void else {
             let code = ErrorCode.voidField(name: copy name, type: declarations.typeName(of: .void))
