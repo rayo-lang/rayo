@@ -26,6 +26,10 @@ public struct ToolStandIn: Codable {
         case handOff(toToolAt: URL)
         /// Ends by the signal.
         case signal(Int32)
+        #if !os(Windows)
+        /// Becomes a shell that runs the script.
+        case runScript(String)
+        #endif
         #if os(Windows)
         /// Raises Ctrl-C on its console, which ends it, and every other process there that doesn't handle Ctrl-C.
         case interruptConsole
@@ -106,6 +110,13 @@ public struct ToolStandIn: Codable {
         // The signal is the stand-in's own.
         case .signal(let signal):
             Self.end(by: signal)
+        #if !os(Windows)
+        // The shell takes the stand-in's place, so it has the stand-in's process ID and process group.
+        case .runScript(let script):
+            let arguments = ["sh", "-c", script].map { strdup($0) } + [nil]
+            execv("/bin/sh", arguments)
+            Self.fail(as: path, "can't run a shell: error \(errno)", exitCode: 127)
+        #endif
         #if os(Windows)
         // Ctrl-C ends the stand-in on a thread of its own, even where the process that started it ignored Ctrl-C and
         // so had it ignore Ctrl-C too. A stand-in that Ctrl-C hasn't ended within a minute fails the run.
