@@ -12,10 +12,13 @@ public struct Condition: ValueHandle, Equatable {
 
     /// Returns `value` as a condition, or nil where it isn't an integer of one bit.
     public init?(_ value: borrowing some ValueHandle) {
+        // An integer of any other width says more than whether something holds.
         let value = value.anyValue
         guard value.type.integerWidth == 1 else {
             return nil
         }
+
+        // Take it as the condition it is.
         self.init(unchecked: value.ref)
     }
 

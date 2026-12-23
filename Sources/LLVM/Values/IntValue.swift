@@ -11,10 +11,13 @@ public struct IntValue: ValueHandle, Equatable {
 
     /// Returns `value` as an integer, of whatever width it has, or nil where it is of another type.
     public init?(_ value: borrowing some ValueHandle) {
+        // Only a value of an integer type has an integer width.
         let value = value.anyValue
         guard value.type.integerWidth != nil else {
             return nil
         }
+
+        // Take it as the integer it is.
         self.init(unchecked: value.ref)
     }
 

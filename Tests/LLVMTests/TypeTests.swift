@@ -3,7 +3,7 @@ import Testing
 
 struct TypeTests {
     @Test func `an integer of one bit converts to a condition, and one of any other width doesn't`() {
-        // Make an integer of one bit, and two that are wider.
+        // Make a type of eight bits, beside the bench's of one and 64.
         let bench = Workbench()
         let int8 = bench.context.typeMaker.integerType(bitWidth: 8)
 

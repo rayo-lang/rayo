@@ -158,7 +158,7 @@ struct ArithmeticTests {
     }
 
     @Test func `an integer constant gives its value up to a width of 64 bits, and none past it`() {
-        // Make a constant a bit too wide.
+        // Make a type one bit wider than the value a constant can give.
         let bench = Workbench()
         let int65 = bench.context.typeMaker.integerType(bitWidth: 65)
 
@@ -183,7 +183,7 @@ struct ArithmeticTests {
             """))
     }
 
-    @Test func `an operation on two integers of another width builds its instruction in that width`() throws {
+    @Test func `operations on two 32-bit integers build instructions of 32 bits`() throws {
         // Build a function that adds, multiplies and compares two integers.
         let bench = Workbench()
         let int32 = bench.context.typeMaker.integerType(bitWidth: 32)
@@ -219,11 +219,10 @@ struct ArithmeticTests {
         // Build a function that extends its parameter's low half-word in both ways.
         let bench = Workbench()
         let int16 = bench.context.typeMaker.integerType(bitWidth: 16)
-        let int64 = bench.context.typeMaker.integerType(bitWidth: 64)
-        let function = bench.function(named: "f", returning: int64, taking: [int64])
-        let low = bench.builder.truncate(try #require(IntValue(function.parameter(at: 0))), to: int16)
-        let signed = bench.builder.signExtend(low, to: int64)
-        bench.builder.return(bench.builder.or(signed, bench.builder.zeroExtend(low, to: int64)))
+        let function = bench.function(named: "f", returning: bench.int64, taking: [bench.int64])
+        let low = bench.builder.truncate(parameter(0, of: function), to: int16)
+        let signed = bench.builder.signExtend(low, to: bench.int64)
+        bench.builder.return(bench.builder.or(signed, bench.builder.zeroExtend(low, to: bench.int64)))
 
         // Each conversion is one instruction.
         try bench.module.verify()

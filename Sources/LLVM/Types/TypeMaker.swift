@@ -15,7 +15,7 @@ public struct TypeMaker {
     }
 
     /// The integer type of `bitWidth` bits.
-    public func integerType(bitWidth: Int) -> IntegerType {
+    public func integerType(bitWidth: consuming Int) -> IntegerType {
         IntegerType(LLVMIntTypeInContext(context.ref, UInt32(bitWidth)))
     }
 
