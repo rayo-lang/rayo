@@ -12,12 +12,12 @@ public struct FunctionDeclaration: Equatable, Sendable {
     public var owner: FunctionOwner
 
     public init(
-        name: String,
-        module: ModuleName,
-        parameters: [FunctionParameter],
-        result: RayoType,
-        kind: FunctionKind,
-        owner: FunctionOwner,
+        name: consuming String,
+        module: consuming ModuleName,
+        parameters: consuming [FunctionParameter],
+        result: consuming RayoType,
+        kind: consuming FunctionKind,
+        owner: consuming FunctionOwner,
     ) {
         self.name = name
         self.module = module
@@ -52,12 +52,15 @@ public struct FunctionDeclaration: Equatable, Sendable {
     }
 
     /// Formats the name with each parameter's label, ownership, and type, as in `f(_: &Int)`.
-    public static func name(_ base: String, parameters: [FunctionParameter]) -> String {
+    public static func name(_ base: consuming String, parameters: borrowing [FunctionParameter]) -> String {
         name(base, parameters: parameters.map { (label: $0.label, type: $0.convention.spelling(of: $0.type)) })
     }
 
     /// Formats the name using the supplied type spellings, including any ownership markers.
-    public static func name(_ base: String, parameters: [(label: String?, type: String)]) -> String {
+    public static func name(
+        _ base: consuming String,
+        parameters: borrowing [(label: String?, type: String)],
+    ) -> String {
         let parameterList = parameters.map { "\($0.label ?? "_"): \($0.type)" }.joined(separator: ", ")
         return "\(base)(\(parameterList))"
     }

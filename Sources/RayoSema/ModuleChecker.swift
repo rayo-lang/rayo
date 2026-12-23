@@ -278,6 +278,7 @@ final class ModuleChecker {
         of owner: borrowing StructID,
         in types: borrowing TypeTable,
     ) {
+        // Each case is a static member of its enum.
         let id = copy owner
         let namespace = FunctionNamespace.staticMembers(of: id)
         for (tag, item) in cases.enumerated() {
@@ -532,6 +533,8 @@ final class ModuleChecker {
             rejectedCFunctions.insert(id)
             return
         }
+
+        // Record it by its C symbol, and declare its name for calls.
         cFunctions[function.name] = CFunction(id: id, signature: signature, declaration: function)
         _ = declare(signature, at: function.identifier.location)
     }
