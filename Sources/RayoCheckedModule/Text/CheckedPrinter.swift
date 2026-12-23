@@ -31,6 +31,7 @@ public struct CheckedPrinter: ~Copyable {
     }
 
     private mutating func writeProgram() {
+        // The structs and enums, the entry point, and then each function.
         for type in program.types.structs {
             lines += type.declarationLines
             lines.append("")
@@ -43,11 +44,14 @@ public struct CheckedPrinter: ~Copyable {
         }
 
         // The last item ends the text without a blank line after it.
-        if lines.last == "" { lines.removeLast() }
+        if lines.last == "" {
+            lines.removeLast()
+        }
     }
 
     /// Writes a function's declaration, then its locals and its statements where it has a body.
     private mutating func writeFunction(_ id: FunctionID) {
+        // A function without a body is its declaration alone.
         let function = program.functions[id]
         let parameters = function.parameters.map(\.description).joined(separator: ", ")
         let header = "\(function.kind.keyword) \(quoted(function.qualifiedName))(\(parameters)) -> \(function.result)"
@@ -56,6 +60,7 @@ public struct CheckedPrinter: ~Copyable {
             return
         }
 
+        // The locals and the statements stand between braces.
         lines.append(header + " {")
         for (index, local) in body.locals.enumerated() {
             let declared = "\(local.kind.keyword) %\(index) \(local.name): \(local.kind.spelling(of: local.type))"
@@ -79,7 +84,9 @@ public struct CheckedPrinter: ~Copyable {
             write(value, depth: depth + 1)
         case .binding(let local, let range, let value):
             line("bind %\(local.index) \(text(of: range))", depth)
-            if let value { write(value, depth: depth + 1) }
+            if let value {
+                write(value, depth: depth + 1)
+            }
         case .guardScope(let subject, let statements):
             line("guard", depth)
             write(subject, depth: depth + 1)
@@ -105,29 +112,42 @@ public struct CheckedPrinter: ~Copyable {
             line("continue", depth)
         case .returnStmt(let value):
             line("return", depth)
-            if let value { write(value, depth: depth + 1) }
+            if let value {
+                write(value, depth: depth + 1)
+            }
         }
     }
 
     /// Writes a line that names what `expression` does, with its type and range, and the expressions and places it
     /// holds under it.
     private mutating func write(_ expression: CheckedExpr, depth: Int) {
+        // The expression itself.
         line("\(head(of: expression.kind)): \(expression.type) \(text(of: expression.range))", depth)
+
+        // What it holds.
         switch expression.kind {
         case .integerLiteral, .caseTag, .boolLiteral:
             break
-        case .place(let place, _), .copy(let place), .consume(let place), .arrayCount(let place, _),
-             .discriminant(let place):
+        case .place(let place, _),
+            .copy(let place),
+            .consume(let place),
+            .arrayCount(let place, _),
+            .discriminant(let place):
             write(place, depth: depth + 1)
-        case .unary(_, let operand), .filledArray(let operand):
+        case .unary(_, let operand),
+            .filledArray(let operand):
             write(operand, depth: depth + 1)
         case .binary(_, let left, let right):
             write(left, depth: depth + 1)
             write(right, depth: depth + 1)
         case .call(_, let arguments, _):
-            for argument in arguments { write(argument, depth: depth + 1) }
+            for argument in arguments {
+                write(argument, depth: depth + 1)
+            }
         case .arrayLiteral(let elements):
-            for element in elements { write(element, depth: depth + 1) }
+            for element in elements {
+                write(element, depth: depth + 1)
+            }
         case .if(let condition, let then, let otherwise):
             write(condition, depth: depth + 1)
             line("then", depth)
@@ -142,41 +162,62 @@ public struct CheckedPrinter: ~Copyable {
     /// What an expression of `kind` does, without the expressions it holds, such as `binary add` or `integer 3`.
     private func head(of kind: CheckedExprKind) -> String {
         switch kind {
-        case .integerLiteral(let value, _): "integer \(value)"
-        case .boolLiteral(let value): "bool \(value)"
-        case .place(_, let use): "value \(participle(of: use))"
-        case .copy: "copy"
-        case .consume: "consume"
-        case .arrayCount(_, let count): "count \(count)"
+        case .integerLiteral(let value, _):
+            "integer \(value)"
+        case .boolLiteral(let value):
+            "bool \(value)"
+        case .place(_, let use):
+            "value \(participle(of: use))"
+        case .copy:
+            "copy"
+        case .consume:
+            "consume"
+        case .arrayCount(_, let count):
+            "count \(count)"
         case .discriminant:
             "discriminant"
         case .caseTag(let variant, _):
             "tag .\(variant.name)"
-        case .unary(let op, _): "unary \(op)"
-        case .binary(let op, _, _): "binary \(op)"
-        case .call(let callee, _, _): "call \(text(of: callee))"
-        case .if: "if"
-        case .block: "block"
-        case .arrayLiteral: "array"
-        case .filledArray: "filled array"
+        case .unary(let op, _):
+            "unary \(op)"
+        case .binary(let op, _, _):
+            "binary \(op)"
+        case .call(let callee, _, _):
+            "call \(text(of: callee))"
+        case .if:
+            "if"
+        case .block:
+            "block"
+        case .arrayLiteral:
+            "array"
+        case .filledArray:
+            "filled array"
         }
     }
 
     /// What a position does with a place written bare, as a word after `value`, such as `value moved`.
     private func participle(of use: PlaceUse) -> String {
         switch use {
-        case .copy: "copied"
-        case .move: "moved"
-        case .lend: "lent"
-        case .borrow: "borrowed"
-        case .lendForChange: "lent for change"
+        case .copy:
+            "copied"
+        case .move:
+            "moved"
+        case .lend:
+            "lent"
+        case .borrow:
+            "borrowed"
+        case .lendForChange:
+            "lent for change"
         }
     }
 
     /// Writes a branch of an `if`, or a block: its statements, then `value` and the expression that gives it, where it
     /// gives one.
     private mutating func write(_ branch: CheckedBranch, depth: Int) {
+        // The statements, in order.
         write(branch.statements, depth: depth)
+
+        // The value they end in.
         if let value = branch.value {
             line("value", depth)
             write(value, depth: depth + 1)
@@ -202,14 +243,19 @@ public struct CheckedPrinter: ~Copyable {
     /// `place %0 @3:1-3:2 .1 @3:1-3:7 [of 4] @3:1-3:10`. A value that no local holds is written under the line, and
     /// each element's index under it in turn.
     private mutating func write(_ place: CheckedPlace, depth: Int) {
+        // The steps from the root to the place.
         let steps = place.steps.map { step in
             switch step {
-            case .field(let index, let range): " .\(index) \(text(of: range))"
+            case .field(let index, let range):
+                " .\(index) \(text(of: range))"
             case .payload(let variant, let index, let range):
                 " .\(variant.name)[\(index)] \(text(of: range))"
-            case .element(_, let count, let range): " [of \(count)] \(text(of: range))"
+            case .element(_, let count, let range):
+                " [of \(count)] \(text(of: range))"
             }
         }.joined()
+
+        // The root, with the steps after it and the value it is reached through under it.
         switch place.root {
         case .local(let local, let range):
             line("place %\(local.index) \(text(of: range))\(steps)", depth)
@@ -239,8 +285,10 @@ public struct CheckedPrinter: ~Copyable {
     /// What a call calls: `builtin` and a built-in's name, or a function's qualified name, quoted.
     private func text(of callee: Callee) -> String {
         switch callee {
-        case .builtin: "builtin \(quoted(callee.name(in: program.functions)))"
-        case .function(let id): quoted(program.functions[id].qualifiedName)
+        case .builtin:
+            "builtin \(quoted(callee.name(in: program.functions)))"
+        case .function(let id):
+            quoted(program.functions[id].qualifiedName)
         }
     }
 
