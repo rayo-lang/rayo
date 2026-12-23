@@ -55,6 +55,7 @@ struct LLVMTypes {
             return made
         }
 
+        // Make the LLVM type, and keep it for the next ask.
         let made = maker.makeStructType(named: type.description)
         made.setFields(elements(of: copy type), packed: true)
         structs.made[type] = made
@@ -77,8 +78,7 @@ struct LLVMTypes {
     func scalars(of type: consuming RayoType) -> [Scalar] {
         switch type {
         // An integer, a Bool or a pointer is a scalar of its own.
-        case .scalar,
-            .pointer:
+        case .scalar, .pointer:
             [Scalar(steps: [], type: type)]
 
         // Void holds nothing.
@@ -99,15 +99,18 @@ struct LLVMTypes {
 
     /// The scalars of an array of `count` values of `element`: each element's in turn, each lying inside its element.
     private func scalars(ofArrayOf count: borrowing Int, _ element: consuming RayoType) -> [Scalar] {
+        // An array of no elements holds nothing.
         guard count > 0 else {
             return []
         }
+
         // An element with no scalars leaves none to list, however many elements there are, so they aren't walked.
         let elementScalars = scalars(of: element)
         guard !elementScalars.isEmpty else {
             return []
         }
 
+        // List the element's scalars once for each index.
         return (0..<count).flatMap { index in
             elementScalars.map { Scalar(steps: [.element(index)] + $0.steps, type: $0.type) }
         }
@@ -117,8 +120,7 @@ struct LLVMTypes {
     /// array of any count, since it counts an element's scalars once.
     func scalarCount(of type: consuming RayoType) -> Int {
         switch type {
-        case .scalar,
-            .pointer:
+        case .scalar, .pointer:
             1
         case .void:
             0
@@ -141,10 +143,13 @@ struct LLVMTypes {
 
     /// Build the mapping once so field accesses and the LLVM type use the same element boundaries.
     private func fieldMap(of value: borrowing RayoType) -> FieldMap {
+        // A struct mapped already keeps its mapping.
         let type = copy value
         if let cached = structs.fieldMaps[type] {
             return cached
         }
+
+        // Look up the fields and where they lie.
         let fields = table.fields(of: type)
         let layout = table.structLayout(of: type)
         let isEnum = if case .named(.structure(let id)) = type, case .enumeration = id.kind {
@@ -153,6 +158,7 @@ struct LLVMTypes {
             false
         }
 
+        // Number the elements in layout order, with one for all of an enum's fields that start at the same byte.
         var indices = Array(repeating: 0, count: fields.count)
         var starts: [Int] = []
         for field in layout.layoutOrder {
@@ -163,6 +169,7 @@ struct LLVMTypes {
             indices[field] = starts.count - 1
         }
 
+        // Keep the mapping for the next ask.
         let mapping = FieldMap(fields: zip(fields, indices).map { ($0.type, $1) }, starts: consume starts)
         structs.fieldMaps[type] = mapping
         return mapping
@@ -170,11 +177,14 @@ struct LLVMTypes {
 
     /// LLVM packs the elements so their addresses match the offsets chosen by the type checker.
     private func elements(of type: consuming RayoType) -> [any TypeHandle] {
+        // An enum's elements are bytes, one run for each offset its fields start at.
         let layout = table.structLayout(of: type)
         if case .named(.structure(let id)) = type, case .enumeration = id.kind {
             let offsets = fieldMap(of: type).starts + [layout.layout.size]
             return zip(offsets, offsets.dropFirst()).map { maker.arrayType(of: int8, count: $1 - $0) }
         }
+
+        // A struct's elements are its fields in layout order.
         let fields = table.fields(of: type)
         var elements: [any TypeHandle] = layout.layoutOrder.map { llvmType(fields[$0].type) }
 

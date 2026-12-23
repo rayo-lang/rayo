@@ -45,10 +45,13 @@ struct SignatureLowering {
         on argumentExtension: consuming CArgumentExtension,
         in context: borrowing Context,
     ) -> LoweredSignature {
+        // Decide how the caller passes each argument, which is one scalar.
         let passings = parameters.map { cPassing(of: $0.type, on: argumentExtension) }
 
         // The caller reads the declared width even when the C ABI extends the return value.
         let result = ResultPassing.direct(types.scalars(of: copy resultType))
+
+        // Construct the LLVM signature from the selected passing modes.
         let type = functionType(passing: passings, returning: result, as: nil, in: context)
         return LoweredSignature(
             parameters: passings,
@@ -85,16 +88,18 @@ struct SignatureLowering {
         of parameter: borrowing FunctionParameter,
         keepingAddress keepsAddress: consuming Bool
     ) -> ParameterPassing {
-        let type = parameter.type
         // A mutable argument is changed in the caller's place, whatever its size.
+        let type = parameter.type
         if parameter.convention == .mutable {
             return .callerPlace(pointerAttributes(to: type, access: [.noAlias], keepingAddress: keepsAddress))
         }
+
         // A small value is passed in its scalars, whatever the parameter's convention.
         if isSmall(type) {
             return .direct(types.scalars(of: type))
         }
 
+        // A large value is passed as a pointer, to the place its parameter's convention calls for.
         return switch parameter.convention {
         // The caller keeps a large borrowed argument available for reading throughout the call.
         case .borrowed:
@@ -166,6 +171,7 @@ struct SignatureLowering {
             llvmParameters += llvmTypes(passing: parameter, in: context)
         }
 
+        // Put them together with what the function returns.
         let llvmResult = llvmType(returning: result, as: returnedStruct, in: context)
         return context.functionType(returning: llvmResult, taking: llvmParameters)
     }
@@ -196,8 +202,7 @@ struct SignatureLowering {
             scalars.map { types.llvmType($0.type) }
         case .extended(let scalar, _):
             [types.llvmType(scalar.type)]
-        case .callerPlace,
-            .filledSlot:
+        case .callerPlace, .filledSlot:
             [context.pointerType]
         }
     }

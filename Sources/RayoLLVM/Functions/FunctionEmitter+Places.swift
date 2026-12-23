@@ -30,8 +30,7 @@ extension FunctionEmitter {
         case .direct:
             slot(of: body.locals[index].type, holdingParameters: llvmParameters, with: builder).pointer
         // A value passed in a pointer lies where it points.
-        case .callerPlace,
-            .filledSlot:
+        case .callerPlace, .filledSlot:
             pointerParameter(at: llvmParameters.lowerBound)
         // Only a C function takes an extended argument, and the IR gives a C function no body.
         case .extended:
@@ -46,7 +45,10 @@ extension FunctionEmitter {
         holdingParameters llvmParameters: borrowing Range<Int>,
         with builder: borrowing Builder,
     ) -> Address {
+        // Make the slot, which holds nothing yet.
         let slot = newSlot(of: type, with: builder)
+
+        // Store each LLVM parameter where its scalar lies in the slot.
         let scalars = llvmParameters.map { llvmFunction.parameter(at: $0) }
         storeScalars(scalars, at: slot, with: builder)
         return slot
@@ -76,6 +78,7 @@ extension FunctionEmitter {
             builder.allocateOutsideFrame(llvmType, alignment: alignment)
         }
 
+        // Put the builder back where it was.
         builder.position(atEndOf: current)
         return Address(pointer: slot, type: type)
     }
@@ -286,7 +289,10 @@ extension FunctionEmitter {
     private func loadScalars(at address: consuming Address, with builder: borrowing Builder) -> [AnyValue] {
         var loaded: [AnyValue] = []
         for scalar in types.scalars(of: address.type) {
+            // Find where the scalar lies.
             let scalarAddress = self.address(following: scalar.steps, from: copy address, with: builder)
+
+            // Load it from there.
             let (type, alignment) = (types.llvmType(scalar.type), types.alignment(of: scalar.type))
             loaded.append(builder.load(type, from: scalarAddress.pointer, alignment: alignment))
         }
@@ -296,7 +302,10 @@ extension FunctionEmitter {
     /// Emits the stores of `scalars`, the scalars a value splits into, in order, in the place at `address`.
     func storeScalars(_ scalars: borrowing [AnyValue], at address: consuming Address, with builder: borrowing Builder) {
         for (scalar, value) in zip(types.scalars(of: address.type), scalars) {
+            // Find where the scalar lies.
             let scalarAddress = self.address(following: scalar.steps, from: copy address, with: builder)
+
+            // Store it there.
             builder.store(value, to: scalarAddress.pointer, alignment: types.alignment(of: scalar.type))
         }
     }
