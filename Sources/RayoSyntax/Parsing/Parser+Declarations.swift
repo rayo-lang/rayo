@@ -54,7 +54,7 @@ extension Parser {
 
     /// A top-level `static` can introduce a conditional or modify a function.
     private mutating func parseFileItem() throws(FileItemFailure) -> FileItem {
-        // Any other `static` is a function's modifier.
+        // Where no `static if` can start, the item is a declaration.
         guard current.isKeyword(.static), !peek().isKeyword(.func), peek().functionModifier == nil else {
             do throws(DeclarationFailure) {
                 return .declaration(try parseDeclaration())
@@ -81,13 +81,30 @@ extension Parser {
     }
 
     /// `'{' item* '}'`: a branch of a `static if` at a file's top level, a level deeper than the items around it. Adds
-    /// its items to `itemsRead` too, whether or not the branch ends as it should.
+    /// its items to `itemsRead` too, whether or not the branch ends as it should. Where the branch doesn't start as it
+    /// should, adds those of every branch in the rest of the `static if`, unless a declaration stands in its place.
     private mutating func parseFileBranch(
         recordingIn itemsRead: inout [FileItem],
     ) throws(ParseFailure) -> [FileItem] {
-        try parseNested { parser throws(ParseFailure) in
+        guard current.isPunct(.lbrace) else {
+            // The next `{` is no branch's where a declaration comes first.
+            let failure = fail(ErrorCode.missingBlock)
+            guard !current.startsDeclaration else {
+                throw failure
+            }
+
+            // Read each block after the error as a branch, since the file may use what it declares.
+            recover(upTo: [.lbrace])
+            while current.isPunct(.lbrace), (try? parseFileBranch(recordingIn: &itemsRead)) != nil {
+                recover(upTo: [.lbrace])
+            }
+            throw failure
+        }
+
+        // Read a branch that starts as it should.
+        return try parseNested { parser throws(ParseFailure) in
             // Read the items between the braces.
-            try parser.expect(.lbrace, else: ErrorCode.missingBlock)
+            parser.advance()
             let items = parser.parseFileItems()
             itemsRead += items
 
@@ -369,6 +386,11 @@ extension Parser {
 }
 
 private extension Token {
+    /// Whether a function's modifier or the keyword of a declaration comes here.
+    var startsDeclaration: Bool {
+        functionModifier != nil || isKeyword(.func) || isKeyword(.struct) || isKeyword(.enum)
+    }
+
     var functionModifier: FuncModifier.Kind? {
         guard case .keyword(let keyword) = kind else {
             return nil

@@ -84,6 +84,9 @@ struct StaticIfTests {
         ("func f() {\n    static let x = 1\n}", [.missingStaticIf(found: .token("let"))]),
         ("static if a {\n    let x = 1\n}", [.missingDeclaration(found: .token("let"))]),
         ("static if a {} else if b {}", [.missingBlock(found: .token("if"))]),
+        // The braces of a declaration after a missing `{` hold no branch.
+        ("static if a func f() { g() }", [.missingBlock(found: .token("func"))]),
+        ("static if a {} else extern(c) struct S { g() }", [.missingBlock(found: .token("extern"))]),
         ("static if a {\n    func f() {}", [.unclosedBlock(found: .endOfFile)]),
         ("struct S {\n    static if a {}\n}", [.missingFuncAfterModifier(modifier: "static", found: .token("if"))]),
     ])
@@ -109,7 +112,11 @@ struct StaticIfTests {
         ("static if a { func f() {} } else static if b { func g() {}", ["failed static if {f; g}"]),
         ("static if a {\n    func f() {}\n} else if b {}\nfunc h() {}", ["failed static if {f}", "h"]),
         ("static if a {\n    static if b {\n        func f() {}", ["failed static if {failed static if {f}}"]),
+        ("static if a {} else if b {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
+        ("static if a = b {\n    func f() {}\n} else {\n    func g() {}\n}", ["failed static if {f; g}"]),
+        ("static if a = b {\n    func f() {}\n} else {\n    func g() {}", ["failed static if {f; g}"]),
         ("static if a\nfunc h() {}", ["failed static if {}", "h"]),
+        ("static if a func f() {}\nfunc h() {}", ["failed static if {}", "h"]),
         // Without its `if`, a `static` starts no `static if`.
         ("static struct S\nfunc h() {}", ["h"]),
     ])

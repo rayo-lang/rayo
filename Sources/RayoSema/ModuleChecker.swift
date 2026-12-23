@@ -595,12 +595,12 @@ final class ModuleChecker {
 
     /// A malformed function or an unresolved `static if` can hide the program's entry point.
     private var mainMayHaveFailed: Bool {
-        // The parser may have skipped it.
+        // A `main` that the parser skipped, as it skips one after a missing `{`, can't be found.
         if topLevel.mayLackDeclarations {
             return true
         }
 
-        // Otherwise it kept the declaration that failed.
+        // Otherwise, look for a `main` among the declarations that failed, or whose `static if` did.
         let failedToParse = topLevel.kept.contains { declaration in
             guard case .failed = declaration.kind else {
                 return false
