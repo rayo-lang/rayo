@@ -71,7 +71,8 @@ private extension CheckedExpr {
         case .unary(_, let operand),
             .filledArray(let operand):
             operand.addCalledFunctions(to: &called)
-        case .binary(_, let left, let right):
+        case .binary(_, let left, let right),
+            .shortCircuit(_, let left, let right):
             left.addCalledFunctions(to: &called)
             right.addCalledFunctions(to: &called)
         case .call(let callee, let arguments, _):

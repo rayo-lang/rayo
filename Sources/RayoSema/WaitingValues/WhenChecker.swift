@@ -261,7 +261,7 @@ struct WhenChecker: ~Copyable {
         }
 
         // The arm is selected where any of its patterns matches.
-        let test = patterns.dropFirst().reduce(first.test) { binary(.or, $0, $1.test) }
+        let test = patterns.dropFirst().reduce(first.test) { combinedTest(.or, $0, $1.test) }
         return Group(patterns: consume patterns, test: consume test)
     }
 
@@ -437,7 +437,7 @@ struct WhenChecker: ~Copyable {
         let scalar = EnumCase.tagType(forCount: cases.count)
         let actual = CheckedExpr(kind: .discriminant(copy place), type: .scalar(scalar), range: syntax.location)
         let tag = CheckedExpr(kind: .caseTag(variant, scalar), type: .scalar(scalar), range: syntax.location)
-        let test = CheckedExpr(kind: .binary(.equal, consume actual, consume tag), type: .bool, range: syntax.location)
+        let test = equality(consume actual, consume tag, at: syntax.location)
         var result = Pattern(test: consume test, variant: variant, count: cases.count)
 
         // A case written without its payload matches any payload.
@@ -505,7 +505,7 @@ struct WhenChecker: ~Copyable {
 
             // Test that the part is equal to it.
             let read = CheckedExpr(kind: .place(consume place, .lend), type: copy type, range: part.location)
-            pattern.test = binary(.and, pattern.test, binary(.equal, consume read, literal))
+            pattern.test = combinedTest(.and, pattern.test, equality(consume read, literal, at: range))
 
             // Record which of the type's values it covers.
             switch literal.kind {
@@ -528,19 +528,29 @@ struct WhenChecker: ~Copyable {
             }
 
             // Add its test, its names and the case it covers to those of the pattern around it.
-            pattern.test = binary(.and, pattern.test, nested.test)
+            pattern.test = combinedTest(.and, pattern.test, nested.test)
             pattern.bindings += nested.bindings
             pattern.parts.append(.choice(Int128(nested.variant.index), of: Int128(nested.count), parts: nested.parts))
         }
         return true
     }
 
-    private func binary(
-        _ op: consuming CheckedBinaryOperator,
-        _ lhs: consuming CheckedExpr,
-        _ rhs: consuming CheckedExpr,
+    /// The test that `value` equals `expected`, which the source gives at `range`.
+    private func equality(
+        _ value: consuming CheckedExpr,
+        _ expected: consuming CheckedExpr,
+        at range: consuming SourceLocation,
     ) -> CheckedExpr {
-        CheckedExpr(kind: .binary(consume op, consume lhs, consume rhs), type: .bool, range: range)
+        CheckedExpr(kind: .binary(.comparison(.equal), consume value, consume expected), type: .bool, range: range)
+    }
+
+    /// The test that `op` makes of `first` and `second`, which runs `second` only where `first` doesn't decide it.
+    private func combinedTest(
+        _ op: consuming ShortCircuitOperator,
+        _ first: consuming CheckedExpr,
+        _ second: consuming CheckedExpr,
+    ) -> CheckedExpr {
+        CheckedExpr(kind: .shortCircuit(consume op, consume first, consume second), type: .bool, range: range)
     }
 
     private func guarded(
@@ -567,7 +577,8 @@ struct WhenChecker: ~Copyable {
         let scope = CheckedStmt.guardScope(subject: subject.place, statements: bindings + result.prefix)
         let answer = CheckedExpr(kind: .place(result.place, .copy), type: .bool, range: condition.location)
         let kind = CheckedExprKind.block(statements: [consume scope], value: consume answer)
-        return binary(.and, group.test, CheckedExpr(kind: consume kind, type: .bool, range: condition.location))
+        let passes = CheckedExpr(kind: consume kind, type: .bool, range: condition.location)
+        return combinedTest(.and, group.test, consume passes)
     }
 
     private func selected(

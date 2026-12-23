@@ -19,7 +19,7 @@ struct OperatorEmitter {
     /// Emits `op` on `operand`, a value of `type`, at the builder's position and returns its value. An operator that
     /// can panic leaves the builder in a new block. `op` must take an operand of `type`.
     func emit(
-        _ op: borrowing IRUnaryOperator,
+        _ op: borrowing CheckedUnaryOperator,
         on operand: consuming AnyValue,
         of type: consuming RayoType,
         at range: borrowing SourceLocation,
@@ -44,7 +44,7 @@ struct OperatorEmitter {
     /// Emits `left op right`, two values of `type`, at the builder's position and returns its value. An operator that
     /// can panic leaves the builder in a new block. `op` must take operands of `type`.
     func emit(
-        _ op: consuming IRBinaryOperator,
+        _ op: consuming CheckedBinaryOperator,
         _ left: consuming AnyValue,
         _ right: consuming AnyValue,
         of type: consuming RayoType,
@@ -63,29 +63,29 @@ struct OperatorEmitter {
         // Emit the operator on them.
         return switch op {
         // Arithmetic panics where Rayo says it does.
-        case .add:
+        case .arithmetic(.add):
             emitArithmetic(.add, format, left, right, at: range, in: program).anyValue
-        case .subtract:
+        case .arithmetic(.subtract):
             emitArithmetic(.subtract, format, left, right, at: range, in: program).anyValue
-        case .multiply:
+        case .arithmetic(.multiply):
             emitArithmetic(.multiply, format, left, right, at: range, in: program).anyValue
-        case .divide:
+        case .arithmetic(.divide):
             emitDivision(format, left, right, at: range, in: program).anyValue
-        case .remainder:
+        case .arithmetic(.remainder):
             emitRemainder(format, left, right, at: range, in: program).anyValue
 
         // A comparison orders its operands as their signedness says, and a Bool compares as its bit.
-        case .equal:
+        case .comparison(.equal):
             compare(.equal, left, right, with: program.builder)
-        case .notEqual:
+        case .comparison(.notEqual):
             compare(.notEqual, left, right, with: program.builder)
-        case .less:
+        case .comparison(.less):
             compare(format.signedness.less, left, right, with: program.builder)
-        case .lessEqual:
+        case .comparison(.lessEqual):
             compare(format.signedness.lessEqual, left, right, with: program.builder)
-        case .greater:
+        case .comparison(.greater):
             compare(format.signedness.greater, left, right, with: program.builder)
-        case .greaterEqual:
+        case .comparison(.greaterEqual):
             compare(format.signedness.greaterEqual, left, right, with: program.builder)
         }
     }
@@ -319,7 +319,7 @@ struct OperatorEmitter {
     /// Emits `left op right` on two pointers, which `==` and `!=` compare by their addresses, and returns the Bool it
     /// gives.
     private func compareAddresses(
-        _ op: consuming IRBinaryOperator,
+        _ op: consuming CheckedBinaryOperator,
         _ left: consuming AnyValue,
         _ right: consuming AnyValue,
         with builder: borrowing Builder
@@ -331,19 +331,11 @@ struct OperatorEmitter {
 
         // Compare their addresses as the operator says.
         let predicate: IntegerPredicate = switch op {
-        case .equal:
+        case .comparison(.equal):
             .equal
-        case .notEqual:
+        case .comparison(.notEqual):
             .notEqual
-        case .add,
-            .subtract,
-            .multiply,
-            .divide,
-            .remainder,
-            .less,
-            .lessEqual,
-            .greater,
-            .greaterEqual:
+        case .arithmetic, .comparison:
             preconditionFailure("checking lets only '==' and '!=' take pointers, not '\(op)'")
         }
         return builder.compare(predicate, left, right).anyValue

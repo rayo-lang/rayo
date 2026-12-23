@@ -261,6 +261,7 @@ private extension CheckedExpr {
             .discriminant,
             .unary,
             .binary,
+            .shortCircuit,
             .call,
             .arrayLiteral,
             .filledArray:

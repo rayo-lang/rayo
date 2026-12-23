@@ -24,7 +24,7 @@ struct EnumTests {
             return false
         })
         #expect(statements.contains {
-            if case .compute(_, .binary(.equal, _, .constant(.integer(1, .uint8))), _) = $0 {
+            if case .compute(_, .binary(.comparison(.equal), _, .constant(.integer(1, .uint8))), _) = $0 {
                 return true
             }
             return false

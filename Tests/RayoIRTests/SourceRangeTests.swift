@@ -15,7 +15,7 @@ struct SourceRangeTests {
 
         // The division is the fourth statement, after the declaration and its value, and computes into a temporary,
         // declared just before it.
-        guard case .compute(let temporary?, .binary(.divide, .read(_, let dividend), _), let range)
+        guard case .compute(let temporary?, .binary(.arithmetic(.divide), .read(_, let dividend), _), let range)
             = main.blocks[0].statements[3]
         else {
             Issue.record("the division isn't the fourth statement of \(main.blocks[0])")
@@ -35,7 +35,7 @@ struct SourceRangeTests {
 
         // The declaration's value follows its `declare`, and the assignment follows that.
         let statements = main.blocks[0].statements
-        guard case .compute(let declared?, .binary(.add, _, _), let declarationRange) = statements[1],
+        guard case .compute(let declared?, .binary(.arithmetic(.add), _, _), let declarationRange) = statements[1],
               case .compute(let assigned?, .operand, let assignmentRange) = statements[2]
         else {
             Issue.record("the declaration and the assignment aren't statements 2 and 3 of \(main.blocks[0])")
@@ -55,7 +55,7 @@ struct SourceRangeTests {
         let main = try lowered(source).body(at: 0)
 
         // The compound assignment is the third statement, after the declaration and its value.
-        guard case .compute(let destination?, .binary(.add, .read(_, let operand), _), let range)
+        guard case .compute(let destination?, .binary(.arithmetic(.add), .read(_, let operand), _), let range)
             = main.blocks[0].statements[2]
         else {
             Issue.record("the compound assignment isn't the third statement of \(main.blocks[0])")

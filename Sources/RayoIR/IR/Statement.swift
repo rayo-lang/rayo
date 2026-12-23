@@ -33,9 +33,9 @@ public enum Rvalue: Equatable, Sendable {
     /// The integer identifying the active case. Its payload remains untouched.
     case discriminant(Place, at: SourceLocation)
     /// An operator applied to one operand, such as negation.
-    case unary(IRUnaryOperator, Operand)
+    case unary(CheckedUnaryOperator, Operand)
     /// An operator applied to two operands, such as addition or a comparison.
-    case binary(IRBinaryOperator, Operand, Operand)
+    case binary(CheckedBinaryOperator, Operand, Operand)
     /// A call of a function, whose value is the function's result.
     case call(Callee, arguments: [CallArgument])
     /// An array of the operands' values, in order, each of the element type, which the array takes as its own.

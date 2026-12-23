@@ -98,10 +98,10 @@ extension FunctionLowering {
         case .arrayCount(let place, let count):
             arrayCount(of: place, fixedAt: count, at: expr.range)
         // `&&` evaluates its right operand only when its left one is true.
-        case .binary(.and, let left, let right):
+        case .shortCircuit(.and, let left, let right):
             shortCircuit(left, right, decidedWhenLeftIs: false, range: expr.range)
         // `||` evaluates its right operand only when its left one is false.
-        case .binary(.or, let left, let right):
+        case .shortCircuit(.or, let left, let right):
             shortCircuit(left, right, decidedWhenLeftIs: true, range: expr.range)
         // Any other value, an `if`, a copy or a consume included, is computed into a temporary, from where it is read.
         // So a copy is made, and a move made, where the source writes it: a later operand that changes the copied
@@ -209,8 +209,7 @@ extension FunctionLowering {
             .boolLiteral,
             .place,
             .arrayCount,
-            .binary(.and, _, _),
-            .binary(.or, _, _),
+            .shortCircuit,
             .if,
             .block:
             .operand(operand(of: expr))
@@ -224,14 +223,10 @@ extension FunctionLowering {
             .operand(.move(self.place(of: place), at: expr.range))
         // A unary operation applies to its operand, computed first.
         case .unary(let op, let value):
-            .unary(IRUnaryOperator(op), operand(of: value))
+            .unary(op, operand(of: value))
         // The left operand is computed before the right one, in the order the source reads.
         case .binary(let op, let left, let right):
-            .binary(
-                IRBinaryOperator(op),
-                operand(of: left, readBeforeChanges: right.mayChangePlaces),
-                operand(of: right)
-            )
+            .binary(op, operand(of: left, readBeforeChanges: right.mayChangePlaces), operand(of: right))
         // So are the arguments of a call, from first to last.
         case .call(let callee, let arguments, let pointers):
             .call(callee, arguments: passed(arguments, keepingAddresses: pointers.mayKeepLentAddresses))

@@ -444,13 +444,12 @@ struct ExpressionChecker {
             return nil
         }
 
-        // The operator is checked as what it means.
-        let checkedOp = CheckedBinaryOperator(op)
-
         // Arithmetic on two untyped operands gives a value of their type, so it is untyped too.
+        let operation = BinaryOperation(copy op)
         if case .waiting(let untypedLeft as UntypedValue) = left,
-           case .waiting(let untypedRight as UntypedValue) = right, checkedOp.isArithmetic {
-            return .waiting(UntypedValue.arithmetic(checkedOp, untypedLeft, untypedRight, range: range))
+           case .waiting(let untypedRight as UntypedValue) = right,
+           case .computed(.arithmetic(let arithmetic)) = operation {
+            return .waiting(UntypedValue.arithmetic(arithmetic, untypedLeft, untypedRight, range: range))
         }
 
         // Otherwise an untyped operand takes the type of the typed one beside it, which every operator takes on both
@@ -462,23 +461,52 @@ struct ExpressionChecker {
             return nil
         }
 
+        // `&&` and `||` take Bools alone, and every other operator computes on both values.
+        let result = switch operation {
+        case .shortCircuit(let decided):
+            shortCircuit(decided, settledLeft, settledRight, spelled: op.rawValue, in: range)
+        case .computed(let computing):
+            computed(
+                computing,
+                settledLeft,
+                settledRight,
+                from: leftExpr,
+                rightExpr,
+                spelled: op.rawValue,
+                in: range,
+            )
+        }
+        return result.map {
+            .typed($0)
+        }
+    }
+
+    /// Checks `left op right`, whose operands the source writes as `leftExpr` and `rightExpr`, and whose operator it
+    /// `spelled` as written.
+    private func computed(
+        _ op: consuming CheckedBinaryOperator,
+        _ left: consuming CheckedExpr,
+        _ right: consuming CheckedExpr,
+        from leftExpr: borrowing Expr,
+        _ rightExpr: borrowing Expr,
+        spelled: borrowing String,
+        in range: consuming SourceLocation,
+    ) -> CheckedExpr? {
         // Two values of an enum compare by their tags where the enum has no payload to compare, or where one of them
         // is written as a case without one.
-        if checkedOp == .equal || checkedOp == .notEqual, settledLeft.type == settledRight.type,
-           case .named(.structure(let id)) = settledLeft.type, let cases = module.declarations.types.cases(of: id),
-           settledLeft.type.isImplicitlyCopyable || isEmptyCase(leftExpr, of: settledLeft.type)
-               || isEmptyCase(rightExpr, of: settledLeft.type) {
+        let type = left.type
+        if op == .comparison(.equal) || op == .comparison(.notEqual), type == right.type,
+           case .named(.structure(let id)) = type, let cases = module.declarations.types.cases(of: id),
+           type.isImplicitlyCopyable || isEmptyCase(leftExpr, of: type) || isEmptyCase(rightExpr, of: type) {
             let tag = EnumCase.tagType(forCount: cases.count)
-            guard let lhs = tagValue(of: settledLeft, as: tag), let rhs = tagValue(of: settledRight, as: tag) else {
+            guard let leftTag = tagValue(of: left, as: tag), let rightTag = tagValue(of: right, as: tag) else {
                 return nil
             }
-            return .typed(CheckedExpr(kind: .binary(checkedOp, lhs, rhs), type: .bool, range: range))
+            return CheckedExpr(kind: .binary(op, leftTag, rightTag), type: .bool, range: range)
         }
 
         // Any other operands must be of the types that the operator takes.
-        return binary(checkedOp, settledLeft, settledRight, spelled: op.rawValue, in: range).map {
-            .typed($0)
-        }
+        return binary(op, left, right, spelled: spelled, in: range)
     }
 
     /// Whether `expression` names a case of the enum `type` that has no payload.
@@ -904,6 +932,22 @@ struct ExpressionChecker {
         return CheckedExpr(kind: .binary(op, left, right), type: result, range: range)
     }
 
+    /// Checks `left op right` for `&&` or `||`, which the source `spelled` as written, and which take two Bools and
+    /// give a Bool.
+    private func shortCircuit(
+        _ op: consuming ShortCircuitOperator,
+        _ left: consuming CheckedExpr,
+        _ right: consuming CheckedExpr,
+        spelled: borrowing String,
+        in range: consuming SourceLocation,
+    ) -> CheckedExpr? {
+        // Operands of any other type were reported.
+        guard operands(of: spelled, left, right, are: .bool, in: range) else {
+            return nil
+        }
+        return CheckedExpr(kind: .shortCircuit(op, left, right), type: .bool, range: range)
+    }
+
     /// The type `left op right` gives, or nil after reporting operands that `op`, which the source `spelled` as
     /// written, doesn't take.
     private func resultType(
@@ -915,26 +959,19 @@ struct ExpressionChecker {
     ) -> RayoType? {
         switch op {
         // Arithmetic takes two integers of one type, and gives a value of that type.
-        case .add,
-            .subtract,
-            .multiply,
-            .divide,
-            .remainder:
+        case .arithmetic:
             integerOperands(of: spelled, left, right, in: range) ? left.type : nil
 
         // An ordering takes two integers of one type, and gives a Bool.
-        case .less,
-            .lessEqual,
-            .greater,
-            .greaterEqual:
+        case .comparison(.less),
+            .comparison(.lessEqual),
+            .comparison(.greater),
+            .comparison(.greaterEqual):
             integerOperands(of: spelled, left, right, in: range) ? .bool : nil
 
-        // `&&` and `||` take two Bools, and give a Bool.
-        case .and, .or:
-            operands(of: spelled, left, right, are: .bool, in: range) ? .bool : nil
-
         // `==` and `!=` take two values of one type that compares, and give a Bool.
-        case .equal, .notEqual:
+        case .comparison(.equal),
+            .comparison(.notEqual):
             comparable(spelled, left, right, in: range) ? .bool : nil
         }
     }
@@ -1020,29 +1057,6 @@ struct ExpressionChecker {
         )
         errors.report(code, at: range)
         return false
-    }
-}
-
-private extension CheckedBinaryOperator {
-    /// Whether the operator gives a value of its operands' type.
-    var isArithmetic: Bool {
-        switch self {
-        case .add,
-            .subtract,
-            .multiply,
-            .divide,
-            .remainder:
-            true
-        case .equal,
-            .notEqual,
-            .less,
-            .lessEqual,
-            .greater,
-            .greaterEqual,
-            .and,
-            .or:
-            false
-        }
     }
 }
 

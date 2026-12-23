@@ -23,11 +23,11 @@ struct AssignmentChecker {
         }
 
         // Store the value, or what the operator makes of it and the target's.
-        return switch op.binary {
+        return switch op.arithmetic {
         case nil:
             .assign(current.place, value)
-        case let binaryOp?:
-            compoundAssign(value, CheckedBinaryOperator(binaryOp), spelled: op.rawValue, to: current, in: range)
+        case let arithmetic?:
+            compoundAssign(value, arithmetic, spelled: op.rawValue, to: current, in: range)
         }
     }
 
@@ -40,7 +40,7 @@ struct AssignmentChecker {
     ) -> CheckedExpr? {
         // A plain assignment takes the value, which must have the place's type. Its target owns what it holds, so
         // the value's position reports a place it can't take.
-        if op.binary == nil {
+        if op == .assign {
             expressions.check(expr, expecting: type, at: .assignment)
         } else {
             // A compound one reads it, as its operator's right operand, so an untyped value takes the place's type
@@ -53,7 +53,7 @@ struct AssignmentChecker {
     /// reports the same mistakes in the operands.
     private func compoundAssign(
         _ value: consuming CheckedExpr,
-        _ op: borrowing CheckedBinaryOperator,
+        _ op: borrowing ArithmeticOperator,
         spelled: borrowing String,
         to place: consuming TypedPlace,
         in range: consuming SourceLocation,
@@ -62,7 +62,7 @@ struct AssignmentChecker {
         let (target, type) = place
         let bare = BarePlace(place: target, placeType: type, range: target.range)
         guard let current = expressions.given(bare, to: .operand),
-              expressions.binary(copy op, current, copy value, spelled: spelled, in: range) != nil
+              expressions.binary(.arithmetic(copy op), current, copy value, spelled: spelled, in: range) != nil
         else {
             return nil
         }

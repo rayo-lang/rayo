@@ -62,7 +62,7 @@ extension FunctionLowering {
     /// worked out once, before the value is evaluated.
     private mutating func lowerCompoundAssign(
         _ target: borrowing CheckedPlace,
-        _ op: borrowing CheckedBinaryOperator,
+        _ op: consuming ArithmeticOperator,
         _ value: borrowing CheckedExpr,
     ) {
         // Read the target's value before the value is evaluated, at once where the value may change places. The
@@ -76,7 +76,7 @@ extension FunctionLowering {
 
         // Apply the operator to the two, and store its result in the target's place.
         let destination = Destination(place, at: target.range)
-        let value = Rvalue.binary(IRBinaryOperator(op), left, operand)
+        let value = Rvalue.binary(.arithmetic(op), left, operand)
         builder.emit(value, into: destination, range: target.range)
     }
 

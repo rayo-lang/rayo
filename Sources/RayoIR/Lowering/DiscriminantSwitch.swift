@@ -68,7 +68,7 @@ struct DiscriminantSwitch: ~Copyable {
             // Walk the chain of alternatives back to its leftmost test.
             var current = consume expression
             var alternatives: [CheckedExpr] = []
-            while case .binary(.or, let left, let right) = current.kind {
+            while case .shortCircuit(.or, let left, let right) = current.kind {
                 alternatives.append(right)
                 current = left
             }
@@ -97,7 +97,7 @@ struct DiscriminantSwitch: ~Copyable {
         private static func test(_ expression: borrowing CheckedExpr) -> (
             subject: LocalID, selector: CheckedExpr, tag: Int128
         )? {
-            guard case .binary(.equal, let selector, let expected) = expression.kind,
+            guard case .binary(.comparison(.equal), let selector, let expected) = expression.kind,
                   case .discriminant(let place) = selector.kind, place.steps.isEmpty, let subject = place.local,
                   case .caseTag(let variant, _) = expected.kind else {
                 return nil

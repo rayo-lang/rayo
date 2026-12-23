@@ -9,7 +9,7 @@ public enum CheckedStmt: Sendable {
     /// Keep a match subject borrowed on every path out of its guard, including early exits.
     case guardScope(subject: CheckedPlace, statements: [CheckedStmt])
     case assign(CheckedPlace, CheckedExpr)
-    case compoundAssign(CheckedPlace, CheckedBinaryOperator, CheckedExpr)
+    case compoundAssign(CheckedPlace, ArithmeticOperator, CheckedExpr)
     /// Runs the body for as long as the condition holds. Where the condition always holds, the loop never ends by
     /// testing it, so only a `break` leaves the loop.
     case whileStmt(condition: CheckedExpr, alwaysHolds: Bool, body: [CheckedStmt])
