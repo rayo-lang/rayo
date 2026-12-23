@@ -26,9 +26,9 @@ struct ChildProcess {
     /// How long a process that is asked to end early has to do so before it is killed.
     static let timeToEnd = Duration.seconds(2)
 
-    /// Runs the process, waits for it to end, and returns how it ended. Calls `whenStarted` once the process runs.
-    /// Cancelling the task ends the process early, with the rest of a process group it leads.
-    func run(whenStarted: borrowing () -> Void = {}) async throws -> Termination {
+    /// Runs the process, waits for it to end, and returns how it ended. Calls `whenStarted` with the process once it
+    /// runs. Cancelling the task ends the process early, with the rest of a process group it leads.
+    func run(whenStarted: borrowing (ProcessIdentifier) -> Void = { _ in }) async throws -> Termination {
         // Give the process copies of the descriptors for its standard streams.
         let copies = try StreamCopies(
             input: Self.copy(for: streams.input, stream: .input),
@@ -65,7 +65,7 @@ struct ChildProcess {
 
                 // Tell who waits for the start.
                 processID = execution.processIdentifier
-                whenStarted()
+                whenStarted(execution.processIdentifier)
             }.terminationStatus
         } catch {
             // swift-subprocess says what went wrong in its description, and not in its localized one.

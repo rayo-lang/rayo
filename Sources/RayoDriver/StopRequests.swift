@@ -9,6 +9,7 @@ import Musl
 import Darwin
 #endif
 import Foundation
+internal import Subprocess
 internal import Synchronization
 
 /// The requests to stop that `rayo` gets while it runs a command: the signals SIGINT, SIGQUIT, SIGTERM and SIGHUP,
@@ -18,9 +19,9 @@ internal import Synchronization
 /// `rayo` as it would have ended it at first. While the user's program is attached to the terminal, an interrupt
 /// typed there reaches the program too, which may handle it, so `rayo` leaves the interrupt to the program.
 public final class StopRequests: Sendable {
-    /// Whether interrupts are the user's program's. The system's handlers read it as a request comes, and they get
-    /// nothing that could lead them to an instance.
-    private static let programIsAttached = Atomic<Bool>(false)
+    /// Whose interrupts are. The system's handlers ask it as a request comes, and they get nothing that could lead
+    /// them to an instance.
+    private static let interruptOwner = InterruptOwner()
 
     private let state = Mutex(State.idle)
 
@@ -55,16 +56,6 @@ public final class StopRequests: Sendable {
         }
         request?.endProcess()
         return result
-    }
-
-    /// Leaves interrupts to the user's program, which now runs attached to the terminal.
-    func leaveInterruptsToProgram() {
-        Self.programIsAttached.store(true, ordering: .sequentiallyConsistent)
-    }
-
-    /// Has an interrupt stop the command again, now that the user's program has ended.
-    func takeInterruptsBack() {
-        Self.programIsAttached.store(false, ordering: .sequentiallyConsistent)
     }
 
     /// Stops the command where an interrupt ended a tool, as `termination` tells, and returns whether one did. An
@@ -149,7 +140,7 @@ extension StopRequests {
         // An attached program gets the event too, so leave an interrupt to it, and give it time to end by any other
         // event before `rayo` ends it.
         let request = StopRequest(event: event)
-        if programIsAttached.load(ordering: .sequentiallyConsistent) {
+        if interruptOwner.isProgram {
             if request.isInterrupt {
                 return true
             }
@@ -167,9 +158,25 @@ extension StopRequests {
         return true
     }
 
+    /// Changes nothing before the user's program runs: Windows can't pass an interrupt on to a single process, so one
+    /// that comes as the program starts stops the command.
+    func holdInterruptsForProgram() {}
+
+    /// Leaves interrupts to the user's program, which now runs attached to the terminal.
+    func leaveInterrupts(to _: borrowing ProcessIdentifier) {
+        // Nothing was held, so there is nothing to pass on.
+        _ = Self.interruptOwner.programDidStart()
+    }
+
+    /// Has an interrupt stop the command again, now that the user's program has ended.
+    func takeInterruptsBack() {
+        // Nothing was held, so nothing stops the command now.
+        _ = Self.interruptOwner.programDidEnd()
+    }
+
     /// Has the console's events come here. A process that `rayo` starts doesn't inherit the handler.
     private func listen() {
-        Self.programIsAttached.store(false, ordering: .sequentiallyConsistent)
+        _ = Self.interruptOwner.programDidEnd()
         Self.listening.withLock { $0 = self }
         SetConsoleCtrlHandler(Self.handler, true)
     }
@@ -229,9 +236,9 @@ extension StopRequests {
     /// Handles a signal by writing its number to the pipe, one of the few things that a handler may do, since it can
     /// interrupt any code.
     private static let forwarding: @convention(c) (Int32) -> Void = { signal in
-        // An attached program gets an interrupt too, so leave it to the program.
+        // An attached program gets an interrupt too, so leave it to the program, or hold it for one that is starting.
         let request = StopRequest(number: signal)
-        guard !(request.isInterrupt && programIsAttached.load(ordering: .sequentiallyConsistent)) else {
+        guard !request.isInterrupt || interruptOwner.rayoTakes(signal) else {
             return
         }
 
@@ -240,6 +247,28 @@ extension StopRequests {
         var number = UInt8(signal)
         _ = write(writeEnd.load(ordering: .relaxed), &number, 1)
         errno = error
+    }
+
+    /// Holds an interrupt that comes from now on for the user's program, which is about to start.
+    func holdInterruptsForProgram() {
+        Self.interruptOwner.programWillStart()
+    }
+
+    /// Leaves interrupts to the user's program, which now runs as `program`, attached to the terminal, and passes on
+    /// one that was held. A program that ran by the time it came gets it twice, since nothing tells whether it did.
+    func leaveInterrupts(to program: borrowing ProcessIdentifier) {
+        let held = Self.interruptOwner.programDidStart()
+        if let held {
+            kill(program.value, held)
+        }
+    }
+
+    /// Has an interrupt stop the command again, now that the user's program has ended. One held for a program that
+    /// never started stops it now.
+    func takeInterruptsBack() {
+        if let held = Self.interruptOwner.programDidEnd() {
+            receive(StopRequest(number: held))
+        }
     }
 
     /// Has the signals come here. A process that `rayo` starts doesn't inherit the handler.
@@ -256,7 +285,7 @@ extension StopRequests {
         // Give the handler what it reads now: a global that is first used in it would be made in it, which isn't safe.
         let readEnd = ends[0]
         Self.writeEnd.store(ends[1], ordering: .relaxed)
-        Self.programIsAttached.store(false, ordering: .sequentiallyConsistent)
+        _ = Self.interruptOwner.programDidEnd()
 
         // Handle the signals, but for one that `rayo` was started to ignore, as `nohup` has it ignore SIGHUP.
         for number in StopRequest.signals {

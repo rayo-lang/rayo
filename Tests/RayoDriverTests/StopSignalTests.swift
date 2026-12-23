@@ -64,6 +64,30 @@ struct StopSignalTests {
         }
     }
 
+    @Test(arguments: [SIGINT, SIGQUIT])
+    func `an interrupt that comes as the program starts is the program's, and rayo gives its exit code`(
+        signal: consuming Int32,
+    ) throws {
+        try withTemporaryDirectory { directory in
+            // Start a program that interrupts the whole process group at once, often before `rayo` knows that it runs.
+            let kill = "extern(c) func kill(_ process: CInt, _ signal: CInt) -> CInt\n"
+            let statements = """
+                _ = unsafe kill(0, \(signal))
+                var received: CInt = 0
+                _ = unsafe sigwait(ptr(to: signals[0]), ptr(to: mutable received))
+                unsafe exit(7)
+                """
+            let source = Self.program(holdingBack: signal, then: statements)
+            _ = try save(kill + source, as: "main.rayo", in: directory)
+            let run = try RunningRayo(["run", "main.rayo"], in: directory)
+
+            // The program handles it, and `rayo` goes on until the program's end.
+            #expect(run.end() == .exited(7))
+            #expect(try String(contentsOf: run.errors, encoding: .utf8) == "")
+            #expect(try run.temporaryFiles() == [])
+        }
+    }
+
     @Test(arguments: [SIGINT, SIGQUIT, SIGTERM, SIGHUP])
     func `a signal during the link ends clang and the linker it runs, and removes the temporary files`(
         signal: Int32,
