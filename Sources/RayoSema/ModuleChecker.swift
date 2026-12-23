@@ -744,7 +744,7 @@ final class ModuleChecker {
         let signature = function.signature
         let parameters = signature.namespace.receiverParameter + signature.parameters.compactMap(\.declared)
 
-        // Declare it with its own name and what declares it, which its shown name is worked out from.
+        // Declare it by its own name, its owner and its parameters, which give its shown name.
         return FunctionDeclaration(
             ownName: signature.ownName,
             module: module.name,
