@@ -7,7 +7,7 @@ public struct FuncDecl: NamedDeclaration {
     public let identifier: Identifier
     public var parameters: [Param]
     public var result: TypeExpr?
-    public let implementation: FunctionImplementation<Block, Identifier>
+    public let implementation: FunctionImplementation
 
     /// Whether the declaration includes the `static` modifier.
     public var isStatic: Bool {
@@ -15,10 +15,10 @@ public struct FuncDecl: NamedDeclaration {
     }
 }
 
-/// A function has a Rayo body or names an external language. Only incomplete declarations allow missing values.
-public enum FunctionImplementation<Body: Sendable, Language: Sendable>: Sendable {
-    case body(Body)
-    case external(language: Language)
+/// A function has a Rayo body or names an external language.
+public enum FunctionImplementation: Sendable {
+    case body(Block)
+    case external(language: Identifier)
 }
 
 /// A modifier before `func` and its location in the source.

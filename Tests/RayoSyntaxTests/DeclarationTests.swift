@@ -17,9 +17,13 @@ private func summary(of declaration: Declaration) -> String {
     case .structure: "struct" + name
     case .enumeration: "enum" + name
     case .failed(let failed):
-        switch failed.parts {
-        case .function: "failed func" + name
-        case .structure: "failed struct" + name
+        switch failed.kind {
+        case .function:
+            "failed func" + name
+        case .externalFunction:
+            "failed extern func" + name
+        case .type:
+            "failed type" + name
         }
     }
 }
@@ -28,7 +32,7 @@ struct DeclarationTests {
     @Test func `a file keeps its declarations in source order, the failed ones among them`() {
         let file = parseSource("struct A\nfunc f() {}\nstruct B(var 1)\nfunc h(x) {}\nfunc g() {}\nstruct C").file
         #expect(file.declarations.map(summary(of:)) == [
-            "struct A", "func f", "failed struct B", "failed func h", "func g", "struct C",
+            "struct A", "func f", "failed type B", "failed func h", "func g", "struct C",
         ])
     }
 
