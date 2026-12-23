@@ -45,7 +45,7 @@ private func folding(returnedBy function: Function) -> Folding {
         return .undefined
     }
 
-    return if let result = IntValue<I64>(returned)?.constantValue {
+    return if let result = IntValue(returned)?.constantValue {
         // An Int constant is the result the optimiser computed.
         .defined(result)
     } else if returned.isUndefined {

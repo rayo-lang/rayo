@@ -9,7 +9,7 @@ struct LLVMTypes {
 
     /// The program's structs, which the types follow.
     let table: TypeTable
-    private let int8: IntegerType<I8>
+    private let int8: IntegerType
     private let void: AnyType
     /// Makes each struct's LLVM type when it is first needed.
     private let maker: TypeMaker
@@ -18,9 +18,9 @@ struct LLVMTypes {
 
     init(_ table: consuming TypeTable, in context: borrowing Context) {
         self.table = table
-        int8 = context.integerType(I8.self)
         void = context.voidType
         maker = context.typeMaker
+        int8 = maker.integerType(bitWidth: 8)
     }
 
     /// How LLVM holds a value of `scalar`.

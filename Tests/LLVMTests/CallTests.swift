@@ -31,7 +31,7 @@ struct CallTests {
         // Return the second field, whether the addition overflowed.
         let pair = try #require(AggregateValue(result))
         let field = bench.builder.extractValue(from: pair, at: 1)
-        bench.builder.return(try #require(IntValue<I1>(field)))
+        bench.builder.return(try #require(Condition(field)))
 
         // The call gives both fields as one struct.
         try bench.module.verify()

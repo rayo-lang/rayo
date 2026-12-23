@@ -272,7 +272,7 @@ struct FunctionEmitter {
         case .branch(let operand, let then, let otherwise):
             let value = read(operand, with: program.builder)
             // Checking takes only a Bool as a condition.
-            guard let condition = IntValue<I1>(value) else {
+            guard let condition = Condition(value) else {
                 preconditionFailure("the IR branches on a non-Bool")
             }
             program.builder.branch(if: condition, then: blocks[then.index], else: blocks[otherwise.index])

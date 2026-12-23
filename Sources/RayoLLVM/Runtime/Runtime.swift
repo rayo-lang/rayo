@@ -33,7 +33,8 @@ struct Runtime: ~Copyable {
         }
 
         // Define the constant the runtime reads in the program.
-        let exitCode = context.integerType(I32.self).constant(Int64(ProgramRuntime.panicExitCode))
+        let int32 = context.typeMaker.integerType(bitWidth: 32)
+        let exitCode = int32.constant(Int128(ProgramRuntime.panicExitCode))
         program.addGlobal(named: RuntimeConstant.panicExitCode.symbol, initializer: exitCode).setConstant()
         module = runtime
     }

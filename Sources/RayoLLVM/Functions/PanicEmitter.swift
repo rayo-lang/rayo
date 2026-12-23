@@ -22,7 +22,7 @@ struct PanicEmitter {
     /// Branches to a panic for `reason` at `range` where `condition` holds, and leaves the builder in a new block
     /// where it doesn't.
     func panic(
-        if condition: borrowing IntValue<I1>,
+        if condition: borrowing Condition,
         _ reason: borrowing PanicReason,
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,

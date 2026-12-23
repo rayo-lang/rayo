@@ -172,7 +172,7 @@ extension FunctionEmitter {
     }
 
     /// Emits the load of the index that `local`, a UInt local, holds, and returns it.
-    private func index(in local: borrowing LocalID, with builder: borrowing Builder) -> AnyIntValue {
+    private func index(in local: borrowing LocalID, with builder: borrowing Builder) -> IntValue {
         let value = whole(.place(Address(pointer: places[local.index], type: .uint)), with: builder)
         // Lowering indexes only by a UInt local.
         return types.indexFormat.value(value)
@@ -227,7 +227,7 @@ extension FunctionEmitter {
     /// Emits the instruction that points at the element at `index`, a value the program computes, of the array at
     /// `address`, and returns the element's address.
     func elementAddress(
-        at index: borrowing AnyIntValue,
+        at index: borrowing IntValue,
         in address: borrowing Address,
         with builder: borrowing Builder
     ) -> Address {

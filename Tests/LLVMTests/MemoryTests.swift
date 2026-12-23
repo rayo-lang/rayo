@@ -86,7 +86,7 @@ struct MemoryTests {
             taking: [bench.context.pointerType, bench.int64],
         )
         let elements = try #require(PointerValue(function.parameter(at: 0)))
-        let index = parameter(1, of: function, as: I64.self)
+        let index = parameter(1, of: function)
         let element = bench.builder.elementPointer(to: index, of: bench.int64, at: elements)
         bench.builder.return(bench.builder.load(bench.int64, from: element, alignment: 8))
 

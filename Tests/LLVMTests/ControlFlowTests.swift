@@ -8,7 +8,8 @@ struct ControlFlowTests {
         let function = bench.function(named: "f", returning: bench.context.voidType, taking: [bench.bool])
         let then = bench.context.appendBlock(named: "then", to: function)
         let otherwise = bench.context.appendBlock(named: "otherwise", to: function)
-        bench.builder.branch(if: parameter(0, of: function, as: I1.self), then: then, else: otherwise)
+        let condition = try #require(Condition(function.parameter(at: 0)))
+        bench.builder.branch(if: condition, then: then, else: otherwise)
 
         // Go on from the first of them to the second, which ends the function.
         bench.builder.position(atEndOf: then)
