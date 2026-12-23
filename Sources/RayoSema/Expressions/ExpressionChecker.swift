@@ -480,10 +480,13 @@ struct ExpressionChecker {
         return (CheckedPlace(root: .temporary(held)), held.type)
     }
 
-    /// A qualified case such as `State.idle` produces a value even when it starts a longer expression.
+    /// The enum that `base` names, where `name` is one of its cases, or may be one that failed to parse. A qualified
+    /// case such as `State.idle` produces a value even when it starts a longer expression.
     private func enumType(ofCase name: borrowing String, on base: borrowing Expr) -> RayoType? {
         guard case .named(.structure(let id))? = names.type(namedBy: base),
-              module.declarations.types.cases(of: id)?.contains(where: { $0.name == name }) == true else {
+              let cases = module.declarations.types.cases(of: id),
+              cases.contains(where: { $0.name == name })
+              || module.declarations.hasFailedMember(named: copy name, of: id) else {
             return nil
         }
 

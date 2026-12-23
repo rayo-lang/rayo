@@ -46,6 +46,14 @@ extension ArrayLiteral: TypeWaitingValue {
         return elements.allSatisfy { $0.fits(element, in: declarations) }
     }
 
+    /// Whether an element names a member that failed, of the element type of `type`.
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        guard case .array(_, let element) = copy type else {
+            return false
+        }
+        return elements.contains { $0.namesFailedMember(in: element, among: declarations) }
+    }
+
     /// Whether `type` is an array of as many elements as the literal, each of which can settle to its element type.
     func canSettle(to type: RayoType, in declarations: Declarations) -> Bool {
         guard case .array(let count, let element) = type, count == elements.count else { return false }

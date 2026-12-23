@@ -268,41 +268,64 @@ final class ModuleChecker {
         for (declaration, typeID) in zip(topLevel.kept, typeIDs) {
             switch declaration.kind {
             case .function(let function):
+                // A modifier that only a member takes is reported.
                 reportModifiers(of: function)
+
+                // A C function is declared as the symbol it names.
                 if case .external(let language) = function.implementation {
                     declareExternal(function, language: language)
                     continue
                 }
 
+                // Declare any other function. The program starts at the first `main`, which takes no parameters.
                 guard let id = declareWritten(function, in: .module), allowsEntryPoint, function.name == "main" else {
                     continue
                 }
-                // A `main` takes no parameters.
-                if let first = function.parameters.first { errors.report(.mainTakesParameters, at: first.location) }
+                if let first = function.parameters.first {
+                    errors.report(.mainTakesParameters, at: first.location)
+                }
                 main = main ?? id
             case .structure,
                 .enumeration:
-                let members = declaration.members.lazy.map(\.kind)
                 // A type that can't be laid out has no value to call a method on.
-                guard case .structure(let id)? = typeID, !declarations.types.hasFailed(named: id.name) else { continue }
-                for case .function(let member) in members {
-                    guard case .body = member.implementation else {
-                        continue
-                    }
-                    _ = declareWritten(member, in: namespace(of: member, in: id))
+                guard case .structure(let id)? = typeID, !declarations.types.hasFailed(named: id.name) else {
+                    continue
                 }
-                // A function of the body that failed to parse might have been the one a call means.
-                for case .failed(let member) in members {
-                    guard case .function(_, _, .body) = member.parts, let name = member.name else {
-                        continue
-                    }
-                    declarations.declareFailedMember(named: name, of: id)
-                }
+                declareMembers(of: declaration, in: id)
             case .failed:
                 continue
             }
         }
         return main
+    }
+
+    /// Declares the static functions and methods in the body of `declaration`, which declares the struct `id`, and the
+    /// names of the functions and cases that failed to parse there.
+    private func declareMembers(of declaration: borrowing Declaration, in id: borrowing StructID) {
+        // Declare each function with a Rayo body.
+        let members = declaration.members.lazy.map(\.kind)
+        for case .function(let member) in members {
+            guard case .body = member.implementation else {
+                continue
+            }
+            _ = declareWritten(member, in: namespace(of: member, in: copy id))
+        }
+
+        // A function of the body that failed to parse might have been the one a call means.
+        for case .failed(let member) in members {
+            guard member.kind == .function, let name = member.name else {
+                continue
+            }
+            declarations.declareFailedMember(named: name, of: copy id)
+        }
+
+        // So might a case.
+        guard case .enumeration(let type) = declaration.kind else {
+            return
+        }
+        for name in type.failedCases.compactMap({ $0?.text }) {
+            declarations.declareFailedMember(named: name, of: copy id)
+        }
     }
 
     /// Reports member modifiers on top-level functions.
@@ -590,10 +613,7 @@ final class ModuleChecker {
             }
             return function.name == "main"
         case .failed(let failed):
-            guard case .function(_, _, .body) = failed.parts else {
-                return false
-            }
-            return failed.name == nil || failed.name == "main"
+            return failed.kind == .function && (failed.name == nil || failed.name == "main")
         case .structure,
             .enumeration:
             return false
