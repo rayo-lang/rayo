@@ -20,8 +20,7 @@ internal import Synchronization
 public final class StopRequests: Sendable {
     private let state = Mutex(State.idle)
 
-    /// Takes the requests over from the system until the process ends. Make only one, before anything starts a
-    /// thread: a signal still ends the process through a thread started earlier.
+    /// Takes the requests over from the system until the process ends. A process makes only one.
     public init() {
         listen()
     }
@@ -146,27 +145,30 @@ extension StopRequests {
 #else
 /// A signal that asks `rayo` to stop.
 private struct StopRequest {
-    let signal: Int32
+    let number: Int32
 
     /// The signals that ask a process to stop, and end one that doesn't handle them.
     static let signals = [SIGINT, SIGQUIT, SIGTERM, SIGHUP]
 
     /// Whether the signal is one that a key sends to every process of the terminal's foreground.
     var isInterrupt: Bool {
-        signal == SIGINT || signal == SIGQUIT
+        number == SIGINT || number == SIGQUIT
     }
 
     /// Ends the process by the signal.
     func endProcess() -> Never {
         // A thread that runs tasks can't send itself a signal on macOS, so start a thread that can.
         Thread.detachNewThread {
-            // Let the signal through again on this thread, and send it.
-            var signals = Self.set(of: [signal])
+            // Give the signal its default action again, let it through on this thread, and send it.
+            signal(number, SIG_DFL)
+            var signals = sigset_t()
+            sigemptyset(&signals)
+            sigaddset(&signals, number)
             pthread_sigmask(SIG_UNBLOCK, &signals, nil)
-            raise(signal)
+            raise(number)
 
             // The first process of a container outlives the signal, so it exits as a shell reports the signal.
-            exit(128 + signal)
+            exit(128 + number)
         }
 
         // Do nothing more until that ends the process.
@@ -174,52 +176,51 @@ private struct StopRequest {
             sleep(1)
         }
     }
-
-    /// The set that holds `signals`, as the C library takes it.
-    static func set(of signals: [Int32]) -> sigset_t {
-        var set = sigset_t()
-        sigemptyset(&set)
-        for signal in signals {
-            sigaddset(&set, signal)
-        }
-        return set
-    }
 }
 
 extension StopRequests {
-    /// Has the signals come here, but for one that `rayo` was started to ignore, as `nohup` has it ignore SIGHUP.
-    private func listen() {
-        // Hold the signals back in this thread and every one started from it.
-        var blocked = StopRequest.set(of: StopRequest.signals)
-        pthread_sigmask(SIG_BLOCK, &blocked, nil)
+    /// The end of a pipe that `forwarding` writes to. A signal's handler gets nothing but the signal.
+    private static let writeEnd = Atomic<Int32>(-1)
 
-        // Leave the ignored ones ignored; waiting for none of the signals would be an error.
-        let signals = StopRequest.signals.filter { !Self.isIgnored($0) }
-        guard !signals.isEmpty else {
+    /// Handles a signal by writing its number to the pipe, one of the few things that a handler may do, since it can
+    /// interrupt any code. The code it interrupts still finds its own error in `errno`.
+    private static let forwarding: @convention(c) (Int32) -> Void = { signal in
+        let error = errno
+        var number = UInt8(signal)
+        _ = write(StopRequests.writeEnd.load(ordering: .relaxed), &number, 1)
+        errno = error
+    }
+
+    /// Has the signals come here. A process that `rayo` starts doesn't inherit the handler.
+    private func listen() {
+        // Make the pipe that carries the signals, for this process alone. Without one, a signal ends `rayo` at once.
+        var ends: [Int32] = [-1, -1]
+        guard pipe(&ends) == 0 else {
             return
         }
+        for end in ends {
+            _ = fcntl(end, F_SETFD, FD_CLOEXEC)
+        }
+        let readEnd = ends[0]
+        Self.writeEnd.store(ends[1], ordering: .relaxed)
 
-        // Take each of the others as it comes, on a thread of its own. The processes `rayo` starts hold none back.
+        // Handle the signals, but for one that `rayo` was started to ignore, as `nohup` has it ignore SIGHUP.
+        for number in StopRequest.signals {
+            let action = signal(number, Self.forwarding)
+            if unsafeBitCast(action, to: Int.self) == unsafeBitCast(SIG_IGN, to: Int.self) {
+                signal(number, SIG_IGN)
+            }
+        }
+
+        // Take each signal as it comes, on a thread that may wait for one.
         Thread.detachNewThread {
-            var awaited = StopRequest.set(of: signals)
+            var number: UInt8 = 0
             while true {
-                var received: Int32 = 0
-                if sigwait(&awaited, &received) == 0 {
-                    self.receive(StopRequest(signal: received))
+                if read(readEnd, &number, 1) == 1 {
+                    self.receive(StopRequest(number: Int32(number)))
                 }
             }
         }
-    }
-
-    /// Whether this process ignores `number`, a signal it doesn't handle.
-    private static func isIgnored(_ number: Int32) -> Bool {
-        // The C library gives a signal's action only in return for a new one, so an ignored signal is ignored again.
-        let action = signal(number, SIG_DFL)
-        guard unsafeBitCast(action, to: Int.self) == unsafeBitCast(SIG_IGN, to: Int.self) else {
-            return false
-        }
-        signal(number, SIG_IGN)
-        return true
     }
 }
 #endif

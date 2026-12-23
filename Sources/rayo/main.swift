@@ -4,7 +4,7 @@ import RayoDriver
 // A standard stream that `rayo` started without becomes the null device before any file takes its place.
 Driver.openMissingStandardStreams()
 
-// The requests to stop are taken over before anything starts a thread, through which a signal would end `rayo` at once.
+// A request to stop, such as a signal, ends the command and removes its temporary files before it ends `rayo`.
 let stopRequests = StopRequests()
 
 // The `rayo` that runs is the file the system started, not a link to it, so `rayoc`, clang and LLD are found beside
