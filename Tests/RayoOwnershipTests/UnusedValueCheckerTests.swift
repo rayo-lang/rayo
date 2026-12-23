@@ -617,6 +617,7 @@ struct UnusedValueCheckerTests {
         ("Int", "1", "'_ = n'"),
         ("Bool", "true", "'_ = n'"),
         ("[2 of Int]", "[1, 2]", "'_ = consume n'"),
+        ("Hit", "Hit(damage: 1)", "'_ = consume n'"),
     ])
     func `an owned parameter that no code reads is reported where it is declared, with the drop that fits its type`(
         type: borrowing String,
@@ -641,6 +642,79 @@ struct UnusedValueCheckerTests {
                 f(n)
             }
             func f(_ n: &Int) {}
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    // The checks can't tell which path a run takes, so a read on any path uses the parameter.
+    @Test(arguments: [
+        "if c { show(s) }",
+        "if c { _ = consume s }",
+        "while c {\n        _ = consume s.hit\n        return\n    }",
+    ])
+    func `an owned parameter that one path reads, or moves in part, is used`(statement: String) throws {
+        let source = """
+            func main() {
+                f(Shot(range: 1, hit: Hit(damage: 2)), true)
+            }
+            func f(_ s: Shot, _ c: Bool) {
+                \(statement)
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test(arguments: [("Int", "1", "n"), ("Int", "1", "consume n"), ("Hit", "Hit(damage: 1)", "consume n")])
+    func `an owned parameter that '_ =' drops is used`(type: String, argument: String, dropped: String) throws {
+        let source = """
+            func main() {
+                f(\(argument))
+            }
+            func f(_ n: \(type)) {
+                _ = \(dropped)
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test(arguments: [("Hit(damage: 1)", "n.damage"), ("[4, 5]", "n[0]")])
+    func `a local that '_ = copy' drops a copy of keeps its value`(value: String, read: String) throws {
+        let source = """
+            func main() {
+                let n = \(value)
+                _ = copy n
+                show(\(read))
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test func `a pointer taken on one pass of a loop doesn't reach a value stored in the next pass's local`() throws {
+        // A declaration starts the local's life again, which no pointer to its last life reaches.
+        let source = """
+            func main() {
+                var c = true
+                while c {
+                    var x = 1
+                    x = 2
+                    let p = unsafe ptr(to: x)
+                    c = unsafe p.pointee == 1
+                }
+            }
+            """
+        #expect(try errors(in: source) == ["4:13: error[E0308]: the value assigned to 'x' is never read"])
+    }
+
+    @Test(arguments: ["ptr(to: a[0])", "ptr(to: mutable a[0])"])
+    func `a value stored in one element may be read through a pointer to another`(address: String) throws {
+        // `advanced(by:)` leads from one element to the others.
+        let source = """
+            func main() {
+                var a = [1, 2]
+                a[1] = 3
+                let p = unsafe \(address)
+                show(unsafe p.advanced(by: 1).pointee)
+            }
             """
         #expect(try errors(in: source) == [])
     }

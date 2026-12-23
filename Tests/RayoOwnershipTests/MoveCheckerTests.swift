@@ -154,4 +154,81 @@ struct MoveCheckerTests {
             """
         #expect(try errors(in: source) == [])
     }
+
+    // An error writes a place as the source does, which it can't past an index that a local holds.
+    @Test(arguments: [
+        ("w.shots[i]", "an element out of 'w.shots'"),
+        ("w.shots[0].hit.damage", "'hit.damage' out of an element of 'w.shots'"),
+        ("grid[0][i]", "an element out of 'grid[0]'"),
+        ("grid[i][j]", "a part out of an element of 'grid'"),
+        ("boxes[0].hits[i].damage", "'damage' out of an element of 'boxes[0].hits'"),
+        ("boxes[i].hits[0]", "'hits[0]' out of an element of 'boxes'"),
+        ("boxes[i].hits[0].damage", "'hits[0].damage' out of an element of 'boxes'"),
+        ("boxes[i].hits[j].damage", "a part out of an element of 'boxes'"),
+    ])
+    func `a move out of an array inside another value names the innermost array that the source names`(
+        place: String,
+        part: String,
+    ) throws {
+        let source = """
+            func main() {
+                let w = Wave(shots: [Shot(range: 1, hit: Hit(damage: 2))])
+                let grid = [[1, 2], [3, 4]]
+                let boxes = [Box(hits: [Hit(damage: 3)]), Box(hits: [Hit(damage: 4)])]
+                let i: UInt = 0
+                let j: UInt = 0
+                _ = consume \(place)
+            }
+            struct Wave(var shots: [1 of Shot])
+            struct Box(var hits: [1 of Hit])
+            """
+        #expect(try errors(in: source) == [
+            "7:9: error[E0315]: can't move \(part); write 'copy' before it to take a copy",
+        ])
+    }
+
+    @Test func `a move of an element out of a copy, which has no name, is reported as one out of an array`() throws {
+        let source = """
+            func main() {
+                let a = [Hit(damage: 1), Hit(damage: 2)]
+                let h = first(a)
+                show(h)
+            }
+            func first(_ a: &[2 of Hit]) -> Hit { (copy a)[0] }
+            """
+        #expect(try errors(in: source) == [
+            "6:39: error[E0315]: can't move an element out of an array; write 'copy' before it to take a copy",
+        ])
+    }
+
+    // The checks can't tell whether the memory at an address holds a value, so a move can't leave it holding none.
+    @Test(arguments: [
+        ("consume p.pointee", true),
+        ("consume p.pointee.hit", true),
+        ("consume p[0]", true),
+        ("consume p[0].hit", true),
+        ("copy p.pointee", false),
+        ("copy p[0].hit", false),
+    ])
+    func `a move out of the place a pointer points to, or of a part of it, is reported, and a copy isn't`(
+        value: String,
+        isReported: Bool,
+    ) throws {
+        let source = """
+            func main() {
+                var s = Shot(range: 1, hit: Hit(damage: 2))
+                unsafe {
+                    let p = ptr(to: mutable s)
+                    _ = \(value)
+                }
+            }
+            """
+        let expected = isReported
+            ? [
+                "5:13: error[E0319]: can't move a value out of the place a pointer points to; write 'copy' before it "
+                    + "to take a copy",
+            ]
+            : []
+        #expect(try errors(in: source) == expected)
+    }
 }

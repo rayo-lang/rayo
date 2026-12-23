@@ -565,6 +565,42 @@ struct InitializationCheckerTests {
             """
         #expect(try errors(in: source) == ["3:11: error[E0303]: 'x' may have been moved", "4:17: note: moved here"])
     }
+
+    @Test(arguments: [
+        ("keep(consume h)", 10),
+        ("_ = Shot(range: 1, hit: consume h)", 29),
+        ("_ = [consume h, copy k]", 10),
+        ("let a: [2 of Hit] = .init(repeating: consume h)\n    _ = consume a", 42),
+    ])
+    func `a place moved into an argument or an array literal can't be used after it, and one copied there can`(
+        statement: String,
+        column: Int,
+    ) throws {
+        let source = """
+            func main() {
+                let k = Hit(damage: 1)
+                let h = Hit(damage: 2)
+                \(statement)
+                show(k)
+                show(h)
+            }
+            func keep(_ h: Hit) { show(h) }
+            """
+        let line = statement.contains("\n") ? 7 : 6
+        #expect(try errors(in: source) == ["\(line):10: error[E0302]: 'h' was moved", "4:\(column): note: moved here"])
+    }
+
+    @Test(arguments: ["h", "copy h"])
+    func `a place that '.init(repeating:)' takes bare, or a copy of, keeps its value`(element: String) throws {
+        let source = """
+            func main() {
+                let h = Hit(damage: 1)
+                let a: [2 of Hit] = .init(repeating: \(element))
+                _ = h.damage + a[0].damage
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
 }
 
 /// A `main` that runs `loops` loops one after another. Each counts its own `c` up to eight, and on each pass declares

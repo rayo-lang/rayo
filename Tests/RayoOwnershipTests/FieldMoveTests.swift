@@ -227,4 +227,54 @@ struct FieldMoveTests {
             "4:43: note: moved here",
         ])
     }
+
+    @Test(arguments: [
+        ("_ = consume s\n    show(s.range)", ["6:10: error[E0302]: 's' was moved", "5:9: note: moved here"]),
+        (
+            "_ = consume s.hit\n    _ = consume s",
+            [
+                "6:9: error[E0309]: 's.hit' was moved out of 's', so 's' can't be used as a whole",
+                "5:9: note: moved here",
+            ],
+        ),
+        ("_ = consume s.hit\n    show(s.range)", []),
+    ])
+    func `a parameter that owns its argument is moved, whole or in part, as a local is`(
+        statements: String,
+        expected: [String],
+    ) throws {
+        let source = """
+            func main() {
+                f(Shot(range: 1, hit: Hit(damage: 2)))
+            }
+            func f(_ s: Shot) {
+                \(statements)
+            }
+            """
+        #expect(try errors(in: source) == expected)
+    }
+
+    @Test func `a field taken from a copy moves out of the copy, so what was copied keeps its field`() throws {
+        let source = """
+            func main() {
+                let s = Shot(range: 1, hit: Hit(damage: 2))
+                let h = (copy s).hit
+                show(h)
+                show(s.hit)
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test func `a field taken from a copy of a borrowed parameter moves out of the copy`() throws {
+        let source = """
+            func main() {
+                let s = Shot(range: 1, hit: Hit(damage: 2))
+                let h = hit(s)
+                show(h)
+            }
+            func hit(_ s: &Shot) -> Hit { (copy s).hit }
+            """
+        #expect(try errors(in: source) == [])
+    }
 }

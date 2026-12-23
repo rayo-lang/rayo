@@ -342,4 +342,51 @@ struct AccessExtentTests {
             }
             """)
     }
+
+    @Test(arguments: [
+        "both(mutable s.range, mutable s.hit.damage)",
+        "both(mutable a[0], mutable a[1])",
+        "heal(mutable s, x)",
+        "bump(mutable x)\n    bump(mutable x)",
+    ])
+    func `calls that change disjoint places, or one place after another, don't conflict`(statement: String) throws {
+        #expect(try errors(in: changing(statement)) == [])
+    }
+
+    @Test(arguments: [
+        ("both(mutable x, mutable x)", 29, "'x' can't be used while 'x' is mutably borrowed"),
+        ("both(mutable a[i], mutable a[j])", 32, "'a' can't be used while 'a' is mutably borrowed"),
+        ("heal(mutable s, s.range)", 21, "'s.range' can't be used while 's' is mutably borrowed"),
+    ])
+    func `a call that changes one place twice, or reads a part of what it changes, conflicts`(
+        statement: String,
+        column: Int,
+        message: String,
+    ) throws {
+        #expect(try errors(in: changing(statement)) == [
+            "7:\(column): error[E0312]: \(message)",
+            "7:18: note: mutably borrowed here",
+        ])
+    }
+}
+
+/// A program whose `main` runs `statement`, on its seventh line, after locals for it to change, and reads each local
+/// after it.
+private func changing(_ statement: String) -> String {
+    """
+    func main() {
+        var x = 1
+        var s = Shot(range: 1, hit: Hit(damage: 2))
+        var a = [1, 2]
+        let i: UInt = 0
+        let j: UInt = 1
+        \(statement)
+        show(x)
+        show(s)
+        _ = a[i] + a[j]
+    }
+    func bump(_ n: mutable &Int) { n += 1 }
+    func both(_ m: mutable &Int, _ n: mutable &Int) { m += n }
+    func heal(_ s: mutable &Shot, _ n: &Int) { s.range += n }
+    """
 }
