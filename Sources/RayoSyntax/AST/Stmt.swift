@@ -14,8 +14,6 @@ public indirect enum StmtKind: Sendable {
     /// An explicit discard written as `_ = value`.
     case drop(Expr)
     case expression(Expr)
-    /// An `if` parsed at the start of a statement.
-    case ifStmt(IfExpr)
     case whileStmt(condition: Expr, body: Block)
     /// A conditional that selects statements at compile time.
     case staticIf(StaticIf<Block>)
@@ -38,8 +36,6 @@ extension Stmt {
             .expression(let value),
             .returnStmt(let value?):
             [.expression(value)]
-        case .ifStmt(let ifExpr):
-            ifExpr.children
         case .whileStmt(let condition, let body):
             [.expression(condition), .block(body)]
         case .staticIf(let staticIf):

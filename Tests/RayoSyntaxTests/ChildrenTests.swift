@@ -71,7 +71,7 @@ struct ChildrenTests {
         ("a", ["a"]),
         ("return a", ["a"]),
         ("return", []),
-        ("if c { 1 } else { a\n    b }", ["c", "{1}", "{2}"]),
+        ("if c { 1 } else { a\n    b }", ["if c { 1 } else { a\n    b }"]),
         ("while c { break }", ["c", "{1}"]),
         ("unsafe { a\n    b }", ["unsafe { a\n    b }"]),
         ("static if c { 1 } else { a\n    b }", ["c", "{1}", "{2}"]),

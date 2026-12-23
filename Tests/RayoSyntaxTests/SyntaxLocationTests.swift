@@ -15,6 +15,18 @@ struct SyntaxLocationTests {
         #expect(file.source.text(at: expression.location) == "unsafe { return }")
     }
 
+    @Test(arguments: ["if a { 1 } else { 2 }", "if a { 1 } else if b { 2 }"])
+    func `an if that starts a statement is an expression covering its condition and branches`(text: String) throws {
+        let (file, diagnostics) = parseSource("func f() { \(text) }")
+        #expect(diagnostics.isEmpty)
+        let expression = try #require(file.firstFunctionBody?.singleExpression)
+        guard case .if = expression.kind else {
+            Issue.record("Expected an if")
+            return
+        }
+        #expect(file.source.text(at: expression.location) == text)
+    }
+
     @Test func `source text preserves grouping, comments, spacing and line endings`() throws {
         let expression = "((0xFF  + /* π */\r\n\t1_000))"
         let (file, diagnostics) = parseSource("func f() { \(expression) }")

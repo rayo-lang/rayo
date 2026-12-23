@@ -77,7 +77,19 @@ func h(_ e: &Enemy) { … }   // h(&boss) calls this one
 
 **A function declared without `->` returns `Void`.** The exception is a non-public function whose body is a single expression: it returns that expression's type, unless it is `main`, `@c`, `@export`, a `task func` or a protocol witness. A public function is never an exception, since other modules are checked against its declaration, never its body ([11](../11-compilation-model.md#type-checking-is-local)).
 
-**Every path returns.** A body that is a single expression returns its value, unless the result type is `Void`, where the value must itself be a `Void` or a `Never`, since any other would go unused ([below](#unused-values)). Otherwise, in a function, closure, `get` or `task` body whose result type isn't `Void` or a `Void!E`, every path ends in a `return` with a value, a `throw` or a call that never returns ([04](../04-types/enums.md#enums)). So does every path of a `borrow` or `mutate` body, whose `return` hands out a place. A path that reaches the end of a `Void!E` body returns `.success(())`.
+**A function declared without `->` takes no result type from a body that is one `if`, `when` or `unsafe { }`.** Such a body is a statement there: the function returns `Void`, and each value the body gives goes unused ([below](#unused-values)). These three hold statements as often as they give a value, and a function that walks a structure calls itself inside one. If the body gave the result type, that type would depend on itself. A function that returns the value declares its result, and an expression in parentheses gives the type as any other does:
+
+```rayo
+func sign(_ n: Int) -> Int { if n < 0 { -1 } else { 1 } }   // returns the value of the branch that runs
+func walk(_ node: &Node) {                                  // returns Void
+    if node.hasNext { walk(node.next) } else { finish() }
+}
+func pick(_ early: Bool) { if early { 1 } else { 2 } }      // error: neither value is used
+```
+
+**Every path returns.** A body that is a single expression returns its value, unless the result type is `Void`, where the value must itself be a `Void` or a `Never`, since any other would go unused ([below](#unused-values)). An `if` with no `else`, or an `if`, a `when` or an `unsafe { }` in which no path ends in a value, is a statement and returns none.
+
+In any other function, closure, `get` or `task` body whose result type isn't `Void` or a `Void!E`, every path ends in a `return` with a value, a `throw` or a call that never returns ([04](../04-types/enums.md#enums)). So does every path of a `borrow` or `mutate` body, whose `return` hands out a place. A path that reaches the end of a `Void!E` body returns `.success(())`.
 
 **A function whose result type is `Never` has no `return`**, and no path reaches its end. A `while true` loop that no `break` leaves never completes, so no path continues past it.
 

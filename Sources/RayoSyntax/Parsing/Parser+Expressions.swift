@@ -286,6 +286,13 @@ extension Parser {
         return try checkedDepth(Expr(kind: .if(consume ifExpr), location: location(from: start)))
     }
 
+    /// At the `if` that starts a statement: the `if`, which adds no nesting level of its own.
+    mutating func parseStandaloneIf() throws(ParseFailure) -> Expr {
+        let start = advance().location
+        let ifExpr = try parseIf()
+        return Expr(kind: .if(consume ifExpr), location: location(from: start))
+    }
+
     /// After the `if`: the condition, the block, and the `else` part, when there is one.
     mutating func parseIf() throws(ParseFailure) -> IfExpr {
         try measuringDepth { parser throws(ParseFailure) in
@@ -326,13 +333,12 @@ extension Parser {
         }
 
         // The block an `else if` stands for is a level too, so each arm of a chain lies a level deeper than the last.
-        let start = advance().location
-        let nested = try parseNested { parser throws(ParseFailure) in
-            Stmt(kind: .ifStmt(try parser.parseIf()), location: parser.location(from: start))
-        }
+        let nested = try parseNested { parser throws(ParseFailure) in try parser.parseStandaloneIf() }
 
         // The nested `if` ends with the `}` of its last block, which ends this one too.
-        return Block(statements: [consume nested], closingBrace: previousTokenLocation)
+        let location = nested.location
+        let statement = Stmt(kind: .expression(consume nested), location: location)
+        return Block(statements: [consume statement], closingBrace: previousTokenLocation)
     }
 
     /// After the `(`: an expression in parentheses and the `)`.

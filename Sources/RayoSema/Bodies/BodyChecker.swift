@@ -44,6 +44,9 @@ struct BodyChecker {
     /// The body's locals, indexed by `LocalID`, its parameters first.
     var locals: [CheckedLocal] { expressions.names.locals }
 
+    /// Follows the body's runs, and keeps what it works out for every checker of the body.
+    var reachability: Reachability { expressions.reachability }
+
     private var errors: ErrorList { expressions.module.errors }
     private var declarations: Declarations { expressions.module.declarations }
     private var jumps: JumpTargets { expressions.jumps }
@@ -98,8 +101,6 @@ struct BodyChecker {
             return [checkDropped(value).map { .expression($0) }]
         case .assign(let target, let op, let value):
             return [assignmentChecker.assign(value, op: op, to: target, in: statement.location)]
-        case .ifStmt(let ifExpr):
-            return [checkIf(ifExpr, in: statement.location)]
         case .whileStmt(let condition, let body):
             return [checkWhile(condition, body: body)]
         case .staticIf(let staticIf):
@@ -125,6 +126,11 @@ struct BodyChecker {
 
     /// Checks `expr` as a statement, giving the checked statements it stands for, or nil in place of one that fails.
     private func checkExpressionStatement(_ expr: borrowing Expr) -> [CheckedStmt?] {
+        // An `if` runs one of its branches.
+        if case .if(let ifExpr) = expr.kind {
+            return [checkIf(ifExpr, in: expr.location)]
+        }
+
         // An `unsafe` block runs its statements where it stands.
         if case .unsafeBlock(let unsafeBlock) = expr.kind {
             let body = BodyChecker(expressions: expressions.insideUnsafe)

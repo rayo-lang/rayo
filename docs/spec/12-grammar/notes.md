@@ -54,7 +54,7 @@ for x in alloc items.filter({ $0.alive }) { use(x) }    // the closure is inside
 
 **Where `else` follows instead of a block, closures work as usual**: in a `guard`'s conditions.
 
-**In expression position, `unsafe` before `{` begins an `unsafe-block-expr`**, an unsafe block whose value is its last expression, not `unsafe` applied to a closure literal, which is written `unsafe ({ … })`. As a statement, `unsafe { … }` is an ordinary unsafe block:
+**In expression position, `unsafe` before `{` begins an `unsafe-block-expr`**, an unsafe block whose value is its last expression, not `unsafe` applied to a closure literal, which is written `unsafe ({ … })`. As a statement, `unsafe { … }` is an ordinary unsafe block, unless it ends in a value and is the whole body of a function whose declared result isn't `Void`, which returns that value ([05](../05-protocols-generics-and-closures/functions-and-closures.md)):
 
 ```rayo
 let now = unsafe { platform_time_seconds() }      // an unsafe block, whose value is the call's

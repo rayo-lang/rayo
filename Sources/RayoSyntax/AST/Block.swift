@@ -15,18 +15,10 @@ public struct Block: Sendable {
 
     /// The final expression that can supply the block's value.
     public var lastExpression: Expr? {
-        switch statements.last?.kind {
-        case .expression(let expr):
-            expr
-        // A trailing `if` can supply a value even though the parser recorded it as a statement.
-        case .ifStmt(let ifExpr):
-            Expr(
-                kind: .if(ifExpr),
-                location: statements[statements.count - 1].location
-            )
-        default:
-            nil
+        guard case .expression(let expr)? = statements.last?.kind else {
+            return nil
         }
+        return expr
     }
 }
 
