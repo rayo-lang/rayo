@@ -650,7 +650,7 @@ final class ModuleChecker {
     private func checkBody(
         _ block: borrowing Block,
         of function: borrowing FuncDecl,
-        as signature: borrowing Signature
+        as signature: borrowing Signature,
     ) -> BodyCheck {
         // Give the body a checker of its own.
         let body = BodyChecker(module: self, function: copy function, declaredAs: copy signature)
