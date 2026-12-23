@@ -388,7 +388,11 @@ struct InitializationCheckerTests {
             "5:10: error[E0309]: 's.hit.damage' was moved out of 's.hit', so 's.hit' can't be used as a whole",
         ),
     ])
-    func `an access begun on a place uses it, as a read does`(move: String, access: String, error: String) throws {
+    func `an access begun on a place uses it, as a read does`(
+        move: borrowing String,
+        access: borrowing String,
+        error: borrowing String,
+    ) throws {
         let source = """
             func main() {
                 let x = 1
@@ -397,7 +401,7 @@ struct InitializationCheckerTests {
                 \(access)
             }
             """
-        #expect(try errors(in: source) == [error, "4:9: note: moved here"])
+        #expect(try errors(in: source) == [copy error, "4:9: note: moved here"])
     }
 
     @Test func `the moves an error notes come in source order, whatever the order of their blocks`() throws {
@@ -500,7 +504,10 @@ struct InitializationCheckerTests {
         ("true", "8:10: error[E0302]: 'x' was moved"),
         ("c", "8:10: error[E0303]: 'x' may have been moved"),
     ])
-    func `a 'break' after a move leaves the loop without the local's value`(condition: String, error: String) throws {
+    func `a 'break' after a move leaves the loop without the local's value`(
+        condition: borrowing String,
+        error: borrowing String,
+    ) throws {
         let source = """
             func main() {
                 let c = true
@@ -512,7 +519,7 @@ struct InitializationCheckerTests {
                 show(x)
             }
             """
-        #expect(try errors(in: source) == [error, "5:13: note: moved here"])
+        #expect(try errors(in: source) == [copy error, "5:13: note: moved here"])
     }
 
     @Test(arguments: [
@@ -562,7 +569,7 @@ struct InitializationCheckerTests {
 
 /// A `main` that runs `loops` loops one after another. Each counts its own `c` up to eight, and on each pass declares
 /// its own `let` `v`, gives it twice the count, and shows it.
-private func loopsInARow(_ loops: Int) -> String {
+private func loopsInARow(_ loops: borrowing Int) -> String {
     let loops = (0..<loops).map { loop in
         """
             var c\(loop) = 0

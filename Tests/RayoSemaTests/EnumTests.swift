@@ -133,7 +133,7 @@ struct EnumTests {
     ])
     func `a subject that fails hides no error in a guard or a body, and the names in the patterns aren't reported`(
         subject: borrowing String,
-        expected: ErrorCode,
+        expected: borrowing ErrorCode,
     ) {
         let source = """
             func f() {
@@ -144,7 +144,7 @@ struct EnumTests {
                 }
             }
             """
-        #expect(errors(source) == [expected] + (1...4).map { .notDeclared(name: "nope\($0)") })
+        #expect(errors(source) == [copy expected] + (1...4).map { .notDeclared(name: "nope\($0)") })
     }
 
     @Test(arguments: [
@@ -168,7 +168,10 @@ struct EnumTests {
         (".pair(on(x), _)", [.invalidPattern(name: "Int")]),
         ("x", [.invalidPattern(name: "E")]),
     ])
-    func `a name that a failed pattern binds is reported by no use of it`(pattern: String, expected: [ErrorCode]) {
+    func `a name that a failed pattern binds is reported by no use of it`(
+        pattern: borrowing String,
+        expected: borrowing [ErrorCode],
+    ) {
         let source = """
             enum E { case off, on(n: Int), flag(Bool), pair(Int, Int) }
             func f(_ e: &E) {
@@ -178,7 +181,7 @@ struct EnumTests {
                 }
             }
             """
-        #expect(errors(source) == expected)
+        #expect(errors(source) == copy expected)
     }
 
     @Test func `a guard that fails hides no error in its arm's body, whose names keep their types`() {
@@ -220,7 +223,7 @@ struct EnumTests {
     func `a payload name that a local already has is reported once, whatever else of the match fails`(
         subject: borrowing String,
         pattern: borrowing String,
-        others: [ErrorCode],
+        others: borrowing [ErrorCode],
     ) {
         let source = """
             enum E { case off, on(Int), pair(Int, Int) }
@@ -233,23 +236,23 @@ struct EnumTests {
             """
         let reported = errors(source)
         #expect(reported.filter { $0 == .alreadyDeclared(name: "n") }.count == 1)
-        #expect(reported.filter { $0 != .alreadyDeclared(name: "n") } == others)
+        #expect(reported.filter { $0 != .alreadyDeclared(name: "n") } == copy others)
     }
 
     @Test(arguments: [("&e", []), ("nope", [ErrorCode.notDeclared(name: "nope")])])
     func `every repeat of a name in a payload is reported, whether or not the subject failed`(
         subject: borrowing String,
-        others: [ErrorCode],
+        others: borrowing [ErrorCode],
     ) {
         let source = """
             enum E { case off, four(Int, Int, Int, Int) }
             func f(_ e: &E) { when \(subject) { .four(x, x, y, y) {} else {} } }
             """
-        #expect(errors(source) == others + [.alreadyDeclared(name: "x"), .alreadyDeclared(name: "y")])
+        #expect(errors(source) == (copy others) + [.alreadyDeclared(name: "x"), .alreadyDeclared(name: "y")])
     }
 
     @Test(arguments: ["red", "on(red)"])
-    func `a name that a pattern can't bind is free for a local of the arm's body`(pattern: String) {
+    func `a name that a pattern can't bind is free for a local of the arm's body`(pattern: borrowing String) {
         let source = """
             enum E { case on(Int), blue }
             func f(_ e: &E) { when &e { \(pattern) { let red = 5; _ = red } .blue {} } }
@@ -261,13 +264,16 @@ struct EnumTests {
         (".on(n) {}", ErrorCode.alreadyDeclared(name: "n")),
         (".on(x), .flag(x) {}", .differentBindings),
     ])
-    func `the cases left out are reported where only the names of a pattern failed`(arm: String, expected: ErrorCode) {
+    func `the cases left out are reported where only the names of a pattern failed`(
+        arm: borrowing String,
+        expected: borrowing ErrorCode,
+    ) {
         let source = """
             enum E { case off, on(Int), flag(Bool) }
             func f(_ e: &E, _ n: Int) { when &e { \(arm) } }
             """
         let missing = expected == .differentBindings ? ".off" : ".off, .flag"
-        #expect(errors(source) == [.missingCases(cases: missing), expected])
+        #expect(errors(source) == [.missingCases(cases: missing), copy expected])
     }
 
     @Test(arguments: [
@@ -278,7 +284,7 @@ struct EnumTests {
     func `an arm that fails before its body hides no error in the value the body ends in`(
         subject: borrowing String,
         pattern: borrowing String,
-        expected: ErrorCode,
+        expected: borrowing ErrorCode,
     ) {
         let source = """
             enum E { case off, on(Int) }
@@ -287,12 +293,12 @@ struct EnumTests {
                 _ = v
             }
             """
-        #expect(errors(source) == [expected, .literalDoesntFit(type: "Int")])
+        #expect(errors(source) == [copy expected, .literalDoesntFit(type: "Int")])
     }
 
     // Names bind only inside a payload, so the name at a pattern's top level is still the local.
     @Test(arguments: ["n", "&n"])
-    func `a local named at a pattern's top level keeps its type in the arm`(pattern: String) {
+    func `a local named at a pattern's top level keeps its type in the arm`(pattern: borrowing String) {
         let source = """
             enum E { case on(Int), off }
             func f(_ e: &E, _ n: Int) {
@@ -474,7 +480,7 @@ struct EnumTests {
         "enum E { case idle, other\nstatic func idle(x: Int) -> Int { x }\nstatic func f() -> E { idle() } }",
         "func idle(x: Int) -> Int { x }\nenum E { case idle, other\nstatic func f() -> E { idle() } }",
     ])
-    func `a call of a case without a payload is reported wherever it is written`(source: String) {
+    func `a call of a case without a payload is reported wherever it is written`(source: borrowing String) {
         #expect(errors(source) == [.calledEmptyCase(name: "idle")])
     }
 
@@ -484,7 +490,7 @@ struct EnumTests {
         "func idle() -> Int { 1 }\nenum E { case idle, other\nstatic func f() -> Int { idle() } }",
         "enum E { case hit(Int), other\nstatic func hit(x: Int) -> E { hit(x) } }\nfunc f() -> E { E.hit(x: 1) }",
     ])
-    func `a call finds the functions that share the name of a case`(source: String) {
+    func `a call finds the functions that share the name of a case`(source: borrowing String) {
         #expect(errors(source) == [])
     }
 

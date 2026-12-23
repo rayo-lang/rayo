@@ -134,7 +134,7 @@ struct UnusedValueCheckerTests {
         "if c { n = 1\nreturn }\nn = 2",
         "while true { n = 1\nif c { break } }",
     ])
-    func `the last value stored through a payload's name counts as read`(arm: String) throws {
+    func `the last value stored through a payload's name counts as read`(arm: borrowing String) throws {
         let source = """
             enum Event { case hit(Int), none }
             func main() {
@@ -178,7 +178,7 @@ struct UnusedValueCheckerTests {
     ])
     func `a value stored through a payload's name is read by a later loop that never ends and reads the enum`(
         arm: borrowing String,
-        errors expected: [String],
+        errors expected: borrowing [String],
     ) throws {
         let source = """
             enum Event { case hit(Int), none }
@@ -194,7 +194,7 @@ struct UnusedValueCheckerTests {
                 while true { look(e) }
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     // The loop reads the payload of `outer` through its own name, `e`, and never `outer`.
@@ -208,7 +208,7 @@ struct UnusedValueCheckerTests {
     ])
     func `a value stored through a nested payload's name is read through the name of the payload around it`(
         read: borrowing String,
-        inner: (arm: String, errors: [String]),
+        inner: consuming (arm: String, errors: [String]),
     ) throws {
         let source = """
             enum Event { case hit(Int), none }
@@ -648,7 +648,7 @@ struct UnusedValueCheckerTests {
 
 /// A `main` that stores to element `i` of an array of 32 Ints on the path through the `i`th of `branches` `if`s, then
 /// borrows the whole array.
-private func conditionalStores(_ branches: Int) -> String {
+private func conditionalStores(_ branches: borrowing Int) -> String {
     let stores = (0..<branches).map { "    if c { a[\($0)] = 0 }" }
     return """
         func main() {
