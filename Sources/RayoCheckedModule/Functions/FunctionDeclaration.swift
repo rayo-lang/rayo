@@ -12,7 +12,11 @@ public struct FunctionDeclaration: Equatable, Sendable {
     public var owner: FunctionOwner
 
     public init(
-        name: String, module: ModuleName, parameters: [FunctionParameter], result: RayoType, kind: FunctionKind,
+        name: String,
+        module: ModuleName,
+        parameters: [FunctionParameter],
+        result: RayoType,
+        kind: FunctionKind,
         owner: FunctionOwner,
     ) {
         self.name = name
@@ -39,8 +43,11 @@ public struct FunctionDeclaration: Equatable, Sendable {
     /// The name alone, such as `boss` in `Enemy.boss`.
     public var ownName: String {
         switch owner {
-        case .module: baseName
-        case .staticFunction(let id), .method(let id): String(baseName.dropFirst(id.name.count + 1))
+        case .module:
+            baseName
+        case .staticFunction(let id),
+            .method(let id):
+            String(baseName.dropFirst(id.name.count + 1))
         }
     }
 
@@ -71,10 +78,14 @@ public enum FunctionKind: Equatable, Sendable {
     /// The text that starts the printed declaration. For a C function, this includes its C name.
     public var keyword: String {
         switch self {
-        case .written: "func"
-        case .primaryInitializer: "init"
-        case .enumCase: "case"
-        case .external(let symbol): "extern(c, \"\(symbol)\") func"
+        case .written:
+            "func"
+        case .primaryInitializer:
+            "init"
+        case .enumCase:
+            "case"
+        case .external(let symbol):
+            "extern(c, \"\(symbol)\") func"
         }
     }
 }
