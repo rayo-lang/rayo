@@ -10,7 +10,10 @@ func checked(_ source: borrowing String) throws -> IRModule {
 
 /// The errors the ownership checks report in `source`, in source order.
 func diagnostics(in source: borrowing String) throws -> [Diagnostic] {
+    // Lower the source, which must check.
     let program = try program(of: source)
+
+    // Run the checks for their errors alone.
     do {
         _ = try OwnershipChecker.check(program)
         return []

@@ -16,7 +16,7 @@ public enum OwnershipChecker {
             }
         }
 
-        // Keep the order of operations for errors at the same source position.
+        // Refuse the module if any body failed, with the errors of all of them in source order.
         guard errors.isEmpty else {
             throw OwnershipErrors(errors.inSourceOrder)
         }

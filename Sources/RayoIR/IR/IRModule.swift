@@ -6,7 +6,7 @@ public struct IRModule: Equatable, Sendable {
     /// The memory layout of each type in the module.
     public var types: TypeTable
     public var functions: FunctionTable
-    /// The body of each function that has one, and that semantic checking found no error in.
+    /// The body of each function that has one, and isn't tainted.
     public var bodies: [FunctionID: IRBody]
     /// What the module is built as, with the function that an executable starts at.
     public let product: Product

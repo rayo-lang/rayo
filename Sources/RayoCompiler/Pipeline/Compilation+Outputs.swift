@@ -1,5 +1,4 @@
 import RayoCheckedModule
-import RayoIR
 import RayoLLVM
 import RayoOwnership
 import RayoSema

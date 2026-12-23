@@ -42,10 +42,10 @@ public enum LLVMEmitter: ObjectCodeEmitter {
             return [Runtime.entryPoint]
         case .library:
             // Other modules call the functions this one declares, and not those of its dependencies.
-            let declared = program.definedFunctions
-                .map { [functions = program.functions] id, _ in functions[id] }
-                .filter { [name = program.name] function in function.module == name }
-            return Set(declared.map { Mangler.symbol(of: $0) })
+            let (name, functions) = (program.name, program.functions)
+            return Set(program.definedFunctions.compactMap { id, _ in
+                functions[id].module == name ? Mangler.symbol(of: functions[id]) : nil
+            })
         }
     }
 

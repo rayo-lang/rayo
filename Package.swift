@@ -246,8 +246,7 @@ let package = Package(
         ),
         .testTarget(name: "RayoCompilerTests", dependencies: [
             "LLVM",
-            "RayoCompiler", "RayoDiagnostics", "RayoIR", "RayoLLVM", "RayoOwnership", "RayoSema", "RayoSource",
-            "RayoSyntax",
+            "RayoCompiler", "RayoDiagnostics", "RayoLLVM", "RayoOwnership", "RayoSema", "RayoSource", "RayoSyntax",
         ]),
         .target(name: "ToolStandIn", path: "Tests/ToolStandIn"),
         .executableTarget(name: "tool-stand-in", dependencies: ["ToolStandIn"], path: "Tests/tool-stand-in"),
