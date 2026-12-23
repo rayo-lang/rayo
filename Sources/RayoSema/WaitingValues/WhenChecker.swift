@@ -38,6 +38,7 @@ struct WhenChecker: ~Copyable {
     }
 
     func statement(_ match: borrowing WhenExpr) -> [CheckedStmt]? {
+        // Check the arms, whose values a statement leaves unused.
         guard let arms = check(match, asStatement: true) else {
             return nil
         }
@@ -56,9 +57,12 @@ struct WhenChecker: ~Copyable {
     }
 
     func value(of match: borrowing WhenExpr) -> CheckedValue? {
+        // Check the arms, each of which gives the match a value.
         guard let arms = check(match, asStatement: false) else {
             return nil
         }
+
+        // The match gives the value of the arm its tests select.
         return joined(arms.branches, prefix: arms.prefix)
     }
 
@@ -155,6 +159,7 @@ struct WhenChecker: ~Copyable {
         var patterns: [Pattern] = []
         var signature: [String: RayoType]?
         for expression in arm.patterns {
+            // Find the case the pattern matches and the parts its names stand for.
             guard let pattern = pattern(expression, in: subject.place, of: subject.type) else {
                 return nil
             }
@@ -333,18 +338,21 @@ struct WhenChecker: ~Copyable {
         let test = CheckedExpr(kind: .binary(.equal, consume actual, consume tag), type: .bool, range: syntax.location)
         var result = Pattern(test: consume test, variant: variant, count: cases.count)
 
-        // A case written without its payload matches any.
+        // A case written without its payload matches any payload.
         if arguments == nil {
             result.parts = Array(repeating: .any, count: cases[index].fields.count)
         }
 
         // Match each value of the payload against its part.
         for (argument, field) in zip(arguments ?? [], cases[index].fields) {
+            // A label the pattern writes must be the one the case declares there.
             let offset = field - cases[index].fields.lowerBound
             if let label = argument.label, label != cases[index].labels[offset] {
                 errors.report(.invalidPattern(name: type.description), at: argument.location)
                 return nil
             }
+
+            // Match the part where it lies in the subject.
             let part = place.appending(.payload(variant, offset, range: argument.location))
             let fieldType = declarations.types.fields(of: id)[field].type
             guard add(argument.value, at: consume part, of: consume fieldType, to: &result) else {
@@ -371,12 +379,17 @@ struct WhenChecker: ~Copyable {
         // A literal matches the value it is equal to.
         case .boolLiteral,
             _ where part.isIntegerLiteral:
+            // The literal must be a value of the part's type.
             let expected = Expectation(copy type, at: .operand)
             guard let literal = expressions.check(part, expecting: expected) else {
                 return false
             }
+
+            // Test that the part is equal to it.
             let read = CheckedExpr(kind: .place(consume place, .lend), type: copy type, range: part.location)
             pattern.test = binary(.and, pattern.test, binary(.equal, consume read, literal))
+
+            // Record which of the type's values it covers.
             switch literal.kind {
             case .boolLiteral(let value):
                 pattern.parts.append(.choice(value ? 1 : 0, of: 2, parts: []))
@@ -391,9 +404,12 @@ struct WhenChecker: ~Copyable {
             }
         // Any other part is the pattern of an enum the payload holds.
         default:
+            // Check the pattern where the part lies.
             guard let nested = self.pattern(part, in: place, of: type) else {
                 return false
             }
+
+            // Add its test, its names and the case it covers to those of the pattern around it.
             pattern.test = binary(.and, pattern.test, nested.test)
             pattern.bindings += nested.bindings
             pattern.parts.append(.choice(Int128(nested.variant.index), of: Int128(nested.count), parts: nested.parts))
@@ -489,6 +505,8 @@ struct WhenChecker: ~Copyable {
             }
             owner = consume held
         }
+
+        // Take each part as the arm's names hold it.
         let use: PlaceUse = switch kind {
         case .refLet:
             .borrow
@@ -512,6 +530,7 @@ struct WhenChecker: ~Copyable {
                 let value = CheckedExpr(kind: .place(consume place, use), type: part.type, range: part.range)
                 bindings.append(.binding(local, at: part.range, consume value))
             }
+
             // The last pattern needs no test, since one of them matched.
             if tail.isEmpty {
                 tail = consume bindings
@@ -585,7 +604,7 @@ struct WhenChecker: ~Copyable {
                 then: consume branch,
                 otherwise: consume tail,
                 range: range,
-                in: declarations
+                in: declarations,
             )
             tail = IfValue.Branch(statements: [], end: .value(.waiting(consume value)))
         }
