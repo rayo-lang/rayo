@@ -16,6 +16,26 @@ struct ParameterTests {
         #expect(coveredText(reported, in: source) == covered)
     }
 
+    // The value is checked before the call finds the parameter or the field that takes it.
+    @Test(arguments: [
+        ("scaled(by: nope)", []),
+        ("scaled(nope)", [ErrorCode.argumentLabel(expected: .label("by"), found: .none)]),
+        ("Scale(nope)", [.argumentLabel(expected: .label("by"), found: .none)]),
+        ("Scale(by: 1, nope)", [.argumentNamesNoField(type: "Scale")]),
+    ])
+    func `a value that fails is reported once, ahead of its argument's label`(
+        call: consuming String,
+        labelErrors: consuming [ErrorCode],
+    ) {
+        let source = """
+            func main() { _ = \(call) }
+            func scaled(by: Int) -> Int { by * 2 }
+            struct Scale(var by: Int)
+            """
+        let expected = [.notDeclared(name: "nope")] + labelErrors
+        #expect(errors(source) == expected)
+    }
+
     @Test("a '&T' parameter is borrowed: it can't change, and an expression reads it", arguments: [
         ("func f(x: &Int) { x = 1 }", [ErrorCode.changeOfBorrowedParameter(name: "x", type: "Int")]),
         ("func f(x: &Int) { x += 1 }", [.changeOfBorrowedParameter(name: "x", type: "Int")]),
