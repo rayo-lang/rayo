@@ -80,16 +80,16 @@ public struct ToolStandIn: Codable {
             FileHandle.standardError.write(Data(text.utf8))
         // The file shows that the stand-in ran.
         case .touch(let url):
-            write("", to: url, as: path)
+            makeEmptyFile(at: url, as: path)
         // An argument the tool wasn't meant to be given fails the run, and says which.
         case .refuseArguments(let suffixes):
             if let refused = firstArgument(of: arguments, endingIn: suffixes) {
-                fail(path, "given '\(refused)'")
+                fail(as: path, "given '\(refused)'")
             }
         // A standard input that can't be read, or that holds something, fails the run, and says which.
         case .requireEmptyStandardInput:
             if let problem = standardInputProblem() {
-                fail(path, problem)
+                fail(as: path, problem)
             }
         }
     }
@@ -128,10 +128,10 @@ public struct ToolStandIn: Codable {
         do {
             try process.run()
         } catch {
-            fail(path, "can't run '\(tool.path)': \(error)", exitCode: 127)
+            fail(as: path, "can't run '\(tool.path)': \(error)", exitCode: 127)
         }
 
-        // A tool that a signal ended ends the stand-in by the same signal, as if the tool had run in its place.
+        // Wait for the tool, and end as it ended: by the signal that ended it, or with its exit code.
         process.waitUntilExit()
         if process.terminationReason == .uncaughtSignal {
             end(by: process.terminationStatus)
@@ -139,19 +139,19 @@ public struct ToolStandIn: Codable {
         Foundation.exit(process.terminationStatus)
     }
 
-    /// Writes `text` to the file at `url`, for the stand-in installed at `path`, which fails where it can't.
-    private static func write(_ text: String, to url: URL, as path: String) {
+    /// Makes an empty file at `url`, for the stand-in installed at `path`, which fails where it can't.
+    private static func makeEmptyFile(at url: URL, as path: String) {
         // `FileManager.createFile` renames a temporary file into place, and returns false unreported where Windows
         // refuses the rename, so the file is written in place.
         do {
-            try Data(text.utf8).write(to: url)
+            try Data().write(to: url)
         } catch {
-            fail(path, "can't write '\(url.path)': \(error)")
+            fail(as: path, "can't write '\(url.path)': \(error)")
         }
     }
 
     /// Ends the stand-in installed at `path` with `exitCode`, once it has written `problem` to standard error.
-    private static func fail(_ path: String, _ problem: String, exitCode: Int32 = 1) -> Never {
+    private static func fail(as path: String, _ problem: String, exitCode: Int32 = 1) -> Never {
         FileHandle.standardError.write(Data("\(path): \(problem)\n".utf8))
         Foundation.exit(exitCode)
     }

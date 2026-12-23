@@ -87,7 +87,9 @@ struct Toolchain {
     /// or fails as `rayoc` ended when it doesn't compile the file.
     private func runCompiler(_ arguments: [String]) async throws(CommandError) -> String {
         // Without `rayoc` there is nothing to compile with.
-        guard Self.isExecutableFile(compiler) else { throw .failed("can't find rayoc at '\(compiler.path)'") }
+        guard Self.isExecutableFile(compiler) else {
+            throw .failed("can't find rayoc at '\(compiler.path)'")
+        }
 
         // Run `rayoc`, and go on or stop as it ended.
         let run = try await runSendingOutput(compiler, arguments: arguments)
@@ -100,8 +102,10 @@ struct Toolchain {
             throw .compileFailed(exitCode: exitCode, errors: run.errors)
         // A `rayoc` that a signal or an exception ended couldn't say so, so `rayo` says how it ended.
         case .signaled, .raisedException:
-            throw .compileFailed(exitCode: run.termination.exitCode,
-                                 errors: run.errors + "rayo: rayoc \(run.termination)\n")
+            throw .compileFailed(
+                exitCode: run.termination.exitCode,
+                errors: run.errors + "rayo: rayoc \(run.termination)\n",
+            )
         }
     }
 
