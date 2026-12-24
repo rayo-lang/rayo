@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct MoveTests {
     @Test("a 'consume', an assignment and a 'return' move a local's value, in debug and in release",

@@ -103,7 +103,7 @@ struct ToolLookupTests {
             let first = directory.appendingPathComponent("first")
             let second = directory.appendingPathComponent("second")
             let linkTools = [first, second, first].map { LinkTools(clang: $0, lld: LinkTools.installed.lld) }
-            let result = await Driver.run(
+            let result = await rayoInThisProcess(
                 ["build", source],
                 compiler: builtProduct("rayoc"),
                 linkTools: linkTools,
@@ -125,7 +125,7 @@ struct ToolLookupTests {
             let first = directory.appendingPathComponent("first")
             let second = directory.appendingPathComponent("second")
             let linkTools = [first, second, first].map { LinkTools(clang: LinkTools.installed.clang, lld: $0) }
-            let result = await Driver.run(
+            let result = await rayoInThisProcess(
                 ["build", source],
                 compiler: builtProduct("rayoc"),
                 linkTools: linkTools,

@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 /// A struct that holds a struct. `Enemy` and `Stats` each lay `alive` out after its Ints, so an assignment that stores
 /// into the wrong element at either level changes another field.

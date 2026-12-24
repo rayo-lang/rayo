@@ -29,23 +29,50 @@ func rayo(
     running executable: consuming URL = builtProduct("rayo"),
 ) -> CommandResult {
     do {
-        // Give each output stream a file, so that neither fills up and stalls the run while the other is read.
-        let outputFile = try emptyFile(for: "stdout", in: directory)
-        let errorFile = try emptyFile(for: "stderr", in: directory)
-
         // Run `rayo` there, and give what it wrote.
-        let output = try FileHandle(forWritingTo: outputFile)
-        let errors = try FileHandle(forWritingTo: errorFile)
-        let exitCode = try runProcess(executable, arguments, in: directory, output: output, errors: errors)
-
-        // The files are read once this process holds them open no longer.
-        try output.close()
-        try errors.close()
-        return CommandResult(
-            exitCode: exitCode,
-            output: try String(contentsOf: outputFile, encoding: .utf8),
-            errors: try String(contentsOf: errorFile, encoding: .utf8),
+        let files = try OutputFiles(in: directory)
+        let exitCode = try runProcess(
+            executable,
+            arguments,
+            in: directory,
+            output: files.output,
+            errors: files.errors,
         )
+        return try files.result(exitCode: exitCode)
+    } catch {
+        // A test that expects any other result fails too.
+        Issue.record(error)
+        return CommandResult(exitCode: -1, output: "", errors: "")
+    }
+}
+
+/// Runs `rayo` with `arguments` in this process, with a `compiler`, an `environment` and `linkTools` of the test's
+/// own, and gives what it exits with and what it writes. The command has `input` for its standard input, which is
+/// empty unless given. A run that can't start is recorded as an issue, and gives exit code -1.
+func rayoInThisProcess(
+    _ arguments: consuming [String],
+    compiler: consuming URL,
+    input: consuming FileHandle = .nullDevice,
+    environment: consuming [String: String] = ProcessInfo.processInfo.environment,
+    linkTools: consuming [LinkTools] = [.installed],
+) async -> CommandResult {
+    do {
+        // Make the files the command writes to in a directory of their own.
+        let directory = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let files = try OutputFiles(in: directory)
+
+        // Run it on them, as the tool runs it on its own streams, and give what it wrote.
+        let exitCode = await Driver.run(
+            arguments,
+            compiler: compiler,
+            streams: StandardStreams(input: input, output: files.output, error: files.errors),
+            environment: environment,
+            linkTools: linkTools,
+        )
+        return try files.result(exitCode: exitCode)
     } catch {
         // A test that expects any other result fails too.
         Issue.record(error)
@@ -76,7 +103,7 @@ func rayoWritingToOneFile(
 }
 
 /// Makes an empty file in `directory` for a run's `stream` to be written to, and returns it.
-private func emptyFile(for stream: borrowing String, in directory: borrowing URL) throws -> URL {
+func emptyFile(for stream: borrowing String, in directory: borrowing URL) throws -> URL {
     // The name is this call's own: Windows won't rewrite a file while another process, such as a child of an earlier
     // call or a virus scanner, holds it open.
     let file = directory.appendingPathComponent(".rayo-\(UUID().uuidString)-\(stream)")

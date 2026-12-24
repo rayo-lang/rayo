@@ -1,21 +1,36 @@
 /// Why a `rayo` command stopped before it could finish.
 enum CommandError: Error, Equatable {
-    /// `rayoc` didn't compile the file, and exited with `exitCode` after writing `errors`.
-    case compileFailed(exitCode: Int32, errors: String)
-    /// `rayo` couldn't go on, for a reason its message gives, after `rayoc` wrote `errors`.
-    case failed(String, errors: String = "")
+    /// `rayoc` didn't compile the file, and ended as the termination says.
+    case compileFailed(Termination)
+    /// `rayo` couldn't go on, for the reason that the message gives.
+    case failed(String)
     /// The task that ran the command was cancelled.
     case cancelled
 
-    /// The same error, with `written`, which `rayoc` wrote before it, written first.
-    func after(_ written: String) -> CommandError {
+    /// The code that `rayo` exits with, which is the one of a `rayoc` that didn't compile the file.
+    var exitCode: Int32 {
         switch self {
-        case .compileFailed(let exitCode, let errors):
-            .compileFailed(exitCode: exitCode, errors: written + errors)
-        case .failed(let message, let errors):
-            .failed(message, errors: written + errors)
+        case .compileFailed(let termination):
+            termination.exitCode
+        case .failed, .cancelled:
+            1
+        }
+    }
+
+    /// What `rayo` says of the error, or nil where `rayoc` has said it all.
+    var message: String? {
+        switch self {
+        // A `rayoc` that exits on its own writes its errors first.
+        case .compileFailed(.exited):
+            nil
+        // One that a signal or an exception ended couldn't say so.
+        case .compileFailed(let termination):
+            "rayoc \(termination)"
+        case .failed(let reason):
+            reason
+        // Whoever cancelled the command knows why.
         case .cancelled:
-            .cancelled
+            "the command was cancelled"
         }
     }
 }

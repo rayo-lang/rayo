@@ -11,16 +11,12 @@ let stopRequests = StopRequests()
 // that file.
 let executable = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).resolvingSymlinksInPath()
 let environment = ProcessInfo.processInfo.environment
-let result = await Driver.run(
+let exitCode = await Driver.run(
     Array(CommandLine.arguments.dropFirst()),
     compiler: Driver.compiler(in: environment, beside: executable),
-    processOutput: .inherited,
+    streams: StandardStreams(),
     environment: environment,
     linkTools: Driver.linkTools(beside: executable),
     stopRequests: stopRequests,
 )
-
-// What can't be written has nowhere else to go, so a failed write leaves only the exit code.
-try? FileHandle.standardOutput.write(contentsOf: Data(result.output.utf8))
-try? FileHandle.standardError.write(contentsOf: Data(result.errors.utf8))
-exit(result.exitCode)
+exit(exitCode)

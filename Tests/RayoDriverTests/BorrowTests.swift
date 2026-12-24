@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct BorrowTests {
     // The place changes once the `ref let`s that borrow it are last used, and a parameter's part is borrowed in place.

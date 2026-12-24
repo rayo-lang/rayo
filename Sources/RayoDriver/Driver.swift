@@ -3,23 +3,24 @@ import RayoLLVMInstall
 
 /// Checks, builds and runs Rayo programs using the host toolchain.
 public enum Driver {
-    /// Runs a command with the supplied compiler and environment. Pass the arguments after `rayo` and list
-    /// linker locations in search order. Cancelling the task ends the process the command is running and removes its
-    /// temporary files. A command that one of `stopRequests` stops ends this process the same way.
+    /// Runs a command on `streams` with the supplied compiler and environment, and returns the code to exit with. Pass
+    /// the arguments after `rayo` and list linker locations in search order. Cancelling the task ends the process the
+    /// command is running and removes its temporary files. A command that one of `stopRequests` stops ends this process
+    /// the same way.
     public static func run(
         _ arguments: consuming [String],
         compiler: consuming URL,
-        processOutput: consuming ProcessOutput = .captured,
+        streams: consuming StandardStreams,
         environment: consuming [String: String] = ProcessInfo.processInfo.environment,
         linkTools: consuming [LinkTools] = [.installed],
         stopRequests: consuming StopRequests? = nil,
-    ) async -> CommandResult {
+    ) async -> Int32 {
         // Handle help and invalid arguments before starting any tools.
         let invocation: DriverInvocation
         do {
             invocation = try DriverInvocation(arguments)
         } catch {
-            return DriverInvocation.message(for: error)
+            return DriverInvocation.report(error, on: streams)
         }
 
         // Configure the host tools with the selected linker and process settings.
@@ -27,26 +28,35 @@ public enum Driver {
             compiler: compiler,
             linkTools: linkTools,
             linker: invocation.linker,
-            output: processOutput,
+            streams: copy streams,
             environment: environment,
             stopRequests: copy stopRequests,
         )
         let command = CommandRun(invocation: consume invocation, toolchain: consume toolchain)
 
         // Run the command, letting a request to stop cancel it.
-        guard let stopRequests else {
-            return await result(of: command)
+        let result = if let stopRequests {
+            await stopRequests.run { await command.result() }
+        } else {
+            await command.result()
         }
-        return await stopRequests.run { await result(of: command) }
+
+        // Give the code the command ends with, or say why it stopped.
+        return switch result {
+        case .success(let exitCode):
+            exitCode
+        case .failure(let error):
+            report(error, on: streams)
+        }
     }
 
-    /// Runs `command`, and returns what `rayo` gives, whether the command finishes or stops with an error.
-    private static func result(of command: borrowing CommandRun) async -> CommandResult {
-        do {
-            return try await command.result()
-        } catch {
-            return result(of: error)
+    /// Writes why a command stopped with `error` to `streams`, unless `rayoc` has said it, and returns the code that
+    /// `rayo` exits with.
+    private static func report(_ error: borrowing CommandError, on streams: borrowing StandardStreams) -> Int32 {
+        if let message = error.message {
+            streams.writeError("rayo: \(message)\n")
         }
+        return error.exitCode
     }
 
     /// Returns the `rayoc` that `rayo` compiles with: the one `RAYOC` in `environment` names, or else the one
@@ -75,7 +85,13 @@ public enum Driver {
         var invocation: DriverInvocation
         var toolchain: Toolchain
 
-        func result() async throws(CommandError) -> CommandResult {
+        /// Runs the command, and returns the code that `rayo` exits with, or why the command stopped.
+        func result() async -> Result<Int32, CommandError> {
+            await Result { () async throws(CommandError) in try await run() }
+        }
+
+        /// Runs the command, and returns the code that `rayo` exits with.
+        private func run() async throws(CommandError) -> Int32 {
             switch invocation.command {
             case .check:
                 try await check()
@@ -86,39 +102,30 @@ public enum Driver {
             }
         }
 
-        /// Return the compiler's diagnostics without producing an executable.
-        private func check() async throws(CommandError) -> CommandResult {
-            let errors = try await toolchain.check(invocation.path)
-            return CommandResult(exitCode: 0, output: "", errors: errors)
+        /// Checks the file without producing an executable, and returns the exit code of a file without errors.
+        private func check() async throws(CommandError) -> Int32 {
+            try await toolchain.check(invocation.path)
+            return 0
         }
 
-        /// Compiles the file to an executable beside it, and writes nothing but what `rayoc` wrote.
-        private func build() async throws(CommandError) -> CommandResult {
+        /// Compiles the file to an executable beside it, and returns the exit code of a build that worked.
+        private func build() async throws(CommandError) -> Int32 {
             // Validate the destination before compiling.
             let executable = try executable(building: invocation.path)
 
             // Link while the temporary object file still exists.
-            let compiled = try await toolchain.compile(invocation.path, mode: invocation.mode) {
+            try await toolchain.compile(invocation.path, mode: invocation.mode) {
                 objectFile throws(CommandError) in try await toolchain.link(objectFile, to: executable)
             }
-
-            // A successful build can still produce warnings.
-            return CommandResult(exitCode: 0, output: "", errors: compiled.errors)
+            return 0
         }
 
-        /// Forward the program's output and exit status.
-        private func runProgram() async throws(CommandError) -> CommandResult {
-            // Run the temporary executable before the toolchain removes it.
-            let compiled = try await toolchain.compile(invocation.path, mode: invocation.mode) {
+        /// Compiles the file and runs the program, and returns its exit code.
+        private func runProgram() async throws(CommandError) -> Int32 {
+            // Link and run the program while the temporary object file still exists.
+            try await toolchain.compile(invocation.path, mode: invocation.mode) {
                 objectFile throws(CommandError) in try await toolchain.linkAndRun(objectFile)
             }
-
-            // Show compiler warnings before the program's own error output.
-            return CommandResult(
-                exitCode: compiled.value.exitCode,
-                output: compiled.value.output,
-                errors: compiled.errors + compiled.value.errors,
-            )
         }
 
         /// Returns the executable for the source at `path`: the same path without `.rayo`, and on Windows with
@@ -137,21 +144,6 @@ public enum Driver {
 
             // Keep the source directory and use the platform's executable suffix.
             return URL(fileURLWithPath: Executable.fileName(String(path.dropLast(".rayo".count))))
-        }
-    }
-
-    /// Returns what `rayo` gives when a command stops with `error`.
-    private static func result(of error: consuming CommandError) -> CommandResult {
-        switch error {
-        // A file `rayoc` didn't compile ends the command as `rayoc` ended, with its errors.
-        case .compileFailed(let exitCode, let errors):
-            CommandResult(exitCode: exitCode, output: "", errors: errors)
-        // A reason of rayo's own is shown as its message, after what `rayoc` wrote.
-        case .failed(let message, let errors):
-            CommandResult(exitCode: 1, output: "", errors: errors + "rayo: \(message)\n")
-        // Whoever cancelled the command knows why.
-        case .cancelled:
-            CommandResult(exitCode: 1, output: "", errors: "rayo: the command was cancelled\n")
         }
     }
 }

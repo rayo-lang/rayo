@@ -47,17 +47,20 @@ struct DriverInvocation {
         linker = options.linkers.first ?? BuildOptions.defaultLinker
     }
 
-    static func message(for error: borrowing any Error) -> CommandResult {
+    /// Writes the help that `error` asks for, or what is wrong with the arguments, to `streams`, and returns the code
+    /// that `rayo` exits with.
+    static func report(_ error: borrowing any Error, on streams: borrowing StandardStreams) -> Int32 {
         // End the message on its own line, including the top-level help screen.
         let text = Rayo.fullMessage(for: copy error)
         let message = text.hasSuffix("\n") ? text : text + "\n"
 
         // Send help to standard output and invalid arguments to standard error.
-        return if Rayo.exitCode(for: copy error) == .success {
-            CommandResult(exitCode: 0, output: message, errors: "")
-        } else {
-            CommandResult(exitCode: 2, output: "", errors: message)
+        guard Rayo.exitCode(for: copy error) == .success else {
+            streams.writeError(message)
+            return 2
         }
+        streams.writeOutput(message)
+        return 0
     }
 
     private struct Rayo: ParsableCommand {

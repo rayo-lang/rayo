@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-import RayoDriver
 
 struct OutputFileTests {
     @Test func `rayo runs in a directory whose earlier run's files are still open for writing`() throws {

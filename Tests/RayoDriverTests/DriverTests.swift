@@ -38,7 +38,7 @@ private func result(
     return try await withTemporaryDirectory { directory in
         let source = try save("func main() {}", as: "main.rayo", in: directory)
         let compiler = try install(standIn, as: "rayoc", in: directory)
-        return await Driver.run([copy command, source], compiler: compiler)
+        return await rayoInThisProcess([copy command, source], compiler: compiler)
     }
 }
 
@@ -46,7 +46,7 @@ struct DriverTests {
     @Test(arguments: [[], ["check"], ["build"], ["run"]])
     func `help describes only options available to the command`(command: borrowing [String]) async {
         // Ask for the help, which goes to standard output and ends its last line.
-        let result = await Driver.run(command + ["--help"], compiler: noCompiler)
+        let result = await rayoInThisProcess(command + ["--help"], compiler: noCompiler)
         #expect(result.exitCode == 0)
         #expect(result.errors.isEmpty)
         #expect(result.output.contains("USAGE: rayo"))
@@ -85,7 +85,7 @@ struct DriverTests {
     ])
     func usage(arguments: consuming [String]) async {
         // Run the arguments.
-        let result = await Driver.run(arguments, compiler: noCompiler)
+        let result = await rayoInThisProcess(arguments, compiler: noCompiler)
 
         // The usage goes to standard error, after what is wrong.
         #expect(result.exitCode == 2)
@@ -97,7 +97,7 @@ struct DriverTests {
     @Test("a linker rayo doesn't know is rejected", arguments: ["gold", "", "LLD"])
     func unknownLinker(name: borrowing String) async {
         // Ask for the linker.
-        let result = await Driver.run(["build", "--linker=\(name)", "a.rayo"], compiler: noCompiler)
+        let result = await rayoInThisProcess(["build", "--linker=\(name)", "a.rayo"], compiler: noCompiler)
         #expect(result.exitCode == 2)
         #expect(result.errors.contains("--linker"))
 
@@ -112,7 +112,7 @@ struct DriverTests {
 
     @Test("a command that has to compile fails without its rayoc", arguments: ["check", "build", "run"])
     func compilerMissing(command: borrowing String) async {
-        #expect(await Driver.run([copy command, "a.rayo"], compiler: noCompiler) ==
+        #expect(await rayoInThisProcess([copy command, "a.rayo"], compiler: noCompiler) ==
             CommandResult(exitCode: 1, output: "", errors: "rayo: can't find rayoc at '\(noCompiler.path)'\n"))
     }
 
@@ -145,7 +145,7 @@ struct DriverTests {
             let compiler = try notingCompiler(in: directory)
 
             // The note is all that standard error gets.
-            #expect(await Driver.run([copy command, source], compiler: compiler) ==
+            #expect(await rayoInThisProcess([copy command, source], compiler: compiler) ==
                 CommandResult(exitCode: 0, output: copy output, errors: "rayoc: a note\n"))
         }
     }
@@ -162,7 +162,7 @@ struct DriverTests {
             let linkTools = LinkTools(clang: clang, lld: LinkTools.installed.lld)
 
             // The note comes before the missing clang.
-            let result = await Driver.run(
+            let result = await rayoInThisProcess(
                 [copy command, source],
                 compiler: compiler,
                 linkTools: [linkTools],
@@ -284,19 +284,31 @@ struct DriverTests {
     }
     #endif
 
-    @Test func `a rayoc whose output rayo captures reads its standard input from the null device`() async throws {
+    @Test func `clang reads nothing of the command's standard input, which the program it links reads`() async throws {
         try await withTemporaryDirectory { directory in
-            // Compile with a `rayoc` that fails where it reads anything.
-            let source = try save("func main() {}", as: "main.rayo", in: directory)
-            let compiler = try install(
-                ToolStandIn([.requireEmptyStandardInput], then: .exit(0)),
-                as: "rayoc",
-                in: directory,
+            // Link with a clang that fails where it reads anything.
+            let standIn = ToolStandIn(
+                [.requireEmptyStandardInput],
+                then: .handOff(toToolAt: LinkTools.installed.clang),
             )
+            let clang = try install(standIn, as: "clang", in: directory)
 
-            // It reads nothing.
-            #expect(await Driver.run(["check", source], compiler: compiler) ==
-                CommandResult(exitCode: 0, output: "", errors: ""))
+            // Save a program that prints the first byte it reads.
+            let program = """
+                extern(c) func getchar() -> CInt
+                func main() { print(Int(unsafe getchar())) }
+                """
+            let source = try save(program, as: "main.rayo", in: directory)
+
+            // Run it on a file that starts with an A.
+            let input = try save("A", as: "input", in: directory)
+            let result = await rayoInThisProcess(
+                ["run", source],
+                compiler: builtProduct("rayoc"),
+                input: try FileHandle(forReadingFrom: URL(fileURLWithPath: input)),
+                linkTools: [LinkTools(clang: clang, lld: LinkTools.installed.lld)],
+            )
+            #expect(result == CommandResult(exitCode: 0, output: "65\n", errors: ""))
         }
     }
 

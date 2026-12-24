@@ -100,7 +100,7 @@ private func runEmptyMain(
     // Run the program from a directory of its own.
     return try await withTemporaryDirectory { directory in
         let source = try save("func main() {}", as: "main.rayo", in: directory)
-        return await Driver.run(["run"] + options + [source], compiler: compiler, linkTools: places)
+        return await rayoInThisProcess(["run"] + options + [source], compiler: compiler, linkTools: places)
     }
 }
 
@@ -216,7 +216,7 @@ struct BuildTests {
     ])
     func nameRequired(path: borrowing String, message: borrowing String) async {
         // No file exists at the path, so a check that let the path through would fail without writing anything.
-        #expect(await Driver.run(["build", copy path], compiler: compiler) ==
+        #expect(await rayoInThisProcess(["build", copy path], compiler: compiler) ==
             CommandResult(exitCode: 1, output: "", errors: "rayo: \(message)\n"))
     }
 
@@ -273,23 +273,6 @@ struct BuildTests {
             CommandResult(exitCode: 1, output: "", errors: copy errors))
     }
 
-    @Test func `a program whose captured output isn't UTF-8 has each such byte replaced`() async throws {
-        try await withTemporaryDirectory { directory in
-            // Have the program write one byte, 0xE9, which begins a character that never ends.
-            let program = """
-                extern(c) func putchar(_ character: CInt) -> CInt
-                func main() {
-                    _ = unsafe putchar(233)
-                }
-                """
-            let source = try save(program, as: "main.rayo", in: directory)
-
-            // Run it with its output captured.
-            let result = await Driver.run(["run", source], compiler: compiler)
-            #expect(result == CommandResult(exitCode: 0, output: "\u{FFFD}", errors: ""))
-        }
-    }
-
     @Test("rayoc compiles the program itself, and clang only links it")
     func clangOnlyLinks() async throws {
         try await withTemporaryDirectory { directory in
@@ -303,7 +286,7 @@ struct BuildTests {
 
             // A program linked by it runs.
             let source = try save("func main() { print(42) }", as: "main.rayo", in: directory)
-            let result = await Driver.run(["run", source], compiler: compiler, linkTools: [tools])
+            let result = await rayoInThisProcess(["run", source], compiler: compiler, linkTools: [tools])
             #expect(result == CommandResult(exitCode: 0, output: "42\n", errors: ""))
         }
     }
@@ -329,7 +312,7 @@ struct BuildTests {
             // Build with it.
             let source = try save("func main() { print(42) }", as: "answer.rayo", in: directory)
             let tools = LinkTools(clang: LinkTools.installed.clang, lld: lld)
-            let result = await Driver.run(["build"] + options + [source], compiler: compiler, linkTools: [tools])
+            let result = await rayoInThisProcess(["build"] + options + [source], compiler: compiler, linkTools: [tools])
             #expect(result == CommandResult(exitCode: 0, output: "", errors: ""))
 
             // The executable runs on this host.
@@ -380,7 +363,7 @@ struct BuildTests {
 
             // Run a program with it first on the search path.
             let source = try save("func main() { print(42) }", as: "main.rayo", in: directory)
-            let result = await Driver.run(
+            let result = await rayoInThisProcess(
                 ["run", "--linker=platform", source],
                 compiler: compiler,
                 environment: environment(searchingFirst: directory),
@@ -454,15 +437,6 @@ struct BuildTests {
         }
     }
 
-    @Test("a run whose output is the terminal's ends with the program's exit status")
-    func attached() async throws {
-        try await withTemporaryDirectory { directory in
-            let source = try save("func main() { print(1 / 0) }", as: "main.rayo", in: directory)
-            let result = await Driver.run(["run", source], compiler: compiler, processOutput: .inherited)
-            #expect(result == CommandResult(exitCode: ProgramRuntime.panicExitCode, output: "", errors: ""))
-        }
-    }
-
     // Windows ends a process by an exception, not a signal.
     #if os(Windows)
     @Test("a run that an exception ends ends with the exception's code")
@@ -476,7 +450,7 @@ struct BuildTests {
             let source = try save(program, as: "main.rayo", in: directory)
 
             // It overflows the stack, which Windows reports as the exception 0xC00000FD.
-            let result = await Driver.run(["run", "--debug", source], compiler: compiler)
+            let result = await rayoInThisProcess(["run", "--debug", source], compiler: compiler)
             #expect(result == CommandResult(exitCode: stackOverflowExitCode, output: "", errors: ""))
         }
     }
@@ -505,7 +479,7 @@ struct BuildTests {
         // The program ends where the stack does.
         try await withTemporaryDirectory { directory in
             let path = try save(source, as: "main.rayo", in: directory)
-            #expect(await Driver.run(["run"] + mode + [path], compiler: compiler) ==
+            #expect(await rayoInThisProcess(["run"] + mode + [path], compiler: compiler) ==
                 CommandResult(exitCode: stackOverflowExitCode, output: "", errors: ""))
         }
     }

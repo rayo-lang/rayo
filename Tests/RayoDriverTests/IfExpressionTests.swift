@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct IfExpressionTests {
     @Test("a 'let' binds the value of the branch that runs, in debug and in release",

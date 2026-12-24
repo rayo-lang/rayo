@@ -31,7 +31,9 @@ public final class StopRequests: Sendable {
 
     /// Runs `command` to its end, and returns its result. Where a request stopped the command, the process ends
     /// instead.
-    func run(_ command: consuming @escaping @Sendable () async -> CommandResult) async -> CommandResult {
+    func run(
+        _ command: consuming @escaping @Sendable () async -> Result<Int32, CommandError>,
+    ) async -> Result<Int32, CommandError> {
         // Start the command, so that a request from now on cancels it.
         let running = state.withLock { state in
             let running = Task(operation: command)
@@ -81,7 +83,7 @@ public final class StopRequests: Sendable {
     /// Stops what `rayo` is doing, as `request` asks.
     private func receive(_ request: consuming StopRequest) {
         // Find the command to cancel.
-        let command = state.withLock { state -> Task<CommandResult, Never>? in
+        let command = state.withLock { state -> Task<Result<Int32, CommandError>, Never>? in
             switch state {
             // Without a command there is nothing to clean up.
             case .idle:
@@ -105,7 +107,7 @@ extension StopRequests {
     /// What `rayo` is doing when a request comes.
     private enum State {
         case idle
-        case running(Task<CommandResult, Never>)
+        case running(Task<Result<Int32, CommandError>, Never>)
         case stopping(StopRequest)
     }
 }
