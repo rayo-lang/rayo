@@ -23,6 +23,8 @@ How a change reaches `main` on `rayo-lang/rayo`: the branch it is made on, its c
 
 ## Stacked pull requests
 
+**A stack holds at most 10 pull requests, and at most two stacks are open on `rayo-lang/rayo` at a time, whoever opened them.** Every open pull request adds to the wait for the same CI runners, and a stack that merges whole waits for the slowest of its runs. A pull request that would pass either limit waits on its branch, unopened, until a merge makes room. Its review goes ahead meanwhile, with the drafted title and body in place of the pull request's number. Where that merge isn't yours to make, hand back and say which limit the work waits on. Beside a full stack, work that doesn't build on it can still start the second.
+
 A change that builds on an open pull request is **stacked** on it: its base is the branch below it, and the stack's branches are kept with `gh stack` (`gh extension install github/gh-stack`), so that a change in one reaches every branch above it. `gh stack <command> --help` says what each command does; this is what it doesn't:
 
 - **Start:** `gh stack init <branch> …`, bottom to top, adopts the branches, and `gh stack add <branch>` starts the next. Each pull request opens as `create-pr` says, and `gh stack link <pr> <pr> …` then links them. `gh stack submit` would open them with generated titles and bodies, not create-pr's.
