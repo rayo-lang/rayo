@@ -20,9 +20,12 @@ struct ImplicitMember {
 
     /// Whether an expected type can supply an array initializer or enum case.
     static func isSupported(in type: borrowing RayoType) -> Bool {
+        // An enum has cases.
         if case .named(.structure(let id)) = copy type, case .enumeration = id.kind {
             return true
         }
+
+        // An array has initializers.
         if case .array = copy type {
             return true
         }
@@ -40,9 +43,12 @@ extension ImplicitMember: TypeWaitingValue {
     /// What the member's name finds among the members of `type`, or nil where `type` has none of the name, or where a
     /// member of it can't be written without the type's name.
     fileprivate func found(in type: borrowing RayoType, among declarations: borrowing Declarations) -> TypeMember? {
+        // Any other type takes no member without its name.
         guard Self.isSupported(in: type) else {
             return nil
         }
+
+        // Look among the type's own members.
         return declarations.typeMember(named: name, of: copy type)
     }
 
@@ -67,7 +73,8 @@ extension ImplicitMember: TypeWaitingValue {
     }
 
     /// Whether the arguments fit an enum case or an initializer of the expected type.
-    func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
+    func fits(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
+        // Find the functions that may take the arguments.
         let candidates: [Signature]
         switch found(in: type, among: declarations) {
         // Nothing says what a member that failed to parse takes.
@@ -97,12 +104,12 @@ extension ImplicitMember: TypeWaitingValue {
         }
     }
 
-    func settled(toward type: RayoType?, by expressions: ExpressionChecker) -> CheckedExpr? {
-        ImplicitMemberChecker(expressions: expressions).settled(self, toward: type)
+    func settled(toward type: borrowing RayoType?, by expressions: borrowing ExpressionChecker) -> CheckedExpr? {
+        ImplicitMemberChecker(expressions: copy expressions).settled(self, toward: type)
     }
 
     /// Reports the arguments' errors, and not the member's own, whose type the failed expression would have given.
-    func reportErrors(by expressions: ExpressionChecker) {
+    func reportErrors(by expressions: borrowing ExpressionChecker) {
         expressions.reportSettlingErrors(of: argumentValues)
     }
 }
@@ -115,9 +122,9 @@ private struct ImplicitMemberChecker {
     private var errors: ErrorList { expressions.module.errors }
 
     /// Settles `member` to the member of `type` it names, reporting it where `type` is nil or has no such member.
-    func settled(_ member: ImplicitMember, toward type: RayoType?) -> CheckedExpr? {
+    func settled(_ member: borrowing ImplicitMember, toward type: borrowing RayoType?) -> CheckedExpr? {
         // A position that gives no type gives no type to find the member in.
-        guard let type else {
+        guard let type = copy type else {
             return failed(member, reporting: .implicitMemberWithoutType(name: member.name), at: member.nameRange)
         }
 
@@ -127,6 +134,7 @@ private struct ImplicitMemberChecker {
             return failed(member, reporting: code, at: member.nameRange)
         }
 
+        // Make a value by what the name finds.
         switch member.found(in: type, among: expressions.module.declarations) {
         // A member that failed to parse was reported there, so its use fails, tainting its body.
         case .failed?:
@@ -153,9 +161,12 @@ private struct ImplicitMemberChecker {
 
     /// Checks `member`, which names `enumCase`, as the value of the case, made from its payload where it has one.
     private func value(of enumCase: borrowing CaseMember, namedBy member: borrowing ImplicitMember) -> CheckedExpr? {
+        // A case without a payload is a value, which takes no arguments.
         if enumCase.isEmpty && member.arguments != nil {
-            return failed(copy member, reporting: .calledEmptyCase(name: member.name))
+            return failed(member, reporting: .calledEmptyCase(name: member.name))
         }
+
+        // Call the case with its payload.
         return CallChecker(expressions: expressions).call(
             among: [enumCase.signature],
             named: member.name,
@@ -166,21 +177,28 @@ private struct ImplicitMemberChecker {
 
     /// Reports that `type` has no member that `member` may name, and returns nil.
     private func missing(_ member: borrowing ImplicitMember, in type: borrowing RayoType) -> CheckedExpr? {
+        // Name the member and the type in the error.
         let code = ErrorCode.noSuchMember(type: expressions.typeName(of: copy type), name: member.name)
-        return failed(copy member, reporting: code, at: member.nameRange)
+        return failed(member, reporting: code, at: member.nameRange)
     }
 
     /// Checks `member`, which names `initializers`, as a call of one of them.
-    private func initializerCall(_ member: ImplicitMember, of initializers: TypeMember.Initializers) -> CheckedExpr? {
+    private func initializerCall(
+        _ member: borrowing ImplicitMember,
+        of initializers: borrowing TypeMember.Initializers,
+    ) -> CheckedExpr? {
         // An initializer makes a value only when it is called.
         guard let arguments = member.arguments else {
             return failed(member, reporting: .uncalledInitializer)
         }
+
         // An array's `.init(each:)`, which calls a function for each element, is an initializer of the language
         // that rayoc doesn't build, so it is reported as unsupported rather than as a call that fits no initializer.
         if arguments.count == 1, arguments[0].label == "each" {
             return failed(member, reporting: .unsupportedEachInitializer)
         }
+
+        // Call the initializer that the arguments fit.
         return CallChecker(expressions: expressions)
             .call(initializers, named: ".\(member.name)", passing: arguments, in: member.range)
     }
@@ -188,11 +206,14 @@ private struct ImplicitMemberChecker {
     /// Reports `code` at `range`, or at the whole member where there is none, settles `member`'s arguments for their
     /// own errors, and returns nil.
     private func failed(
-        _ member: ImplicitMember,
-        reporting code: ErrorCode,
-        at range: SourceLocation? = nil,
+        _ member: borrowing ImplicitMember,
+        reporting code: consuming ErrorCode,
+        at range: consuming SourceLocation? = nil,
     ) -> CheckedExpr? {
+        // Report the member's error first.
         errors.report(code, at: range ?? member.range)
+
+        // Report its arguments' own.
         expressions.reportSettlingErrors(of: member.argumentValues)
         return nil
     }

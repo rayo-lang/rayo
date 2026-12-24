@@ -5,7 +5,7 @@ import RayoSource
 extension ExpressionChecker {
     /// The value of `place`, which the source writes at `range`, as an operand takes it: a temporary's own value, or
     /// the place's, as a bare place given to an operand gives it.
-    func value(at place: TypedPlace, writtenAt range: SourceLocation) -> CheckedExpr? {
+    func value(at place: consuming TypedPlace, writtenAt range: borrowing SourceLocation) -> CheckedExpr? {
         // The whole of a temporary is the value it holds.
         if place.place.steps.isEmpty, case .temporary(let value) = place.place.root {
             return value
@@ -17,7 +17,7 @@ extension ExpressionChecker {
 
     /// `bare` as `position` takes it, with the error the position gives it reported, or nil where the position refuses
     /// it.
-    func given(_ bare: BarePlace, to position: Position) -> CheckedExpr? {
+    func given(_ bare: borrowing BarePlace, to position: borrowing Position) -> CheckedExpr? {
         // A place in a temporary, such as `makeEnemy().pos`, is a value, which the position takes or refuses as it
         // does any other.
         if bare.place.liesInTemporary,
@@ -36,7 +36,7 @@ extension ExpressionChecker {
     /// `value`, which no local holds, as `position` takes it, with what the position can't take of it reported. A
     /// parameter that borrows its argument for change takes only a place lent with `mutable`, so it refuses the value,
     /// and gives nil.
-    func taken(_ value: CheckedExpr, by position: Position) -> CheckedExpr? {
+    func taken(_ value: consuming CheckedExpr, by position: borrowing Position) -> CheckedExpr? {
         takesValue(at: value.range, inTemporaryAt: value.range, by: position) ? value : nil
     }
 
@@ -96,7 +96,7 @@ extension ExpressionChecker {
     }
 
     /// Reports `error` at `range`, keeping the body's meaning where the error says it does.
-    private func report(_ error: PlaceError, at range: SourceLocation) {
+    private func report(_ error: consuming PlaceError, at range: consuming SourceLocation) {
         if error.keepsMeaning {
             module.errors.reportKeepingMeaning(error.code, at: range)
         } else {
@@ -119,7 +119,7 @@ extension ExpressionChecker {
     /// `lent`, a `&` of a place, as it stands where a position expects what `expected` names. The argument of a
     /// parameter that borrows, and a `ref let`'s value, take the place itself, where a local holds it. Reports the `&`
     /// anywhere else.
-    func lent(_ lent: LentPlace, to expected: Expectation) -> CheckedExpr? {
+    func lent(_ lent: borrowing LentPlace, to expected: borrowing Expectation) -> CheckedExpr? {
         switch expected.position {
         case .argument(let parameter):
             self.lent(lent, to: parameter, expected)
@@ -155,7 +155,11 @@ extension ExpressionChecker {
     /// borrows takes the place itself, where a local holds it. One that owns its argument reports the `&`, since
     /// nothing written says whether the call copies the place's value or moves it, and one that borrows it for change
     /// reports it as a place written without its `mutable`.
-    private func lent(_ lent: LentPlace, to parameter: ArgumentParameter, _ expected: Expectation) -> CheckedExpr? {
+    private func lent(
+        _ lent: borrowing LentPlace,
+        to parameter: borrowing ArgumentParameter,
+        _ expected: borrowing Expectation,
+    ) -> CheckedExpr? {
         switch parameter.convention {
         case .borrowed:
             heldPlace(of: lent, fitting: expected, as: .lend)
@@ -171,14 +175,14 @@ extension ExpressionChecker {
 
     /// The type of `parameter`, which takes a value of `type`, as an error names it: after the reference the
     /// parameter takes, such as `mutable &Enemy`.
-    private func spelling(of parameter: ArgumentParameter, _ type: RayoType) -> String {
+    private func spelling(of parameter: borrowing ArgumentParameter, _ type: borrowing RayoType) -> String {
         parameter.convention.reference + "\(typeName(of: type))"
     }
 
     /// `lent`, a `mutable` of a place, where a position expects what `expected` names. A parameter that borrows its
     /// argument for change, and a `ref var`, take the place. Any other parameter reports the `mutable` with the type
     /// it takes, and any other position reports it as unsupported.
-    func mutablyLent(_ lent: MutablyLentPlace, to expected: Expectation) -> CheckedExpr? {
+    func mutablyLent(_ lent: borrowing MutablyLentPlace, to expected: borrowing Expectation) -> CheckedExpr? {
         switch expected.position {
         case .argument(let parameter) where parameter.convention == .mutable:
             referenceFitted(lent.placeExpression, to: expected)
@@ -207,7 +211,11 @@ extension ExpressionChecker {
 
     /// The place that `lent` lends, as a value of the type `expected` names that its position makes `use` of, where no
     /// temporary holds it. A `&` of a temporary is reported as unsupported.
-    private func heldPlace(of lent: LentPlace, fitting expected: Expectation, as use: PlaceUse) -> CheckedExpr? {
+    private func heldPlace(
+        of lent: borrowing LentPlace,
+        fitting expected: borrowing Expectation,
+        as use: consuming PlaceUse,
+    ) -> CheckedExpr? {
         // Lending a temporary isn't supported, so report the `&`.
         guard !lent.place.liesInTemporary else {
             return refused(.unsupportedLentValue, at: lent.range)
@@ -219,7 +227,7 @@ extension ExpressionChecker {
 
     /// Reports `code` at `range`, where a position refuses the value the source writes there, and returns nil in its
     /// place.
-    private func refused(_ code: ErrorCode, at range: SourceLocation) -> CheckedExpr? {
+    private func refused(_ code: consuming ErrorCode, at range: consuming SourceLocation) -> CheckedExpr? {
         module.errors.report(code, at: range)
         return nil
     }

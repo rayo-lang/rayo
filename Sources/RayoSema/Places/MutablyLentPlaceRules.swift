@@ -12,7 +12,7 @@ struct MutablyLentPlaceRules {
 }
 
 extension MutablyLentPlaceRules: ChangeablePlaceRules {
-    func error(naming nonPlace: NonPlaceName, _ name: String) -> ErrorCode {
+    func error(naming nonPlace: consuming NonPlaceName, _ name: consuming String) -> ErrorCode {
         expressions.error(naming: nonPlace, name)
     }
 
@@ -20,12 +20,12 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
     var change: PlaceChange { .modify }
 
     /// Refuses a `let` alike whole and part by part.
-    func refusal(toChangeLet name: String) -> ErrorCode {
+    func refusal(toChangeLet name: consuming String) -> ErrorCode {
         .mutableOfLet(name: name)
     }
 
     /// Refuses a part of a `ref let` as an assignment into it is refused.
-    func refusal(toChangeReferenceLet name: String, holdsParts: Bool) -> ErrorCode {
+    func refusal(toChangeReferenceLet name: consuming String, holdsParts: consuming Bool) -> ErrorCode {
         holdsParts ? .changeOfPartOfLet(name: name) : .mutableOfReferenceLet(name: name)
     }
 
@@ -36,14 +36,22 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
         let steps = place.steps.span
         for step in steps.indices {
             switch steps[step] {
+            // A `let` field refuses the change of anything in it.
             case .field(let index, let range):
                 let field = expressions.module.declarations.types.fields(of: structID(of: type))[index]
-                if field.kind == .let { return (.changeOfLetField(field: field.name), range) }
+                if field.kind == .let {
+                    return (.changeOfLetField(field: field.name), range)
+                }
                 type = field.type
+
+            // Neither of the others is declared a `let`.
             case .payload:
                 preconditionFailure("a mutable match lends its bindings through locals")
             case .element:
-                guard case .array(_, let element) = type else { preconditionFailure("an element is an array's") }
+                // Only an array has elements to step into.
+                guard case .array(_, let element) = type else {
+                    preconditionFailure("an element is an array's")
+                }
                 type = element
             }
         }
@@ -55,24 +63,34 @@ extension MutablyLentPlaceRules: ChangeablePlaceRules {
     }
 
     /// The type of the value `root` holds.
-    private func rootType(of root: CheckedPlaceRoot) -> RayoType {
+    private func rootType(of root: borrowing CheckedPlaceRoot) -> RayoType {
         switch root {
-        case .local(let local, _): expressions.names[local].type
-        case .temporary(let value): value.type
+        case .local(let local, _):
+            return expressions.names[local].type
+        case .temporary(let value):
+            return value.type
         case .pointee(let pointer, _):
-            if case .pointer(let pointee) = pointer.type { pointee } else { preconditionFailure("a pointee's pointer") }
+            // Only a pointer has a pointee.
+            guard case .pointer(let pointee) = pointer.type else {
+                preconditionFailure("a pointee's pointer")
+            }
+            return pointee
         }
     }
 
     /// The struct `type` is, which a field step goes into.
-    private func structID(of type: RayoType) -> StructID {
-        guard case .named(.structure(let id)) = type else { preconditionFailure("a field is a struct's") }
+    private func structID(of type: borrowing RayoType) -> StructID {
+        // Only a struct has fields to step into.
+        guard case .named(.structure(let id)) = copy type else {
+            preconditionFailure("a field is a struct's")
+        }
         return id
     }
 
     /// Refuses a temporary, which dies with its statement, as the address `ptr(to:)` would give of it, and as a change
     /// that would do nothing anywhere else.
-    func refusal(toChange temporary: CheckedExpr) -> ErrorCode {
+    func refusal(toChange temporary: borrowing CheckedExpr) -> ErrorCode {
+        // Name the temporary as the source writes it.
         let text = expressions.module.diagnosticText(at: temporary.range)
         return isLentForAddress ? .addressOfTemporary(temporary: text) : .assignToTemporary(temporary: text)
     }

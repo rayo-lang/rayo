@@ -12,15 +12,20 @@ struct TypeNameChecker {
     /// no ID. A type whose name is `_` or another type's is reported, and gets no ID. A type whose name belongs to the
     /// module's functions is reported, and still declared. A type whose declaration failed to parse after its name
     /// takes the name, so its uses find it, and gets no ID.
-    func declare(_ topLevel: [Declaration], in declarations: inout Declarations) -> [TypeID?] {
+    func declare(
+        _ topLevel: borrowing [Declaration],
+        in declarations: inout Declarations,
+    ) -> [TypeID?] {
+        // Give each declaration its ID, or none, in source order.
         var ids: [TypeID?] = []
         var numbering = TypeID.Numbering()
-        for declaration in topLevel {
+        for declaration in copy topLevel {
             // A function and a type that failed before its name get no ID.
             guard declaration.declaresType, let identifier = declaration.identifier else {
                 ids.append(nil)
                 continue
             }
+
             // A type that can't take its name gets no ID either.
             let name = identifier.text
             guard takesName(name, at: identifier.location, in: declarations) else {
@@ -31,7 +36,11 @@ struct TypeNameChecker {
             // Only a type that takes its name is numbered, so each lies at its ID's index; one that failed to parse
             // takes the name with no ID.
             let id = numbering.id(for: declaration)
-            if let id { declarations.types.declare(name, as: id) } else { declarations.types.declareUnparsed(name) }
+            if let id {
+                declarations.types.declare(name, as: id)
+            } else {
+                declarations.types.declareUnparsed(name)
+            }
             ids.append(id)
         }
         return ids
@@ -39,18 +48,27 @@ struct TypeNameChecker {
 
     /// Whether a type may take `name`, which is written at `range`. Reports a name that is `_` or another type's,
     /// which the type can't take, and one that belongs to the module's functions, which it still takes.
-    private func takesName(_ name: String, at range: SourceLocation, in declarations: Declarations) -> Bool {
-        guard errors.isNaming(name, at: range) else { return false }
+    private func takesName(
+        _ name: borrowing String,
+        at range: borrowing SourceLocation,
+        in declarations: borrowing Declarations,
+    ) -> Bool {
+        // `_` names nothing.
+        let name = copy name
+        guard errors.isNaming(name, at: range) else {
+            return false
+        }
+
         // A type before it holds the name already, whatever its kind.
         guard !declarations.types.isDeclared(name) else {
-            errors.report(.alreadyDeclared(name: name), at: range)
+            errors.report(.alreadyDeclared(name: name), at: copy range)
             return false
         }
 
         // The type takes the name even when it belongs to functions: a type is looked up apart from a function, so
         // the type's uses still find it, and raise no error of their own.
         if declarations.kind(of: name) == .functions {
-            errors.report(.alreadyDeclared(name: name), at: range)
+            errors.report(.alreadyDeclared(name: name), at: copy range)
         }
         return true
     }
@@ -63,15 +81,22 @@ private extension TypeID {
         private var structCount = 0
 
         /// The ID of the type that `declaration` declares, or nil where it declares no type, or failed to parse.
-        mutating func id(for declaration: Declaration) -> TypeID? {
+        mutating func id(for declaration: borrowing Declaration) -> TypeID? {
             switch declaration.kind {
+            // Structs and enums are numbered together.
             case .structure(let structure):
-                defer { structCount += 1 }
+                defer {
+                    structCount += 1
+                }
                 return .structure(StructID(index: structCount, name: structure.name))
             case .enumeration(let type):
-                defer { structCount += 1 }
+                defer {
+                    structCount += 1
+                }
                 let kind = StructID.Kind.enumeration(hasPayload: type.cases.contains { !$0.payload.isEmpty })
                 return .structure(StructID(index: structCount, name: type.name, kind: kind))
+
+            // A function declares no type.
             case .function,
                 .failed:
                 return nil

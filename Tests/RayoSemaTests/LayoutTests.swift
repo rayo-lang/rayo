@@ -7,8 +7,12 @@ import Testing
 
 struct LayoutTests {
     @Test func `the final padding of an enum must fit in memory`() {
-        let fields = [Layout(size: 1, alignment: 1), Layout(size: 8, alignment: 8),
-                      Layout(size: Int.max - 8, alignment: 1)]
+        // Lay a word, which aligns the enum to 8, over a payload that ends past the last multiple of 8.
+        let fields = [
+            Layout(size: 1, alignment: 1),
+            Layout(size: 8, alignment: 8),
+            Layout(size: Int.max - 8, alignment: 1),
+        ]
         let cases = [
             EnumCase(name: "word", labels: [nil], startingAt: 1),
             EnumCase(name: "bytes", labels: [nil], startingAt: 2),
@@ -17,6 +21,7 @@ struct LayoutTests {
     }
 
     @Test func `enum fields follow their byte offsets even when cases share storage`() throws {
+        // Lay out a case of a byte and a word, and one of 17 bytes.
         let byte = Layout(size: 1, alignment: 1)
         let word = Layout(size: 8, alignment: 8)
         let bytes = Layout(size: 17, alignment: 1)
@@ -26,6 +31,7 @@ struct LayoutTests {
         ]
         let result = try #require(StructLayout(fields: [byte, byte, word, bytes], cases: cases))
 
+        // Both payloads start at the first multiple of 8 after the tag.
         #expect(result.fieldOffsets == [0, 16, 8, 8])
         #expect(result.layoutOrder == [0, 2, 3, 1])
         #expect(result.layout == Layout(size: 32, alignment: 8))
@@ -62,14 +68,18 @@ struct LayoutTests {
     }
 
     @Test func `a struct whose body declares functions lies in memory as it does without them`() throws {
-        let plain = try layout(of: "Hit", in: types("struct Hit(var crit: Bool, var damage: Int, let team: Bool)"))
-        let withBody = try layout(of: "Hit", in: types("""
+        // Lay out one struct with functions in its body, and one without.
+        let functions = """
             struct Hit(var crit: Bool, var damage: Int, let team: Bool) {
                 func isCritical() -> Bool { crit }
                 mutating func double() { damage *= 2 }
                 static func make() -> Self { Self(crit: false, damage: 1, team: true) }
             }
-            """))
+            """
+        let plain = try layout(of: "Hit", in: types("struct Hit(var crit: Bool, var damage: Int, let team: Bool)"))
+        let withBody = try layout(of: "Hit", in: types(functions))
+
+        // Both lie alike.
         #expect(withBody.layoutOrder == plain.layoutOrder)
         #expect(withBody.fieldOffsets == plain.fieldOffsets)
         #expect(withBody.layout == plain.layout)
@@ -137,7 +147,8 @@ struct LayoutTests {
 }
 
 /// The types of the program `declarations` make, after an empty `main`.
-private func types(_ declarations: String) throws -> TypeTable {
+private func types(_ declarations: consuming String) throws -> TypeTable {
+    // Check the program, which must have no error.
     let file = parseSource("func main() {}\n" + declarations).file
     let checked = Checker.check(.init([file]), seeing: .init([standInPrelude], named: .std), for: .host)
     #expect(checked.diagnostics.isEmpty)
@@ -145,7 +156,9 @@ private func types(_ declarations: String) throws -> TypeTable {
 }
 
 /// The layout of the struct `name` among `table`'s structs.
-private func layout(of name: String, in table: TypeTable) throws -> StructLayout {
-    let index = try #require(table.structs.firstIndex { $0.name == name })
+private func layout(of name: borrowing String, in table: borrowing TypeTable) throws -> StructLayout {
+    // A struct's ID is its place among the structs, none of which failed.
+    let (name, structs) = (copy name, table.structs)
+    let index = try #require(structs.firstIndex { $0.name == name })
     return table.structLayout(of: .named(.structure(StructID(index: index, name: name))))
 }
