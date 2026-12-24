@@ -1,3 +1,5 @@
+import RayoDiagnostics
+
 /// What decides whether code may move the value out of a place: what holds the place, and whether it lies in an
 /// array's element.
 public struct MoveSource {
@@ -11,7 +13,7 @@ public struct MoveSource {
         case pointee
     }
 
-    var holder: Holder
+    public let holder: Holder
     /// Whether the place is an array's element, or lies inside one.
     private var liesInElement: Bool
 
@@ -47,5 +49,17 @@ public struct MoveSource {
         case .pointee:
             false
         }
+    }
+
+    /// What a statement writes before the place, which holds a value of `type`, to drop that value.
+    public func dropMark(for type: borrowing RayoType) -> DropMark {
+        // `_ =` takes an implicitly copyable value bare, since it copies it, and a value in a temporary, which dies
+        // with its statement.
+        guard !type.isImplicitlyCopyable, holder != .temporary else {
+            return .bare
+        }
+
+        // Any other value is moved where code may move it out of the place, and copied where it can't.
+        return allowsMove ? .consume : .copy
     }
 }

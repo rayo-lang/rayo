@@ -58,26 +58,12 @@ enum UnusedValueChecker {
                 }
 
                 // Name the statement that drops the value.
-                let drop = DropStatement(parameter(name, of: type, convention).dropMark, dropping: name)
+                let source = MoveSource(holder: .local(.parameter(convention)), liesInElement: false)
+                let drop = DropStatement(source.dropMark(for: type), dropping: name)
                 return Diagnostic(.unreadParameter(drop: drop), at: range)
             }
         }
         return unread
-    }
-
-    /// The whole of the parameter called `name`, of `type` and `convention`, as the statement that drops it gives it
-    /// to `_ =`.
-    private static func parameter(
-        _ name: consuming String,
-        of type: consuming RayoType,
-        _ convention: consuming ParameterConvention
-    ) -> GivenPlace {
-        GivenPlace(
-            type: copy type,
-            source: MoveSource(holder: .local(.parameter(convention)), liesInElement: false),
-            spelling: { name },
-            typeName: { .named("\(type)") }
-        )
     }
 
     /// The stores in `block` of a value that no code reads, where `effects` are the block's and `uses` says what code
