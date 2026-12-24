@@ -1,7 +1,7 @@
-/// A function's name, parameter types, return type, and place in the program.
+/// A function's own name, parameter types, return type, and place in the program.
 public struct FunctionDeclaration: Equatable, Sendable {
-    /// Error messages include the parameter labels and types to distinguish overloads.
-    public var name: String
+    /// The name alone, such as `boss` in `Enemy.boss`.
+    public var ownName: String
     /// The program's functions belong to `main` and the standard library's to `std`.
     public var module: ModuleName
     /// Parameters appear in declaration order.
@@ -12,19 +12,25 @@ public struct FunctionDeclaration: Equatable, Sendable {
     public var owner: FunctionOwner
 
     public init(
-        name: consuming String,
+        ownName: consuming String,
         module: consuming ModuleName,
         parameters: consuming [FunctionParameter],
         result: consuming RayoType,
         kind: consuming FunctionKind,
         owner: consuming FunctionOwner,
     ) {
-        self.name = name
+        self.ownName = ownName
         self.module = module
         self.parameters = parameters
         self.result = result
         self.kind = kind
         self.owner = owner
+    }
+
+    /// The name an error shows, such as `Enemy.boss(_: Int)`. Its parameters' labels and types tell overloads
+    /// apart.
+    public var name: String {
+        Self.name(owner.qualifying(ownName), parameters: parameters)
     }
 
     /// The name used in checked and IR output to distinguish functions across modules and types.
@@ -33,22 +39,6 @@ public struct FunctionDeclaration: Equatable, Sendable {
             return module.qualifying(name, staticFirstLabel: parameters.first?.label)
         }
         return module.qualifying(name)
-    }
-
-    /// The name without the parameter list, keeping the type name in `Enemy.boss`.
-    private var baseName: String {
-        String(name.prefix { $0 != "(" })
-    }
-
-    /// The name alone, such as `boss` in `Enemy.boss`.
-    public var ownName: String {
-        switch owner {
-        case .module:
-            baseName
-        case .staticFunction(let id),
-            .method(let id):
-            String(baseName.dropFirst(id.name.count + 1))
-        }
     }
 
     /// Formats the name with each parameter's label, ownership, and type, as in `f(_: &Int)`.

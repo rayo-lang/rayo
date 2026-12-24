@@ -263,7 +263,7 @@ final class ModuleChecker {
 
             // Declare it as a function that makes the struct, under the struct's name.
             let signature = Signature(
-                name: id.name,
+                ownName: id.name,
                 target: .callee(.function(initializer)),
                 parameters: parameters,
                 result: .type(.named(.structure(id))),
@@ -290,7 +290,7 @@ final class ModuleChecker {
 
             // Declare the case as a static function of the enum that makes a value of it.
             let signature = Signature(
-                name: namespace.signatureName(of: item.name),
+                ownName: item.name,
                 target: .callee(.function(nextID)),
                 parameters: parameters,
                 result: .type(.named(.structure(id))),
@@ -419,13 +419,12 @@ final class ModuleChecker {
 
     /// Declares `function` in `namespace`, and returns its ID where calls can reach it by its name.
     private func declareWritten(_ function: FuncDecl, in namespace: FunctionNamespace) -> FunctionID? {
-        // Give the function its ID and its signature, and add it to the checker's functions. A static function is
-        // named after its struct, as an error and the checked program show it.
+        // Give the function its ID and its signature, and add it to the checker's functions.
         let id = nextID
         let owner = namespace.owningStruct
         let parameters = function.parameters.map { parameter(from: $0, insideBodyOf: owner) }
         let signature = Signature(
-            name: namespace.signatureName(of: function.name),
+            ownName: function.name,
             target: .callee(.function(id)),
             parameters: parameters,
             result: declaredResult(of: function, id, insideBodyOf: owner),
@@ -519,7 +518,7 @@ final class ModuleChecker {
         let id = nextID
         let parameters = function.parameters.map(cParameter(from:))
         let signature = Signature(
-            name: function.name,
+            ownName: function.name,
             target: .callee(.function(id)),
             parameters: parameters,
             result: cResult(of: function),
@@ -741,18 +740,18 @@ final class ModuleChecker {
             return nil
         }
 
-        // The function is named by the types its parameters resolve to, so a C alias written there names the type it
-        // stands for, as every later stage does.
-        let namespace = function.signature.namespace
-        let parameters = namespace.receiverParameter + function.signature.parameters.compactMap(\.declared)
-        let name = FunctionDeclaration.name(function.signature.name, parameters: parameters)
+        // Give each parameter the type it resolves to, so a C alias written there becomes the type it stands for.
+        let signature = function.signature
+        let parameters = signature.namespace.receiverParameter + signature.parameters.compactMap(\.declared)
+
+        // Declare it by its own name, its owner and its parameters, which give its shown name.
         return FunctionDeclaration(
-            name: name,
+            ownName: signature.ownName,
             module: module.name,
             parameters: parameters,
             result: result,
             kind: function.kind.functionKind,
-            owner: namespace.declaredOwner,
+            owner: signature.namespace.declaredOwner,
         )
     }
 

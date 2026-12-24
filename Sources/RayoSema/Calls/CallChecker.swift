@@ -151,7 +151,7 @@ struct CallChecker {
         switch declarations.typeMember(named: name, of: type) {
         // The call chooses among the cases and static functions of the name.
         case .statics(let statics)?:
-            let calledName = FunctionNamespace.staticMembers(of: id).signatureName(of: name)
+            let calledName = FunctionOwner.staticFunction(of: id).qualifying(name)
             return call(
                 among: statics.candidates,
                 writtenAs: name,

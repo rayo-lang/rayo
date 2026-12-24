@@ -32,12 +32,6 @@ enum FunctionNamespace: Equatable {
         }
     }
 
-    /// The name a signature gives a function of the namespace called `name`, as a call through its struct writes it,
-    /// such as `Enemy.grunt`.
-    func signatureName(of name: String) -> String {
-        owningStruct.map { "\($0.name).\(name)" } ?? name
-    }
-
     /// What the checked program declares a function of the namespace in.
     var declaredOwner: FunctionOwner {
         switch self {
