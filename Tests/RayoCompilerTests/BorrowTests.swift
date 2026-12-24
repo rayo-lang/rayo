@@ -10,7 +10,7 @@ private let declarations = """
 /// The diagnostics that `body`, as `main`'s body, reports, each as its description followed by its notes. The body
 /// starts on the source's second line.
 private func reports(ofMain body: String) -> [String] {
-    diagnostics("func main() {\n\(body)\n}\n\(declarations)").flatMap { [$0.description] + $0.notes }
+    diagnostics("func main() {\n\(body)\n}\n\(declarations)").flatMap { [$0.description] + $0.notes.map(\.description) }
 }
 
 /// `var e = …`, the line that gives a test's body an enemy to borrow.
@@ -152,7 +152,7 @@ struct BorrowTests {
     ])
     func `a place given to a '&T' parameter without '&' is borrowed for the call`(body: String, expected: [String]) {
         let source = "func main() {\n\(body)\n}\nfunc show(_ e: &Enemy) { print(e.stats.hp) }\n\(declarations)"
-        #expect(diagnostics(source).flatMap { [$0.description] + $0.notes } == expected)
+        #expect(diagnostics(source).flatMap { [$0.description] + $0.notes.map(\.description) } == expected)
     }
 
     // A `ref let` gives up no value of its own, since its value is the place's.

@@ -2,8 +2,7 @@ import SwiftDiagnostics
 import SwiftSyntax
 import SwiftSyntaxMacros
 
-/// `@Diagnostics`, which gives an enum of codes a `number`, a `message`, a `severity` and `labels` made from each
-/// case's `@Code`, and a `Label` enum with a case for each label any code declares.
+/// `@Diagnostics`, which gives an enum of codes a `number`, a `message` and a `severity` made from each case's `@Code`.
 /// A table written wrong gets errors where it is wrong, and members that keep its uses compiling, so that
 /// only those errors are reported.
 public struct DiagnosticsMacro: MemberMacro {
@@ -37,18 +36,7 @@ public struct DiagnosticsMacro: MemberMacro {
             Member(name: "severity", type: "Severity", fallbackBody: ".error") { entries in
                 switchOverSelf(entries.map { "case .\($0.name): .\($0.severity)" })
             },
-            Member(name: "labels", type: "[Label: String]", fallbackBody: "[:]", body: labelsBody),
         ]
-    }
-
-    /// The body of `labels`: each code's labels, and none for a code that declares none.
-    private static func labelsBody(_ entries: [CodeEntry]) -> String {
-        let labeled = entries.filter { !$0.labels.isEmpty }
-        if labeled.isEmpty {
-            return "[:]"
-        }
-        let cases = labeled.map { "case \($0.labelsBindingPattern): \($0.labelsLiteral)" }
-        return switchOverSelf(labeled.count == entries.count ? cases : cases + ["default: [:]"])
     }
 
     public static func expansion(
@@ -66,46 +54,15 @@ public struct DiagnosticsMacro: MemberMacro {
         // Read the table, and report everything wrong in it.
         var errors: [Diagnostic] = []
         let generated = membersToGenerate(in: enumDecl, reporting: &errors)
-        let generatesLabel = labelTypeIsFree(in: enumDecl, reporting: &errors)
         errors += conditionalCases(in: enumDecl)
         let entries = entries(of: enumDecl, reporting: &errors)
         errors.forEach { context.diagnose($0) }
 
-        // Only a table read whole and without errors gets the members' bodies; `Label` takes what was read.
+        // Only a table read whole and without errors gets the members' bodies.
         let access = accessModifier(of: enumDecl)
         let readEntries = entries.compactMap(\.self)
         let wholeTable = errors.isEmpty && readEntries.count == entries.count ? readEntries : nil
-        let members = generated.map { $0.declaration(for: wholeTable, access: access) }
-        guard generatesLabel else {
-            return members
-        }
-        return members + [labelType(declaredBy: readEntries, access: access)]
-    }
-
-    /// The `Label` enum, with a case for each label `entries` declare, in the order they first declare them. A table
-    /// written wrong gets the labels of the entries read without errors, so that its uses of them still compile.
-    private static func labelType(declaredBy entries: [CodeEntry], access: String) -> DeclSyntax {
-        var names: [String] = []
-        for label in entries.flatMap(\.labels) where !names.contains(label.name) {
-            names.append(label.name)
-        }
-        let cases = names.map { "case \($0)\n" }.joined()
-        return "\(raw: access)enum Label: Sendable, Hashable {\n\(raw: cases)}"
-    }
-
-    /// Whether `enumDecl` leaves the name `Label` free for the generated enum, reporting a type it declares by
-    /// that name.
-    private static func labelTypeIsFree(in enumDecl: EnumDeclSyntax, reporting errors: inout [Diagnostic]) -> Bool {
-        let declaration = enumDecl.memberBlock.members.first { member in
-            let isType = member.decl.is(StructDeclSyntax.self) || member.decl.is(EnumDeclSyntax.self)
-                || member.decl.is(ClassDeclSyntax.self) || member.decl.is(TypeAliasDeclSyntax.self)
-            return isType && member.decl.asProtocol(NamedDeclSyntax.self)?.name.text == "Label"
-        }
-        guard let declaration else {
-            return true
-        }
-        errors.append(Diagnostic(node: declaration.decl, message: CodeTableError.memberTaken("Label")))
-        return false
+        return generated.map { $0.declaration(for: wholeTable, access: access) }
     }
 
     /// The members the macro generates that `enumDecl` doesn't declare itself, reporting each it does.

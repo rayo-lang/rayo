@@ -14,7 +14,7 @@ private let declarations = """
 /// The diagnostics that `body`, as `main`'s body, reports, each as its description followed by its notes. The body
 /// starts on the source's second line.
 private func reports(ofMain body: String) -> [String] {
-    diagnostics("func main() {\n\(body)\n}\n\(declarations)").flatMap { [$0.description] + $0.notes }
+    diagnostics("func main() {\n\(body)\n}\n\(declarations)").flatMap { [$0.description] + $0.notes.map(\.description) }
 }
 
 /// The diagnostics that `statement`, after locals that it lends and reads, reports. The statement is on the

@@ -13,7 +13,7 @@ func checked(_ source: String) throws -> (program: IRModule, errors: [FunctionID
 /// message, then a line for each of its notes, as `rayoc` prints them without the file's path.
 func errors(in source: String) throws -> [String] {
     let (_, errors) = try checked(source)
-    return errors.values.flatMap(\.self).inSourceOrder.flatMap { [$0.description] + $0.notes }
+    return errors.values.flatMap(\.self).inSourceOrder.flatMap { [$0.description] + $0.notes.map(\.description) }
 }
 
 /// The function `name` of `source`, such as `main()`, as the IR's text writes it once the ownership stage has ended
