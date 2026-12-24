@@ -456,6 +456,54 @@ struct EnumTests {
     }
 
     @Test(arguments: [
+        ("enum A { case end, step(B) }\nenum B { case step(A) }", ["A", "B"]),
+        ("struct A(let children: [2 of B])\nenum B { case leaf, node(A) }", ["A", "B"]),
+    ])
+    func `an enum can't hold itself through another enum, or through an array in a struct`(
+        source: borrowing String,
+        names: borrowing [String],
+    ) {
+        #expect(errors(source) == names.map { .containsItself(name: $0) })
+    }
+
+    @Test(arguments: [
+        (
+            "when s { .off {} .on(_) {} }",
+            ErrorCode.bareEnumSubject(marks: PlaceMarks("s", mayMove: true, mayLend: true)),
+        ),
+        ("when mutable s { .off {} .on(_) {} }", .mutableOfLet(name: "s")),
+        (
+            "when &s { .on(x) where if true { let x = 1; x == 1 } else { false } { print(x) } else {} }",
+            .alreadyDeclared(name: "x"),
+        ),
+        ("when &s { .on(x) where x > 0 { let x = 1; print(x) } else {} }", .alreadyDeclared(name: "x")),
+        ("when &s { .on(s) { print(s) } else {} }", .alreadyDeclared(name: "s")),
+        ("when consume s { .off {} .on(x) { x = 2 } }", .reassignedPayload(name: "x")),
+    ])
+    func `a match of a 'let' reports a mark that a 'let' can't take, a name taken twice and a change of a payload`(
+        match: borrowing String,
+        expected: borrowing ErrorCode,
+    ) {
+        let source = "enum Mode { case off, on(Int) }\nfunc main() {\n    let s = Mode.on(1)\n    \(match)\n}"
+        #expect(errors(source) == [copy expected])
+    }
+
+    @Test(arguments: ["&s", "mutable s", "consume s"])
+    func `a guard can't lend its payload for change, whatever the match does with its subject`(
+        subject: borrowing String,
+    ) {
+        let source = """
+            enum E { case n(Int) }
+            func test(_ n: mutable &Int) -> Bool { n += 1; return true }
+            func main() {
+                var s = E.n(1)
+                when \(subject) { .n(x) where test(mutable x) { print(x) } else {} }
+            }
+            """
+        #expect(errors(source) == [.mutableOfReferenceLet(name: "x")])
+    }
+
+    @Test(arguments: [
         ("E.off()", ErrorCode.calledEmptyCase(name: "off")),
         (".off()", .calledEmptyCase(name: "off")),
         ("E.on(1)", .argumentLabel(expected: .label("n"), found: .none)),
@@ -523,6 +571,7 @@ struct EnumTests {
         (".pair(x, x)", .alreadyDeclared(name: "x")),
         (".on(x), .flag(x)", .differentBindings),
         (".on(x), .on(y)", .differentBindings),
+        (".off, .on(x)", .differentBindings),
         (".on(x) where x", .typeMismatch(expected: "Bool", found: "Int")),
     ])
     func `patterns check the case payload bindings and guard`(
