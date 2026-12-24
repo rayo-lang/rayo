@@ -245,11 +245,13 @@ final class ModuleChecker {
     /// A struct that can't be laid out has none, since no call reaches it.
     private func declarePrimaryInitializers(of ids: [TypeID?], in types: TypeTable) {
         for case .structure(let id)? in ids where !declarations.types.hasFailed(named: id.name) {
+            // An enum has its cases in place of an initializer.
             if let cases = types[id].cases {
                 declareCases(cases, of: id, in: types)
                 continue
             }
-            // The initializer takes each field's value, owned and labeled by its name, and makes the struct.
+
+            // The initializer takes each field's value, owned and labeled by its name.
             let initializer = nextID
             let parameters = types[id].fields.map { field in
                 Parameter(
@@ -258,6 +260,8 @@ final class ModuleChecker {
                     lentTemporary: .unsupported,
                 )
             }
+
+            // Declare it as a function that makes the struct, under the struct's name.
             let signature = Signature(
                 name: id.name,
                 target: .callee(.function(initializer)),
@@ -274,6 +278,7 @@ final class ModuleChecker {
         of owner: borrowing StructID,
         in types: borrowing TypeTable,
     ) {
+        // Each case is a static member of its enum.
         let id = copy owner
         let namespace = FunctionNamespace.staticMembers(of: id)
         for (tag, item) in cases.enumerated() {
@@ -428,6 +433,7 @@ final class ModuleChecker {
         )
         functions.append(DeclaredFunction(signature: signature, kind: .function(function)))
 
+        // Declare its name where calls look for it.
         return switch namespace {
         case .module:
             declare(signature, at: function.identifier.location) ? id : nil
@@ -527,6 +533,8 @@ final class ModuleChecker {
             rejectedCFunctions.insert(id)
             return
         }
+
+        // Record it by its C symbol, and declare its name for calls.
         cFunctions[function.name] = CFunction(id: id, signature: signature, declaration: function)
         _ = declare(signature, at: function.identifier.location)
     }

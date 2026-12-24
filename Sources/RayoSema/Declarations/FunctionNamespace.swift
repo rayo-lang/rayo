@@ -15,14 +15,21 @@ enum FunctionNamespace: Equatable {
     /// The struct whose body declares the function, or nil for a module's function.
     var owningStruct: StructID? {
         switch self {
-        case .module: nil
-        case .staticMembers(let id), .methods(let id, _): id
+        case .module:
+            nil
+        case .staticMembers(let id),
+            .methods(let id, _):
+            id
         }
     }
 
     /// How the function takes `self`, or nil where it is no method.
     var receiver: ParameterConvention? {
-        if case .methods(_, let receiver) = self { receiver } else { nil }
+        if case .methods(_, let receiver) = self {
+            receiver
+        } else {
+            nil
+        }
     }
 
     /// The name a signature gives a function of the namespace called `name`, as a call through its struct writes it,
@@ -34,16 +41,24 @@ enum FunctionNamespace: Equatable {
     /// What the checked program declares a function of the namespace in.
     var declaredOwner: FunctionOwner {
         switch self {
-        case .module: .module
-        case .staticMembers(let id): .staticFunction(of: id)
-        case .methods(let id, _): .method(of: id)
+        case .module:
+            .module
+        case .staticMembers(let id):
+            .staticFunction(of: id)
+        case .methods(let id, _):
+            .method(of: id)
         }
     }
 
     /// The parameter that takes a method's receiver, as the checked program declares it: its first, labeled `self`. A
     /// function of any other namespace has none.
     var receiverParameter: [FunctionParameter] {
-        guard case .methods(let owner, let receiver) = self else { return [] }
+        // Only a method takes a receiver.
+        guard case .methods(let owner, let receiver) = self else {
+            return []
+        }
+
+        // It takes a value of its struct, as its declaration says.
         let type = RayoType.named(.structure(owner))
         return [FunctionParameter(label: Keyword.`self`.rawValue, convention: receiver, type: type)]
     }
@@ -52,9 +67,12 @@ enum FunctionNamespace: Equatable {
     /// own bodies than its static functions are, and those nearer than the module's functions.
     var nearness: Int {
         switch self {
-        case .methods: 0
-        case .staticMembers: 1
-        case .module: 2
+        case .methods:
+            0
+        case .staticMembers:
+            1
+        case .module:
+            2
         }
     }
 }
