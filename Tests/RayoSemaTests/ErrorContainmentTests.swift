@@ -61,6 +61,30 @@ struct ErrorContainmentTests {
         #expect(reported.mainHasBody == false)
     }
 
+    @Test(arguments: [
+        "static if true {\n    DECLARATIONS",
+        "static if false {\n    DECLARATIONS",
+        "static if true {} else {\n    DECLARATIONS",
+        "static if true {\n    DECLARATIONS\n} else if false {}",
+        "static if true {\n    static if true {\n    DECLARATIONS",
+        "static if true {} else if false {\n    DECLARATIONS\n}",
+        "static if true {} else if false {} else {\n    DECLARATIONS\n}",
+        "static if true {} else static false {\n    DECLARATIONS\n}",
+        "static if true {} else static {\n    DECLARATIONS\n}",
+        "static if target.platform = .macOS {\n    DECLARATIONS\n}",
+    ])
+    func `a use of a declaration in a 'static if' that failed to parse reports nothing more`(staticIf: String) {
+        let uses = """
+            func f(_ s: &S) { g(); take(E.a) }
+            func main() { let s = S(); f(&s) }
+
+            """
+        let declarations = "func g() {}\n struct S\n enum E { case a }\n func take(_ e: E) {}"
+        let source = staticIf.replacing("DECLARATIONS", with: declarations)
+        #expect(errors(uses + source) == errors(source))
+        #expect(!errors(source).isEmpty)
+    }
+
     @Test(arguments: ["enum Broken { case a", "enum Broken\n"])
     func `a use of an enum that failed to parse reports nothing more`(declaration: String) {
         let uses = """
@@ -231,6 +255,10 @@ struct ErrorContainmentTests {
         ("struct main(", true),
         ("func main() {\n    let = 1\n}", false),
         ("static if true {\n    func helper() {}\n    struct main\n}", true),
+        ("static if target.platform == .macOS {\nfunc main() {}", false),
+        ("static if true {} else if false {\n    func main() {}\n}", false),
+        ("static if 1 {\n    static if true {} else if false {\n        func main() {}\n    }\n}", false),
+        ("static struct main", true),
     ])
     func `an executable reports missing main only when earlier errors cannot explain its absence`(
         source: String, reportsMissingMain: Bool,
@@ -238,5 +266,17 @@ struct ErrorContainmentTests {
         let input = ParsedModule([parseSource(source).file])
         let checked = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host, as: .executable)
         #expect(checked.diagnostics.contains { $0.code == .noMain } == reportsMissingMain)
+    }
+
+    @Test func `a missing main is reported unless the target takes the branch where the parser may have skipped it`() {
+        let skipped = "static if target.platform == .linux func main() {}"
+        let input = ParsedModule([parseSource("static if target.platform == .macOS {\n\(skipped)\n}").file])
+        let std = ParsedModule([standInPrelude], named: .std)
+
+        for (platform, expected) in [(Target.Platform.macOS, []), (.windows, [ErrorCode.noMain])] {
+            let target = Target(platform: platform, architecture: .arm64)
+            let checked = Checker.check(input, seeing: std, for: target, as: .executable)
+            #expect(checked.diagnostics.map(\.code) == expected, "on \(platform)")
+        }
     }
 }

@@ -34,6 +34,11 @@ struct NestingDepth: ~Copyable {
         deepestLevel - expressionDepth
     }
 
+    /// Whether a block fits below the current depth.
+    var hasRoomForBlock: Bool {
+        expressionDepth < NestingKind.expression.maximumDepth
+    }
+
     /// Enters one level if the construct fits within its nesting limit.
     mutating func enter(_ kind: borrowing NestingKind) -> Bool {
         switch kind {

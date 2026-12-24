@@ -169,6 +169,24 @@ struct NestingDepthTests {
             .nestingTooDeep(limit: expressionLimit), .missingCopiedName(found: .token("}")),
         ])
     }
+
+    @Test(arguments: [pastTheLimit, 200_000])
+    private func `a file's 'static if's past the limit are reported once, and the compile goes on after them`(
+        levels: Int,
+    ) {
+        // A condition without levels of its own fits wherever its block does.
+        let nested = String(repeating: "static if true { ", count: levels) + String(repeating: "}", count: levels)
+        let chain = "static if true {}" + String(repeating: " else static if true {}", count: levels)
+        let expected = [
+            ErrorCode.nestingTooDeep(limit: expressionLimit), .missingCopiedName(found: .token("}")),
+        ]
+
+        // The outermost of the nested ones parses, so its condition is reported too.
+        for (staticIfs, errors) in [(nested, [.unsupportedStaticCondition] + expected), (chain, expected)] {
+            let diagnostics = run(.check, on: staticIfs + "\nfunc main() {}\nfunc g() { copy }\n").diagnostics
+            #expect(diagnostics.map(\.code) == errors)
+        }
+    }
 }
 
 /// How many levels deep struct bodies may nest.

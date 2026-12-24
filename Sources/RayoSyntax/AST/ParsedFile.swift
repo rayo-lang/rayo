@@ -15,4 +15,6 @@ public struct ParsedFile: Sendable {
 public enum FileItem: Sendable {
     case declaration(Declaration)
     case staticIf(StaticIf<[FileItem]>)
+    /// A `static if` that failed to parse, with the items of all its branches that the parser read before the error.
+    case failedStaticIf([FileItem])
 }

@@ -143,12 +143,18 @@ extension Parser {
     }
 
     /// Skips the rest of an item that failed, up to the newline or `;` that ends it, the `}` after it, the end of the
-    /// file, or one of `stops` outside the item's brackets. `open` counts those it opened before it failed.
-    mutating func recover(upTo stops: borrowing [Punct] = [], insideBrackets open: consuming Int = 0) {
+    /// file, or one of `stops` or `keywords` outside the item's brackets. `open` counts those it opened before it
+    /// failed.
+    mutating func recover(
+        upTo stops: borrowing [Punct] = [],
+        orBefore keywords: borrowing [Keyword] = [],
+        insideBrackets open: consuming Int = 0,
+    ) {
         var depth = open
         while !reachedEof {
-            // Outside the item's brackets, the end of its statement or one of `stops` ends it.
-            if depth == 0, atStatementEnd || stops.contains(where: current.isPunct) {
+            // Outside the item's brackets, the end of its statement or one of the tokens to stop at ends it.
+            let isAtStop = stops.contains(where: current.isPunct) || keywords.contains(where: current.isKeyword)
+            if depth == 0, atStatementEnd || isAtStop {
                 return
             }
 
