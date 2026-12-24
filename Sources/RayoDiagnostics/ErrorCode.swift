@@ -150,6 +150,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(144, error: "'{modifier}' is written more than once")
     case repeatedModifier(modifier: String)
 
+    // 145 is unused, and stays so.
+
     @Code(146, error: "expected the enum's name, found {found}")
     case missingEnumName(found: FoundToken)
 
@@ -162,37 +164,10 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(149, error: "omit the parentheses for a case pattern without payloads")
     case emptyCasePattern
 
-    @Code(320, error: "'when' needs an enum value")
-    case requiresEnum
-
-    @Code(321, error: "'when' leaves out {cases}")
-    case missingCases(cases: String)
-
-    @Code(322, error: "write {marks} as the subject of 'when'")
-    case bareEnumSubject(marks: PlaceMarks)
-
-    @Code(323, error: "the pattern doesn't match a case of '{name}'")
-    case invalidPattern(name: String)
-
-    @Code(324, error: "patterns of one arm must bind the same names with the same types")
-    case differentBindings
-
-    @Code(325, error: "case '{name}' carries no payload, so remove the parentheses")
-    case calledEmptyCase(name: String)
-
-    @Code(326, error: "the payload name '{name}' can't be reassigned")
-    case reassignedPayload(name: String)
-
-    @Code(327, error: "enums without cases aren't supported yet")
-    case unsupportedEmptyEnum
-
-    @Code(328, error: "every arm of 'when' exits, so there is no value to infer a type from")
-    case matchLeavesEveryArm
-
     // MARK: Checking
 
-    // A checking error takes a number from 201 to 299, then from 401 onwards, since ownership errors hold 301 to 399.
-    // When a block fills, name the next one here.
+    // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership
+    // errors hold the rest of 301 to 399.
 
     @Code(201, error: "the module has no 'main' function, so it can't be built into an executable or run")
     case noMain
@@ -484,6 +459,33 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(299, error:
         "{found.withArticle} doesn't widen to {expected.withArticle}; write '{expected}(…)' to convert it")
     case integerDoesntWiden(found: TypeName, expected: TypeName)
+
+    @Code(320, error: "'when' needs an enum value")
+    case requiresEnum
+
+    @Code(321, error: "'when' leaves out {cases}")
+    case missingCases(cases: String)
+
+    @Code(322, error: "write {marks} as the subject of 'when'")
+    case bareEnumSubject(marks: PlaceMarks)
+
+    @Code(323, error: "the pattern doesn't match a case of '{name}'")
+    case invalidPattern(name: String)
+
+    @Code(324, error: "patterns of one arm must bind the same names with the same types")
+    case differentBindings
+
+    @Code(325, error: "case '{name}' carries no payload, so remove the parentheses")
+    case calledEmptyCase(name: String)
+
+    @Code(326, error: "the payload name '{name}' can't be reassigned")
+    case reassignedPayload(name: String)
+
+    @Code(327, error: "enums without cases aren't supported yet")
+    case unsupportedEmptyEnum
+
+    @Code(328, error: "every arm of 'when' exits, so there is no value to infer a type from")
+    case matchLeavesEveryArm
 
     @Code(401, error: "an 'unsafe' block used for its value needs an expression at its end")
     case valuelessUnsafeBlock
