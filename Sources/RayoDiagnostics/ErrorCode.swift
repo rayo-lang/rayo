@@ -568,6 +568,12 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(426, error: "'self' names a method's receiver, and a static function has none")
     case selfInStaticFunction
 
+    @Code(427, error: "'{name}' is a method of {type}, not a value")
+    case methodAsValue(name: String, type: TypeName)
+
+    @Code(428, error: "'{name}' is a method of {type}, so it can't change")
+    case assignToMethod(name: String, type: TypeName)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")

@@ -465,6 +465,44 @@ struct EnumTests {
     }
 
     @Test(arguments: [
+        "enum E { case idle, other\nstatic func f() -> E { idle() } }",
+        "enum E { case idle, other\nfunc f() -> E { idle() } }",
+        "enum E { case idle, other\nstatic func idle(x: Int) -> Int { x } }\nfunc f() -> E { E.idle() }",
+        "enum E { case idle, other\nstatic func idle(x: Int) -> Int { x }\nstatic func f() -> E { idle() } }",
+        "func idle(x: Int) -> Int { x }\nenum E { case idle, other\nstatic func f() -> E { idle() } }",
+    ])
+    func `a call of a case without a payload is reported wherever it is written`(source: String) {
+        #expect(errors(source) == [.calledEmptyCase(name: "idle")])
+    }
+
+    @Test(arguments: [
+        "enum E { case idle, other\nstatic func idle(x: Int) -> Int { x } }\nfunc f() -> Int { E.idle(x: 1) }",
+        "enum E { case idle, other\nstatic func idle(x: Int) -> Int { x }\nstatic func f() -> Int { idle(x: 1) } }",
+        "func idle() -> Int { 1 }\nenum E { case idle, other\nstatic func f() -> Int { idle() } }",
+        "enum E { case hit(Int), other\nstatic func hit(x: Int) -> E { hit(x) } }\nfunc f() -> E { E.hit(x: 1) }",
+    ])
+    func `a call finds the functions that share the name of a case`(source: String) {
+        #expect(errors(source) == [])
+    }
+
+    @Test func `a bare call of an empty case's name reaches the module's type of the name`() {
+        let source = "enum E { case hit, other\nstatic func f() -> hit { hit(x: 1) } }\nstruct hit(var x: Int)"
+        #expect(errors(source) == [])
+    }
+
+    @Test func `a call that no function of an empty case's name takes is reported with its arguments`() {
+        let source = """
+            enum E {
+                case idle, other
+                static func idle(x: Int) -> Int { x }
+                static func idle(y: Int) -> Int { y }
+            }
+            func f() -> Int { E.idle(true) }
+            """
+        #expect(errors(source) == [.noMatchingFunction(name: "E.idle", arguments: "Bool")])
+    }
+
+    @Test(arguments: [
         (".unknown", ErrorCode.invalidPattern(name: "E")),
         ("Other.off", .invalidPattern(name: "E")),
         (".on(wrong: _)", .invalidPattern(name: "E")),

@@ -75,6 +75,8 @@ extension AssignmentChecker: ChangeablePlaceRules {
             .assignToUnderscore
         case .function:
             .assignToFunction(name: name)
+        case .method(let type):
+            .assignToMethod(name: name, type: type)
         case .type:
             .assignToType(name: name)
         }

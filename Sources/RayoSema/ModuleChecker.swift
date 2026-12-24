@@ -292,7 +292,7 @@ final class ModuleChecker {
                 namespace: namespace,
             )
             functions.append(DeclaredFunction(signature: signature, kind: .enumCase(id, tag: tag)))
-            _ = declarations.declareStatic(signature, named: item.name, of: id)
+            declarations.declare(CaseMember(index: tag, declared: item, signature: signature), of: id)
         }
     }
 
@@ -448,8 +448,9 @@ final class ModuleChecker {
         at nameRange: SourceLocation,
     ) -> Bool {
         // Report a name that a field has, which a use couldn't tell from the method's.
-        if declarations.hasField(named: name, of: owner) {
-            let typeName = declarations.typeName(of: .named(.structure(owner)))
+        let type = RayoType.named(.structure(owner))
+        if case .field? = declarations.instanceMember(named: name, of: type, for: .ordinary) {
+            let typeName = declarations.typeName(of: type)
             errors.report(.fieldAndMethodShareName(name: name, type: typeName), at: nameRange)
         }
 

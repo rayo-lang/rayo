@@ -425,14 +425,15 @@ struct WhenChecker: ~Copyable {
         // Find the case the pattern names, which must hold as many values as the pattern has parts.
         let (name, arguments) = decoded(copy syntax, of: type)
         guard let name, case .named(.structure(let id)) = type, let cases = declarations.types.cases(of: id),
-              let index = cases.firstIndex(where: { $0.name == name }),
-              arguments == nil || arguments?.count == cases[index].fields.count else {
+              case .statics(let statics)? = declarations.typeMember(named: name, of: copy type),
+              let found = statics.enumCase,
+              arguments == nil || arguments?.count == found.declared.fields.count else {
             reportInvalidPattern(at: syntax.location, naming: name, in: type)
             return nil
         }
 
         // Test that the value is of the case.
-        let variant = EnumCaseID(index: index, name: consume name)
+        let variant = EnumCaseID(index: found.index, name: consume name)
         let scalar = EnumCase.tagType(forCount: cases.count)
         let actual = CheckedExpr(kind: .discriminant(copy place), type: .scalar(scalar), range: syntax.location)
         let tag = CheckedExpr(kind: .caseTag(variant, scalar), type: .scalar(scalar), range: syntax.location)
@@ -441,15 +442,15 @@ struct WhenChecker: ~Copyable {
 
         // A case written without its payload matches any payload.
         if arguments == nil {
-            result.parts = Array(repeating: .any, count: cases[index].fields.count)
+            result.parts = Array(repeating: .any, count: found.declared.fields.count)
         }
 
         // Match each value of the payload against its part, checking every part even where one fails.
         var hasFailed = false
-        for (argument, field) in zip(arguments ?? [], cases[index].fields) {
+        for (argument, field) in zip(arguments ?? [], found.declared.fields) {
             // A label the pattern writes must be the one the case declares there.
-            let offset = field - cases[index].fields.lowerBound
-            if let label = argument.label, label != cases[index].labels[offset] {
+            let offset = field - found.declared.fields.lowerBound
+            if let label = argument.label, label != found.declared.labels[offset] {
                 errors.report(.invalidPattern(name: type.description), at: argument.location)
                 hasFailed = true
                 continue
@@ -472,8 +473,7 @@ struct WhenChecker: ~Copyable {
         naming name: borrowing String?,
         in type: borrowing RayoType,
     ) {
-        if let name = copy name, case .named(.structure(let id)) = copy type,
-           declarations.hasFailedMember(named: name, of: id) {
+        if let name = copy name, case .failed? = declarations.typeMember(named: name, of: copy type) {
             errors.taints.taint()
         } else {
             errors.report(.invalidPattern(name: type.description), at: copy range)
