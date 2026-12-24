@@ -31,17 +31,20 @@ public final class StopRequests: Sendable {
 
     /// Runs `command` to its end, and returns its result. Where a request stopped the command, the process ends
     /// instead.
-    func run(_ command: @escaping @Sendable () async -> CommandResult) async -> CommandResult {
+    func run(_ command: consuming @escaping @Sendable () async -> CommandResult) async -> CommandResult {
         // Start the command, so that a request from now on cancels it.
         let running = state.withLock { state in
             let running = Task(operation: command)
             state = .running(running)
             return running
         }
+
+        // Wait for its end.
         let result = await running.value
 
         // End as the request asked, now that nothing is left to clean up.
         let request = state.withLock { state -> StopRequest? in
+            // A command that no request stopped leaves the process to go on.
             guard case .stopping(let request) = state else {
                 state = .idle
                 return nil
@@ -64,16 +67,19 @@ public final class StopRequests: Sendable {
 
     /// Stops the command where an interrupt ended a tool, as `termination` tells, and returns whether one did. An
     /// interrupt from the terminal reaches `rayo` too, but the tool may end before `rayo` hears of it.
-    func receiveInterrupt(thatEndedTool termination: Termination) -> Bool {
-        guard let interrupt = StopRequest(interruptThatCaused: termination) else {
+    func receiveInterrupt(thatEndedTool termination: borrowing Termination) -> Bool {
+        // Find the interrupt that ended the tool, where one did.
+        guard let interrupt = StopRequest(interruptThatCaused: copy termination) else {
             return false
         }
+
+        // Stop the command for it.
         receive(interrupt)
         return true
     }
 
     /// Stops what `rayo` is doing, as `request` asks.
-    private func receive(_ request: StopRequest) {
+    private func receive(_ request: consuming StopRequest) {
         // Find the command to cancel.
         let command = state.withLock { state -> Task<CommandResult, Never>? in
             switch state {
@@ -82,7 +88,7 @@ public final class StopRequests: Sendable {
                 request.endProcess()
             // The command ends `rayo` once it has cleaned up.
             case .running(let command):
-                state = .stopping(request)
+                state = .stopping(copy request)
                 return command
             // The first request decides how `rayo` ends.
             case .stopping:

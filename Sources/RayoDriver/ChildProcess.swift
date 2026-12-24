@@ -30,13 +30,15 @@ struct ChildProcess {
 
     /// Runs the process, waits for it to end, and returns how it ended. Calls `whenStarted` once the process runs.
     /// Cancelling the task ends the process early, with the rest of a process group it leads.
-    func run(whenStarted: () -> Void = {}) async throws -> Termination {
+    func run(whenStarted: borrowing () -> Void = {}) async throws -> Termination {
         // Give the process copies of the descriptors for its standard streams.
         let copies = try StreamCopies(
             input: Self.copy(for: standardInput, stream: .input),
             output: Self.copy(for: standardOutput, stream: .output),
             error: Self.copy(for: standardError, stream: .error),
         )
+
+        // Read them before the start closes them.
         let inputDescriptor = copies.input.descriptor
         let outputDescriptor = copies.output.descriptor
         let errorDescriptor = copies.error.descriptor
@@ -95,8 +97,9 @@ struct ChildProcess {
 
     /// Waits for what is left of the process group that the ended process `leader` led to end too, and kills what
     /// doesn't in time. Does nothing unless the task was cancelled, and the process led a group.
-    private func endGroupIfCancelled(ledBy leader: ProcessIdentifier?) async {
+    private func endGroupIfCancelled(ledBy leader: consuming ProcessIdentifier?) async {
         #if !os(Windows)
+        // Leave a process that ended on its own, or that led no group.
         guard Task.isCancelled, leadsProcessGroup, let leader else {
             return
         }
@@ -113,14 +116,17 @@ struct ChildProcess {
 
     #if !os(Windows)
     /// Whether every process of `group` ends within `limit`.
-    private static func groupEnds(_ group: pid_t, within limit: Duration) async -> Bool {
+    private static func groupEnds(_ group: consuming pid_t, within limit: consuming Duration) async -> Bool {
         // A task of its own can wait even though the command's task was cancelled.
         await Task {
+            // Stop waiting once the time is up.
             let deadline = ContinuousClock.now + limit
             while kill(-group, 0) == 0 {
                 guard ContinuousClock.now < deadline else {
                     return false
                 }
+
+                // Give the group a moment before asking again.
                 try? await Task.sleep(for: .milliseconds(5))
             }
             return true
@@ -129,42 +135,57 @@ struct ChildProcess {
     #endif
 
     /// A copy of the descriptor that the process gets for `stream` from `file`.
-    private static func copy(for file: FileHandle?, stream: StandardStream) throws -> DescriptorCopy {
+    private static func copy(
+        for file: consuming FileHandle?,
+        stream: borrowing StandardStream,
+    ) throws -> DescriptorCopy {
         switch file {
         // No file gives the process `rayo`'s own stream, or the null device where `rayo` lacks it.
-        case nil: try copyOfOwn(stream)
+        case nil:
+            try copyOfOwn(copy stream)
         // `FileHandle.nullDevice` holds no descriptor, so the null device is opened for the process.
-        case let file? where file === FileHandle.nullDevice: try copyOfNullDevice()
-        case let file?: try copy(of: file)
+        case let file? where file === FileHandle.nullDevice:
+            try copyOfNullDevice()
+        case let file?:
+            try copy(of: file)
         }
     }
 
     /// A copy of a descriptor for the null device.
     private static func copyOfNullDevice() throws -> DescriptorCopy {
+        // Name it as the system does.
         #if os(Windows)
         let path = "NUL"
         #else
         let path = "/dev/null"
         #endif
+
+        // Open it for the process to read or write.
         return try copy(of: FileHandle(forUpdating: URL(fileURLWithPath: path, isDirectory: false)))
     }
 
     /// `environment` keyed as swift-subprocess takes it. Windows names a variable in any case, so of two names that
     /// differ only in case, the first in sorted order is kept.
-    private static func variables(_ environment: [String: String]) -> [Environment.Key: String] {
+    private static func variables(_ environment: borrowing [String: String]) -> [Environment.Key: String] {
+        // Sort the names, so that the same one is always kept.
         let pairs = environment.sorted { $0.key < $1.key }.map { (Environment.Key(stringLiteral: $0.key), $0.value) }
+
+        // Keep the first of those that are one name to the system.
         return Dictionary(pairs) { first, _ in first }
     }
 
     /// How a process ended that swift-subprocess reports ended with `status`.
-    private static func termination(_ status: TerminationStatus) -> Termination {
+    private static func termination(_ status: consuming TerminationStatus) -> Termination {
         switch status {
         #if os(Windows)
         // Windows ends a process with a code alone, which may be an exception's.
-        case .exited(let code): Termination(windowsExitCode: code)
+        case .exited(let code):
+            Termination(windowsExitCode: code)
         #else
-        case .exited(let exitCode): .exited(exitCode)
-        case .signaled(let signal): .signaled(signal)
+        case .exited(let exitCode):
+            .exited(exitCode)
+        case .signaled(let signal):
+            .signaled(signal)
         #endif
         }
     }
@@ -173,7 +194,9 @@ struct ChildProcess {
 extension ChildProcess {
     /// One of a process's standard streams, by the C library's number for it.
     private enum StandardStream: Int32 {
-        case input, output, error
+        case input
+        case output
+        case error
     }
 
     /// A copy of a file descriptor, which closes when the copy goes.
@@ -249,29 +272,34 @@ extension ChildProcess {
 extension ChildProcess {
     /// A copy of the descriptor for `rayo`'s own `stream`, which is the null device where `rayo` started without it,
     /// since `Driver.openMissingStandardStreams` opens the null device in its place.
-    private static func copyOfOwn(_ stream: StandardStream) throws -> DescriptorCopy {
+    private static func copyOfOwn(_ stream: borrowing StandardStream) throws -> DescriptorCopy {
         try checked(copy(of: stream.rawValue))
     }
 
     /// A copy of the descriptor for `file`.
-    private static func copy(of file: FileHandle) throws -> DescriptorCopy {
+    private static func copy(of file: borrowing FileHandle) throws -> DescriptorCopy {
         try checked(copy(of: file.fileDescriptor))
     }
 
     /// A copy of `descriptor`, or -1 where it can't be copied. The copy closes on `exec`, so that no process
     /// inherits it but the one whose standard stream it becomes.
-    private static func copy(of descriptor: Int32) -> Int32 {
+    private static func copy(of descriptor: borrowing Int32) -> Int32 {
         fcntl(descriptor, F_DUPFD_CLOEXEC, 0)
     }
 
     /// The copy `descriptor`, which a call gave, or the error that call set where it gave none.
-    private static func checked(_ descriptor: Int32) throws -> DescriptorCopy {
-        guard descriptor != -1 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EBADF) }
+    private static func checked(_ descriptor: consuming Int32) throws -> DescriptorCopy {
+        // A call that gives no descriptor says why in `errno`.
+        guard descriptor != -1 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EBADF)
+        }
+
+        // Have the copy close it.
         return DescriptorCopy(descriptor: descriptor)
     }
 
     /// Closes `descriptor`.
-    private static func closeDescriptor(_ descriptor: Int32) {
+    private static func closeDescriptor(_ descriptor: consuming Int32) {
         _ = close(descriptor)
     }
 }
