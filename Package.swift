@@ -131,7 +131,8 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.2"),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", from: "604.0.0"),
-        // The driver runs processes through swift-subprocess, and needs none of the Foundation extras its trait adds.
+        // The driver runs processes on Windows through swift-subprocess, and needs none of the Foundation extras its
+        // trait adds.
         .package(url: "https://github.com/swiftlang/swift-subprocess.git", from: "1.0.2", traits: []),
     ],
     targets: [
@@ -211,7 +212,8 @@ let package = Package(
         .target(name: "RayoDriver", dependencies: [
             "RayoCLI",
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
-            "RayoLLVMInstall", .product(name: "Subprocess", package: "swift-subprocess"),
+            "RayoLLVMInstall",
+            .product(name: "Subprocess", package: "swift-subprocess", condition: .when(platforms: [.windows])),
         ]),
         .executableTarget(name: "rayo", dependencies: ["RayoDriver"]),
         .testTarget(name: "RayoSourceTests", dependencies: ["RayoSource"]),

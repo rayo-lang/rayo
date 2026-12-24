@@ -10,7 +10,6 @@ import WinSDK
 import Foundation
 import RayoCLI
 import RayoLLVMInstall
-internal import Subprocess
 
 /// The host tools that compile a source file, link its object code into an executable, and run it.
 struct Toolchain {
@@ -267,7 +266,7 @@ struct Toolchain {
     /// `whenStarted` with the process once it runs.
     private func runToEnd(
         _ process: consuming ChildProcess,
-        whenStarted: borrowing (ProcessIdentifier) -> Void = { _ in },
+        whenStarted: borrowing (ChildProcess.ID) -> Void = { _ in },
     ) async throws(CommandError) -> Termination {
         // Start nothing for a command that has stopped.
         guard !Task.isCancelled else {

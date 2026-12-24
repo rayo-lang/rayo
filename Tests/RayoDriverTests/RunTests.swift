@@ -502,6 +502,27 @@ struct BuildTests {
             #expect(try runExecutable(folder.appendingPathComponent(Executable.fileName("the answer"))) == "42\n")
         }
     }
+
+    #if !os(Windows)
+    @Test func `a program gets no file that rayo has open but its standard streams`() throws {
+        try withTemporaryDirectory { directory in
+            // Save a program that asks for the flags of descriptor 9, which gives -1 where it holds no file.
+            let source = """
+                extern(c) func fcntl(_ file: CInt, _ command: CInt) -> CInt
+                func main() { print(Int(unsafe fcntl(9, \(F_GETFD)))) }
+                """
+            _ = try save(source, as: "main.rayo", in: directory)
+
+            // Start `rayo` from a shell that opens a file there, which `rayo` inherits.
+            let run = rayo(
+                ["-c", "exec 9</dev/null; exec \"$0\" run main.rayo", builtProduct("rayo").path],
+                in: directory,
+                running: URL(fileURLWithPath: "/bin/sh"),
+            )
+            #expect(run == CommandResult(exitCode: 0, output: "-1\n", errors: ""))
+        }
+    }
+    #endif
 }
 
 struct IntegerTests {
