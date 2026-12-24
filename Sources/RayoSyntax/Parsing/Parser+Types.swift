@@ -12,18 +12,24 @@ extension Parser {
             let pointee = try parseType()
             return .pointer(consume pointee, location: location(from: start))
         }
+
         // `()` is the Void type.
         if consume(.lparen) {
             try expect(.rparen, else: ErrorCode.unclosedEmptyParentheses)
             return .void(location: location(from: start))
         }
+
         // `[` starts an array type.
         if current.isPunct(.lbracket) {
-            return try parseNested(.arrayType) { parser throws(ParseFailure) in try parser.parseArrayType(from: start) }
+            return try parseNested(.arrayType) { parser throws(ParseFailure) in
+                try parser.parseArrayType(from: start)
+            }
         }
 
         // `Self` names the type whose body it is written in.
-        if consume(.Self) { return .named(Keyword.Self.rawValue, location: location(from: start)) }
+        if consume(.Self) {
+            return .named(Keyword.Self.rawValue, location: location(from: start))
+        }
 
         // Any other type is named.
         let identifier = try expectIdentifier(else: ErrorCode.missingType)
@@ -32,16 +38,22 @@ extension Parser {
 
     /// At the `[` at `start`: the `[`, the count, `of`, the element's type and the `]`.
     private mutating func parseArrayType(from start: borrowing SourceLocation) throws(ParseFailure) -> TypeExpr {
+        // The `[` is there, since it brought the parser here.
         advance()
 
         // The count is an integer literal.
-        guard case .intLiteral(let count) = current.kind else { throw fail(ErrorCode.missingArrayCount) }
+        guard case .intLiteral(let count) = current.kind else {
+            throw fail(ErrorCode.missingArrayCount)
+        }
         advance()
 
         // `of` is a word only here, so it lexes as an identifier.
-        guard current.kind == .identifier("of") else { throw fail(ErrorCode.missingArrayOf) }
+        guard current.kind == .identifier("of") else {
+            throw fail(ErrorCode.missingArrayOf)
+        }
         advance()
 
+        // The element's type and the `]` end the array type.
         let element = try parseType()
         try expect(.rbracket, else: ErrorCode.unclosedArrayType)
         return .array(count: count, element: consume element, location: location(from: start))
