@@ -78,7 +78,9 @@ public struct Builder: ~Copyable {
 
     /// Builds `icmp`, which gives whether `predicate` holds of `left` and `right`.
     public func compare<Integer: IntegerHandle>(
-        _ predicate: IntegerPredicate, _ left: Integer, _ right: Integer,
+        _ predicate: IntegerPredicate,
+        _ left: Integer,
+        _ right: Integer,
     ) -> IntValue<I1> {
         IntValue(unchecked: LLVMBuildICmp(ref, predicate.llvmPredicate, left.anyValue.ref, right.anyValue.ref, ""))
     }
@@ -90,7 +92,9 @@ public struct Builder: ~Copyable {
 
     /// Builds `select`, which gives `then` where `condition` holds and `otherwise` where it doesn't.
     public func select<Integer: IntegerHandle>(
-        _ condition: IntValue<I1>, _ then: Integer, _ otherwise: Integer,
+        _ condition: IntValue<I1>,
+        _ then: Integer,
+        _ otherwise: Integer,
     ) -> Integer {
         integer(LLVMBuildSelect(ref, condition.ref, then.anyValue.ref, otherwise.anyValue.ref, ""))
     }
@@ -99,20 +103,29 @@ public struct Builder: ~Copyable {
 
     /// Builds `trunc`, which keeps the low bits of `value` that `type` holds. `type` must be narrower than `value`.
     public func truncate<To: IntegerTypeHandle>(_ value: some IntegerHandle, to type: To) -> To.Value {
+        // LLVM has no `trunc` to the same width or to a wider one.
         precondition(type.bitWidth < value.bitWidth, "LLVM truncates an integer only to a narrower one")
+
+        // Build the conversion.
         return integer(LLVMBuildTrunc(ref, value.anyValue.ref, type.anyType.ref, ""))
     }
 
     /// Builds `zext`, which pads `value` with zero bits to the width of `type`. `type` must be wider than `value`.
     public func zeroExtend<To: IntegerTypeHandle>(_ value: some IntegerHandle, to type: To) -> To.Value {
+        // LLVM has no `zext` to the same width or to a narrower one.
         precondition(type.bitWidth > value.bitWidth, "LLVM zero-extends an integer only to a wider one")
+
+        // Build the conversion.
         return integer(LLVMBuildZExt(ref, value.anyValue.ref, type.anyType.ref, ""))
     }
 
     /// Builds `sext`, which pads `value` with copies of its top bit to the width of `type`. `type` must be wider than
     /// `value`.
     public func signExtend<To: IntegerTypeHandle>(_ value: some IntegerHandle, to type: To) -> To.Value {
+        // LLVM has no `sext` to the same width or to a narrower one.
         precondition(type.bitWidth > value.bitWidth, "LLVM sign-extends an integer only to a wider one")
+
+        // Build the conversion.
         return integer(LLVMBuildSExt(ref, value.anyValue.ref, type.anyType.ref, ""))
     }
 
@@ -136,7 +149,9 @@ public struct Builder: ~Copyable {
     /// Builds `insertvalue`, which gives `aggregate` with `value` in place of its field at `index`. `value` must be of
     /// that field's type.
     public func insertValue(
-        _ value: some ValueHandle, into aggregate: AggregateValue, at index: Int,
+        _ value: some ValueHandle,
+        into aggregate: AggregateValue,
+        at index: Int,
     ) -> AggregateValue {
         AggregateValue(unchecked: LLVMBuildInsertValue(ref, aggregate.ref, value.anyValue.ref, UInt32(index), ""))
     }
@@ -145,7 +160,9 @@ public struct Builder: ~Copyable {
     /// nothing. The arguments carry `parameterAttributes`, a list for each in order, which may stop short of the last.
     @discardableResult
     public func call(
-        _ function: Function, _ arguments: [any ValueHandle], parameterAttributes: [[Attribute]] = [],
+        _ function: Function,
+        _ arguments: [any ValueHandle],
+        parameterAttributes: [[Attribute]] = [],
     ) -> AnyValue? {
         // Build the call, whose instruction is its result, and give its arguments their attributes.
         var arguments = arguments.map { Optional($0.anyValue.ref) }
@@ -198,7 +215,9 @@ public struct Builder: ~Copyable {
     /// Builds `getelementptr`, which gives a pointer to the element at `index` of the values of type `element` that
     /// lie end to end from where `pointer` points. The element must lie inside the memory that `pointer` reaches.
     public func elementPointer(
-        to index: some IntegerHandle, of element: some TypeHandle, at pointer: PointerValue,
+        to index: some IntegerHandle,
+        of element: some TypeHandle,
+        at pointer: PointerValue,
     ) -> PointerValue {
         var indices: [LLVMValueRef?] = [index.anyValue.ref]
         return PointerValue(LLVMBuildInBoundsGEP2(ref, element.anyType.ref, pointer.ref, &indices, 1, "")!)
@@ -277,10 +296,14 @@ public struct Builder: ~Copyable {
 
     /// Branches on an integer. Each case constant must have the same width as the selector.
     public func switchInt(
-        _ selector: borrowing AnyIntValue, cases: borrowing [(AnyIntValue, BasicBlock)],
+        _ selector: borrowing AnyIntValue,
+        cases: borrowing [(AnyIntValue, BasicBlock)],
         otherwise: borrowing BasicBlock,
     ) {
+        // Build the `switch`, which goes on to `otherwise` until it is given its cases.
         let instruction = LLVMBuildSwitch(ref, selector.anyValue.ref, otherwise.ref, UInt32(cases.count))
+
+        // Give it each case.
         for (value, block) in copy cases {
             LLVMAddCase(instruction, value.anyValue.ref, block.ref)
         }

@@ -3,11 +3,13 @@ import Testing
 
 struct JITTests {
     @Test func `a function the JIT compiles returns what it computes`() throws {
+        // Build a function that adds its two parameters.
         let bench = Workbench()
         let add = bench.function(named: "add", returning: bench.int64, taking: [bench.int64, bench.int64])
         let sum = bench.builder.add(parameter(0, of: add, as: I64.self), parameter(1, of: add, as: I64.self))
         bench.builder.return(sum)
 
+        // Compile it, and call it as a C function of its type.
         let jit = try JIT()
         try jit.add(bench.takeModule())
         let compiled = unsafeBitCast(try jit.address(of: "add"), to: (@convention(c) (Int64, Int64) -> Int64).self)

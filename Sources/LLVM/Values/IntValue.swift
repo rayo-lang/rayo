@@ -12,7 +12,9 @@ public struct IntValue<Width: IntegerWidth>: IntegerHandle, Equatable {
     /// Returns `value` as an integer of `Width`, or nil where it is of another type.
     public init?(_ value: some ValueHandle) {
         // A value of another type, or an integer of another width, isn't one of these.
-        guard value.anyValue.type.integerWidth == Width.bitWidth else { return nil }
+        guard value.anyValue.type.integerWidth == Width.bitWidth else {
+            return nil
+        }
         self.init(unchecked: value.anyValue.ref)
     }
 

@@ -12,7 +12,9 @@ public struct AnyIntValue: IntegerHandle, Equatable {
 
     /// Returns `value` as an integer, of whatever width it has, or nil where it is of another type.
     public init?(_ value: some ValueHandle) {
-        guard value.anyValue.type.integerWidth != nil else { return nil }
+        guard value.anyValue.type.integerWidth != nil else {
+            return nil
+        }
         self.init(unchecked: value.anyValue.ref)
     }
 

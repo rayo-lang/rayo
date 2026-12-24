@@ -78,15 +78,19 @@ struct MemoryTests {
     }
 
     @Test func `an element's pointer points at its index among the elements that a pointer points to`() throws {
+        // Build a function that loads the element at an index that it takes.
         let bench = Workbench()
         let function = bench.function(
-            named: "f", returning: bench.int64, taking: [bench.context.pointerType, bench.int64],
+            named: "f",
+            returning: bench.int64,
+            taking: [bench.context.pointerType, bench.int64],
         )
         let elements = try #require(PointerValue(function.parameter(at: 0)))
         let index = parameter(1, of: function, as: I64.self)
         let element = bench.builder.elementPointer(to: index, of: bench.int64, at: elements)
         bench.builder.return(bench.builder.load(bench.int64, from: element, alignment: 8))
 
+        // It loads from the pointer moved on by the index.
         try bench.module.verify()
         #expect(function.text.contains("""
               %2 = getelementptr inbounds i64, ptr %0, i64 %1
@@ -119,7 +123,9 @@ struct MemoryTests {
     @Test func `a pointer converts to a pointer value, and an integer doesn't`() {
         let bench = Workbench()
         let function = bench.function(
-            named: "f", returning: bench.context.voidType, taking: [bench.context.pointerType, bench.int64],
+            named: "f",
+            returning: bench.context.voidType,
+            taking: [bench.context.pointerType, bench.int64],
         )
 
         #expect(PointerValue(function.parameter(at: 0)) != nil)

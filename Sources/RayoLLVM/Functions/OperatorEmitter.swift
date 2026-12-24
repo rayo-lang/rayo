@@ -25,9 +25,11 @@ struct OperatorEmitter {
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter
     ) -> AnyValue {
+        // Read the operand as an integer of its type's format.
         let format = format(of: type)
         let value = format.value(operand)
 
+        // Emit the operator on it.
         return switch op {
         // Negation subtracts a signed integer from 0, so it overflows only for the most negative value.
         case .negate:
@@ -54,9 +56,11 @@ struct OperatorEmitter {
             return compareAddresses(op, left, right, with: program.builder)
         }
 
+        // Read any other operands as integers of their type's format.
         let format = format(of: type)
         let (left, right) = (format.value(left), format.value(right))
 
+        // Emit the operator on them.
         return switch op {
         // Arithmetic panics where Rayo says it does.
         case .add:
@@ -97,6 +101,7 @@ struct OperatorEmitter {
         at range: consuming SourceLocation,
         in program: borrowing ModuleEmitter
     ) -> AnyValue {
+        // Read the value as an integer of its type's format.
         let from = types.format(of: source)
         let to = types.format(of: target)
         let integer = from.value(copy value)
@@ -105,6 +110,8 @@ struct OperatorEmitter {
         guard from != to else {
             return value
         }
+
+        // Between any other two, the conversion keeps the low bits that `target` holds.
         let converted = resize(integer, from: from, to: to, with: program.builder)
 
         // A value that `target` can't hold panics where the build checks overflow. A type that holds every value of the
@@ -126,12 +133,15 @@ struct OperatorEmitter {
         to: consuming NumberFormat,
         with builder: borrowing Builder
     ) -> IntValue<I1> {
+        // Between formats of one signedness, the value is lost only where converting it back changes it.
         let back = resize(copy converted, from: copy to, to: copy from, with: builder)
         let changed = builder.compare(.notEqual, back, value)
         guard from.signedness != to.signedness else {
             return changed
         }
 
+        // Between a signed and an unsigned one, it is lost too where the signed one of `value` and `converted` is
+        // negative.
         let (signed, signedFormat) = from.signedness == .signed ? (value, from) : (converted, to)
         let isNegative = builder.compare(.signedLess, signed, signedFormat.constant(0))
         return builder.or(changed, isNegative)
@@ -154,6 +164,7 @@ struct OperatorEmitter {
         to: consuming NumberFormat,
         with builder: borrowing Builder
     ) -> AnyIntValue {
+        // A narrower integer keeps the low bits, and one of the same width every bit.
         let (fromWidth, toWidth) = (from.type.bitWidth, to.type.bitWidth)
         if toWidth < fromWidth {
             return builder.truncate(value, to: to.type)
@@ -161,6 +172,8 @@ struct OperatorEmitter {
         if toWidth == fromWidth {
             return value
         }
+
+        // A wider one keeps the value, as the format it comes from reads it.
         return switch from.signedness {
         case .signed:
             builder.signExtend(value, to: to.type)
@@ -219,6 +232,7 @@ struct OperatorEmitter {
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
+        // LLVM leaves a division by zero undefined, so it panics first.
         panic(ifZero: right, of: format, .divisionByZero, at: range, in: program)
 
         // No unsigned quotient overflows.
@@ -237,6 +251,7 @@ struct OperatorEmitter {
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
+        // Only a division by -1 can overflow.
         let isMinusOne = program.builder.compare(.equal, right, format.constant(-1))
 
         // Where overflow is checked, the most negative value divided by -1, the one quotient that overflows, panics.
@@ -261,7 +276,10 @@ struct OperatorEmitter {
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) -> AnyIntValue {
+        // LLVM leaves a remainder by zero undefined, so it panics first.
         panic(ifZero: right, of: format, .remainderByZero, at: range, in: program)
+
+        // LLVM defines every other unsigned remainder.
         guard format.signedness == .signed else {
             return program.builder.unsignedRemainder(left, right)
         }
@@ -306,9 +324,12 @@ struct OperatorEmitter {
         _ right: consuming AnyValue,
         with builder: borrowing Builder
     ) -> AnyValue {
+        // Read the operands as pointers.
         guard let left = PointerValue(left), let right = PointerValue(right) else {
             preconditionFailure("a value of a pointer type is an LLVM pointer")
         }
+
+        // Compare their addresses as the operator says.
         let predicate: IntegerPredicate = switch op {
         case .equal:
             .equal

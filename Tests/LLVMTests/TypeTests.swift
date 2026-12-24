@@ -3,28 +3,34 @@ import Testing
 
 struct TypeTests {
     @Test func `an integer value converts to an integer of its own width, and of no other`() {
+        // Make an integer of 64 bits.
         let bench = Workbench()
         let int64 = bench.int64.constant(7).anyValue
 
+        // Only the handle for 64 bits takes it.
         #expect(IntValue<I64>(int64) != nil)
         #expect(IntValue<I1>(int64) == nil)
         #expect(IntValue<I32>(int64) == nil)
     }
 
     @Test func `a value that is no integer converts to no integer`() {
+        // Make an array of bytes.
         let bench = Workbench()
         let bytes = bench.context.constant(bytes: Array("hi".utf8))
 
+        // Neither handle takes it, though its elements are integers.
         #expect(IntValue<I8>(bytes) == nil)
         #expect(AnyIntValue(bytes) == nil)
     }
 
     @Test(arguments: [1, 8, 32, 64])
     func `an integer value of any width converts to an integer whose width it carries`(width: Int) throws {
+        // Make an integer of the width, and convert it.
         let bench = Workbench()
         let type = bench.context.typeMaker.integerType(bitWidth: width)
         let value = try #require(AnyIntValue(type.constant(1)))
 
+        // The value and its type both give the width.
         #expect(value.bitWidth == width)
         #expect(type.bitWidth == width)
         #expect(type.anyType.text == "i\(width)")
@@ -42,10 +48,12 @@ struct TypeTests {
     }
 
     @Test func `a type says what LLVM IR writes it as`() {
+        // Make a packed struct.
         let bench = Workbench()
         let pair = bench.context.typeMaker.makeStructType(named: "Pair")
         pair.setFields([bench.int64, bench.bool], packed: true)
 
+        // A type gives its text, and a function's type the types it is made of.
         #expect(bench.int64.anyType.text == "i64")
         #expect(bench.context.voidType.isVoid)
         #expect(bench.context.typeMaker.arrayType(of: bench.context.integerType(I8.self), count: 3).text == "[3 x i8]")
