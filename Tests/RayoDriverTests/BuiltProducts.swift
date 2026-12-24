@@ -20,6 +20,32 @@ func builtProduct(_ name: borrowing String) -> URL {
     return products.appendingPathComponent(Executable.fileName(name))
 }
 
+/// Makes `directory`, copies the built `rayo` into it, and returns the copy, which looks for its tools there.
+func copyRayo(into directory: borrowing URL) throws -> URL {
+    // Make the directory.
+    try FileManager.default.createDirectory(at: copy directory, withIntermediateDirectories: true)
+    let rayo = directory.appendingPathComponent(Executable.fileName("rayo"))
+
+    #if os(Windows)
+    // A process started meanwhile inherits only the handles marked for it, so none holds the copy open for writing.
+    try FileManager.default.copyItem(at: builtProduct("rayo"), to: rayo)
+    #else
+    // Linux runs no file that is open for writing. A process that another test starts while this one copies would hold
+    // the copy open for a moment, so a process of its own does the copying.
+    let copying = Process()
+    copying.executableURL = URL(fileURLWithPath: "/bin/cp")
+    copying.arguments = [builtProduct("rayo").path, rayo.path]
+    try copying.run()
+
+    // The copy is whole once that process ends.
+    copying.waitUntilExit()
+    try #require(copying.terminationStatus == 0)
+    #endif
+
+    // Hand the copy to the test.
+    return rayo
+}
+
 /// Runs the `rayo` at `executable`, the built one unless another is named, with `arguments` in `directory`, as a user
 /// would there, and gives what it exits with and what it writes. A run that can't start is recorded as an issue, and
 /// gives exit code -1.

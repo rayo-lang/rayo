@@ -1,7 +1,6 @@
 #if !os(Windows)
 import Foundation
 import Testing
-import RayoLLVMInstall
 import ToolStandIn
 
 /// How the built `rayo` ends when a signal asks it to stop.
@@ -196,12 +195,10 @@ extension StopSignalTests {
         """
 
     /// Starts a `rayo run` in `directory` that links with `clang`.
-    private static func link(with clang: ToolStandIn, in directory: URL) throws -> RunningRayo {
+    private static func link(with clang: borrowing ToolStandIn, in directory: consuming URL) throws -> RunningRayo {
         // `rayo` takes the clang beside it, so put a copy of it beside the stand-in.
         let bin = directory.appendingPathComponent("toolchain", isDirectory: true)
-        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        let copy = bin.appendingPathComponent("rayo")
-        try FileManager.default.copyItem(at: builtProduct("rayo"), to: copy)
+        let rayo = try copyRayo(into: bin)
         _ = try install(clang, as: "clang", in: bin)
 
         // The built `rayoc` compiles, so that the run gets as far as the link.
@@ -209,7 +206,7 @@ extension StopSignalTests {
         return try RunningRayo(
             ["run", "main.rayo"],
             in: directory,
-            running: copy,
+            running: rayo,
             environment: ["RAYOC": builtProduct("rayoc").path],
         )
     }

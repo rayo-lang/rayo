@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 import RayoDriver
-import RayoLLVMInstall
 import ToolStandIn
 
 /// The name of the host's LLD, which `rayo` runs from beside itself where it is there. It is written out here rather
@@ -30,12 +29,8 @@ private func installRecording(
 /// Makes `directory` a toolchain that holds a copy of the built `rayo`, and a `rayoc` that makes the file at `ran`,
 /// then compiles as the built `rayoc` does. Returns the copy of `rayo`.
 private func toolchain(in directory: borrowing URL, rayocRan ran: consuming URL) throws -> URL {
-    // Copy `rayo` into the directory.
-    try FileManager.default.createDirectory(at: copy directory, withIntermediateDirectories: true)
-    let rayo = directory.appendingPathComponent(Executable.fileName("rayo"))
-    try FileManager.default.copyItem(at: builtProduct("rayo"), to: rayo)
-
-    // Put the `rayoc` beside it.
+    // Put the `rayoc` beside a copy of `rayo`.
+    let rayo = try copyRayo(into: directory)
     try installRecording(builtProduct("rayoc"), as: "rayoc", in: directory, ran: ran)
     return rayo
 }
