@@ -273,13 +273,13 @@ struct ExpressionChecker {
 
         // A reference to a temporary isn't supported at all.
         guard !lentPlace.place.liesInTemporary else {
-            module.errors.report(.unsupportedLentValue, at: referenceRange)
+            module.errors.report(.unsupportedLentValue, at: copy referenceRange)
             return nil
         }
 
         // Any other says to lend the place itself.
         let placeName = module.diagnosticText(at: lentPlace.place.range)
-        module.errors.report(.mutableOfReference(place: placeName), at: range)
+        module.errors.report(.mutableOfReference(place: placeName), at: copy range)
         return nil
     }
 
@@ -699,8 +699,8 @@ struct ExpressionChecker {
     }
 
     /// Reports why a bare name names no place, and returns nil in place of the place.
-    private func noPlace(reporting error: borrowing ErrorCode, at range: borrowing SourceLocation) -> TypedPlace? {
-        errors.report(error, at: range)
+    private func noPlace(reporting error: consuming ErrorCode, at range: borrowing SourceLocation) -> TypedPlace? {
+        errors.report(error, at: copy range)
         return nil
     }
 
@@ -766,11 +766,11 @@ struct ExpressionChecker {
 
         // A method is called, never named as a value or a place.
         case .pointerMethod?:
-            errors.report(NonPlaceName.function.error(naming: copy name, as: role), at: nameRange)
+            errors.report(NonPlaceName.function.error(naming: copy name, as: role), at: copy nameRange)
             return nil
         case .methods?:
             let method = NonPlaceName.method(of: typeName(of: holder.type))
-            errors.report(method.error(naming: copy name, as: role), at: nameRange)
+            errors.report(method.error(naming: copy name, as: role), at: copy nameRange)
             return nil
 
         // A declaration that failed might have been the member's, and was reported there.
@@ -895,7 +895,7 @@ struct ExpressionChecker {
         case .scalar, .void, .named:
             .noSuchField(type: typeName(of: type), field: copy name)
         }
-        errors.report(code, at: nameRange)
+        errors.report(code, at: copy nameRange)
     }
 
     /// Checks `left op right`, where the source `spelled` the operator as written, such as `+=` for a

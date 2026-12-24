@@ -50,11 +50,11 @@ extension ExpressionChecker {
         switch position.takingValue(heldBy: { [temporary = copy temporary] in module.diagnosticText(at: temporary) }) {
         case .takes(let error):
             if let error {
-                module.errors.report(error, at: range)
+                module.errors.report(error, at: copy range)
             }
             return true
         case .refused(let error):
-            module.errors.report(error, at: temporary)
+            module.errors.report(error, at: copy temporary)
             return false
         }
     }

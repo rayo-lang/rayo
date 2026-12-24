@@ -88,7 +88,7 @@ indirect enum UntypedValue {
         // A literal the type can't hold is reported. It keeps the value it writes, so lowering and the ownership checks
         // still pass over the body. The value is never emitted, since the error ends the compile before emitting.
         if !values.contains(literalValue) {
-            errors.reportKeepingMeaning(.literalDoesntFit(type: typeName), at: range)
+            errors.reportKeepingMeaning(.literalDoesntFit(type: typeName), at: copy range)
         }
         return CheckedExpr(kind: .integerLiteral(literalValue, scalar), type: type, range: range)
     }
@@ -167,14 +167,18 @@ extension UntypedValue: TypeWaitingValue {
     }
 
     /// Settles the value to `type` where it can settle to it, and to its default type where it can't or `type` is nil.
-    func settled(toward type: RayoType?, by expressions: ExpressionChecker) -> CheckedExpr? {
+    func settled(
+        toward type: borrowing RayoType?,
+        by expressions: borrowing ExpressionChecker,
+    ) -> CheckedExpr? {
+        // Find the default type, which a value settles to where no other type fits.
         let errors = expressions.module.errors
         let defaultType = RayoType.scalar(Self.integerDefault)
 
         // A position that expects an integer type settles the value to it, and one that gives no type settles it to
         // the default. A literal that type can't hold is reported, and keeps its value, since the value has that type.
-        guard let type, !canSettle(to: type, in: expressions.module.declarations) else {
-            let settledType = type ?? defaultType
+        guard let expected = copy type, !canSettle(to: expected, in: expressions.module.declarations) else {
+            let settledType = copy type ?? defaultType
             return settled(to: settledType, named: expressions.typeName(of: settledType), reporting: errors)
         }
 

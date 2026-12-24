@@ -188,7 +188,7 @@ struct InitializerChecker {
 
         // Report each at the call, which has no argument to report it at.
         for field in leftOut {
-            errors.report(.fieldLeftOut(field: fields[field].name), at: range)
+            errors.report(.fieldLeftOut(field: fields[field].name), at: copy range)
         }
         return leftOut.isEmpty
     }
