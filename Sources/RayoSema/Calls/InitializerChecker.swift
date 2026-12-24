@@ -46,7 +46,7 @@ struct InitializerChecker {
     /// an error about it names the field. Every argument is checked, even when the call as a whole doesn't fit.
     func checkCall(
         making id: borrowing StructID,
-        passing arguments: borrowing [some CallArgument],
+        passing arguments: borrowing [CallArgument],
         in range: borrowing SourceLocation,
     ) -> CheckedExpr? {
         // Match each argument to its field, and check its value against the field's type.
@@ -77,7 +77,7 @@ struct InitializerChecker {
     /// one without such a label gives the field at its own place in the call. Reports an argument that gives no
     /// field, or a field an earlier argument gave already, and an argument whose label isn't its field's name.
     private func fieldsGiven(
-        by arguments: borrowing [some CallArgument],
+        by arguments: borrowing [CallArgument],
         among fields: borrowing [Field],
         of id: borrowing StructID,
     ) -> [GivenField] {
@@ -123,7 +123,7 @@ struct InitializerChecker {
     }
 
     /// Reports an argument that gives none of the struct's fields, naming its label where it has one.
-    private func reportNoField(for argument: borrowing some CallArgument, of id: borrowing StructID) {
+    private func reportNoField(for argument: borrowing CallArgument, of id: borrowing StructID) {
         // The error names the label, or says that there is none.
         let code: ErrorCode = switch argument.label {
         case let label?:
@@ -139,7 +139,7 @@ struct InitializerChecker {
     /// Checks each argument's value against the type of the field it gives, of the struct `id`; the struct takes the
     /// value as its own. Returns the checked values, or nil when any value has a mistake or gives no field.
     private func values(
-        of arguments: borrowing [some CallArgument],
+        of arguments: borrowing [CallArgument],
         givenTo given: borrowing [GivenField],
         among fields: borrowing [Field],
         of id: borrowing StructID,
@@ -156,9 +156,9 @@ struct InitializerChecker {
         // Check every argument, so each one's errors are reported, before any failure fails the call.
         var values: [CheckedExpr] = []
         for (argument, given) in zip(arguments, given) {
-            // An argument that gives no field was reported, and its value is checked on its own for its own errors.
+            // An argument that gives no field was reported, and its value settles on its own, for its own errors.
             guard let index = given.field else {
-                argument.reportErrors(by: expressions)
+                expressions.reportSettlingErrors(of: [argument.value])
                 continue
             }
             let field = fields[index]
@@ -167,7 +167,7 @@ struct InitializerChecker {
             }
 
             // A value that failed, or that has another type than its field's, was reported.
-            guard let value = argument.checked(expecting: expected, by: expressions) else {
+            guard let value = argument.settled(expecting: expected, by: expressions) else {
                 continue
             }
             values.append(value)
@@ -196,7 +196,7 @@ struct InitializerChecker {
     /// an earlier argument gave. Returns whether the fields come in order.
     private func reportOutOfOrder(
         _ given: borrowing [GivenField],
-        by arguments: borrowing [some CallArgument],
+        by arguments: borrowing [CallArgument],
         among fields: borrowing [Field],
     ) -> Bool {
         // Follow the arguments in order, with the latest field given so far.

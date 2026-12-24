@@ -8,14 +8,14 @@ struct ImplicitMember {
     var name: String
     /// Where the source writes the `.` and the name.
     var nameRange: SourceLocation
-    /// The call's arguments, or nil where the member isn't called.
-    var arguments: [PrecheckedArgument]?
+    /// The call's arguments, none of which failed, or nil where the member isn't called.
+    var arguments: [CallArgument]?
     /// Where the source writes the member, with the call's arguments where it is called.
     var range: SourceLocation
 
     /// The values of the call's arguments; none where the member isn't called.
     var argumentValues: [CheckedValue] {
-        arguments?.map(\.value) ?? []
+        arguments?.compactMap(\.value) ?? []
     }
 
     /// Whether an expected type can supply an array initializer or enum case.

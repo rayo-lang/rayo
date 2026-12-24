@@ -98,6 +98,12 @@ struct UntypedAddressTests {
             #expect(coveredText(reported, in: source) == [covered])
         }
     }
+
+    @Test(arguments: ["[]", ".foo"])
+    func `an argument with no type isn't reported beside one that fails`(argument: borrowing String) {
+        let source = mainSource("let p = unsafe ptr(to: \(argument), nope)")
+        #expect(errors(source) == [.notDeclared(name: "nope")])
+    }
 }
 
 /// Locals of two types, and pointers to them, beside which each statement below stands in `main`.
