@@ -98,10 +98,10 @@ struct Toolchain {
 
     /// Runs the user's program at `executable` to completion on the command's streams, and returns how it ended.
     private func runProgram(_ executable: consuming URL) async throws(CommandError) -> Termination {
-        // The interrupts typed at the terminal are the program's from its start to its end.
+        // The interrupts typed at the terminal are the program's from its start on.
         stopRequests?.holdInterruptsForProgram()
         defer {
-            stopRequests?.takeInterruptsBack()
+            stopRequests?.takeInterruptsBackUnlessStarted()
         }
 
         // Run it, and leave them to it once it runs.

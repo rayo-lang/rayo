@@ -16,8 +16,8 @@ internal import Synchronization
 /// and on Windows the events of its console.
 ///
 /// A request cancels the command, which ends the process it is running and removes its temporary files, and then ends
-/// `rayo` as it would have ended it at first. While the user's program is attached to the terminal, an interrupt
-/// typed there reaches the program too, which may handle it, so `rayo` leaves the interrupt to the program.
+/// `rayo` as it would have ended it at first. Once the user's program runs attached to the terminal, an interrupt
+/// typed there reaches the program too, which may handle it, so `rayo` leaves every later interrupt to the program.
 public final class StopRequests: Sendable {
     /// Whose interrupts are. The system's handlers ask it as a request comes, and they get nothing that could lead
     /// them to an instance.
@@ -168,15 +168,15 @@ extension StopRequests {
         _ = Self.interruptOwner.programDidStart()
     }
 
-    /// Has an interrupt stop the command again, now that the user's program has ended.
-    func takeInterruptsBack() {
+    /// Has an interrupt stop the command again where the user's program never started.
+    func takeInterruptsBackUnlessStarted() {
         // Nothing was held, so nothing stops the command now.
-        _ = Self.interruptOwner.programDidEnd()
+        _ = Self.interruptOwner.takeBackUnlessStarted()
     }
 
     /// Has the console's events come here. A process that `rayo` starts doesn't inherit the handler.
     private func listen() {
-        _ = Self.interruptOwner.programDidEnd()
+        _ = Self.interruptOwner.takeBackUnlessStarted()
         Self.listening.withLock { $0 = self }
         SetConsoleCtrlHandler(Self.handler, true)
     }
@@ -263,10 +263,10 @@ extension StopRequests {
         }
     }
 
-    /// Has an interrupt stop the command again, now that the user's program has ended. One held for a program that
-    /// never started stops it now.
-    func takeInterruptsBack() {
-        if let held = Self.interruptOwner.programDidEnd() {
+    /// Has an interrupt stop the command again where the user's program never started. One that was held for the
+    /// program stops it now.
+    func takeInterruptsBackUnlessStarted() {
+        if let held = Self.interruptOwner.takeBackUnlessStarted() {
             receive(StopRequest(number: held))
         }
     }
@@ -285,7 +285,7 @@ extension StopRequests {
         // Give the handler what it reads now: a global that is first used in it would be made in it, which isn't safe.
         let readEnd = ends[0]
         Self.writeEnd.store(ends[1], ordering: .relaxed)
-        _ = Self.interruptOwner.programDidEnd()
+        _ = Self.interruptOwner.takeBackUnlessStarted()
 
         // Handle the signals, but for one that `rayo` was started to ignore, as `nohup` has it ignore SIGHUP.
         for number in StopRequest.signals {
