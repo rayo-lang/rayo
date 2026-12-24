@@ -77,6 +77,25 @@ struct UnreachedFunctionTests {
         #expect(reached(source) == (kept, kept))
     }
 
+    @Test func `a match reaches what its guards call, but for the last arm's, which nothing asks`() {
+        // The patterns before the last arm take every value, so its guard can't decide anything.
+        let source = """
+            enum E { case a(Int), b }
+            func main() {
+                when E.a(1) {
+                    .a(n) where isFirst(n) {}
+                    .a(_) {}
+                    .b {}
+                    .a(n) where isLast(n) { body() }
+                }
+            }
+            func isFirst(_ n: Int) -> Bool { n > 1 }
+            func isLast(_ n: Int) -> Bool { n > 2 }
+            func body() {}
+            """
+        #expect(reached(source).withBodies == ["main.main()", "main.isFirst(_: Int)", "main.body()"])
+    }
+
     @Test func `a function whose body is tainted is kept without a body where main calls it`() {
         let source = "func main() {\n    f()\n}\nfunc f() {\n    let flag: Bool = 1\n}\nfunc unused() {}"
         #expect(reached(source) == (["main.main()", "main.f()"], ["main.main()"]))

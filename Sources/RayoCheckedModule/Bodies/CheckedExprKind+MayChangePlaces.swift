@@ -1,9 +1,10 @@
 extension CheckedExprKind {
     /// Whether evaluating an expression of this kind may change a place that code around it reads, worked out from
-    /// its parts' own answers. Any statement may assign, so a block or a branch that runs one may change places.
+    /// its parts' own answers. Any statement may assign, so a block or a branch that runs one may change places, and
+    /// so may a match, whose arms declare names as statements do.
     var mayChangePlaces: Bool {
         switch self {
-        case .integerLiteral, .caseTag, .boolLiteral:
+        case .integerLiteral, .boolLiteral:
             false
         case .place(let place, let use):
             use == .move || use == .lendForChange || place.mayChangePlaces
@@ -23,6 +24,8 @@ extension CheckedExprKind {
             pointers.mayChangePointees || arguments.contains(where: \.mayChangePlaces)
         case .if(let condition, let then, let otherwise):
             condition.mayChangePlaces || then.mayChangePlaces || otherwise.mayChangePlaces
+        case .match:
+            true
         case .block(let statements, let value):
             !statements.isEmpty || value?.mayChangePlaces == true
         case .arrayLiteral(let elements):

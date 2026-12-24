@@ -180,6 +180,71 @@ struct EnumTests {
         #expect(lines.filter { $0.contains("call \"main.make()\"") }.count == 1)
     }
 
+    @Test(arguments: [
+        ".a(n), .b(n) { _ = copy n } .c {} .d {}",
+        ".c {} .a(n), .b(n) { _ = copy n } .d {}",
+        ".c, .d {} .a(n), .b(n) { _ = copy n }",
+        ".a(n), .b(n) where n > 1 { _ = copy n } else {}",
+        ".a(1), .b(2) {} .a(n), .b(n) where n > 1 { _ = copy n } else {}",
+    ])
+    func `a match reads its subject's tag once, however many patterns an arm has`(arms: borrowing String) throws {
+        // Lower a match whose arm binds a name in either of two patterns.
+        let program = try lowered("""
+            enum E { case a(Int), b(Int), c, d }
+            func main() {
+                let e = E.a(1)
+                when &e { \(copy arms) }
+            }
+            """)
+        let body = try program.body(of: "main.main()")
+
+        // Count the reads of the tag.
+        var reads = 0
+        for block in body.blocks {
+            block.forEachEffect { effect in
+                if case .read(let place, _) = effect, place.steps == [.discriminant] {
+                    reads += 1
+                }
+            }
+        }
+        #expect(reads == 1)
+    }
+
+    @Test(arguments: [
+        (".a(_) {} .b(_) {} .c {} .d {}", 1),
+        (".a(_), .b(_) {} else {}", 1),
+        (".a(n), .b(n) { _ = copy n } .c {} .d {}", 1),
+        (".a(_), .b(_) where flag {} .a(_) {} .b(_) {} .c {} .d {}", 2),
+        (".a(1) {} .a(_) {} .b(_) {} .c {} .d {}", 1),
+        (".a(_) {} else {}", 0),
+        (".a(1) {} .b(2) {} else {}", 0),
+    ])
+    func `patterns that only name cases share a switch, up to a guard or a pattern that tests more`(
+        arms: borrowing String,
+        switches: consuming Int,
+    ) throws {
+        // Lower a match of these arms.
+        let program = try lowered("""
+            enum E { case a(Int), b(Int), c, d }
+            func main() {
+                let e = E.a(1)
+                let flag = true
+                when &e { \(copy arms) }
+            }
+            """)
+        let body = try program.body(of: "main.main()")
+
+        // Count the blocks that end in a switch.
+        let found = body.blocks.filter {
+            if case .switchInt = $0.terminator {
+                true
+            } else {
+                false
+            }
+        }
+        #expect(found.count == switches)
+    }
+
     @Test(arguments: [("idle, chase(target: Int)", 1), ("chase(target: Int), idle", 0)])
     func `the printed tag follows the case position even if no code constructs the other case`(
         cases: consuming String, tag: consuming Int

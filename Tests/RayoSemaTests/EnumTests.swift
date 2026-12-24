@@ -40,6 +40,41 @@ struct EnumTests {
     }
 
     @Test(arguments: [
+        "print(when &e { .a { return } .b { return } })",
+        "pick(when &e { .a { return } .b { return } })",
+        "pick(when &e { .a { return } .b { return } }, by: 2)",
+        "_ = 1 + when &e { .a { return } .b { return } }",
+    ])
+    func `a match whose arms all leave fits no overload, and is the only error where one is picked`(
+        statement: borrowing String,
+    ) {
+        let source = """
+            enum E { case a, b }
+            func pick() {}
+            func pick(_ value: Int) {}
+            func pick(_ value: Int, by step: Int) {}
+            func f(_ e: &E) { \(copy statement) }
+            """
+        #expect(errors(source) == [.matchLeavesEveryArm])
+    }
+
+    @Test func `the first arm that fixes a type gives it to every arm, whichever arms fail it`() {
+        let source = """
+            enum E { case a, b, c }
+            func f(_ e: &E, _ byte: UInt8) {
+                let x = when &e { .a { 1 } .b { byte } .c { true } }
+                _ = x
+            }
+            """
+        let issues = diagnostics(source)
+
+        // The literal takes the byte's type, so only the last arm differs.
+        let first = TypeName.named("UInt8")
+        #expect(issues.map(\.code) == [.branchTypesDiffer(first: first, second: .named("Bool"))])
+        #expect(coveredText(issues, in: source) == ["true"])
+    }
+
+    @Test(arguments: [
         ("_ e: &E", "e", "'copy e' or '&e'"),
         ("_ e: mutable &E", "e", "'copy e', '&e' or 'mutable e'"),
         ("_ e: E", "e", "'consume e', 'copy e', '&e' or 'mutable e'"),

@@ -49,7 +49,13 @@ struct FunctionBuilder: ~Copyable {
     /// Ends the current block with `terminator`, and continues in `next`.
     mutating func end(with terminator: consuming Terminator, continuingIn next: consuming BlockID) {
         end(with: terminator)
-        current = next
+        resume(in: next)
+    }
+
+    /// Goes on in `block`, which hasn't ended.
+    mutating func resume(in block: consuming BlockID) {
+        precondition(blocks[block.index].terminator == nil, "a block that has ended takes no more statements")
+        current = block
     }
 
     mutating func emit(

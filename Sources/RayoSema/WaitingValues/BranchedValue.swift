@@ -1,36 +1,34 @@
 import RayoCheckedModule
 import RayoSource
 
-/// An `if` used for its value, checked on its own: its condition, each branch's statements and how the branch ends,
-/// and the type its branches agree on. The values the branches end in wait for the `if`'s position, which the branch
-/// that runs stands in.
+/// An `if` or a `when` used for its value, checked on its own: how it picks the branch that runs, each branch's
+/// statements and how the branch ends, and the type its branches agree on. The values the branches end in wait for the
+/// position of the whole, which the branch that runs stands in.
 struct BranchedValue {
-    let condition: CheckedExpr
-    let then: Branch
-    let otherwise: Branch
-    /// Where the source writes the whole `if`.
+    let choice: Choice
+    let branches: [Branch]
+    /// Where the source writes the whole `if` or `when`.
     let range: SourceLocation
     /// The type the one rule for values side by side picks for the branches, whether or not each can take it.
     let ruledType: RayoType?
     /// The type the branches agree on that each of them can take, or nil where they agree on none that all take.
     let agreedType: RayoType?
-    /// Whether a branch fixes a type, whatever position the `if` stands in.
+    /// Whether a branch fixes a type, whatever position the whole stands in.
     private let fixesType: Bool
-    /// The fewest levels of nested array types that any type the `if` settles to has: as many as its deepest branch.
+    /// The fewest levels of nested array types that any type the whole settles to has: as many as its deepest branch.
     let arrayLevels: Int
 
-    /// The `if` of `condition`, `then` and `otherwise` that the source gives at `range`, whose branches agree on a
-    /// type only where each can take it, as `declarations` gives the members an implicit member names.
+    /// The `if` or `when` that the source gives at `range`, which picks one of `branches` by `choice`. The branches
+    /// agree on a type only where each can take it, as `declarations` gives the members an implicit member names.
     init(
-        condition: consuming CheckedExpr,
-        then: consuming Branch,
-        otherwise: consuming Branch,
+        choice: consuming Choice,
+        branches: consuming [Branch],
         range: consuming SourceLocation,
         in declarations: borrowing Declarations,
     ) {
-        // Work out the types and array levels once, from the branches' own, which an `if` in a branch worked out when
-        // it was made, so making each `if` of a nest costs the same at any depth.
-        let ends = [then.end, otherwise.end]
+        // Work out the types and array levels once, from the branches' own, which one in a branch worked out when it
+        // was made, so making each of a nest costs the same at any depth.
+        let ends = branches.map(\.end)
         let ruledType = CheckedValue.agreedType(of: ends.map { ($0.type, $0.typeOrDefault) })
         let areAgreed = if let ruledType {
             ends.allSatisfy { $0.canSettle(to: ruledType, in: declarations) }
@@ -39,18 +37,13 @@ struct BranchedValue {
         }
 
         // Keep them beside the parts.
-        self.condition = condition
-        self.then = then
-        self.otherwise = otherwise
+        self.choice = choice
+        self.branches = branches
         self.range = range
         self.ruledType = ruledType
         agreedType = areAgreed ? ruledType : nil
         fixesType = ends.contains { $0.type != nil }
         arrayLevels = ends.map(\.arrayLevels).max() ?? 0
-    }
-
-    var branches: [Branch] {
-        [then, otherwise]
     }
 
     /// How each branch ends.
@@ -65,6 +58,15 @@ struct BranchedValue {
 }
 
 extension BranchedValue {
+    /// How the branch that runs is picked.
+    enum Choice {
+        /// By the condition of an `if`: the first of its two branches runs where it holds, and the second elsewhere.
+        case condition(CheckedExpr)
+        /// By a match of what `value` gives, which the local `subject` holds: the branch of the first of `tests` that
+        /// takes it runs.
+        case match(subject: LocalID, value: CheckedExpr, tests: [CheckedArmTest])
+    }
+
     /// A branch: the statements it runs, and how it ends.
     struct Branch {
         var statements: [CheckedStmt]
@@ -154,7 +156,7 @@ extension BranchedValue {
 
 extension BranchedValue: WaitingValue {
     /// The type the branches agree on, where one of them fixes it, so a branch that waits takes the typed branches'
-    /// type. None where a branch can't take it, since the `if` then fails wherever it stands.
+    /// type. None where a branch can't take it, since the whole then fails wherever it stands.
     var type: RayoType? {
         fixesType ? agreedType : nil
     }
@@ -163,8 +165,8 @@ extension BranchedValue: WaitingValue {
         agreedType
     }
 
-    /// Whether every branch that runs to its end gives a value that fits `type`. An `if` that every branch leaves
-    /// gives no value, so it fits no type here, and its position reports it where it expects none.
+    /// Whether every branch that runs to its end gives a value that fits `type`. Where every branch leaves, there is no
+    /// value, so it fits no type here, and its position reports it where it expects none.
     func fits(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
         let reached = reachedEnds
         return !reached.isEmpty && reached.allSatisfy { $0.fits(type, in: declarations) }
@@ -187,13 +189,13 @@ extension BranchedValue: WaitingValue {
 
     /// Whether every branch that runs to its end gives a value that can settle to `type`, by the same rule.
     func canSettle(to type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
-        // An `if` that every branch leaves gives no value to settle.
+        // Where every branch leaves, there is no value to settle.
         let reached = reachedEnds
         guard !reached.isEmpty else {
             return false
         }
 
-        // The agreed type already answers for the ruled type. Asking the branches again would visit every nested `if`.
+        // The agreed type already answers for the ruled type. Asking the branches again would visit every nested one.
         if copy type == ruledType {
             return agreedType != nil
         }
@@ -217,7 +219,7 @@ extension BranchedValue: WaitingValue {
         return !reached.isEmpty && reached.allSatisfy { $0.value?.lendsForChange ?? false }
     }
 
-    /// Settles the branches toward `type`, with each branch's value standing in `position`, since the `if` hands its
+    /// Settles the branches toward `type`, with each branch's value standing in `position`, since the whole hands its
     /// position to the branch that runs.
     func settled(
         toward type: consuming RayoType?,
