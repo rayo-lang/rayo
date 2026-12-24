@@ -4,29 +4,31 @@ import RayoIR
 
 /// Checks moves, initialization, conflicting accesses and unread values in lowered functions.
 public enum OwnershipChecker {
-    /// Inserts lifetime ends into valid functions. Replaces each invalid body with diagnostics keyed by function ID.
-    public static func check(_ program: consuming IRModule) -> (program: IRModule, errors: [FunctionID: [Diagnostic]]) {
-        var errors: [FunctionID: [Diagnostic]] = [:]
+    /// Inserts lifetime ends into every body of a valid module. Throws the errors of all invalid bodies.
+    public static func check(_ program: consuming IRModule) throws(OwnershipErrors) -> OwnershipCheckedModule {
+        // Replace each body with its checked version, and go on past an error to find those of the other functions.
+        var errors: [Diagnostic] = []
         for (id, body) in program.definedFunctions {
-            // Replace the original body with its checked version or remove it on failure.
-            let places = PlaceTypes(body: body, types: program.types)
-            let (ended, found) = check(places)
-            program.bodies[id] = ended
-
-            // Keep the order of operations for errors at the same source position.
-            if !found.isEmpty {
-                errors[id] = found.inSourceOrder
+            do {
+                program.bodies[id] = try check(PlaceTypes(body: body, types: program.types))
+            } catch {
+                errors += error.diagnostics
             }
         }
-        return (consume program, consume errors)
+
+        // Refuse the module if any body failed, with the errors of all of them in source order.
+        guard errors.isEmpty else {
+            throw OwnershipErrors(errors.inSourceOrder)
+        }
+        return OwnershipCheckedModule(ir: consume program)
     }
 
-    /// Reports the first category of errors in priority order, starting with invalid moves.
-    private static func check(_ places: consuming PlaceTypes) -> (body: IRBody?, errors: [Diagnostic]) {
+    /// Throws the first category of errors in priority order, starting with invalid moves.
+    private static func check(_ places: consuming PlaceTypes) throws(OwnershipErrors) -> IRBody {
         // Reject illegal moves before tracking which places still have a value.
         let moves = MoveChecker.errors(in: places)
         guard moves.isEmpty else {
-            return (nil, moves)
+            throw OwnershipErrors(moves)
         }
 
         // Share the original body's access information and backward analysis.
@@ -42,21 +44,21 @@ public enum OwnershipChecker {
         // code uses. So a join costs only the locals still in use, however deep a nest is.
         let missing = InitializationChecker.errors(in: PlaceTypes(body: retired, types: places.types))
         guard missing.isEmpty else {
-            return (nil, missing)
+            throw OwnershipErrors(missing)
         }
 
         // Look for conflicts only where initialization has no error, so one misused local isn't reported twice.
         let conflicts = exclusivity.conflicts()
         guard conflicts.isEmpty else {
-            return (nil, conflicts)
+            throw OwnershipErrors(conflicts)
         }
 
         // Look for unread values last, in a body with no other mistake.
         let unread = unreadValues(in: places, retiredAs: retired, effects: effects, uses: uses, accesses: accesses)
         guard unread.isEmpty else {
-            return (nil, unread)
+            throw OwnershipErrors(unread)
         }
-        return (retired, [])
+        return retired
     }
 
     /// The errors for the values that no code reads in the body of `places`, whose `effects` and later `uses` are

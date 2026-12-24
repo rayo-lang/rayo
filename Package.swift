@@ -188,7 +188,7 @@ let package = Package(
         ),
         .target(
             name: "RayoLLVM",
-            dependencies: ["LLVM", "RayoCheckedModule", "RayoIR", "RayoRuntime", "RayoSource"],
+            dependencies: ["LLVM", "RayoCheckedModule", "RayoIR", "RayoOwnership", "RayoRuntime", "RayoSource"],
         ),
         .target(name: "RayoCLI", dependencies: [
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
@@ -246,7 +246,7 @@ let package = Package(
         ),
         .testTarget(name: "RayoCompilerTests", dependencies: [
             "LLVM",
-            "RayoCompiler", "RayoDiagnostics", "RayoIR", "RayoLLVM", "RayoSema", "RayoSource", "RayoSyntax",
+            "RayoCompiler", "RayoDiagnostics", "RayoLLVM", "RayoOwnership", "RayoSema", "RayoSource", "RayoSyntax",
         ]),
         .target(name: "ToolStandIn", path: "Tests/ToolStandIn"),
         .executableTarget(name: "tool-stand-in", dependencies: ["ToolStandIn"], path: "Tests/tool-stand-in"),

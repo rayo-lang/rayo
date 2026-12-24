@@ -10,13 +10,13 @@ public enum Lowering {
             bodies[id] = lower(body, returning: program.functions[id].result)
         }
 
-        // Retain module identity and function IDs for symbol emission.
+        // Retain module identity and function IDs for symbol emission, and the product for the runtime's entry point.
         return IRModule(
             name: program.name,
             types: program.types,
             functions: program.functions,
             bodies: bodies,
-            main: program.main
+            product: program.product
         )
     }
 

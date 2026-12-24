@@ -30,7 +30,7 @@ struct UnreachedFunctionTests {
 
         // The library has no entry point, and keeps both functions.
         #expect(checked.diagnostics.isEmpty)
-        #expect(checked.module.main == nil)
+        #expect(checked.module.product == .library)
         #expect(checked.module.withoutUnreachedFunctions().bodies.count == 2)
     }
 

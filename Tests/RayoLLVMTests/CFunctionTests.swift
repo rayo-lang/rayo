@@ -130,12 +130,12 @@ struct CArgumentExtensionTests {
     /// Int64 and a Bool, and returns nothing, as `targetName`'s C calling convention passes them.
     private func cFunctionDeclaration(on targetName: borrowing String) throws -> String {
         // Find `f` in a program that calls it, so checking keeps it.
-        let program = try ownedProgram("""
+        let program = try executable("""
             extern(c) func f(_ a: Int8, _ b: UInt16, _ c: Int32, _ d: UInt32, _ e: Int64, _ g: Bool)
             func main() {
                 unsafe f(1, 2, 3, 4, 5, true)
             }
-            """)
+            """).ir
         let f = try functionID(named: "main.f(_: Int8, _: UInt16, _: Int32, _: UInt32, _: Int64, _: Bool)", in: program)
         let declaration = program.functions[f]
 

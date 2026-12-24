@@ -25,6 +25,7 @@ struct ErrorContainmentTests {
         // The prelude's `main` isn't the program's.
         #expect(library.diagnostics.isEmpty)
         #expect(executable.diagnostics.map(\.code) == [.noMain])
+        #expect(executable.module.product == .library)
     }
 
     @Test(arguments: [

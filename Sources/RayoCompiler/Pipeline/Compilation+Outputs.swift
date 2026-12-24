@@ -1,6 +1,6 @@
 import RayoCheckedModule
-import RayoIR
 import RayoLLVM
+import RayoOwnership
 import RayoSema
 import RayoSource
 
@@ -9,7 +9,7 @@ extension Compilation where Value == ParsedModule {
     consuming func validate(
         for target: consuming Target = .host,
         as kind: borrowing ProductKind? = nil,
-    ) -> Compilation<IRModule> {
+    ) -> Compilation<OwnershipCheckedModule> {
         check(for: consume target, as: kind)
             .then(Compiler.lowerAndCheckOwnership)
     }
@@ -22,7 +22,7 @@ extension Compilation where Value == ParsedModule {
 
     consuming func irDump(as kind: borrowing ProductKind? = nil) -> Compilation<IRDump> {
         validate(as: kind)
-            .then { ir, _ in IRDump(module: copy ir) }
+            .then { program, _ in IRDump(module: program.ir) }
     }
 
     consuming func objectFile(
@@ -33,7 +33,6 @@ extension Compilation where Value == ParsedModule {
         using emitter: borrowing (some ObjectCodeEmitter).Type = LLVMEmitter.self,
     ) -> Compilation<ObjectFile> {
         validate(as: copy kind)
-            .product(as: kind)
             .objectCode(build: build, paths: paths, using: emitter)
             .then { bytes, _ in ObjectFile(bytes: bytes, path: copy path) }
     }

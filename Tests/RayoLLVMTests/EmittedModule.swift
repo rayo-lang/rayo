@@ -1,16 +1,16 @@
 import LLVM
-import RayoIR
 @testable import RayoLLVM
+import RayoOwnership
 import Testing
 
-/// Emits `executable` into a new module for the host, as `build` does, and runs `checks` on the module.
+/// Emits `program` into a new module for the host, as `build` does, and runs `checks` on the module.
 func withEmitted(
-    _ executable: borrowing BuildProduct,
+    _ program: borrowing OwnershipCheckedModule,
     in build: borrowing Build = .debug,
     _ checks: borrowing (borrowing Module) throws -> Void,
 ) throws {
-    try withProgramModule(for: build) { [executable = copy executable] programModule in
-        programModule.emit(executable)
+    try withProgramModule(for: build) { [program = copy program] programModule in
+        programModule.emit(program)
         try checks(programModule.emitter.module)
     }
 }

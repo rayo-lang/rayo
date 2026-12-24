@@ -1,10 +1,12 @@
 extension CheckedModule {
     /// Keep the functions called from the entry point. A library can have callers outside this build.
     public func withoutUnreachedFunctions() -> CheckedModule {
-        guard let main else {
-            return reachable(from: functions.ids.filter { functions[$0].module == name })
+        switch product {
+        case .executable(let main):
+            reachable(from: [main])
+        case .library:
+            reachable(from: functions.ids.filter { functions[$0].module == name })
         }
-        return reachable(from: [main])
     }
 
     private func reachable(from roots: [FunctionID]) -> CheckedModule {

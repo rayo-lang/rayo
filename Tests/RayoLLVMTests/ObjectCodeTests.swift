@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import LLVM
-import RayoIR
+import RayoOwnership
 import RayoLLVM
 import RayoSource
 
@@ -11,7 +11,7 @@ struct ObjectCodeTests {
         // Both functions have potential callers outside this module.
         let module = try ownedProgram("func score() -> Int { 42 }\nfunc other() {}")
         let paths = SourcePaths([.compiled: "games.rayo"])
-        let bytes = try LLVMEmitter.objectCode(for: .library(module), sourcePaths: paths, build: build)
+        let bytes = try LLVMEmitter.objectCode(for: module, sourcePaths: paths, build: build)
 
         // Mach-O adds a leading underscore to external symbols.
         let exported = try symbols(["--defined-only", "--extern-only"], in: bytes)
@@ -33,7 +33,7 @@ struct ObjectCodeTests {
     ) throws {
         /// A program that stores 42 in one local, then takes it into another as `taking` writes it, and prints that
         /// one.
-        func handingOn(_ taking: borrowing String) throws -> BuildProduct {
+        func handingOn(_ taking: borrowing String) throws -> OwnershipCheckedModule {
             try executable("""
                 func main() {
                     let x = 42

@@ -21,13 +21,20 @@ public enum Checker {
         // Structure IDs are still local to each module, so only the source module may define structures.
         precondition(dependency.types.structs.isEmpty, "std's prelude declares no struct")
 
+        // Later stages take a module with no `main` as a library, even where an executable was asked for.
+        let product: Product = if let main = local.main {
+            .executable(main: main)
+        } else {
+            .library
+        }
+
         // Keep the dependency's function IDs after the local IDs so calls resolve across modules.
         let functions = local.checkedFunctions + dependency.checkedFunctions
         let module = checkedModule(
             named: source.name,
             functions: functions,
             types: local.types,
-            main: local.main,
+            product: product,
         )
         return (module, (local.errors.list + dependency.errors.list).inSourceOrder)
     }
@@ -36,7 +43,7 @@ public enum Checker {
         named name: consuming ModuleName,
         functions: consuming [(declaration: FunctionDeclaration?, body: CheckedBody?)],
         types: consuming TypeTable,
-        main: consuming FunctionID?,
+        product: consuming Product,
     ) -> CheckedModule {
         // Reserve a slot even for a failed declaration so later IDs keep their meaning.
         var table = FunctionTable()
@@ -50,6 +57,6 @@ public enum Checker {
         }
 
         // Hand the resolved signatures and usable bodies to the next stage.
-        return CheckedModule(name: name, types: types, functions: table, bodies: bodies, main: main)
+        return CheckedModule(name: name, types: types, functions: table, bodies: bodies, product: product)
     }
 }

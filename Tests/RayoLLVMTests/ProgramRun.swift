@@ -1,6 +1,6 @@
 import LLVM
-import RayoIR
 @testable import RayoLLVM
+import RayoOwnership
 
 /// Emits the program `source` writes, as `build` does, and runs it in this process: what it printed, and the panic
 /// that ended it, if one did. A panic in the program's own code names the file `main.rayo`.
@@ -9,7 +9,10 @@ func run(_ source: borrowing String, in build: borrowing Build = .debug) throws 
 }
 
 /// Emits `executable`, as `build` does, and runs it in this process, as `run(_:in:)` runs a program's source.
-func run(_ executable: borrowing BuildProduct, in build: borrowing Build = .debug) throws -> InProcessJIT.Run {
+func run(
+    _ executable: borrowing OwnershipCheckedModule,
+    in build: borrowing Build = .debug,
+) throws -> InProcessJIT.Run {
     try jit(executable, in: build, exporting: [RuntimeFunction.main.symbol]).runMain()
 }
 
@@ -25,7 +28,7 @@ func runMeasuringStack(
 /// Emits `executable`, as `build` does, and readies it to run in this process, exporting the functions whose symbols
 /// `exported` holds, where a build would export only the program's entry point.
 func jit(
-    _ executable: borrowing BuildProduct,
+    _ executable: borrowing OwnershipCheckedModule,
     in build: borrowing Build,
     exporting exported: borrowing Set<String>,
 ) throws -> InProcessJIT {

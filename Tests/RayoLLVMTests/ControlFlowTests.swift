@@ -1,5 +1,6 @@
 import RayoIR
 import RayoLLVM
+@testable import RayoOwnership
 import Testing
 
 @Suite("Running the terminators that pass control between a function's blocks")
@@ -14,8 +15,8 @@ struct ControlFlowTests {
             }
             func read(_ x: &Int) -> Int { x }
             """
-        var program = try ownedProgram(source)
-        let main = try #require(program.main)
+        var program = try executable(source).ir
+        let main = try #require(program.product.main)
         var body = try #require(program.bodies[main])
 
         // Split the block after the borrow. The path runs from block zero to two to one.
@@ -34,7 +35,7 @@ struct ControlFlowTests {
         program.bodies[main] = body
 
         // The program prints what it would with the block whole.
-        #expect(try run(.executable(program), in: copy build) == .init(printed: "42\n"))
+        #expect(try run(OwnershipCheckedModule(ir: program), in: copy build) == .init(printed: "42\n"))
     }
 
     @Test func `a goto goes on in its target block, skipping the blocks between`() throws {

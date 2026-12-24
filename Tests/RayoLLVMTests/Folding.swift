@@ -33,8 +33,8 @@ func folding(
 
     // `g` is exported too, since a hidden `g` would let the optimiser specialise it on one constant first, and
     // rewrite an operation LLVM leaves undefined before it sees the other.
-    let f = try symbol(of: "main.f()", in: program.module)
-    let g = try symbol(of: "main.g(_: Int, _: Int)", in: program.module)
+    let f = try symbol(of: "main.f()", in: program.ir)
+    let g = try symbol(of: "main.g(_: Int, _: Int)", in: program.ir)
     try LLVMEmitter.ready(programModule.emitter.module, for: programModule.target, exporting: [f, g])
 
     // `f` and its instructions belong to the module, so it lives until they have been read.

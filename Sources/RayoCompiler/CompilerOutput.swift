@@ -1,5 +1,6 @@
 import RayoCheckedModule
 import RayoIR
+import RayoOwnership
 import RayoSema
 
 /// Deliver an accepted result to the command line or the file system.
@@ -20,8 +21,8 @@ extension ParsedModule: CompilerOutput {
     ) {}
 }
 
-// --check uses IR for ownership analysis.
-extension IRModule: CompilerOutput {
+// --check stops at the ownership checks.
+extension OwnershipCheckedModule: CompilerOutput {
     func deliver(
         to result: inout CompilerResult,
         files: inout some FileSystem & ~Copyable,

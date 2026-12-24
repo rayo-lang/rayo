@@ -1,6 +1,7 @@
 import LLVM
 import RayoCheckedModule
 import RayoIR
+import RayoOwnership
 import RayoSource
 
 /// Emits a program into an LLVM module of its own, which it owns with the context the module is made in, the builder
@@ -69,15 +70,14 @@ struct ModuleEmitter: ~Copyable {
         return module
     }
 
-    /// Defines the program's functions in the module, its structs as named LLVM types. `product` must keep the
-    /// IR's types.
-    func emit(_ product: borrowing BuildProduct) {
+    /// Defines the program's functions in the module, and its structs as named LLVM types.
+    func emit(_ checked: borrowing OwnershipCheckedModule) {
         // Declare every function the program keeps.
-        let program = product.module
+        let program = checked.ir
         let lowering = SignatureLowering(types: LLVMTypes(program.types, in: context))
         let runtimeDeclarations = RuntimeDeclarations(lowering: lowering, in: context)
         let callTargets = Dictionary(uniqueKeysWithValues: program.functions.ids.map {
-            ($0, target(of: $0, in: product, using: lowering, runtimeDeclarations: runtimeDeclarations))
+            ($0, target(of: $0, in: program, using: lowering, runtimeDeclarations: runtimeDeclarations))
         })
 
         // Emit the bodies once every function is declared, so a body can call a function that comes after it.
@@ -109,19 +109,19 @@ struct ModuleEmitter: ~Copyable {
     /// initializer, the struct its calls build in place.
     private func target(
         of id: consuming FunctionID,
-        in product: borrowing BuildProduct,
+        in program: borrowing IRModule,
         using lowering: borrowing SignatureLowering,
         runtimeDeclarations: borrowing RuntimeDeclarations,
     ) -> CallTarget {
-        switch product.module.functions[id].kind {
+        switch program.functions[id].kind {
         case .written:
-            .function(declare(id, of: product, using: lowering, runtimeDeclarations: runtimeDeclarations))
+            .function(declare(id, of: program, using: lowering, runtimeDeclarations: runtimeDeclarations))
         case .primaryInitializer(let structID):
             .primaryInitializer(structID)
         case .enumCase(let id, let tag):
             .enumCase(id, tag: tag)
         case .external(let symbol):
-            .function(declareC(product.module.functions[id], as: symbol, using: lowering))
+            .function(declareC(program.functions[id], as: symbol, using: lowering))
         }
     }
 
@@ -151,13 +151,13 @@ struct ModuleEmitter: ~Copyable {
     /// takes the signature the runtime's C entry point runs it by, and the runtime's name for it as a second name.
     private func declare(
         _ id: consuming FunctionID,
-        of product: borrowing BuildProduct,
+        of program: borrowing IRModule,
         using lowering: borrowing SignatureLowering,
         runtimeDeclarations: borrowing RuntimeDeclarations,
     ) -> DeclaredFunction {
         // Tell the function that the runtime calls from the others.
-        let function = product.module.functions[id]
-        let isMain = id == product.main
+        let function = program.functions[id]
+        let isMain = id == program.product.main
 
         // Checking passes only a `main` that takes nothing and returns nothing, the signature the runtime runs it by.
         let signature = if isMain {

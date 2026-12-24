@@ -1,11 +1,12 @@
 import LLVM
 import RayoIR
+import RayoOwnership
 import RayoSource
 
-/// A backend that generates object bytes for a checked build product.
+/// A backend that generates object bytes for a module that passed the ownership checks.
 public protocol ObjectCodeEmitter {
     static func objectCode(
-        for product: borrowing BuildProduct,
+        for program: borrowing OwnershipCheckedModule,
         sourcePaths: borrowing SourcePaths,
         build: borrowing Build,
     ) throws(LLVMError) -> [UInt8]
@@ -15,7 +16,7 @@ public protocol ObjectCodeEmitter {
 public enum LLVMEmitter: ObjectCodeEmitter {
     /// Emit one host object file with the symbols required by its callers.
     public static func objectCode(
-        for product: borrowing BuildProduct,
+        for program: borrowing OwnershipCheckedModule,
         sourcePaths: consuming SourcePaths,
         build: consuming Build,
     ) throws(LLVMError) -> [UInt8] {
@@ -25,24 +26,25 @@ public enum LLVMEmitter: ObjectCodeEmitter {
             sourcePaths: sourcePaths,
             for: target,
             build: build,
-            includeEntryPoint: product.main != nil
+            includeEntryPoint: program.ir.product.main != nil
         )
-        emitter.emit(product)
+        emitter.emit(program)
 
         // Keep runtime support and dependency definitions local to the object.
         let module = try emitter.linkedModule()
-        try ready(module, for: target, exporting: exports(of: product))
+        try ready(module, for: target, exporting: exports(of: program.ir))
         return try writeObjectCode(of: module, for: target)
     }
 
-    private static func exports(of product: borrowing BuildProduct) -> Set<String> {
-        switch product {
+    private static func exports(of program: borrowing IRModule) -> Set<String> {
+        switch program.product {
         case .executable:
             return [Runtime.entryPoint]
-        case .library(let module):
-            return Set(module.definedFunctions.compactMap { id, _ in
-                let function = module.functions[id]
-                return function.module == module.name ? Mangler.symbol(of: function) : nil
+        case .library:
+            // Other modules call the functions this one declares, and not those of its dependencies.
+            let (name, functions) = (program.name, program.functions)
+            return Set(program.definedFunctions.compactMap { id, _ in
+                functions[id].module == name ? Mangler.symbol(of: functions[id]) : nil
             })
         }
     }
