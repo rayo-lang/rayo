@@ -35,7 +35,7 @@ public struct CheckedPrinter: ~Copyable {
 
     private mutating func writeProgram() {
         // Write the structs and enums, the entry point, and then each function.
-        for type in program.types.structs {
+        for type in program.types.declared {
             lines += type.declarationLines
             lines.append("")
         }

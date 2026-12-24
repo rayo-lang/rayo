@@ -5,7 +5,7 @@ import RayoCheckedModule
 public enum PlaceStep: Hashable, Comparable, Sendable {
     /// Steps into a struct's field, by its place in its struct's declaration.
     case field(Int)
-    /// The active case, independent of its payload.
+    /// Steps into an enum's tag, the integer that tells the active case, independent of its payload.
     case discriminant
     /// A position within one case, after the match has selected it.
     case payload(EnumCaseID, Int)
@@ -15,30 +15,39 @@ public enum PlaceStep: Hashable, Comparable, Sendable {
     /// checked against the array's count.
     case elementAt(LocalID)
 
-    /// The type of the part the step leads into from a value of type `holder`, in a program whose structs `types`
-    /// holds.
+    /// The type of the part the step leads into from a value of type `holder`, in a program whose structs and enums
+    /// `types` holds.
     func type(from holder: consuming RayoType, types: borrowing TypeTable) -> RayoType {
         switch (self, holder) {
-        case (.field(let index), .named(.structure(let id))):
-            return types[id].fields[index].type
-        case (.discriminant, .named(.structure(let id))):
-            guard let cases = types[id].cases else {
-                preconditionFailure("only an enum has a discriminant")
-            }
-            return .scalar(EnumCase.tagType(forCount: cases.count))
-        case (.payload(let variant, let position), .named(.structure(let id))):
-            let type = types[id]
-            return type.fields[type.payloadField(of: variant, at: position)].type
+        // A struct or an enum gives the type by what it declares.
+        case (_, .named(.structure(let id))):
+            type(from: types[id])
         case (.element, .array(_, let element)),
             (.elementAt, .array(_, let element)):
-            return element
-        // Lowering steps into a field only of a struct, and into an element only of an array.
+            element
+        // Lowering steps into an element only of an array, and into any other part only of a struct or an enum.
         case (.field, _),
             (.discriminant, _),
             (.payload, _),
             (.element, _),
             (.elementAt, _):
             preconditionFailure("the IR steps into a part of \(holder), which has none")
+        }
+    }
+
+    /// The type of the part the step leads into from a value of `holder`.
+    private func type(from holder: borrowing NamedType) -> RayoType {
+        switch (self, copy holder) {
+        case (.field(let index), .structure(let structure)):
+            structure.fields[index].type
+        case (.discriminant, .enumeration(let enumeration)):
+            .scalar(enumeration.tag)
+        case (.payload(let variant, let position), .enumeration(let enumeration)):
+            enumeration.cases[variant.index].payload[position].type
+        // Lowering steps into a field only of a struct, and into a tag or a payload only of an enum.
+        case (_, .structure),
+            (_, .enumeration):
+            preconditionFailure("the IR steps into a part of '\(holder.name)' that it doesn't have")
         }
     }
 

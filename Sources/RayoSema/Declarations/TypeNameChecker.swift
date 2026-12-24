@@ -93,8 +93,7 @@ private extension TypeID {
                 defer {
                     structCount += 1
                 }
-                let kind = StructID.Kind.enumeration(hasPayload: type.cases.contains { !$0.payload.isEmpty })
-                return .structure(StructID(index: structCount, name: type.name, kind: kind))
+                return .structure(StructID(index: structCount, name: type.name))
 
             // A function declares no type.
             case .function,

@@ -26,7 +26,7 @@ enum UnusedValueChecker {
                 effects: copy effects,
                 knowing: copy accesses
             )
-        return unreadParameters(of: body, uses: uses) + body.blocks.indices.flatMap { index in
+        return unreadParameters(in: places, uses: uses) + body.blocks.indices.flatMap { index in
             let block = BlockID(index: index)
             let stores = unreadStores(in: block, of: places, effects: effects[block], uses: uses, accesses: accesses)
             guard let addressedAt else {
@@ -37,13 +37,15 @@ enum UnusedValueChecker {
     }
 
     /// The parameters whose values the function's entry stores and no code reads, each reported where the source
-    /// declares it, naming the statement that drops it, where `uses` says what code reads after each point of `body`.
+    /// declares it, naming the statement that drops it, in the body whose places `places` gives the types of, where
+    /// `uses` says what code reads after each of its points.
     private static func unreadParameters(
-        of body: borrowing IRBody,
+        in places: borrowing PlaceTypes,
         uses: borrowing DataflowResults<AccessUseState>,
     ) -> [Diagnostic] {
         // What code reads from the entry on, which every path through the function starts at, is the state at the
         // first point of the first block.
+        let (body, types) = (places.body, places.types)
         var unread: [Diagnostic] = []
         uses.walk(BlockID(index: 0)) { point, state in
             guard point == 0 else {
@@ -59,7 +61,8 @@ enum UnusedValueChecker {
 
                 // Name the statement that drops the value.
                 let source = MoveSource(holder: .local(.parameter(convention)), liesInElement: false)
-                let drop = DropStatement(source.dropMark(for: type), dropping: name)
+                let isImplicitlyCopyable = types.isImplicitlyCopyable(type)
+                let drop = DropStatement(source.dropMark(isImplicitlyCopyable: isImplicitlyCopyable), dropping: name)
                 return Diagnostic(.unreadParameter(drop: drop), at: range)
             }
         }

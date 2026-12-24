@@ -6,9 +6,13 @@ struct PlaceTypes {
     let body: IRBody
     let types: TypeTable
 
-    /// The fields of the struct at `place`. Lowering steps into a field only of a struct, so the place must hold one.
+    /// The fields of the struct at `place`.
     func fields(ofStructAt place: borrowing Place) -> [Field] {
-        types.fields(of: type(of: place))
+        // Lowering steps into a field only of a struct, so the place must hold one.
+        guard case .named(.structure(let id)) = type(of: place), case .structure(let structure) = types[id] else {
+            preconditionFailure("only a struct has fields")
+        }
+        return structure.fields
     }
 
     /// The local that the source names `place` by, a reference included, or nil where the place lies at a pointer's

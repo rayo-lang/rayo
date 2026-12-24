@@ -18,7 +18,7 @@ struct EnumTests {
 
         // It reads the discriminant and compares it with the case's index.
         #expect(statements.contains {
-            if case .compute(_, .discriminant, _) = $0 {
+            if case .compute(_, .operand(.read(let place, _)), _) = $0, place.steps == [.discriminant] {
                 return true
             }
             return false

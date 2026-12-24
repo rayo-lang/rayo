@@ -51,11 +51,12 @@ public struct MoveSource {
         }
     }
 
-    /// What a statement writes before the place, which holds a value of `type`, to drop that value.
-    public func dropMark(for type: borrowing RayoType) -> DropMark {
+    /// What a statement writes before the place to drop the value it holds, whose type is implicitly copyable or not
+    /// as `isImplicitlyCopyable` says.
+    public func dropMark(isImplicitlyCopyable: borrowing Bool) -> DropMark {
         // `_ =` takes an implicitly copyable value bare, since it copies it, and a value in a temporary, which dies
         // with its statement.
-        guard !type.isImplicitlyCopyable, holder != .temporary else {
+        guard !isImplicitlyCopyable, holder != .temporary else {
             return .bare
         }
 

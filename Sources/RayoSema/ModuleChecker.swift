@@ -249,14 +249,18 @@ final class ModuleChecker {
     ) {
         for case .structure(let id)? in copy ids where !declarations.types.hasFailed(named: id.name) {
             // An enum has its cases in place of an initializer.
-            if let cases = types[id].cases {
-                declareCases(cases, of: id, in: types)
+            let structure: StructType
+            switch types[id] {
+            case .structure(let type):
+                structure = type
+            case .enumeration(let enumeration):
+                declareCases(enumeration.cases, of: id)
                 continue
             }
 
             // The initializer takes each field's value, owned and labeled by its name.
             let initializer = nextID
-            let parameters = types[id].fields.map { field in
+            let parameters = structure.fields.map { field in
                 Parameter(
                     FunctionParameter(label: field.name, convention: .owned, type: field.type),
                     of: .function,
@@ -276,19 +280,15 @@ final class ModuleChecker {
         }
     }
 
-    /// Declares each of `cases` as a static function of the enum `owner`, whose payloads' types `types` gives.
-    private func declareCases(
-        _ cases: borrowing [EnumCase],
-        of owner: borrowing StructID,
-        in types: borrowing TypeTable,
-    ) {
+    /// Declares each of `cases` as a static function of the enum `owner`.
+    private func declareCases(_ cases: borrowing [EnumCase], of owner: borrowing StructID) {
         // Each case is a static member of its enum.
         let id = copy owner
         let namespace = FunctionNamespace.staticMembers(of: id)
         for (tag, item) in cases.enumerated() {
-            // A case takes ownership of the value of each of its fields.
-            let parameters = zip(item.labels, item.fields).map { label, field in
-                let part = FunctionParameter(label: label, convention: .owned, type: types[id].fields[field].type)
+            // A case takes ownership of each value of its payload.
+            let parameters = item.payload.map { value in
+                let part = FunctionParameter(label: value.label, convention: .owned, type: value.type)
                 return Parameter(part, of: .function, lentTemporary: .unsupported)
             }
 

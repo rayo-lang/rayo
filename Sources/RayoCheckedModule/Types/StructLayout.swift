@@ -1,45 +1,12 @@
-/// The size, alignment, and field positions of a struct or enum.
+/// The size, alignment, and field positions of a struct.
 public struct StructLayout: Hashable, Sendable {
     public var layout: Layout
-    /// Field indices in memory order. Enum fields at the same address keep their declaration order.
+    /// Field indices in memory order.
     public var layoutOrder: [Int]
-    /// Byte offsets indexed by declaration order. An enum's tag is field zero.
+    /// Byte offsets indexed by declaration order.
     public var fieldOffsets: [Int]
     /// Extra bytes at the end that keep consecutive values aligned in an array.
     public var endPadding: Int
-
-    /// All cases share the same space after the tag. Each case arranges its fields like a struct.
-    init?(fields: borrowing [Layout], cases: borrowing [EnumCase]) {
-        // The payloads start after the tag, aligned as the most-aligned field.
-        let alignment = fields.lazy.map(\.alignment).max() ?? 1
-        guard let tag = fields.first, let payloadStart = Self.aligned(tag.size, to: alignment) else {
-            return nil
-        }
-
-        // Lay each case's payload out from there, and end after the largest.
-        var offsets = Array(repeating: 0, count: fields.count)
-        var end = payloadStart
-        for item in copy cases where !item.fields.isEmpty {
-            // A payload too large for memory leaves the enum none.
-            guard let payload = StructLayout(fields: Array(fields[item.fields])) else {
-                return nil
-            }
-            let (payloadEnd, overflow) = payloadStart.addingReportingOverflow(payload.layout.size)
-            guard !overflow else {
-                return nil
-            }
-
-            // Its fields lie as they do in the payload, which starts after the tag.
-            end = max(end, payloadEnd)
-            for (field, offset) in zip(item.fields, payload.fieldOffsets) {
-                offsets[field] = payloadStart + offset
-            }
-        }
-
-        // Fields at one offset keep the order they are declared in.
-        let order = offsets.indices.sorted { offsets[$0] < offsets[$1] }
-        self.init(order: consume order, offsets: consume offsets, end: end, alignment: alignment)
-    }
 
     /// Place the fields with the strictest alignment first so no gaps are needed between fields.
     init?(fields: borrowing [Layout]) {
@@ -60,31 +27,16 @@ public struct StructLayout: Hashable, Sendable {
             end = next
         }
 
-        // The first field is the most aligned, and the struct is aligned as it is.
+        // The first field is the most aligned, and the struct is aligned as it is, so its end is padded to that.
         let alignment = order.first.map { fields[$0].alignment } ?? 1
-        self.init(order: consume order, offsets: consume offsets, end: end, alignment: alignment)
-    }
-
-    /// Pad the value to its alignment, failing if its size exceeds what an Int can hold.
-    private init?(order: consuming [Int], offsets: consuming [Int], end: borrowing Int, alignment: borrowing Int) {
-        // The padding rounds the size up to a multiple of the alignment.
-        guard let size = Self.aligned(end, to: alignment) else {
+        guard let size = Layout.aligned(end, to: alignment) else {
             return nil
         }
 
         // Keep where everything lies.
-        layout = Layout(size: size, alignment: copy alignment)
+        layout = Layout(size: size, alignment: alignment)
         layoutOrder = consume order
         fieldOffsets = consume offsets
         endPadding = size - end
-    }
-
-    /// Returns the first aligned byte at or after the given offset.
-    private static func aligned(_ offset: borrowing Int, to alignment: borrowing Int) -> Int? {
-        // Add what the offset lacks to the next multiple of the alignment.
-        let remainder = offset % alignment
-        let padding = remainder == 0 ? 0 : alignment - remainder
-        let (result, overflow) = offset.addingReportingOverflow(padding)
-        return overflow ? nil : result
     }
 }

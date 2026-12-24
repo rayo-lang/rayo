@@ -113,11 +113,11 @@ struct WhenChecker: ~Copyable {
         }
 
         // Only an enum has cases for the patterns to name.
-        guard case .named(.structure(let id)) = subject.type, let cases = declarations.types.cases(of: id) else {
+        guard let enumeration = declarations.types.enumeration(subject.type) else {
             errors.report(.requiresEnum, at: syntax.location)
             return nil
         }
-        return (subject, cases)
+        return (subject, enumeration.cases)
     }
 
     /// Whether `arms`, those of `match`, cover each of `cases`, reporting the ones they don't.
@@ -424,42 +424,41 @@ struct WhenChecker: ~Copyable {
     ) -> Pattern? {
         // Find the case the pattern names, which must hold as many values as the pattern has parts.
         let (name, arguments) = decoded(copy syntax, of: type)
-        guard let name, case .named(.structure(let id)) = type, let cases = declarations.types.cases(of: id),
+        guard let name, let enumeration = declarations.types.enumeration(type),
               case .statics(let statics)? = declarations.typeMember(named: name, of: copy type),
               let found = statics.enumCase,
-              arguments == nil || arguments?.count == found.declared.fields.count else {
+              arguments == nil || arguments?.count == found.declared.payload.count else {
             reportInvalidPattern(at: syntax.location, naming: name, in: type)
             return nil
         }
 
         // Test that the value is of the case.
         let variant = EnumCaseID(index: found.index, name: consume name)
-        let scalar = EnumCase.tagType(forCount: cases.count)
+        let scalar = enumeration.tag
         let actual = CheckedExpr(kind: .discriminant(copy place), type: .scalar(scalar), range: syntax.location)
         let tag = CheckedExpr(kind: .caseTag(variant, scalar), type: .scalar(scalar), range: syntax.location)
         let test = equality(consume actual, consume tag, at: syntax.location)
-        var result = Pattern(test: consume test, variant: variant, count: cases.count)
+        var result = Pattern(test: consume test, variant: variant, count: enumeration.cases.count)
 
         // A case written without its payload matches any payload.
+        let payload = found.declared.payload
         if arguments == nil {
-            result.parts = Array(repeating: .any, count: found.declared.fields.count)
+            result.parts = Array(repeating: .any, count: payload.count)
         }
 
         // Match each value of the payload against its part, checking every part even where one fails.
         var hasFailed = false
-        for (argument, field) in zip(arguments ?? [], found.declared.fields) {
+        for (position, (argument, value)) in zip(arguments ?? [], payload).enumerated() {
             // A label the pattern writes must be the one the case declares there.
-            let offset = field - found.declared.fields.lowerBound
-            if let label = argument.label, label != found.declared.labels[offset] {
+            if let label = argument.label, label != value.label {
                 errors.report(.invalidPattern(name: type.description), at: argument.location)
                 hasFailed = true
                 continue
             }
 
             // Match the part where it lies in the subject.
-            let part = place.appending(.payload(variant, offset, range: argument.location))
-            let fieldType = declarations.types.fields(of: id)[field].type
-            if !add(argument.value, at: consume part, of: consume fieldType, to: &result) {
+            let part = place.appending(.payload(variant, position, range: argument.location))
+            if !add(argument.value, at: consume part, of: value.type, to: &result) {
                 hasFailed = true
             }
         }

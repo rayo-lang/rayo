@@ -4,49 +4,62 @@ import RayoIR
 
 /// Builds structs and enum cases in their destination.
 extension FunctionEmitter {
-    /// Writes only the active case's payload when a tag selects a variant.
-    func build(
-        _ id: consuming StructID,
-        tag: consuming Int? = nil,
+    /// Emits the stores that build a struct in `destination`, each of whose fields takes the argument at its place.
+    func buildStruct(
         from arguments: consuming [CallArgument],
         into destination: consuming Place?,
         with builder: borrowing Builder,
     ) {
+        build(from: arguments, into: destination, with: builder) { target, values in
+            for (index, value) in values.enumerated() {
+                copy(value, to: fieldAddress(of: index, in: target, with: builder), with: builder)
+            }
+        }
+    }
+
+    /// Emits the stores that build a value of the case at `tag` among those of the enum `id` in `destination`: the
+    /// tag, and that case's payload alone, whose values take the arguments in turn.
+    func buildCase(
+        at tag: consuming Int,
+        of id: borrowing StructID,
+        from arguments: consuming [CallArgument],
+        into destination: consuming Place?,
+        with builder: borrowing Builder,
+    ) {
+        // The tag is the case's index, as an integer of the tag's type.
+        let (tag, parts) = (tag, types.parts(ofEnum: id))
+        guard case .scalar(let scalar) = parts.tag.type else {
+            preconditionFailure("an enum's tag is an integer")
+        }
+        let value = types.format(of: scalar).constant(Int128(tag)).anyValue
+
+        // Store the tag, then the payload.
+        build(from: arguments, into: destination, with: builder) { target, values in
+            copy(.constant(value, parts.tag.type), to: address(of: parts.tag, in: target, with: builder), with: builder)
+            for (part, value) in zip(parts.payloads[tag], values) {
+                copy(value, to: address(of: part, in: target, with: builder), with: builder)
+            }
+        }
+    }
+
+    /// Reads `arguments`, and lends `store` their values and the address to build the struct or enum at, where
+    /// `destination` says that one is built.
+    private func build(
+        from arguments: consuming [CallArgument],
+        into destination: consuming Place?,
+        with builder: borrowing Builder,
+        storing store: borrowing (Address, [OperandValue]) -> Void,
+    ) {
+        // A value that no place takes isn't built.
         guard let destination else {
             return
         }
 
         // Preserve the old aggregate when a field reads from it.
-        let fields = arguments.map { value(of: $0, with: builder) }
+        let values = arguments.map { value(of: $0, with: builder) }
         let overlaps = anyOf(arguments, overlaps: destination)
-        let cases = types.table[consume id].cases
         withAggregateDestination(destination, overlapping: overlaps, with: builder) { target in
-            // The tag selects the first logical field of an enum payload.
-            let start = if let tag, let cases {
-                writeTag(tag, for: cases, into: target, with: builder)
-            } else {
-                0
-            }
-
-            // Store only the fields supplied by this constructor.
-            for (index, field) in fields.enumerated() {
-                let address = fieldAddress(of: start + index, in: target, with: builder)
-                copy(field, to: address, with: builder)
-            }
+            store(target, values)
         }
-    }
-
-    /// Returns the first logical field of the selected payload.
-    private func writeTag(
-        _ tag: borrowing Int,
-        for cases: borrowing [EnumCase],
-        into target: consuming Address,
-        with builder: borrowing Builder,
-    ) -> Int {
-        let scalar = EnumCase.tagType(forCount: cases.count)
-        let value = types.format(of: scalar).constant(Int128(copy tag)).anyValue
-        let field = fieldAddress(of: 0, in: consume target, with: builder)
-        copy(.constant(value, .scalar(scalar)), to: field, with: builder)
-        return cases[copy tag].fields.lowerBound
     }
 }

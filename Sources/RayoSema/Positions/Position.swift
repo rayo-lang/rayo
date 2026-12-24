@@ -114,8 +114,9 @@ enum Position: Sendable {
             place.owned { .unmarkedReturnedPlace(type: place.typeName(), marks: $0) }
         case .arrayElement:
             place.owned { .unmarkedArrayElement(type: place.typeName(), marks: $0) }
+        // Only an enum can be matched. Any other subject is reported as not being one, so it needs no mark.
         case .matchSubject(let borrow):
-            if case .named(.structure(let id)) = place.type, id.kind == .enumeration(hasPayload: true) {
+            if place.holdsEnum {
                 place.owned(lendable: borrow != .none, mutable: borrow == .mutable) { .bareEnumSubject(marks: $0) }
             } else {
                 place.copiedOrLent
@@ -212,7 +213,7 @@ private extension GivenPlace {
 
     /// A copy of the place's value where its type is implicitly copyable, and a lend of the place where it isn't.
     var copiedOrLent: PlaceTaking {
-        PlaceTaking(use: type.isImplicitlyCopyable ? .copy : .lend)
+        PlaceTaking(use: isImplicitlyCopyable ? .copy : .lend)
     }
 
     /// The place as a position takes it that owns what it takes: a copy of its value where its type is implicitly
@@ -224,7 +225,7 @@ private extension GivenPlace {
         as code: borrowing (PlaceMarks) -> ErrorCode,
     ) -> PlaceTaking {
         // An implicitly copyable value is copied without a mark.
-        guard !type.isImplicitlyCopyable else {
+        guard !isImplicitlyCopyable else {
             return PlaceTaking(use: .copy)
         }
 

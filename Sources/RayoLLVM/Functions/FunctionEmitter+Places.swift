@@ -152,14 +152,13 @@ extension FunctionEmitter {
             // A field lies inside the value that holds it.
             case .field(let field):
                 address = fieldAddress(of: field, in: address, with: builder)
+
+            // So do an enum's tag, and each value of a case's payload.
             case .discriminant:
-                address = fieldAddress(of: 0, in: address, with: builder)
+                address = tagAddress(in: address, with: builder)
             case .payload(let variant, let index):
-                guard case .named(.structure(let id)) = address.type else {
-                    preconditionFailure("only an enum has a payload")
-                }
-                let field = types.table[id].payloadField(of: variant, at: index)
-                address = fieldAddress(of: field, in: address, with: builder)
+                let part = types.parts(ofEnum: namedType(at: address)).payloads[variant.index][index]
+                address = self.address(of: part, in: address, with: builder)
 
             // An element lies inside the array that holds it, at an index the IR writes or one a local holds.
             case .element(let index):
@@ -191,6 +190,8 @@ extension FunctionEmitter {
             // A field lies inside the struct that holds it.
             case .field(let field):
                 address = fieldAddress(of: field, in: address, with: builder)
+            case .tag:
+                address = tagAddress(in: address, with: builder)
 
             // An element lies inside the array that holds it.
             case .element(let index):
@@ -207,11 +208,33 @@ extension FunctionEmitter {
         in address: borrowing Address,
         with builder: borrowing Builder
     ) -> Address {
-        // Point at the element of the struct's LLVM type that holds the field. Lowering steps into a field only of a
-        // struct.
-        let (fieldType, element) = types.fields(of: address.type)[field]
-        let pointer = builder.fieldPointer(to: element, of: types.llvmStruct(address.type), at: address.pointer)
-        return Address(pointer: pointer, type: fieldType)
+        self.address(of: types.fields(of: namedType(at: address))[field], in: address, with: builder)
+    }
+
+    /// Emits the instruction that points at the tag of the enum at `address`, and returns the tag's address.
+    private func tagAddress(in address: borrowing Address, with builder: borrowing Builder) -> Address {
+        self.address(of: types.parts(ofEnum: namedType(at: address)).tag, in: address, with: builder)
+    }
+
+    /// Emits the instruction that points at `part` of the struct or enum at `address`, and returns the part's address.
+    func address(
+        of part: borrowing AggregatePart,
+        in address: borrowing Address,
+        with builder: borrowing Builder,
+    ) -> Address {
+        // Point at the element of the LLVM type that the part starts at.
+        let holder = types.llvmStruct(namedType(at: address))
+        let pointer = builder.fieldPointer(to: part.element, of: holder, at: address.pointer)
+        return Address(pointer: pointer, type: part.type)
+    }
+
+    /// The struct or enum whose value lies at `address`.
+    private func namedType(at address: borrowing Address) -> StructID {
+        // Lowering steps into a field, a tag or a payload only of a struct or an enum.
+        guard case .named(.structure(let id)) = address.type else {
+            preconditionFailure("only a struct or an enum has named parts")
+        }
+        return id
     }
 
     /// Emits the instruction that points at the element at `index` of the array at `address`, and returns the

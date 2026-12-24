@@ -76,17 +76,4 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
             false
         }
     }
-
-    /// Whether the type is implicitly copyable: a value of it that a position takes from a place is copied, and the
-    /// place keeps its value, with no `copy` written. Scalars, pointers and enums without payloads qualify.
-    public var isImplicitlyCopyable: Bool {
-        switch self {
-        case .scalar, .pointer:
-            true
-        case .named(.structure(let id)):
-            id.kind == .enumeration(hasPayload: false)
-        case .void, .array:
-            false
-        }
-    }
 }

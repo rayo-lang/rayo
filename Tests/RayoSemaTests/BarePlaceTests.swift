@@ -3,6 +3,9 @@ import RayoDiagnostics
 @testable import RayoSema
 import Testing
 
+/// The table of the one struct that the tests give positions.
+private let types = TypeTable(structs: [StructType(name: "Enemy", fields: [])])
+
 /// A struct's type, which isn't implicitly copyable.
 private let enemy = RayoType.named(.structure(StructID(index: 0, name: "Enemy")))
 
@@ -17,7 +20,8 @@ private func boss(
 ) -> GivenPlace {
     let typeName = TypeName(stringLiteral: "\(type)")
     return GivenPlace(
-        type: type,
+        isImplicitlyCopyable: types.isImplicitlyCopyable(type),
+        holdsEnum: false,
         source: MoveSource(holder: holder, liesInElement: liesInElement),
         spelling: { "boss" },
         typeName: { typeName },
@@ -375,6 +379,6 @@ private enum PositionCase: CaseIterable {
 
     /// The mark that drops the value of `place`.
     private func dropMark(of place: borrowing GivenPlace) -> DropMark {
-        place.source.dropMark(for: place.type)
+        place.source.dropMark(isImplicitlyCopyable: place.isImplicitlyCopyable)
     }
 }

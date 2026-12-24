@@ -213,8 +213,9 @@ extension FunctionLowering {
             .if,
             .block:
             .operand(operand(of: expr))
+        // An enum's tag is read where the enum lies, and its payload isn't.
         case .discriminant(let subject):
-            .discriminant(place(of: subject), at: expr.range)
+            .operand(.read(place(of: subject).appending(.discriminant), at: expr.range))
         // A copy reads the place it copies, whatever its position does with the value.
         case .copy(let place):
             .operand(.read(self.place(of: place), at: expr.range))
