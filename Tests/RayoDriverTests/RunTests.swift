@@ -522,6 +522,28 @@ struct BuildTests {
             #expect(run == CommandResult(exitCode: 0, output: "-1\n", errors: ""))
         }
     }
+
+    @Test(arguments: [
+        ("extern(c) func exit(_ code: CInt)\nfunc main() { unsafe exit(7) }", 7),
+        ("func main() { missing() }", 1),
+    ])
+    func `a rayo started to ignore SIGCHLD still tells how what it runs ended`(
+        source: String,
+        exitCode: Int32,
+    ) throws {
+        try withTemporaryDirectory { directory in
+            // Start `rayo` from a shell that ignores the signal. Linux has `rayo` inherit that, and macOS doesn't.
+            _ = try save(source, as: "main.rayo", in: directory)
+            let run = rayo(
+                ["-c", "trap '' \(SIGCHLD); exec \"$0\" run main.rayo", builtProduct("rayo").path],
+                in: directory,
+                running: URL(fileURLWithPath: "/bin/sh"),
+            )
+
+            // The exit code is the program's, or that of the `rayoc` that didn't compile it.
+            #expect(run.exitCode == exitCode)
+        }
+    }
     #endif
 }
 

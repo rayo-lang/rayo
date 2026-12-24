@@ -233,11 +233,12 @@ extension ChildProcess {
         whenStarted(id)
 
         // Wait for the end, and leave nothing of a cancelled process behind.
-        let termination = await process.end(killingAfter: Self.timeToEnd)
-        if Task.isCancelled && leadsProcessGroup {
-            await Self.endGroup(id)
+        defer {
+            if Task.isCancelled && leadsProcessGroup {
+                await Self.endGroup(id)
+            }
         }
-        return termination
+        return try await process.end(killingAfter: Self.timeToEnd)
     }
 
     /// Waits for what is left of `group`, which was asked to end with its leader, to end too, and kills what doesn't
