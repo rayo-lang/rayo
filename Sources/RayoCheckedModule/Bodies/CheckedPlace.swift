@@ -7,32 +7,43 @@ public struct CheckedPlace: Sendable {
     /// The steps from the root to the place, outermost first; none where the place is the root itself.
     public var steps: [CheckedPlaceStep]
 
-    public init(root: CheckedPlaceRoot, steps: [CheckedPlaceStep] = []) {
+    public init(root: consuming CheckedPlaceRoot, steps: consuming [CheckedPlaceStep] = []) {
         self.root = root
         self.steps = steps
     }
 
     /// The local that holds the place, or nil where a temporary holds it or it lies at the address a pointer holds.
     public var local: LocalID? {
-        if case .local(let local, _) = root { local } else { nil }
+        if case .local(let local, _) = root {
+            local
+        } else {
+            nil
+        }
     }
 
     /// Whether a temporary holds the place, which dies with its statement.
     public var liesInTemporary: Bool {
-        if case .temporary = root { true } else { false }
+        if case .temporary = root {
+            true
+        } else {
+            false
+        }
     }
 
     /// Where the source names the whole place.
     public var range: SourceLocation {
         switch steps.last {
-        case .field(_, let range)?, .element(_, _, let range)?, .payload(_, _, let range)?:
+        case .field(_, let range)?,
+            .element(_, _, let range)?,
+            .payload(_, _, let range)?:
             range
-        case nil: root.range
+        case nil:
+            root.range
         }
     }
 
     /// The place that `step` leads to from this one.
-    public func appending(_ step: CheckedPlaceStep) -> CheckedPlace {
+    public func appending(_ step: consuming CheckedPlaceStep) -> CheckedPlace {
         CheckedPlace(root: root, steps: steps + [step])
     }
 }
@@ -50,8 +61,11 @@ public enum CheckedPlaceRoot: Sendable {
     /// Where the source names the root.
     public var range: SourceLocation {
         switch self {
-        case .local(_, let range), .pointee(_, let range): range
-        case .temporary(let value): value.range
+        case .local(_, let range),
+            .pointee(_, let range):
+            range
+        case .temporary(let value):
+            value.range
         }
     }
 }

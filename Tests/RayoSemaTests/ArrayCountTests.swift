@@ -11,7 +11,7 @@ private let declarations = """
     """
 
 /// The error at an assignment to an array's count, whose name is at `position`.
-private func countAssignment(at position: String) -> String {
+private func countAssignment(at position: borrowing String) -> String {
     "\(position): error[E0273]: an array's 'count' is fixed by its type, so it can't change"
 }
 
@@ -22,7 +22,7 @@ struct ArrayCountTests {
         "let e = Enemy(slots: [1, 2])\nlet i: UInt = 1\ntake(e.slots.count)\nuse(e.slots[e.slots.count - i])",
         "var c = Counter(count: 1)\ntake(c.count)\nc.count = 2\ntake(c.count)",
     ])
-    func `an array's count is a UInt, and a struct's field called count is still its field`(body: String) {
+    func `an array's count is a UInt, and a struct's field called count is still its field`(body: borrowing String) {
         #expect(errorLines(inMain: body, beside: declarations) == [])
     }
 
@@ -35,8 +35,11 @@ struct ArrayCountTests {
         ("var a = [1, 2]\na.count.size = 3\nuse(a[0])", countAssignment(at: "3:3")),
         ("let a = [1, 2]\na.count.size = 3", countAssignment(at: "3:3")),
     ])
-    func `an array's count can't be assigned, whatever holds the array`(body: String, expected: String) {
-        #expect(errorLines(inMain: body, beside: declarations) == [expected])
+    func `an array's count can't be assigned, whatever holds the array`(
+        body: borrowing String,
+        expected: borrowing String,
+    ) {
+        #expect(errorLines(inMain: body, beside: declarations) == [copy expected])
     }
 
     @Test func `a borrowed parameter's count can't be assigned either`() {
@@ -48,7 +51,10 @@ struct ArrayCountTests {
         ("let a = [1, 2]\ntake(a.size)", "3:8: error[E0270]: [2 of Int] has no member 'size'"),
         ("let a = [1, 2]\ntake(a.count.size)", "3:14: error[E0244]: UInt has no field 'size'"),
     ])
-    func `an array has no member but its count, and a count has none`(body: String, expected: String) {
-        #expect(errorLines(inMain: body, beside: declarations) == [expected])
+    func `an array has no member but its count, and a count has none`(
+        body: borrowing String,
+        expected: borrowing String,
+    ) {
+        #expect(errorLines(inMain: body, beside: declarations) == [copy expected])
     }
 }
