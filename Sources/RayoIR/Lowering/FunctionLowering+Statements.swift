@@ -84,8 +84,9 @@ extension FunctionLowering {
     private mutating func lowerDeclaration(
         of local: consuming LocalID,
         at range: consuming SourceLocation,
-        givenBy value: consuming CheckedExpr?
+        givenBy value: consuming CheckedExpr?,
     ) {
+        // Declare the local.
         builder.emit(.declare(local))
 
         // A local declared without a value holds none until it is assigned.

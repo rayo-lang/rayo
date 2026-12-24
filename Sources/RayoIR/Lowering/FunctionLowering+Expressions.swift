@@ -15,7 +15,7 @@ extension FunctionLowering {
     private mutating func compute(
         _ expr: borrowing CheckedExpr,
         into destination: consuming Destination?,
-        borrowsPlaces: consuming Bool
+        borrowsPlaces: consuming Bool,
     ) {
         switch expr.kind {
         // A borrow makes the reference it declares depend on what it borrows, so it needs the reference.
@@ -314,8 +314,9 @@ extension FunctionLowering {
         _ then: consuming CheckedBranch,
         _ otherwise: consuming CheckedBranch,
         into destination: consuming Destination?,
-        borrowsPlaces: consuming Bool
+        borrowsPlaces: consuming Bool,
     ) {
+        // A match that only its subject's tag decides is one switch.
         if let selection = DiscriminantSwitch(copy condition, then: copy then, otherwise: copy otherwise) {
             lowerSwitch(consume selection, into: destination, borrowsPlaces: borrowsPlaces)
             return
@@ -363,8 +364,9 @@ extension FunctionLowering {
     private mutating func lower(
         _ branch: borrowing CheckedBranch,
         into destination: consuming Destination?,
-        borrowsPlaces: consuming Bool
+        borrowsPlaces: consuming Bool,
     ) {
+        // Run its statements.
         lower(branch.statements)
 
         // A branch that gives no value computes none.
