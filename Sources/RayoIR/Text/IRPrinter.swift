@@ -81,9 +81,9 @@ public enum IRPrinter {
     private static func text(of local: consuming IRLocal, id: borrowing Int) -> String {
         switch local {
         case .source(let name, let kind, let type, let range):
-            "\(kind.keyword) %\(id) \(name): \(kind.spelling(of: type)) \(text(of: range))"
+            "\(kind.keyword) %\(id) \(name): \(kind.spelling(of: type)) \(range.dumpText)"
         case .reference(let name, let referent, let kind, let range):
-            "\(kind == .read ? "ref" : "ref var") %\(id) \(name): \(referent) \(text(of: range))"
+            "\(kind == .read ? "ref" : "ref var") %\(id) \(name): \(referent) \(range.dumpText)"
         case .temporary(let type):
             "temp %\(id): \(type)"
         }
@@ -96,7 +96,7 @@ public enum IRPrinter {
         case .retire(let local):
             "retire %\(local.index)"
         case .compute(let destination, let value, let range):
-            "\(text(of: destination)) = \(text(of: value, in: program)) \(text(of: range))"
+            "\(text(of: destination)) = \(text(of: value, in: program)) \(range.dumpText)"
         case .begin(let id, let access):
             "begin \(text(of: id)) \(text(of: access))"
         case .end(let id):
@@ -111,7 +111,7 @@ public enum IRPrinter {
     /// What an access does, and the place it reaches, such as `read %0.1 @2:3-2:6`, then `addressed` where its callee
     /// may keep the place's address.
     private static func text(of access: borrowing Access) -> String {
-        let text = "\(access.kind.rawValue) \(text(of: access.place)) \(text(of: access.range))"
+        let text = "\(access.kind.rawValue) \(text(of: access.place)) \(access.range.dumpText)"
         return access.isAddressed ? text + " addressed" : text
     }
 
@@ -125,7 +125,7 @@ public enum IRPrinter {
         guard let destination else {
             return "_"
         }
-        return "\(text(of: destination.place)) \(text(of: destination.range))"
+        return "\(text(of: destination.place)) \(destination.range.dumpText)"
     }
 
     private static func text(of value: consuming Rvalue, in program: borrowing IRModule) -> String {
@@ -215,9 +215,9 @@ public enum IRPrinter {
         case .constant(.bool(let value)):
             "\(value)"
         case .read(let place, let range):
-            "read \(text(of: place)) \(text(of: range))"
+            "read \(text(of: place)) \(range.dumpText)"
         case .move(let place, let range):
-            "move \(text(of: place)) \(text(of: range))"
+            "move \(text(of: place)) \(range.dumpText)"
         }
     }
 
@@ -247,11 +247,6 @@ public enum IRPrinter {
             "*%\(holder.index)"
         }
         return root + steps.joined()
-    }
-
-    private static func text(of range: borrowing SourceLocation) -> String {
-        let file = range.file == .compiled ? "" : "#\(range.file.index) "
-        return "@\(file)\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
     }
 
     private static func list(_ operands: borrowing [Operand]) -> String {
