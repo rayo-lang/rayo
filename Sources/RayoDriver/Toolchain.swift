@@ -10,6 +10,7 @@ import WinSDK
 import Foundation
 import RayoCLI
 import RayoLLVMInstall
+internal import Subprocess
 
 /// The host tools that compile a source file, link its object code into an executable, and run it.
 struct Toolchain {
@@ -97,14 +98,15 @@ struct Toolchain {
 
     /// Runs the user's program at `executable` to completion on the command's streams, and returns how it ended.
     private func runProgram(_ executable: consuming URL) async throws(CommandError) -> Termination {
-        // Take the interrupts typed at the terminal back once the program has ended.
+        // The interrupts typed at the terminal are the program's from its start to its end.
+        stopRequests?.holdInterruptsForProgram()
         defer {
             stopRequests?.takeInterruptsBack()
         }
 
-        // The program gets those interrupts, which are its own while it runs.
+        // Run it, and leave them to it once it runs.
         let program = childProcess(executable, arguments: [])
-        return try await runToEnd(consume program) { stopRequests?.leaveInterruptsToProgram() }
+        return try await runToEnd(consume program) { stopRequests?.leaveInterrupts(to: $0) }
     }
 
     /// Runs `rayoc` with `arguments` on the command's streams, and fails as `rayoc` ended when it doesn't compile the
@@ -262,10 +264,10 @@ struct Toolchain {
     }
 
     /// Runs `process` to its end, and returns how it ended, or fails as cancelled where the command was. Calls
-    /// `whenStarted` once the process runs.
+    /// `whenStarted` with the process once it runs.
     private func runToEnd(
         _ process: consuming ChildProcess,
-        whenStarted: borrowing () -> Void = {},
+        whenStarted: borrowing (ProcessIdentifier) -> Void = { _ in },
     ) async throws(CommandError) -> Termination {
         // Start nothing for a command that has stopped.
         guard !Task.isCancelled else {
