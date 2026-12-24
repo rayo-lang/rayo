@@ -102,7 +102,7 @@ final class NameScopes {
         // Taint the body where the name reaches a declaration that failed.
         let match = found ?? unusable?.match
         if match?.reachesFailedDeclaration == true {
-            module.errors.taints.taint()
+            module.errors.bodies.taint()
         }
         return match
     }

@@ -104,7 +104,7 @@ struct TaintTests {
         let checker = ModuleChecker.checkedModule(.init([file]), beside: .init([], named: .std), for: .host).module
 
         // Only the first is tainted.
-        #expect(checker.errors.taints.functions == [FunctionID(index: 0)])
+        #expect([0, 1].map { checker.errors.bodies.isTainted(FunctionID(index: $0)) } == [true, false])
     }
 }
 
@@ -152,28 +152,85 @@ struct UntaintedFailureTests {
     }
 }
 
-struct TaintedBodiesTests {
+struct FunctionBodiesTests {
+    /// The function whose body a test checks, and one whose body it checks meanwhile.
+    private let outer = FunctionID(index: 0)
+    private let inner = FunctionID(index: 1)
+
     @Test func `the body being checked is tainted once a check taints it, until its check ends`() {
-        let taints = TaintedBodies()
+        // Taint the body halfway through its check.
+        let bodies = FunctionBodies()
         var tainted: [Bool] = []
-        taints.checkingBody(of: FunctionID(index: 0)) {
-            tainted.append(taints.isCheckingTaintedBody)
-            taints.taint()
-            tainted.append(taints.isCheckingTaintedBody)
+        _ = bodies.check(of: outer) {
+            tainted.append(bodies.isCheckingTaintedBody)
+            bodies.taint()
+            tainted.append(bodies.isCheckingTaintedBody)
+            return BodyCheck()
         }
-        tainted.append(taints.isCheckingTaintedBody)
-        #expect(tainted == [false, true, false])
+
+        // No body is being checked after that, but the one that was stays tainted.
+        #expect(tainted == [false, true])
+        #expect(!bodies.isCheckingTaintedBody)
+        #expect(bodies.isTainted(outer))
     }
 
     @Test func `of a body checked while another is, only the inner one answers whether it is tainted`() {
-        let taints = TaintedBodies()
+        // Check a clean body inside a tainted one.
+        let bodies = FunctionBodies()
         var tainted: [Bool] = []
-        taints.checkingBody(of: FunctionID(index: 0)) {
-            taints.taint()
-            taints.checkingBody(of: FunctionID(index: 1)) { tainted.append(taints.isCheckingTaintedBody) }
-            tainted.append(taints.isCheckingTaintedBody)
+        _ = bodies.check(of: outer) {
+            bodies.taint()
+            _ = bodies.check(of: inner) {
+                tainted.append(bodies.isCheckingTaintedBody)
+                return BodyCheck()
+            }
+            tainted.append(bodies.isCheckingTaintedBody)
+            return BodyCheck()
         }
+
+        // Each keeps its own answer.
         #expect(tainted == [false, true])
+        #expect(bodies.isTainted(outer))
+        #expect(!bodies.isTainted(inner))
+    }
+
+    @Test func `a body is being checked only until its check ends, whatever is checked meanwhile`() {
+        // Ask about the outer body from the inner one, and about both at the end.
+        let bodies = FunctionBodies()
+        var checking: [Bool] = [bodies.isBeingChecked(outer)]
+        _ = bodies.check(of: outer) {
+            _ = bodies.check(of: inner) {
+                checking += [bodies.isBeingChecked(outer), bodies.isBeingChecked(inner)]
+                return BodyCheck()
+            }
+            checking += [bodies.isBeingChecked(outer), bodies.isBeingChecked(inner)]
+            return BodyCheck()
+        }
+        checking += [bodies.isBeingChecked(outer), bodies.isBeingChecked(inner)]
+        #expect(checking == [false, true, true, true, false, false, false])
+    }
+
+    @Test func `a body is checked once, and gives the same each time it is asked for`() {
+        // Ask for one body twice.
+        let bodies = FunctionBodies()
+        var checks = 0
+        let results = (0..<2).map { _ in
+            bodies.check(of: outer) {
+                checks += 1
+                return BodyCheck(result: .int)
+            }.result
+        }
+
+        // The first ask checks it.
+        #expect(checks == 1)
+        #expect(results == [.int, .int])
+    }
+
+    @Test func `code outside every body taints none`() {
+        let bodies = FunctionBodies()
+        bodies.taint()
+        #expect(!bodies.isCheckingTaintedBody)
+        #expect(!bodies.isTainted(outer))
     }
 }
 

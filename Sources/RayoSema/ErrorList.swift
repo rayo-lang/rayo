@@ -1,13 +1,13 @@
 import RayoDiagnostics
 import RayoSource
 
-/// Collects the errors and warnings of a check. Every function body of a module reports into one list, also a body
-/// checked while another is, for a call that needs its result type.
+/// What a check reports, and what it knows of each function body, which an error may taint. Every body of a module
+/// reports into one list, also one checked while another is, for a call that needs its result type.
 final class ErrorList {
     private(set) var list: [Diagnostic] = []
-    /// The bodies the check finds tainted, among them each body that reports an error here that leaves it without a
-    /// meaning.
-    let taints = TaintedBodies()
+    /// What the check knows of each function body, whose taints include each error reported here that leaves a body
+    /// without a meaning.
+    let bodies = FunctionBodies()
 
     /// Reports `code` at `range`. An error taints the body being checked; a warning flags code that still has a
     /// meaning, so it taints nothing.
@@ -18,7 +18,7 @@ final class ErrorList {
 
         // Taint the body for an error.
         if isError {
-            taints.taint()
+            bodies.taint()
         }
     }
 

@@ -775,7 +775,7 @@ struct ExpressionChecker {
 
         // A declaration that failed might have been the member's, and was reported there.
         case .failed?:
-            errors.taints.taint()
+            errors.bodies.taint()
             return nil
 
         // The type has no member of the name.

@@ -187,7 +187,7 @@ extension UntypedValue: TypeWaitingValue {
         // is tainted, since no checked value stands for it.
         let defaulted = settled(to: defaultType, named: expressions.typeName(of: defaultType), reporting: errors)
         guard let values = Self.integerDefault.literalRange, holdsLiterals(values) else {
-            errors.taints.taint()
+            errors.bodies.taint()
             return nil
         }
         return defaulted

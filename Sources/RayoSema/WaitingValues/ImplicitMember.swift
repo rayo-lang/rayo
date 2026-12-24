@@ -134,7 +134,7 @@ private struct ImplicitMemberChecker {
         switch member.found(in: type, among: expressions.module.declarations) {
         // A member that failed to parse was reported there, so its use fails, tainting its body.
         case .failed?:
-            errors.taints.taint()
+            errors.bodies.taint()
             expressions.reportSettlingErrors(of: member.argumentValues)
             return nil
 
