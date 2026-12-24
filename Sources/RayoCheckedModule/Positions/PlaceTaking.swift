@@ -6,7 +6,7 @@ public struct PlaceTaking: Equatable {
     public var use: PlaceUse?
     public var error: PlaceError?
 
-    public init(use: PlaceUse?, error: PlaceError? = nil) {
+    public init(use: consuming PlaceUse?, error: consuming PlaceError? = nil) {
         self.use = use
         self.error = error
     }

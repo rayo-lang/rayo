@@ -50,11 +50,14 @@ enum UnusedValueChecker {
                 return
             }
             unread = body.locals.indices.compactMap { index in
+                // Keep only a parameter whose stored value no code reads.
                 guard case .source(let name, .parameter(let convention), let type, let range) = body.locals[index],
                       convention.isStoredAtEntry, !state.values.reads(Place(root: .local(LocalID(index: index))))
                 else {
                     return nil
                 }
+
+                // Name the statement that drops the value.
                 let drop = DropStatement(parameter(name, of: type, convention).dropMark, dropping: name)
                 return Diagnostic(.unreadParameter(drop: drop), at: range)
             }

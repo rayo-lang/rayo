@@ -10,18 +10,35 @@ private let pair = RayoType.array(count: 2, element: .int)
 
 /// The place `boss`, of `type`, which `holder` holds, as a position is given it.
 private func boss(
-    _ type: RayoType, in holder: MoveSource.Holder = .local(.let), liesInElement: Bool = false,
+    _ type: consuming RayoType,
+    in holder: consuming MoveSource.Holder = .local(.let),
+    liesInElement: consuming Bool = false,
 ) -> GivenPlace {
-    GivenPlace(type: type, source: MoveSource(holder: holder, liesInElement: liesInElement),
-               spelling: { "boss" }, typeName: { TypeName(stringLiteral: "\(type)") })
+    let typeName = TypeName(stringLiteral: "\(type)")
+    return GivenPlace(
+        type: type,
+        source: MoveSource(holder: holder, liesInElement: liesInElement),
+        spelling: { "boss" },
+        typeName: { typeName },
+    )
 }
 
 /// The argument of a parameter of `convention`, which `kind` declares, of a function the call names `keep`. The flag
 /// says whether another function of that name, which the call's arguments fit, borrows the argument.
-private func argument(_ convention: ParameterConvention, of kind: ParameterKind = .function,
-                      lendable: Bool = false) -> Position {
-    .argument(ArgumentParameter(callee: "keep", convention: convention, kind: kind, lentTemporary: .unsupported,
-                                isBorrowedByOverload: lendable))
+private func argument(
+    _ convention: consuming ParameterConvention,
+    of kind: consuming ParameterKind = .function,
+    lendable: consuming Bool = false,
+) -> Position {
+    .argument(
+        ArgumentParameter(
+            callee: "keep",
+            convention: convention,
+            kind: kind,
+            lentTemporary: .unsupported,
+            isBorrowedByOverload: lendable,
+        ),
+    )
 }
 
 /// What `position` does with a value that no local holds, which lies in the temporary `makeBoss()`.
@@ -34,31 +51,64 @@ private func takingValue(by position: Position) -> ValueTaking {
 private let everyPosition: [Position] = ParameterKind.allCases.flatMap { kind in
     ParameterConvention.allCases.map { argument($0, of: kind) }
 } + [
-    .ownerDeclaration(keyword: "let"), .ownerDeclaration(keyword: "var"), .referenceDeclaration,
-    .mutableReferenceDeclaration, .unnamedDeclaration, .assignment, .drop, .returned, .arrayElement, .statement,
-    .operand, .matchSubject(.none), .matchSubject(.shared), .matchSubject(.mutable),
+    .ownerDeclaration(keyword: "let"),
+    .ownerDeclaration(keyword: "var"),
+    .referenceDeclaration,
+    .mutableReferenceDeclaration,
+    .unnamedDeclaration,
+    .assignment,
+    .drop,
+    .returned,
+    .arrayElement,
+    .statement,
+    .operand,
+    .matchSubject(.none),
+    .matchSubject(.shared),
+    .matchSubject(.mutable),
 ]
 
 /// A position's case, without its payload. The switch names every case of `Position`, so a case added to it fails to
 /// compile here until it is named, and a test then checks that `everyPosition` lists it.
 private enum PositionCase: CaseIterable {
-    case argument, ownerDeclaration, referenceDeclaration, mutableReferenceDeclaration, unnamedDeclaration
-    case assignment, drop, returned, arrayElement, statement, operand, matchSubject
+    case argument
+    case ownerDeclaration
+    case referenceDeclaration
+    case mutableReferenceDeclaration
+    case unnamedDeclaration
+    case assignment
+    case drop
+    case returned
+    case arrayElement
+    case statement
+    case operand
+    case matchSubject
 
     init(_ position: Position) {
         self = switch position {
-        case .argument: .argument
-        case .ownerDeclaration: .ownerDeclaration
-        case .referenceDeclaration: .referenceDeclaration
-        case .mutableReferenceDeclaration: .mutableReferenceDeclaration
-        case .unnamedDeclaration: .unnamedDeclaration
-        case .assignment: .assignment
-        case .drop: .drop
-        case .returned: .returned
-        case .arrayElement: .arrayElement
-        case .statement: .statement
-        case .operand: .operand
-        case .matchSubject: .matchSubject
+        case .argument:
+            .argument
+        case .ownerDeclaration:
+            .ownerDeclaration
+        case .referenceDeclaration:
+            .referenceDeclaration
+        case .mutableReferenceDeclaration:
+            .mutableReferenceDeclaration
+        case .unnamedDeclaration:
+            .unnamedDeclaration
+        case .assignment:
+            .assignment
+        case .drop:
+            .drop
+        case .returned:
+            .returned
+        case .arrayElement:
+            .arrayElement
+        case .statement:
+            .statement
+        case .operand:
+            .operand
+        case .matchSubject:
+            .matchSubject
         }
     }
 }
@@ -246,8 +296,13 @@ private enum PositionCase: CaseIterable {
     }
 
     @Test func `is lent to a parameter that is lent temporaries, as a built-in's is`() {
-        let builtin = ArgumentParameter(callee: "print", convention: .borrowed, kind: .function, lentTemporary: .lent,
-                                        isBorrowedByOverload: false)
+        let builtin = ArgumentParameter(
+            callee: "print",
+            convention: .borrowed,
+            kind: .function,
+            lentTemporary: .lent,
+            isBorrowedByOverload: false,
+        )
         #expect(takingValue(by: .argument(builtin)) == .takes(reporting: nil))
     }
 
@@ -255,8 +310,13 @@ private enum PositionCase: CaseIterable {
     func `is refused by either form of 'ptr(to:)', since its address would outlive it`(
         _ convention: ParameterConvention,
     ) {
-        let address = ArgumentParameter(callee: "ptr", convention: convention, kind: .function,
-                                        lentTemporary: .refused, isBorrowedByOverload: false)
+        let address = ArgumentParameter(
+            callee: "ptr",
+            convention: convention,
+            kind: .function,
+            lentTemporary: .refused,
+            isBorrowedByOverload: false,
+        )
         #expect(takingValue(by: .argument(address)) == .refused(.addressOfTemporary(temporary: "makeBoss()")))
     }
 
@@ -266,9 +326,12 @@ private enum PositionCase: CaseIterable {
 
     @Test(arguments: everyPosition.filter {
         switch $0 {
-        case .argument(let parameter): parameter.convention == .owned
-        case .referenceDeclaration: false
-        default: true
+        case .argument(let parameter):
+            parameter.convention == .owned
+        case .referenceDeclaration:
+            false
+        default:
+            true
         }
     })
     func `is taken as it stands by any other position`(_ position: Position) {
