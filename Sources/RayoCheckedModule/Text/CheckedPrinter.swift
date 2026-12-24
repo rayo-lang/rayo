@@ -134,7 +134,7 @@ public struct CheckedPrinter: ~Copyable {
         case .place(let place, _),
             .copy(let place),
             .consume(let place),
-            .arrayCount(let place, _),
+            .arrayCount(let place, _, _),
             .discriminant(let place):
             write(place, depth: depth + 1)
         case .unary(_, let operand),
@@ -176,7 +176,7 @@ public struct CheckedPrinter: ~Copyable {
             "copy"
         case .consume:
             "consume"
-        case .arrayCount(_, let count):
+        case .arrayCount(_, let count, _):
             "count \(count)"
         case .discriminant:
             "discriminant"
@@ -252,7 +252,7 @@ public struct CheckedPrinter: ~Copyable {
         // Describe the steps from the root to the place.
         let steps = place.steps.map { step in
             switch step {
-            case .field(let index, let range):
+            case .field(let index, _, _, let range):
                 " .\(index) \(range.dumpText)"
             case .payload(let variant, let index, let range):
                 " .\(variant.name)[\(index)] \(range.dumpText)"

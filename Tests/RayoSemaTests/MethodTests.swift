@@ -186,7 +186,7 @@ struct ReceiverErrorTests {
         ("ref let r = &e\nr.takeHit(1)", "4:1: error[E0296]: 'r' is a 'ref let', so it can't change"),
         (
             "var w = W(e: Enemy.grunt(), fixed: Enemy.grunt())\nw.fixed.takeHit(1)",
-            "4:1: error[E0252]: 'fixed' is a 'let' field, so it can't change",
+            "4:3: error[E0252]: 'fixed' is a 'let' field, so it can't change",
         ),
         (
             "let a = [Enemy.grunt()]\na[0].takeHit(1)",

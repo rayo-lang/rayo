@@ -46,4 +46,19 @@ struct ElementAssignmentTests {
     func `an element is assigned only where a field would be`(body: borrowing String, expected: borrowing String) {
         #expect(errorLines(body) == [copy expected])
     }
+
+    @Test func `an index past the end of an array in a 'let' field is reported with the change of the field`() {
+        let body = "var e = Enemy(slots: [1, 2], fixed: [3, 4])\ne.fixed[2] = 1"
+        #expect(errorLines(body) == [
+            "4:3: error[E0252]: 'fixed' is a 'let' field, so it can't change",
+            "4:9: error[E0274]: index 2 is out of range for a [2 of Int]",
+        ])
+    }
+
+    @Test func `an index of the wrong type is reported alone, whatever holds the array`() {
+        for target in ["e.slots[true]", "e.fixed[true]"] {
+            let errors = errorLines("var e = Enemy(slots: [1, 2], fixed: [3, 4])\n\(target) = 1")
+            #expect(errors == ["4:9: error[E0272]: an index needs a UInt, found Bool"])
+        }
+    }
 }

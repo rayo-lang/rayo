@@ -362,9 +362,9 @@ struct WhenChecker: ~Copyable {
         return temporary
     }
 
+    /// The strongest borrow of `place` that a match may take.
     private func borrowAllowed(for place: borrowing CheckedPlace) -> Position.MatchBorrow {
-        let rules = MutablyLentPlaceRules(expressions: expressions, isLentForAddress: false)
-        return rules.refusal(toLend: place) == nil ? .mutable : .shared
+        expressions.refusal(of: .lend, to: place) == nil ? .mutable : .shared
     }
 
     /// Declares a hidden local of `kind` for `value`: one that holds the value, or a reference to the place it names.

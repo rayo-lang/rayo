@@ -67,7 +67,7 @@ private extension CheckedExpr {
         case .place(let place, _),
             .copy(let place),
             .consume(let place),
-            .arrayCount(let place, _),
+            .arrayCount(let place, _, _),
             .discriminant(let place):
             place.addCalledFunctions(to: &called)
         case .unary(_, let operand),

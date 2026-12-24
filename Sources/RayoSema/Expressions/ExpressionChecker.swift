@@ -125,25 +125,25 @@ struct ExpressionChecker {
 
         // A `copy` copies the value of the place it names, and covers the whole `copy place`.
         case .copy(let copied):
-            place(copied, under: self).map {
+            place(copied, as: .value).map {
                 .typed(CheckedExpr(kind: .copy($0.place), type: $0.type, range: expr.location))
             }
 
         // A `consume` moves the value out of the place it names, and covers the whole `consume place`.
         case .consume(let consumed):
-            place(consumed, under: self).map {
+            place(consumed, as: .value).map {
                 .typed(CheckedExpr(kind: .consume($0.place), type: $0.type, range: expr.location))
             }
 
         // A `&` lends the place it names, and waits for its position to say whether it takes the place lent.
         case .reference(let lent):
-            place(lent, under: self).map {
+            place(lent, as: .value).map {
                 .waiting(LentPlace(place: $0.place, placeType: $0.type, range: expr.location))
             }
 
         // So does a `mutable`, which lends the place for change.
         case .mutableReference(let lent):
-            mutablyLentValue(of: lent, in: expr.location, isLentForAddress: false)
+            mutablyLentValue(of: lent, in: expr.location, by: .lend)
 
         // An `if` read for its value gives the value of the branch that runs, so its branches' values wait for its
         // position as the `if` does.
@@ -172,7 +172,7 @@ struct ExpressionChecker {
     private func barePlaceValue(of expression: consuming Expr) -> CheckedValue? {
         // The value covers the whole expression, parentheses included. A place that failed was reported.
         let location = expression.location
-        return place(consume expression, under: self).map {
+        return place(consume expression, as: .value).map {
             .waiting(BarePlace(place: $0.place, placeType: $0.type, range: location))
         }
     }
@@ -208,8 +208,7 @@ struct ExpressionChecker {
             at: identifier.location,
             of: consume base,
             in: consume location,
-            under: self,
-            holdsParts: false,
+            as: .value,
         )
     }
 
@@ -218,7 +217,7 @@ struct ExpressionChecker {
     func addressedValue(of expr: borrowing Expr) -> CheckedValue? {
         switch expr.unparenthesized.kind {
         case .mutableReference(let lent):
-            mutablyLentValue(of: lent, in: expr.location, isLentForAddress: true)
+            mutablyLentValue(of: lent, in: expr.location, by: .address)
         // `unsafe`, and an `unsafe` block's last expression, give on the place a `mutable` in them lends, so that
         // place is lent for its address all the same.
         case .unsafe(let operand):
@@ -243,18 +242,18 @@ struct ExpressionChecker {
     }
 
     /// `mutable lent`, written at `range`, waiting for its position. A `&` as `lent` is reported, since the reference
-    /// it makes is a temporary, and so is a place that isn't changeable, wherever the `mutable` stands. The flag says
-    /// whether the place is lent to `ptr(to:)`, which gives its address.
+    /// it makes is a temporary, and so is a place that code may not change as `change` says, wherever the `mutable`
+    /// stands.
     private func mutablyLentValue(
         of lent: borrowing Expr,
         in range: consuming SourceLocation,
-        isLentForAddress: borrowing Bool,
+        by change: borrowing PlaceChange,
     ) -> CheckedValue? {
         switch lent.unparenthesized.kind {
         case .reference(let operand):
             mutableOfReference(operand, referenceRange: lent.location, in: range)
         default:
-            MutablyLentPlaceRules(expressions: self, isLentForAddress: isLentForAddress).changedPlace(lent).map {
+            changedPlace(lent, by: change).map {
                 .waiting(MutablyLentPlace(place: $0.place, placeType: $0.type, range: range))
             }
         }
@@ -268,7 +267,7 @@ struct ExpressionChecker {
         in range: borrowing SourceLocation,
     ) -> CheckedValue? {
         // A place that failed was reported.
-        guard let lentPlace = place(operand, under: self) else {
+        guard let lentPlace = place(operand, as: .value) else {
             return nil
         }
 
@@ -561,11 +560,45 @@ struct ExpressionChecker {
         return CheckedExpr(kind: .discriminant(consume place), type: .scalar(type.tag), range: value.range)
     }
 
-    /// Checks an expression that names a place, such as `e.stats.hp` or `e.party[i]`, under the rules of the position
-    /// it stands in: first where the place starts, then each field or element it goes into. Returns nil once it has
-    /// reported a mistake in any of them.
-    func place(_ expr: borrowing Expr, under rules: borrowing some PlaceRules) -> TypedPlace? {
-        place(expr, under: rules, holdsParts: false)
+    /// Checks an expression that names a place, such as `e.stats.hp` or `e.party[i]`, for a position that names it as
+    /// `role`: first where the place starts, then each field or element it goes into. Returns nil once it has reported
+    /// a mistake in any of them. Whether code may change the place is for `refusal(of:to:)` to say.
+    func place(_ expr: borrowing Expr, as role: borrowing PlaceRole) -> TypedPlace? {
+        switch expr.unparenthesized.kind {
+        // A member names a field of the place its base names, or a value property, whose value a temporary holds.
+        case .name(.explicit(let base), let identifier):
+            if enumType(ofCase: identifier.text, on: base) != nil {
+                root(expr)
+            } else {
+                memberPlace(
+                    named: identifier.text,
+                    at: identifier.location,
+                    of: base,
+                    in: expr.location,
+                    as: role,
+                )
+            }
+
+        // An element steps into an element of the place its base names.
+        case .element(let base, let index):
+            element(at: index, of: base, in: expr.location, as: role)
+
+        // A bare name roots the place in what it names.
+        case .name(.unqualified, let identifier):
+            place(named: identifier.text, at: expr.location, as: role)
+
+        // Anything else is the place's root.
+        default:
+            root(expr)
+        }
+    }
+
+    /// Checks an expression that names no place, such as the call in `make().hp`, as the root of one: the temporary
+    /// that holds its value. A `copy` of a place is a value like any other, so a part taken from it moves out of the
+    /// copy and leaves the place whole.
+    private func root(_ expr: borrowing Expr) -> TypedPlace? {
+        // A value that failed was reported.
+        check(expr, at: .operand).flatMap { temporary(holding: $0) }
     }
 
     /// The temporary that holds `value`, as a place, or nil after reporting a value too large for the stack, where a
@@ -600,66 +633,33 @@ struct ExpressionChecker {
         }
     }
 
-    /// Checks an expression that names a place under the given rules. The flag says whether the place goes on into
-    /// a field or an element of it, as the base of a longer place does.
-    private func place(
-        _ expr: borrowing Expr,
-        under rules: borrowing some PlaceRules,
-        holdsParts: borrowing Bool,
-    ) -> TypedPlace? {
-        switch expr.unparenthesized.kind {
-        // A member names a field of the place its base names, or a value property, whose value the rules may let a
-        // place hold.
-        case .name(.explicit(let base), let identifier):
-            if enumType(ofCase: identifier.text, on: base) != nil {
-                rules.root(expr, holdsParts: holdsParts)
-            } else {
-                memberPlace(
-                    named: identifier.text,
-                    at: identifier.location,
-                    of: base,
-                    in: expr.location,
-                    under: rules,
-                    holdsParts: holdsParts,
-                )
-            }
-
-        // An element steps into an element of the place its base names.
-        case .element(let base, let index):
-            element(at: index, of: base, in: expr.location, under: rules)
-
-        // A bare name roots the place in what it names.
-        case .name(.unqualified, let identifier):
-            place(named: identifier.text, at: expr.location, under: rules, holdsParts: holdsParts)
-
-        // Anything else is the place's root.
-        default:
-            rules.root(expr, holdsParts: holdsParts)
-        }
-    }
-
-    /// Checks a bare name, which the source writes at `range`, as a place under the given rules: a local, or a field
-    /// of `self`, which is the same place as `self.name`. Reports a name that names no place, and a place the rules
-    /// refuse. The flag says whether the place goes on into a field or an element of it.
+    /// Checks a bare name, which the source writes at `range`, as a place: a local, or a field of `self`, which is the
+    /// same place as `self.name`. Reports a name that names no place, in the words for a position that names one as
+    /// `role`.
     private func place(
         named name: borrowing String,
         at range: borrowing SourceLocation,
-        under rules: borrowing some PlaceRules,
-        holdsParts: borrowing Bool,
+        as role: borrowing PlaceRole,
     ) -> TypedPlace? {
         // `_` names no place; it only drops a value, or leaves a parameter unnamed.
         if name == "_" {
-            return noPlace(reporting: rules.error(naming: .underscore, copy name), at: range)
+            return noPlace(reporting: NonPlaceName.underscore.error(naming: copy name, as: role), at: range)
         }
 
         return switch names.lookUp(name, at: range, for: .ordinary) {
         // A local is the place's root.
         case .inScope(.local(let local)):
-            localPlace(local, at: range, under: rules, holdsParts: holdsParts)
+            localPlace(local, at: copy range)
 
-        // A field of `self` goes on from `self`, so the rules check both, as they would in `self.name`.
+        // A field of `self` goes on from `self`. The name covers both.
         case .instanceField(let selfParameter, let index, let field):
-            instanceFieldPlace(index, field, of: selfParameter, at: range, under: rules, holdsParts: holdsParts)
+            fieldPlace(
+                index,
+                field,
+                of: localPlace(selfParameter, at: copy range).place,
+                at: copy range,
+                in: copy range,
+            )
 
         // A local, a function or a type whose declaration failed was reported there.
         case .inScope(.failed),
@@ -668,11 +668,11 @@ struct ExpressionChecker {
 
         // A function or a type is no place.
         case .functions, .addressBuiltin:
-            noPlace(reporting: rules.error(naming: .function, copy name), at: range)
+            noPlace(reporting: NonPlaceName.function.error(naming: copy name, as: role), at: range)
         case .method(let type):
-            noPlace(reporting: rules.error(naming: .method(of: type), copy name), at: range)
+            noPlace(reporting: NonPlaceName.method(of: type).error(naming: copy name, as: role), at: range)
         case .type:
-            noPlace(reporting: rules.error(naming: .type, copy name), at: range)
+            noPlace(reporting: NonPlaceName.type.error(naming: copy name, as: role), at: range)
 
         // Nothing has the name.
         case nil:
@@ -680,54 +680,22 @@ struct ExpressionChecker {
         }
     }
 
-    /// The whole of `local`, which the source names at `range`, as a place under the given rules, or nil where they
-    /// refuse it. The flag says whether the place goes on into a field or an element of it.
-    private func localPlace(
-        _ local: borrowing LocalID,
-        at range: borrowing SourceLocation,
-        under rules: borrowing some PlaceRules,
-        holdsParts: borrowing Bool,
-    ) -> TypedPlace? {
-        guard rules.admits(local, at: range, holdsParts: holdsParts) else {
-            return nil
-        }
-        return (CheckedPlace(root: .local(copy local, range: copy range)), names[local].type)
+    /// The whole of `local`, which the source names at `range`, as a place.
+    private func localPlace(_ local: borrowing LocalID, at range: consuming SourceLocation) -> TypedPlace {
+        (CheckedPlace(root: .local(copy local, range: range)), names[local].type)
     }
 
-    /// The field at `index` of the `self` that `selfParameter` holds, which the source names by its bare name at
-    /// `range`, as a place under the given rules, or nil where they refuse `self` or the field. The flag says whether
-    /// the place goes on into a part of the field.
-    private func instanceFieldPlace(
-        _ index: borrowing Int,
-        _ field: borrowing Field,
-        of selfParameter: borrowing LocalID,
-        at range: borrowing SourceLocation,
-        under rules: borrowing some PlaceRules,
-        holdsParts: borrowing Bool,
-    ) -> TypedPlace? {
-        guard let holder = localPlace(selfParameter, at: range, under: rules, holdsParts: true) else {
-            return nil
-        }
-        guard admits(field, at: range, under: rules, holdsParts: holdsParts) else {
-            return nil
-        }
-        return (holder.place.appending(.field(copy index, range: copy range)), field.type)
-    }
-
-    /// Whether a place may go into `field`, whose name the source writes at `nameRange`, under the given rules,
-    /// reporting why where it may not. The flag says whether the place goes on into a part of the field. One that goes
-    /// on past a pointer that the field holds lies at the pointer's address, outside the field, so the field's rules
-    /// don't hold there.
-    private func admits(
-        _ field: Field,
-        at nameRange: SourceLocation,
-        under rules: some PlaceRules,
-        holdsParts: Bool,
-    ) -> Bool {
-        if holdsParts, case .pointer = field.type {
-            return true
-        }
-        return rules.admits(field, at: nameRange)
+    /// The part of `holder` that holds `field`, the one at `index` of its struct. The source writes the field's name at
+    /// `nameRange`, and names the part at `range`.
+    private func fieldPlace(
+        _ index: consuming Int,
+        _ field: consuming Field,
+        of holder: consuming CheckedPlace,
+        at nameRange: consuming SourceLocation,
+        in range: consuming SourceLocation,
+    ) -> TypedPlace {
+        let type = field.type
+        return (holder.appending(.field(index, field, nameRange: nameRange, range: range)), type)
     }
 
     /// Reports why a bare name names no place, and returns nil in place of the place.
@@ -736,22 +704,20 @@ struct ExpressionChecker {
         return nil
     }
 
-    /// Checks `base.name`, which the source writes at `range`, as a place under the given rules: the place of a
-    /// field, or, where the rules let a place hold it, of a value property's value. The flag says whether the place
-    /// goes on into a part of the member.
+    /// Checks `base.name`, which the source writes at `range`, as a place: the place of a field, or the temporary that
+    /// holds a value property's value, as a call's result.
     private func memberPlace(
         named name: borrowing String,
         at nameRange: borrowing SourceLocation,
         of base: borrowing Expr,
         in range: borrowing SourceLocation,
-        under rules: borrowing some PlaceRules,
-        holdsParts: borrowing Bool,
+        as role: borrowing PlaceRole,
     ) -> TypedPlace? {
-        switch member(named: name, at: nameRange, of: base, in: copy range, under: rules, holdsParts: holdsParts) {
+        switch member(named: name, at: nameRange, of: base, in: copy range, as: role) {
         case .waiting(let field as BarePlace)?:
             (field.place, field.placeType)
         case .typed(let property)?:
-            rules.place(holding: property, at: nameRange)
+            (CheckedPlace(root: .temporary(property)), property.type)
         // A member that failed was reported, and no other value is a member.
         case .waiting?,
             nil:
@@ -759,37 +725,32 @@ struct ExpressionChecker {
         }
     }
 
-    /// Checks `base.name`, which the source writes at `range`, under the rules of the position it stands in: the
-    /// property called `name` of the value its base names, as the value it gives. A field gives the part of the base's
-    /// place that holds it, which waits for its position, and a value property, such as an array's count, the value
-    /// it computes. Reports a name that names no property of the base's type. The flag says whether the place goes on
-    /// into a part of the member.
+    /// Checks `base.name`, which the source writes at `range`: the property called `name` of the value its base names,
+    /// as the value it gives. A field gives the part of the base's place that holds it, which waits for its position,
+    /// and a value property, such as an array's count, the value it computes. Reports a name that names no property of
+    /// the base's type, and one that names no place in the words for a position that names one as `role`.
     private func member(
         named name: borrowing String,
         at nameRange: borrowing SourceLocation,
         of base: borrowing Expr,
         in range: consuming SourceLocation,
-        under rules: borrowing some PlaceRules,
-        holdsParts: borrowing Bool,
+        as role: borrowing PlaceRole,
     ) -> CheckedValue? {
         // A base that failed was reported.
-        guard let holder = place(base, under: rules, holdsParts: true) else {
+        guard let holder = place(base, as: role) else {
             return nil
         }
 
         switch module.declarations.instanceMember(named: name, of: holder.type, for: .ordinary) {
-        // A field is the part of its base's place that holds it, where the rules admit it here; one they don't was
-        // reported.
+        // A field is the part of its base's place that holds it.
         case .field(let index, let field)?:
-            guard admits(field, at: nameRange, under: rules, holdsParts: holdsParts) else {
-                return nil
-            }
-            let place = holder.place.appending(.field(copy index, range: copy range))
-            return .waiting(BarePlace(place: place, placeType: field.type, range: range))
+            let (place, type) = fieldPlace(index, field, of: holder.place, at: copy nameRange, in: copy range)
+            return .waiting(BarePlace(place: place, placeType: type, range: range))
 
         // An array's count is a UInt that the array's type fixes.
         case .count(let count)?:
-            return .typed(CheckedExpr(kind: .arrayCount(holder.place, count: count), type: .uint, range: range))
+            let kind = CheckedExprKind.arrayCount(holder.place, count: count, nameRange: copy nameRange)
+            return .typed(CheckedExpr(kind: kind, type: .uint, range: range))
 
         // A pointer's `pointee` is the place at the address the pointer holds, which waits for its position as a
         // field does. The compiler can't check that the address holds a value, so only `unsafe` code reaches it, and
@@ -805,10 +766,11 @@ struct ExpressionChecker {
 
         // A method is called, never named as a value or a place.
         case .pointerMethod?:
-            errors.report(rules.error(naming: .function, copy name), at: nameRange)
+            errors.report(NonPlaceName.function.error(naming: copy name, as: role), at: nameRange)
             return nil
         case .methods?:
-            errors.report(rules.error(naming: .method(of: typeName(of: holder.type)), copy name), at: nameRange)
+            let method = NonPlaceName.method(of: typeName(of: holder.type))
+            errors.report(method.error(naming: copy name, as: role), at: nameRange)
             return nil
 
         // A declaration that failed might have been the member's, and was reported there.
@@ -835,15 +797,16 @@ struct ExpressionChecker {
     }
 
     /// Checks `base[indexExpr]`, the element at a UInt index of the array or the pointer its base names, which the
-    /// source writes at `range`. Reports a base that is neither, and an index that isn't a UInt.
+    /// source writes at `range`. Reports a base that is neither, an index that isn't a UInt, and a base that names no
+    /// place in the words for a position that names one as `role`.
     private func element(
         at indexExpr: borrowing Expr,
         of base: borrowing Expr,
         in range: consuming SourceLocation,
-        under rules: borrowing some PlaceRules,
+        as role: borrowing PlaceRole,
     ) -> TypedPlace? {
         // The base and the index are both checked, so each one's errors are reported; a literal index is a UInt.
-        let holder = place(base, under: rules, holdsParts: true)
+        let holder = place(base, as: role)
         let indexExpected = Expectation(.uint, at: .operand) { _, found in .indexNotUInt(found: found) }
         let index = check(indexExpr, expecting: indexExpected)
         guard let holder else {
@@ -1080,45 +1043,5 @@ struct ExpressionChecker {
         )
         errors.report(code, at: range)
         return false
-    }
-}
-
-/// The rules of a place that an expression reads, which may start from any value, step into any field, and go on
-/// from any value property, whose value it holds as a call's result.
-extension ExpressionChecker: PlaceRules {
-    func root(_ expr: Expr, holdsParts: Bool) -> TypedPlace? {
-        // A value roots the place in a temporary that holds the value, which is only read from. A `copy` of a place
-        // is a value like any other, so a part taken from it moves out of the copy and leaves the place whole. A value
-        // that failed was reported.
-        guard let value = check(expr, at: .operand) else {
-            return nil
-        }
-        return temporary(holding: value)
-    }
-
-    func admits(_ local: LocalID, at range: SourceLocation, holdsParts: Bool) -> Bool {
-        true
-    }
-
-    func error(naming nonPlace: consuming NonPlaceName, _ name: consuming String) -> ErrorCode {
-        switch nonPlace {
-        // `_` names no value; it only drops one, or leaves a parameter unnamed.
-        case .underscore:
-            .underscoreValue
-        case .function:
-            .functionAsValue(name: name)
-        case .method(let type):
-            .methodAsValue(name: name, type: type)
-        case .type:
-            .typeAsValue(name: name)
-        }
-    }
-
-    func admits(_ field: Field, at nameRange: SourceLocation) -> Bool {
-        true
-    }
-
-    func place(holding property: CheckedExpr, at nameRange: SourceLocation) -> TypedPlace? {
-        (CheckedPlace(root: .temporary(property)), property.type)
     }
 }

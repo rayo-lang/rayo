@@ -31,7 +31,8 @@ public indirect enum CheckedExprKind: Sendable {
     case consume(CheckedPlace)
     /// The count of the array a place holds, a UInt that the array's type fixes. It uses the array, which must hold
     /// a value, but loads none of it, and what naming the place does still runs, such as a call that gives its root.
-    case arrayCount(CheckedPlace, count: Int)
+    /// The source writes `count` at `nameRange`.
+    case arrayCount(CheckedPlace, count: Int, nameRange: SourceLocation)
     /// Reads the active case's tag without reading its payload.
     case discriminant(CheckedPlace)
     /// The declared case whose tag a pattern compares with the discriminant.
