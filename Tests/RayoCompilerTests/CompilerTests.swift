@@ -155,12 +155,12 @@ struct CompilerTests {
         let result = compile(.dump(copy dump), source).result
         #expect(result.errors.isEmpty)
 
-        // Expect a test of each case, and a read of what each holds.
-        #expect(result.standardOutput.contains("discriminant"))
+        // Expect a test of each case, which the checked program writes as a pattern, and a read of what each holds.
         #expect(!result.standardOutput.contains("is_case"))
         if copy dump == .checked {
-            #expect(result.standardOutput.contains("tag .wrap"))
-            #expect(result.standardOutput.contains("tag .hit"))
+            #expect(result.standardOutput.contains("pattern .wrap(.hit(_))"))
+        } else {
+            #expect(result.standardOutput.contains("discriminant"))
         }
         #expect(result.standardOutput.contains(".wrap[0]"))
         #expect(result.standardOutput.contains(".hit[0]"))

@@ -186,6 +186,24 @@ struct CheckedModuleTests {
             """, toMatch: "control-flow", seeing: standInPrelude)
     }
 
+    @Test func `a match holds its subject, and each arm's patterns, the names they declare, guard and body`() throws {
+        try expectChecking(
+            of: """
+                enum E { case a(Int), b(Int), c(Bool, Int), d }
+                func main() {
+                    let e = E.a(1)
+                    print(when &e {
+                        .a(n), .b(n) where n > 1 { copy n }
+                        .b(2), .c(true, _) { 2 }
+                        else { 3 }
+                    })
+                }
+                """,
+            toMatch: "matches",
+            seeing: standInPrelude,
+        )
+    }
+
     @Test func `only a loop whose condition is 'true' says that its condition always holds`() throws {
         try expectChecking(of: """
             func main() {

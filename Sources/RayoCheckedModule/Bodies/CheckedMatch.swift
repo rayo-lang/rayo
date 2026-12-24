@@ -1,0 +1,76 @@
+import RayoSource
+
+/// A match of an enum's value: the first arm that takes the value runs, and gives the match its own. The arms take
+/// every value between them, so the last one takes each that the others leave.
+public struct CheckedMatch: Sendable {
+    /// The local that holds the subject while the arms are tried, or a reference to where it lies. No source names it.
+    public let subject: LocalID
+    /// What gives the local its value.
+    public let value: CheckedExpr
+    /// The arms in source order, at least one. Only the last may be an `else`, and the last has no guard, which could
+    /// decide nothing.
+    public let arms: [CheckedArm]
+
+    public init(subject: consuming LocalID, value: consuming CheckedExpr, arms: consuming [CheckedArm]) {
+        self.subject = subject
+        self.value = value
+        self.arms = arms
+    }
+}
+
+/// An arm of a match: what selects it, and what it runs then.
+public struct CheckedArm: Sendable {
+    public let test: CheckedArmTest
+    public let body: CheckedBranch
+
+    public init(test: consuming CheckedArmTest, body: consuming CheckedBranch) {
+        self.test = test
+        self.body = body
+    }
+}
+
+/// What selects an arm: one of its patterns takes the value, and its guard holds.
+public struct CheckedArmTest: Sendable {
+    /// The arm's patterns, in source order. An `else` has none, and takes any value.
+    public let alternatives: [CheckedAlternative]
+    /// The guard, a Bool, where the arm has one. The first of the patterns that takes the value names its parts.
+    public let condition: CheckedExpr?
+
+    public init(alternatives: consuming [CheckedAlternative], condition: consuming CheckedExpr?) {
+        self.alternatives = alternatives
+        self.condition = condition
+    }
+}
+
+/// One of an arm's patterns, and the names it gives to the parts of the value. An arm's patterns name the same locals.
+public struct CheckedAlternative: Sendable {
+    /// The pattern, which names a case of the subject's enum.
+    public let pattern: CheckedPattern
+    /// Declares the names that the guard reads, which borrow their parts.
+    public let guardNames: [CheckedStmt]
+    /// Declares the names that the body uses, which take their parts as the match takes its subject.
+    public let bodyNames: [CheckedStmt]
+
+    public init(
+        pattern: consuming CheckedPattern,
+        guardNames: consuming [CheckedStmt],
+        bodyNames: consuming [CheckedStmt],
+    ) {
+        self.pattern = pattern
+        self.guardNames = guardNames
+        self.bodyNames = bodyNames
+    }
+}
+
+/// The values that a pattern takes of the place it is tried on.
+public indirect enum CheckedPattern: Sendable {
+    /// Every value, as a name or `_` does.
+    case any
+    /// The integer, of the scalar type, that the source writes at `range`.
+    case integer(Int128, ScalarType, range: SourceLocation)
+    /// The Bool that the source writes at `range`.
+    case bool(Bool, range: SourceLocation)
+    /// The values of the case, whose payload's values `payload` takes, one pattern for each. The enum's tag is a
+    /// `tag`, and the source writes the pattern at `range`.
+    case enumCase(EnumCaseID, tag: ScalarType, payload: [CheckedPattern], range: SourceLocation)
+}

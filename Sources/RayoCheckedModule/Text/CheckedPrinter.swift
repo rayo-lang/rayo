@@ -90,10 +90,6 @@ public struct CheckedPrinter: ~Copyable {
             if let value {
                 write(value, depth: depth + 1)
             }
-        case .guardScope(let subject, let statements):
-            line("guard", depth)
-            write(subject, depth: depth + 1)
-            write(statements, depth: depth + 1)
         case .assign(let place, let value):
             line("assign", depth)
             write(place, depth: depth + 1)
@@ -129,7 +125,7 @@ public struct CheckedPrinter: ~Copyable {
 
         // Write what it holds under that line.
         switch expression.kind {
-        case .integerLiteral, .caseTag, .boolLiteral:
+        case .integerLiteral, .boolLiteral:
             break
         case .place(let place, _),
             .copy(let place),
@@ -158,8 +154,63 @@ public struct CheckedPrinter: ~Copyable {
             write(then, depth: depth + 1)
             line("else", depth)
             write(otherwise, depth: depth + 1)
+        case .match(let match):
+            write(match, depth: depth)
         case .block(let statements, let value):
             write(CheckedBranch(statements: statements, value: value), depth: depth + 1)
+        }
+    }
+
+    /// Writes the parts of `match` under its line: the local that holds its subject and what gives it its value, then
+    /// each arm.
+    private mutating func write(_ match: borrowing CheckedMatch, depth: borrowing Int) {
+        // Write the subject.
+        line("subject %\(match.subject.index)", depth)
+        write(match.value, depth: depth + 1)
+
+        // Write the arms in order.
+        for arm in match.arms {
+            line(arm.test.alternatives.isEmpty ? "else" : "arm", depth)
+            write(arm, depth: depth + 1)
+        }
+    }
+
+    /// Writes the patterns of `arm`, each with the names it declares under it, then its guard and its body.
+    private mutating func write(_ arm: borrowing CheckedArm, depth: borrowing Int) {
+        // Write each pattern, with the guard's names apart from the body's.
+        for alternative in arm.test.alternatives {
+            line("pattern \(text(of: alternative.pattern))", depth)
+            if !alternative.guardNames.isEmpty {
+                line("guard names", depth + 1)
+                write(alternative.guardNames, depth: depth + 2)
+            }
+            if !alternative.bodyNames.isEmpty {
+                line("body names", depth + 1)
+                write(alternative.bodyNames, depth: depth + 2)
+            }
+        }
+
+        // Write what must hold beside them, and what the arm runs.
+        if let condition = arm.test.condition {
+            line("where", depth)
+            write(condition, depth: depth + 1)
+        }
+        line("then", depth)
+        write(arm.body, depth: depth + 1)
+    }
+
+    /// `pattern` as the source could write it, with `_` for each name.
+    private func text(of pattern: borrowing CheckedPattern) -> String {
+        switch pattern {
+        case .any:
+            return "_"
+        case .integer(let value, _, _):
+            return "\(value)"
+        case .bool(let value, _):
+            return "\(value)"
+        case .enumCase(let variant, _, let payload, _):
+            let parts = payload.map { text(of: $0) }.joined(separator: ", ")
+            return ".\(variant.name)" + (parts.isEmpty ? "" : "(\(parts))")
         }
     }
 
@@ -180,8 +231,6 @@ public struct CheckedPrinter: ~Copyable {
             "count \(count)"
         case .discriminant:
             "discriminant"
-        case .caseTag(let variant, _):
-            "tag .\(variant.name)"
         case .unary(let op, _):
             "unary \(op)"
         case .binary(let op, _, _):
@@ -192,6 +241,8 @@ public struct CheckedPrinter: ~Copyable {
             "call \(text(of: callee))"
         case .if:
             "if"
+        case .match:
+            "when"
         case .block:
             "block"
         case .arrayLiteral:
@@ -217,8 +268,8 @@ public struct CheckedPrinter: ~Copyable {
         }
     }
 
-    /// Writes a branch of an `if`, or a block: its statements, then `value` and the expression that gives it, where it
-    /// gives one.
+    /// Writes a branch of an `if` or a match, or a block: its statements, then `value` and the expression that gives
+    /// it, where it gives one.
     private mutating func write(_ branch: borrowing CheckedBranch, depth: borrowing Int) {
         // Write the statements in order.
         write(branch.statements, depth: depth)

@@ -19,13 +19,6 @@ extension FunctionLowering {
         case .binding(let local, let range, let value):
             lowerDeclaration(of: local, at: range, givenBy: value)
 
-        case .guardScope(let subject, let statements):
-            let place = place(of: subject)
-            guardSubjects.append((place, subject.range, loops.count))
-            lower(statements)
-            guardSubjects.removeLast()
-            keepAlive(place, at: subject.range)
-
         // An assignment computes its value into its place.
         case .assign(let target, let value):
             compute(value, into: Destination(place(of: target), at: target.range))
@@ -81,7 +74,7 @@ extension FunctionLowering {
     }
 
     /// Starts the life of `local`, which the source declares at `range`, and stores `value` in it when there is one.
-    private mutating func lowerDeclaration(
+    mutating func lowerDeclaration(
         of local: consuming LocalID,
         at range: consuming SourceLocation,
         givenBy value: consuming CheckedExpr?,
@@ -106,8 +99,9 @@ extension FunctionLowering {
         jump(with: .return(result))
     }
 
-    /// Reading the hidden subject extends its borrow through the last operation of the guard.
-    private mutating func keepAlive(_ place: consuming Place, at range: consuming SourceLocation) {
+    /// Reads `place`, the subject of a match, and drops what it reads. The subject must then hold a value, and a borrow
+    /// of it lasts until here, through the last operation of a guard.
+    mutating func keepAlive(_ place: consuming Place, at range: consuming SourceLocation) {
         builder.emit(.operand(.read(consume place, at: range)), into: nil, range: range)
     }
 

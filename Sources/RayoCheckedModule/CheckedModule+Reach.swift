@@ -46,9 +46,6 @@ private extension CheckedStmt {
         case .whileStmt(let condition, _, let body):
             condition.addCalledFunctions(to: &called)
             body.forEach { $0.addCalledFunctions(to: &called) }
-        case .guardScope(let subject, let statements):
-            subject.addCalledFunctions(to: &called)
-            statements.forEach { $0.addCalledFunctions(to: &called) }
         case .returnStmt(nil),
             .binding(_, _, nil),
             .otherTargetReads,
@@ -62,7 +59,7 @@ private extension CheckedStmt {
 private extension CheckedExpr {
     func addCalledFunctions(to called: inout [FunctionID]) {
         switch kind {
-        case .integerLiteral, .caseTag, .boolLiteral:
+        case .integerLiteral, .boolLiteral:
             break
         case .place(let place, _),
             .copy(let place),
@@ -89,6 +86,13 @@ private extension CheckedExpr {
             condition.addCalledFunctions(to: &called)
             then.addCalledFunctions(to: &called)
             otherwise.addCalledFunctions(to: &called)
+        // The names of an arm only take parts of the subject, which calls nothing.
+        case .match(let match):
+            match.value.addCalledFunctions(to: &called)
+            for arm in match.arms {
+                arm.test.condition?.addCalledFunctions(to: &called)
+                arm.body.addCalledFunctions(to: &called)
+            }
         case .block(let statements, let value):
             statements.forEach { $0.addCalledFunctions(to: &called) }
             value?.addCalledFunctions(to: &called)
