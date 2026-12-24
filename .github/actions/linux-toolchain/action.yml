@@ -1,6 +1,6 @@
 name: Set up the Linux toolchain
 description: >-
-  Installs LLVM, clang and LLD from apt.llvm.org in Swift's Ubuntu container.
+  Installs LLVM, clang and LLD from apt.llvm.org in Swift's Ubuntu container, with Python and HTTPS certificates.
   Only pushes to main populate the package cache.
 
 outputs:
@@ -17,7 +17,7 @@ runs:
       id: image
       shell: bash
       run: |
-        revision=1
+        revision=2
         packages=$(dpkg-query -W -f='${Package}=${Version}\n' | git hash-object --stdin | cut -c 1-16)
         key="llvm-$LLVM_MAJOR_VERSION-noble-$packages-r$revision"
         echo "key=$key" >> "$GITHUB_OUTPUT"
@@ -44,7 +44,12 @@ runs:
         printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' \
           > /etc/apt/apt.conf.d/80-rayo-ci
         apt-get update
-        apt-get install -y --no-install-recommends ca-certificates curl gnupg
+
+        # Cache these packages too, since a job that starts from the cache needs the certificates to download over
+        # HTTPS.
+        mkdir -p "$CACHED/partial"
+        apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$CACHED" \
+          -o APT::Keep-Downloaded-Packages=true ca-certificates curl gnupg
 
         # apt trusts every key in the keyring, so it gets the one key with the published fingerprint and no other
         # key the download might hold.
@@ -63,7 +68,6 @@ runs:
         echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/noble/ $suite main" \
           > /etc/apt/sources.list.d/llvm.list
         apt-get update
-        mkdir -p "$CACHED/partial"
         version="1:$LLVM_MAJOR_VERSION.1.*"
         apt-get install -y --no-install-recommends --download-only -o Dir::Cache::Archives="$CACHED" \
           "llvm-$LLVM_MAJOR_VERSION-dev=$version" "clang-$LLVM_MAJOR_VERSION=$version" \
