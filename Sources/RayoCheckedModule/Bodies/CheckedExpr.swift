@@ -37,7 +37,10 @@ public indirect enum CheckedExprKind: Sendable {
     /// The declared case whose tag a pattern compares with the discriminant.
     case caseTag(EnumCaseID, ScalarType)
     case unary(CheckedUnaryOperator, CheckedExpr)
+    /// Evaluates both operands, from left to right, and computes a value from them.
     case binary(CheckedBinaryOperator, CheckedExpr, CheckedExpr)
+    /// Evaluates the left operand, a Bool, and the right one only where the left one doesn't decide the value.
+    case shortCircuit(ShortCircuitOperator, CheckedExpr, CheckedExpr)
     /// A call of the callee with the arguments, and what the callee may do through pointers.
     case call(Callee, arguments: [CheckedArgument], pointers: CallPointers)
     /// Runs `then` when the Bool `condition` is true, and `otherwise` when it is false, and gives the value of the

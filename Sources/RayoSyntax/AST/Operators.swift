@@ -31,22 +31,4 @@ public enum AssignOperator: String, Sendable, Hashable, CaseIterable {
     case multiply = "*="
     case divide = "/="
     case remainder = "%="
-
-    /// The binary operator a compound assignment applies.
-    public var binary: BinaryOperator? {
-        switch self {
-        case .assign:
-            nil
-        case .add:
-            .add
-        case .subtract:
-            .subtract
-        case .multiply:
-            .multiply
-        case .divide:
-            .divide
-        case .remainder:
-            .remainder
-        }
-    }
 }

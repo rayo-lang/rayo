@@ -10,8 +10,8 @@ indirect enum UntypedValue {
     case integer(magnitude: UInt64, isNegative: Bool, range: SourceLocation)
     /// `-operand`.
     case negation(UntypedValue, range: SourceLocation)
-    /// `left op right`, where `op` gives a value of its operands' type.
-    case arithmetic(CheckedBinaryOperator, UntypedValue, UntypedValue, range: SourceLocation)
+    /// `left op right`.
+    case arithmetic(ArithmeticOperator, UntypedValue, UntypedValue, range: SourceLocation)
 
     var range: SourceLocation {
         switch self {
@@ -117,7 +117,7 @@ indirect enum UntypedValue {
 
     /// Settles `left op right`, which the source gives at `range`, to `type`, settling both operands to it.
     private static func arithmetic(
-        _ op: consuming CheckedBinaryOperator,
+        _ op: consuming ArithmeticOperator,
         _ left: borrowing UntypedValue,
         _ right: borrowing UntypedValue,
         as type: consuming RayoType,
@@ -133,7 +133,7 @@ indirect enum UntypedValue {
         guard let left, let right else {
             return nil
         }
-        return CheckedExpr(kind: .binary(op, left, right), type: type, range: range)
+        return CheckedExpr(kind: .binary(.arithmetic(op), left, right), type: type, range: range)
     }
 }
 

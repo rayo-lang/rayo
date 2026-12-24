@@ -135,9 +135,9 @@ public enum IRPrinter {
         case .discriminant(let subject, _):
             "discriminant \(text(of: subject))"
         case .unary(let op, let operand):
-            "\(name(of: op)) \(text(of: operand))"
+            "\(op) \(text(of: operand))"
         case .binary(let op, let left, let right):
-            "\(name(of: op)) \(text(of: left)), \(text(of: right))"
+            "\(op) \(text(of: left)), \(text(of: right))"
         case .call(let callee, let arguments):
             "call \(text(of: callee, in: program))(\(arguments.map(text(of:)).joined(separator: ", ")))"
         case .array(let elements, let element):
@@ -255,41 +255,5 @@ public enum IRPrinter {
 
     private static func quoted(_ name: borrowing String) -> String {
         "\"\(name)\""
-    }
-
-    private static func name(of op: borrowing IRUnaryOperator) -> String {
-        switch op {
-        case .negate:
-            "negate"
-        case .not:
-            "not"
-        }
-    }
-
-    private static func name(of op: borrowing IRBinaryOperator) -> String {
-        switch op {
-        case .add:
-            "add"
-        case .subtract:
-            "subtract"
-        case .multiply:
-            "multiply"
-        case .divide:
-            "divide"
-        case .remainder:
-            "remainder"
-        case .equal:
-            "equal"
-        case .notEqual:
-            "notEqual"
-        case .less:
-            "less"
-        case .lessEqual:
-            "lessEqual"
-        case .greater:
-            "greater"
-        case .greaterEqual:
-            "greaterEqual"
-        }
     }
 }

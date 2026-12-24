@@ -140,7 +140,8 @@ public struct CheckedPrinter: ~Copyable {
         case .unary(_, let operand),
             .filledArray(let operand):
             write(operand, depth: depth + 1)
-        case .binary(_, let left, let right):
+        case .binary(_, let left, let right),
+            .shortCircuit(_, let left, let right):
             write(left, depth: depth + 1)
             write(right, depth: depth + 1)
         case .call(_, let arguments, _):
@@ -184,6 +185,8 @@ public struct CheckedPrinter: ~Copyable {
         case .unary(let op, _):
             "unary \(op)"
         case .binary(let op, _, _):
+            "binary \(op)"
+        case .shortCircuit(let op, _, _):
             "binary \(op)"
         case .call(let callee, _, _):
             "call \(text(of: callee))"
