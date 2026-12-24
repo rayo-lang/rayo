@@ -33,25 +33,25 @@ public enum OwnershipChecker {
         let accesses = BodyAccesses(places.body)
         let effects = BodyEffects(places.body)
         let uses = laterUses(in: places, effects: effects, accesses: accesses)
-        let (ended, conflicts) = ExclusivityChecker.check(
-            copy places,
-            effects: effects,
-            uses: uses,
-            accesses: accesses
-        )
+        let exclusivity = ExclusivityChecker(copy places, effects: effects, uses: uses, accesses: accesses)
 
         // An access end uses its local. Insert those ends before deciding when locals retire.
-        let retired = LocalRetirements.written(into: ended, accesses: accesses)
+        let retired = LocalRetirements.written(into: exclusivity.bodyWithEnds(), accesses: accesses)
 
-        // Check the rewritten lifetimes first so a missing value takes priority over a conflict.
+        // Check initialization on the rewritten body, where the paths that meet at a join agree on each local no later
+        // code uses. So a join costs only the locals still in use, however deep a nest is.
         let missing = InitializationChecker.errors(in: PlaceTypes(body: retired, types: places.types))
         guard missing.isEmpty else {
             return (nil, missing)
         }
+
+        // Look for conflicts only where initialization has no error, so one misused local isn't reported twice.
+        let conflicts = exclusivity.conflicts()
         guard conflicts.isEmpty else {
             return (nil, conflicts)
         }
 
+        // Look for unread values last, in a body with no other mistake.
         let unread = unreadValues(in: places, retiredAs: retired, effects: effects, uses: uses, accesses: accesses)
         guard unread.isEmpty else {
             return (nil, unread)
