@@ -7,11 +7,15 @@ import Testing
 /// The qualified names of the functions that the checked program of `source`, checked beside `prelude`, keeps, and of
 /// those it keeps a body for.
 private func reached(
-    _ source: String, prelude: String = "",
+    _ source: borrowing String,
+    prelude: borrowing String = "",
 ) -> (declared: [String], withBodies: [String]) {
+    // Check the source, and drop what it doesn't reach.
     let input = ParsedModule([parseSource(source).file])
     let program = Checker.check(input, seeing: .init([parseSource(prelude).file], named: .std), for: .host).module
         .withoutUnreachedFunctions()
+
+    // Name the functions that are left.
     let ids = program.functions.ids
     let declared = ids.map { program.functions[$0].qualifiedName }
     let withBodies = ids.filter { program.bodies[$0] != nil }.map { program.functions[$0].qualifiedName }
@@ -20,9 +24,11 @@ private func reached(
 
 struct UnreachedFunctionTests {
     @Test func `library main is an ordinary function and cannot make other declarations unreachable`() {
+        // No executable's `main` may take a parameter or return a value.
         let file = parseSource("func main(_ n: Int) -> Int { n }\nfunc other() {}").file
         let checked = Checker.check(.init([file]), seeing: .init([], named: .std), for: .host, as: .library)
 
+        // The library has no entry point, and keeps both functions.
         #expect(checked.diagnostics.isEmpty)
         #expect(checked.module.main == nil)
         #expect(checked.module.withoutUnreachedFunctions().bodies.count == 2)

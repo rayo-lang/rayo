@@ -72,6 +72,7 @@ struct ModuleEmitter: ~Copyable {
     /// Defines the program's functions in the module, its structs as named LLVM types. `product` must keep the
     /// IR's types.
     func emit(_ product: borrowing BuildProduct) {
+        // Declare every function the program keeps.
         let program = product.module
         let lowering = SignatureLowering(types: LLVMTypes(program.types, in: context))
         let runtimeDeclarations = RuntimeDeclarations(lowering: lowering, in: context)
@@ -84,10 +85,13 @@ struct ModuleEmitter: ~Copyable {
             guard let target = callTargets[id] else {
                 preconditionFailure("a function with a body is one the program keeps")
             }
+
             // Only a function the source writes has a body, and the module declares each such function.
             guard case .function(let declared) = target else {
                 preconditionFailure("a primary initializer has no body")
             }
+
+            // Emit the body into the function the module declares for it.
             var emitter = FunctionEmitter(
                 body: body,
                 of: program.functions[id],
@@ -151,6 +155,7 @@ struct ModuleEmitter: ~Copyable {
         using lowering: borrowing SignatureLowering,
         runtimeDeclarations: borrowing RuntimeDeclarations,
     ) -> DeclaredFunction {
+        // Tell the function that the runtime calls from the others.
         let function = product.module.functions[id]
         let isMain = id == product.main
 
@@ -167,6 +172,7 @@ struct ModuleEmitter: ~Copyable {
             parameterAttributes: signature.parameterAttributes
         )
 
+        // The runtime calls `main` by a name of its own.
         if isMain {
             module.addAlias(named: RuntimeFunction.main.symbol, of: llvmFunction)
         }

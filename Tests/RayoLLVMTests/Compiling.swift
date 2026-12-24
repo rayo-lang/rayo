@@ -7,11 +7,11 @@ import RayoSource
 import Testing
 
 /// Compiles `executable` the way `build` does.
-func compile(_ executable: BuildProduct, for build: Build) throws(LLVMError) -> [UInt8] {
+func compile(_ executable: borrowing BuildProduct, for build: borrowing Build) throws(LLVMError) -> [UInt8] {
     try LLVMEmitter.objectCode(
         for: executable,
         sourcePaths: SourcePaths([.compiled: "main.rayo"]),
-        build: build,
+        build: copy build,
     )
 }
 

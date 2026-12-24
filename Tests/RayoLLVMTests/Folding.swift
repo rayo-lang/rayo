@@ -11,7 +11,11 @@ enum Folding: Equatable {
 }
 
 /// What a release build's optimiser folds `left op right` to, written on two Ints.
-func folding(of op: String, _ left: Int64, _ right: Int64) throws -> Folding {
+func folding(
+    of op: borrowing String,
+    _ left: borrowing Int64,
+    _ right: borrowing Int64,
+) throws -> Folding {
     // Have the optimiser compute the operator, written in `g` on parameters, once it inlines `f`'s call of `g`.
     let program = try executable("""
         func g(_ a: Int, _ b: Int) -> Int {
@@ -26,6 +30,7 @@ func folding(of op: String, _ left: Int64, _ right: Int64) throws -> Folding {
         """)
     let programModule = try ProgramModule(for: .release)
     programModule.emit(program)
+
     // `g` is exported too, since a hidden `g` would let the optimiser specialise it on one constant first, and
     // rewrite an operation LLVM leaves undefined before it sees the other.
     let f = try symbol(of: "main.f()", in: program.module)

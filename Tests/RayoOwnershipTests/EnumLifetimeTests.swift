@@ -6,6 +6,7 @@ import Testing
 struct EnumLifetimeTests {
     @Test(arguments: ["consume pair", "make()"])
     func `each path retires the remaining pair and the selected hit once`(subject: consuming String) throws {
+        // Check a match that moves one of a Pair's hits out, or neither.
         let declaration = subject == "consume pair" ? "let pair = make()" : ""
         let source = """
             enum Pair { case hits(Hit, Hit) }
@@ -23,11 +24,14 @@ struct EnumLifetimeTests {
         try #require(errors.isEmpty)
         let main = try #require(program.main)
         let body = try #require(program.bodies[main])
+
+        // Gather what each path to a return does with the pair and its hits.
         let paths = Set(pathsToReturn(in: body, from: 0).map { path in
             checkRetirements(on: path.span)
             return transfers(on: path.span, in: body)
         })
 
+        // A named subject moves into the match first, which leaves the local empty.
         let transfer: [Event] = subject == "consume pair" ? [.movePair, .retirePair] : []
         let ignored: [Event] = subject == "consume pair" ? transfer : [.retirePair]
         let hits = EnumCaseID(index: 0, name: "hits")
@@ -40,11 +44,15 @@ struct EnumLifetimeTests {
 
     /// Ownership changes visible on a path through the match, excluding the guard's borrows.
     private enum Event: Hashable {
-        case movePair, movePart([PlaceStep]), retirePair, retireHit(String)
+        case movePair
+        case movePart([PlaceStep])
+        case retirePair
+        case retireHit(String)
     }
 
     /// Every local in this function has one declaration and no escaping address.
     private func checkRetirements(on path: borrowing Span<Effect>) {
+        // Follow which locals are live along the path.
         var declared: Set<Int> = []
         var live: Set<Int> = []
         for index in path.indices {
@@ -56,9 +64,12 @@ struct EnumLifetimeTests {
                 #expect(live.remove(local.index) != nil)
             case .move(let place, _):
                 #expect(place.local.map { live.contains($0.index) } == true)
-            default: break
+            default:
+                break
             }
         }
+
+        // Every local has retired at the return.
         #expect(live.isEmpty)
     }
 
@@ -70,11 +81,15 @@ struct EnumLifetimeTests {
                 events.append(place.steps.isEmpty ? .movePair : .movePart(place.steps))
             case .retire(let local):
                 switch body.locals[local.index] {
-                case .source(_, .let, .named, _): events.append(.retirePair)
-                case .source(let name, .ownedPayload, _, _): events.append(.retireHit(name))
-                default: break
+                case .source(_, .let, .named, _):
+                    events.append(.retirePair)
+                case .source(let name, .ownedPayload, _, _):
+                    events.append(.retireHit(name))
+                default:
+                    break
                 }
-            default: break
+            default:
+                break
             }
         }
         return events
@@ -82,10 +97,15 @@ struct EnumLifetimeTests {
 
     /// Follow both outcomes of each test in this loop-free function.
     private func pathsToReturn(in body: borrowing IRBody, from index: borrowing Int) -> [[Effect]] {
+        // A block that returns ends the path.
         let block = body.blocks[index]
         var effects: [Effect] = []
         block.forEachEffect { effects.append($0) }
-        if case .return = block.terminator { return [effects] }
+        if case .return = block.terminator {
+            return [effects]
+        }
+
+        // Any other goes on along each of its successors.
         return block.terminator.successors.flatMap { next in
             pathsToReturn(in: body, from: next.index).map { effects + $0 }
         }

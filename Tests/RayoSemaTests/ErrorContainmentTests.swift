@@ -16,10 +16,13 @@ private func checked(_ source: String) -> (errors: [ErrorCode], mainHasBody: Boo
 
 struct ErrorContainmentTests {
     @Test func `only executable checking requires a main in the source file`() {
-        let file = parseSource("func helper() {}").file
-        let prelude = parseSource("func main() {}").file
-        let library = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: .host, as: .library)
-        let executable = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: .host, as: .executable)
+        // Check one source as each product, where only the prelude has a `main`.
+        let input = ParsedModule([parseSource("func helper() {}").file])
+        let std = ParsedModule([parseSource("func main() {}").file], named: .std)
+        let library = Checker.check(input, seeing: std, for: .host, as: .library)
+        let executable = Checker.check(input, seeing: std, for: .host, as: .executable)
+
+        // The prelude's `main` isn't the program's.
         #expect(library.diagnostics.isEmpty)
         #expect(executable.diagnostics.map(\.code) == [.noMain])
     }
