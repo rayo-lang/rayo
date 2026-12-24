@@ -159,7 +159,7 @@ struct ModuleTests {
             // Declare a function in a module of a new context.
             let context = Context()
             let module = context.makeModule(named: "orphan")
-            let int64 = context.integerType(I64.self)
+            let int64 = context.typeMaker.integerType(bitWidth: 64)
             let function = module.addFunction(named: "one", type: context.functionType(returning: int64, taking: []))
 
             // Give it a body that returns 1.

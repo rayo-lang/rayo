@@ -6,7 +6,7 @@ struct JITTests {
         // Build a function that adds its two parameters.
         let bench = Workbench()
         let add = bench.function(named: "add", returning: bench.int64, taking: [bench.int64, bench.int64])
-        let sum = bench.builder.add(parameter(0, of: add, as: I64.self), parameter(1, of: add, as: I64.self))
+        let sum = bench.builder.add(parameter(0, of: add), parameter(1, of: add))
         bench.builder.return(sum)
 
         // Compile it, and call it as a C function of its type.

@@ -51,10 +51,6 @@ public struct Context: ~Copyable {
 
     // MARK: Types
 
-    public func integerType<Width: IntegerWidth>(_ width: Width.Type) -> IntegerType<Width> {
-        IntegerType(LLVMIntTypeInContext(ref, Width.bitWidth))
-    }
-
     /// The type of a function's result when it returns nothing.
     public var voidType: AnyType { AnyType(LLVMVoidTypeInContext(ref)) }
 

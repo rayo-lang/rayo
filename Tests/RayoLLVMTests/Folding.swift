@@ -39,13 +39,13 @@ func folding(of op: String, _ left: Int64, _ right: Int64) throws -> Folding {
 }
 
 /// What the optimiser folds `function`'s result to.
-private func folding(returnedBy function: Function) -> Folding {
+private func folding(returnedBy function: borrowing Function) -> Folding {
     // Where the optimiser left `function` no `ret`, every path through it reaches behaviour LLVM leaves undefined.
     guard let returned = returnedValue(of: function) else {
         return .undefined
     }
 
-    return if let result = IntValue<I64>(returned)?.constantValue {
+    return if let result = IntValue(returned)?.constantValue {
         // An Int constant is the result the optimiser computed.
         .defined(result)
     } else if returned.isUndefined {
@@ -58,7 +58,7 @@ private func folding(returnedBy function: Function) -> Folding {
 }
 
 /// The value the first `ret` among `function`'s blocks returns, or nil where none of its blocks returns.
-private func returnedValue(of function: Function) -> AnyValue? {
+private func returnedValue(of function: borrowing Function) -> AnyValue? {
     // A block that ends in a `ret` holds the returned value as the `ret`'s operand.
     let returning = function.blocks.lazy.compactMap(\.terminator).first { $0.opcode == .return }
     return returning?.operand(at: 0)

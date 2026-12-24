@@ -12,9 +12,15 @@ enum Operation: String, CaseIterable, Sendable {
     case urem
 
     case and
+    case or
     case xor
 
-    func build(with builder: borrowing Builder, _ left: IntValue<I64>, _ right: IntValue<I64>) -> IntValue<I64> {
+    /// Builds the operation on `left` and `right` with `builder`.
+    func build(
+        with builder: borrowing Builder,
+        _ left: borrowing IntValue,
+        _ right: borrowing IntValue,
+    ) -> IntValue {
         switch self {
         case .add:
             builder.add(left, right)
@@ -32,6 +38,8 @@ enum Operation: String, CaseIterable, Sendable {
             builder.unsignedRemainder(left, right)
         case .and:
             builder.and(left, right)
+        case .or:
+            builder.or(left, right)
         case .xor:
             builder.xor(left, right)
         }
@@ -44,8 +52,8 @@ struct ArithmeticTests {
         // Build a function that returns the operation on its two parameters.
         let bench = Workbench()
         let function = bench.function(named: "f", returning: bench.int64, taking: [bench.int64, bench.int64])
-        let left = parameter(0, of: function, as: I64.self)
-        let right = parameter(1, of: function, as: I64.self)
+        let left = parameter(0, of: function)
+        let right = parameter(1, of: function)
         bench.builder.return(operation.build(with: bench.builder, left, right))
 
         // Its body is the instruction and its return.
@@ -72,8 +80,8 @@ struct ArithmeticTests {
         // Build a function that returns the comparison of its two parameters.
         let bench = Workbench()
         let function = bench.function(named: "f", returning: bench.bool, taking: [bench.int64, bench.int64])
-        let left = parameter(0, of: function, as: I64.self)
-        let right = parameter(1, of: function, as: I64.self)
+        let left = parameter(0, of: function)
+        let right = parameter(1, of: function)
         bench.builder.return(bench.builder.compare(predicate, left, right))
 
         // The comparison is one instruction, written with the predicate's name.
@@ -89,9 +97,9 @@ struct ArithmeticTests {
             returning: bench.int64,
             taking: [bench.bool, bench.int64, bench.int64],
         )
-        let condition = parameter(0, of: function, as: I1.self)
-        let then = parameter(1, of: function, as: I64.self)
-        let otherwise = parameter(2, of: function, as: I64.self)
+        let condition = try #require(Condition(function.parameter(at: 0)))
+        let then = parameter(1, of: function)
+        let otherwise = parameter(2, of: function)
         bench.builder.return(bench.builder.select(condition, then, otherwise))
 
         // The pick is one instruction.
@@ -99,12 +107,36 @@ struct ArithmeticTests {
         #expect(function.text.contains("%3 = select i1 %0, i64 %1, i64 %2\n"))
     }
 
+    @Test func `two conditions join into one that holds where both do, or where either does`() throws {
+        // Build a function that joins two comparisons in both ways, and picks between them.
+        let bench = Workbench()
+        let function = bench.function(named: "f", returning: bench.int64, taking: [bench.int64, bench.int64])
+        let left = parameter(0, of: function)
+        let right = parameter(1, of: function)
+        let isLess = bench.builder.compare(.signedLess, left, right)
+        let isZero = bench.builder.compare(.equal, left, bench.int64.constant(0))
+        let both = bench.builder.and(isLess, isZero)
+        let either = bench.builder.or(both, isLess)
+        bench.builder.return(bench.builder.select(either, left, right))
+
+        // Each join is one instruction, whose result is a condition again.
+        try bench.module.verify()
+        #expect(function.text.contains("""
+              %2 = icmp slt i64 %0, %1
+              %3 = icmp eq i64 %0, 0
+              %4 = and i1 %2, %3
+              %5 = or i1 %4, %2
+              %6 = select i1 %5, i64 %0, i64 %1
+            """))
+    }
+
     @Test func `a constant holds the low bits of its value, sign-extended in LLVM IR`() throws {
         // Build a function that returns the sum of two constants.
         let bench = Workbench()
         let function = bench.function(named: "f", returning: bench.int64)
         let minusOne = bench.int64.constant(-1)
-        bench.builder.return(bench.builder.add(minusOne, bench.int64.constant(.max)))
+        let greatest = bench.int64.constant(Int128(Int64.max))
+        bench.builder.return(bench.builder.add(minusOne, greatest))
 
         // LLVM writes a constant as a signed value, or an i1 as `true` or `false`, and works out the sum as it
         // builds it.
@@ -122,14 +154,24 @@ struct ArithmeticTests {
         // Only the constants give a value.
         #expect(bench.int64.constant(-5).constantValue == -5)
         #expect(bench.bool.constant(1).constantValue == -1)
-        #expect(parameter(0, of: function, as: I64.self).constantValue == nil)
+        #expect(parameter(0, of: function).constantValue == nil)
+    }
+
+    @Test func `an integer constant gives its value up to a width of 64 bits, and none past it`() {
+        // Make a type one bit wider than the value a constant can give.
+        let bench = Workbench()
+        let int65 = bench.context.typeMaker.integerType(bitWidth: 65)
+
+        // Only the one of 64 bits gives a value.
+        #expect(bench.int64.constant(Int128(Int64.min)).constantValue == .min)
+        #expect(int65.constant(1).constantValue == nil)
     }
 
     @Test func `an integer truncates to a narrower width, and zero-extends to a wider one`() throws {
         // Build a function that keeps its parameter's low bit.
         let bench = Workbench()
         let function = bench.function(named: "f", returning: bench.int64, taking: [bench.int64])
-        let low = bench.builder.truncate(parameter(0, of: function, as: I64.self), to: bench.bool)
+        let low = bench.builder.truncate(parameter(0, of: function), to: bench.bool)
         bench.builder.return(bench.builder.zeroExtend(low, to: bench.int64))
 
         // Each conversion is one instruction.
@@ -141,13 +183,13 @@ struct ArithmeticTests {
             """))
     }
 
-    @Test func `an integer whose width the program decides builds the instructions one of a fixed width does`() throws {
+    @Test func `operations on two 32-bit integers build instructions of 32 bits`() throws {
         // Build a function that adds, multiplies and compares two integers.
         let bench = Workbench()
         let int32 = bench.context.typeMaker.integerType(bitWidth: 32)
         let function = bench.function(named: "f", returning: bench.bool, taking: [int32, int32])
-        let left = try #require(AnyIntValue(function.parameter(at: 0)))
-        let right = try #require(AnyIntValue(function.parameter(at: 1)))
+        let left = try #require(IntValue(function.parameter(at: 0)))
+        let right = try #require(IntValue(function.parameter(at: 1)))
         let sum = bench.builder.add(left, int32.constant(-1))
         let product = bench.builder.multiply(sum, right)
         bench.builder.return(bench.builder.compare(.signedLess, product, right))
@@ -161,7 +203,7 @@ struct ArithmeticTests {
             """))
     }
 
-    @Test func `a constant of an integer whose width the program decides holds the low bits of its value`() {
+    @Test func `a constant is up to 128 bits wide, and holds the low bits of its value`() {
         // Make a type wider than a word, and one that can't hold its value as a signed integer.
         let bench = Workbench()
         let int128 = bench.context.typeMaker.integerType(bitWidth: 128)
@@ -173,15 +215,14 @@ struct ArithmeticTests {
         #expect(int8.constant(200).anyValue.text == "i8 -56")
     }
 
-    @Test func `an integer whose width the program decides truncates, and extends with zeros or its sign`() throws {
+    @Test func `a truncated integer extends with zeros or its sign`() throws {
         // Build a function that extends its parameter's low half-word in both ways.
         let bench = Workbench()
         let int16 = bench.context.typeMaker.integerType(bitWidth: 16)
-        let int64 = bench.context.typeMaker.integerType(bitWidth: 64)
-        let function = bench.function(named: "f", returning: int64, taking: [int64])
-        let low = bench.builder.truncate(try #require(AnyIntValue(function.parameter(at: 0))), to: int16)
-        let signed = bench.builder.signExtend(low, to: int64)
-        bench.builder.return(bench.builder.or(signed, bench.builder.zeroExtend(low, to: int64)))
+        let function = bench.function(named: "f", returning: bench.int64, taking: [bench.int64])
+        let low = bench.builder.truncate(parameter(0, of: function), to: int16)
+        let signed = bench.builder.signExtend(low, to: bench.int64)
+        bench.builder.return(bench.builder.or(signed, bench.builder.zeroExtend(low, to: bench.int64)))
 
         // Each conversion is one instruction.
         try bench.module.verify()

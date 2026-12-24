@@ -52,7 +52,7 @@ extension FunctionEmitter {
     ) {
         // Read the pointer and the count that the call passes.
         guard let start = PointerValue(whole(value(of: pointer, with: builder), with: builder)),
-              let steps = AnyIntValue(whole(value(of: count, with: builder), with: builder))
+              let steps = IntValue(whole(value(of: count, with: builder), with: builder))
         else {
             preconditionFailure("the IR gives 'advanced(by:)' a non-pointer or a non-Int")
         }

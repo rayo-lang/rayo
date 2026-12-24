@@ -127,12 +127,12 @@ struct OperatorEmitter {
     /// converting it back changes it, or, between a signed and an unsigned format, where the signed one of the two is
     /// negative, since the unsigned format reads that value's bits as a large value.
     private func emitLoss(
-        of value: consuming AnyIntValue,
+        of value: consuming IntValue,
         from: consuming NumberFormat,
-        in converted: consuming AnyIntValue,
+        in converted: consuming IntValue,
         to: consuming NumberFormat,
         with builder: borrowing Builder
-    ) -> IntValue<I1> {
+    ) -> Condition {
         // Between formats of one signedness, the value is lost only where converting it back changes it.
         let back = resize(copy converted, from: copy to, to: copy from, with: builder)
         let changed = builder.compare(.notEqual, back, value)
@@ -159,11 +159,11 @@ struct OperatorEmitter {
     /// `value`, of format `from`, as an integer of format `to`: its low bits where `to` is narrower, and where it is
     /// wider, the value padded with zeros or, where `from` is signed, with copies of its sign.
     private func resize(
-        _ value: consuming AnyIntValue,
+        _ value: consuming IntValue,
         from: consuming NumberFormat,
         to: consuming NumberFormat,
         with builder: borrowing Builder
-    ) -> AnyIntValue {
+    ) -> IntValue {
         // A narrower integer keeps the low bits, and one of the same width every bit.
         let (fromWidth, toWidth) = (from.type.bitWidth, to.type.bitWidth)
         if toWidth < fromWidth {
@@ -187,11 +187,11 @@ struct OperatorEmitter {
     private func emitArithmetic(
         _ op: borrowing OverflowingOperation,
         _ format: borrowing NumberFormat,
-        _ left: consuming AnyIntValue,
-        _ right: consuming AnyIntValue,
+        _ left: consuming IntValue,
+        _ right: consuming IntValue,
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
-    ) -> AnyIntValue {
+    ) -> IntValue {
         // Where overflow isn't checked, the plain instruction wraps.
         guard program.build.checksOverflow else {
             return emitWrapping(op, left, right, with: program.builder)
@@ -203,17 +203,17 @@ struct OperatorEmitter {
         let intrinsic = program.module.intrinsic(named: name, overloadedOn: format.type)
         let call = program.builder.call(intrinsic, [left, right])!
         let pair = AggregateValue(call)!
-        let overflowed = IntValue<I1>(program.builder.extractValue(from: pair, at: 1))!
+        let overflowed = Condition(program.builder.extractValue(from: pair, at: 1))!
         panics.panic(if: overflowed, .overflow, at: range, in: program)
         return format.value(program.builder.extractValue(from: pair, at: 0))
     }
 
     private func emitWrapping(
         _ op: borrowing OverflowingOperation,
-        _ left: borrowing AnyIntValue,
-        _ right: borrowing AnyIntValue,
+        _ left: borrowing IntValue,
+        _ right: borrowing IntValue,
         with builder: borrowing Builder
-    ) -> AnyIntValue {
+    ) -> IntValue {
         switch op {
         case .add:
             builder.add(left, right)
@@ -227,11 +227,11 @@ struct OperatorEmitter {
     /// Emits `left / right` on two integers of `format`, which panics on a zero divisor.
     private func emitDivision(
         _ format: borrowing NumberFormat,
-        _ left: borrowing AnyIntValue,
-        _ right: borrowing AnyIntValue,
+        _ left: borrowing IntValue,
+        _ right: borrowing IntValue,
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
-    ) -> AnyIntValue {
+    ) -> IntValue {
         // LLVM leaves a division by zero undefined, so it panics first.
         panic(ifZero: right, of: format, .divisionByZero, at: range, in: program)
 
@@ -246,11 +246,11 @@ struct OperatorEmitter {
     /// negative value divided by -1 where the build checks overflow; elsewhere, that quotient wraps.
     private func emitSignedDivision(
         _ format: borrowing NumberFormat,
-        _ left: borrowing AnyIntValue,
-        _ right: borrowing AnyIntValue,
+        _ left: borrowing IntValue,
+        _ right: borrowing IntValue,
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
-    ) -> AnyIntValue {
+    ) -> IntValue {
         // Only a division by -1 can overflow.
         let isMinusOne = program.builder.compare(.equal, right, format.constant(-1))
 
@@ -271,11 +271,11 @@ struct OperatorEmitter {
     /// Emits `left % right` on two integers of `format`, which panics on a zero divisor.
     private func emitRemainder(
         _ format: borrowing NumberFormat,
-        _ left: borrowing AnyIntValue,
-        _ right: borrowing AnyIntValue,
+        _ left: borrowing IntValue,
+        _ right: borrowing IntValue,
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
-    ) -> AnyIntValue {
+    ) -> IntValue {
         // LLVM leaves a remainder by zero undefined, so it panics first.
         panic(ifZero: right, of: format, .remainderByZero, at: range, in: program)
 
@@ -292,25 +292,25 @@ struct OperatorEmitter {
     }
 
     /// The most negative value of `format`, a signed format: its top bit alone.
-    private func mostNegative(of format: borrowing NumberFormat) -> AnyIntValue {
+    private func mostNegative(of format: borrowing NumberFormat) -> IntValue {
         format.constant(-(Int128(1) << (format.type.bitWidth - 1)))
     }
 
     /// Emits a divisor that is 1 where `isMinusOne` holds, and `right` elsewhere.
     private func selectDivisor(
-        _ right: borrowing AnyIntValue,
+        _ right: borrowing IntValue,
         of format: borrowing NumberFormat,
-        replacingMinusOne isMinusOne: borrowing IntValue<I1>,
+        replacingMinusOne isMinusOne: borrowing Condition,
         with builder: borrowing Builder,
-    ) -> AnyIntValue {
+    ) -> IntValue {
         builder.select(isMinusOne, format.constant(1), right)
     }
 
     /// Emits the comparison of `left` and `right` for `predicate`, and returns the Bool it gives.
     private func compare(
         _ predicate: borrowing IntegerPredicate,
-        _ left: borrowing AnyIntValue,
-        _ right: borrowing AnyIntValue,
+        _ left: borrowing IntValue,
+        _ right: borrowing IntValue,
         with builder: borrowing Builder
     ) -> AnyValue {
         builder.compare(predicate, left, right).anyValue
@@ -351,7 +351,7 @@ struct OperatorEmitter {
 
     /// Branches to a panic for `reason` where `value`, of `format`, is zero, and continues in a new block otherwise.
     private func panic(
-        ifZero value: borrowing AnyIntValue,
+        ifZero value: borrowing IntValue,
         of format: borrowing NumberFormat,
         _ reason: borrowing PanicReason,
         at range: borrowing SourceLocation,

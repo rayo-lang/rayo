@@ -24,119 +24,129 @@ public struct Builder: ~Copyable {
         BasicBlock(LLVMGetInsertBlock(ref))
     }
 
-    // MARK: Integer arithmetic
+    // MARK: Integer arithmetic, on two integers of one width
 
     /// Builds `add`, which wraps on overflow.
-    public func add<Integer: IntegerHandle>(_ left: Integer, _ right: Integer) -> Integer {
-        integer(LLVMBuildAdd(ref, left.anyValue.ref, right.anyValue.ref, ""))
+    public func add(_ left: borrowing IntValue, _ right: borrowing IntValue) -> IntValue {
+        IntValue(unchecked: LLVMBuildAdd(ref, left.ref, right.ref, ""))
     }
 
     /// Builds `sub`, which wraps on overflow.
-    public func subtract<Integer: IntegerHandle>(_ left: Integer, _ right: Integer) -> Integer {
-        integer(LLVMBuildSub(ref, left.anyValue.ref, right.anyValue.ref, ""))
+    public func subtract(_ left: borrowing IntValue, _ right: borrowing IntValue) -> IntValue {
+        IntValue(unchecked: LLVMBuildSub(ref, left.ref, right.ref, ""))
     }
 
     /// Builds `mul`, which wraps on overflow.
-    public func multiply<Integer: IntegerHandle>(_ left: Integer, _ right: Integer) -> Integer {
-        integer(LLVMBuildMul(ref, left.anyValue.ref, right.anyValue.ref, ""))
+    public func multiply(_ left: borrowing IntValue, _ right: borrowing IntValue) -> IntValue {
+        IntValue(unchecked: LLVMBuildMul(ref, left.ref, right.ref, ""))
     }
 
     /// Builds `sdiv`, which LLVM leaves undefined for a zero divisor and for the one quotient that overflows.
-    public func signedDivide<Integer: IntegerHandle>(_ left: Integer, _ right: Integer) -> Integer {
-        integer(LLVMBuildSDiv(ref, left.anyValue.ref, right.anyValue.ref, ""))
+    public func signedDivide(_ left: borrowing IntValue, _ right: borrowing IntValue) -> IntValue {
+        IntValue(unchecked: LLVMBuildSDiv(ref, left.ref, right.ref, ""))
     }
 
     /// Builds `srem`, whose result takes the dividend's sign, and which LLVM leaves undefined where `sdiv` is.
-    public func signedRemainder<Integer: IntegerHandle>(_ left: Integer, _ right: Integer) -> Integer {
-        integer(LLVMBuildSRem(ref, left.anyValue.ref, right.anyValue.ref, ""))
+    public func signedRemainder(_ left: borrowing IntValue, _ right: borrowing IntValue) -> IntValue {
+        IntValue(unchecked: LLVMBuildSRem(ref, left.ref, right.ref, ""))
     }
 
     /// Builds `udiv`, which LLVM leaves undefined for a zero divisor.
-    public func unsignedDivide<Integer: IntegerHandle>(_ left: Integer, _ right: Integer) -> Integer {
-        integer(LLVMBuildUDiv(ref, left.anyValue.ref, right.anyValue.ref, ""))
+    public func unsignedDivide(_ left: borrowing IntValue, _ right: borrowing IntValue) -> IntValue {
+        IntValue(unchecked: LLVMBuildUDiv(ref, left.ref, right.ref, ""))
     }
 
     /// Builds `urem`, which LLVM leaves undefined for a zero divisor.
-    public func unsignedRemainder<Integer: IntegerHandle>(_ left: Integer, _ right: Integer) -> Integer {
-        integer(LLVMBuildURem(ref, left.anyValue.ref, right.anyValue.ref, ""))
+    public func unsignedRemainder(_ left: borrowing IntValue, _ right: borrowing IntValue) -> IntValue {
+        IntValue(unchecked: LLVMBuildURem(ref, left.ref, right.ref, ""))
     }
 
     /// Builds `and`.
-    public func and<Integer: IntegerHandle>(_ left: Integer, _ right: Integer) -> Integer {
-        integer(LLVMBuildAnd(ref, left.anyValue.ref, right.anyValue.ref, ""))
+    public func and(_ left: borrowing IntValue, _ right: borrowing IntValue) -> IntValue {
+        IntValue(unchecked: LLVMBuildAnd(ref, left.ref, right.ref, ""))
     }
 
     /// Builds `or`.
-    public func or<Integer: IntegerHandle>(_ left: Integer, _ right: Integer) -> Integer {
-        integer(LLVMBuildOr(ref, left.anyValue.ref, right.anyValue.ref, ""))
+    public func or(_ left: borrowing IntValue, _ right: borrowing IntValue) -> IntValue {
+        IntValue(unchecked: LLVMBuildOr(ref, left.ref, right.ref, ""))
     }
 
     /// Builds `xor`.
-    public func xor<Integer: IntegerHandle>(_ left: Integer, _ right: Integer) -> Integer {
-        integer(LLVMBuildXor(ref, left.anyValue.ref, right.anyValue.ref, ""))
+    public func xor(_ left: borrowing IntValue, _ right: borrowing IntValue) -> IntValue {
+        IntValue(unchecked: LLVMBuildXor(ref, left.ref, right.ref, ""))
     }
 
-    /// Builds `icmp`, which gives whether `predicate` holds of `left` and `right`.
-    public func compare<Integer: IntegerHandle>(
-        _ predicate: IntegerPredicate,
-        _ left: Integer,
-        _ right: Integer,
-    ) -> IntValue<I1> {
-        IntValue(unchecked: LLVMBuildICmp(ref, predicate.llvmPredicate, left.anyValue.ref, right.anyValue.ref, ""))
+    // MARK: Conditions
+
+    /// Builds `icmp`, which gives whether `predicate` holds of `left` and `right`, two integers of one width.
+    public func compare(
+        _ predicate: borrowing IntegerPredicate,
+        _ left: borrowing IntValue,
+        _ right: borrowing IntValue,
+    ) -> Condition {
+        Condition(unchecked: LLVMBuildICmp(ref, predicate.llvmPredicate, left.ref, right.ref, ""))
     }
 
     /// Builds `icmp` on two pointers, which gives whether `predicate` holds of their addresses.
-    public func compare(_ predicate: IntegerPredicate, _ left: PointerValue, _ right: PointerValue) -> IntValue<I1> {
-        IntValue(unchecked: LLVMBuildICmp(ref, predicate.llvmPredicate, left.ref, right.ref, ""))
+    public func compare(
+        _ predicate: borrowing IntegerPredicate,
+        _ left: borrowing PointerValue,
+        _ right: borrowing PointerValue,
+    ) -> Condition {
+        Condition(unchecked: LLVMBuildICmp(ref, predicate.llvmPredicate, left.ref, right.ref, ""))
     }
 
-    /// Builds `select`, which gives `then` where `condition` holds and `otherwise` where it doesn't.
-    public func select<Integer: IntegerHandle>(
-        _ condition: IntValue<I1>,
-        _ then: Integer,
-        _ otherwise: Integer,
-    ) -> Integer {
-        integer(LLVMBuildSelect(ref, condition.ref, then.anyValue.ref, otherwise.anyValue.ref, ""))
+    /// Builds `and` on two conditions, which gives whether both hold.
+    public func and(_ left: borrowing Condition, _ right: borrowing Condition) -> Condition {
+        Condition(unchecked: LLVMBuildAnd(ref, left.ref, right.ref, ""))
+    }
+
+    /// Builds `or` on two conditions, which gives whether either holds.
+    public func or(_ left: borrowing Condition, _ right: borrowing Condition) -> Condition {
+        Condition(unchecked: LLVMBuildOr(ref, left.ref, right.ref, ""))
+    }
+
+    /// Builds `select`, which gives `then` where `condition` holds and `otherwise`, an integer of the same width,
+    /// where it doesn't.
+    public func select(
+        _ condition: borrowing Condition,
+        _ then: borrowing IntValue,
+        _ otherwise: borrowing IntValue,
+    ) -> IntValue {
+        IntValue(unchecked: LLVMBuildSelect(ref, condition.ref, then.ref, otherwise.ref, ""))
     }
 
     // MARK: Integer conversions
 
     /// Builds `trunc`, which keeps the low bits of `value` that `type` holds. `type` must be narrower than `value`.
-    public func truncate<To: IntegerTypeHandle>(_ value: some IntegerHandle, to type: To) -> To.Value {
+    public func truncate(_ value: borrowing IntValue, to type: borrowing IntegerType) -> IntValue {
         // LLVM has no `trunc` to the same width or to a wider one.
-        precondition(type.bitWidth < value.bitWidth, "LLVM truncates an integer only to a narrower one")
+        let (width, newWidth) = (value.bitWidth, type.bitWidth)
+        precondition(newWidth < width, "LLVM truncates an integer only to a narrower one")
 
         // Build the conversion.
-        return integer(LLVMBuildTrunc(ref, value.anyValue.ref, type.anyType.ref, ""))
+        return IntValue(unchecked: LLVMBuildTrunc(ref, value.ref, type.anyType.ref, ""))
     }
 
     /// Builds `zext`, which pads `value` with zero bits to the width of `type`. `type` must be wider than `value`.
-    public func zeroExtend<To: IntegerTypeHandle>(_ value: some IntegerHandle, to type: To) -> To.Value {
+    public func zeroExtend(_ value: borrowing IntValue, to type: borrowing IntegerType) -> IntValue {
         // LLVM has no `zext` to the same width or to a narrower one.
-        precondition(type.bitWidth > value.bitWidth, "LLVM zero-extends an integer only to a wider one")
+        let (width, newWidth) = (value.bitWidth, type.bitWidth)
+        precondition(newWidth > width, "LLVM zero-extends an integer only to a wider one")
 
         // Build the conversion.
-        return integer(LLVMBuildZExt(ref, value.anyValue.ref, type.anyType.ref, ""))
+        return IntValue(unchecked: LLVMBuildZExt(ref, value.ref, type.anyType.ref, ""))
     }
 
     /// Builds `sext`, which pads `value` with copies of its top bit to the width of `type`. `type` must be wider than
     /// `value`.
-    public func signExtend<To: IntegerTypeHandle>(_ value: some IntegerHandle, to type: To) -> To.Value {
+    public func signExtend(_ value: borrowing IntValue, to type: borrowing IntegerType) -> IntValue {
         // LLVM has no `sext` to the same width or to a narrower one.
-        precondition(type.bitWidth > value.bitWidth, "LLVM sign-extends an integer only to a wider one")
+        let (width, newWidth) = (value.bitWidth, type.bitWidth)
+        precondition(newWidth > width, "LLVM sign-extends an integer only to a wider one")
 
         // Build the conversion.
-        return integer(LLVMBuildSExt(ref, value.anyValue.ref, type.anyType.ref, ""))
-    }
-
-    /// The instruction `ref`, which gives an integer, as the kind of handle that holds it.
-    private func integer<Integer: IntegerHandle>(_ ref: LLVMValueRef) -> Integer {
-        // Each instruction that calls this gives an integer of its operands' width, or of the type it converts to,
-        // which the handle's Swift type was inferred from.
-        guard let integer = Integer(AnyValue(ref)) else {
-            preconditionFailure("LLVM gives an integer of another width")
-        }
-        return integer
+        return IntValue(unchecked: LLVMBuildSExt(ref, value.ref, type.anyType.ref, ""))
     }
 
     // MARK: Aggregates and calls
@@ -215,17 +225,17 @@ public struct Builder: ~Copyable {
     /// Builds `getelementptr`, which gives a pointer to the element at `index` of the values of type `element` that
     /// lie end to end from where `pointer` points. The element must lie inside the memory that `pointer` reaches.
     public func elementPointer(
-        to index: some IntegerHandle,
-        of element: some TypeHandle,
-        at pointer: PointerValue,
+        to index: borrowing IntValue,
+        of element: borrowing some TypeHandle,
+        at pointer: borrowing PointerValue,
     ) -> PointerValue {
-        var indices: [LLVMValueRef?] = [index.anyValue.ref]
+        var indices: [LLVMValueRef?] = [index.ref]
         return PointerValue(LLVMBuildInBoundsGEP2(ref, element.anyType.ref, pointer.ref, &indices, 1, "")!)
     }
 
     /// Builds `ptrtoint`, which gives the address that `pointer` holds as an integer of `type`.
-    public func address<To: IntegerTypeHandle>(of pointer: PointerValue, as type: To) -> To.Value {
-        integer(LLVMBuildPtrToInt(ref, pointer.ref, type.anyType.ref, ""))
+    public func address(of pointer: borrowing PointerValue, as type: borrowing IntegerType) -> IntValue {
+        IntValue(unchecked: LLVMBuildPtrToInt(ref, pointer.ref, type.anyType.ref, ""))
     }
 
     /// Builds `store`, which stores `value` where `pointer` points, aligned to `alignment` bytes.
@@ -290,22 +300,26 @@ public struct Builder: ~Copyable {
 
     /// Builds a conditional `br`, which goes on to `then` where `condition` holds and to `otherwise` where it
     /// doesn't.
-    public func branch(if condition: IntValue<I1>, then: BasicBlock, else otherwise: BasicBlock) {
+    public func branch(
+        if condition: borrowing Condition,
+        then: borrowing BasicBlock,
+        else otherwise: borrowing BasicBlock,
+    ) {
         LLVMBuildCondBr(ref, condition.ref, then.ref, otherwise.ref)
     }
 
     /// Branches on an integer. Each case constant must have the same width as the selector.
     public func switchInt(
-        _ selector: borrowing AnyIntValue,
-        cases: borrowing [(AnyIntValue, BasicBlock)],
+        _ selector: borrowing IntValue,
+        cases: borrowing [(IntValue, BasicBlock)],
         otherwise: borrowing BasicBlock,
     ) {
         // Build the `switch`, which goes on to `otherwise` until it is given its cases.
-        let instruction = LLVMBuildSwitch(ref, selector.anyValue.ref, otherwise.ref, UInt32(cases.count))
+        let instruction = LLVMBuildSwitch(ref, selector.ref, otherwise.ref, UInt32(cases.count))
 
         // Give it each case.
         for (value, block) in copy cases {
-            LLVMAddCase(instruction, value.anyValue.ref, block.ref)
+            LLVMAddCase(instruction, value.ref, block.ref)
         }
     }
 
