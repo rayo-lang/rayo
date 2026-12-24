@@ -44,18 +44,26 @@ public struct DiagnosticsMacro: MemberMacro {
     /// The body of `labels`: each code's labels, and none for a code that declares none.
     private static func labelsBody(_ entries: [CodeEntry]) -> String {
         let labeled = entries.filter { !$0.labels.isEmpty }
-        if labeled.isEmpty { return "[:]" }
+        if labeled.isEmpty {
+            return "[:]"
+        }
         let cases = labeled.map { "case \($0.labelsBindingPattern): \($0.labelsLiteral)" }
         return switchOverSelf(labeled.count == entries.count ? cases : cases + ["default: [:]"])
     }
 
-    public static func expansion(of node: AttributeSyntax, providingMembersOf declaration: some DeclGroupSyntax,
-                                 conformingTo protocols: [TypeSyntax],
-                                 in context: some MacroExpansionContext) throws -> [DeclSyntax] {
+    public static func expansion(
+        of node: AttributeSyntax,
+        providingMembersOf declaration: some DeclGroupSyntax,
+        conformingTo protocols: [TypeSyntax],
+        in context: some MacroExpansionContext,
+    ) throws -> [DeclSyntax] {
+        // Only an enum lists codes.
         guard let enumDecl = declaration.as(EnumDeclSyntax.self) else {
             context.diagnose(Diagnostic(node: node, message: CodeTableError.notAnEnum))
             return []
         }
+
+        // Read the table, and report everything wrong in it.
         var errors: [Diagnostic] = []
         let generated = membersToGenerate(in: enumDecl, reporting: &errors)
         let generatesLabel = labelTypeIsFree(in: enumDecl, reporting: &errors)
@@ -68,7 +76,9 @@ public struct DiagnosticsMacro: MemberMacro {
         let readEntries = entries.compactMap(\.self)
         let wholeTable = errors.isEmpty && readEntries.count == entries.count ? readEntries : nil
         let members = generated.map { $0.declaration(for: wholeTable, access: access) }
-        guard generatesLabel else { return members }
+        guard generatesLabel else {
+            return members
+        }
         return members + [labelType(declaredBy: readEntries, access: access)]
     }
 
@@ -91,17 +101,22 @@ public struct DiagnosticsMacro: MemberMacro {
                 || member.decl.is(ClassDeclSyntax.self) || member.decl.is(TypeAliasDeclSyntax.self)
             return isType && member.decl.asProtocol(NamedDeclSyntax.self)?.name.text == "Label"
         }
-        guard let declaration else { return true }
+        guard let declaration else {
+            return true
+        }
         errors.append(Diagnostic(node: declaration.decl, message: CodeTableError.memberTaken("Label")))
         return false
     }
 
     /// The members the macro generates that `enumDecl` doesn't declare itself, reporting each it does.
     private static func membersToGenerate(
-        in enumDecl: EnumDeclSyntax, reporting errors: inout [Diagnostic],
+        in enumDecl: EnumDeclSyntax,
+        reporting errors: inout [Diagnostic],
     ) -> [Member] {
         members.filter { member in
-            guard let declaration = instanceDeclaration(named: member.name, in: enumDecl) else { return true }
+            guard let declaration = instanceDeclaration(named: member.name, in: enumDecl) else {
+                return true
+            }
             errors.append(Diagnostic(node: declaration, message: CodeTableError.memberTaken(member.name)))
             return false
         }
@@ -116,8 +131,11 @@ public struct DiagnosticsMacro: MemberMacro {
 
     /// Each case's entry, in order, nil for a case that has none. Reports a number used twice.
     private static func entries(of enumDecl: EnumDeclSyntax, reporting errors: inout [Diagnostic]) -> [CodeEntry?] {
+        // Read the entry of each case.
         let cases = enumDecl.memberBlock.members.compactMap { $0.decl.as(EnumCaseDeclSyntax.self) }
         let entries = cases.map { CodeEntry.read($0, reporting: &errors) }
+
+        // Report each number that an earlier entry has.
         errors += duplicateNumbers(in: entries.compactMap(\.self))
         return entries
     }
@@ -126,13 +144,18 @@ public struct DiagnosticsMacro: MemberMacro {
     private static func duplicateNumbers(in entries: [CodeEntry]) -> [Diagnostic] {
         var firstUses: [Int: ExprSyntax] = [:]
         return entries.compactMap { entry in
+            // Remember where each number is first used.
             guard let firstUse = firstUses[entry.number] else {
                 firstUses[entry.number] = entry.numberNode
                 return nil
             }
+
+            // Report any later use, and point to the first.
             let note = Note(node: Syntax(firstUse), message: CodeTableNote.firstUse(entry.number))
             return Diagnostic(
-                node: entry.numberNode, message: CodeTableError.duplicateNumber(entry.number), notes: [note],
+                node: entry.numberNode,
+                message: CodeTableError.duplicateNumber(entry.number),
+                notes: [note],
             )
         }
     }
@@ -140,9 +163,16 @@ public struct DiagnosticsMacro: MemberMacro {
     /// The cases declared under an `#if` among `members`, at any depth.
     private static func casesUnderIf(in members: MemberBlockItemListSyntax) -> [EnumCaseDeclSyntax] {
         members.flatMap { member -> [EnumCaseDeclSyntax] in
-            guard let conditional = member.decl.as(IfConfigDeclSyntax.self) else { return [] }
+            // Only an `#if` has clauses to look in.
+            guard let conditional = member.decl.as(IfConfigDeclSyntax.self) else {
+                return []
+            }
+
+            // Give each clause's own cases, then those under an `#if` inside it.
             return conditional.clauses.flatMap { clause -> [EnumCaseDeclSyntax] in
-                guard case .decls(let clauseMembers) = clause.elements else { return [] }
+                guard case .decls(let clauseMembers) = clause.elements else {
+                    return []
+                }
                 let cases = clauseMembers.compactMap { $0.decl.as(EnumCaseDeclSyntax.self) }
                 return cases + casesUnderIf(in: clauseMembers)
             }
@@ -152,11 +182,14 @@ public struct DiagnosticsMacro: MemberMacro {
     /// The instance property or method of `enumDecl` named `name`, if there is one.
     private static func instanceDeclaration(named name: String, in enumDecl: EnumDeclSyntax) -> DeclSyntax? {
         enumDecl.memberBlock.members.first { member in
+            // One `var` or `let` may declare several properties.
             if let variable = member.decl.as(VariableDeclSyntax.self), !isStatic(variable.modifiers) {
                 return variable.bindings.contains { binding in
                     binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == name
                 }
             }
+
+            // A method of the name counts too, and no other member does.
             if let function = member.decl.as(FunctionDeclSyntax.self), !isStatic(function.modifiers) {
                 return function.name.text == name
             }
