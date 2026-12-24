@@ -100,16 +100,14 @@ jobs:
             echo "test-paths=$test_paths" >> "$GITHUB_OUTPUT"
           fi
 
-  # Each platform's one job runs the tests and then installs the toolchain, so a change waits for one machine of each.
-  # The install script builds a toolchain and installs it as a user installs one, and the toolchain alone then builds
-  # and runs every version's proof program, in debug and release builds. Only this builds release rayo and rayoc,
-  # since the tests build in debug. A failed test doesn't stop the install, so one run reports the failures of both.
+  # Each platform's one job runs the tests, then installs the toolchain as a user does and runs the proof programs
+  # with it alone. The install runs even where a test failed, so one run reports both.
   linux:
     name: Test and install on Linux
     needs: changes
     if: needs.changes.outputs.code == 'true' || needs.changes.outputs.install == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     container: swift:${{ needs.changes.outputs.swift-release }}-noble
     steps:
       - uses: actions/checkout@v7
@@ -141,10 +139,10 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: python3 scripts/check_imports.py
 
-      # The loader finds the LLVM that the tests used wherever a program lacks its own, so it goes before the
-      # install, which must need no other.
+      # The installed toolchain must need no LLVM but its own, and the loader would find this one.
       - name: Remove the LLVM the tests used
-        if: ${{ !cancelled() && needs.changes.outputs.install == 'true' }}
+        id: remove-llvm
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && needs.changes.outputs.install == 'true' }}
         run: |
           apt-get purge -y "libllvm$LLVM_MAJOR_VERSION"
           if ldconfig -p | grep libLLVM; then
@@ -152,7 +150,7 @@ jobs:
             exit 1
           fi
       - uses: ./.github/actions/install-toolchain
-        if: ${{ !cancelled() && needs.changes.outputs.install == 'true' }}
+        if: ${{ !cancelled() && steps.remove-llvm.outcome == 'success' }}
 
   macos:
     name: Test and install on macOS
@@ -161,7 +159,7 @@ jobs:
     # Swift 6.4 comes with Xcode 27, which GitHub installs only on its image of that name. A new Swift release
     # changes this label with it, and the step that selects Xcode fails until it does.
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       # Install the formulae the runner's Homebrew already knows, without the update it would run first.
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -180,8 +178,14 @@ jobs:
           llvm-version: ${{ steps.toolchain.outputs.llvm-version }}
           changed-paths: ${{ needs.changes.outputs.test-paths }}
 
+      # The installed toolchain must need no LLVM but its own, and the manifest would build against this one where the
+      # script named none.
+      - name: Remove the LLVM the tests used
+        id: remove-llvm
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && needs.changes.outputs.install == 'true' }}
+        run: brew uninstall "llvm@$LLVM_MAJOR_VERSION" "lld@$LLVM_MAJOR_VERSION"
       - uses: ./.github/actions/install-toolchain
-        if: ${{ !cancelled() && needs.changes.outputs.install == 'true' }}
+        if: ${{ !cancelled() && steps.remove-llvm.outcome == 'success' }}
 
   windows:
     name: Test and install on Windows ${{ matrix.name }}
@@ -204,7 +208,7 @@ jobs:
             swift-arch: arm64
             llvm-host: windows-aarch64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 75
+    timeout-minutes: 105
     defaults:
       run:
         shell: bash
@@ -283,6 +287,7 @@ jobs:
       # rayoc builds against the archive, and loads its LLVM-C.dll from the search path, ahead of the LLVM the
       # runner's image installs.
       - name: Use LLVM
+        id: toolchain
         run: |
           llvm=$(cygpath -m "$RUNNER_TEMP/llvm")
           echo "LLVM_PREFIX=$llvm" >> "$GITHUB_ENV"
@@ -296,8 +301,13 @@ jobs:
           build-folder: ${{ steps.build-folder.outputs.path }}
           changed-paths: ${{ needs.changes.outputs.test-paths }}
 
+      # The installed toolchain must need no LLVM but its own, and `LLVM_PREFIX` still names this one.
+      - name: Remove the LLVM the tests used
+        id: remove-llvm
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && needs.changes.outputs.install == 'true' }}
+        run: rm -rf "$RUNNER_TEMP/llvm"
       - uses: ./.github/actions/install-toolchain
-        if: ${{ !cancelled() && needs.changes.outputs.install == 'true' }}
+        if: ${{ !cancelled() && steps.remove-llvm.outcome == 'success' }}
         with:
           build-folder: ${{ steps.build-folder.outputs.path }}
 
