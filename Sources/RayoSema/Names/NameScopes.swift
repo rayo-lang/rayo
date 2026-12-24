@@ -51,7 +51,9 @@ final class NameScopes {
     /// stood for before the block.
     func leaveBlock() {
         for declaration in blocks.removeLast().reversed() {
-            if case .local(let local) = declaration.declared { localsInScope[local.index] = false }
+            if case .local(let local) = declaration.declared {
+                localsInScope[local.index] = false
+            }
             entries[declaration.name] = declaration.hidden
         }
     }
@@ -65,23 +67,32 @@ final class NameScopes {
     /// Looks `name`, written at `range`, up in the scopes the body sees, the nearest first, as `use` uses it. A name
     /// that reaches a declaration that failed taints the body.
     func lookUp(_ name: String, at range: SourceLocation, for use: NameUse) -> NameMatch? {
-        if name == Keyword.Self.rawValue { return selfType(at: range) }
-        if name == Keyword.`self`.rawValue, owner == nil { return selfOutsideMethod(at: range) }
+        // Resolve `Self` to the body's struct, and report `self` outside every type.
+        if name == Keyword.Self.rawValue {
+            return selfType(at: range)
+        }
+        if name == Keyword.`self`.rawValue, owner == nil {
+            return selfOutsideMethod(at: range)
+        }
 
-        // The use picks among the levels, and a level is searched only where the levels before it lack the name, since
-        // most names a body uses are its own locals.
+        // Find any other name in the levels that the use picks. A level is searched only where the levels before it
+        // lack the name, since most names a body uses are its own locals.
         let inScope = entries[name].map { NameMatch.inScope($0) }
         let found = switch use {
         // A call skips what can't be called, and no local or field can be, so a function or a type wins even over a
         // local whose declaration failed.
-        case .call: functionMatch(for: name) ?? inScope ?? instanceField(named: name)
+        case .call:
+            functionMatch(for: name) ?? inScope ?? instanceField(named: name)
         // Any other use finds the nearest declaration, whatever its kind.
         case .ordinary:
             ordinaryMatch(for: name)
         }
         let match = found ?? unreachableInstanceMember(named: name, at: range)
 
-        if match?.reachesFailedDeclaration == true { module.errors.taints.taint() }
+        // Taint the body where the name reaches a declaration that failed.
+        if match?.reachesFailedDeclaration == true {
+            module.errors.taints.taint()
+        }
         return match
     }
 
@@ -95,15 +106,18 @@ final class NameScopes {
 
     /// Resolves a bare or parenthesized type name without reporting an error for a value expression.
     func type(namedBy expression: borrowing Expr) -> RayoType? {
+        // Only a name can be a type's here.
         guard let identifier = expression.unparenthesized.unqualifiedName else {
             return nil
         }
 
+        // Resolve `Self` to the body's struct.
         let name = identifier.text
         if name == Keyword.Self.rawValue {
             return owner.map { .named(.structure($0)) }
         }
 
+        // Find the module's type or the prelude's, unless a nearer declaration has the name.
         guard entries[name] == nil, instanceField(named: name) == nil, staticMatch(for: name) == nil,
               case .type(let type)? = moduleMatch(for: name, use: .ordinary) else {
             return nil
@@ -130,15 +144,24 @@ final class NameScopes {
     /// The static functions called `name` of the body's struct, `.failed` where a function or a case of the name failed
     /// in its body, or nil where it has none.
     private func staticMatch(for name: String) -> NameMatch? {
-        guard let owner else { return nil }
-        if module.declarations.hasFailedMember(named: name, of: owner) { return .failed }
+        // A body outside every type has no static functions.
+        guard let owner else {
+            return nil
+        }
+
+        // Find a declaration that failed before the static functions, since a use might have meant it.
+        if module.declarations.hasFailedMember(named: name, of: owner) {
+            return .failed
+        }
         let staticFunctions = module.declarations.staticFunctions(named: name, of: owner)
         return staticFunctions.isEmpty ? nil : .functions(staticFunctions)
     }
 
     /// The methods called `name` of the body's `self`, or none where the body has no `self`.
     private func methods(named name: String) -> [Signature] {
-        guard selfParameter != nil, let owner else { return [] }
+        guard selfParameter != nil, let owner else {
+            return []
+        }
         return module.declarations.methods(named: name, of: owner)
     }
 
@@ -146,16 +169,29 @@ final class NameScopes {
     /// functions and the module's functions of the name are its candidates together, and the module's type of the name
     /// is found where there are none. A function or a case of the name that failed in the struct's body fails the call.
     private func functionMatch(for name: String) -> NameMatch? {
-        let moduleMatch = moduleMatch(for: name, use: .call)
+        // Find the struct's static functions. One of the name that failed, or a case that did, might have been the one
+        // the call means.
         let staticMatch = staticMatch(for: name)
-        // A function or a case of the struct's body of the name that failed might have been the one the call means.
-        if case .failed? = staticMatch { return .failed }
-        let staticFunctions: [Signature] = if case .functions(let found)? = staticMatch { found } else { [] }
+        if case .failed? = staticMatch {
+            return .failed
+        }
+        let staticFunctions: [Signature] = if case .functions(let found)? = staticMatch {
+            found
+        } else {
+            []
+        }
+
+        // Join the struct's functions with the module's, and find the module's type where there are none.
+        let moduleMatch = moduleMatch(for: name, use: .call)
         let members = methods(named: name) + staticFunctions
-        guard !members.isEmpty else { return moduleMatch }
+        guard !members.isEmpty else {
+            return moduleMatch
+        }
         return switch moduleMatch {
-        case .functions(let functions)?: .functions(members + functions)
-        default: .functions(members)
+        case .functions(let functions)?:
+            .functions(members + functions)
+        default:
+            .functions(members)
         }
     }
 
@@ -176,6 +212,8 @@ final class NameScopes {
         guard let owner, selfParameter == nil else {
             return nil
         }
+
+        // Report `self` itself, which such a function lacks.
         if name == Keyword.`self`.rawValue {
             return .selfInStaticFunction
         }
@@ -192,21 +230,29 @@ final class NameScopes {
 
     /// The place of the body's `self`, which the source names at `range`, or nil where the body has none.
     func selfPlace(at range: SourceLocation) -> TypedPlace? {
-        guard let selfParameter else { return nil }
+        guard let selfParameter else {
+            return nil
+        }
         return (CheckedPlace(root: .local(selfParameter, range: range)), self[selfParameter].type)
     }
 
     /// The local or parameter in scope that `name` names, or nil where none does, without reporting or tainting.
     func local(named name: String) -> LocalID? {
-        guard case .local(let local)? = entries[name] else { return nil }
+        guard case .local(let local)? = entries[name] else {
+            return nil
+        }
         return local
     }
 
     /// Declares the `self` of a method of the struct `owner`, which takes it as `receiver`, as the body's first local,
     /// where the source names the method at `range`.
     func declareSelf(of owner: StructID, takenAs receiver: ParameterConvention, at range: SourceLocation) {
-        selfParameter = declare(Keyword.`self`.rawValue, type: .named(.structure(owner)), kind: .parameter(receiver),
-                                at: range)
+        selfParameter = declare(
+            Keyword.`self`.rawValue,
+            type: .named(.structure(owner)),
+            kind: .parameter(receiver),
+            at: range,
+        )
     }
 
     /// Declares `name` in the innermost block as a new local of `type`, or, when `type` is nil or the name is
@@ -258,7 +304,9 @@ final class NameScopes {
     private func instanceField(named name: String) -> NameMatch? {
         guard let selfParameter,
               case .field(let index, let field)? = module.declarations.member(named: name, of: self[selfParameter].type)
-        else { return nil }
+        else {
+            return nil
+        }
         return .instanceField(selfParameter: selfParameter, index: index, field)
     }
 

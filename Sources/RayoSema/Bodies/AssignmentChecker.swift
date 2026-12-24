@@ -10,12 +10,17 @@ struct AssignmentChecker {
     /// Checks an assignment, or a compound assignment such as `+=`. The value is checked even when the target can't
     /// be assigned, so mistakes in it are still reported.
     func assign(_ valueExpr: Expr, op: AssignOperator, to target: Expr, in range: SourceLocation) -> CheckedStmt? {
+        // Check both sides, so each one's errors are reported.
         let current = changedPlace(target)
         let value = checkAssigned(valueExpr, by: op, to: current?.type)
-        guard let current, let value else { return nil }
+        guard let current, let value else {
+            return nil
+        }
 
+        // Store the value, or what the operator makes of it and the target's.
         return switch op.binary {
-        case nil: .assign(current.place, value)
+        case nil:
+            .assign(current.place, value)
         case let binaryOp?:
             compoundAssign(value, CheckedBinaryOperator(binaryOp), spelled: op.rawValue, to: current, in: range)
         }
@@ -37,17 +42,26 @@ struct AssignmentChecker {
 
     /// Checks a compound assignment such as `x += 1` the way it checks the operation it applies, `x + 1`, so it
     /// reports the same mistakes in the operands.
-    private func compoundAssign(_ value: CheckedExpr, _ op: CheckedBinaryOperator, spelled: String,
-                                to place: TypedPlace, in range: SourceLocation) -> CheckedStmt? {
+    private func compoundAssign(
+        _ value: CheckedExpr,
+        _ op: CheckedBinaryOperator,
+        spelled: String,
+        to place: TypedPlace,
+        in range: SourceLocation,
+    ) -> CheckedStmt? {
         // The operator reads the target as its left operand. Operands the operator doesn't take were reported.
         let target = BarePlace(place: place.place, placeType: place.type, range: place.place.range)
         guard let current = expressions.given(target, to: .operand),
               expressions.binary(op, current, value, spelled: spelled, in: range) != nil
-        else { return nil }
+        else {
+            return nil
+        }
 
         // The operation's value goes back into the target, so the value must widen to the target's type, as an
         // assigned one does; a wider value is reported.
-        guard let fitted = expressions.fitted(value, to: Expectation(place.type, at: .operand)) else { return nil }
+        guard let fitted = expressions.fitted(value, to: Expectation(place.type, at: .operand)) else {
+            return nil
+        }
         return .compoundAssign(place.place, op, fitted)
     }
 }
@@ -57,9 +71,12 @@ extension AssignmentChecker: ChangeablePlaceRules {
     func error(naming nonPlace: NonPlaceName, _ name: String) -> ErrorCode {
         switch nonPlace {
         // `_` names no place; it only drops a value.
-        case .underscore: .assignToUnderscore
-        case .function: .assignToFunction(name: name)
-        case .type: .assignToType(name: name)
+        case .underscore:
+            .assignToUnderscore
+        case .function:
+            .assignToFunction(name: name)
+        case .type:
+            .assignToType(name: name)
         }
     }
 

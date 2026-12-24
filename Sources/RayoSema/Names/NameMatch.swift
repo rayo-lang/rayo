@@ -23,10 +23,17 @@ enum NameMatch {
     /// function's signature, outside the body, so nothing but its use taints the body.
     var reachesFailedDeclaration: Bool {
         switch self {
-        case .failed, .inScope(.failed): true
+        case .failed,
+            .inScope(.failed):
+            true
         // A call might have meant any of the functions, so one that failed is reached among them.
-        case .functions(let functions): functions.contains(where: \.hasFailed)
-        case .inScope(.local), .instanceField, .type, .addressBuiltin: false
+        case .functions(let functions):
+            functions.contains(where: \.hasFailed)
+        case .inScope(.local),
+            .instanceField,
+            .type,
+            .addressBuiltin:
+            false
         }
     }
 }
