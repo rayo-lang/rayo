@@ -21,7 +21,8 @@ struct MoveCheckerTests {
         ("p.hit.damage", "can't move 'p.hit.damage' out of the borrowed parameter 'p'"),
     ])
     func `a move of a field out of a borrowed parameter is reported with the field's name`(
-        field: String, message: String,
+        field: borrowing String,
+        message: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -43,7 +44,9 @@ struct MoveCheckerTests {
         ),
     ])
     func `a move out of an owned parameter is allowed, and one out of a mutable parameter is reported`(
-        reference: String, argument: String, expected: [String],
+        reference: borrowing String,
+        argument: borrowing String,
+        expected: borrowing [String],
     ) throws {
         let source = """
             func main() {
@@ -55,7 +58,7 @@ struct MoveCheckerTests {
                 _ = consume n
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test func `a read of a borrowed parameter, and a move out of a local it was copied into, are allowed`() throws {
@@ -124,7 +127,8 @@ struct MoveCheckerTests {
         ("grid[i][1]", "a part out of an element of 'grid'"),
     ])
     func `a move out of an array's element, or out of a part of one, is reported at the move with the part it takes`(
-        place: String, part: String,
+        place: borrowing String,
+        part: borrowing String,
     ) throws {
         let source = """
             func main() {
