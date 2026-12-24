@@ -65,12 +65,16 @@ extension FunctionLowering {
         _ op: borrowing CheckedBinaryOperator,
         _ value: borrowing CheckedExpr,
     ) {
-        // The target's value is read before the value is evaluated, at once where the value may change places. The
-        // operator keeps its type, so the value's type is the target's.
+        // Read the target's value before the value is evaluated, at once where the value may change places. The
+        // operator keeps its operands' type, so the value's type is the target's.
         let place = place(of: target)
         let current = Operand.read(place, at: target.range)
         let left = value.mayChangePlaces ? readNow(current, of: value.type, at: target.range) : current
+
+        // Evaluate the value.
         let operand = operand(of: value)
+
+        // Apply the operator to the two, and store its result in the target's place.
         let destination = Destination(place, at: target.range)
         let value = Rvalue.binary(IRBinaryOperator(op), left, operand)
         builder.emit(value, into: destination, range: target.range)

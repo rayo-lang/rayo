@@ -429,14 +429,15 @@ struct ExpressionChecker {
 
     /// Checks `leftExpr op rightExpr`, which is untyped where it is arithmetic on two untyped operands.
     private func binary(
-        _ op: BinaryOperator,
-        _ leftExpr: Expr,
-        _ rightExpr: Expr,
-        in range: SourceLocation,
+        _ op: borrowing BinaryOperator,
+        _ leftExpr: borrowing Expr,
+        _ rightExpr: borrowing Expr,
+        in range: consuming SourceLocation,
     ) -> CheckedValue? {
         // Both operands are checked, so each one's errors are reported, before the operator is.
         let left = value(of: leftExpr)
         let right = value(of: rightExpr)
+
         // An operand that failed was reported already, and the other one's literals are settled for their own errors.
         guard let left, let right else {
             reportSettlingErrors(of: [left, right])
@@ -453,25 +454,31 @@ struct ExpressionChecker {
         }
 
         // Otherwise an untyped operand takes the type of the typed one beside it, which every operator takes on both
-        // sides, or its default type where it can't settle to that type or both operands are untyped.
+        // sides, or its default type where it can't settle to that type or both operands are untyped. An operand that
+        // failed was reported.
         let settledLeft = settled(left, toward: right.type, at: .operand)
         let settledRight = settled(right, toward: left.type, at: .operand)
-        // An operand that failed was reported.
         guard let settledLeft, let settledRight else {
             return nil
         }
+
+        // Two values of an enum compare by their tags where the enum has no payload to compare, or where one of them
+        // is written as a case without one.
         if checkedOp == .equal || checkedOp == .notEqual, settledLeft.type == settledRight.type,
            case .named(.structure(let id)) = settledLeft.type, let cases = module.declarations.types.cases(of: id),
            settledLeft.type.isImplicitlyCopyable || isEmptyCase(leftExpr, of: settledLeft.type)
                || isEmptyCase(rightExpr, of: settledLeft.type) {
             let tag = EnumCase.tagType(forCount: cases.count)
-            guard let lhs = tagValue(of: settledLeft, as: tag), let rhs = tagValue(of: settledRight, as: tag)
-            else {
+            guard let lhs = tagValue(of: settledLeft, as: tag), let rhs = tagValue(of: settledRight, as: tag) else {
                 return nil
             }
             return .typed(CheckedExpr(kind: .binary(checkedOp, lhs, rhs), type: .bool, range: range))
         }
-        return binary(checkedOp, settledLeft, settledRight, spelled: op.rawValue, in: range).map { .typed($0) }
+
+        // Any other operands must be of the types that the operator takes.
+        return binary(checkedOp, settledLeft, settledRight, spelled: op.rawValue, in: range).map {
+            .typed($0)
+        }
     }
 
     /// Whether `expression` names a case of the enum `type` that has no payload.
@@ -880,15 +887,15 @@ struct ExpressionChecker {
     /// Checks `left op right`, where the source `spelled` the operator as written, such as `+=` for a
     /// compound assignment's `+`.
     func binary(
-        _ op: CheckedBinaryOperator,
-        _ left: CheckedExpr,
-        _ right: CheckedExpr,
-        spelled: String,
-        in range: SourceLocation,
+        _ op: consuming CheckedBinaryOperator,
+        _ left: consuming CheckedExpr,
+        _ right: consuming CheckedExpr,
+        spelled: borrowing String,
+        in range: consuming SourceLocation,
     ) -> CheckedExpr? {
         // Integers of two widths meet at the wider: the narrower one widens to the other's type where it can.
-        let left = TypeFit.fitted(left, to: right.type) ?? left
-        let right = TypeFit.fitted(right, to: left.type) ?? right
+        let left = TypeFit.fitted(left, to: right.type) ?? copy left
+        let right = TypeFit.fitted(right, to: left.type) ?? copy right
 
         // Operands the operator doesn't take were reported.
         guard let result = resultType(of: op, left, right, spelled: spelled, in: range) else {
@@ -900,11 +907,11 @@ struct ExpressionChecker {
     /// The type `left op right` gives, or nil after reporting operands that `op`, which the source `spelled` as
     /// written, doesn't take.
     private func resultType(
-        of op: CheckedBinaryOperator,
-        _ left: CheckedExpr,
-        _ right: CheckedExpr,
-        spelled: String,
-        in range: SourceLocation,
+        of op: borrowing CheckedBinaryOperator,
+        _ left: borrowing CheckedExpr,
+        _ right: borrowing CheckedExpr,
+        spelled: borrowing String,
+        in range: borrowing SourceLocation,
     ) -> RayoType? {
         switch op {
         // Arithmetic takes two integers of one type, and gives a value of that type.

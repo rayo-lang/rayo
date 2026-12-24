@@ -7,11 +7,14 @@ extension CheckedExprKind {
             false
         case .place(let place, let use):
             use == .move || use == .lendForChange || place.mayChangePlaces
-        case .copy(let place), .arrayCount(let place, _), .discriminant(let place):
+        case .copy(let place),
+            .arrayCount(let place, _),
+            .discriminant(let place):
             place.mayChangePlaces
         case .consume:
             true
-        case .unary(_, let operand), .filledArray(let operand):
+        case .unary(_, let operand),
+            .filledArray(let operand):
             operand.mayChangePlaces
         case .binary(_, let left, let right):
             left.mayChangePlaces || right.mayChangePlaces

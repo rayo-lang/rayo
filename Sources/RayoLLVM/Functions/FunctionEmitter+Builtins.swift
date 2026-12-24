@@ -72,6 +72,7 @@ extension FunctionEmitter {
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) {
+        // Read the addresses of the two pointers.
         let startAddress = address(passedBy: start, with: program.builder)
         let endAddress = address(passedBy: end, with: program.builder)
 

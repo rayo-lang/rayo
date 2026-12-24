@@ -5,6 +5,7 @@ import Testing
 
 struct EnumTests {
     @Test func `testing one case compares its discriminant with the declaration index`() throws {
+        // Lower a match that tests one case.
         let program = try lowered("""
             enum State { case ready, running, done }
             func main() {
@@ -14,16 +15,26 @@ struct EnumTests {
             """)
         let body = try program.body(of: "main.main()")
         let statements = body.blocks.flatMap(\.statements)
+
+        // It reads the discriminant and compares it with the case's index.
         #expect(statements.contains {
-            if case .compute(_, .discriminant, _) = $0 { return true }
+            if case .compute(_, .discriminant, _) = $0 {
+                return true
+            }
             return false
         })
         #expect(statements.contains {
-            if case .compute(_, .binary(.equal, _, .constant(.integer(1, .uint8))), _) = $0 { return true }
+            if case .compute(_, .binary(.equal, _, .constant(.integer(1, .uint8))), _) = $0 {
+                return true
+            }
             return false
         })
+
+        // One test needs no switch.
         #expect(!body.blocks.contains {
-            if case .switchInt = $0.terminator { return true }
+            if case .switchInt = $0.terminator {
+                return true
+            }
             return false
         })
     }
