@@ -87,8 +87,7 @@ jobs:
           install_paths='^(Sources|examples/v[0-9.]+)/|^Package\.(swift|resolved)$'
           install_paths+='|^scripts/(test_)?install_toolchain\.py$'
           install_paths+='|^(llvm-release\.json|VERSION|\.gitattributes)$'
-          install_paths+='|^\.github/workflows/ci\.yml$'
-          install_paths+='|^\.github/actions/(install-toolchain|select-xcode|windows-build-folder)/'
+          install_paths+='|^\.github/(workflows/ci\.yml$|actions/)'
           if grep -q -E "$install_paths" <<< "$changed"; then install=true; else install=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
@@ -101,12 +100,14 @@ jobs:
             echo "test-paths=$test_paths" >> "$GITHUB_OUTPUT"
           fi
 
+  # Each platform's one job runs the tests, then installs the toolchain as a user does and runs the proof programs
+  # with it alone. The install runs even where a test failed, so one run reports both.
   linux:
-    name: Test on Linux
+    name: Test and install on Linux
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.install == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     container: swift:${{ needs.changes.outputs.swift-release }}-noble
     steps:
       - uses: actions/checkout@v7
@@ -125,6 +126,7 @@ jobs:
           python3 scripts/check_style.py --base HEAD^1
 
       - uses: ./.github/actions/swift-test
+        if: needs.changes.outputs.code == 'true'
         with:
           platform: linux
           llvm-version: ${{ steps.toolchain.outputs.llvm-version }}
@@ -137,14 +139,27 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: python3 scripts/check_imports.py
 
+      # The installed toolchain must need no LLVM but its own, and the loader would find this one.
+      - name: Remove the LLVM the tests used
+        id: remove-llvm
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && needs.changes.outputs.install == 'true' }}
+        run: |
+          apt-get purge -y "libllvm$LLVM_MAJOR_VERSION"
+          if ldconfig -p | grep libLLVM; then
+            echo "::error::the loader still finds an LLVM"
+            exit 1
+          fi
+      - uses: ./.github/actions/install-toolchain
+        if: ${{ !cancelled() && steps.remove-llvm.outcome == 'success' }}
+
   macos:
-    name: Test on macOS
+    name: Test and install on macOS
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.install == 'true'
     # Swift 6.4 comes with Xcode 27, which GitHub installs only on its image of that name. A new Swift release
     # changes this label with it, and the step that selects Xcode fails until it does.
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 75
     env:
       # Install the formulae the runner's Homebrew already knows, without the update it would run first.
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -157,15 +172,25 @@ jobs:
         id: toolchain
 
       - uses: ./.github/actions/swift-test
+        if: needs.changes.outputs.code == 'true'
         with:
           platform: macos
           llvm-version: ${{ steps.toolchain.outputs.llvm-version }}
           changed-paths: ${{ needs.changes.outputs.test-paths }}
 
+      # The installed toolchain must need no LLVM but its own, and the manifest would build against this one where the
+      # script named none.
+      - name: Remove the LLVM the tests used
+        id: remove-llvm
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && needs.changes.outputs.install == 'true' }}
+        run: brew uninstall "llvm@$LLVM_MAJOR_VERSION" "lld@$LLVM_MAJOR_VERSION"
+      - uses: ./.github/actions/install-toolchain
+        if: ${{ !cancelled() && steps.remove-llvm.outcome == 'success' }}
+
   windows:
-    name: Test on Windows ${{ matrix.name }}
+    name: Test and install on Windows ${{ matrix.name }}
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.install == 'true'
     # Each architecture builds and tests on a runner of its own, natively, from the one list of steps, so the Swift
     # and LLVM builds it pins below are the same for both. A failure on one doesn't cancel the other.
     strategy:
@@ -183,7 +208,7 @@ jobs:
             swift-arch: arm64
             llvm-host: windows-aarch64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 105
     defaults:
       run:
         shell: bash
@@ -262,77 +287,27 @@ jobs:
       # rayoc builds against the archive, and loads its LLVM-C.dll from the search path, ahead of the LLVM the
       # runner's image installs.
       - name: Use LLVM
+        id: toolchain
         run: |
           llvm=$(cygpath -m "$RUNNER_TEMP/llvm")
           echo "LLVM_PREFIX=$llvm" >> "$GITHUB_ENV"
           cygpath -w "$llvm/bin" >> "$GITHUB_PATH"
 
       - uses: ./.github/actions/swift-test
+        if: needs.changes.outputs.code == 'true'
         with:
           platform: windows
           llvm-version: ${{ steps.llvm.outputs.release }}
           build-folder: ${{ steps.build-folder.outputs.path }}
           changed-paths: ${{ needs.changes.outputs.test-paths }}
 
-  # The install script builds a toolchain and installs it as a user installs one, on each platform, and the toolchain
-  # alone then builds and runs every version's proof program, in debug and release builds. They are the only jobs
-  # that build release rayo and rayoc for the tests, since the test jobs build in debug.
-  install-linux:
-    name: Install the toolchain on Linux
-    needs: changes
-    if: needs.changes.outputs.install == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    container: swift:${{ needs.changes.outputs.swift-release }}-noble
-    steps:
-      - uses: actions/checkout@v7
-      # Swift's container holds no Python, which the script runs with, and no certificates to download over HTTPS.
-      - name: Install Python
-        run: |
-          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' \
-            > /etc/apt/apt.conf.d/80-rayo-ci
-          apt-get update
-          apt-get install -y --no-install-recommends python3 ca-certificates
+      # The installed toolchain must need no LLVM but its own, and `LLVM_PREFIX` still names this one.
+      - name: Remove the LLVM the tests used
+        id: remove-llvm
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && needs.changes.outputs.install == 'true' }}
+        run: rm -rf "$RUNNER_TEMP/llvm"
       - uses: ./.github/actions/install-toolchain
-
-  install-macos:
-    name: Install the toolchain on macOS
-    needs: changes
-    if: needs.changes.outputs.install == 'true'
-    # The image that holds Swift 6.4, as the macOS test job says.
-    runs-on: xcode-27
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/select-xcode
-      - uses: ./.github/actions/install-toolchain
-
-  install-windows:
-    name: Install the toolchain on Windows ${{ matrix.name }}
-    needs: changes
-    if: needs.changes.outputs.install == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: x64
-            runner: windows-2022
-            swift-arch: amd64
-          - name: arm64
-            runner: windows-11-arm
-            swift-arch: arm64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/windows-build-folder
-        id: build-folder
-      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
-        with:
-          swift-version: swift-${{ env.SWIFT_BUILD }}-release
-          swift-build: ${{ env.SWIFT_BUILD }}-RELEASE
-          build_arch: ${{ matrix.swift-arch }}
-      - uses: ./.github/actions/install-toolchain
+        if: ${{ !cancelled() && steps.remove-llvm.outcome == 'success' }}
         with:
           build-folder: ${{ steps.build-folder.outputs.path }}
 
@@ -356,7 +331,7 @@ jobs:
   # was cancelled, and fails then, since a skipped required check would pass.
   ci:
     name: CI
-    needs: [changes, linux, macos, windows, install-linux, install-macos, install-windows, docs]
+    needs: [changes, linux, macos, windows, docs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
