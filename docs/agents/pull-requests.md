@@ -34,14 +34,15 @@ A change that builds on an open pull request is **stacked** on it: its base is t
 
 ## Reviewing
 
-A fresh agent, apart from the author, reviews each pull request, so its reading isn't anchored on the author's account.
+**A review looks for any reason the change shouldn't land on `main`.** A fresh agent, apart from the author, reviews each pull request, so its reading isn't anchored on the author's account.
 
-- **Its prompt** gives the pull request's number, its head and its base, and nothing more. The reviewer checks out the head in a separate worktree and compares it with the base.
-- **Review the implementation.** Trace changed behavior through its callers and consumers. Check assumptions against the code, including boundary cases, error paths, regressions, and runtime cost. Look for unnecessary complexity and tests that could pass with a broken implementation. Reproduce suspected bugs where possible. Check the result against the pull request, linked issues, spec, and project conventions.
-- **Report findings** with the file, line, impact, and proposed fix. Rank each finding by severity.
-  - **blocking:** the change is wrong: it breaks what the code does, a test, or the spec;
-  - **should-fix:** it breaks a documented rule, or leaves a gap that the spec or a rule needs closed;
-  - **nit:** wording, taste, or a judgement call.
+- **Its prompt** gives the pull request's number, its head and its base, and nothing more. The reviewer checks the head out in a worktree of its own and compares it with the base. No one answers its questions.
+- **It decides what to examine.** It reads the change and the code around it, works out what could go wrong with this change in particular, and tests each of those, running the code where reading can't settle it. The pull request's description, its linked issues, the spec and the project's rules say what was intended, and the change has to meet them, but a problem that none of them mentions counts as much. No list says which kinds of problem to look for, since whatever a list left out would go unchecked.
+- **It reports each finding** with its file, line and fix, and what happens if it lands as it is, which ranks it:
+  - **blocking:** the change does harm, or fails at its purpose;
+  - **should-fix:** it breaks a rule of the project, or leaves a problem that costs more to fix later;
+  - **nit:** the change is fine without it.
+- **It then says what it examined, how, and what it couldn't check**, so a gap in the review shows. The author checks what it can of the rest, and reports what is left unchecked with the approval.
 - **Each round of fixes** goes back to that agent, continued with `SendMessage`, with the new head, its new base where a clean rebase or merge has moved it since the last round, and two lists: what the author fixed, and what the author didn't fix and why. That message is all the reviewer gets: never what to conclude, what would approve, or more argument for a reason. The reviewer reviews every commit since the head it last reviewed, comparing across such a rebase with `git range-diff` as a rebase round does, and judges each fix and each reason for itself. A change to the pull request's title or body alone is a round too, with the head unchanged.
 - **A clean rebase needs no review**, whether onto a newer base or after the pull request below it in a stack merges: where `git range-diff <old-base>..<old-head> <new-base>..<new-head>` marks every commit `=`, the pull request's own diff is unchanged, and CI passing on the new head is all it needs. Its approval carries over to the new head.
 - **A rebase that changes a commit**, as resolving a conflict does, is a round of its own. It goes to the same reviewer with the new head and base, and lists what the rebase changed; the reviewer compares the two with `git range-diff <old-base>..<old-head> <new-base>..<new-head>`. A merge of the branch's base into it, `main` or the branch below it in a stack, in place of a rebase, follows the same rule, with `--remerge-diff` added to the same command: where the commits match and the merge commit shows nothing, it merged clean and needs no round; where the merge commit shows what resolving a conflict changed, it is a round, and the reviewer checks that the pull request's own diff is otherwise unchanged.

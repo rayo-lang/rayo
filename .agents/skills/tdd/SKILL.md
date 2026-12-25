@@ -35,4 +35,4 @@ When the shape of that interface is itself in question (how deep the module is, 
 
 - **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
-- **Refactor during review.** Follow the review process in `docs/agents/pull-requests.md` after the red → green implementation cycle.
+- **Refactor while green.** Once the test passes, tidy the code it covers, and keep every test green, before the next slice.

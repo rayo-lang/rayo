@@ -7,7 +7,7 @@ Every skill lives in `.agents/skills/`, where any agent finds it. `.claude/skill
 - **This repo's own skills** include `code-comments`, `code-style`, `create-pr`, `implement-epic`, `modern-swift` and `system-design`. Edit them like any other file. Each skill may name another skill to load and link to reference material in its own folder.
 - **Copied from [`mattpocock/skills`](https://github.com/mattpocock/skills)**: every other skill, installed with `npx skills add mattpocock/skills --agent universal` and pinned by content hash in `skills-lock.json`. Their MIT license is in `.agents/skills/LICENSE-mattpocock-skills`.
 
-Skip upstream's `pr`, `ask-matt`, and `code-review` skills when installing or updating. This repo uses `create-pr` for pull requests and the review process in [pull-requests.md](pull-requests.md).
+Upstream's `pr` skill is not copied: it writes a different PR body, and `create-pr` replaces it. Nor is its `code-review`, which checks a change against the standards and the spec alone, where [a review here](pull-requests.md#reviewing) looks for any problem, nor its `ask-matt` router, which this repo doesn't use.
 
 ## Maintaining coding skills
 
@@ -18,8 +18,6 @@ State each rule once, in the skill that owns it. Keep each rule to one line. Bef
 Claude Code's `mattpocock-skills` plugin is turned off for this repo in `.claude/settings.json`, so each skill loads once, from its copy here.
 
 ## Local edits to copied skills
-
-The `implement-spec` and `tdd` skills direct reviewers to the project's pull request process.
 
 These edits bring the copies in line with the project rules in `AGENTS.md` and `docs/agents/`, or with a skill of this repo's own that runs them:
 
@@ -32,6 +30,8 @@ These edits bring the copies in line with the project rules in `AGENTS.md` and `
 - `implement/SKILL.md`: the work goes up as a pull request that a fresh reviewer reviews, round after round, until it approves, and then hands back for the merge, and a rebase that changes no commit goes back with only CI on its new head (the rules in `docs/agents/pull-requests.md`).
 - `implement/SKILL.md`: the run at the end tests what the change reaches, not the whole suite (the running-the-tests rule in `AGENTS.md`).
 - `implement/SKILL.md` and `implement/agents/openai.yaml`: the skill is model-invoked, so that `implement-epic`'s subagents can run it.
+- `implement-spec/SKILL.md`: a fresh reviewer reviews the integration branch, in place of the `code-review` skill (the rules in `docs/agents/pull-requests.md`).
+- `tdd/SKILL.md`: refactoring ends each cycle, in place of waiting for the review (the test-driven rule in `AGENTS.md`).
 
 Edit a copied skill only to bring it in line with a project rule or with a skill of this repo's own that runs it, and record the edit in this list.
 
