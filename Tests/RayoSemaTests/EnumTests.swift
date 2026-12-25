@@ -74,12 +74,15 @@ struct EnumTests {
         #expect(coveredText(issues, in: source) == ["true"])
     }
 
-    // The outer of two nested expressions gives the type that the inner one's branches must have.
+    // Where another branch of an outer expression gives a type, a nested one's branches must have it, so the outer is
+    // named. A nested one that alone gives the type is named itself.
     @Test(arguments: [
         ("when &e { .a { 1 } .b { true } }", "'when' gives Bool in one arm and Int in another"),
         ("when &e { .a { 1 } .b { } }", "'when' gives Void in one arm and Int in another"),
         ("when &e { .a { 1 } .b { if c { 2 } else { c } } }", "'when' gives Int in one arm and Bool in another"),
         ("if c { 1 } else { when &e { .a { 2 } .b { c } } }", "'if' gives Int in one branch and Bool in another"),
+        ("if c { return } else { when &e { .a { 2 } .b { c } } }", "'when' gives Bool in one arm and Int in another"),
+        ("when &e { .a { if c { 1 } else { c } } .b { return } }", "'if' gives Bool in one branch and Int in another"),
     ])
     func `an error for differing types names the expression that chooses among them`(
         value: borrowing String,

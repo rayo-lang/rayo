@@ -112,7 +112,6 @@ struct StructDeclarationTests {
         #expect(coveredText(reported, in: source) == covered)
     }
 
-    // A struct's fields are written in parentheses after its name, so the error speaks of its body alone.
     @Test(arguments: ["struct S(var a: Int) {\n", "enum S { case a\n"])
     func `a type declared in a type's body is reported as unsupported`(opening: borrowing String) {
         #expect(diagnostics("func main() {}\n\(copy opening)    struct T\n}").map(\.description) == [
