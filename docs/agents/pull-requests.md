@@ -42,7 +42,7 @@ A change that builds on an open pull request is **stacked** on it: its base is t
   - **blocking:** the change does harm, or fails at its purpose;
   - **should-fix:** it breaks a rule of the project, or leaves a problem that costs more to fix later;
   - **nit:** the change is fine without it.
-- **It then says what it examined, how, and what it couldn't check**, so a gap in the review shows. The author checks what it can of the rest, and reports what is left unchecked with the approval.
+- **It then says what it examined, how, and what it couldn't check**, so a gap in the review shows. Once the review approves, the author checks what it can of the rest, and reports what is still unchecked to whoever gave it the work.
 - **Each round of fixes** goes back to that agent, continued with `SendMessage`, with the new head, its new base where a clean rebase or merge has moved it since the last round, and two lists: what the author fixed, and what the author didn't fix and why. That message is all the reviewer gets: never what to conclude, what would approve, or more argument for a reason. The reviewer reviews every commit since the head it last reviewed, comparing across such a rebase with `git range-diff` as a rebase round does, and judges each fix and each reason for itself. A change to the pull request's title or body alone is a round too, with the head unchanged.
 - **A clean rebase needs no review**, whether onto a newer base or after the pull request below it in a stack merges: where `git range-diff <old-base>..<old-head> <new-base>..<new-head>` marks every commit `=`, the pull request's own diff is unchanged, and CI passing on the new head is all it needs. Its approval carries over to the new head.
 - **A rebase that changes a commit**, as resolving a conflict does, is a round of its own. It goes to the same reviewer with the new head and base, and lists what the rebase changed; the reviewer compares the two with `git range-diff <old-base>..<old-head> <new-base>..<new-head>`. A merge of the branch's base into it, `main` or the branch below it in a stack, in place of a rebase, follows the same rule, with `--remerge-diff` added to the same command: where the commits match and the merge commit shows nothing, it merged clean and needs no round; where the merge commit shows what resolving a conflict changed, it is a round, and the reviewer checks that the pull request's own diff is otherwise unchanged.
@@ -50,7 +50,7 @@ A change that builds on an open pull request is **stacked** on it: its base is t
 
 ## Merging
 
-**A pull request merges as one squashed commit, once CI passes on the head its reviewer approved.** As soon as the review approves, turn on auto-merge for that head, so GitHub merges it when CI passes and no one waits on CI:
+**A pull request merges as one squashed commit, once CI passes on the head its reviewer approved.** As soon as the review approves, and the author has checked what it can of what the reviewer couldn't, turn on auto-merge for that head, so GitHub merges it when CI passes and no one waits on CI:
 
 ```sh
 gh pr merge <N> -R rayo-lang/rayo --auto --squash --match-head-commit <approved head> \
