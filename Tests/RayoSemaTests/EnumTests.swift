@@ -557,6 +557,73 @@ struct EnumTests {
     }
 
     @Test(arguments: [
+        ("shared", ErrorCode.changeOfBorrowedParameter(name: "shared", type: "Mode")),
+        ("lamp.mode", .changeOfLetField(field: "mode")),
+        ("modes[0]", .mutableOfLet(name: "modes")),
+        ("borrowed", .mutableOfReferenceLet(name: "borrowed")),
+        ("made()", .assignToTemporary(temporary: "made()")),
+    ])
+    func `a match can't take a read-only place or a call's result for change`(
+        subject: borrowing String,
+        expected: borrowing ErrorCode,
+    ) {
+        let source = """
+            enum Mode { case off, on(Int) }
+            struct Lamp(let mode: Mode)
+            func made() -> Mode { .on(1) }
+            func f(_ shared: &Mode, _ lamp: mutable &Lamp) {
+                let modes: [2 of Mode] = [.off, .on(1)]
+                ref let borrowed = &modes[1]
+                when mutable \(copy subject) { .on(n) { n = 2 } .off {} }
+            }
+            """
+        #expect(errors(source) == [copy expected])
+    }
+
+    @Test(arguments: ["h.damage = 2", "h.damage += 1"])
+    func `a payload can't change under a match that only borrows its subject`(change: borrowing String) {
+        let source = """
+            struct Hit(var damage: Int)
+            enum Event { case hit(Hit), none }
+            func f(_ e: mutable &Event) { when &e { .hit(h) { \(copy change) } .none {} } }
+            """
+        #expect(errors(source) == [.changeOfPartOfLet(name: "h")])
+    }
+
+    @Test(arguments: ["consume h", "copy h", "Hit(damage: 1)"])
+    func `a case takes a payload that is moved, copied or made in place, as a struct takes a field`(
+        payload: borrowing String,
+    ) {
+        #expect(errors(making("Event.hit(\(copy payload))", as: "Event")) == [])
+        #expect(errors(making("Box(hit: \(copy payload))", as: "Box")) == [])
+    }
+
+    @Test(arguments: [
+        ("Event.hit(h)", "Event", "Event.hit"),
+        (".hit(h)", "Event", "hit"),
+        ("Box(hit: h)", "Box", "Box"),
+    ])
+    func `a place given bare to a case is reported as one given to a struct is`(
+        value: borrowing String,
+        type: borrowing String,
+        callee: borrowing String,
+    ) {
+        #expect(errors(making(value, as: type)).map(\.message) == [
+            "'\(copy callee)' takes a Hit; write 'consume h' or 'copy h'",
+        ])
+    }
+
+    /// A program whose `f` makes `value`, of the type `type`, from the `Hit` that `h` owns.
+    private func making(_ value: borrowing String, as type: borrowing String) -> String {
+        """
+        struct Hit(var damage: Int)
+        struct Box(var hit: Hit)
+        enum Event { case hit(Hit), none }
+        func f(_ h: Hit) { let made: \(copy type) = \(copy value); _ = consume made }
+        """
+    }
+
+    @Test(arguments: [
         ("E.off()", ErrorCode.calledEmptyCase(name: "off")),
         (".off()", .calledEmptyCase(name: "off")),
         ("E.on(1)", .argumentLabel(expected: .label("n"), found: .none)),
@@ -572,6 +639,52 @@ struct EnumTests {
         let source = "enum E { case off, on(n: Int) }\nfunc f() -> E { \(value) }"
         let wanted = [consume expected]
         #expect(errors(source) == wanted)
+    }
+
+    // The place gives the case its type even where it can't change.
+    @Test(arguments: [
+        ("shared = .off", ErrorCode.changeOfBorrowedParameter(name: "shared", type: "Mode")),
+        ("lamp.mode = .on(2)", .changeOfLetField(field: "mode")),
+        ("modes[0] = .off", .changeOfPartOfLet(name: "modes")),
+        ("when consume slot { .holds(m) { m = .off } }", .reassignedPayload(name: "m")),
+        ("shared = if flag { .off } else { .on(1) }", .changeOfBorrowedParameter(name: "shared", type: "Mode")),
+    ])
+    func `a case given to a place that can't change reports the place alone`(
+        statement: borrowing String,
+        expected: borrowing ErrorCode,
+    ) {
+        #expect(errors(assigning(statement)) == [copy expected])
+    }
+
+    @Test func `a plain method that assigns a case to 'self' reports 'self' alone`() {
+        #expect(errors("enum Mode { case off, on\nfunc stop() { self = .off } }") == [.changeOfSelfInPlainMethod])
+    }
+
+    @Test(arguments: [
+        ("shared = .dim", ErrorCode.noSuchMember(type: "Mode", name: "dim")),
+        ("shared = .on(true)", .typeMismatch(expected: "Int", found: "Bool")),
+        ("shared = .on(missing)", .notDeclared(name: "missing")),
+        ("shared = 1", .typeMismatch(expected: "Mode", found: "Int")),
+    ])
+    func `a mistake in a value is reported beside the place that can't take it`(
+        statement: borrowing String,
+        expected: borrowing ErrorCode,
+    ) {
+        let refused = ErrorCode.changeOfBorrowedParameter(name: "shared", type: "Mode")
+        #expect(errors(assigning(statement)) == [refused, copy expected])
+    }
+
+    /// A program whose `f` runs `statement` beside places that can't change.
+    private func assigning(_ statement: borrowing String) -> String {
+        """
+        enum Mode { case off, on(Int) }
+        enum Slot { case holds(Mode) }
+        struct Lamp(let mode: Mode)
+        func f(_ shared: &Mode, _ lamp: Lamp, _ slot: Slot, _ flag: Bool) {
+            let modes: [2 of Mode] = [.off, .on(1)]
+            \(copy statement)
+        }
+        """
     }
 
     @Test(arguments: [

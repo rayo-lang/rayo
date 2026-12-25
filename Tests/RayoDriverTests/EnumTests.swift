@@ -156,6 +156,37 @@ struct EnumTests {
     }
 
     @Test(arguments: [["--debug"], ["--release"]])
+    func `a method matches 'self' to change it in place or to take its payload`(mode: consuming [String]) {
+        let source = """
+            struct Hit(var damage: Int)
+            enum Event {
+                case idle, hit(Hit)
+                mutating func grow() {
+                    when mutable self {
+                        .hit(h) { h.damage *= 2 }
+                        .idle { self = .hit(Hit(damage: 3)) }
+                    }
+                }
+                consuming func taken() -> Hit {
+                    when consume self {
+                        .hit(h) { consume h }
+                        .idle { Hit(damage: 0) }
+                    }
+                }
+            }
+            func main() {
+                var event = Event.idle
+                event.grow()
+                event.grow()
+                let hit = (consume event).taken()
+                print(hit.damage)
+                print(Event.idle.taken().damage)
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "6\n0\n", errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
     func `guards run only after a matching pattern and stop at the first success`(mode: consuming [String]) {
         let source = """
             enum Event { case idle, delta(Int) }
