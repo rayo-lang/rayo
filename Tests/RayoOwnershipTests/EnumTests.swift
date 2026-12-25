@@ -132,16 +132,4 @@ struct EnumTests {
             "\(copy message); write 'copy' before it to take a copy",
         ])
     }
-
-    @Test func `a payload's name can't be assigned under a match that borrows a subject that can't change`() throws {
-        let source = """
-            enum Mode { case off, on(Int) }
-            func main() {
-                let m = Mode.on(1)
-                when &m { .on(n) { n = 2 } .off {} }
-                _ = consume m
-            }
-            """
-        #expect(try diagnostics(in: source).map(\.code) == [.letAssignedTwice(name: "n")])
-    }
 }

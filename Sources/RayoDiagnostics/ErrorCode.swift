@@ -598,6 +598,9 @@ public enum ErrorCode: Sendable, Hashable {
         "'{name}' refers to a part of '&{place}', so it can't change; write 'mutable {place}' as the subject")
     case changeThroughSharedSubject(name: String, place: String)
 
+    @Code(436, error: "'{name}' refers to a part of '&{place}', so it can't change")
+    case changeOfSharedPart(name: String, place: String)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")

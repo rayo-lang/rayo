@@ -43,13 +43,11 @@ extension FunctionLowering {
 
         // A `break` goes to the innermost loop's exit.
         case .breakStmt:
-            let loop = innermostLoop
-            keepSubjects(of: [loop])
-            jump(with: .goto(loop.exit))
+            jump(to: innermostLoop.exit)
 
         // A `continue` goes on to the innermost loop's next pass, which still has the loop's subject.
         case .continueStmt:
-            jump(with: .goto(innermostLoop.next))
+            jump(to: innermostLoop.next)
 
         // A `return` leaves the function.
         case .returnStmt(let value):
@@ -95,26 +93,27 @@ extension FunctionLowering {
         compute(value, into: Destination(Place(root: .local(local)), at: range))
     }
 
-    /// Leaves the function with `value`, and every loop around with it.
+    /// Leaves the function with `value`, and all the code that holds a place with it.
     private mutating func lowerReturn(_ value: consuming CheckedExpr?) {
-        // Take the result out of the subject of a loop before the subject is used again, which ends the borrow of the
-        // loop's name.
+        // Take the result out of a held place before the place is used again, which ends the borrows of its parts. A
+        // temporary has the result already.
         let type = value?.type
         var result = value.flatMap { returnedOperand(of: $0) }
-        if let operand = result, let type, let range = value?.range, loops.contains(where: { $0.subject != nil }) {
+        if let operand = result, let type, let range = value?.range, !heldPlaces.isEmpty, !readsTemporary(operand) {
             result = readNow(operand, of: type, at: range)
         }
 
-        // Leave the loops, and return.
-        keepSubjects(of: loops.reversed())
-        jump(with: .return(result))
+        // Leave what holds each place, and return.
+        keepHeldPlaces(downTo: 0)
+        leave(with: .return(result))
     }
 
-    /// Uses the subject of each of `loops`, those that a jump leaves, so each stays borrowed until its loop ends.
-    private mutating func keepSubjects(of loops: consuming [Loop]) {
-        for subject in loops.compactMap(\.subject) {
-            keepAlive(subject.place, at: subject.range)
+    /// Whether `operand` is the whole value of a temporary that lowering made.
+    private func readsTemporary(_ operand: borrowing Operand) -> Bool {
+        guard let place = operand.place, place.steps.isEmpty, case .local(let local) = place.root else {
+            return false
         }
+        return builder.isTemporary(local)
     }
 
     /// Reads `place`, the subject of a match or a loop, and drops what it reads. The subject must then hold a value,
@@ -123,17 +122,23 @@ extension FunctionLowering {
         builder.emit(.operand(.read(consume place, at: range)), into: nil, range: range)
     }
 
+    /// Goes to `target`, and leaves the code that holds a place which `target` doesn't.
+    private mutating func jump(to target: consuming JumpTarget) {
+        keepHeldPlaces(downTo: target.heldCount)
+        leave(with: .goto(target.block))
+    }
+
+    /// Uses each held place but the first `count`, the innermost first, so that each is borrowed until a jump leaves
+    /// the code that holds it, and the borrows of its parts have ended by then.
+    private mutating func keepHeldPlaces(downTo count: consuming Int) {
+        for held in heldPlaces.dropFirst(count).reversed() {
+            keepAlive(held.place, at: held.range)
+        }
+    }
+
     /// Ends the current block with `terminator`, which jumps away from it, and goes on in a block of its own that no
     /// path reaches, where the code after the jump is lowered.
-    private mutating func jump(with terminator: consuming Terminator) {
-        // A return leaves all guards. A break or continue may stay inside an outer guard.
-        for subject in guardSubjects.reversed() {
-            if case .goto = terminator, subject.loopDepth < loops.count {
-                break
-            }
-            keepAlive(subject.place, at: subject.range)
-        }
-
+    private mutating func leave(with terminator: consuming Terminator) {
         let unreached = builder.newBlock()
         builder.end(with: terminator, continuingIn: unreached)
     }
@@ -170,7 +175,11 @@ extension FunctionLowering {
         builder.end(with: test, continuingIn: bodyBlock)
 
         // Lower the body with this loop innermost, so its `break` goes to `exit` and its `continue` to `header`.
-        loops.append(Loop(next: header, exit: exit))
+        let heldCount = heldPlaces.count
+        loops.append(Loop(
+            next: JumpTarget(block: header, heldCount: heldCount),
+            exit: JumpTarget(block: exit, heldCount: heldCount),
+        ))
         lower(body)
         loops.removeLast()
 

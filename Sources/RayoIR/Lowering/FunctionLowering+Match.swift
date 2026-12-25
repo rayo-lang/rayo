@@ -202,9 +202,9 @@ extension FunctionLowering {
         on subject: borrowing MatchSubject,
     ) -> Operand {
         // A jump out of the guard keeps the subject too.
-        guardSubjects.append((subject.place, subject.range, loops.count))
+        heldPlaces.append(HeldPlace(place: subject.place, range: subject.range))
         let holds = readNow(operand(of: condition), of: .bool, at: condition.range)
-        guardSubjects.removeLast()
+        heldPlaces.removeLast()
 
         // Use the subject after the guard, so nothing in the guard may change it.
         keepAlive(subject.place, at: subject.range)

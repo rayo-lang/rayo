@@ -64,9 +64,9 @@ struct SubjectHolder {
             return nil
         }
 
-        // Keep the place whose mark a change through the name needs, for the error to name.
-        if let place = subject.changeablePlace {
-            names.noteSubject(place, lentTo: local)
+        // Keep what a `&` lends, for the error on a change through the name.
+        if let shared = subject.shared {
+            names.noteSubject(shared, lentTo: local)
         }
         return local
     }
@@ -74,19 +74,19 @@ struct SubjectHolder {
     /// The subject that borrows what `borrow` lends. A temporary has no place of its own to stay in, so the local
     /// holds it, and still lends its parts to the names.
     private func subject(borrowing borrow: borrowing LentPlace) -> HeldSubject? {
-        // Refer to a place that lasts as long as the statement.
-        guard borrow.place.liesInTemporary else {
-            var lent = held(borrow.placeExpression(as: .borrow), kind: .refLet)
-            if borrowAllowed(for: borrow.place) == .mutable {
-                lent?.changeablePlace = expressions.module.diagnosticText(at: borrow.place.range)
-            }
-            return lent
-        }
+        // Refer to a place that lasts as long as the statement, or hold a temporary and lend its parts as that place's
+        // are lent.
+        let isTemporary = borrow.place.liesInTemporary
+        let use = isTemporary ? PlaceUse.lend : .borrow
+        var subject = held(borrow.placeExpression(as: use), kind: isTemporary ? .let : .refLet)
+        subject?.partKind = .refLet
 
-        // Hold a temporary, and lend its parts as a borrowed place's are lent.
-        var temporary = held(borrow.placeExpression(as: .lend), kind: .let)
-        temporary?.partKind = .refLet
-        return temporary
+        // Say what the names refer to parts of.
+        subject?.shared = SharedSubject(
+            text: expressions.module.diagnosticText(at: borrow.place.range),
+            canLendForChange: borrowAllowed(for: borrow.place) == .mutable,
+        )
+        return subject
     }
 
     /// The strongest borrow of `place` that a subject may take.

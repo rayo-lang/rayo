@@ -83,9 +83,19 @@ struct ArrayLoopTests {
         #expect(expected.message.contains("'mutable enemies'"))
     }
 
-    @Test func `a change through a name that a '&' lends doesn't say to write 'mutable' where that can't be`() {
-        let found = errors(ofLoop: "for x in &e { x.hp = 0 }", taking: "_ e: &[3 of Enemy]")
-        #expect(found == [.changeOfPartOfLet(name: "x")])
+    @Test(arguments: ["x.hp = 0", "x.hp -= 1", "x = Enemy(hp: 1, armor: 0)", "heal(mutable x)"])
+    func `a change through a name that a '&' lends doesn't say to write 'mutable' where that can't be`(change: String) {
+        let expected = ErrorCode.changeOfSharedPart(name: "x", place: "e")
+        #expect(errors(ofLoop: "for x in &e { \(change) }", taking: "_ e: &[3 of Enemy]") == [expected])
+        #expect(!expected.message.contains("mutable"))
+    }
+
+    @Test func `a name that a '&' lends of what another one lends is no 'let'`() {
+        let nested = "for r in &grid { for n in &r { n = 1 } }"
+        let setup = "var grid = [[1, 2], [3, 4]]\ngrid[0][0] = 5"
+        #expect(errors(ofLoop: nested, after: setup) == [.changeOfSharedPart(name: "n", place: "r")])
+        let ofTemporary = errors(ofLoop: "for x in &makeEnemies() { x.hp = 0 }")
+        #expect(ofTemporary == [.changeOfSharedPart(name: "x", place: "makeEnemies()")])
     }
 
     @Test func `a change of an element's 'let' field is reported as that, whatever the mark`() {

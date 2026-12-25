@@ -110,6 +110,32 @@ struct ArrayLoopTests {
         #expect(try errors(in: source) == [])
     }
 
+    @Test(arguments: ["&e", "mutable e"], ["return 5", "return n", "break", "continue"])
+    func `a jump out of a guard leaves the match before the loop around it`(subject: String, jump: String) throws {
+        // The outer loop's name is lent again by the inner one, and the inner one's by the match.
+        let source = """
+            enum Event { case hit(Int), none }
+            func main() {
+                var events = [[Event.hit(1), .none], [.none, .hit(2)]]
+                let n = first(mutable events)
+                show(n)
+            }
+            func first(_ events: mutable &[2 of [2 of Event]]) -> Int {
+                for row in mutable events {
+                    for e in mutable row {
+                        when \(subject) {
+                            .hit(n) where if n == 1 { \(jump) } else { true } { show(n) }
+                            .hit(_) {}
+                            .none {}
+                        }
+                    }
+                }
+                return 0
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
     @Test func `a loop inside another changes the elements of the one around`() throws {
         let body = """
             var grid = [[1, 2], [3, 4]]

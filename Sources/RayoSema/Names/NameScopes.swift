@@ -18,9 +18,8 @@ final class NameScopes {
     /// Whether the block that declares each local, or the parameters' scope for a parameter, hasn't ended yet,
     /// indexed by `LocalID`.
     private var localsInScope: [Bool] = []
-    /// The place that a statement lends with `&` to each local that names a part of it, as the source writes the place,
-    /// where `mutable` could lend it too.
-    private var sharedSubjects: [LocalID: String] = [:]
+    /// What a statement lends with `&` to each local that names a part of it.
+    private var sharedSubjects: [LocalID: SharedSubject] = [:]
     /// What each name in scope stands for in the innermost block that declares it.
     private var entries: [String: ScopeEntry] = [:]
     /// The declarations of each enclosing block, innermost last, inside the scope of the function's parameters, each
@@ -45,14 +44,13 @@ final class NameScopes {
         locals[local.index]
     }
 
-    /// Notes that `local` names a part of `place`, which a statement lends with `&` where `mutable` could lend it too.
-    func noteSubject(_ place: consuming String, lentTo local: consuming LocalID) {
-        sharedSubjects[local] = place
+    /// Notes that `local` names a part of `subject`.
+    func noteSubject(_ subject: consuming SharedSubject, lentTo local: consuming LocalID) {
+        sharedSubjects[local] = subject
     }
 
-    /// The place that a statement lends with `&` to `local`, which names a part of it, or nil where there is none that
-    /// `mutable` could lend.
-    func changeableSubject(lentTo local: borrowing LocalID) -> String? {
+    /// What a statement lends with `&` to `local`, which names a part of it, or nil for any other local.
+    func sharedSubject(lentTo local: borrowing LocalID) -> SharedSubject? {
         sharedSubjects[copy local]
     }
 

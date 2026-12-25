@@ -73,7 +73,7 @@ extension FunctionLowering {
         builder.end(with: .branch(holds, then: pass, otherwise: exit), continuingIn: pass)
 
         // Run the pass and count it, and leave once the counter is at its end.
-        lowerPass(of: loop, in: passes, goingTo: Loop(next: next, exit: exit, subject: passes.subject))
+        lowerPass(of: loop, in: passes, goingOnTo: next, exitingTo: exit)
         increaseCounter(of: passes)
         let holdsMore = compareCounter(of: passes, .less)
         builder.end(with: .branch(holdsMore, then: pass, otherwise: exit), continuingIn: exit)
@@ -92,7 +92,7 @@ extension FunctionLowering {
         builder.end(with: .branch(holds, then: pass, otherwise: exit), continuingIn: pass)
 
         // Run the pass, and leave after the one at the end.
-        lowerPass(of: loop, in: passes, goingTo: Loop(next: next, exit: exit, subject: passes.subject))
+        lowerPass(of: loop, in: passes, goingOnTo: next, exitingTo: exit)
         let isLast = compareCounter(of: passes, .equal)
         builder.end(with: .branch(isLast, then: exit, otherwise: step), continuingIn: step)
 
@@ -101,32 +101,40 @@ extension FunctionLowering {
         builder.end(with: .goto(pass), continuingIn: exit)
     }
 
-    /// Lowers one pass of `loop`, at the value that the counter of `passes` has come to, and goes on in the block that
-    /// `blocks` names for the next pass.
+    /// Lowers one pass of `loop`, at the value that the counter of `passes` has come to, and goes on in `next`. A
+    /// `break` goes to `exit`.
     private mutating func lowerPass(
         of loop: borrowing CheckedForLoop,
         in passes: borrowing Passes,
-        goingTo blocks: consuming Loop,
+        goingOnTo next: borrowing BlockID,
+        exitingTo exit: borrowing BlockID,
     ) {
         // Give the name its value.
         if let name = loop.name {
             declare(name, for: passes.value, of: passes.valueType)
         }
 
+        // Hold the array that the loop goes over until the pass ends. Only a jump out of the loop leaves it.
+        let exitTarget = JumpTarget(block: copy exit, heldCount: heldPlaces.count)
+        if let subject = passes.subject {
+            heldPlaces.append(subject)
+        }
+        loops.append(Loop(next: JumpTarget(block: copy next, heldCount: heldPlaces.count), exit: exitTarget))
+
         // Skip the body where the condition fails. A jump in either belongs to this loop.
-        loops.append(copy blocks)
         if let condition = loop.condition {
             let body = builder.newBlock()
             let holds = operand(of: condition)
-            builder.end(with: .branch(holds, then: body, otherwise: blocks.next), continuingIn: body)
+            builder.end(with: .branch(holds, then: body, otherwise: copy next), continuingIn: body)
         }
         lower(loop.body)
         loops.removeLast()
 
-        // Go on to the next pass. The array it goes over stays borrowed until then, whatever the body used of it.
-        builder.end(with: .goto(blocks.next), continuingIn: blocks.next)
-        if let subject = blocks.subject {
+        // Go on to the next pass. The array stays borrowed until then, whatever the body used of it.
+        builder.end(with: .goto(copy next), continuingIn: copy next)
+        if let subject = passes.subject {
             keepAlive(subject.place, at: subject.range)
+            heldPlaces.removeLast()
         }
     }
 
