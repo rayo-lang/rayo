@@ -68,6 +68,14 @@ struct ValueTypeTests {
         }
     }
 
+    @Test func `a Float and a Double are LLVM's float and double`() throws {
+        try withTypes(of: []) { types in
+            #expect(types.llvmType(.scalar(.float)).text == "float")
+            #expect(types.llvmType(.scalar(.double)).text == "double")
+            #expect(types.smallValueScalars(of: .scalar(.float)) == [Scalar(steps: [], type: .scalar(.float))])
+        }
+    }
+
     @Test func `a function that returns nothing returns LLVM's void`() throws {
         try withTypes(of: []) { types in
             #expect(types.llvmType(.void).isVoid)

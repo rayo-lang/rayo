@@ -89,7 +89,9 @@ extension FunctionLowering {
         // An integer is a constant operand.
         case .integerLiteral(let value, let type):
             .constant(.integer(value, type))
-        // So is a Bool.
+        // So are a float and a Bool.
+        case .floatLiteral(let value, let type):
+            .constant(.float(value, type))
         case .boolLiteral(let value):
             .constant(.bool(value))
         // A place written on its own is read where its position copies its value or is lent it, and moved out of
@@ -225,6 +227,7 @@ extension FunctionLowering {
         // A constant or a place is an operand as it is, and so is `&&`, `||`, an `if` or a match, which lowers to
         // branches, and a block, which runs its statements first.
         case .integerLiteral,
+            .floatLiteral,
             .boolLiteral,
             .place,
             .arrayCount,

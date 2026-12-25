@@ -100,9 +100,32 @@ enum CheckedValue {
 
     /// The one type that values standing side by side, such as an array literal's elements or an `if`'s branches,
     /// settle to where their position gives none, from each value's own type and its type or default. The first type
-    /// a value fixes wins, so an untyped value takes the typed values' type; where none fixes one, the first default
-    /// among them does. Nil where no value gives a type.
+    /// a value fixes wins, so an untyped value takes the typed values' type. Where none fixes one, the first default
+    /// among them does, or `Double` in place of `Int` where another defaults to it. Nil where no value gives a type.
     static func agreedType(of values: [(type: RayoType?, typeOrDefault: RayoType?)]) -> RayoType? {
-        values.lazy.compactMap(\.type).first ?? values.lazy.compactMap(\.typeOrDefault).first
+        // A fixed type rules.
+        if let fixed = values.lazy.compactMap(\.type).first {
+            return fixed
+        }
+
+        // An integer literal is a float too, and a float literal is no integer, so a Double default takes both.
+        let defaults = values.compactMap(\.typeOrDefault)
+        guard let first = defaults.first else {
+            return nil
+        }
+        return defaults.dropFirst().reduce(first) { sharedDefault(of: $0, $1) }
+    }
+
+    /// The type that two values settle to together, where they default to `left` and to `right`: `left`, but with a
+    /// Double in place of each Int where `right` has one.
+    private static func sharedDefault(of left: RayoType, _ right: RayoType) -> RayoType {
+        switch (left, right) {
+        case (.scalar(.int), .scalar(.double)):
+            right
+        case (.array(let count, let element), .array(let otherCount, let other)) where count == otherCount:
+            .array(count: count, element: sharedDefault(of: element, other))
+        default:
+            left
+        }
     }
 }

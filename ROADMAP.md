@@ -158,6 +158,7 @@ v0.8 adds:
 - the compile errors for a loop name assigned as a whole, and for a change through a `ref let` name, which names `mutable`;
 - the compile errors for `mutable` of a subject that isn't changeable, and for `consume` of one that can't be moved from ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from));
 - `Float` and `Double`, each implicitly copyable as `Int` is, with float and integer literals typed by context, and a float literal that nothing gives another type as a `Double` ([04](docs/spec/04-types/numbers-and-math.md#numbers));
+- the compile error for a float literal too large for its type ([04](docs/spec/04-types/collections.md#literals));
 - the arithmetic operators `+`, `-`, `*` and `/`, unary `-`, and the comparisons on two values of one floating-point type, each one IEEE 754 operation ([04](docs/spec/04-types/numbers-and-math.md#floating-point));
 - the conversions between a float and an integer, and between `Float` and `Double`, each written, as `Double(i)`, `Float(d)` and `Int(f)`, with the panics of a float that converts to no integer ([04](docs/spec/04-types/numbers-and-math.md#conversions), [04](docs/spec/04-types/numbers-and-math.md#float-to-integer-panics)).
 
@@ -199,6 +200,7 @@ Declarations and types:
 - an enum's raw type and raw values, with `E(rawValue:)`, which returns an optional ([04](docs/spec/04-types/enums.md#enums)): v0.7 numbers an enum's cases from 0 itself;
 - an enum's own `init`, an enum with no cases, and `@nonexhaustive` ([04](docs/spec/04-types/enums.md#enums)): v0.7 makes an enum's value only by naming a case;
 - expression patterns, as `0..<10` or `maxHp`, on a subject of any type, and type patterns, as `e as ParseError` ([04](docs/spec/04-types/enums.md#matching-with-when-and-choosing-with-if)): v0.7's `when` takes an enum as its subject and matches it with case patterns alone;
+- a float literal as a pattern, as in `.circle(0.5)` ([04](docs/spec/04-types/enums.md#matching-with-when-and-choosing-with-if)): v0.7 compares a payload with an integer or a `Bool` literal alone;
 - untagged unions ([04](docs/spec/04-types/enums.md#untagged-unions));
 - `Half`, and the implicit widening of a floating-point type to a wider one and of an integer to a float ([04](docs/spec/04-types/numbers-and-math.md#conversions)): v0.4 widens an integer type to another alone, and v0.8 builds `Float` and `Double` with each conversion written;
 - `Int.min`, `Int.max`, `min` and `max` ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members), [05](docs/spec/05-protocols-generics-and-closures/operators.md#equality-and-ordering)): v0.1 to v0.4 build the integer types without them;

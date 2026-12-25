@@ -194,9 +194,11 @@ extension Parser {
 
     private mutating func parsePrimary() throws(ParseFailure) -> Expr {
         switch current.kind {
-        // An integer literal is the whole expression.
+        // A number literal is the whole expression.
         case .intLiteral(let magnitude):
             Expr(kind: .intLiteral(magnitude), location: advance().location)
+        case .floatLiteral(let digits):
+            Expr(kind: .floatLiteral(digits), location: advance().location)
 
         // So is `true` or `false`.
         case .keyword(let keyword) where keyword == .true || keyword == .false:
@@ -241,6 +243,12 @@ extension Parser {
 
     /// After the `.` at `start`: the implicit member's name.
     private mutating func parseImplicitMember(from start: borrowing SourceLocation) throws(ParseFailure) -> Expr {
+        // Digits name only a tuple's member, which has a base. In `.5` they are a float that lacks its first digits.
+        if case .intLiteral = current.kind {
+            throw fail(ErrorCode.missingMemberName)
+        }
+
+        // Any other member's name names an implicit member.
         let identifier = try parseMemberName()
         return Expr(kind: .name(.implicit, consume identifier), location: location(from: start))
     }

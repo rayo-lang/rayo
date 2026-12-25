@@ -289,6 +289,7 @@ private extension CheckedExpr {
         case .block(_, let value):
             value?.handedPlaces ?? []
         case .integerLiteral,
+            .floatLiteral,
             .boolLiteral,
             .copy,
             .consume,

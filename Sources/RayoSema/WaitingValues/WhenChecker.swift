@@ -435,7 +435,7 @@ struct WhenChecker: ~Copyable {
             return .any
         // A literal matches the value it is equal to.
         case .boolLiteral,
-            _ where part.isIntegerLiteral:
+            _ where part.numberLiteral != nil:
             return addLiteral(part, of: type, to: &pattern)
         // Any other part is the pattern of an enum the payload holds.
         default:
@@ -458,6 +458,12 @@ struct WhenChecker: ~Copyable {
         of type: borrowing RayoType,
         to pattern: inout Pattern,
     ) -> CheckedPattern? {
+        // No pattern compares floats, whether the literal or the part is one.
+        guard part.numberLiteral != .float, !type.isFloatingPoint else {
+            errors.report(.floatPattern, at: part.location)
+            return nil
+        }
+
         // The literal must be a value of the part's type.
         guard let literal = expressions.check(copy part, expecting: Expectation(copy type, at: .operand)) else {
             return nil

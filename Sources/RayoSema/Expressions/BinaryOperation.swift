@@ -60,3 +60,22 @@ extension AssignOperator {
         }
     }
 }
+
+extension ArithmeticOperator {
+    /// The operator as the source writes it between two operands.
+    var spelling: String {
+        let op: BinaryOperator = switch self {
+        case .add:
+            .add
+        case .subtract:
+            .subtract
+        case .multiply:
+            .multiply
+        case .divide:
+            .divide
+        case .remainder:
+            .remainder
+        }
+        return op.rawValue
+    }
+}

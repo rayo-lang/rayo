@@ -81,8 +81,10 @@ struct ExternFunctionTests {
         ("extern(c) func f(_ x: mutable &Int)", "mutable &Int"),
         ("struct P(var x: Int)\nextern(c) func f() -> P", "P"),
         ("extern(c) func f() -> [2 of Bool]", "[2 of Bool]"),
+        ("extern(c) func f(_ x: Float)", "Float"),
+        ("extern(c) func f() -> Double", "Double"),
     ])
-    func `a parameter or result that is a struct, a reference or an inline array is an error that names the type`(
+    func `a parameter or result of a type that no C function is given yet is an error that names the type`(
         declaration: String, type: String,
     ) {
         let reported = diagnostics(program(declaration))
@@ -92,9 +94,9 @@ struct ExternFunctionTests {
         ])
     }
 
-    @Test func `a 'Float' is no type rayoc knows, so an 'extern(c)' function can't name it`() {
-        #expect(errors(program("extern(c) func sqrtf(_ x: Float) -> Float")) == [
-            .notAType(name: "Float"), .notAType(name: "Float"),
+    @Test func `an 'extern(c)' function can't name a type that nothing declares`() {
+        #expect(errors(program("extern(c) func f(_ x: Half) -> Half")) == [
+            .notAType(name: "Half"), .notAType(name: "Half"),
         ])
     }
 

@@ -74,6 +74,9 @@ private let signatures = """
         p.take(1)
         let other = Other()
         other.make()
+        let float: Float = 1
+        h(float)
+        h(1.5)
     }
     struct Pair(var a: Int, var b: Int) {
         static func make() {}
@@ -105,6 +108,8 @@ private let signatures = """
     func f(_ x: Int8, _ y: UInt64) {}
     func f(_ x: Int, by y: &Pair) {}
     func move(_ pair: &Pair, to buffer: mutable &[3 of *Int8]) {}
+    func h(_ x: Float) {}
+    func h(_ x: Double) {}
     func swap(_ x: mutable &Pair, _ y: mutable &Pair) {}
     func g(_ x: [2 of Int], _ y: [2 of Int], _ z: *[2 of Int]) {}
     """
@@ -161,6 +166,7 @@ struct MangledSymbolTests {
         ("main.print(_: Int)", "std.print(_: Int)"),
         // Overloads of one name, by type and by label.
         ("main.print(_: Int)", "main.print(_: Bool)"),
+        ("main.h(_: Float)", "main.h(_: Double)"),
         ("main.f(a: Int)", "main.f(b: Int)"),
         // Overloads by how a parameter takes its argument.
         ("main.f(_: Int)", "main.f(_: &Int)"),
@@ -201,6 +207,8 @@ struct MangledSymbolTests {
         // Every type is spelled by its module and its name: a scalar, an array and a pointer as std's types.
         ("main.f(_: UInt, _: Bool)", ".Y4mainF1f0N3std4UIntE0NB9_4BoolEE"),
         ("main.f(_: Int8, _: UInt64)", ".Y4mainF1f0N3std4Int8E0NB9_6UInt64EE"),
+        ("main.h(_: Float)", ".Y4mainF1h0N3std5FloatEE"),
+        ("main.h(_: Double)", ".Y4mainF1h0N3std6DoubleEE"),
         ("main.f(_: Int, by: &Pair)", ".Y4mainF1f0N3std3IntE2byRNB_4PairEE"),
         (
             "main.move(_: &Pair, to: mutable &[3 of *Int8])",

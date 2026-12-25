@@ -3,11 +3,14 @@ import RayoDiagnostics
 import RayoSource
 import RayoSyntax
 
-/// A value with no type of its own until one settles it: an integer literal, or a negation or arithmetic on untyped
+/// A value with no type of its own until one settles it: a number literal, or a negation or arithmetic on untyped
 /// values.
 indirect enum UntypedValue {
     /// An integer's magnitude and sign before the checker chooses its type.
     case integer(magnitude: UInt64, isNegative: Bool, range: SourceLocation)
+    /// A float literal's digits, as the source writes them, and its sign. They round once, to the type that the literal
+    /// settles to.
+    case float(digits: String, isNegative: Bool, range: SourceLocation)
     /// `-operand`.
     case negation(UntypedValue, range: SourceLocation)
     /// `left op right`.
@@ -16,6 +19,7 @@ indirect enum UntypedValue {
     var range: SourceLocation {
         switch self {
         case .integer(_, _, let range),
+            .float(_, _, let range),
             .negation(_, let range),
             .arithmetic(_, _, _, let range):
             range
@@ -24,26 +28,54 @@ indirect enum UntypedValue {
 
     /// Applies the sign before checking the type's limits so values such as `-128` fit in `Int8`.
     func negated(at range: SourceLocation) -> UntypedValue {
-        if case .integer(let magnitude, let isNegative, _) = self {
+        switch self {
+        case .integer(let magnitude, let isNegative, _):
             .integer(magnitude: magnitude, isNegative: !isNegative, range: range)
-        } else {
+        case .float(let digits, let isNegative, _):
+            .float(digits: digits, isNegative: !isNegative, range: range)
+        case .negation,
+            .arithmetic:
             .negation(self, range: range)
         }
     }
 
-    /// The type the value settles to where nothing else gives it one.
-    private static let integerDefault = ScalarType.int
+    /// The first float literal in the value, which keeps it from being an integer, or nil where it holds none.
+    private var firstFloatLiteral: SourceLocation? {
+        switch self {
+        case .integer:
+            nil
+        case .float(_, _, let range):
+            range
+        case .negation(let operand, _):
+            operand.firstFloatLiteral
+        case .arithmetic(_, let left, let right, _):
+            left.firstFloatLiteral ?? right.firstFloatLiteral
+        }
+    }
 
-    /// Whether `values`, those an integer type holds, include the value of each literal in the value.
-    private func holdsLiterals(_ values: ClosedRange<Int128>) -> Bool {
+    /// The type the value settles to where nothing else gives it one: `Double` where a float literal is part of it.
+    private var settledDefault: ScalarType {
+        firstFloatLiteral == nil ? .int : .double
+    }
+
+    /// Whether `type` holds the value of each literal in the value.
+    private func literalsFit(in type: ScalarType) -> Bool {
         switch self {
         case .integer(let magnitude, let isNegative, _):
-            values.contains(Self.value(magnitude, isNegative: isNegative))
+            Self.value(magnitude, isNegative: isNegative, fits: type)
+        case .float(let digits, _, _):
+            Self.rounded(digits, isNegative: false, to: type) != nil
         case .negation(let operand, _):
-            operand.holdsLiterals(values)
+            operand.literalsFit(in: type)
         case .arithmetic(_, let left, let right, _):
-            left.holdsLiterals(values) && right.holdsLiterals(values)
+            left.literalsFit(in: type) && right.literalsFit(in: type)
         }
+    }
+
+    /// Whether `type` takes the integer literal of `magnitude`, negated where `isNegative`: an integer type that holds
+    /// its value, or a floating-point type, which rounds it.
+    private static func value(_ magnitude: UInt64, isNegative: Bool, fits type: ScalarType) -> Bool {
+        type.isFloatingPoint || type.literalRange?.contains(value(magnitude, isNegative: isNegative)) == true
     }
 
     /// The value of the integer literal of `magnitude`, negated where `isNegative`.
@@ -51,13 +83,45 @@ indirect enum UntypedValue {
         isNegative ? -Int128(magnitude) : Int128(magnitude)
     }
 
-    /// Settles the value to `type`, an integer type, reporting each literal whose value `type` can't hold. An error
-    /// names `type` as `typeName`.
+    /// The value that `digits` write, negated where `isNegative` and rounded once to `type`, a floating-point type, or
+    /// nil where it would round to infinity.
+    private static func rounded(
+        _ digits: borrowing String,
+        isNegative: consuming Bool,
+        to type: borrowing ScalarType,
+    ) -> Double? {
+        // Round straight to the type. A value that went through a Double on its way to a Float would round twice.
+        let magnitude = if type.bitWidth == 32 {
+            Float(copy digits).map { Double($0) }
+        } else {
+            Double(copy digits)
+        }
+        guard let magnitude, magnitude.isFinite else {
+            return nil
+        }
+        return isNegative ? -magnitude : magnitude
+    }
+
+    /// Settles the value to `type`, a number type that takes its literals, reporting each literal whose value `type`
+    /// can't hold. An error names `type` as `typeName`.
     func settled(to type: RayoType, named typeName: TypeName, reporting errors: ErrorList) -> CheckedExpr? {
         switch self {
-        // A literal keeps its value, if the type holds it.
+        // An integer literal is a float too, rounded as one written with a fraction is.
+        case .integer(let magnitude, let isNegative, let range) where type.isFloatingPoint:
+            Self.float(
+                "\(magnitude)",
+                isNegative: isNegative,
+                as: type,
+                named: typeName,
+                at: range,
+                reporting: errors,
+            )
+
+        // Any other literal keeps its value, if the type holds it.
         case .integer(let magnitude, let isNegative, let range):
             Self.literal(magnitude, isNegative: isNegative, as: type, named: typeName, at: range, reporting: errors)
+        case .float(let digits, let isNegative, let range):
+            Self.float(digits, isNegative: isNegative, as: type, named: typeName, at: range, reporting: errors)
 
         // A negation's operand settles to the negation's type, which must be signed.
         case .negation(let operand, let range):
@@ -91,6 +155,30 @@ indirect enum UntypedValue {
             errors.reportKeepingMeaning(.literalDoesntFit(type: typeName), at: copy range)
         }
         return CheckedExpr(kind: .integerLiteral(literalValue, scalar), type: type, range: range)
+    }
+
+    /// Settles the literal that `digits` write, negated where `isNegative`, which the source gives at `range`, to
+    /// `type`, reporting it where `type` would round its value to infinity.
+    private static func float(
+        _ digits: borrowing String,
+        isNegative: consuming Bool,
+        as type: consuming RayoType,
+        named typeName: consuming TypeName,
+        at range: consuming SourceLocation,
+        reporting errors: borrowing ErrorList,
+    ) -> CheckedExpr? {
+        // Only a floating-point type takes the literal.
+        guard case .scalar(let scalar) = type, scalar.isFloatingPoint else {
+            preconditionFailure("a float literal settles only to a floating-point type")
+        }
+
+        // The error leaves the body its meaning. The infinity that stands for the value is never emitted, since the
+        // error ends the compile before emitting.
+        let value = rounded(digits, isNegative: isNegative, to: scalar)
+        if value == nil {
+            errors.reportKeepingMeaning(.literalDoesntFit(type: typeName), at: copy range)
+        }
+        return CheckedExpr(kind: .floatLiteral(value ?? .infinity, scalar), type: type, range: range)
     }
 
     /// Settles `-operand`, which the source gives at `range`, to `type`, reporting it where `type` has no sign.
@@ -133,6 +221,12 @@ indirect enum UntypedValue {
         guard let left, let right else {
             return nil
         }
+
+        // It takes integers alone.
+        guard type.isInteger else {
+            errors.report(.integerOperands(op: op.spelling, left: copy typeName, right: copy typeName), at: range)
+            return nil
+        }
         return CheckedExpr(kind: .binary(.arithmetic(op), left, right), type: type, range: range)
     }
 }
@@ -141,29 +235,31 @@ extension UntypedValue: TypeWaitingValue {
     /// None: the value has no type until its position gives one.
     var type: RayoType? { nil }
 
-    var defaultType: RayoType? { .scalar(Self.integerDefault) }
+    var defaultType: RayoType? { .scalar(settledDefault) }
 
-    /// Whether `type` is an integer type that takes the value as written, with no arithmetic worked out.
-    func fits(_ type: RayoType, in _: Declarations) -> Bool {
-        guard case .scalar(let scalar) = type, let values = scalar.literalRange else {
+    /// Whether `type` is a number type that takes the value as written, with no arithmetic worked out.
+    func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
+        guard canSettle(to: type, in: declarations), case .scalar(let scalar) = type else {
             return false
         }
         return switch self {
-        // A literal fits where its value is among the type's.
-        case .integer(let magnitude, let isNegative, _):
-            values.contains(Self.value(magnitude, isNegative: isNegative))
+        // A literal fits where the type holds its value.
+        case .integer,
+            .float:
+            literalsFit(in: scalar)
         // Only a signed type has `-`.
         case .negation:
             scalar.isSigned
-        // Arithmetic fits every integer type, whatever its operands hold.
+        // Arithmetic fits every such type, whatever its operands hold.
         case .arithmetic:
             true
         }
     }
 
-    /// Whether `type` is an integer type, the only kind the value settles to.
+    /// Whether `type` is a kind of number that the value settles to: a floating-point type, or an integer type where
+    /// no float literal is part of the value.
     func canSettle(to type: RayoType, in _: Declarations) -> Bool {
-        type.isInteger
+        type.isFloatingPoint || type.isInteger && firstFloatLiteral == nil
     }
 
     /// Settles the value to `type` where it can settle to it, and to its default type where it can't or `type` is nil.
@@ -173,20 +269,27 @@ extension UntypedValue: TypeWaitingValue {
     ) -> CheckedExpr? {
         // Find the default type, which a value settles to where no other type fits.
         let errors = expressions.module.errors
-        let defaultType = RayoType.scalar(Self.integerDefault)
+        let settledDefault = settledDefault
+        let defaultType = RayoType.scalar(settledDefault)
 
-        // A position that expects an integer type settles the value to it, and one that gives no type settles it to
+        // A float literal is no integer, whatever its value, so a position that expects one reports the literal.
+        if let expected = copy type, expected.isInteger, let literal = firstFloatLiteral {
+            errors.report(.floatLiteralAsInteger(type: expressions.typeName(of: expected)), at: literal)
+            return nil
+        }
+
+        // A position that expects a number type settles the value to it, and one that gives no type settles it to
         // the default. A literal that type can't hold is reported, and keeps its value, since the value has that type.
         guard let expected = copy type, !canSettle(to: expected, in: expressions.module.declarations) else {
             let settledType = copy type ?? defaultType
             return settled(to: settledType, named: expressions.typeName(of: settledType), reporting: errors)
         }
 
-        // A position whose type takes no integer settles the value to the default, and reports it as a mismatch. A
+        // A position whose type takes no number settles the value to the default, and reports it as a mismatch. A
         // literal the default can't hold is reported instead, as the only error. The value then fails, and the body
         // is tainted, since no checked value stands for it.
         let defaulted = settled(to: defaultType, named: expressions.typeName(of: defaultType), reporting: errors)
-        guard let values = Self.integerDefault.literalRange, holdsLiterals(values) else {
+        guard literalsFit(in: settledDefault) else {
             errors.bodies.taint()
             return nil
         }

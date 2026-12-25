@@ -8,8 +8,14 @@ private func errors(_ source: String) -> [ErrorCode] {
 }
 
 struct ParserErrorTests {
-    @Test(arguments: ["0xFF", "1_000", "0b101"])
-    func `an unexpected integer keeps its original spelling in the diagnostic`(_ literal: String) {
+    @Test(arguments: ["1.", ".5", "1e", "1e+"])
+    func `a float literal that leaves out digits is one error`(literal: String) {
+        #expect(errors("func f() {\n    let x = \(literal)\n    print(x)\n}").count == 1)
+        #expect(errors("func f() {\n    print(\(literal))\n}").count == 1)
+    }
+
+    @Test(arguments: ["0xFF", "1_000", "0b101", "1_0.50e2"])
+    func `an unexpected number keeps its original spelling in the diagnostic`(_ literal: String) {
         let diagnostics = errors("func \(literal)() {}")
         #expect(diagnostics == [.missingFunctionName(found: .token(literal))])
     }

@@ -598,6 +598,12 @@ public enum ErrorCode: Sendable, Hashable {
         "'{name}' refers to a part of '&{place}', so it can't change; write 'mutable {place}' as the subject")
     case changeThroughSharedSubject(name: String, place: String)
 
+    @Code(434, error: "a float literal can't be {type.withArticle}")
+    case floatLiteralAsInteger(type: TypeName)
+
+    @Code(435, error: "a pattern compares with an integer or a Bool literal, never with a float")
+    case floatPattern
+
     @Code(436, error: "'{name}' refers to a part of '&{place}', so it can't change")
     case changeOfSharedPart(name: String, place: String)
 

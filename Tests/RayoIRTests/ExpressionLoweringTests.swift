@@ -7,6 +7,11 @@ struct ExpressionLoweringTests {
         try expectLowering(ofMain: "let x = 1 + 2 * 3", toMatch: "nested-operation")
     }
 
+    @Test func `a float literal is a constant of its type, in the fewest digits that give its value`() throws {
+        let body = "let f: Float = 0.1\nlet d = -2.50\nlet whole: Double = 3"
+        try expectLowering(ofMain: body, toMatch: "float-constants")
+    }
+
     @Test func `a temporary's life starts where lowering makes it, on each pass of a loop`() throws {
         let body = """
             var i = 0

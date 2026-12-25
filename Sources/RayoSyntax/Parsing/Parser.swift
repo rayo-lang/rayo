@@ -132,6 +132,7 @@ struct Parser: ~Copyable {
         case .identifier,
             .keyword,
             .intLiteral,
+            .floatLiteral,
             .punct:
             let spelling = file.source.text(at: current.location)
             reportError(error(.token(consume spelling)))

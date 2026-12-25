@@ -1,8 +1,8 @@
 import LLVM
 import RayoCheckedModule
 
-/// How LLVM holds the values of a scalar type: as integers of the type's width, whose bits its operations read as
-/// signed or not. A Bool is a one-bit integer, which reads as unsigned.
+/// How LLVM holds the values of an integer type or Bool: as integers of the type's width, whose bits its operations
+/// read as signed or not. A Bool is a one-bit integer, which reads as unsigned.
 struct NumberFormat: Equatable {
     /// The LLVM type that holds a value.
     let type: IntegerType

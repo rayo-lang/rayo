@@ -1,0 +1,15 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+  let %0 f: Float @2:5-2:6
+  let %1 d: Double @3:5-3:6
+  let %2 whole: Double @4:5-4:10
+bb0:
+  declare %0
+  %0 @2:5-2:6 = operand Float 0.1 @2:16-2:19
+  declare %1
+  %1 @3:5-3:6 = operand Double -2.5 @3:9-3:14
+  declare %2
+  %2 @4:5-4:10 = operand Double 3.0 @4:21-4:22
+  return
+}

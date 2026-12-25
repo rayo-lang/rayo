@@ -90,9 +90,11 @@ struct ExpressionChecker {
         case .parenthesized:
             preconditionFailure("unparenthesized expressions cannot start with a grouping node")
 
-        // The surrounding expression determines which integer type must hold the literal.
+        // The surrounding expression determines which number type must hold the literal.
         case .intLiteral(let magnitude):
             .waiting(UntypedValue.integer(magnitude: magnitude, isNegative: false, range: expr.location))
+        case .floatLiteral(let digits):
+            .waiting(UntypedValue.float(digits: digits, isNegative: false, range: expr.location))
 
         // `-` is untyped where its operand is, and `!` is a Bool.
         case .unary(let op, let operand):
@@ -1015,8 +1017,10 @@ struct ExpressionChecker {
     /// Whether `==` and `!=` compare values of `type`.
     private func isEquatable(_ type: RayoType) -> Bool {
         switch type {
-        // Every scalar compares: an integer or a Bool. So does a pointer, by its address.
-        case .scalar, .pointer:
+        // An integer and a Bool compare, and so does a pointer, by its address.
+        case .scalar(let scalar):
+            !scalar.isFloatingPoint
+        case .pointer:
             true
         // A Void value holds nothing to compare, and a struct and an array have no `==`.
         case .void, .named, .array:

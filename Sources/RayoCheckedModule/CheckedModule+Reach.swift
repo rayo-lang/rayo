@@ -75,7 +75,7 @@ private extension LoopSubject {
 private extension CheckedExpr {
     func addCalledFunctions(to called: inout [FunctionID]) {
         switch kind {
-        case .integerLiteral, .boolLiteral:
+        case .integerLiteral, .floatLiteral, .boolLiteral:
             break
         case .place(let place, _),
             .copy(let place),

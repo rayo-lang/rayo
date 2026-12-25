@@ -1,0 +1,23 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+  let %0 f: Float @2:9-2:10
+  let %1 d: Double @3:9-3:10
+  let %2 sum: Float @4:9-4:12
+  bind %0 @2:9-2:10
+    float 0.1: Float @2:20-2:23
+  bind %1 @3:9-3:10
+    float 1000.25: Double @3:13-3:22
+  bind %2 @4:9-4:12
+    call "main.add(_: Float, _: Float)": Float @4:22-4:34
+      float -2.0: Float @4:26-4:28
+      float 1000.0: Float @4:30-4:33
+}
+
+func "main.add(_: Float, _: Float)"(_: Float, _: Float) -> Float {
+  param %0 a: Float @6:12-6:13
+  param %1 b: Float @6:24-6:25
+  return
+    value copied: Float @6:45-6:46
+      place %0 @6:45-6:46
+}
