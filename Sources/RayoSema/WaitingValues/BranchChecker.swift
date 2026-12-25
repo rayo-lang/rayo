@@ -83,8 +83,15 @@ struct BranchChecker {
         guard let ruled = value.ruledType else {
             return reportNoType(of: value)
         }
-        let expected = Expectation(ruled, at: copy position, mismatch: ErrorCode.branchTypesDiffer)
-        return settled(value, expecting: expected)
+
+        // Report a branch of another type in the words of the expression that picks among them.
+        let mismatch = switch value.choice {
+        case .condition:
+            ErrorCode.branchTypesDiffer
+        case .match:
+            ErrorCode.armTypesDiffer
+        }
+        return settled(value, expecting: Expectation(ruled, at: copy position, mismatch: mismatch))
     }
 
     /// Settles each branch of `value` to the type `expected` names, reporting each branch of another type there.
