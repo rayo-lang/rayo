@@ -170,6 +170,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(151, error: "expected 'in' after the loop's name, found {found}")
     case missingLoopIn(found: FoundToken)
 
+    @Code(152, error: "a float literal needs a digit before its '.', as in '0.5'")
+    case floatWithoutLeadingDigit
+
     // MARK: Checking
 
     // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership

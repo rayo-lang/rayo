@@ -38,7 +38,7 @@ enum CheckedValue {
     }
 
     /// Whether the value fits `type`, as a call asks when it picks among overloads, where `declarations` gives the
-    /// members an implicit member names. An integer literal's value counts, so it fits only a type that holds it.
+    /// members an implicit member names. A number literal's value counts, so it fits only a type that takes it.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
         switch self {
         case .typed(let value):
@@ -117,12 +117,13 @@ enum CheckedValue {
     }
 
     /// The type that two values settle to together, where they default to `left` and to `right`: `left`, but with a
-    /// Double in place of each Int where `right` has one.
+    /// Double in place of each Int where `right` has one. Arrays of two counts, which no type settles, still share
+    /// their elements' type, so their count is the only error.
     private static func sharedDefault(of left: RayoType, _ right: RayoType) -> RayoType {
         switch (left, right) {
         case (.scalar(.int), .scalar(.double)):
             right
-        case (.array(let count, let element), .array(let otherCount, let other)) where count == otherCount:
+        case (.array(let count, let element), .array(_, let other)):
             .array(count: count, element: sharedDefault(of: element, other))
         default:
             left

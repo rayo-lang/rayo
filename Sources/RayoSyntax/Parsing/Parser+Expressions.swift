@@ -244,8 +244,11 @@ extension Parser {
     /// After the `.` at `start`: the implicit member's name.
     private mutating func parseImplicitMember(from start: borrowing SourceLocation) throws(ParseFailure) -> Expr {
         // Digits name only a tuple's member, which has a base. In `.5` they are a float that lacks its first digits.
-        if case .intLiteral = current.kind {
-            throw fail(ErrorCode.missingMemberName)
+        switch current.kind {
+        case .intLiteral, .floatLiteral:
+            throw fail { _ in .floatWithoutLeadingDigit }
+        default:
+            break
         }
 
         // Any other member's name names an implicit member.

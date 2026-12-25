@@ -14,6 +14,11 @@ struct ParserErrorTests {
         #expect(errors("func f() {\n    print(\(literal))\n}").count == 1)
     }
 
+    @Test(arguments: [".5", ".0", ".5e3"])
+    func `a float literal without a digit before its '.' says to write one`(literal: String) {
+        #expect(errors("func f() { print(\(literal)) }") == [.floatWithoutLeadingDigit])
+    }
+
     @Test(arguments: ["0xFF", "1_000", "0b101", "1_0.50e2"])
     func `an unexpected number keeps its original spelling in the diagnostic`(_ literal: String) {
         let diagnostics = errors("func \(literal)() {}")

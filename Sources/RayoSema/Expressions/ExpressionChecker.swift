@@ -405,7 +405,7 @@ struct ExpressionChecker {
         }
     }
 
-    /// Negates integer literals before choosing their type so the smallest signed value fits.
+    /// Negates number literals before choosing their type, so the least value of a signed integer type fits.
     private func negation(of operandExpr: consuming Expr, in range: consuming SourceLocation) -> CheckedValue? {
         guard let operand = value(of: consume operandExpr) else {
             return nil
