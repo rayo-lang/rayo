@@ -9,6 +9,8 @@ struct HeldSubject {
     /// What declares a name for a part of the subject: a `ref let` or a `ref var` of the part where the statement
     /// lends it the subject, and an owner of the part otherwise.
     var partKind: LocalKind
+    /// What the statement lends with `&`, or nil for any other subject.
+    var shared: SharedSubject?
 
     var type: RayoType {
         value.type
@@ -21,4 +23,12 @@ struct HeldSubject {
     var declaration: CheckedStmt {
         .binding(local, at: value.range, value)
     }
+}
+
+/// What a statement lends with `&` to the names of its parts, none of which can change through them.
+struct SharedSubject {
+    /// The lent place or temporary, as the source writes it after the `&`.
+    let text: String
+    /// Whether `mutable` could lend it in place of the `&`, so that its parts could change.
+    let canLendForChange: Bool
 }

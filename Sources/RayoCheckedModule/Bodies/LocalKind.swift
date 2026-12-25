@@ -5,7 +5,7 @@ public enum LocalKind: Equatable, Sendable {
     /// A `ref let`, which borrows a place read-only: it sees the place's value without owning it, so it gives up no
     /// value, and the place can't change or move while the local is used.
     case refLet
-    /// A mutable match lends a payload by reference. The enum still owns it.
+    /// A name that a `when` or a `for` lends a part of its subject for change, which the subject still owns.
     case refVar
     /// A local assigned any number of times.
     case `var`

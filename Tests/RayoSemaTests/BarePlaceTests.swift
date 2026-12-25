@@ -70,6 +70,9 @@ private let everyPosition: [Position] = ParameterKind.allCases.flatMap { kind in
     .matchSubject(.none),
     .matchSubject(.shared),
     .matchSubject(.mutable),
+    .loopSubject(.none),
+    .loopSubject(.shared),
+    .loopSubject(.mutable),
 ]
 
 /// A position's case, without its payload. The switch names every case of `Position`, so a case added to it fails to
@@ -87,6 +90,7 @@ private enum PositionCase: CaseIterable {
     case statement
     case operand
     case matchSubject
+    case loopSubject
 
     init(_ position: Position) {
         self = switch position {
@@ -114,6 +118,8 @@ private enum PositionCase: CaseIterable {
             .operand
         case .matchSubject:
             .matchSubject
+        case .loopSubject:
+            .loopSubject
         }
     }
 }

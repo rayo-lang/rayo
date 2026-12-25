@@ -1,0 +1,86 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+  temp %0: Int
+  temp %1: [2 of Int]
+bb0:
+  declare %0
+  declare %1
+  %1 @1:23-1:29 = array of Int(1, 2) @1:23-1:29
+  %0 @1:21-1:30 = call "main.f(_: [2 of Int])"(read %1 @1:23-1:29) @1:21-1:30
+  _ = call "std.print(_: Int)"(read %0 @1:21-1:30) @1:15-1:31
+  return
+}
+
+func "main.f(_: [2 of Int])"(_: [2 of Int]) -> Int {
+  param %0 a: [2 of Int] @2:10-2:11
+  ref %1 $subject1: [2 of Int] @3:14-3:16
+  ref %2 n: Int @3:9-3:10
+  temp %3: UInt
+  temp %4: Bool
+  temp %5: Bool
+  temp %6: Int
+  temp %7: Int
+  temp %8: Bool
+bb0:
+  declare %1
+  begin a0 read %0 @3:14-3:16
+  %1 @3:14-3:16 = call builtin ptr(to: &[2 of Int])(a0) @3:14-3:16
+  depend %1 on a0
+  declare %3
+  %3 @3:14-3:16 = operand UInt 0 @3:14-3:16
+  declare %4
+  %4 @3:14-3:16 = less read %3 @3:14-3:16, UInt 2 @3:14-3:16
+  branch read %4 @3:14-3:16, bb1, bb3
+bb1:
+  declare %2
+  begin a1 read *%1[%3] @3:9-3:10
+  %2 @3:9-3:10 = call builtin ptr(to: &Int)(a1) @3:9-3:10
+  depend %2 on a1
+  declare %5
+  %5 @4:12-4:18 = equal read *%2 @4:12-4:13, 1 @4:12-4:18
+  branch read %5 @4:12-4:18, bb4, bb5
+bb2:
+  _ = operand read *%1 @3:14-3:16 @3:14-3:16
+  %3 @3:14-3:16 = add read %3 @3:14-3:16, UInt 1 @3:14-3:16
+  declare %8
+  %8 @3:14-3:16 = less read %3 @3:14-3:16, UInt 2 @3:14-3:16
+  branch read %8 @3:14-3:16, bb1, bb3
+bb3:
+  return 0
+bb4:
+  declare %6
+  %6 @4:28-4:35 = call "main.next(_: Int)"(read *%2 @4:33-4:34) @4:28-4:35
+  _ = operand read *%1 @3:14-3:16 @3:14-3:16
+  return read %6 @4:28-4:35
+bb5:
+  goto bb6
+bb6:
+  declare %7
+  %7 @5:16-5:17 = operand read *%2 @5:16-5:17 @5:16-5:17
+  _ = operand read *%1 @3:14-3:16 @3:14-3:16
+  return read %7 @5:16-5:17
+bb7:
+  goto bb6
+bb8:
+  goto bb2
+bb9:
+  unreachable
+}
+
+func "main.next(_: Int)"(_: Int) -> Int {
+  param %0 n: Int @9:13-9:14
+  temp %1: Int
+bb0:
+  declare %1
+  %1 @9:30-9:35 = add read %0 @9:30-9:31, 1 @9:30-9:35
+  return read %1 @9:30-9:35
+bb1:
+  unreachable
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}

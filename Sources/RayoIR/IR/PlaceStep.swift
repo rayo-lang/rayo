@@ -11,8 +11,8 @@ public enum PlaceStep: Hashable, Comparable, Sendable {
     case payload(EnumCaseID, Int)
     /// Steps into an array's element at an index the IR writes, which lies below the array's count.
     case element(Int)
-    /// Steps into an array's element at the index a UInt local holds, which an `index` operation that stored it
-    /// checked against the array's count.
+    /// Steps into an array's element at the index a UInt local holds, which lies below the array's count: an `index`
+    /// operation that stored it checked it, or a loop counts up to the count with it.
     case elementAt(LocalID)
 
     /// The type of the part the step leads into from a value of type `holder`, in a program whose structs and enums

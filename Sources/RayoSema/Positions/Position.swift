@@ -27,10 +27,12 @@ enum Position: Sendable {
     /// assignment, or the value a place starts from.
     case operand
     /// A direct subject can lend its place. A branch that supplies the subject must produce a value.
-    case matchSubject(MatchBorrow)
+    case matchSubject(SubjectBorrow)
+    /// The array that a `for` loop goes over, which lends its place where a match's subject does.
+    case loopSubject(SubjectBorrow)
 
-    /// The strongest borrow a match accepts from its subject.
-    enum MatchBorrow: Sendable {
+    /// The strongest borrow a statement accepts from its subject.
+    enum SubjectBorrow: Sendable {
         case none
         case shared
         case mutable
@@ -69,7 +71,8 @@ enum Position: Sendable {
             .arrayElement,
             .statement,
             .operand,
-            .matchSubject:
+            .matchSubject,
+            .loopSubject:
             .takes(reporting: nil)
         }
     }
@@ -121,6 +124,9 @@ enum Position: Sendable {
             } else {
                 place.copiedOrLent
             }
+        // Only an array comes here, since the loop reports a subject of any other type before.
+        case .loopSubject(let borrow):
+            place.owned(lendable: borrow != .none, mutable: borrow == .mutable) { .bareArraySubject(marks: $0) }
         // These only read the value: a declaration of `_` is reported, and declares no local to take it, so it reports
         // nothing of the place.
         case .unnamedDeclaration, .statement, .operand:

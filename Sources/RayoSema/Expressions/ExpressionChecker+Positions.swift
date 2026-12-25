@@ -148,7 +148,8 @@ extension ExpressionChecker {
             .arrayElement,
             .statement,
             .operand,
-            .matchSubject:
+            .matchSubject,
+            .loopSubject:
             refused(.unsupportedReference, at: lent.range)
         }
     }
@@ -206,7 +207,8 @@ extension ExpressionChecker {
             .arrayElement,
             .statement,
             .operand,
-            .matchSubject:
+            .matchSubject,
+            .loopSubject:
             refused(.unsupportedMutableReference, at: lent.range)
         }
     }

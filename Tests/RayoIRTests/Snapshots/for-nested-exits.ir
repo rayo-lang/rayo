@@ -1,0 +1,115 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+  temp %0: Int
+  temp %1: [2 of [2 of Int]]
+  temp %2: [2 of Int]
+  temp %3: [2 of Int]
+bb0:
+  declare %0
+  declare %1
+  declare %2
+  %2 @1:24-1:30 = array of Int(1, 2) @1:24-1:30
+  declare %3
+  %3 @1:32-1:38 = array of Int(3, 4) @1:32-1:38
+  %1 @1:23-1:39 = array of [2 of Int](read %2 @1:24-1:30, read %3 @1:32-1:38) @1:23-1:39
+  %0 @1:21-1:40 = call "main.f(_: [2 of [2 of Int]])"(read %1 @1:23-1:39) @1:21-1:40
+  _ = call "std.print(_: Int)"(read %0 @1:21-1:40) @1:15-1:41
+  return
+}
+
+func "main.f(_: [2 of [2 of Int]])"(_: [2 of [2 of Int]]) -> Int {
+  param %0 grid: [2 of [2 of Int]] @2:10-2:14
+  ref %1 $subject1: [2 of [2 of Int]] @3:16-3:21
+  ref %2 row: [2 of Int] @3:9-3:12
+  ref %3 $subject3: [2 of Int] @4:18-4:22
+  ref %4 n: Int @4:13-4:14
+  temp %5: UInt
+  temp %6: Bool
+  temp %7: UInt
+  temp %8: Bool
+  temp %9: Bool
+  temp %10: Bool
+  temp %11: Int
+  temp %12: Bool
+  temp %13: Bool
+bb0:
+  declare %1
+  begin a0 read %0 @3:16-3:21
+  %1 @3:16-3:21 = call builtin ptr(to: &[2 of [2 of Int]])(a0) @3:16-3:21
+  depend %1 on a0
+  declare %5
+  %5 @3:16-3:21 = operand UInt 0 @3:16-3:21
+  declare %6
+  %6 @3:16-3:21 = less read %5 @3:16-3:21, UInt 2 @3:16-3:21
+  branch read %6 @3:16-3:21, bb1, bb3
+bb1:
+  declare %2
+  begin a1 read *%1[%5] @3:9-3:12
+  %2 @3:9-3:12 = call builtin ptr(to: &[2 of Int])(a1) @3:9-3:12
+  depend %2 on a1
+  declare %3
+  begin a2 read *%2 @4:18-4:22
+  %3 @4:18-4:22 = call builtin ptr(to: &[2 of Int])(a2) @4:18-4:22
+  depend %3 on a2
+  declare %7
+  %7 @4:18-4:22 = operand UInt 0 @4:18-4:22
+  declare %8
+  %8 @4:18-4:22 = less read %7 @4:18-4:22, UInt 2 @4:18-4:22
+  branch read %8 @4:18-4:22, bb4, bb6
+bb2:
+  _ = operand read *%1 @3:16-3:21 @3:16-3:21
+  %5 @3:16-3:21 = add read %5 @3:16-3:21, UInt 1 @3:16-3:21
+  declare %13
+  %13 @3:16-3:21 = less read %5 @3:16-3:21, UInt 2 @3:16-3:21
+  branch read %13 @3:16-3:21, bb1, bb3
+bb3:
+  return 0
+bb4:
+  declare %4
+  begin a3 read *%3[%7] @4:13-4:14
+  %4 @4:13-4:14 = call builtin ptr(to: &Int)(a3) @4:13-4:14
+  depend %4 on a3
+  declare %9
+  %9 @5:16-5:22 = equal read *%4 @5:16-5:17, 1 @5:16-5:22
+  branch read %9 @5:16-5:22, bb7, bb8
+bb5:
+  _ = operand read *%3 @4:18-4:22 @4:18-4:22
+  %7 @4:18-4:22 = add read %7 @4:18-4:22, UInt 1 @4:18-4:22
+  declare %12
+  %12 @4:18-4:22 = less read %7 @4:18-4:22, UInt 2 @4:18-4:22
+  branch read %12 @4:18-4:22, bb4, bb6
+bb6:
+  goto bb2
+bb7:
+  _ = operand read *%3 @4:18-4:22 @4:18-4:22
+  goto bb6
+bb8:
+  goto bb9
+bb9:
+  declare %10
+  %10 @6:16-6:22 = equal read *%4 @6:16-6:17, 4 @6:16-6:22
+  branch read %10 @6:16-6:22, bb11, bb12
+bb10:
+  goto bb9
+bb11:
+  declare %11
+  %11 @6:32-6:33 = operand read *%4 @6:32-6:33 @6:32-6:33
+  _ = operand read *%3 @4:18-4:22 @4:18-4:22
+  _ = operand read *%1 @3:16-3:21 @3:16-3:21
+  return read %11 @6:32-6:33
+bb12:
+  goto bb13
+bb13:
+  goto bb5
+bb14:
+  goto bb13
+bb15:
+  unreachable
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}

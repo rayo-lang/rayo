@@ -10,7 +10,7 @@ struct WhenChecker: ~Copyable {
     private var names: NameScopes { expressions.names }
     private var declarations: Declarations { expressions.module.declarations }
     private var errors: ErrorList { expressions.module.errors }
-    private var holder: SubjectHolder { SubjectHolder(expressions: expressions) }
+    private var holder: SubjectHolder { SubjectHolder(expressions: expressions, position: Position.matchSubject) }
 
     /// What the match inspects, held while its arms are tested, and how a selected arm takes its parts.
     private struct Subject {
@@ -497,7 +497,10 @@ struct WhenChecker: ~Copyable {
         defer {
             names.leaveBlock()
         }
-        guard let locals = declareNames(of: patterns, as: .refLet, using: reads),
+        let declared = declareNames(of: patterns, using: reads) { name in
+            names.declare(name.name, type: name.type, kind: .refLet, at: name.range)
+        }
+        guard let locals = declared,
               let checked = expressions.check(condition, expecting: Expectation(.bool, at: .operand)) else {
             return nil
         }
@@ -523,9 +526,12 @@ struct WhenChecker: ~Copyable {
         defer {
             names.leaveBlock()
         }
-        let kind = subject.held.partKind
-        guard let locals = declareNames(of: patterns, as: copy kind, using: used),
-              let taken = take(patterns, as: locals, of: kind, from: subject) else {
+        let held = subject.held
+        let declared = declareNames(of: patterns, using: used) { name in
+            holder.declare(name.name, forPartOf: held, holding: name.type, at: name.range)
+        }
+        guard let locals = declared,
+              let taken = take(patterns, as: locals, of: held.partKind, from: subject) else {
             return nil
         }
 
@@ -571,17 +577,17 @@ struct WhenChecker: ~Copyable {
         return (names, [])
     }
 
-    /// Declares every name that `patterns` give, as a local of `kind`, and returns the locals of those `used`, or nil
-    /// where one can't be declared.
+    /// Has `declare` declare every name that `patterns` give, and returns the locals of those `used`, or nil where one
+    /// can't be declared.
     private func declareNames(
         of patterns: borrowing [Pattern],
-        as kind: borrowing LocalKind,
         using used: borrowing Set<String>,
+        declare: (borrowing Binding) -> LocalID?,
     ) -> [String: LocalID]? {
         // The patterns give the same names, so the first stands for them all.
         var locals: [String: LocalID] = [:]
         for part in patterns[0].bindings {
-            guard let local = names.declare(part.name, type: part.type, kind: copy kind, at: part.range) else {
+            guard let local = declare(part) else {
                 return nil
             }
             if used.contains(part.name) {

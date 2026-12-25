@@ -56,7 +56,14 @@ extension ExpressionChecker {
         let isStore = change == .store
         let givesValue = isStore && isWhole
 
-        // Judge the change by how the local is declared.
+        // A part of what a `&` lends changes only where `mutable` lends it instead.
+        if let subject = names.sharedSubject(lentTo: local) {
+            return subject.canLendForChange
+                ? .changeThroughSharedSubject(name: declared.name, place: subject.text)
+                : .changeOfSharedPart(name: declared.name, place: subject.text)
+        }
+
+        // Judge any other change by how the local is declared.
         return switch declared.kind {
         // Each owns its value or borrows a place for change, so it may change whole or part by part.
         case .var,

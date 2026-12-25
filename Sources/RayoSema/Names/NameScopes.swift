@@ -18,6 +18,8 @@ final class NameScopes {
     /// Whether the block that declares each local, or the parameters' scope for a parameter, hasn't ended yet,
     /// indexed by `LocalID`.
     private var localsInScope: [Bool] = []
+    /// What a statement lends with `&` to each local that names a part of it.
+    private var sharedSubjects: [LocalID: SharedSubject] = [:]
     /// What each name in scope stands for in the innermost block that declares it.
     private var entries: [String: ScopeEntry] = [:]
     /// The declarations of each enclosing block, innermost last, inside the scope of the function's parameters, each
@@ -40,6 +42,16 @@ final class NameScopes {
 
     subscript(local: LocalID) -> CheckedLocal {
         locals[local.index]
+    }
+
+    /// Notes that `local` names a part of `subject`.
+    func noteSubject(_ subject: consuming SharedSubject, lentTo local: consuming LocalID) {
+        sharedSubjects[local] = subject
+    }
+
+    /// What a statement lends with `&` to `local`, which names a part of it, or nil for any other local.
+    func sharedSubject(lentTo local: borrowing LocalID) -> SharedSubject? {
+        sharedSubjects[copy local]
     }
 
     /// Starts a block, whose names go out of scope when it ends.

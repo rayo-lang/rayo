@@ -36,6 +36,11 @@ struct FunctionBuilder: ~Copyable {
         locals[local.index].isReference
     }
 
+    /// Whether lowering made `local`, which no source names, to hold a value.
+    func isTemporary(_ local: borrowing LocalID) -> Bool {
+        locals[local.index].name == nil
+    }
+
     mutating func newBlock() -> BlockID {
         blocks.append(PendingBlock())
         return BlockID(index: blocks.count - 1)

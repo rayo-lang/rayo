@@ -109,3 +109,204 @@ struct RangeLoopTests {
         #expect(output(of: body, beside: declarations, mode: mode) == printing(expected))
     }
 }
+
+struct ArrayLoopTests {
+    /// The struct whose arrays the loops go over, and functions that make, change and show them.
+    private let declarations = """
+        struct Enemy(var hp: Int, let armor: Int) {
+            mutating func takeHit(_ damage: Int) { hp -= damage }
+        }
+        func makeEnemies() -> [3 of Enemy] {
+            print(100)
+            return [Enemy(hp: 10, armor: 1), Enemy(hp: 20, armor: 2), Enemy(hp: 30, armor: 3)]
+        }
+        func heal(_ e: mutable &Enemy) { e.hp += 5 }
+        func spend(_ e: Enemy) { print(e.hp + e.armor) }
+        func show(_ enemies: &[3 of Enemy]) {
+            for e in &enemies { print(e.hp) }
+        }
+        """
+
+    @Test(arguments: modes)
+    func `a loop over a '&' reads each element, first to last, and leaves the array usable`(mode: [String]) {
+        let body = "let enemies = makeEnemies()\nfor e in &enemies { print(e.hp + e.armor) }\nprint(enemies[2].hp)"
+        #expect(output(of: body, beside: declarations, mode: mode) == printing([100, 11, 22, 33, 30]))
+    }
+
+    @Test(arguments: modes)
+    func `a loop over a 'mutable' changes each element in place`(mode: [String]) {
+        let body = """
+            var enemies = makeEnemies()
+            for e in mutable enemies { e.hp -= 1 }
+            show(enemies)
+            for e in mutable enemies { e.takeHit(5) }
+            show(enemies)
+            for e in mutable enemies { heal(mutable e) }
+            show(enemies)
+            for e in mutable enemies { e = Enemy(hp: e.hp * 2, armor: 0) }
+            show(enemies)
+            var counts = [1, 2, 3]
+            for n in mutable counts { n *= 2 }
+            for n in &counts { print(n) }
+            """
+        let expected = [100, 9, 19, 29, 4, 14, 24, 9, 19, 29, 18, 38, 58, 2, 4, 6]
+        #expect(output(of: body, beside: declarations, mode: mode) == printing(expected))
+    }
+
+    @Test(arguments: modes)
+    func `a loop over a 'consume' owns each element, which its body changes and moves`(mode: [String]) {
+        let body = "let enemies = makeEnemies()\nfor e in consume enemies {\ne.hp += 1\nspend(consume e)\n}"
+        #expect(output(of: body, beside: declarations, mode: mode) == printing([100, 12, 23, 34]))
+    }
+
+    @Test(arguments: modes)
+    func `a loop over a value evaluates it once, and owns each element`(mode: [String]) {
+        let body = """
+            for e in makeEnemies() {
+                e.hp += 1
+                print(e.hp)
+            }
+            let enemies = makeEnemies()
+            for e in copy enemies {
+                e.hp -= 10
+                print(e.hp)
+            }
+            show(enemies)
+            for n in [3, 1, 2] { print(n) }
+            """
+        let expected = [100, 11, 21, 31, 100, 0, 10, 20, 10, 20, 30, 3, 1, 2]
+        #expect(output(of: body, beside: declarations, mode: mode) == printing(expected))
+    }
+
+    @Test(arguments: modes)
+    func `a loop goes over a field, an element, a parameter, an array of 'self' and a pointee`(mode: [String]) {
+        let body = """
+            var world = World(row: [1, 2], grid: [[3, 4], [5, 6]])
+            for n in &world.row { print(n) }
+            for n in mutable world.row { n += 10 }
+            for n in &world.grid[1] { print(n) }
+            for n in mutable world.grid[0] { n += 10 }
+            change(mutable world.row)
+            world.grow()
+            world.report()
+            unsafe {
+                let p = ptr(to: mutable world.row)
+                for n in mutable p.pointee { n += 1000 }
+                for n in &p.pointee { print(n) }
+            }
+            for n in consume world.row { print(n - 1000) }
+            """
+        let declarations = """
+            struct World(var row: [2 of Int], var grid: [2 of [2 of Int]]) {
+                mutating func grow() {
+                    for n in mutable self.row { n += 1 }
+                    for n in mutable row { n += 1 }
+                }
+                func report() {
+                    for n in &self.row { print(n) }
+                    for r in &grid {
+                        for n in &r { print(n) }
+                    }
+                }
+            }
+            func change(_ row: mutable &[2 of Int]) {
+                for n in mutable row { n += 100 }
+                for n in &row { print(n) }
+            }
+            """
+        let expected = [1, 2, 5, 6, 111, 112, 113, 114, 13, 14, 5, 6, 1113, 1114, 113, 114]
+        #expect(output(of: body, beside: declarations, mode: mode) == printing(expected))
+    }
+
+    @Test(arguments: modes)
+    func `a loop over 'mutable' rows holds one over the elements of each, which changes them all`(mode: [String]) {
+        let body = """
+            var grid: [8 of [8 of Int]] = .init(repeating: .init(repeating: 1))
+            var next = 0
+            for row in mutable grid {
+                for n in mutable row {
+                    n += next
+                    next += 1
+                }
+            }
+            var sum = 0
+            for row in &grid {
+                for n in &row { sum += n }
+            }
+            print(sum)
+            print(grid[7][7])
+            """
+        #expect(output(of: body, mode: mode) == printing([2080, 64]))
+    }
+
+    @Test(arguments: modes)
+    func `a loop runs once for one element and never for none`(mode: [String]) {
+        let body = """
+            var one = [7]
+            var none: [0 of Int] = []
+            for n in &one { print(n) }
+            for n in mutable one { n += 1 }
+            for n in consume one { print(n) }
+            for n in &none { print(n) }
+            for n in mutable none { n += 1 }
+            for n in consume none { print(n) }
+            print(9)
+            """
+        #expect(output(of: body, mode: mode) == printing([7, 8, 9]))
+    }
+
+    @Test(arguments: modes)
+    func `a 'where' picks the elements the body runs for, under each mark`(mode: [String]) {
+        let body = """
+            var enemies = makeEnemies()
+            for e in &enemies where e.hp > 10 { print(e.hp) }
+            for e in mutable enemies where e.hp < 30 { e.hp = 0 }
+            for e in consume enemies where e.hp > 0 { print(e.hp) }
+            """
+        #expect(output(of: body, beside: declarations, mode: mode) == printing([100, 20, 30, 30]))
+    }
+
+    @Test(arguments: modes)
+    func `'continue' goes to the next element, 'break' leaves the innermost loop, and 'return' the function`(
+        mode: [String],
+    ) {
+        let body = """
+            var grid = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+            for row in &grid {
+                for n in &row where n != 5 {
+                    if n == 4 { continue }
+                    if n == 8 { break }
+                    print(n)
+                }
+            }
+            print(firstAbove(6, in: mutable grid))
+            print(grid[2][0])
+            """
+        let declarations = """
+            func firstAbove(_ limit: Int, in grid: mutable &[3 of [3 of Int]]) -> Int {
+                for row in mutable grid {
+                    for n in mutable row {
+                        n += 1
+                        if n > limit { return n }
+                    }
+                }
+                return 0
+            }
+            """
+        #expect(output(of: body, beside: declarations, mode: mode) == printing([1, 2, 3, 6, 7, 7, 7]))
+    }
+
+    @Test(arguments: modes)
+    func `'_' names no element, under each mark`(mode: [String]) {
+        let body = """
+            var a = [1, 2]
+            var passes = 0
+            for _ in &a { passes += 1 }
+            for _ in mutable a { passes += 10 }
+            for _ in consume a { passes += 100 }
+            for _ in [1, 2, 3] { passes += 1000 }
+            print(passes)
+            """
+        #expect(output(of: body, mode: mode) == printing([3222]))
+    }
+}

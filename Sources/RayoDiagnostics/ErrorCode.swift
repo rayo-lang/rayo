@@ -588,8 +588,18 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(430, error: "a range is only supported as the subject of a 'for' loop")
     case unsupportedRange
 
-    @Code(431, error: "a 'for' loop goes over an integer range, not {type.withArticle}")
+    @Code(431, error: "a 'for' loop goes over an inline array or an integer range, not {type.withArticle}")
     case notIterable(type: TypeName)
+
+    @Code(432, error: "write {marks} as the subject of 'for'")
+    case bareArraySubject(marks: PlaceMarks)
+
+    @Code(433, error:
+        "'{name}' refers to a part of '&{place}', so it can't change; write 'mutable {place}' as the subject")
+    case changeThroughSharedSubject(name: String, place: String)
+
+    @Code(436, error: "'{name}' refers to a part of '&{place}', so it can't change")
+    case changeOfSharedPart(name: String, place: String)
 
     // MARK: Ownership
 
