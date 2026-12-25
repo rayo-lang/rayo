@@ -4,20 +4,23 @@ import RayoSource
 import RayoSyntax
 
 extension ExpressionChecker {
-    /// Checks the place that `target` names, which code changes as `change` says. Returns nil once it has reported a
-    /// mistake in the place, or why code may not change it.
-    func changedPlace(_ target: borrowing Expr, by change: borrowing PlaceChange) -> TypedPlace? {
-        // Check all that the target names before whether it may change. A place that failed was reported.
-        guard let changed = place(target, as: change == .store ? .target : .value) else {
-            return nil
-        }
-
-        // Report what refuses the change.
-        if let refusal = refusal(of: change, to: changed.place) {
-            module.errors.report(refusal.error, at: refusal.range)
+    /// Checks the place that `lent` names, which code lends for change as `change` says. Returns nil once it has
+    /// reported a mistake in the place, or why code may not change it.
+    func changedPlace(_ lent: borrowing Expr, by change: borrowing PlaceChange) -> TypedPlace? {
+        // Check all that `lent` names before whether it may change. A place that failed was reported.
+        guard let changed = place(lent, as: .value), allows(change, to: changed.place) else {
             return nil
         }
         return changed
+    }
+
+    /// Whether code may change `place` as `change` says, reporting why where it may not.
+    func allows(_ change: borrowing PlaceChange, to place: borrowing CheckedPlace) -> Bool {
+        guard let refusal = refusal(of: change, to: place) else {
+            return true
+        }
+        module.errors.report(refusal.error, at: refusal.range)
+        return false
     }
 
     /// Why code may not change `place` as `change` says, or nil where it may.

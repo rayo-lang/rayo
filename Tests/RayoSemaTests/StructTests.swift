@@ -112,10 +112,10 @@ struct StructDeclarationTests {
         #expect(coveredText(reported, in: source) == covered)
     }
 
-    // A struct's fields are written in parentheses after its name, so the error speaks of its body alone.
-    @Test func `a declaration in a struct's body other than a function is reported as unsupported`() {
-        #expect(diagnostics("func main() {}\nstruct S(var a: Int) {\n    struct T\n}").map(\.description) == [
-            "3:12: error[E0275]: declarations in a struct's body aren't supported",
+    @Test(arguments: ["struct S(var a: Int) {\n", "enum S { case a\n"])
+    func `a type declared in a type's body is reported as unsupported`(opening: borrowing String) {
+        #expect(diagnostics("func main() {}\n\(copy opening)    struct T\n}").map(\.description) == [
+            "3:12: error[E0275]: declarations in a type's body aren't supported",
         ])
     }
 
