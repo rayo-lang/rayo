@@ -190,7 +190,7 @@ struct ErrorContainmentTests {
         #expect(errors(source) == [.literalDoesntFit(type: "Int"), .notDeclared(name: "nope")])
     }
 
-    // A literal beside a value of another type takes that type only once the target gives the whole array one.
+    // The target could have had a type that each value fits, so nothing says that a value is wrong.
     @Test(arguments: [
         "nope = .off",
         "nope.mode = .on(1)",
@@ -199,9 +199,19 @@ struct ErrorContainmentTests {
         "nope += []",
         "nope = [.off, 1]",
         "nope = [[1, 2], .init(repeating: byte)]",
+        "nope = [byte, 300]",
+        "nope = [byte, short]",
     ])
     func `a value that waits for the type of a target that failed reports nothing more`(assignment: borrowing String) {
-        #expect(errors("func f(_ byte: UInt8) { \(copy assignment) }") == [.notDeclared(name: "nope")])
+        let source = "func f(_ byte: UInt8, _ short: UInt16) { \(copy assignment) }"
+        #expect(errors(source) == [.notDeclared(name: "nope")])
+    }
+
+    @Test(arguments: ["hit", "if flag { hit } else { copy hit }", "unsafe { hit }"])
+    func `a place given bare beside a target that failed is still reported`(value: borrowing String) {
+        let source = "struct Hit(var damage: Int)\nfunc f(_ hit: &Hit, _ flag: Bool) { nope = \(copy value) }"
+        let marks = PlaceMarks("hit", mayMove: false, mayLend: false)
+        #expect(errors(source) == [.notDeclared(name: "nope"), .assignmentBorrowsPlace(marks: marks)])
     }
 
     @Test(arguments: [

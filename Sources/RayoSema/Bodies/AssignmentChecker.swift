@@ -50,14 +50,9 @@ struct AssignmentChecker {
         // compound one only reads the value, as its operator's right operand.
         let position: Position = op == .assign ? .assignment : .operand
 
-        // Beside a target that failed, the value reports only its own mistakes. One that waits for the target's type,
-        // as a case written by shorthand or an array of literals does, isn't settled to a type of its own.
+        // Beside a target that failed, the value reports only its own mistakes.
         guard let type = copy type else {
-            if value.type == nil {
-                expressions.reportSettlingErrors(of: [value])
-            } else {
-                _ = expressions.settled(value, toward: nil, at: position)
-            }
+            reportMistakes(in: value, at: position)
             return nil
         }
 
@@ -68,6 +63,19 @@ struct AssignmentChecker {
         } else {
             expressions.settled(value, toward: type, at: position)
         }
+    }
+
+    /// Reports the mistakes that `value` has whatever type its target would have given it, where the target failed.
+    private func reportMistakes(in value: borrowing CheckedValue, at position: borrowing Position) {
+        // A value that waits for the target's type, as a case written by shorthand or an array literal does, isn't
+        // settled to a type of its own, which might not be the target's.
+        if case .waiting(let waiting) = copy value, waiting is any TypeWaitingValue || waiting.type == nil {
+            waiting.reportErrors(by: expressions)
+            return
+        }
+
+        // Any other has a type already, so its position says whether it takes the value, as it refuses a bare place.
+        _ = expressions.settled(copy value, toward: nil, at: copy position)
     }
 
     /// Checks a compound assignment such as `x += 1` the way it checks the operation it applies, `x + 1`, so it
