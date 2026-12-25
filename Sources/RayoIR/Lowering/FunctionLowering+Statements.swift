@@ -43,9 +43,11 @@ extension FunctionLowering {
 
         // A `break` goes to the innermost loop's exit.
         case .breakStmt:
-            jump(with: .goto(innermostLoop.exit))
+            let loop = innermostLoop
+            keepSubjects(of: [loop])
+            jump(with: .goto(loop.exit))
 
-        // A `continue` goes on to the innermost loop's next pass.
+        // A `continue` goes on to the innermost loop's next pass, which still has the loop's subject.
         case .continueStmt:
             jump(with: .goto(innermostLoop.next))
 
@@ -93,18 +95,30 @@ extension FunctionLowering {
         compute(value, into: Destination(Place(root: .local(local)), at: range))
     }
 
-    /// Leaves the function with `value`.
+    /// Leaves the function with `value`, and every loop around with it.
     private mutating func lowerReturn(_ value: consuming CheckedExpr?) {
-        let result = if let value {
-            returnedOperand(of: value)
-        } else {
-            nil as Operand?
+        // Take the result out of the subject of a loop before the subject is used again, which ends the borrow of the
+        // loop's name.
+        let type = value?.type
+        var result = value.flatMap { returnedOperand(of: $0) }
+        if let operand = result, let type, let range = value?.range, loops.contains(where: { $0.subject != nil }) {
+            result = readNow(operand, of: type, at: range)
         }
+
+        // Leave the loops, and return.
+        keepSubjects(of: loops.reversed())
         jump(with: .return(result))
     }
 
-    /// Reads `place`, the subject of a match, and drops what it reads. The subject must then hold a value, and a borrow
-    /// of it lasts until here, through the last operation of a guard.
+    /// Uses the subject of each of `loops`, those that a jump leaves, so each stays borrowed until its loop ends.
+    private mutating func keepSubjects(of loops: consuming [Loop]) {
+        for subject in loops.compactMap(\.subject) {
+            keepAlive(subject.place, at: subject.range)
+        }
+    }
+
+    /// Reads `place`, the subject of a match or a loop, and drops what it reads. The subject must then hold a value,
+    /// and a borrow of it lasts until here.
     mutating func keepAlive(_ place: consuming Place, at range: consuming SourceLocation) {
         builder.emit(.operand(.read(consume place, at: range)), into: nil, range: range)
     }

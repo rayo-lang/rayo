@@ -133,13 +133,12 @@ struct EnumTests {
         ])
     }
 
-    @Test func `a payload's name can't be assigned under a match that only borrows its subject`() throws {
+    @Test func `a payload's name can't be assigned under a match that borrows a subject that can't change`() throws {
         let source = """
             enum Mode { case off, on(Int) }
             func main() {
-                var m = Mode.on(1)
+                let m = Mode.on(1)
                 when &m { .on(n) { n = 2 } .off {} }
-                m = .off
                 _ = consume m
             }
             """

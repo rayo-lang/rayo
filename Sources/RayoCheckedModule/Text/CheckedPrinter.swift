@@ -125,11 +125,16 @@ public struct CheckedPrinter: ~Copyable {
         line(loop.name.map { "for %\($0.local.index) \($0.range.dumpText)" } ?? "for _", depth)
 
         // Write the subject.
-        let subject = loop.subject
-        let kind = subject.includesUpper ? "closed" : "half-open"
-        line("in \(kind) range: \(subject.type) \(subject.range.dumpText)", depth)
-        write(subject.lower, depth: depth + 1)
-        write(subject.upper, depth: depth + 1)
+        switch loop.subject {
+        case .range(let range):
+            let kind = range.includesUpper ? "closed" : "half-open"
+            line("in \(kind) range: \(range.type) \(range.range.dumpText)", depth)
+            write(range.lower, depth: depth + 1)
+            write(range.upper, depth: depth + 1)
+        case .array(let array):
+            line("in array %\(array.local.index): \(array.value.type) \(array.value.range.dumpText)", depth)
+            write(array.value, depth: depth + 1)
+        }
 
         // Write what each pass runs.
         if let condition = loop.condition {

@@ -580,14 +580,14 @@ struct EnumTests {
         #expect(errors(source) == [copy expected])
     }
 
-    @Test(arguments: ["h.damage = 2", "h.damage += 1"])
+    @Test(arguments: ["h.damage = 2", "h.damage += 1", "h = Hit(damage: 2)"])
     func `a payload can't change under a match that only borrows its subject`(change: borrowing String) {
         let source = """
             struct Hit(var damage: Int)
             enum Event { case hit(Hit), none }
             func f(_ e: mutable &Event) { when &e { .hit(h) { \(copy change) } .none {} } }
             """
-        #expect(errors(source) == [.changeOfPartOfLet(name: "h")])
+        #expect(errors(source) == [.changeThroughSharedSubject(name: "h", place: "e")])
     }
 
     @Test(arguments: ["consume h", "copy h", "Hit(damage: 1)"])

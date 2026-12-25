@@ -2,7 +2,7 @@ import RayoSource
 
 /// A `for` loop: the values it goes over, and what it runs for each.
 public struct CheckedForLoop: Sendable {
-    public let subject: CheckedRange
+    public let subject: LoopSubject
     /// What holds each value for a pass, or nil where the source names none.
     public let name: LoopName?
     /// The `where` condition, a Bool. The body runs only for the values it holds for.
@@ -10,7 +10,7 @@ public struct CheckedForLoop: Sendable {
     public let body: [CheckedStmt]
 
     public init(
-        subject: consuming CheckedRange,
+        subject: consuming LoopSubject,
         name: consuming LoopName?,
         condition: consuming CheckedExpr?,
         body: consuming [CheckedStmt],
@@ -22,14 +22,24 @@ public struct CheckedForLoop: Sendable {
     }
 }
 
+/// What a `for` loop goes over.
+public enum LoopSubject: Sendable {
+    case range(CheckedRange)
+    case array(HeldArray)
+}
+
 /// The local that a loop's name declares.
 public struct LoopName: Sendable {
     public let local: LocalID
+    /// How the name takes each value from where it lies: a borrow or a lend for change where the name refers to it, and
+    /// a copy where the name owns it.
+    public let use: PlaceUse
     /// Where the source declares the name.
     public let range: SourceLocation
 
-    public init(local: consuming LocalID, range: consuming SourceLocation) {
+    public init(local: consuming LocalID, use: consuming PlaceUse, range: consuming SourceLocation) {
         self.local = local
+        self.use = use
         self.range = range
     }
 }
@@ -57,5 +67,27 @@ public struct CheckedRange: Sendable {
         self.includesUpper = includesUpper
         self.type = type
         self.range = range
+    }
+}
+
+/// An array that a loop goes over, from its first element to its last. A hidden local holds it, or a reference to it,
+/// until the loop ends.
+public struct HeldArray: Sendable {
+    public let local: LocalID
+    /// What gives the local its value, once, before the first pass.
+    public let value: CheckedExpr
+    public let count: Int
+    public let element: RayoType
+
+    public init(
+        local: consuming LocalID,
+        value: consuming CheckedExpr,
+        count: consuming Int,
+        element: consuming RayoType,
+    ) {
+        self.local = local
+        self.value = value
+        self.count = count
+        self.element = element
     }
 }

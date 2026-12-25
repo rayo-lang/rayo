@@ -9,6 +9,15 @@ struct FunctionLowering: ~Copyable {
         /// Goes on to the next pass, where there is one.
         var next: BlockID
         var exit: BlockID
+        /// The array that a `for` loop goes over, which stays borrowed until the loop ends. Nil for any other loop.
+        var subject: HeldPlace?
+    }
+
+    /// A place that nothing may change or move for a while.
+    struct HeldPlace {
+        let place: Place
+        /// Where the source writes what holds it.
+        let range: SourceLocation
     }
 
     var builder: FunctionBuilder

@@ -1,0 +1,57 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+  var %0 a: [2 of Int] @2:9-2:10
+  ref var %1 $subject1: [2 of Int] @3:14-3:23
+  ref var %2 n: Int @3:9-3:10
+  ref %3 $subject3: [2 of Int] @4:14-4:16
+  ref %4 n: Int @4:9-4:10
+  let %5 $subject5: [2 of Int] @5:14-5:23
+  part %6 n: Int @5:9-5:10
+  let %7 $subject7: [2 of Int] @6:14-6:20
+  bind %0 @2:9-2:10
+    array: [2 of Int] @2:13-2:19
+      integer 1: Int @2:14-2:15
+      integer 2: Int @2:17-2:18
+  for %2 @3:9-3:10
+  in array %1: [2 of Int] @3:14-3:23
+    value lent for change: [2 of Int] @3:14-3:23
+      place %0 @3:22-3:23
+  do
+    compound-assign add
+      place %2 @3:26-3:27
+      integer 1: Int @3:31-3:32
+  for %4 @4:9-4:10
+  in array %3: [2 of Int] @4:14-4:16
+    value borrowed: [2 of Int] @4:14-4:16
+      place %0 @4:15-4:16
+  where
+    binary greater: Bool @4:23-4:28
+      value copied: Int @4:23-4:24
+        place %4 @4:23-4:24
+      integer 2: Int @4:27-4:28
+  do
+    expression
+      call "std.print(_: Int)": Void @4:31-4:39
+        value copied: Int @4:37-4:38
+          place %4 @4:37-4:38
+  for %6 @5:9-5:10
+  in array %5: [2 of Int] @5:14-5:23
+    consume: [2 of Int] @5:14-5:23
+      place %0 @5:22-5:23
+  do
+    expression
+      call "std.print(_: Int)": Void @5:26-5:34
+        value copied: Int @5:32-5:33
+          place %6 @5:32-5:33
+  for _
+  in array %7: [2 of Int] @6:14-6:20
+    array: [2 of Int] @6:14-6:20
+      integer 3: Int @6:15-6:16
+      integer 4: Int @6:18-6:19
+  do
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}

@@ -46,8 +46,7 @@ extension FunctionLowering {
     }
 
     /// Lowers the borrow of `place`, a place of `type` that the source names at `range`, into `destination`, the
-    /// reference that names it from then on. The reference holds the address that an access of `kind` finds, and
-    /// depends on the access, which so lasts for as long as the reference is used.
+    /// reference that names it from then on.
     private mutating func borrow(
         _ place: consuming CheckedPlace,
         of type: consuming RayoType,
@@ -60,14 +59,27 @@ extension FunctionLowering {
             preconditionFailure("only a reference borrows a place, and never one that a temporary holds")
         }
 
+        // Find the place, and have the reference refer to it.
+        refer(destination, to: self.place(of: place), of: type, lent: kind, at: range)
+    }
+
+    /// Stores in `reference` the address of `place`, which holds a value of `type` and which the source lends at
+    /// `range`. The address is the one that an access of `kind` finds, and the reference depends on the access, which
+    /// so lasts for as long as the reference is used.
+    mutating func refer(
+        _ reference: consuming Destination,
+        to place: consuming Place,
+        of type: consuming RayoType,
+        lent kind: consuming AccessKind,
+        at range: consuming SourceLocation,
+    ) {
         // Begin the access, which finds the place once, with each index in it.
-        let borrowed = self.place(of: place)
-        let access = builder.begin(Access(copy kind, to: borrowed, at: copy range))
+        let access = builder.begin(Access(copy kind, to: place, at: copy range))
 
         // Store the address the access found, and keep the access live while the reference is used.
         let address = Callee.builtin(.address(of: type, lent: kind == .read ? .shared : .mutable))
-        builder.emit(.call(address, arguments: [.access(access)]), into: destination, range: range)
-        builder.emit(.depend(destination.place, on: access))
+        builder.emit(.call(address, arguments: [.access(access)]), into: reference, range: range)
+        builder.emit(.depend(reference.place, on: access))
     }
 
     /// Lowers `expr` to an operand that holds its value, computing it into a new temporary unless it is a constant or

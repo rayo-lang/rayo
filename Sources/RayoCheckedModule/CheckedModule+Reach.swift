@@ -47,8 +47,7 @@ private extension CheckedStmt {
             condition.addCalledFunctions(to: &called)
             body.forEach { $0.addCalledFunctions(to: &called) }
         case .forStmt(let loop):
-            loop.subject.lower.addCalledFunctions(to: &called)
-            loop.subject.upper.addCalledFunctions(to: &called)
+            loop.subject.addCalledFunctions(to: &called)
             loop.condition?.addCalledFunctions(to: &called)
             loop.body.forEach { $0.addCalledFunctions(to: &called) }
         case .returnStmt(nil),
@@ -57,6 +56,18 @@ private extension CheckedStmt {
             .breakStmt,
             .continueStmt:
             break
+        }
+    }
+}
+
+private extension LoopSubject {
+    func addCalledFunctions(to called: inout [FunctionID]) {
+        switch self {
+        case .range(let range):
+            range.lower.addCalledFunctions(to: &called)
+            range.upper.addCalledFunctions(to: &called)
+        case .array(let array):
+            array.value.addCalledFunctions(to: &called)
         }
     }
 }

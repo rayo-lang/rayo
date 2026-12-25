@@ -305,4 +305,17 @@ struct CheckedModuleTests {
             """
         try expectChecking(of: source, toMatch: "range-loops", seeing: standInPrelude)
     }
+
+    @Test func `a loop over an array holds the array in a local of its own, which its mark says how to take`() throws {
+        let source = """
+            func main() {
+                var a = [1, 2]
+                for n in mutable a { n += 1 }
+                for n in &a where n > 2 { print(n) }
+                for n in consume a { print(n) }
+                for _ in [3, 4] {}
+            }
+            """
+        try expectChecking(of: source, toMatch: "array-loops", seeing: standInPrelude)
+    }
 }

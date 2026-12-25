@@ -9,6 +9,9 @@ struct HeldSubject {
     /// What declares a name for a part of the subject: a `ref let` or a `ref var` of the part where the statement
     /// lends it the subject, and an owner of the part otherwise.
     var partKind: LocalKind
+    /// The place that the statement lends with `&`, as the source writes it, where `mutable` could lend it too. Nil
+    /// for any other subject.
+    var changeablePlace: String?
 
     var type: RayoType {
         value.type
