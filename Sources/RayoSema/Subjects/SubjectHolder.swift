@@ -1,14 +1,10 @@
 import RayoCheckedModule
-import RayoDiagnostics
-import RayoSource
 
 /// Holds the subject of a statement that names parts of it. How the source writes the subject says how it is held:
 /// lent shared with `&`, lent for change with `mutable`, or owned as any other value is.
 struct SubjectHolder {
     let expressions: ExpressionChecker
     private var names: NameScopes { expressions.names }
-    private var declarations: Declarations { expressions.module.declarations }
-    private var errors: ErrorList { expressions.module.errors }
 
     /// Holds what `value`, a subject checked on its own, gives: the value itself, or a reference to a place it lends.
     /// Returns nil after reporting a subject that can't be held.
@@ -30,6 +26,7 @@ struct SubjectHolder {
     }
 
     /// Declares a hidden local of `kind` for `value`: one that holds the value, or a reference to the place it names.
+    /// The names of its parts own them where the local holds the value, and are references of its kind otherwise.
     func held(_ value: consuming CheckedExpr, kind: consuming LocalKind) -> HeldSubject? {
         // Declare the local under a name that no source can write, checking that it fits on the stack where it holds
         // the value itself. A reference leaves the value in its place, however large it is.
@@ -48,7 +45,7 @@ struct SubjectHolder {
         }
 
         // Use the local in place of the value from here on.
-        return HeldSubject(local: local, value: value, kind: kind)
+        return HeldSubject(local: local, value: value, partKind: kind == .let ? .ownedPart : kind)
     }
 
     /// The subject that borrows what `borrow` lends. A temporary has no place of its own to stay in, so the local
@@ -61,7 +58,7 @@ struct SubjectHolder {
 
         // Hold a temporary, and lend its parts as a borrowed place's are lent.
         var temporary = held(borrow.placeExpression(as: .lend), kind: .let)
-        temporary?.kind = .refLet
+        temporary?.partKind = .refLet
         return temporary
     }
 

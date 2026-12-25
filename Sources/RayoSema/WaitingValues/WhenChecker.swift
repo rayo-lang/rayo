@@ -324,7 +324,7 @@ struct WhenChecker: ~Copyable {
         }
 
         // The selected arm then owns what it takes from the value.
-        held.kind = .let
+        held.partKind = .ownedPart
         return Subject(held: held, move: owned)
     }
 
