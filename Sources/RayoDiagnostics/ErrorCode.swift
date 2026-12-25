@@ -170,6 +170,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(151, error: "expected 'in' after the loop's name, found {found}")
     case missingLoopIn(found: FoundToken)
 
+    @Code(152, error: "a float literal needs a digit before its '.', as in '0.5'")
+    case floatWithoutLeadingDigit
+
     // MARK: Checking
 
     // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership
@@ -597,6 +600,12 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(433, error:
         "'{name}' refers to a part of '&{place}', so it can't change; write 'mutable {place}' as the subject")
     case changeThroughSharedSubject(name: String, place: String)
+
+    @Code(434, error: "a float literal can't be {type.withArticle}")
+    case floatLiteralAsInteger(type: TypeName)
+
+    @Code(435, error: "a pattern compares with an integer or a Bool literal, never with a float")
+    case floatPattern
 
     @Code(436, error: "'{name}' refers to a part of '&{place}', so it can't change")
     case changeOfSharedPart(name: String, place: String)

@@ -166,6 +166,9 @@ public enum TokenKind: Sendable, Hashable {
     case keyword(Keyword)
     /// The digits' value. A `-` in front is a separate token, so `-9223372036854775808` lexes.
     case intLiteral(UInt64)
+    /// The digits as the source writes them, with their `.` and their exponent and without `_`, as `1000.25e-3`. They
+    /// are rounded only once their type is known.
+    case floatLiteral(String)
     case punct(Punct)
     case newline
     case eof
@@ -192,6 +195,8 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
             keyword.rawValue
         case .intLiteral(let value):
             String(value)
+        case .floatLiteral(let digits):
+            digits
         case .punct(let punct):
             punct.rawValue
         case .newline:

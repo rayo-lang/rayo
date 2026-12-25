@@ -16,8 +16,8 @@ protocol WaitingValue {
     var arrayLevels: Int { get }
 
     /// Whether the value fits `type`, as a call asks when it picks among overloads: it can settle to `type`, and
-    /// `type` holds the value of an integer literal that stands outside arithmetic. `declarations` gives the members
-    /// an implicit member names.
+    /// `type` takes the value of a number literal that stands outside arithmetic: an integer type holds it, and a
+    /// floating-point type doesn't round it to infinity. `declarations` gives the members an implicit member names.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool
 
     /// Whether the value names a member of an enum that failed to parse, where it stands for a value of `type`, so

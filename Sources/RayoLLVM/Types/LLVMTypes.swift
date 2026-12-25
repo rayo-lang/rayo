@@ -23,9 +23,14 @@ struct LLVMTypes {
         int8 = maker.integerType(bitWidth: 8)
     }
 
-    /// How LLVM holds a value of `scalar`.
+    /// How LLVM holds a value of `scalar`, an integer or a Bool.
     func format(of scalar: borrowing ScalarType) -> NumberFormat {
         NumberFormat(of: scalar, with: maker)
+    }
+
+    /// The LLVM type that holds a value of `scalar`, a floating-point type.
+    func floatType(of scalar: borrowing ScalarType) -> FloatType {
+        scalar.bitWidth == 32 ? maker.floatType : maker.doubleType
     }
 
     /// How LLVM holds an index into an array, or a count of its elements, each of which is a UInt.
@@ -36,6 +41,8 @@ struct LLVMTypes {
     /// The LLVM type that holds a value of `type`, or that a function returns when it returns nothing.
     func llvmType(_ type: consuming RayoType) -> AnyType {
         switch type {
+        case .scalar(let scalar) where scalar.isFloatingPoint:
+            floatType(of: scalar).anyType
         case .scalar(let scalar):
             format(of: scalar).type.anyType
         case .void:
@@ -75,13 +82,13 @@ struct LLVMTypes {
         table.layout(of: type)
     }
 
-    /// The scalars a small value of `type` splits into, at most `smallValueScalarLimit`: an integer, a Bool or a
+    /// The scalars a small value of `type` splits into, at most `smallValueScalarLimit`: a number, a Bool or a
     /// pointer is one, a struct is its fields' scalars in the order it declares the fields, an enum without payloads
     /// its tag, an array its elements' in order, and Void is none. Nil where the value is large, and so travels in
     /// memory.
     func smallValueScalars(of type: consuming RayoType) -> [Scalar]? {
         switch type {
-        // An integer, a Bool or a pointer is a scalar of its own.
+        // A number, a Bool or a pointer is a scalar of its own.
         case .scalar, .pointer:
             [Scalar(steps: [], type: type)]
         // Void holds nothing.

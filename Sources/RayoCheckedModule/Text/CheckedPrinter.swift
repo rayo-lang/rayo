@@ -153,7 +153,7 @@ public struct CheckedPrinter: ~Copyable {
 
         // Write what it holds under that line.
         switch expression.kind {
-        case .integerLiteral, .boolLiteral:
+        case .integerLiteral, .floatLiteral, .boolLiteral:
             break
         case .place(let place, _),
             .copy(let place),
@@ -247,6 +247,8 @@ public struct CheckedPrinter: ~Copyable {
         switch kind {
         case .integerLiteral(let value, _):
             "integer \(value)"
+        case .floatLiteral(let value, let type):
+            "float \(type.text(of: value))"
         case .boolLiteral(let value):
             "bool \(value)"
         case .place(_, let use):

@@ -83,6 +83,7 @@ struct DiagnosticSourceFormatter: ~Copyable {
         return switch previous.kind {
         case .identifier,
             .intLiteral,
+            .floatLiteral,
             .keyword(.self),
             .keyword(.true),
             .keyword(.false),

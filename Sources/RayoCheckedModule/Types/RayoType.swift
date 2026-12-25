@@ -49,6 +49,15 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
         }
     }
 
+    /// Whether the type is a floating-point type.
+    public var isFloatingPoint: Bool {
+        if case .scalar(let scalar) = self {
+            scalar.isFloatingPoint
+        } else {
+            false
+        }
+    }
+
     /// Whether the type's values carry a sign, as a signed integer type's do.
     public var isSigned: Bool {
         if case .scalar(let scalar) = self {
@@ -70,7 +79,9 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
     /// Whether an `extern(c)` function takes and returns values of the type: an integer, a Bool or a pointer.
     public var passesToC: Bool {
         switch self {
-        case .scalar, .pointer:
+        case .scalar(let scalar):
+            !scalar.isFloatingPoint
+        case .pointer:
             true
         case .void, .named, .array:
             false

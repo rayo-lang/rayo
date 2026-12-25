@@ -4,7 +4,7 @@ extension CheckedExprKind {
     /// so may a match, whose arms declare names as statements do.
     var mayChangePlaces: Bool {
         switch self {
-        case .integerLiteral, .boolLiteral:
+        case .integerLiteral, .floatLiteral, .boolLiteral:
             false
         case .place(let place, let use):
             use == .move || use == .lendForChange || place.mayChangePlaces

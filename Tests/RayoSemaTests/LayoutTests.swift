@@ -117,6 +117,15 @@ struct LayoutTests {
         #expect(table.layout(of: .scalar(.uint64)) == Layout(size: 8, alignment: 8))
     }
 
+    @Test func `a Float takes 4 bytes and a Double 8, each aligned to its size, in a struct and an array too`() throws {
+        let table = try types("struct Body(var speed: Float, var mass: Double, var drag: Float)")
+        #expect(table.layout(of: .scalar(.float)) == Layout(size: 4, alignment: 4))
+        #expect(table.layout(of: .scalar(.double)) == Layout(size: 8, alignment: 8))
+        #expect(table.layout(of: .array(count: 3, element: .scalar(.float))) == Layout(size: 12, alignment: 4))
+        #expect(try layout(of: "Body", in: table).fieldOffsets == [8, 0, 12])
+        #expect(try layout(of: "Body", in: table).layout == Layout(size: 16, alignment: 8))
+    }
+
     @Test func `fixed-width fields lie by decreasing alignment, and the struct pads to its widest`() throws {
         let layout = try layout(of: "Save", in: types("struct Save(var tag: UInt8, var hp: Int32, var level: Int16)"))
         #expect(layout.layoutOrder == [1, 2, 0])

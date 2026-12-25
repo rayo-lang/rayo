@@ -16,6 +16,8 @@ private struct Lexer: ~Copyable {
     private var index = 0
     private var line = 1
     private var column = 1
+    /// Whether the last token is a `.`, after which digits name a member.
+    private var followsDot = false
 
     private var diagnostics: [Diagnostic] = []
 
@@ -56,6 +58,7 @@ private struct Lexer: ~Copyable {
             if token.kind == .newline, tokens.last?.kind == .newline || tokens.isEmpty {
                 continue
             }
+            followsDot = token.isPunct(.dot)
             tokens.append(token)
             // The end of the file is the last token.
             if token.kind == .eof {
@@ -122,7 +125,7 @@ private struct Lexer: ~Copyable {
         if isIdentifierStart(byte) {
             return lexIdentifier(from: start)
         }
-        // A digit starts an integer literal.
+        // A digit starts a number literal.
         if isDigit(byte) {
             return lexNumber(from: start)
         }
@@ -244,23 +247,28 @@ private struct Lexer: ~Copyable {
         return Token(consume kind, location(from: start))
     }
 
-    /// Lexes an integer literal in base 10, or after a `0x`, `0b` or `0o` prefix in base 16, 2 or 8. A malformed
-    /// literal reports an error and lexes as `.invalid`.
+    /// Lexes a number literal: a float where a fraction or an exponent follows its decimal digits, and otherwise an
+    /// integer in base 10, or after a `0x`, `0b` or `0o` prefix in base 16, 2 or 8. A malformed literal reports an
+    /// error and lexes as `.invalid`.
     private mutating func lexNumber(from start: borrowing SourceCoordinate) -> Token {
         let radix = skipRadixPrefix()
         let prefixEnd = index
         let digits = readDigits(radix: radix)
+        let float = radix == 10 ? readFractionAndExponent() : .none
 
         // Find what, if anything, is wrong with the literal.
         let error: ErrorCode? =
-            if let byte = peek(), isIdentifierContinue(byte) {
+            if float == .missingExponentDigits {
+                // An exponent with no digits after it. The error covers the rest of the word too.
+                missingExponentDigitsError(from: start)
+            } else if let byte = peek(), isIdentifierContinue(byte) {
                 // A letter or a digit beyond the radix runs on from the digits; the error covers it and the rest of
                 // the word.
                 invalidDigitError(skippingFrom: byte, radix: radix)
             } else if digits.count == 0 {
                 // A prefix with no digits after it.
                 .missingDigits(prefix: String(decoding: source.bytes[start.offset..<prefixEnd], as: UTF8.self))
-            } else if digits.overflowed {
+            } else if float == .none, digits.overflowed {
                 // A value too big for 64 bits.
                 .literalExceeds64Bits
             } else {
@@ -273,7 +281,59 @@ private struct Lexer: ~Copyable {
             reportError(error, from: start)
             return Token(.invalid, location(from: start))
         }
+
+        // A float keeps its digits, since its type says how they round.
+        guard float == .none else {
+            let text = String(decoding: source.bytes[start.offset..<index], as: UTF8.self)
+            return Token(.floatLiteral(text.filter { $0 != "_" }), location(from: start))
+        }
         return Token(.intLiteral(digits.value), location(from: start))
+    }
+
+    /// What follows the decimal digits of a number literal.
+    private enum FloatPart {
+        /// Nothing, so the literal is an integer.
+        case none
+        /// A fraction, an exponent or both.
+        case complete
+        case missingExponentDigits
+    }
+
+    /// Reads the fraction and the exponent that follow a literal's decimal digits, where there are any.
+    private mutating func readFractionAndExponent() -> FloatPart {
+        // A digit after a `.` starts a fraction, but the digits that name a member take none, as in `t.0.1`.
+        var part = FloatPart.none
+        if !followsDot, peek() == UInt8(ascii: "."), let first = peek(1), isDigit(first) {
+            advance()
+            _ = readDigits(radix: 10)
+            part = .complete
+        }
+
+        // An `e` starts an exponent, which may have a sign.
+        guard peek() == UInt8(ascii: "e") || peek() == UInt8(ascii: "E") else {
+            return part
+        }
+        advance()
+        if peek() == UInt8(ascii: "+") || peek() == UInt8(ascii: "-") {
+            advance()
+        }
+
+        // Its digits come next.
+        guard let first = peek(), isDigit(first) else {
+            return .missingExponentDigits
+        }
+        _ = readDigits(radix: 10)
+        return .complete
+    }
+
+    /// The error for a literal, from `start`, that ends in an exponent without digits, once the rest of the word is
+    /// skipped.
+    private mutating func missingExponentDigitsError(from start: borrowing SourceCoordinate) -> ErrorCode {
+        let prefix = String(decoding: source.bytes[start.offset..<index], as: UTF8.self)
+        while let next = peek(), isIdentifierContinue(next) {
+            advance()
+        }
+        return .missingDigits(prefix: prefix)
     }
 
     /// Reads the digits of a literal in `radix` into a 64-bit value: the value, how many digits there are, and

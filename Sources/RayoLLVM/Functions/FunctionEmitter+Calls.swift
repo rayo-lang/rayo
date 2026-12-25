@@ -201,7 +201,7 @@ extension FunctionEmitter {
 
     /// The pointer to the place that holds `argument`.
     private func placePointer(of argument: consuming OperandValue) -> AnyValue {
-        // A constant is an integer or a Bool, which passes directly to any parameter but a mutable one, and no mutable
+        // A constant is a number or a Bool, which passes directly to any parameter but a mutable one, and no mutable
         // parameter takes a constant.
         guard case .place(let address) = argument else {
             preconditionFailure("a constant is never passed in the caller's place")

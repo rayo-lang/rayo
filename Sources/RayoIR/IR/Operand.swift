@@ -48,15 +48,18 @@ public enum Operand: Equatable, Sendable {
     }
 }
 
-/// A value written into the IR itself, an integer or a Boolean, as a literal in the source gives it.
+/// A value written into the IR itself, an integer, a float or a Boolean, as a literal in the source gives it.
 public enum Constant: Equatable, Sendable {
     /// An integer, and the integer type that holds it.
     case integer(Int128, ScalarType)
+    /// A float, which the floating-point type that holds it represents exactly.
+    case float(Double, ScalarType)
     case bool(Bool)
 
     public var type: RayoType {
         switch self {
-        case .integer(_, let type):
+        case .integer(_, let type),
+            .float(_, let type):
             .scalar(type)
         case .bool:
             .bool

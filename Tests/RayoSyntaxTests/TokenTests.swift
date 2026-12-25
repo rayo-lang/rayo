@@ -2,6 +2,17 @@ import RayoDiagnostics
 import Testing
 import RayoSyntax
 
+/// The digits of each float literal among the tokens of `source`, in source order.
+private func floats(_ source: String) -> [String] {
+    tokenize(source).tokens.compactMap { token in
+        if case .floatLiteral(let digits) = token.kind {
+            digits
+        } else {
+            nil
+        }
+    }
+}
+
 struct TokenTests {
     @Test("integer literals, with radix prefixes and separators")
     func integers() {
@@ -13,6 +24,17 @@ struct TokenTests {
         #expect(tokens("-9223372036854775808") == ["-", "9223372036854775808"])
         #expect(tokens("18446744073709551615") == ["18446744073709551615"])
         #expect(lexErrors("18446744073709551616") == [.literalExceeds64Bits])
+    }
+
+    @Test func `a float literal is digits with a fraction, an exponent or both, and keeps them without separators`() {
+        #expect(floats("0.5 1_000.25 1e3 2.5e-3 1E+2 0.1_5") == ["0.5", "1000.25", "1e3", "2.5e-3", "1E+2", "0.15"])
+        #expect(floats("18446744073709551616.0") == ["18446744073709551616.0"])
+    }
+
+    @Test func `a number before a range operator, or after the '.' of a member, is an integer`() {
+        #expect(tokens("0..<3 0...3") == ["0", "..<", "3", "0", "...", "3"])
+        #expect(tokens("t.0.1") == ["t", ".", "0", ".", "1"])
+        #expect(floats("0..<3 0...3 t.0.1 1.max 1._a") == [])
     }
 
     @Test("the longest operator wins")
@@ -72,10 +94,16 @@ struct TokenTests {
         #expect(lexErrors("a /* x") == [.unterminatedBlockComment])
     }
 
-    @Test("a malformed integer literal is reported, and the error covers the literal", arguments: [
+    @Test("a malformed number literal is reported, and the error covers the literal", arguments: [
         ("let x = 12ab", ErrorCode.invalidDigit(digit: "a", base: "decimal"), "12ab"),
         ("let x = 0x", .missingDigits(prefix: "0x"), "0x"),
         ("let x = 18446744073709551616", .literalExceeds64Bits, "18446744073709551616"),
+        ("let x = 1e", .missingDigits(prefix: "1e"), "1e"),
+        ("let x = 1.5e+", .missingDigits(prefix: "1.5e+"), "1.5e+"),
+        ("let x = 1e_3", .missingDigits(prefix: "1e"), "1e_3"),
+        ("let x = 1ex", .missingDigits(prefix: "1e"), "1ex"),
+        ("let x = 1.5ab", .invalidDigit(digit: "a", base: "decimal"), "1.5ab"),
+        ("let x = 1e3a", .invalidDigit(digit: "a", base: "decimal"), "1e3a"),
     ])
     func errors(source: String, expected: ErrorCode, literal: String) {
         #expect(lexErrors(source) == [expected])

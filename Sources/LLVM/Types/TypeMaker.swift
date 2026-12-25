@@ -19,6 +19,16 @@ public struct TypeMaker {
         IntegerType(LLVMIntTypeInContext(context.ref, UInt32(bitWidth)))
     }
 
+    /// The type of the IEEE 754 numbers of 32 bits.
+    public var floatType: FloatType {
+        FloatType(LLVMFloatTypeInContext(context.ref))
+    }
+
+    /// The type of the IEEE 754 numbers of 64 bits.
+    public var doubleType: FloatType {
+        FloatType(LLVMDoubleTypeInContext(context.ref))
+    }
+
     public func arrayType(of element: some TypeHandle, count: Int) -> AnyType {
         AnyType(LLVMArrayType2(element.anyType.ref, UInt64(count)))
     }

@@ -658,7 +658,7 @@ struct CallChecker {
         }
 
         // The argument counts only where it is an integer literal.
-        return argument.value.isIntegerLiteral ? argument.value : nil
+        return argument.value.numberLiteral == .integer ? argument.value : nil
     }
 
     /// Checks `literal` as a value of `type`, which the call at `range` makes it.

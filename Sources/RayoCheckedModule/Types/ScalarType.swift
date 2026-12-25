@@ -1,10 +1,13 @@
 /// A type whose value is one number or truth value, which no part of a program splits: one of the prelude's integer
-/// types, or Bool. It holds the type's name and what its values are, which give everything else about it.
+/// and floating-point types, or Bool. It holds the type's name and what its values are, which give everything else
+/// about it.
 public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     /// What a scalar type's values are.
     public enum Kind: Hashable, Sendable {
         /// Integers of `width` bits, in two's complement where they are signed.
         case integer(width: Int, isSigned: Bool)
+        /// IEEE 754 binary floating-point numbers of `width` bits.
+        case floatingPoint(width: Int)
         /// `true` and `false`.
         case bool
     }
@@ -46,6 +49,10 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     public static let uint = ScalarType(name: "UInt", kind: .integer(width: 64, isSigned: false))
     public static let bool = ScalarType(name: "Bool", kind: .bool)
 
+    public static let float = ScalarType(name: "Float", kind: .floatingPoint(width: 32))
+    /// `Double`, the default floating-point type.
+    public static let double = ScalarType(name: "Double", kind: .floatingPoint(width: 64))
+
     // The integer types of a fixed width, which a file format or a C library asks for.
     public static let int8 = ScalarType(name: "Int8", kind: .integer(width: 8, isSigned: true))
     public static let int16 = ScalarType(name: "Int16", kind: .integer(width: 16, isSigned: true))
@@ -62,7 +69,7 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     ]
 
     /// The scalar types the prelude declares, in the order it declares their built-ins.
-    public static let prelude: [ScalarType] = [.int, .uint, .bool] + fixedWidthIntegers
+    public static let prelude: [ScalarType] = [.int, .uint, .bool] + fixedWidthIntegers + [.float, .double]
 
     /// The prelude's scalar type called `name`, or nil where it has none.
     public static func named(_ name: String) -> ScalarType? {
@@ -80,6 +87,15 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
         }
     }
 
+    /// Whether the type is a floating-point type.
+    public var isFloatingPoint: Bool {
+        if case .floatingPoint = kind {
+            true
+        } else {
+            false
+        }
+    }
+
     /// Whether an integer of the type reads its top bit as a sign. Bool has no sign.
     public var isSigned: Bool {
         if case .integer(_, let isSigned) = kind {
@@ -89,25 +105,32 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
         }
     }
 
-    /// The bits a value of the type holds: an integer's width, and one bit for a Bool.
+    /// The bits a value of the type holds: a number's width, and one bit for a Bool.
     public var bitWidth: Int {
         switch kind {
-        case .integer(let width, _):
+        case .integer(let width, _),
+            .floatingPoint(let width):
             width
         case .bool:
             1
         }
     }
 
-    /// How a value of the type lies in memory: an integer in as many bytes as its width fills, aligned to that many,
+    /// How a value of the type lies in memory: a number in as many bytes as its width fills, aligned to that many,
     /// and a Bool in one byte.
     public var layout: Layout {
         switch kind {
-        case .integer(let width, _):
+        case .integer(let width, _),
+            .floatingPoint(let width):
             Layout(size: width / 8, alignment: width / 8)
         case .bool:
             Layout(size: 1, alignment: 1)
         }
+    }
+
+    /// `value`, one that the floating-point type holds, in the fewest digits that no other value of the type rounds to.
+    public func text(of value: Double) -> String {
+        bitWidth == 32 ? "\(Float(value))" : "\(value)"
     }
 
     /// The values an integer literal of the type can have, or nil where the type takes no integer literal.

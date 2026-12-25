@@ -39,6 +39,18 @@ struct CheckedModuleTests {
             """, toMatch: "functions", seeing: standInPrelude)
     }
 
+    @Test func `a float literal has its float type and its value in the fewest digits that give it`() throws {
+        let source = """
+            func main() {
+                let f: Float = 0.1
+                let d = 1_000.250
+                let sum: Float = add(-2, 1e3)
+            }
+            func add(_ a: Float, _ b: Float) -> Float { a }
+            """
+        try expectChecking(of: source, toMatch: "float-literals")
+    }
+
     @Test func `a struct's static function is named after the struct, and calls reach it`() throws {
         try expectChecking(of: """
             func main() {

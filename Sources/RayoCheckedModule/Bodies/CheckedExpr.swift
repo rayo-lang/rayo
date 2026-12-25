@@ -20,6 +20,9 @@ public indirect enum CheckedExprKind: Sendable {
     /// An integer literal's value, and the integer type, the expression's, that holds it. The literal names the type
     /// as a scalar, which its constant in the IR needs, where the expression's type could be any type.
     case integerLiteral(Int128, ScalarType)
+    /// A literal's value, rounded to the floating-point type, the expression's, that holds it. A Double holds the
+    /// values of every such type exactly.
+    case floatLiteral(Double, ScalarType)
     case boolLiteral(Bool)
     /// The value of a place that the source writes on its own, and what its position does with the place, which
     /// checking decides: copies its value, moves it out, lends the place or borrows it.

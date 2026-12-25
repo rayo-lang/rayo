@@ -210,6 +210,8 @@ public enum IRPrinter {
             "\(value)"
         case .constant(.integer(let value, let type)):
             "\(type) \(value)"
+        case .constant(.float(let value, let type)):
+            "\(type) \(type.text(of: value))"
         case .constant(.bool(let value)):
             "\(value)"
         case .read(let place, let range):

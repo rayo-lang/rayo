@@ -38,6 +38,7 @@ private extension ExprKind {
     var levels: Int {
         switch self {
         case .intLiteral,
+            .floatLiteral,
             .boolLiteral,
             .name(.unqualified, _),
             .name(.implicit, _):
@@ -73,6 +74,8 @@ private extension ExprKind {
 public indirect enum ExprKind: Sendable {
     /// The magnitude of the digits before the checker applies any unary minus.
     case intLiteral(UInt64)
+    /// The digits before the checker applies any unary minus, as the token holds them.
+    case floatLiteral(String)
     /// A literal `true` or `false`.
     case boolLiteral(Bool)
     /// The elements of an array literal in source order.
@@ -127,6 +130,7 @@ extension Expr {
     public var children: [SyntaxChild] {
         switch kind {
         case .intLiteral,
+            .floatLiteral,
             .boolLiteral,
             .name(.unqualified, _),
             .name(.implicit, _):

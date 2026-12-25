@@ -269,6 +269,10 @@ extension FunctionEmitter {
         case .constant(.integer(let value, let type)):
             .constant(types.format(of: type).constant(value).anyValue, .scalar(type))
 
+        // So does a float, whose type holds its value exactly.
+        case .constant(.float(let value, let type)):
+            .constant(types.floatType(of: type).constant(value), .scalar(type))
+
         // A Bool constant is 1 for true and 0 for false.
         case .constant(.bool(let value)):
             .constant(types.format(of: .bool).constant(value ? 1 : 0).anyValue, .bool)
@@ -309,7 +313,7 @@ extension FunctionEmitter {
         with builder: borrowing Builder
     ) -> [AnyValue] {
         switch value {
-        // A constant is an integer or a Bool, each one scalar.
+        // A constant is a number or a Bool, each one scalar.
         case .constant(let constant, _):
             [constant]
         // A value in a place is read one scalar at a time, from where each lies.

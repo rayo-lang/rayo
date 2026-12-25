@@ -61,7 +61,8 @@ struct CArgumentExtension: Equatable {
             isSigned ? .bySign : .withZeros
         case .integer(32, let isSigned):
             extensionOfWord(isSigned: isSigned)
-        case .integer:
+        case .integer,
+            .floatingPoint:
             nil
         }
     }
