@@ -556,6 +556,55 @@ struct EnumTests {
         #expect(errors(source) == wanted)
     }
 
+    // The place gives the case its type even where it can't change.
+    @Test(arguments: [
+        ("shared = .off", ErrorCode.changeOfBorrowedParameter(name: "shared", type: "Mode")),
+        ("lamp.mode = .on(2)", .changeOfLetField(field: "mode")),
+        ("modes[0] = .off", .changeOfPartOfLet(name: "modes")),
+        ("when consume slot { .holds(m) { m = .off } }", .reassignedPayload(name: "m")),
+        ("shared = if flag { .off } else { .on(1) }", .changeOfBorrowedParameter(name: "shared", type: "Mode")),
+        ("nope = .off", .notDeclared(name: "nope")),
+        ("nope.mode = .on(1)", .notDeclared(name: "nope")),
+        ("nope += .off", .notDeclared(name: "nope")),
+    ])
+    func `a case given to a place that can't be assigned reports the place alone`(
+        statement: borrowing String,
+        expected: borrowing ErrorCode,
+    ) {
+        #expect(errors(assigning(statement)) == [copy expected])
+    }
+
+    @Test func `a plain method that assigns a case to 'self' reports 'self' alone`() {
+        #expect(errors("enum Mode { case off, on\nfunc stop() { self = .off } }") == [.changeOfSelfInPlainMethod])
+    }
+
+    @Test(arguments: [
+        ("shared = .dim", ErrorCode.noSuchMember(type: "Mode", name: "dim")),
+        ("shared = .on(true)", .typeMismatch(expected: "Int", found: "Bool")),
+        ("shared = .on(missing)", .notDeclared(name: "missing")),
+        ("shared = 1", .typeMismatch(expected: "Mode", found: "Int")),
+    ])
+    func `a mistake in a value is reported beside the place that can't take it`(
+        statement: borrowing String,
+        expected: borrowing ErrorCode,
+    ) {
+        let refused = ErrorCode.changeOfBorrowedParameter(name: "shared", type: "Mode")
+        #expect(errors(assigning(statement)) == [refused, copy expected])
+    }
+
+    /// A program whose `f` runs `statement` beside places that can't be assigned.
+    private func assigning(_ statement: borrowing String) -> String {
+        """
+        enum Mode { case off, on(Int) }
+        enum Slot { case holds(Mode) }
+        struct Lamp(let mode: Mode)
+        func f(_ shared: &Mode, _ lamp: Lamp, _ slot: Slot, _ flag: Bool) {
+            let modes: [2 of Mode] = [.off, .on(1)]
+            \(copy statement)
+        }
+        """
+    }
+
     @Test(arguments: [
         "enum E { case idle, other\nstatic func f() -> E { idle() } }",
         "enum E { case idle, other\nfunc f() -> E { idle() } }",

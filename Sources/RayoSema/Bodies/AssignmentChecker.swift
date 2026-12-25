@@ -15,11 +15,14 @@ struct AssignmentChecker {
         to target: borrowing Expr,
         in range: consuming SourceLocation,
     ) -> CheckedStmt? {
-        // Check both sides, so each one's errors are reported. An assignment may also give a whole `let` its value,
-        // and the initialization check reports each such store but the `let`'s first on a path.
-        let current = expressions.changedPlace(target, by: .store)
+        // Check the target. An assignment may give a whole `let` its value, and the initialization check reports each
+        // such store but the `let`'s first on a path.
+        let current = expressions.place(target, as: .target)
+        let mayChange = current.map { expressions.allows(.store, to: $0.place) } ?? false
+
+        // Check the value against the target's type, which is known even where the target can't change.
         let value = checkAssigned(valueExpr, by: op, to: current?.type)
-        guard let current, let value else {
+        guard let current, mayChange, let value else {
             return nil
         }
 
@@ -32,21 +35,38 @@ struct AssignmentChecker {
         }
     }
 
-    /// Checks the value an assignment gives its target. It is checked against the target's type where that is known,
-    /// and by itself where the target can't be assigned.
+    /// Checks the value an assignment gives its target, whose type is nil where the target failed.
     private func checkAssigned(
         _ expr: borrowing Expr,
         by op: borrowing AssignOperator,
         to type: borrowing RayoType?,
     ) -> CheckedExpr? {
-        // A plain assignment takes the value, which must have the place's type. Its target owns what it holds, so
-        // the value's position reports a place it can't take.
-        if op == .assign {
-            expressions.check(expr, expecting: type, at: .assignment)
+        // A value that failed was reported.
+        guard let value = expressions.value(of: expr) else {
+            return nil
+        }
+
+        // A plain assignment's target owns what it holds, so the value's position reports a place it can't take. A
+        // compound one only reads the value, as its operator's right operand.
+        let position: Position = op == .assign ? .assignment : .operand
+
+        // Beside a target that failed, the value reports only its own mistakes. One that waits for the target's type,
+        // as a case written by shorthand does, isn't reported for having none.
+        guard let type = copy type else {
+            if value.typeOrDefault == nil {
+                expressions.reportSettlingErrors(of: [value])
+            } else {
+                _ = expressions.settled(value, toward: nil, at: position)
+            }
+            return nil
+        }
+
+        // A plain assignment's value must have the place's type. A compound one's takes that type where it is
+        // untyped, as the other operand's, and the operator says whether the two fit.
+        return if op == .assign {
+            expressions.settled(value, expecting: Expectation(type, at: position))
         } else {
-            // A compound one reads it, as its operator's right operand, so an untyped value takes the place's type
-            // as the other operand's.
-            expressions.value(of: expr).flatMap { expressions.settled($0, toward: type, at: .operand) }
+            expressions.settled(value, toward: type, at: position)
         }
     }
 
