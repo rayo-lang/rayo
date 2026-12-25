@@ -11,6 +11,7 @@ public enum CheckedStmt: Sendable {
     /// Runs the body for as long as the condition holds. Where the condition always holds, the loop never ends by
     /// testing it, so only a `break` leaves the loop.
     case whileStmt(condition: CheckedExpr, alwaysHolds: Bool, body: [CheckedStmt])
+    case forStmt(CheckedForLoop)
     /// Marks the locals whose values here another target may read, where code only it compiles runs in place of this
     /// target's, so those values count as read. It does nothing when it runs.
     case otherTargetReads([LocalID])

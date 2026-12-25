@@ -31,6 +31,10 @@ extension FunctionLowering {
         case .whileStmt(let condition, let alwaysHolds, let body):
             lowerWhile(condition, alwaysHolds: alwaysHolds, body)
 
+        // So does a `for`.
+        case .forStmt(let loop):
+            lowerFor(loop)
+
         // Another target's reads mark each local apart, and do nothing when they run.
         case .otherTargetReads(let locals):
             for local in locals {
@@ -41,9 +45,9 @@ extension FunctionLowering {
         case .breakStmt:
             jump(with: .goto(innermostLoop.exit))
 
-        // A `continue` goes back to the innermost loop's header.
+        // A `continue` goes on to the innermost loop's next pass.
         case .continueStmt:
-            jump(with: .goto(innermostLoop.header))
+            jump(with: .goto(innermostLoop.next))
 
         // A `return` leaves the function.
         case .returnStmt(let value):
@@ -152,7 +156,7 @@ extension FunctionLowering {
         builder.end(with: test, continuingIn: bodyBlock)
 
         // Lower the body with this loop innermost, so its `break` goes to `exit` and its `continue` to `header`.
-        loops.append(Loop(header: header, exit: exit))
+        loops.append(Loop(next: header, exit: exit))
         lower(body)
         loops.removeLast()
 

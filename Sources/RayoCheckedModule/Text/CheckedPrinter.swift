@@ -103,6 +103,8 @@ public struct CheckedPrinter: ~Copyable {
             write(condition, depth: depth + 1)
             line("do", depth)
             write(body, depth: depth + 1)
+        case .forStmt(let loop):
+            write(loop, depth: depth)
         case .otherTargetReads(let locals):
             line((["other-target-reads"] + locals.map { "%\($0.index)" }).joined(separator: " "), depth)
         case .breakStmt:
@@ -115,6 +117,27 @@ public struct CheckedPrinter: ~Copyable {
                 write(value, depth: depth + 1)
             }
         }
+    }
+
+    /// Writes a line that names the local that `loop` declares, then its subject, its condition and its body.
+    private mutating func write(_ loop: borrowing CheckedForLoop, depth: borrowing Int) {
+        // Write the name.
+        line(loop.name.map { "for %\($0.local.index) \($0.range.dumpText)" } ?? "for _", depth)
+
+        // Write the subject.
+        let subject = loop.subject
+        let kind = subject.includesUpper ? "closed" : "half-open"
+        line("in \(kind) range: \(subject.type) \(subject.range.dumpText)", depth)
+        write(subject.lower, depth: depth + 1)
+        write(subject.upper, depth: depth + 1)
+
+        // Write what each pass runs.
+        if let condition = loop.condition {
+            line("where", depth)
+            write(condition, depth: depth + 1)
+        }
+        line("do", depth)
+        write(loop.body, depth: depth + 1)
     }
 
     /// Writes a line that names what `expression` does, with its type and range, and the expressions and places it

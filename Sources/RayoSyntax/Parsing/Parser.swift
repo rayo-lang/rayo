@@ -102,6 +102,13 @@ struct Parser: ~Copyable {
         return advance()
     }
 
+    mutating func expect(_ keyword: borrowing Keyword, else error: borrowing ErrorCase) throws(ParseFailure) {
+        // Any other token is reported as `error`.
+        guard consume(keyword) else {
+            throw fail(error)
+        }
+    }
+
     mutating func expectIdentifier(else error: borrowing ErrorCase) throws(ParseFailure) -> Identifier {
         guard case .identifier(let name) = current.kind else {
             throw fail(error)

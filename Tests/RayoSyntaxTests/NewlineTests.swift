@@ -19,6 +19,7 @@ struct NewlineTests {
     func binaryOperatorContinues() {
         #expect(tokens("let total = base +\n    bonus * 2") == ["let", "total", "=", "base", "+", "bonus", "*", "2"])
         #expect(tokens("let ok = a >\n    b") == ["let", "ok", "=", "a", ">", "b"])
+        #expect(tokens("for i in a ..<\n    b") == ["for", "i", "in", "a", "..<", "b"])
     }
 
     @Test("inside '(', newlines are whitespace")
@@ -55,6 +56,7 @@ struct NewlineTests {
     func binaryOperatorJoins() {
         #expect(tokens("let a = b\n* c") == ["let", "a", "=", "b", "*", "c"])
         #expect(tokens("let a = b\n>= c") == ["let", "a", "=", "b", ">=", "c"])
+        #expect(tokens("for i in a\n... c") == ["for", "i", "in", "a", "...", "c"])
     }
 
     @Test("a line continues after '=', '->' and '{', and before '->' and '{'")

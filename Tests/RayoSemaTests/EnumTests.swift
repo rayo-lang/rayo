@@ -531,7 +531,7 @@ struct EnumTests {
         ),
         ("when &s { .on(x) where x > 0 { let x = 1; print(x) } else {} }", .alreadyDeclared(name: "x")),
         ("when &s { .on(s) { print(s) } else {} }", .alreadyDeclared(name: "s")),
-        ("when consume s { .off {} .on(x) { x = 2 } }", .reassignedPayload(name: "x")),
+        ("when consume s { .off {} .on(x) { x = 2 } }", .reassignedPart(name: "x")),
     ])
     func `a match of a 'let' reports a mark that a 'let' can't take, a name taken twice and a change of a payload`(
         match: borrowing String,
@@ -646,7 +646,7 @@ struct EnumTests {
         ("shared = .off", ErrorCode.changeOfBorrowedParameter(name: "shared", type: "Mode")),
         ("lamp.mode = .on(2)", .changeOfLetField(field: "mode")),
         ("modes[0] = .off", .changeOfPartOfLet(name: "modes")),
-        ("when consume slot { .holds(m) { m = .off } }", .reassignedPayload(name: "m")),
+        ("when consume slot { .holds(m) { m = .off } }", .reassignedPart(name: "m")),
         ("shared = if flag { .off } else { .on(1) }", .changeOfBorrowedParameter(name: "shared", type: "Mode")),
     ])
     func `a case given to a place that can't change reports the place alone`(

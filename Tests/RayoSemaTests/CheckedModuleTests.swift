@@ -294,4 +294,15 @@ struct CheckedModuleTests {
             }
             """, toMatch: "static-if", seeing: standInPrelude)
     }
+
+    @Test func `a loop over a range holds its bounds, its name, its condition and its body`() throws {
+        let source = """
+            func main() {
+                let n: Int8 = 3
+                for i in 0..<n where i > 1 { print(Int(i)) }
+                for _ in 1...2 {}
+            }
+            """
+        try expectChecking(of: source, toMatch: "range-loops", seeing: standInPrelude)
+    }
 }

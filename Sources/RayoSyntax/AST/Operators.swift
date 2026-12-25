@@ -23,6 +23,14 @@ public enum BinaryOperator: String, Sendable, Hashable, CaseIterable {
     case or = "||"
 }
 
+/// An operator that makes a range from its lower bound to its upper one.
+public enum RangeOperator: String, Sendable, Hashable, CaseIterable {
+    /// The range leaves its upper bound out.
+    case halfOpen = "..<"
+    /// The range holds its upper bound.
+    case closed = "..."
+}
+
 /// An assignment operator, either `=` or a compound operator such as `+=`.
 public enum AssignOperator: String, Sendable, Hashable, CaseIterable {
     case assign = "="

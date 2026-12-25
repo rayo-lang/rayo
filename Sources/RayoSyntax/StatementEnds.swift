@@ -56,7 +56,8 @@ enum StatementEnds {
             return false
         }
         let isArrowOrOpeningBracket = [.arrow, .lparen, .lbracket, .lbrace].contains(punct)
-        return punct.binaryOperator != nil || punct.assignOperator != nil || isArrowOrOpeningBracket
+        let isOperator = punct.binaryOperator != nil || punct.rangeOperator != nil || punct.assignOperator != nil
+        return isOperator || isArrowOrOpeningBracket
     }
 
     /// Whether a line that starts with `token` joins the line above.
@@ -70,7 +71,7 @@ enum StatementEnds {
         // a member of that line's value and a `{` opens its block; other punctuation, such as `(` or `!`, can begin
         // one.
         case .punct(let punct):
-            punct.binaryOperator != nil || [.dot, .arrow, .lbrace].contains(punct)
+            punct.binaryOperator != nil || punct.rangeOperator != nil || [.dot, .arrow, .lbrace].contains(punct)
 
         // An `else` goes on from the `if` above it.
         case .keyword(.else):

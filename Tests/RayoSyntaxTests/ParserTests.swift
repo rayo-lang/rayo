@@ -94,7 +94,7 @@ struct ParserErrorTests {
         #expect(errors("func f() {\n    print(\"}\")\n    print(1)\n}") == [.unexpectedCharacter(character: "\"")])
     }
 
-    @Test(arguments: ["self", "mutable", "mutating", "ref"])
+    @Test(arguments: ["self", "mutable", "mutating", "ref", "for", "in"])
     func `a reserved word names nothing`(word: String) {
         let found = FoundToken.token(word)
         #expect(errors("func f() { let \(word) = 1 }") == [.missingBindingName(found: found)])

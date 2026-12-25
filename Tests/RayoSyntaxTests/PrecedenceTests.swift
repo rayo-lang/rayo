@@ -49,6 +49,8 @@ private func grouped(_ expression: Expr) -> String {
         "(mutable \(grouped(place)))"
     case .unsafe(let operand):
         "(unsafe \(grouped(operand)))"
+    case .range(let op, let lower, let upper):
+        "(\(grouped(lower)) \(op.rawValue) \(grouped(upper)))"
     // A postfix binds tighter than any operator, so it is written as the source writes it.
     case .element(let base, let index):
         "\(grouped(base))[\(grouped(index))]"
@@ -109,6 +111,20 @@ struct PrecedenceTests {
         ("false && true || true", "((false && true) || true)"), ("1 == 1 && 2 > 3", "((1 == 1) && (2 > 3))"),
     ])
     func `arithmetic binds tighter than comparison, comparison than '&&', and '&&' than '||'`(
+        expression: String,
+        expected: String,
+    ) throws {
+        #expect(try grouping(of: expression) == expected)
+    }
+
+    @Test(arguments: [
+        ("0..<n + 1", "(0 ..< (n + 1))"),
+        ("a - 1...b * 2", "((a - 1) ... (b * 2))"),
+        ("a..<b == c", "((a ..< b) == c)"),
+        ("a...b..<c", "((a ... b) ..< c)"),
+        ("-a..<copy b", "((- a) ..< (copy b))"),
+    ])
+    func `a range binds looser than arithmetic, and tighter than comparison`(
         expression: String,
         expected: String,
     ) throws {

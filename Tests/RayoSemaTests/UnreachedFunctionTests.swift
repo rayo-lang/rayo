@@ -77,6 +77,21 @@ struct UnreachedFunctionTests {
         #expect(reached(source) == (kept, kept))
     }
 
+    @Test func `a 'for' loop reaches what its bounds, its condition and its body call`() {
+        let source = """
+            func main() {
+                for i in lower()..<upper() where passes(i) { body() }
+            }
+            func lower() -> Int { 0 }
+            func upper() -> Int { 3 }
+            func passes(_ n: Int) -> Bool { n > 1 }
+            func body() {}
+            func unused() {}
+            """
+        let kept = ["main.main()", "main.lower()", "main.upper()", "main.passes(_: Int)", "main.body()"]
+        #expect(reached(source) == (kept, kept))
+    }
+
     @Test func `a match reaches what its guards call, but for the last arm's, which nothing asks`() {
         // The patterns before the last arm take every value, so its guard can't decide anything.
         let source = """

@@ -192,7 +192,7 @@ extension FunctionLowering {
 
     /// Computes `expr` into a new temporary, or, for an `if` or a match, has the branch that runs compute its value
     /// there, and returns the temporary.
-    private mutating func temporary(holding expr: borrowing CheckedExpr) -> LocalID {
+    mutating func temporary(holding expr: borrowing CheckedExpr) -> LocalID {
         switch expr.kind {
         // Each branch computes its value on its own path. Only a reference borrows places, into its own local, so no
         // branch whose value a temporary holds borrows one.
