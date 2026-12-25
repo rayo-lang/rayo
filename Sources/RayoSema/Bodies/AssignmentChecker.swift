@@ -51,9 +51,9 @@ struct AssignmentChecker {
         let position: Position = op == .assign ? .assignment : .operand
 
         // Beside a target that failed, the value reports only its own mistakes. One that waits for the target's type,
-        // as a case written by shorthand does, isn't reported for having none.
+        // as a case written by shorthand or an array of literals does, isn't settled to a type of its own.
         guard let type = copy type else {
-            if value.typeOrDefault == nil {
+            if value.type == nil {
                 expressions.reportSettlingErrors(of: [value])
             } else {
                 _ = expressions.settled(value, toward: nil, at: position)

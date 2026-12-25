@@ -190,6 +190,20 @@ struct ErrorContainmentTests {
         #expect(errors(source) == [.literalDoesntFit(type: "Int"), .notDeclared(name: "nope")])
     }
 
+    // A literal beside a value of another type takes that type only once the target gives the whole array one.
+    @Test(arguments: [
+        "nope = .off",
+        "nope.mode = .on(1)",
+        "nope += .off",
+        "nope = []",
+        "nope += []",
+        "nope = [.off, 1]",
+        "nope = [[1, 2], .init(repeating: byte)]",
+    ])
+    func `a value that waits for the type of a target that failed reports nothing more`(assignment: borrowing String) {
+        #expect(errors("func f(_ byte: UInt8) { \(copy assignment) }") == [.notDeclared(name: "nope")])
+    }
+
     @Test(arguments: [
         "enum State { case idle = 0, running = 1 }",
         "enum State { case idle(x: Int)), running }",

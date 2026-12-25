@@ -7,7 +7,7 @@ extension ExpressionChecker {
     /// Checks the place that `lent` names, which code lends for change as `change` says. Returns nil once it has
     /// reported a mistake in the place, or why code may not change it.
     func changedPlace(_ lent: borrowing Expr, by change: borrowing PlaceChange) -> TypedPlace? {
-        // Check all that the source names before whether it may change. A place that failed was reported.
+        // Check all that `lent` names before whether it may change. A place that failed was reported.
         guard let changed = place(lent, as: .value), allows(change, to: changed.place) else {
             return nil
         }

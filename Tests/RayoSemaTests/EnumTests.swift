@@ -563,11 +563,8 @@ struct EnumTests {
         ("modes[0] = .off", .changeOfPartOfLet(name: "modes")),
         ("when consume slot { .holds(m) { m = .off } }", .reassignedPayload(name: "m")),
         ("shared = if flag { .off } else { .on(1) }", .changeOfBorrowedParameter(name: "shared", type: "Mode")),
-        ("nope = .off", .notDeclared(name: "nope")),
-        ("nope.mode = .on(1)", .notDeclared(name: "nope")),
-        ("nope += .off", .notDeclared(name: "nope")),
     ])
-    func `a case given to a place that can't be assigned reports the place alone`(
+    func `a case given to a place that can't change reports the place alone`(
         statement: borrowing String,
         expected: borrowing ErrorCode,
     ) {
@@ -592,7 +589,7 @@ struct EnumTests {
         #expect(errors(assigning(statement)) == [refused, copy expected])
     }
 
-    /// A program whose `f` runs `statement` beside places that can't be assigned.
+    /// A program whose `f` runs `statement` beside places that can't change.
     private func assigning(_ statement: borrowing String) -> String {
         """
         enum Mode { case off, on(Int) }
