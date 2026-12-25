@@ -502,6 +502,49 @@ struct BuildTests {
             #expect(try runExecutable(folder.appendingPathComponent(Executable.fileName("the answer"))) == "42\n")
         }
     }
+
+    #if !os(Windows)
+    @Test func `a program gets no file that rayo has open but its standard streams`() throws {
+        try withTemporaryDirectory { directory in
+            // Save a program that asks for the flags of descriptor 9, which gives -1 where it holds no file.
+            let source = """
+                extern(c) func fcntl(_ file: CInt, _ command: CInt) -> CInt
+                func main() { print(Int(unsafe fcntl(9, \(F_GETFD)))) }
+                """
+            _ = try save(source, as: "main.rayo", in: directory)
+
+            // Start `rayo` from a shell that opens a file there, which `rayo` inherits.
+            let run = rayo(
+                ["-c", "exec 9</dev/null; exec \"$0\" run main.rayo", builtProduct("rayo").path],
+                in: directory,
+                running: URL(fileURLWithPath: "/bin/sh"),
+            )
+            #expect(run == CommandResult(exitCode: 0, output: "-1\n", errors: ""))
+        }
+    }
+
+    @Test(arguments: [
+        ("extern(c) func exit(_ code: CInt)\nfunc main() { unsafe exit(7) }", 7),
+        ("func main() { missing() }", 1),
+    ])
+    func `a rayo started to ignore SIGCHLD still tells how what it runs ended`(
+        source: String,
+        exitCode: Int32,
+    ) throws {
+        try withTemporaryDirectory { directory in
+            // Start `rayo` from a shell that ignores the signal. Linux has `rayo` inherit that, and macOS doesn't.
+            _ = try save(source, as: "main.rayo", in: directory)
+            let run = rayo(
+                ["-c", "trap '' \(SIGCHLD); exec \"$0\" run main.rayo", builtProduct("rayo").path],
+                in: directory,
+                running: URL(fileURLWithPath: "/bin/sh"),
+            )
+
+            // The exit code is the program's, or that of the `rayoc` that didn't compile it.
+            #expect(run.exitCode == exitCode)
+        }
+    }
+    #endif
 }
 
 struct IntegerTests {

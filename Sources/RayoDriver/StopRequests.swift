@@ -9,7 +9,6 @@ import Musl
 import Darwin
 #endif
 import Foundation
-internal import Subprocess
 internal import Synchronization
 
 /// The requests to stop that `rayo` gets while it runs a command: the signals SIGINT, SIGQUIT, SIGTERM and SIGHUP,
@@ -163,7 +162,7 @@ extension StopRequests {
     func holdInterruptsForProgram() {}
 
     /// Leaves interrupts to the user's program, which now runs attached to the terminal.
-    func leaveInterrupts(to _: borrowing ProcessIdentifier) {
+    func leaveInterrupts(to _: borrowing ChildProcess.ID) {
         // Nothing was held, so there is nothing to pass on.
         _ = Self.interruptOwner.programDidStart()
     }
@@ -256,10 +255,10 @@ extension StopRequests {
 
     /// Leaves interrupts to the user's program, which now runs as `program`, attached to the terminal, and passes on
     /// one that was held. A program that ran by the time it came gets it twice, since nothing tells whether it did.
-    func leaveInterrupts(to program: borrowing ProcessIdentifier) {
+    func leaveInterrupts(to program: borrowing ChildProcess.ID) {
         let held = Self.interruptOwner.programDidStart()
         if let held {
-            kill(program.value, held)
+            kill(program, held)
         }
     }
 

@@ -116,6 +116,24 @@ struct DriverTests {
             CommandResult(exitCode: 1, output: "", errors: "rayo: can't find rayoc at '\(noCompiler.path)'\n"))
     }
 
+    #if !os(Windows)
+    @Test func `a rayoc that can't start is reported with its path and the reason`() async throws {
+        try await withTemporaryDirectory { directory in
+            // Make a script whose interpreter is missing.
+            let compiler = directory.appendingPathComponent("rayoc")
+            try Data("#!/no/such/interpreter\n".utf8).write(to: compiler)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: compiler.path)
+
+            // The system says that there is no such file, though the script itself is there.
+            #expect(await rayoInThisProcess(["check", "a.rayo"], compiler: compiler) == CommandResult(
+                exitCode: 1,
+                output: "",
+                errors: "rayo: can't start '\(compiler.path)': No such file or directory\n",
+            ))
+        }
+    }
+    #endif
+
     @Test(arguments: [
         ("func main() {}", CommandResult(exitCode: 0, output: "", errors: "")),
         ("func f() {\n    let = 1\n}", CommandResult(

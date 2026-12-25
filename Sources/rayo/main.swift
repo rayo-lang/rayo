@@ -4,6 +4,9 @@ import RayoDriver
 // A standard stream that `rayo` started without becomes the null device before any file takes its place.
 Driver.openMissingStandardStreams()
 
+// How each process that `rayo` runs ended is kept for `rayo` to read.
+Driver.keepEndedProcesses()
+
 // A request to stop, such as a signal, ends the command and removes its temporary files before it ends `rayo`.
 let stopRequests = StopRequests()
 
