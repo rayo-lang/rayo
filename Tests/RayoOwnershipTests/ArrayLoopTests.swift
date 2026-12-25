@@ -144,13 +144,14 @@ struct ArrayLoopMoveTests {
                 a[0] = 3
                 unsafe { f(\(argument)) }
                 show(a[0])
+                show(a[1])
             }
             func f(\(parameter)) {
                 unsafe { for n in consume \(subject) { show(n) } }
             }
             """
         #expect(try errors(in: source) == [
-            "8:23: error[\(code)]: can't move \(unmovable); write 'copy' before it to take a copy",
+            "9:23: error[\(code)]: can't move \(unmovable); write 'copy' before it to take a copy",
         ])
     }
 }
