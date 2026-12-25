@@ -610,6 +610,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(436, error: "'{name}' refers to a part of '&{place}', so it can't change")
     case changeOfSharedPart(name: String, place: String)
 
+    @Code(437, error: "'{op}' needs number operands, found {left} and {right}")
+    case numberOperands(op: String, left: TypeName, right: TypeName)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")

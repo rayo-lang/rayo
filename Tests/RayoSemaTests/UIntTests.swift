@@ -128,8 +128,8 @@ struct UIntTests {
     }
 
     @Test func `an operator on operands of the wrong kind names what it needs`() {
-        #expect(ErrorCode.integerOperands(op: "+", left: "Bool", right: "Int").message ==
-            "'+' needs integer operands, found Bool and Int")
+        #expect(ErrorCode.numberOperands(op: "+", left: "Bool", right: "Int").message ==
+            "'+' needs number operands, found Bool and Int")
         #expect(ErrorCode.signedOperand(op: "-", found: "UInt").message == "'-' needs a signed operand, found UInt")
     }
 

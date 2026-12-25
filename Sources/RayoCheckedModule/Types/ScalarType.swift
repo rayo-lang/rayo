@@ -78,7 +78,7 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
 
     public var description: String { name }
 
-    /// Whether the type is an integer type, which arithmetic and orderings take.
+    /// Whether the type is an integer type.
     public var isInteger: Bool {
         if case .integer = kind {
             true
@@ -96,11 +96,15 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
         }
     }
 
-    /// Whether an integer of the type reads its top bit as a sign. Bool has no sign.
+    /// Whether the type's values carry a sign, as a signed integer type's and a floating-point type's do. Bool has no
+    /// sign.
     public var isSigned: Bool {
-        if case .integer(_, let isSigned) = kind {
+        switch kind {
+        case .integer(_, let isSigned):
             isSigned
-        } else {
+        case .floatingPoint:
+            true
+        case .bool:
             false
         }
     }

@@ -222,8 +222,8 @@ indirect enum UntypedValue {
             return nil
         }
 
-        // It takes integers alone.
-        guard type.isInteger else {
+        // A remainder takes integers alone.
+        guard type.isInteger || op != .remainder else {
             errors.report(.integerOperands(op: op.spelling, left: copy typeName, right: copy typeName), at: range)
             return nil
         }

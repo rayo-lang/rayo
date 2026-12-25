@@ -2,7 +2,7 @@ import Testing
 import RayoDiagnostics
 
 /// The error for adding a Bool to an Int, as in `1 + true`.
-private let intAndBool = ErrorCode.integerOperands(op: "+", left: "Int", right: "Bool")
+private let intAndBool = ErrorCode.numberOperands(op: "+", left: "Int", right: "Bool")
 
 struct LocalTests {
     @Test("a block's locals are visible only inside it")
@@ -13,7 +13,7 @@ struct LocalTests {
     @Test("locals are checked", arguments: [
         ("let x: Bool = 1", ErrorCode.typeMismatch(expected: "Bool", found: "Int")),
         ("var x = 1\nx = true", .typeMismatch(expected: "Int", found: "Bool")),
-        ("var x = true\nx += 1", .integerOperands(op: "+=", left: "Bool", right: "Int")),
+        ("var x = true\nx += 1", .numberOperands(op: "+=", left: "Bool", right: "Int")),
         ("1 = 2", .assignToTemporary(temporary: "1")),
         ("let x = 1\nlet x = 2", .alreadyDeclared(name: "x")),
         ("let x = print(1)", .voidLocal(name: "x", type: "Void")),

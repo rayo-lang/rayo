@@ -3,13 +3,14 @@ import RayoCheckedModule
 import RayoIR
 import RayoSource
 
-/// Emits the IR's operators on scalar values into a function, each in its operands' number format, its comparisons of
-/// pointers, and the conversions between the integer types. Integer operations panic or wrap where Rayo says they do,
-/// and so never reach LLVM's undefined cases.
+/// Emits the IR's operators on scalar values into a function, those on integers and Bools each in its operands' number
+/// format, its comparisons of pointers, and the conversions between the integer types. Integer operations panic or
+/// wrap where Rayo says they do, and so never reach LLVM's undefined cases.
 struct OperatorEmitter {
     private let types: LLVMTypes
     /// The function's panics, which an operation emits where it fails.
     private let panics: PanicEmitter
+    private let floats = FloatOperatorEmitter()
 
     init(types: consuming LLVMTypes, panics: consuming PanicEmitter) {
         self.types = types
@@ -25,7 +26,12 @@ struct OperatorEmitter {
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter
     ) -> AnyValue {
-        // Read the operand as an integer of its type's format.
+        // A float has operators of its own.
+        if type.isFloatingPoint {
+            return floats.emit(op, on: operand, with: program.builder)
+        }
+
+        // Read any other operand as an integer of its type's format.
         let format = format(of: type)
         let value = format.value(operand)
 
@@ -54,6 +60,11 @@ struct OperatorEmitter {
         // Two pointers compare by their addresses, and no other operator takes them.
         if case .pointer = type {
             return compareAddresses(op, left, right, with: program.builder)
+        }
+
+        // Floats have operators of their own.
+        if type.isFloatingPoint {
+            return floats.emit(op, left, right, with: program.builder)
         }
 
         // Read any other operands as integers of their type's format.

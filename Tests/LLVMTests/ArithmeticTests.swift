@@ -68,6 +68,59 @@ struct ArithmeticTests {
             """)
     }
 
+    @Test func `an operation on floats builds LLVM's instruction for it, with no flag that lets it change`() throws {
+        // Build a function that goes through each operation on its two parameters.
+        let bench = Workbench()
+        let double = bench.context.typeMaker.doubleType
+        let function = bench.function(named: "f", returning: double, taking: [double, double])
+        let left = try #require(FloatValue(function.parameter(at: 0)))
+        let right = try #require(FloatValue(function.parameter(at: 1)))
+        let sum = bench.builder.add(left, right)
+        let difference = bench.builder.subtract(sum, right)
+        let product = bench.builder.multiply(difference, right)
+        let quotient = bench.builder.divide(product, right)
+        bench.builder.return(bench.builder.negate(quotient))
+
+        // Each is one instruction.
+        try bench.module.verify()
+        #expect(function.text.contains("""
+              %2 = fadd double %0, %1
+              %3 = fsub double %2, %1
+              %4 = fmul double %3, %1
+              %5 = fdiv double %4, %1
+              %6 = fneg double %5
+              ret double %6
+            """))
+    }
+
+    @Test(arguments: [
+        (FloatPredicate.equal, "oeq"), (.notEqual, "une"), (.less, "olt"), (.lessEqual, "ole"), (.greater, "ogt"),
+        (.greaterEqual, "oge"),
+    ])
+    func `a comparison with a NaN holds only for 'not equal', by LLVM's fcmp`(
+        predicate: FloatPredicate,
+        written: String,
+    ) throws {
+        // Build a function that returns the comparison of its two parameters.
+        let bench = Workbench()
+        let float = bench.context.typeMaker.floatType
+        let function = bench.function(named: "f", returning: bench.bool, taking: [float, float])
+        let left = try #require(FloatValue(function.parameter(at: 0)))
+        let right = try #require(FloatValue(function.parameter(at: 1)))
+        bench.builder.return(bench.builder.compare(predicate, left, right))
+
+        // The comparison is one instruction, written with the predicate's name.
+        try bench.module.verify()
+        #expect(function.text.contains("%2 = fcmp \(written) float %0, %1\n"))
+    }
+
+    @Test func `only a value of a float type is a float`() {
+        let bench = Workbench()
+        #expect(FloatValue(bench.int64.constant(1)) == nil)
+        #expect(FloatValue(bench.context.typeMaker.floatType.constant(1)) != nil)
+        #expect(FloatValue(bench.context.typeMaker.doubleType.constant(1)) != nil)
+    }
+
     @Test(arguments: [
         (IntegerPredicate.equal, "eq"), (.notEqual, "ne"), (.signedLess, "slt"), (.signedLessEqual, "sle"),
         (.signedGreater, "sgt"), (.signedGreaterEqual, "sge"), (.unsignedLess, "ult"), (.unsignedLessEqual, "ule"),

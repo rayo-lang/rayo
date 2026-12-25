@@ -94,7 +94,7 @@ struct LiteralTypeTests {
 
     @Test(arguments: [
         ("let a: Bool = 2 * 3", ErrorCode.typeMismatch(expected: "Bool", found: "Int"), "2 * 3"),
-        ("var a = true\na += 1", .integerOperands(op: "+=", left: "Bool", right: "Int"), "a += 1"),
+        ("var a = true\na += 1", .numberOperands(op: "+=", left: "Bool", right: "Int"), "a += 1"),
         ("let a = true == 1", .operandsDiffer(op: "==", left: "Bool", right: "Int"), "true == 1"),
         ("let a = 1 && 2", .operandTypes(op: "&&", needs: "Bool", left: "Int", right: "Int"), "1 && 2"),
         ("h(1)", .noMatchingFunction(name: "h", arguments: "Int"), "h(1)"),

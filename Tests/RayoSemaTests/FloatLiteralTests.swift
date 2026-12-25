@@ -92,21 +92,6 @@ struct FloatLiteralTests {
         #expect(errors(inMain: body, beside: overloads) == [])
     }
 
-    @Test(arguments: [("f", ["f", "16777217", "1.5"]), ("d", ["d", "2", "0.5"])])
-    func `no operator takes a float yet`(name: String, operands: [String]) {
-        for operand in operands {
-            for expression in ["\(operand) + \(name)", "\(name) == \(operand)", "\(operand) < \(name)", "-\(name)"] {
-                let body = "let f: Float = 1\nlet d = 2.5\n_ = \(expression)"
-                #expect(errors(inMain: body).count == 1)
-            }
-        }
-    }
-
-    @Test(arguments: ["0.5 + 1", "1 - 0.5", "-(0.5 + 1)", "1.5 % 2.0", "0.5 == 0.5", "0.5 < 0.5"])
-    func `no operator takes float literals yet`(expression: String) {
-        #expect(errors(inMain: "_ = \(expression)").count == 1)
-    }
-
     @Test func `array literals of two counts are reported by their count alone, whichever numbers they hold`() {
         #expect(errors(inMain: "let m = [[1, 2], [3, 4.5, 6]]").count == 1)
     }

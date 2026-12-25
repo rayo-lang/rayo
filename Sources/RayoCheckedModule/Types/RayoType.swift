@@ -40,7 +40,7 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
         }
     }
 
-    /// Whether the type is an integer type, which arithmetic and orderings take.
+    /// Whether the type is an integer type.
     public var isInteger: Bool {
         if case .scalar(let scalar) = self {
             scalar.isInteger
@@ -58,7 +58,7 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
         }
     }
 
-    /// Whether the type's values carry a sign, as a signed integer type's do.
+    /// Whether the type's values carry a sign, as a signed integer type's and a floating-point type's do.
     public var isSigned: Bool {
         if case .scalar(let scalar) = self {
             scalar.isSigned

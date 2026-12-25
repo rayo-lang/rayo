@@ -125,8 +125,8 @@ struct PointerComparisonTests {
     @Test(arguments: [
         ("print(p == b)", ErrorCode.operandsDiffer(op: "==", left: "*Int", right: "*Bool")),
         ("print(p != b)", .operandsDiffer(op: "!=", left: "*Int", right: "*Bool")),
-        ("print(p < q)", .integerOperands(op: "<", left: "*Int", right: "*Int")),
-        ("print(p >= q)", .integerOperands(op: ">=", left: "*Int", right: "*Int")),
+        ("print(p < q)", .numberOperands(op: "<", left: "*Int", right: "*Int")),
+        ("print(p >= q)", .numberOperands(op: ">=", left: "*Int", right: "*Int")),
     ])
     func `pointers to two types don't compare, and no pointers order`(comparison: String, expected: ErrorCode) {
         #expect(errors(mainSource("\(pointersToLocals)\n\(comparison)\nprint(b != b)")) == [expected])

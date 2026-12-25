@@ -16,20 +16,20 @@ public enum CheckedBinaryOperator: Hashable, Sendable, CustomStringConvertible {
     }
 }
 
-/// Arithmetic on two integers of one type, which panics on overflow where the build checks it, and wraps where it
-/// doesn't.
+/// Arithmetic on two numbers of one type. On integers it panics on overflow where the build checks it, and wraps where
+/// it doesn't. On floats each operator is one IEEE 754 operation, which never panics.
 public enum ArithmeticOperator: Hashable, Sendable {
     case add
     case subtract
     case multiply
-    /// Division, which panics when the divisor is zero.
+    /// Division. One of integers panics when the divisor is zero, and one of floats gives an infinity or a NaN.
     case divide
-    /// The remainder of a division, which takes the dividend's sign, and panics when the divisor is zero. No
-    /// remainder overflows: every remainder by -1 is 0.
+    /// The remainder of a division of integers, which takes the dividend's sign, and panics when the divisor is zero.
+    /// No remainder overflows: every remainder by -1 is 0. Floats have none.
     case remainder
 }
 
-/// A comparison of two values of one type.
+/// A comparison of two values of one type. With a NaN only `notEqual` holds.
 public enum ComparisonOperator: Hashable, Sendable {
     case equal
     case notEqual
