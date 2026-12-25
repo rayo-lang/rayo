@@ -271,7 +271,7 @@ extension FunctionEmitter {
 
         // So does a float, whose type holds its value exactly.
         case .constant(.float(let value, let type)):
-            .constant(types.floatType(of: type).constant(value), .scalar(type))
+            .constant(types.floatType(of: type).constant(value).anyValue, .scalar(type))
 
         // A Bool constant is 1 for true and 0 for false.
         case .constant(.bool(let value)):

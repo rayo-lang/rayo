@@ -11,7 +11,7 @@ public struct FloatType: TypeHandle, Equatable {
     public var anyType: AnyType { AnyType(ref) }
 
     /// The constant of this type that holds `value`, rounded to nearest where the type can't hold it exactly.
-    public func constant(_ value: consuming Double) -> AnyValue {
-        AnyValue(LLVMConstReal(ref, value))
+    public func constant(_ value: consuming Double) -> FloatValue {
+        FloatValue(unchecked: LLVMConstReal(ref, value))
     }
 }

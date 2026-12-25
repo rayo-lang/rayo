@@ -494,14 +494,20 @@ struct ExpressionChecker {
     }
 
     /// Settles `left` and `right`, the operands of one operator, beside each other. An untyped one takes the type of
-    /// the typed one, or its default type where it can't settle to that type or both are untyped. Returns nil where
-    /// one failed, which was reported.
+    /// the typed one, or its default type where it can't settle to that type or both are untyped. Two untyped numbers
+    /// are both floats where either is. Returns nil where one failed, which was reported.
     func settledOperands(
         _ left: borrowing CheckedValue,
         _ right: borrowing CheckedValue,
     ) -> (left: CheckedExpr, right: CheckedExpr)? {
-        let settledLeft = settled(copy left, toward: right.type, at: .operand)
-        let settledRight = settled(copy right, toward: left.type, at: .operand)
+        // Find the float type that two untyped operands share.
+        let operands = [(left.type, left.typeOrDefault), (right.type, right.typeOrDefault)]
+        let agreed = CheckedValue.agreedType(of: operands)
+        let shared = agreed?.isFloatingPoint == true ? agreed : nil
+
+        // Settle each toward the other's type, or toward the shared one.
+        let settledLeft = settled(copy left, toward: right.type ?? shared, at: .operand)
+        let settledRight = settled(copy right, toward: left.type ?? shared, at: .operand)
         guard let settledLeft, let settledRight else {
             return nil
         }
@@ -970,16 +976,19 @@ struct ExpressionChecker {
         in range: borrowing SourceLocation,
     ) -> RayoType? {
         switch op {
-        // Arithmetic takes two integers of one type, and gives a value of that type.
+        // A remainder takes two integers of one type, and any other arithmetic two numbers. It gives a value of that
+        // type.
+        case .arithmetic(.remainder):
+            numberOperands(of: spelled, left, right, taking: .integers, in: range) ? left.type : nil
         case .arithmetic:
-            integerOperands(of: spelled, left, right, in: range) ? left.type : nil
+            numberOperands(of: spelled, left, right, taking: .numbers, in: range) ? left.type : nil
 
-        // An ordering takes two integers of one type, and gives a Bool.
+        // An ordering takes two numbers of one type, and gives a Bool.
         case .comparison(.less),
             .comparison(.lessEqual),
             .comparison(.greater),
             .comparison(.greaterEqual):
-            integerOperands(of: spelled, left, right, in: range) ? .bool : nil
+            numberOperands(of: spelled, left, right, taking: .numbers, in: range) ? .bool : nil
 
         // `==` and `!=` take two values of one type that compares, and give a Bool.
         case .comparison(.equal),
@@ -1017,10 +1026,8 @@ struct ExpressionChecker {
     /// Whether `==` and `!=` compare values of `type`.
     private func isEquatable(_ type: RayoType) -> Bool {
         switch type {
-        // An integer and a Bool compare, and so does a pointer, by its address.
-        case .scalar(let scalar):
-            !scalar.isFloatingPoint
-        case .pointer:
+        // Every scalar compares: a number or a Bool. So does a pointer, by its address.
+        case .scalar, .pointer:
             true
         // A Void value holds nothing to compare, and a struct and an array have no `==`.
         case .void, .named, .array:
@@ -1028,24 +1035,39 @@ struct ExpressionChecker {
         }
     }
 
-    /// Whether `left` and `right` are integers of one type, reporting it when they aren't.
-    func integerOperands(
+    /// The operands that an operator on numbers takes.
+    enum NumberOperands {
+        case integers
+        /// Integers or floats.
+        case numbers
+
+        func include(_ type: borrowing RayoType) -> Bool {
+            type.isInteger || self == .numbers && type.isFloatingPoint
+        }
+    }
+
+    /// Whether `left` and `right` are of one type that `accepted` includes, reporting it when they aren't.
+    func numberOperands(
         of spelled: String,
         _ left: CheckedExpr,
         _ right: CheckedExpr,
+        taking accepted: NumberOperands,
         in range: SourceLocation,
     ) -> Bool {
-        // Two integers of one type pass.
-        if left.type == right.type && left.type.isInteger {
+        // Two numbers of one type pass.
+        let areAccepted = accepted.include(left.type) && accepted.include(right.type)
+        if areAccepted && left.type == right.type {
             return true
         }
 
-        // Two integers of types neither of which widens to the other are reported as such.
+        // Two numbers of types neither of which widens to the other are reported as such.
         let (leftName, rightName) = (typeName(of: left.type), typeName(of: right.type))
-        let code: ErrorCode = if left.type.isInteger && right.type.isInteger {
+        let code: ErrorCode = if areAccepted {
             .operandsDiffer(op: spelled, left: leftName, right: rightName)
-        } else {
+        } else if accepted == .integers {
             .integerOperands(op: spelled, left: leftName, right: rightName)
+        } else {
+            .numberOperands(op: spelled, left: leftName, right: rightName)
         }
         errors.report(code, at: range)
         return false

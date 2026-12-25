@@ -76,6 +76,35 @@ public struct Builder: ~Copyable {
         IntValue(unchecked: LLVMBuildXor(ref, left.ref, right.ref, ""))
     }
 
+    // MARK: Floating-point arithmetic, on two numbers of one type
+
+    // Each instruction is one IEEE 754 operation, since none carries a fast-math flag.
+
+    /// Builds `fadd`.
+    public func add(_ left: borrowing FloatValue, _ right: borrowing FloatValue) -> FloatValue {
+        FloatValue(unchecked: LLVMBuildFAdd(ref, left.ref, right.ref, ""))
+    }
+
+    /// Builds `fsub`.
+    public func subtract(_ left: borrowing FloatValue, _ right: borrowing FloatValue) -> FloatValue {
+        FloatValue(unchecked: LLVMBuildFSub(ref, left.ref, right.ref, ""))
+    }
+
+    /// Builds `fmul`.
+    public func multiply(_ left: borrowing FloatValue, _ right: borrowing FloatValue) -> FloatValue {
+        FloatValue(unchecked: LLVMBuildFMul(ref, left.ref, right.ref, ""))
+    }
+
+    /// Builds `fdiv`, which gives an infinity or a NaN for a zero divisor.
+    public func divide(_ left: borrowing FloatValue, _ right: borrowing FloatValue) -> FloatValue {
+        FloatValue(unchecked: LLVMBuildFDiv(ref, left.ref, right.ref, ""))
+    }
+
+    /// Builds `fneg`, which flips the sign of any value.
+    public func negate(_ operand: borrowing FloatValue) -> FloatValue {
+        FloatValue(unchecked: LLVMBuildFNeg(ref, operand.ref, ""))
+    }
+
     // MARK: Conditions
 
     /// Builds `icmp`, which gives whether `predicate` holds of `left` and `right`, two integers of one width.
@@ -85,6 +114,15 @@ public struct Builder: ~Copyable {
         _ right: borrowing IntValue,
     ) -> Condition {
         Condition(unchecked: LLVMBuildICmp(ref, predicate.llvmPredicate, left.ref, right.ref, ""))
+    }
+
+    /// Builds `fcmp`, which gives whether `predicate` holds of `left` and `right`, two numbers of one type.
+    public func compare(
+        _ predicate: borrowing FloatPredicate,
+        _ left: borrowing FloatValue,
+        _ right: borrowing FloatValue,
+    ) -> Condition {
+        Condition(unchecked: LLVMBuildFCmp(ref, predicate.llvmPredicate, left.ref, right.ref, ""))
     }
 
     /// Builds `icmp` on two pointers, which gives whether `predicate` holds of their addresses.

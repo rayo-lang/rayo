@@ -26,7 +26,7 @@ extension ExpressionChecker {
             return nil
         }
         let bounds = widened(settled.left, settled.right)
-        guard integerOperands(of: op.rawValue, bounds.left, bounds.right, in: copy range),
+        guard numberOperands(of: op.rawValue, bounds.left, bounds.right, taking: .integers, in: copy range),
               case .scalar(let type) = bounds.left.type else {
             return nil
         }

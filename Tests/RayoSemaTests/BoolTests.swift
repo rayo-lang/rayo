@@ -6,7 +6,7 @@ struct BoolTests {
         ("if 1 { }", ErrorCode.typeMismatch(expected: "Bool", found: "Int")),
         ("while 0 { }", .typeMismatch(expected: "Bool", found: "Int")),
         ("let b = 1 == true", .operandsDiffer(op: "==", left: "Int", right: "Bool")),
-        ("let b = true < false", .integerOperands(op: "<", left: "Bool", right: "Bool")),
+        ("let b = true < false", .numberOperands(op: "<", left: "Bool", right: "Bool")),
         ("let b = 1 && true", .operandTypes(op: "&&", needs: "Bool", left: "Int", right: "Bool")),
         ("let b = !1", .typeMismatch(expected: "Bool", found: "Int")),
         ("let b = -true", .signedOperand(op: "-", found: "Bool")),

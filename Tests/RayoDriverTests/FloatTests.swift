@@ -18,6 +18,124 @@ private func printing(_ numbers: [UInt]) -> CommandResult {
     CommandResult(exitCode: 0, output: numbers.map { "\($0)\n" }.joined(), errors: "")
 }
 
+/// A run that ends with 0 and prints `lines`.
+private func printing(_ lines: [String]) -> CommandResult {
+    CommandResult(exitCode: 0, output: lines.map { "\($0)\n" }.joined(), errors: "")
+}
+
+struct FloatOperationTests {
+    @Test(arguments: modes)
+    func `arithmetic rounds each operation to its type, in the order the source writes it`(mode: [String]) {
+        let body = """
+            var a = 0.1
+            let b = 0.2
+            let c = 0.3
+            print((a + b) + c == a + (b + c))
+            var big: Float = 16777216
+            let one: Float = 1
+            print(big + one == big)
+            let x = 134217729.0 / 134217728.0
+            let y = 67108865.0 / 67108864.0
+            print(x * x - y == 0)
+            a += b
+            a *= c
+            a -= b
+            a /= c
+            print(bits(a))
+            big /= 3
+            print(bits(big))
+            """
+        #expect(output(of: body, mode: mode) == printing([
+            "false", "true", "true", "\(0xBFD7_7777_7777_7778 as UInt)", "\(0x4AAA_AAAB)",
+        ]))
+    }
+
+    @Test(arguments: modes)
+    func `dividing by 0 gives an infinity or a NaN, and doesn't panic`(mode: [String]) {
+        let body = """
+            let zero = 0.0
+            let one = 1.0
+            let infinity = one / zero
+            print(infinity > 1e308)
+            print(one / -zero < 0)
+            print(-zero == zero)
+            let nan = zero / zero
+            print(nan == nan)
+            print(nan < one)
+            print(nan <= nan)
+            print(nan > one)
+            print(nan >= nan)
+            print(nan != nan)
+            print(one != one)
+            print(infinity == infinity)
+            """
+        #expect(output(of: body, mode: mode) == printing([
+            "true", "true", "true", "false", "false", "false", "false", "false", "true", "false", "true",
+        ]))
+    }
+
+    @Test(arguments: modes)
+    func `the orderings of two floats are those of their values`(mode: [String]) {
+        let body = """
+            let low: Float = -1.5
+            let high: Float = 0.25
+            print(low < high)
+            print(high < low)
+            print(low <= low)
+            print(low > high)
+            print(high > low)
+            print(high >= high)
+            print(low >= high)
+            print(-low > high)
+            """
+        #expect(output(of: body, mode: mode) == printing([
+            "true", "false", "true", "false", "true", "true", "false", "true",
+        ]))
+    }
+
+    @Test(arguments: modes)
+    func `a subnormal isn't flushed to 0`(mode: [String]) {
+        let body = """
+            let least: Float = 1.1754943508222875e-38
+            let half = least / 2
+            print(half > 0)
+            print(half * 2 == least)
+            print(bits(half))
+            let leastDouble = 2.2250738585072014e-308
+            let halfDouble = leastDouble / 2
+            print(halfDouble > 0)
+            print(halfDouble * 2 == leastDouble)
+            """
+        #expect(output(of: body, mode: mode) == printing(["true", "true", "\(0x0040_0000)", "true", "true"]))
+    }
+
+    @Test(arguments: modes, [
+        ("Float", [0x3F6C_1ACF, 0x3F5C_76C7]),
+        ("Double", [0x3FE7_5112_7A3A_DDBE, 0x3FEB_8ED8_EC03_1462]),
+    ] as [(String, [UInt])])
+    func `a chain of operations gives the recorded bits, on every platform`(
+        mode: [String],
+        recorded: (type: String, bits: [UInt]),
+    ) {
+        // 'x' is chaotic, so an operation that rounded otherwise would change every bit after it. The bits were worked
+        // out apart from this compiler, by rounding each operation to its type.
+        let type = recorded.type
+        let body = """
+            var x: \(type) = 0.1
+            var y: \(type) = 1
+            let a: \(type) = 3.7
+            let c: \(type) = 0.3
+            for _ in 0..<100 {
+                x = a * x * (1 - x)
+                y = (y - x * y) + x / (y + c)
+            }
+            print(bits(x))
+            print(bits(y))
+            """
+        #expect(output(of: body, mode: mode) == printing(recorded.bits))
+    }
+}
+
 struct FloatValueTests {
     @Test(arguments: modes)
     func `a literal is rounded once, to its own type`(mode: [String]) {

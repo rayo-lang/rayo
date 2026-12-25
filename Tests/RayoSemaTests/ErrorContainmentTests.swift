@@ -38,7 +38,7 @@ struct ErrorContainmentTests {
         ("struct Loop(let next: Loop)\nfunc broken(_ n: Int) -> Loop { broken(n) }", [.containsItself(name: "Loop")]),
         // A function whose body gives its result type, and fails.
         ("func broken(_ n: Int) { true + 1 }", [
-            .integerOperands(op: "+", left: .named("Bool"), right: .named("Int")),
+            .numberOperands(op: "+", left: .named("Bool"), right: .named("Int")),
         ]),
     ])
     func `a call to a function whose declaration failed reports nothing more, and taints its caller`(
