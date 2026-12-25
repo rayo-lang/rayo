@@ -69,9 +69,9 @@ extension ExpressionChecker {
             .changeOfSelfInPlainMethod
         case .parameter(.borrowed):
             .changeOfBorrowedParameter(name: declared.name, type: typeName(of: declared.type))
-        // An owned payload may change in place, but no other value may replace it.
+        // A name that owns its part may change it in place, but no other value may replace it.
         case .ownedPart:
-            givesValue ? .reassignedPayload(name: declared.name) : nil
+            givesValue ? .reassignedPart(name: declared.name) : nil
         case .let where givesValue,
             .refLet where givesValue:
             nil

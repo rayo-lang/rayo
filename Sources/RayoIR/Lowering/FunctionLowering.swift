@@ -6,7 +6,8 @@ import RayoSource
 struct FunctionLowering: ~Copyable {
     /// The blocks that a `continue` and a `break` in a loop's body go to.
     struct Loop {
-        var header: BlockID
+        /// Goes on to the next pass, where there is one.
+        var next: BlockID
         var exit: BlockID
     }
 

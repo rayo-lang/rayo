@@ -18,7 +18,7 @@ let locks: [8 of Mutex<Int>] = .init(each: { _ in Mutex(0) })   // one call per 
 
 **Tuples may be labeled, and are laid out as a struct of their elements** ([Structs](structs.md#structs)). A one-element tuple is labeled or written with a trailing comma, `(x,)` of type `(Int,)`, since `(x)` is just `x`. A tuple whose elements are all implicitly copyable is implicitly copyable too, as `pair` is ([01](../01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)).
 
-**Ranges are copyable values**, bounded at both ends or at one: `0..<n`, `a...b`, `..<n`, `...b` and `i...`. A range is implicitly copyable when its bounds are, as a range of `Int`s is, since it holds only its bounds ([01](../01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)).
+**Ranges are copyable values**, bounded at both ends or at one: `0..<n`, `a...b`, `..<n`, `...b` and `i...`. A range is implicitly copyable when its bounds are, as a range of `Int`s is, since it holds only its bounds ([01](../01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)). A range whose lower bound is past its upper one holds nothing, so a loop over `1...n` with `n` 0 runs no pass.
 
 **An array, `Array<T, N>`, written `[N of T]`, is `N` values of `T` stored inline**, with no heap allocation, and is copyable when `T` is. It is never implicitly copyable, even a `[4 of Float]`, so a copy of one is always written ([01](../01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types)). It is a language type, and what an array literal makes when nothing asks for another type ([below](#literals)).
 

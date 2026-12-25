@@ -15,6 +15,7 @@ public indirect enum StmtKind: Sendable {
     case drop(Expr)
     case expression(Expr)
     case whileStmt(condition: Expr, body: Block)
+    case forStmt(ForLoop)
     /// A conditional that selects statements at compile time.
     case staticIf(StaticIf<Block>)
     case breakStmt
@@ -38,6 +39,8 @@ extension Stmt {
             [.expression(value)]
         case .whileStmt(let condition, let body):
             [.expression(condition), .block(body)]
+        case .forStmt(let loop):
+            loop.children
         case .staticIf(let staticIf):
             staticIf.children
         case .breakStmt,

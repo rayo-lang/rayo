@@ -11,13 +11,13 @@ extension Parser {
     private mutating func parseBinary(minimumLevel: borrowing Int) throws(ParseFailure) -> Expr {
         var left = try parseUnary()
         // An operator takes the tighter ones after it as its right operand, so one level groups from the left.
-        while case .punct(let punct) = current.kind, let op = punct.binaryOperator, op.level >= minimumLevel {
+        while case .punct(let punct) = current.kind, let op = InfixOperator(punct), op.level >= minimumLevel {
             advance()
             let right = try parseNested { parser throws(ParseFailure) in
                 try parser.parseBinary(minimumLevel: op.level + 1)
             }
             let covered = left.location.to(right.location)
-            left = try checkedDepth(Expr(kind: .binary(op, consume left, consume right), location: covered))
+            left = try checkedDepth(Expr(kind: op.expression(consume left, consume right), location: covered))
         }
         return left
     }
@@ -355,8 +355,46 @@ extension Parser {
     }
 }
 
-private extension BinaryOperator {
+/// An operator between two expressions: one that computes a value, or one that makes a range.
+private enum InfixOperator {
+    case binary(BinaryOperator)
+    case range(RangeOperator)
+
+    /// The operator that `punct` is between two expressions, or nil where it is none.
+    init?(_ punct: borrowing Punct) {
+        if let op = punct.binaryOperator {
+            self = .binary(op)
+        } else if let op = punct.rangeOperator {
+            self = .range(op)
+        } else {
+            return nil
+        }
+    }
+
     /// How tightly the operator binds, from 1 for the loosest.
+    var level: Int {
+        switch self {
+        case .binary(let op):
+            op.level
+        case .range:
+            4
+        }
+    }
+
+    /// The expression that the operator makes of `left` and `right`.
+    func expression(_ left: consuming Expr, _ right: consuming Expr) -> ExprKind {
+        switch self {
+        case .binary(let op):
+            .binary(op, left, right)
+        case .range(let op):
+            .range(op, left, right)
+        }
+    }
+}
+
+private extension BinaryOperator {
+    /// How tightly the operator binds, from 1 for the loosest. A range operator binds at 4, between a comparison and an
+    /// addition.
     var level: Int {
         switch self {
         case .or:
@@ -371,9 +409,9 @@ private extension BinaryOperator {
             .greaterEqual:
             3
         case .add, .subtract:
-            4
-        case .multiply, .divide, .remainder:
             5
+        case .multiply, .divide, .remainder:
+            6
         }
     }
 }

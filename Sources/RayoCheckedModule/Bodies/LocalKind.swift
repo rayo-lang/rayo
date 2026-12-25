@@ -9,8 +9,8 @@ public enum LocalKind: Equatable, Sendable {
     case refVar
     /// A local assigned any number of times.
     case `var`
-    /// A name that owns a part taken out of a larger value, such as an enum's payload. It can change in place but
-    /// cannot be rebound.
+    /// A name that owns a part taken out of a larger value, such as an enum's payload, or a value that a loop
+    /// hands out. It can change in place but cannot be rebound.
     case ownedPart
     /// A parameter, which holds the caller's argument as its convention takes it.
     case parameter(ParameterConvention)
@@ -27,7 +27,7 @@ public enum LocalKind: Equatable, Sendable {
         case .var:
             "var"
         case .ownedPart:
-            "payload"
+            "part"
         case .parameter:
             "param"
         }

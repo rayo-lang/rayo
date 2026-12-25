@@ -102,6 +102,10 @@ struct ExpressionChecker {
         case .binary(let op, let left, let right):
             binary(op, left, right, in: expr.location)
 
+        // A range is no value yet, only what a loop goes over.
+        case .range(_, let lower, let upper):
+            unsupportedRange(from: lower, to: upper, in: expr.location)
+
         // `true` and `false` are Bools.
         case .boolLiteral(let value):
             .typed(CheckedExpr(kind: .boolLiteral(value), type: .bool, range: expr.location))
@@ -462,12 +466,8 @@ struct ExpressionChecker {
             return .waiting(UntypedValue.arithmetic(arithmetic, untypedLeft, untypedRight, range: range))
         }
 
-        // Otherwise an untyped operand takes the type of the typed one beside it, which every operator takes on both
-        // sides, or its default type where it can't settle to that type or both operands are untyped. An operand that
-        // failed was reported.
-        let settledLeft = settled(left, toward: right.type, at: .operand)
-        let settledRight = settled(right, toward: left.type, at: .operand)
-        guard let settledLeft, let settledRight else {
+        // Any other operator takes operands of settled types. An operand that failed was reported.
+        guard let (settledLeft, settledRight) = settledOperands(left, right) else {
             return nil
         }
 
@@ -489,6 +489,21 @@ struct ExpressionChecker {
         return result.map {
             .typed($0)
         }
+    }
+
+    /// Settles `left` and `right`, the operands of one operator, beside each other. An untyped one takes the type of
+    /// the typed one, or its default type where it can't settle to that type or both are untyped. Returns nil where
+    /// one failed, which was reported.
+    func settledOperands(
+        _ left: borrowing CheckedValue,
+        _ right: borrowing CheckedValue,
+    ) -> (left: CheckedExpr, right: CheckedExpr)? {
+        let settledLeft = settled(copy left, toward: right.type, at: .operand)
+        let settledRight = settled(copy right, toward: left.type, at: .operand)
+        guard let settledLeft, let settledRight else {
+            return nil
+        }
+        return (settledLeft, settledRight)
     }
 
     /// Checks `left op right`, whose operands the source writes as `leftExpr` and `rightExpr`, and whose operator it
@@ -907,15 +922,24 @@ struct ExpressionChecker {
         spelled: borrowing String,
         in range: consuming SourceLocation,
     ) -> CheckedExpr? {
-        // Integers of two widths meet at the wider: the narrower one widens to the other's type where it can.
-        let left = TypeFit.fitted(left, to: right.type) ?? copy left
-        let right = TypeFit.fitted(right, to: left.type) ?? copy right
+        let (left, right) = widened(left, right)
 
         // Operands the operator doesn't take were reported.
         guard let result = resultType(of: op, left, right, spelled: spelled, in: range) else {
             return nil
         }
         return CheckedExpr(kind: .binary(op, left, right), type: result, range: range)
+    }
+
+    /// `left` and `right`, where integers of two widths meet at the wider: the narrower one widens to the other's type
+    /// where it can.
+    func widened(
+        _ left: consuming CheckedExpr,
+        _ right: consuming CheckedExpr,
+    ) -> (left: CheckedExpr, right: CheckedExpr) {
+        let wideLeft = TypeFit.fitted(left, to: right.type) ?? copy left
+        let wideRight = TypeFit.fitted(right, to: wideLeft.type) ?? copy right
+        return (wideLeft, wideRight)
     }
 
     /// Checks `left op right` for `&&` or `||`, which the source `spelled` as written, and which take two Bools and
@@ -1001,7 +1025,7 @@ struct ExpressionChecker {
     }
 
     /// Whether `left` and `right` are integers of one type, reporting it when they aren't.
-    private func integerOperands(
+    func integerOperands(
         of spelled: String,
         _ left: CheckedExpr,
         _ right: CheckedExpr,

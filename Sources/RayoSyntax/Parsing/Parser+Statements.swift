@@ -73,6 +73,9 @@ extension Parser {
             } else if consume(.while) {
                 // A `while` takes a condition and the loop's body.
                 .whileStmt(condition: try parseExpression(), body: try parseNestedBlock())
+            } else if consume(.for) {
+                // A `for` takes a name, a subject, an optional condition and the loop's body.
+                .forStmt(try parseForLoop())
             } else if consume(.break) {
                 // A `break` is the whole statement.
                 .breakStmt
@@ -92,6 +95,19 @@ extension Parser {
         } catch {
             throw StatementFailure()
         }
+    }
+
+    /// After the `for`: `identifier 'in' expression ('where' expression)? block`.
+    private mutating func parseForLoop() throws(ParseFailure) -> ForLoop {
+        // Read the header.
+        let name = try expectIdentifier(else: ErrorCode.missingLoopName)
+        try expect(.in, else: ErrorCode.missingLoopIn)
+        let subject = try parseExpression()
+        let condition = consume(.where) ? try parseExpression() : nil
+
+        // Read the body.
+        let body = try parseNestedBlock()
+        return ForLoop(name: name, subject: subject, condition: condition, body: body)
     }
 
     /// After the `static`: a `static if` whose branches are blocks of statements.

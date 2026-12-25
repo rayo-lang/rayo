@@ -164,6 +164,12 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(149, error: "omit the parentheses for a case pattern without payloads")
     case emptyCasePattern
 
+    @Code(150, error: "expected the loop's name after 'for', found {found}")
+    case missingLoopName(found: FoundToken)
+
+    @Code(151, error: "expected 'in' after the loop's name, found {found}")
+    case missingLoopIn(found: FoundToken)
+
     // MARK: Checking
 
     // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership
@@ -478,8 +484,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(325, error: "case '{name}' carries no payload, so remove the parentheses")
     case calledEmptyCase(name: String)
 
-    @Code(326, error: "the payload name '{name}' can't be reassigned")
-    case reassignedPayload(name: String)
+    @Code(326, error: "'{name}' is bound by a 'when' or a 'for', so it can't be assigned as a whole")
+    case reassignedPart(name: String)
 
     @Code(327, error: "enums without cases aren't supported yet")
     case unsupportedEmptyEnum
@@ -578,6 +584,12 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(429, error: "the 'when' gives {first} in one arm and {second} in another")
     case armTypesDiffer(first: TypeName, second: TypeName)
+
+    @Code(430, error: "a range is only supported as the subject of a 'for' loop")
+    case unsupportedRange
+
+    @Code(431, error: "a 'for' loop goes over an integer range, not {type.withArticle}")
+    case notIterable(type: TypeName)
 
     // MARK: Ownership
 

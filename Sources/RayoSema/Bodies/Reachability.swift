@@ -55,6 +55,10 @@ final class Reachability {
             }
             return canComplete(condition)
 
+        // A `for` loop may run no pass, so it completes once its subject does.
+        case .forStmt(let loop):
+            return canComplete(loop.subject)
+
         // Any other statement completes once the values it evaluates do.
         default:
             return statement.children.allSatisfy(canComplete)
@@ -138,6 +142,9 @@ final class Reachability {
         // A loop's condition runs outside the loop, but a `break` in its body leaves the nested loop.
         case .whileStmt(let condition, _):
             breaks(condition)
+        // So does a `for` loop's subject, but its `where` condition runs inside it.
+        case .forStmt(let loop):
+            breaks(loop.subject)
         // A `static if` leaves the loop where the branch the target takes does. One with a condition that fails is a
         // statement that failed.
         case .staticIf(let staticIf):

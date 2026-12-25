@@ -157,4 +157,31 @@ struct ControlFlowLoweringTests {
     @Test func `a 'return' leaves the function, and the code after it goes in a block of its own`() throws {
         try expectLowering(ofMain: "print(1)\nreturn\nprint(2)", toMatch: "return-then-code", seeing: standInPrelude)
     }
+
+    @Test func `a loop over a half-open range tests its counter before each pass, and adds 1 after it`() throws {
+        try expectLowering(
+            ofMain: "let n = 3\nfor i in 0..<n { print(i) }",
+            toMatch: "for-half-open",
+            seeing: standInPrelude,
+        )
+    }
+
+    @Test func `a loop over a closed range leaves after the pass at the upper bound, before it would add 1`() throws {
+        try expectLowering(
+            ofMain: "let n = 3\nfor i in 0...n { print(i) }",
+            toMatch: "for-closed",
+            seeing: standInPrelude,
+        )
+    }
+
+    @Test func `a 'where' that fails and a 'continue' go on to the next pass, and a 'break' goes to the exit`() throws {
+        let body = """
+            for i in 0..<9 where i > 2 {
+                if i == 4 { continue }
+                if i == 6 { break }
+                print(i)
+            }
+            """
+        try expectLowering(ofMain: body, toMatch: "for-where", seeing: standInPrelude)
+    }
 }

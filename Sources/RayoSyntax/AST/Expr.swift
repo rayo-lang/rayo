@@ -52,6 +52,7 @@ private extension ExprKind {
             .parenthesized(let base):
             base.levels + 1
         case .binary(_, let left, let right),
+            .range(_, let left, let right),
             .element(let left, index: let right):
             max(left.levels, right.levels) + 1
         case .call(let callee, let arguments):
@@ -90,6 +91,8 @@ public indirect enum ExprKind: Sendable {
     case unary(UnaryOperator, Expr)
     /// The operator followed by the left and right operands.
     case binary(BinaryOperator, Expr, Expr)
+    /// A range from its lower bound to its upper one, such as `0..<n`.
+    case range(RangeOperator, Expr, Expr)
 
     /// `copy` leaves the original value available.
     case copy(Expr)
@@ -137,7 +140,8 @@ extension Expr {
             .unsafe(let base),
             .parenthesized(let base):
             [.expression(base)]
-        case .binary(_, let left, let right):
+        case .binary(_, let left, let right),
+            .range(_, let left, let right):
             [.expression(left), .expression(right)]
         case .element(let base, let index):
             [.expression(base), .expression(index)]

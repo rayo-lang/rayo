@@ -151,6 +151,7 @@ v0.8 adds:
 - `for` loops over an inline array, written `for e in &a`, `for e in mutable a`, `for e in consume a` or over a value, such as a call's result ([04](docs/spec/04-types/collections.md#iteration));
 - a loop name as a `ref let` of each element under `&a`, a `ref var` of it under `mutable a`, and its owner under `consume a` or a value ([01](docs/spec/01-values-and-ownership/bindings.md#for-and-when-names));
 - the ranges `a..<b` and `a...b` of one integer type as a loop's subject, as `for i in 0..<n`, where `i` owns each integer ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays));
+- `_` in place of a loop's name, as `for _ in 0..<3`, where the body needs none;
 - a loop that holds its subject's place borrowed, shared or for change, until the loop ends, under the law of exclusivity;
 - a `where` clause, which runs the body only where its condition holds, and `break` and `continue` in a `for` loop;
 - the compile error for a subject that is a bare place of an array, which names the marks that fit;

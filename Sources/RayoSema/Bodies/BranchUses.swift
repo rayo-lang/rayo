@@ -75,6 +75,15 @@ struct BranchUses {
                 add(branch, hiding: hidden, runsWhole: false)
             }
 
+        // A `for` loop declares its name for its condition and its body.
+        case .forStmt(let loop):
+            add(loop.subject, hiding: hidden)
+            let inside = hidden.union([loop.name.text])
+            if let condition = loop.condition {
+                add(condition, hiding: inside)
+            }
+            add(loop.body, hiding: inside, runsWhole: false)
+
         default:
             for child in statement.children {
                 add(child, hiding: hidden)

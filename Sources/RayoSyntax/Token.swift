@@ -14,6 +14,8 @@ public enum Keyword: String, Sendable, CaseIterable {
     case `if`
     case `else`
     case `while`
+    case `for`
+    case `in`
     case `break`
     case `continue`
     case `return`
@@ -68,6 +70,9 @@ public enum Punct: String, Sendable, CaseIterable {
     case equal = "=="
     case notEqual = "!="
 
+    case halfOpenRange = "..<"
+    case closedRange = "..."
+
     case andAnd = "&&"
     case orOr = "||"
 
@@ -120,6 +125,17 @@ public enum Punct: String, Sendable, CaseIterable {
             .and
         case .orOr:
             .or
+        default:
+            nil
+        }
+    }
+
+    var rangeOperator: RangeOperator? {
+        switch self {
+        case .halfOpenRange:
+            .halfOpen
+        case .closedRange:
+            .closed
         default:
             nil
         }

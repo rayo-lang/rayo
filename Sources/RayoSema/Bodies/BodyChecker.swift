@@ -110,6 +110,8 @@ struct BodyChecker {
             return [assignmentChecker.assign(value, op: op, to: target, in: statement.location)]
         case .whileStmt(let condition, let body):
             return [checkWhile(condition, body: body)]
+        case .forStmt(let loop):
+            return [ForLoopChecker(expressions: expressions).check(loop)]
         case .staticIf(let staticIf):
             return checkStaticIf(staticIf)
         case .breakStmt:
