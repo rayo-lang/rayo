@@ -21,23 +21,22 @@ extension FunctionLowering {
         }
     }
 
-    /// Lowers `loop`, whose range leaves its upper bound out. Each pass starts with a test that the counter is below
-    /// the bound, so adding 1 after a pass never overflows.
+    /// Lowers `loop`, whose range leaves its upper bound out. A pass runs only where the counter is below the bound, so
+    /// adding 1 after it never overflows.
     private mutating func lowerHalfOpen(_ loop: borrowing CheckedForLoop, counting counter: borrowing Counter) {
-        let header = builder.newBlock()
         let pass = builder.newBlock()
         let next = builder.newBlock()
         let exit = builder.newBlock()
 
-        // Test the counter before each pass.
-        builder.end(with: .goto(header), continuingIn: header)
+        // Test once whether the range holds anything.
         let holds = compare(counter, .less)
         builder.end(with: .branch(holds, then: pass, otherwise: exit), continuingIn: pass)
 
-        // Run the pass, and count it.
+        // Run the pass and count it, and leave once the counter is at the bound.
         lowerPass(of: loop, counting: counter, in: Loop(next: next, exit: exit))
         increment(counter)
-        builder.end(with: .goto(header), continuingIn: exit)
+        let holdsMore = compare(counter, .less)
+        builder.end(with: .branch(holdsMore, then: pass, otherwise: exit), continuingIn: exit)
     }
 
     /// Lowers `loop`, whose range holds its upper bound. A pass at that bound is the last, and leaves the counter as it

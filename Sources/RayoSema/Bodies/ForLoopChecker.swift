@@ -39,12 +39,12 @@ struct ForLoopChecker {
             return expressions.range(op, from: lower, to: upper, in: expression.location)
         }
 
-        // Any other subject is reported by its type. One that has none on its own reports why.
+        // Any other subject is reported by its type. One that has none reports why as it settles.
         guard let value = expressions.value(of: expression) else {
             return nil
         }
         guard let type = value.typeOrDefault else {
-            expressions.reportSettlingErrors(of: [value])
+            _ = expressions.settled(value, toward: nil, at: .operand)
             return nil
         }
         errors.report(.notIterable(type: expressions.typeName(of: type)), at: expression.location)

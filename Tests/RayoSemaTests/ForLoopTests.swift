@@ -88,6 +88,11 @@ struct RangeLoopTests {
             """
         #expect(errors(source) == [.notIterable(type: type), .notDeclared(name: "missing")])
     }
+
+    @Test(arguments: [("[]", ErrorCode.emptyArrayLiteral), (".none", .implicitMemberWithoutType(name: "none"))])
+    func `a subject that has no type is one error, which says why`(subject: String, expected: ErrorCode) {
+        #expect(codesAndCoverage(inMain: "for i in \(subject) { print(i) }").codes == [expected])
+    }
 }
 
 struct LoopNameTests {
@@ -146,6 +151,37 @@ struct LoopNameTests {
                     for _ in 0..<3 { break }
                 }
             }
+            """
+        #expect(errors(source) == [])
+    }
+
+    @Test(arguments: [
+        ("0..<same(if stops { break } else { 3 })", [ErrorCode.missingReturn(signature: "f(_: Bool)")]),
+        ("0..<3 where if stops { break } else { true }", []),
+    ])
+    func `a 'break' in a loop's subject leaves the loop around it, and one in its condition the loop itself`(
+        subject: String,
+        expected: [ErrorCode],
+    ) {
+        let source = """
+            func main() { print(f(true)) }
+            func f(_ stops: Bool) -> Int {
+                while true {
+                    for _ in \(subject) {}
+                }
+            }
+            func same(_ n: Int) -> Int { n }
+            """
+        #expect(errors(source) == expected)
+    }
+
+    @Test func `no run gets past a loop whose subject always leaves the function`() {
+        let source = """
+            func main() { print(f(true)) }
+            func f(_ low: Bool) -> Int {
+                for _ in 0..<same(if low { return 1 } else { return 2 }) {}
+            }
+            func same(_ n: Int) -> Int { n }
             """
         #expect(errors(source) == [])
     }

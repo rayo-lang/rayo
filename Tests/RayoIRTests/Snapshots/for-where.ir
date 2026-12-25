@@ -8,50 +8,51 @@ func "main.main()"() -> Void {
   temp %4: Bool
   temp %5: Bool
   temp %6: Bool
+  temp %7: Bool
 bb0:
   declare %1
   %1 @2:10-2:11 = operand 0 @2:10-2:11
   declare %2
   %2 @2:14-2:15 = operand 9 @2:14-2:15
-  goto bb1
-bb1:
   declare %3
   %3 @2:10-2:15 = less read %1 @2:10-2:15, read %2 @2:10-2:15 @2:10-2:15
-  branch read %3 @2:10-2:15, bb2, bb4
-bb2:
+  branch read %3 @2:10-2:15, bb1, bb3
+bb1:
   declare %0
   %0 @2:5-2:6 = operand read %1 @2:5-2:6 @2:5-2:6
   declare %4
   %4 @2:22-2:27 = greater read %0 @2:22-2:23, 2 @2:22-2:27
-  branch read %4 @2:22-2:27, bb5, bb3
-bb3:
+  branch read %4 @2:22-2:27, bb4, bb2
+bb2:
   %1 @2:10-2:15 = add read %1 @2:10-2:15, 1 @2:10-2:15
-  goto bb1
-bb4:
+  declare %7
+  %7 @2:10-2:15 = less read %1 @2:10-2:15, read %2 @2:10-2:15 @2:10-2:15
+  branch read %7 @2:10-2:15, bb1, bb3
+bb3:
   return
-bb5:
+bb4:
   declare %5
   %5 @3:8-3:14 = equal read %0 @3:8-3:9, 4 @3:8-3:14
-  branch read %5 @3:8-3:14, bb6, bb7
+  branch read %5 @3:8-3:14, bb5, bb6
+bb5:
+  goto bb2
 bb6:
-  goto bb3
+  goto bb7
 bb7:
-  goto bb8
-bb8:
   declare %6
   %6 @4:8-4:14 = equal read %0 @4:8-4:9, 6 @4:8-4:14
-  branch read %6 @4:8-4:14, bb10, bb11
+  branch read %6 @4:8-4:14, bb9, bb10
+bb8:
+  goto bb7
 bb9:
-  goto bb8
-bb10:
-  goto bb4
-bb11:
-  goto bb12
-bb12:
-  _ = call "std.print(_: Int)"(read %0 @5:11-5:12) @5:5-5:13
   goto bb3
-bb13:
-  goto bb12
+bb10:
+  goto bb11
+bb11:
+  _ = call "std.print(_: Int)"(read %0 @5:11-5:12) @5:5-5:13
+  goto bb2
+bb12:
+  goto bb11
 }
 
 func "std.print(_: Int)"(_: Int) -> Void {
