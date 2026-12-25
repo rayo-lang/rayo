@@ -46,8 +46,8 @@ struct MethodDeclarationTests {
     }
 
     @Test(arguments: [
-        ("mutating func f() {}", "1:1: error[E0420]: 'mutating' declares a method, so it needs a struct's body"),
-        ("consuming func f() {}", "1:1: error[E0420]: 'consuming' declares a method, so it needs a struct's body"),
+        ("mutating func f() {}", "1:1: error[E0420]: 'mutating' declares a method, so it needs a type's body"),
+        ("consuming func f() {}", "1:1: error[E0420]: 'consuming' declares a method, so it needs a type's body"),
         (
             "struct S {\n    static mutating func f() {}\n}",
             "2:12: error[E0421]: 'mutating' can't be written with 'static'",
@@ -61,10 +61,11 @@ struct MethodDeclarationTests {
             "2:14: error[E0421]: 'consuming' can't be written with 'mutating'",
         ),
     ])
-    func `'mutating' and 'consuming' outside a struct's body, or beside 'static' or each other, are reported`(
-        source: String, error: String,
+    func `'mutating' and 'consuming' outside a type's body, or beside 'static' or each other, are reported`(
+        source: borrowing String,
+        error: borrowing String,
     ) {
-        #expect(diagnostics(source).map(\.description) == [error])
+        #expect(diagnostics(copy source).map(\.description) == [copy error])
     }
 }
 

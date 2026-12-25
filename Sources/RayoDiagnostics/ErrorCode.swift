@@ -384,7 +384,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(274, error: "index {index} is out of range for a {type}")
     case indexOutOfRange(index: UInt64, type: TypeName)
 
-    @Code(275, error: "declarations in a struct's body aren't supported")
+    @Code(275, error: "declarations in a type's body aren't supported")
     case unsupportedMember
 
     @Code(276, error: "{type.withArticle} is too large to hold on the stack")
@@ -548,7 +548,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(419, error: "{type} has a field and a method both called '{name}'")
     case fieldAndMethodShareName(name: String, type: TypeName)
 
-    @Code(420, error: "'{modifier}' declares a method, so it needs a struct's body")
+    @Code(420, error: "'{modifier}' declares a method, so it needs a type's body")
     case methodModifierOutsideType(modifier: String)
 
     @Code(421, error: "'{second}' can't be written with '{first}'")
@@ -575,6 +575,9 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(428, error: "'{name}' is a method of {type}, so it can't change")
     case assignToMethod(name: String, type: TypeName)
+
+    @Code(429, error: "the 'when' gives {first} in one arm and {second} in another")
+    case armTypesDiffer(first: TypeName, second: TypeName)
 
     // MARK: Ownership
 
