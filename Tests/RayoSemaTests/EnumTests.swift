@@ -576,36 +576,37 @@ struct EnumTests {
     func `a case takes a payload that is moved, copied or made in place, as a struct takes a field`(
         payload: borrowing String,
     ) {
-        #expect(errors(making("Event.hit(\(copy payload))")) == [])
-        #expect(errors(making("Box(hit: \(copy payload))")) == [])
+        #expect(errors(making("Event.hit(\(copy payload))", as: "Event")) == [])
+        #expect(errors(making("Box(hit: \(copy payload))", as: "Box")) == [])
     }
 
     @Test(arguments: [
-        ("Event.hit(h)", "Event.hit"),
-        (".hit(h)", "hit"),
-        ("Box(hit: h)", "Box"),
+        ("Event.hit(h)", "Event", "Event.hit"),
+        (".hit(h)", "Event", "hit"),
+        ("Box(hit: h)", "Box", "Box"),
     ])
     func `a place given bare to a case is reported as one given to a struct is`(
         value: borrowing String,
-        name: borrowing String,
+        type: borrowing String,
+        callee: borrowing String,
     ) {
-        #expect(errors(making(value)).map(\.message) == [
-            "'\(copy name)' takes a Hit; write 'consume h' or 'copy h'",
+        #expect(errors(making(value, as: type)).map(\.message) == [
+            "'\(copy callee)' takes a Hit; write 'consume h' or 'copy h'",
         ])
     }
 
-    /// A program whose `f` makes `value` from the `Hit` that `h` owns.
-    private func making(_ value: borrowing String) -> String {
+    /// A program whose `f` makes `value`, of the type `type`, from the `Hit` that `h` owns.
+    private func making(_ value: borrowing String, as type: borrowing String) -> String {
         """
         struct Hit(var damage: Int)
         struct Box(var hit: Hit)
         enum Event { case hit(Hit), none }
-        func f(_ h: Hit) { let made: \(value.hasPrefix("Box") ? "Box" : "Event") = \(copy value); _ = consume made }
+        func f(_ h: Hit) { let made: \(copy type) = \(copy value); _ = consume made }
         """
     }
 
     @Test(arguments: [
-        ("E.off()",ErrorCode.calledEmptyCase(name: "off")),
+        ("E.off()", ErrorCode.calledEmptyCase(name: "off")),
         (".off()", .calledEmptyCase(name: "off")),
         ("E.on(1)", .argumentLabel(expected: .label("n"), found: .none)),
         (".on(wrong: 1)", .argumentLabel(expected: .label("n"), found: .label("wrong"))),
