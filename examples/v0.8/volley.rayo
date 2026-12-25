@@ -1,0 +1,81 @@
+// Loose a volley of five arrows at a line of three targets, first in still air and then into a head wind, and step
+// their flight twenty times a second until each has landed.
+//
+// As each arrow lands, the program prints the step it landed on, then how far it flew, in centimeters. Once all have,
+// it prints how many hit a target, the damage they dealt in all, and the damage of a hit on average, each of the two in
+// hundredths.
+
+func main() {
+    let targets: [3 of Target] = [
+        Target(near: 20, width: 2.5, armor: 1.5),
+        Target(near: 24.5, width: 1.25, armor: 0),
+        Target(near: 27, width: 1, armor: 4.25),
+    ]
+    for wind in [0, -2.5] { loose(at: targets, wind: Float(wind)) }
+}
+
+// A target on the ground, from `near` to `width` meters past it.
+struct Target(let near: Float, let width: Float, let armor: Double) {
+    func covers(_ x: Float) -> Bool { x >= near && x < near + width }
+}
+
+// An arrow's place is in meters, and its speed in meters a second. It deals no damage until it hits a target.
+struct Arrow(var x: Float, var y: Float, var vx: Float, var vy: Float, var damage: Double, var isFlying: Bool) {
+    // Moves the arrow through `time` seconds of its flight.
+    mutating func fly(by time: Float, wind: Float) {
+        vx += wind * time
+        vy -= 9.81 * time
+        x += vx * time
+        y += vy * time
+    }
+
+    // Ends the flight of an arrow that has come down, in a target where one lies there.
+    mutating func land(among targets: &[3 of Target]) {
+        // Take the arrow back to where it met the ground.
+        x -= vx * (y / vy)
+        y = 0
+        isFlying = false
+
+        // The faster it falls, the more it deals past the target's armor.
+        for target in &targets where target.covers(x) {
+            damage = Double(-vy) * 1.5 - target.armor
+            break
+        }
+    }
+}
+
+func loose(at targets: &[3 of Target], wind: Float) {
+    // Set the arrows out, each faster and flatter than the one before.
+    var arrows: [5 of Arrow] = .init(repeating: Arrow(x: 0, y: 1.5, vx: 11, vy: 8.5, damage: 0, isFlying: true))
+    for i in 0..<arrows.count {
+        arrows[i].vx += Float(i) * 2.5
+        arrows[i].vy -= Float(i) * 0.75
+    }
+
+    // Step the flight, each step in two halves, until no arrow is left in the air.
+    for step in 1...100 {
+        var flying = 0
+        for arrow in mutable arrows where arrow.isFlying {
+            for _ in 0..<2 { arrow.fly(by: 0.025, wind: wind) }
+            if arrow.y > 0 {
+                flying += 1
+                continue
+            }
+            arrow.land(among: targets)
+            print(step)
+            print(Int(arrow.x * 100))
+        }
+        if flying == 0 { break }
+    }
+
+    // Tally the arrows.
+    var hits = 0
+    var dealt = 0.0
+    for arrow in consume arrows where arrow.damage > 0 {
+        hits += 1
+        dealt += arrow.damage
+    }
+    print(hits)
+    print(Int(dealt * 100))
+    if hits > 0 { print(Int(Float(dealt) / Float(hits) * 100)) }
+}
