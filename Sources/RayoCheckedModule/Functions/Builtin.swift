@@ -2,8 +2,10 @@
 /// pointer's methods take values of any type, and every other built-in takes scalar types, so a new scalar type gets
 /// its built-ins from `scalarBuiltins` with no new case.
 public enum Builtin: Hashable, Sendable {
-    /// `T(_: U)`, which gives a value of the type `from`, `U`, as a value of the type `to`, `T`. A value that `to`
-    /// can't hold panics where overflow checks are on, and keeps the low bits that fit where they are off.
+    /// `T(_: U)`, which gives a value of the type `from`, `U`, as a value of the type `to`, `T`. An integer that the
+    /// integer type `to` can't hold panics where overflow checks are on, and keeps the low bits that fit where they are
+    /// off. A value rounds to nearest as a float, and toward zero from a float to an integer, which panics in every
+    /// build where `to` can't hold it.
     case conversion(from: ScalarType, to: ScalarType)
     /// `ptr(to:)`, which gives the address of the place of type `of` that its argument lends as `lent` says: shared,
     /// or for change.

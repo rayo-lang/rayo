@@ -96,6 +96,11 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
         }
     }
 
+    /// Whether the type is an integer or a floating-point type.
+    public var isNumber: Bool {
+        isInteger || isFloatingPoint
+    }
+
     /// Whether the type's values carry a sign, as a signed integer type's and a floating-point type's do. Bool has no
     /// sign.
     public var isSigned: Bool {
@@ -168,9 +173,9 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
         return width > sourceWidth && (isSigned || !sourceIsSigned)
     }
 
-    /// Whether `T(_: U)`, with `T` this type and `U` `source`, converts a value of `source` to this type. Each
-    /// integer type converts from every integer type, its own among them, and Bool from none.
+    /// Whether `T(_: U)`, with `T` this type and `U` `source`, converts a value of `source` to this type. Each number
+    /// type converts from every number type, its own among them, and Bool from none.
     public func converts(from source: ScalarType) -> Bool {
-        isInteger && source.isInteger
+        isNumber && source.isNumber
     }
 }

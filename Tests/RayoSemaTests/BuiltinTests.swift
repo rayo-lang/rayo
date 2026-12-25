@@ -31,10 +31,11 @@ struct BuiltinTests {
     @Test func `an initializer of a prelude type is a member of the type, and no function`() {
         let declarations = declarations(of: "")
 
-        // An integer type has one for each integer type.
+        // A number type has one for each number type.
         #expect(initializers(of: .scalar(.int8), in: declarations).map(\.description) == [
             "Int8(_: Int)", "Int8(_: UInt)", "Int8(_: Int8)", "Int8(_: Int16)", "Int8(_: Int32)", "Int8(_: Int64)",
             "Int8(_: UInt8)", "Int8(_: UInt16)", "Int8(_: UInt32)", "Int8(_: UInt64)",
+            "Int8(_: Float)", "Int8(_: Double)",
         ])
         #expect(initializers(of: .uint, in: declarations).map(\.description).prefix(3) == [
             "UInt(_: Int)", "UInt(_: UInt)", "UInt(_: Int8)",

@@ -48,7 +48,7 @@ struct CIntegerAliasTests {
     ])
     func `a CLong is an Int32 only where C's 'long' is 32 bits`(target: Target, isInt32: Bool) {
         let source = mainSource("let long: CLong = 1\nlet y: Int32 = long\nprint(Int(y))")
-        let narrowing = ErrorCode.integerDoesntWiden(found: "CLong", expected: "Int32")
+        let narrowing = ErrorCode.numberDoesntWiden(found: "CLong", expected: "Int32")
         #expect(errors(source, for: target) == (isInt32 ? [] : [narrowing]))
     }
 

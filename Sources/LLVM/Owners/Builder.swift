@@ -187,6 +187,40 @@ public struct Builder: ~Copyable {
         return IntValue(unchecked: LLVMBuildSExt(ref, value.ref, type.anyType.ref, ""))
     }
 
+    // MARK: Floating-point conversions, which round to nearest, ties to even, except to an integer
+
+    /// Builds `sitofp`, which rounds `value`, read as signed, to `type`.
+    public func convertSigned(_ value: borrowing IntValue, to type: borrowing FloatType) -> FloatValue {
+        FloatValue(unchecked: LLVMBuildSIToFP(ref, value.ref, type.anyType.ref, ""))
+    }
+
+    /// Builds `uitofp`, which rounds `value`, read as unsigned, to `type`.
+    public func convertUnsigned(_ value: borrowing IntValue, to type: borrowing FloatType) -> FloatValue {
+        FloatValue(unchecked: LLVMBuildUIToFP(ref, value.ref, type.anyType.ref, ""))
+    }
+
+    /// Builds `fptosi`, which rounds `value` toward zero to a signed integer of `type`. LLVM leaves a value that the
+    /// type can't hold undefined.
+    public func convertToSigned(_ value: borrowing FloatValue, _ type: borrowing IntegerType) -> IntValue {
+        IntValue(unchecked: LLVMBuildFPToSI(ref, value.ref, type.anyType.ref, ""))
+    }
+
+    /// Builds `fptoui`, which rounds `value` toward zero to an unsigned integer of `type`. LLVM leaves a value that the
+    /// type can't hold undefined.
+    public func convertToUnsigned(_ value: borrowing FloatValue, _ type: borrowing IntegerType) -> IntValue {
+        IntValue(unchecked: LLVMBuildFPToUI(ref, value.ref, type.anyType.ref, ""))
+    }
+
+    /// Builds `fpext`, which keeps `value` in `type`, a wider type.
+    public func extend(_ value: borrowing FloatValue, to type: borrowing FloatType) -> FloatValue {
+        FloatValue(unchecked: LLVMBuildFPExt(ref, value.ref, type.anyType.ref, ""))
+    }
+
+    /// Builds `fptrunc`, which rounds `value` to `type`, a narrower type, or to an infinity past its range.
+    public func truncate(_ value: borrowing FloatValue, to type: borrowing FloatType) -> FloatValue {
+        FloatValue(unchecked: LLVMBuildFPTrunc(ref, value.ref, type.anyType.ref, ""))
+    }
+
     // MARK: Aggregates and calls
 
     /// Builds `extractvalue`, which gives the field at `index` of `aggregate`.

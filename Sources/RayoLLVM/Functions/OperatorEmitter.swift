@@ -4,15 +4,17 @@ import RayoIR
 import RayoSource
 
 /// Emits the IR's operators on scalar values into a function, those on integers and Bools each in its operands' number
-/// format, its comparisons of pointers, and the conversions between the integer types. Integer operations panic or
-/// wrap where Rayo says they do, and so never reach LLVM's undefined cases.
+/// format, its comparisons of pointers, and the conversions between the number types. Integer operations panic or wrap
+/// where Rayo says they do, and so never reach LLVM's undefined cases.
 struct OperatorEmitter {
     private let types: LLVMTypes
     /// The function's panics, which an operation emits where it fails.
     private let panics: PanicEmitter
     private let floats = FloatOperatorEmitter()
+    private let floatConversions: FloatConversionEmitter
 
     init(types: consuming LLVMTypes, panics: consuming PanicEmitter) {
+        floatConversions = FloatConversionEmitter(types: copy types, panics: copy panics)
         self.types = types
         self.panics = panics
     }
@@ -101,10 +103,10 @@ struct OperatorEmitter {
         }
     }
 
-    /// Emits the conversion of `value`, an integer of type `source`, to the integer type `target`, at the builder's
-    /// position, and returns the converted value. The conversion keeps the low bits of the value that `target` holds,
-    /// and panics where the build checks overflow and `target` can't hold the value; it then leaves the builder in a
-    /// new block.
+    /// Emits the conversion of `value`, a number of type `source`, to the number type `target`, at the builder's
+    /// position, and returns the converted value. A conversion between integer types keeps the low bits of the value
+    /// that `target` holds, and panics where the build checks overflow and `target` can't hold the value. A conversion
+    /// that can panic leaves the builder in a new block.
     func emitConversion(
         of value: consuming AnyValue,
         from source: consuming ScalarType,
@@ -112,7 +114,12 @@ struct OperatorEmitter {
         at range: consuming SourceLocation,
         in program: borrowing ModuleEmitter
     ) -> AnyValue {
-        // Read the value as an integer of its type's format.
+        // A float converts in ways of its own, and so does an integer that becomes one.
+        if source.isFloatingPoint || target.isFloatingPoint {
+            return floatConversions.emit(value, from: source, to: target, at: range, in: program)
+        }
+
+        // Read any other value as an integer of its type's format.
         let from = types.format(of: source)
         let to = types.format(of: target)
         let integer = from.value(copy value)

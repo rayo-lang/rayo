@@ -58,6 +58,11 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
         }
     }
 
+    /// Whether the type is an integer or a floating-point type.
+    public var isNumber: Bool {
+        isInteger || isFloatingPoint
+    }
+
     /// Whether the type's values carry a sign, as a signed integer type's and a floating-point type's do.
     public var isSigned: Bool {
         if case .scalar(let scalar) = self {

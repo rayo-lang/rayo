@@ -22,7 +22,7 @@ struct WideningTests {
         found: String, expected: String,
     ) {
         let (codes, covered) = codesAndCoverage(inMain: "let a: \(found) = 1\nlet b: \(expected) = a")
-        #expect(codes == [.integerDoesntWiden(found: .named(found), expected: .named(expected))])
+        #expect(codes == [.numberDoesntWiden(found: .named(found), expected: .named(expected))])
         #expect(covered == ["a"])
     }
 
@@ -36,12 +36,12 @@ struct WideningTests {
         found: String, expected: String,
     ) {
         let (codes, covered) = codesAndCoverage(inMain: "let a: \(found) = 1\nlet b: \(expected) = a")
-        #expect(codes == [.integerDoesntWiden(found: .named(found), expected: .named(expected))])
+        #expect(codes == [.numberDoesntWiden(found: .named(found), expected: .named(expected))])
         #expect(covered == ["a"])
     }
 
     @Test func `the error for an integer that doesn't widen names the conversion to write`() {
-        #expect(ErrorCode.integerDoesntWiden(found: "Int32", expected: "Int16").message ==
+        #expect(ErrorCode.numberDoesntWiden(found: "Int32", expected: "Int16").message ==
             "an Int32 doesn't widen to an Int16; write 'Int16(…)' to convert it")
     }
 
@@ -55,7 +55,7 @@ struct WideningTests {
     ) {
         let source = mainSource(body) + "\n" + declaration
         let reported = diagnostics(source)
-        #expect(reported.map(\.code) == [.integerDoesntWiden(found: "Int32", expected: "Int16")])
+        #expect(reported.map(\.code) == [.numberDoesntWiden(found: "Int32", expected: "Int16")])
         #expect(coveredText(reported, in: source) == [narrowed])
     }
 
@@ -67,7 +67,7 @@ struct WideningTests {
 
     @Test func `two integers of two widths give a value of the wider type`() {
         let (codes, covered) = codesAndCoverage(inMain: "let a: Int16 = 1\nlet b: Int32 = 2\nlet c: Int16 = a + b")
-        #expect(codes == [.integerDoesntWiden(found: "Int32", expected: "Int16")])
+        #expect(codes == [.numberDoesntWiden(found: "Int32", expected: "Int16")])
         #expect(covered == ["a + b"])
     }
 
@@ -79,7 +79,7 @@ struct WideningTests {
 
     @Test func `a compound assignment whose operator gives a wider value than its target names the conversion`() {
         let (codes, covered) = codesAndCoverage(inMain: "var i16: Int16 = 1\nlet x32: Int32 = 2\ni16 += x32")
-        #expect(codes == [.integerDoesntWiden(found: "Int32", expected: "Int16")])
+        #expect(codes == [.numberDoesntWiden(found: "Int32", expected: "Int16")])
         #expect(covered == ["x32"])
     }
 

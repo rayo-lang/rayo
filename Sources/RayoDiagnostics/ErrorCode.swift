@@ -467,7 +467,7 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(299, error:
         "{found.withArticle} doesn't widen to {expected.withArticle}; write '{expected}(…)' to convert it")
-    case integerDoesntWiden(found: TypeName, expected: TypeName)
+    case numberDoesntWiden(found: TypeName, expected: TypeName)
 
     @Code(320, error: "'when' needs an enum value")
     case requiresEnum
