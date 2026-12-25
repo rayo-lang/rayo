@@ -179,7 +179,7 @@ struct PointerOffsetTests {
 
     @Test(arguments: [
         ("let u: UInt = 1\nprint(unsafe p.advanced(by: u) == q)",
-         ErrorCode.integerDoesntWiden(found: "UInt", expected: "Int"), "u"),
+         ErrorCode.numberDoesntWiden(found: "UInt", expected: "Int"), "u"),
         ("print(unsafe p.advanced(1) == q)", .argumentLabel(expected: .label("by"), found: .none), "1"),
         ("print(unsafe p.advanced() == q)",
          .argumentCount(name: "advanced", takes: ArgumentCount(1), passes: 0), "p.advanced()"),

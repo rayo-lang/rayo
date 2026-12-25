@@ -19,4 +19,6 @@ public struct FloatValue: ValueHandle, Equatable {
     }
 
     public var anyValue: AnyValue { AnyValue(ref) }
+
+    public var bitWidth: Int { FloatType(LLVMTypeOf(ref)).bitWidth }
 }

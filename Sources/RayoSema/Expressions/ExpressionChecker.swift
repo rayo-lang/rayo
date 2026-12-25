@@ -355,14 +355,14 @@ struct ExpressionChecker {
     }
 
     /// Reports a value or a place of `type` at `range` that doesn't fit the type `expected` names: with the position's
-    /// own error, else the conversion to write for an integer value, else a plain mismatch. A place gets no conversion
+    /// own error, else the conversion to write for a number, else a plain mismatch. A place gets no conversion
     /// to write, since the position takes the place itself.
     func reportMismatch(of type: RayoType, at range: SourceLocation, _ expected: Expectation, isPlace: Bool) {
         let (expectedName, found) = (typeName(of: expected.type), typeName(of: type))
         let code: ErrorCode = if let mismatch = expected.mismatch {
             mismatch(expectedName, found)
-        } else if !isPlace && type.isInteger && expected.type.isInteger {
-            .integerDoesntWiden(found: found, expected: expectedName)
+        } else if !isPlace && type.isNumber && expected.type.isNumber {
+            .numberDoesntWiden(found: found, expected: expectedName)
         } else {
             .typeMismatch(expected: expectedName, found: found)
         }
@@ -1053,7 +1053,7 @@ struct ExpressionChecker {
         case numbers
 
         func includes(_ type: borrowing RayoType) -> Bool {
-            type.isInteger || self == .numbers && type.isFloatingPoint
+            self == .integers ? type.isInteger : type.isNumber
         }
     }
 

@@ -650,15 +650,15 @@ struct CallChecker {
         }
     }
 
-    /// Returns the integer literal passed as the only unlabeled argument.
+    /// Returns the number literal passed as the only unlabeled argument.
     private func soleLiteral(of arguments: borrowing [Argument]) -> Expr? {
         // Any other arguments pass no sole literal.
         guard arguments.count == 1, let argument = arguments.first, argument.label == nil else {
             return nil
         }
 
-        // The argument counts only where it is an integer literal.
-        return argument.value.numberLiteral == .integer ? argument.value : nil
+        // The argument counts only where it is a number literal.
+        return argument.value.numberLiteral == nil ? nil : argument.value
     }
 
     /// Checks `literal` as a value of `type`, which the call at `range` makes it.

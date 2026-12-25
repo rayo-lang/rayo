@@ -15,7 +15,7 @@ extension FunctionEmitter {
         in program: borrowing ModuleEmitter,
     ) {
         switch builtin {
-        // A conversion between the integer types runs in place, with no call.
+        // A conversion between the number types runs in place, with no call.
         case .conversion(let source, let target):
             convert(arguments[0], from: source, to: target, into: destination, at: range, in: program)
 
@@ -92,7 +92,7 @@ extension FunctionEmitter {
         return builder.address(of: pointer, as: types.format(of: .int).type).anyValue
     }
 
-    /// Emits the conversion of `argument`, an integer of type `source`, to the integer type `target`, which the source
+    /// Emits the conversion of `argument`, a number of type `source`, to the number type `target`, which the source
     /// makes at `range`, and stores the converted value in `destination` when there is one.
     private func convert(
         _ argument: consuming CallArgument,
@@ -102,8 +102,8 @@ extension FunctionEmitter {
         at range: consuming SourceLocation,
         in program: borrowing ModuleEmitter,
     ) {
-        let integer = whole(value(of: argument, with: program.builder), with: program.builder)
-        let converted = operators.emitConversion(of: integer, from: source, to: target, at: range, in: program)
+        let number = whole(value(of: argument, with: program.builder), with: program.builder)
+        let converted = operators.emitConversion(of: number, from: source, to: target, at: range, in: program)
         keep(converted, in: destination, with: program.builder)
     }
 }

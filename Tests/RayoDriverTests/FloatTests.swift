@@ -136,6 +136,90 @@ struct FloatOperationTests {
     }
 }
 
+struct FloatConversionTests {
+    @Test(arguments: modes)
+    func `an integer converts to the nearest float, or to the even one of two as near`(mode: [String]) {
+        let body = """
+            let n = 16777217
+            let down = Float(n)
+            print(bits(down))
+            let up = Float(n + 2)
+            print(bits(up))
+            let greatest: UInt = 18446744073709551615
+            let rounded = Float(greatest)
+            print(bits(rounded))
+            let negative: Int8 = -128
+            let exact = Double(negative)
+            print(bits(exact))
+            let wide: Int64 = 9007199254740993
+            let even = Double(wide)
+            print(bits(even))
+            """
+        #expect(output(of: body, mode: mode) == printing([
+            0x4B80_0000, 0x4B80_0002, 0x5F80_0000, 0xC060_0000_0000_0000, 0x4340_0000_0000_0000,
+        ]))
+    }
+
+    @Test(arguments: modes)
+    func `a Double keeps a Float's value, and a Float rounds a Double's, to an infinity past it`(mode: [String]) {
+        let body = """
+            let f: Float = 0.1
+            let kept = Double(f)
+            print(bits(kept))
+            let d = 0.1
+            let rounded = Float(d)
+            print(bits(rounded))
+            let large = 1e39
+            let infinity = Float(large)
+            print(bits(infinity))
+            let negative = Float(-large)
+            print(bits(negative))
+            """
+        #expect(output(of: body, mode: mode) == printing([
+            0x3FB9_9999_A000_0000, 0x3DCC_CCCD, 0x7F80_0000, 0xFF80_0000,
+        ]))
+    }
+
+    @Test(arguments: modes)
+    func `a float converts to an integer by rounding toward zero`(mode: [String]) {
+        let body = """
+            let x = -2.9
+            print(Int(x))
+            let small = -0.4
+            print(UInt(small))
+            let byte: Float = 255.9
+            print(UInt(UInt8(byte)))
+            let low = -128.9
+            print(Int(Int8(low)))
+            print(Int(Float(7)) + Int(Double(8)))
+            """
+        #expect(output(of: body, mode: mode) == printing(["-2", "0", "255", "-128", "15"]))
+    }
+
+    @Test(arguments: [
+        ("256.0", "UInt8", "out of range"), ("-129.0", "Int8", "out of range"), ("one / zero", "Int", "out of range"),
+        ("-one / zero", "Int", "out of range"), ("9223372036854775808.0", "Int", "out of range"),
+        ("-1.0", "UInt", "out of range"), ("zero / zero", "Int", "of NaN"), ("-(zero / zero)", "UInt8", "of NaN"),
+    ], modes)
+    func `a float that converts to no integer panics at the conversion's line, in every build`(
+        conversion: (value: String, type: String, reason: String),
+        mode: [String],
+    ) {
+        let source = """
+            func main() {
+                let zero = 0.0
+                let one = zero + 1
+                let x = zero + (\(conversion.value))
+                let n = \(conversion.type)(x)
+                if n > 0 { print(one > zero) }
+            }
+            """
+        let result = run(source, options: mode)
+        #expect(panic(in: result) == Panic(reason: "float to integer conversion \(conversion.reason)"))
+        #expect(result.errors.hasPrefix("main.rayo:5:13: "))
+    }
+}
+
 struct FloatValueTests {
     @Test(arguments: modes)
     func `a literal is rounded once, to its own type`(mode: [String]) {

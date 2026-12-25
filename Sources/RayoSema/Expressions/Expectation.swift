@@ -6,7 +6,7 @@ import RayoDiagnostics
 struct Expectation {
     let type: RayoType
     /// The error at a value of the type `found`, where the position expects `expected`, or nil where the position
-    /// reports the checker's own: the conversion to write between two integer types, and a plain mismatch otherwise.
+    /// reports the checker's own: the conversion to write between two number types, and a plain mismatch otherwise.
     let mismatch: ((_ expected: TypeName, _ found: TypeName) -> ErrorCode)?
     let position: Position
 

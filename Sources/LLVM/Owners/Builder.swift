@@ -187,6 +187,51 @@ public struct Builder: ~Copyable {
         return IntValue(unchecked: LLVMBuildSExt(ref, value.ref, type.anyType.ref, ""))
     }
 
+    // MARK: Floating-point conversions, which round to nearest, ties to even, except to an integer
+
+    /// Builds `sitofp`, which rounds `value`, read as signed, to `type`.
+    public func convertSigned(_ value: borrowing IntValue, to type: borrowing FloatType) -> FloatValue {
+        FloatValue(unchecked: LLVMBuildSIToFP(ref, value.ref, type.anyType.ref, ""))
+    }
+
+    /// Builds `uitofp`, which rounds `value`, read as unsigned, to `type`.
+    public func convertUnsigned(_ value: borrowing IntValue, to type: borrowing FloatType) -> FloatValue {
+        FloatValue(unchecked: LLVMBuildUIToFP(ref, value.ref, type.anyType.ref, ""))
+    }
+
+    /// Builds `fptosi`, which rounds `value` toward zero to a signed integer of `type`. LLVM leaves a value that the
+    /// type can't hold undefined.
+    public func roundToSigned(_ value: borrowing FloatValue, to type: borrowing IntegerType) -> IntValue {
+        IntValue(unchecked: LLVMBuildFPToSI(ref, value.ref, type.anyType.ref, ""))
+    }
+
+    /// Builds `fptoui`, which rounds `value` toward zero to an unsigned integer of `type`. LLVM leaves a value that the
+    /// type can't hold undefined.
+    public func roundToUnsigned(_ value: borrowing FloatValue, to type: borrowing IntegerType) -> IntValue {
+        IntValue(unchecked: LLVMBuildFPToUI(ref, value.ref, type.anyType.ref, ""))
+    }
+
+    /// Builds `fpext`, which keeps `value` in `type`. `type` must be wider than `value`.
+    public func extend(_ value: borrowing FloatValue, to type: borrowing FloatType) -> FloatValue {
+        // LLVM has no `fpext` to the same width or to a narrower one.
+        let (width, newWidth) = (value.bitWidth, type.bitWidth)
+        precondition(newWidth > width, "LLVM extends a float only to a wider one")
+
+        // Build the conversion.
+        return FloatValue(unchecked: LLVMBuildFPExt(ref, value.ref, type.anyType.ref, ""))
+    }
+
+    /// Builds `fptrunc`, which rounds `value` to `type`, or to an infinity past its range. `type` must be narrower than
+    /// `value`.
+    public func truncate(_ value: borrowing FloatValue, to type: borrowing FloatType) -> FloatValue {
+        // LLVM has no `fptrunc` to the same width or to a wider one.
+        let (width, newWidth) = (value.bitWidth, type.bitWidth)
+        precondition(newWidth < width, "LLVM truncates a float only to a narrower one")
+
+        // Build the conversion.
+        return FloatValue(unchecked: LLVMBuildFPTrunc(ref, value.ref, type.anyType.ref, ""))
+    }
+
     // MARK: Aggregates and calls
 
     /// Builds `extractvalue`, which gives the field at `index` of `aggregate`.
