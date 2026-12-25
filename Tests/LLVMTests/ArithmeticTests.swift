@@ -286,4 +286,56 @@ struct ArithmeticTests {
               %4 = or i64 %2, %3
             """))
     }
+
+    @Test func `a number converts to and from a float by its sign`() throws {
+        // Build a function that takes its parameter to a float and back, as a signed and as an unsigned integer.
+        let bench = Workbench()
+        let float = bench.context.typeMaker.floatType
+        let function = bench.function(named: "f", returning: bench.int64, taking: [bench.int64])
+        let signed = bench.builder.convertSigned(parameter(0, of: function), to: float)
+        let whole = bench.builder.roundToSigned(signed, to: bench.int64)
+        let unsigned = bench.builder.convertUnsigned(whole, to: float)
+        bench.builder.return(bench.builder.roundToUnsigned(unsigned, to: bench.int64))
+
+        // Each conversion is one instruction.
+        try bench.module.verify()
+        #expect(function.text.contains("""
+              %1 = sitofp i64 %0 to float
+              %2 = fptosi float %1 to i64
+              %3 = uitofp i64 %2 to float
+              %4 = fptoui float %3 to i64
+            """))
+    }
+
+    @Test func `a float extends to a wider type and truncates to a narrower one`() throws {
+        // Build a function that takes its parameter to a double and back.
+        let bench = Workbench()
+        let types = bench.context.typeMaker
+        let function = bench.function(named: "f", returning: types.floatType, taking: [types.floatType])
+        let value = try #require(FloatValue(function.parameter(at: 0)))
+        let wide = bench.builder.extend(value, to: types.doubleType)
+        bench.builder.return(bench.builder.truncate(wide, to: types.floatType))
+
+        // Each conversion is one instruction.
+        try bench.module.verify()
+        #expect(function.text.contains("""
+              %1 = fpext float %0 to double
+              %2 = fptrunc double %1 to float
+            """))
+    }
+
+    @Test func `a float neither extends nor truncates to a type of its own width`() async {
+        await #expect(processExitsWith: .failure) {
+            let bench = Workbench()
+            let float = bench.context.typeMaker.floatType
+            _ = bench.function(named: "f", returning: float, taking: [])
+            _ = bench.builder.extend(float.constant(1), to: float)
+        }
+        await #expect(processExitsWith: .failure) {
+            let bench = Workbench()
+            let float = bench.context.typeMaker.floatType
+            _ = bench.function(named: "f", returning: float, taking: [])
+            _ = bench.builder.truncate(float.constant(1), to: float)
+        }
+    }
 }

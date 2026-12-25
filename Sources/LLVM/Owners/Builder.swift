@@ -201,24 +201,35 @@ public struct Builder: ~Copyable {
 
     /// Builds `fptosi`, which rounds `value` toward zero to a signed integer of `type`. LLVM leaves a value that the
     /// type can't hold undefined.
-    public func convertToSigned(_ value: borrowing FloatValue, _ type: borrowing IntegerType) -> IntValue {
+    public func roundToSigned(_ value: borrowing FloatValue, to type: borrowing IntegerType) -> IntValue {
         IntValue(unchecked: LLVMBuildFPToSI(ref, value.ref, type.anyType.ref, ""))
     }
 
     /// Builds `fptoui`, which rounds `value` toward zero to an unsigned integer of `type`. LLVM leaves a value that the
     /// type can't hold undefined.
-    public func convertToUnsigned(_ value: borrowing FloatValue, _ type: borrowing IntegerType) -> IntValue {
+    public func roundToUnsigned(_ value: borrowing FloatValue, to type: borrowing IntegerType) -> IntValue {
         IntValue(unchecked: LLVMBuildFPToUI(ref, value.ref, type.anyType.ref, ""))
     }
 
-    /// Builds `fpext`, which keeps `value` in `type`, a wider type.
+    /// Builds `fpext`, which keeps `value` in `type`. `type` must be wider than `value`.
     public func extend(_ value: borrowing FloatValue, to type: borrowing FloatType) -> FloatValue {
-        FloatValue(unchecked: LLVMBuildFPExt(ref, value.ref, type.anyType.ref, ""))
+        // LLVM has no `fpext` to the same width or to a narrower one.
+        let (width, newWidth) = (value.bitWidth, type.bitWidth)
+        precondition(newWidth > width, "LLVM extends a float only to a wider one")
+
+        // Build the conversion.
+        return FloatValue(unchecked: LLVMBuildFPExt(ref, value.ref, type.anyType.ref, ""))
     }
 
-    /// Builds `fptrunc`, which rounds `value` to `type`, a narrower type, or to an infinity past its range.
+    /// Builds `fptrunc`, which rounds `value` to `type`, or to an infinity past its range. `type` must be narrower than
+    /// `value`.
     public func truncate(_ value: borrowing FloatValue, to type: borrowing FloatType) -> FloatValue {
-        FloatValue(unchecked: LLVMBuildFPTrunc(ref, value.ref, type.anyType.ref, ""))
+        // LLVM has no `fptrunc` to the same width or to a wider one.
+        let (width, newWidth) = (value.bitWidth, type.bitWidth)
+        precondition(newWidth < width, "LLVM truncates a float only to a narrower one")
+
+        // Build the conversion.
+        return FloatValue(unchecked: LLVMBuildFPTrunc(ref, value.ref, type.anyType.ref, ""))
     }
 
     // MARK: Aggregates and calls

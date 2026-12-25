@@ -64,8 +64,9 @@ struct FloatConversionTests {
 
     @Test(arguments: ["Float", "Double"])
     func `a Bool converts to no float type`(type: String) {
-        #expect(errors(withLocals: "_ = \(type)(true)").count == 1)
-        #expect(errors(withLocals: "let b = true\n_ = \(type)(b)").count == 1)
+        let expected = ErrorCode.noMatchingFunction(name: type, arguments: "Bool")
+        #expect(errors(withLocals: "_ = \(type)(true)") == [expected])
+        #expect(errors(withLocals: "let b = true\n_ = \(type)(b)") == [expected])
     }
 
     @Test(arguments: [

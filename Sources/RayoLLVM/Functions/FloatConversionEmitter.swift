@@ -103,9 +103,9 @@ struct FloatConversionEmitter {
         let format = types.format(of: target)
         return switch format.signedness {
         case .signed:
-            program.builder.convertToSigned(value, format.type)
+            program.builder.roundToSigned(value, to: format.type)
         case .unsigned:
-            program.builder.convertToUnsigned(value, format.type)
+            program.builder.roundToUnsigned(value, to: format.type)
         }
     }
 

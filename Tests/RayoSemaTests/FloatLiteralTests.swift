@@ -111,9 +111,9 @@ struct FloatLiteralTests {
         #expect(ErrorCode.floatPattern.message.contains("an integer or a Bool literal"))
     }
 
-    @Test(arguments: [("0..<x", "Double"), ("x...2", "Double"), ("0..<2.5", "Double")])
+    @Test(arguments: [("0..<x", "Double"), ("x...2", "Double"), ("0..<2.5", "Double"), ("f...2", "Float")])
     func `a range's bound that is a float is reported by its type`(range: String, type: String) {
-        let codes = errors(inMain: "let x = 0.5\nisDouble(x)\nfor _ in \(range) {}")
+        let codes = errors(inMain: "let x = 0.5\nisDouble(x)\nlet f: Float = 1\nisFloat(f)\nfor _ in \(range) {}")
         #expect(codes.count == 1)
         #expect(codes.first?.message.contains(type) == true)
     }
