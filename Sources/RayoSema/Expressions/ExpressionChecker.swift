@@ -468,8 +468,16 @@ struct ExpressionChecker {
             return .waiting(UntypedValue.arithmetic(arithmetic, untypedLeft, untypedRight, range: range))
         }
 
-        // Any other operator takes operands of settled types. An operand that failed was reported.
-        guard let (settledLeft, settledRight) = settledOperands(left, right) else {
+        // Any other operator takes operands of settled types. Two untyped ones that it computes on share a float type
+        // where either is a float.
+        let shared: RayoType? = if case .computed = operation {
+            floatDefault(of: left, right)
+        } else {
+            nil
+        }
+
+        // An operand that failed was reported.
+        guard let (settledLeft, settledRight) = settledOperands(left, right, sharing: shared) else {
             return nil
         }
 
@@ -494,24 +502,27 @@ struct ExpressionChecker {
     }
 
     /// Settles `left` and `right`, the operands of one operator, beside each other. An untyped one takes the type of
-    /// the typed one, or its default type where it can't settle to that type or both are untyped. Two untyped numbers
-    /// are both floats where either is. Returns nil where one failed, which was reported.
+    /// the typed one, or its default type where it can't settle to that type. Two untyped ones take `floatType`,
+    /// or each its default type where that is nil. Returns nil where one failed, which was reported.
     func settledOperands(
         _ left: borrowing CheckedValue,
         _ right: borrowing CheckedValue,
+        sharing floatType: borrowing RayoType? = nil,
     ) -> (left: CheckedExpr, right: CheckedExpr)? {
-        // Find the float type that two untyped operands share.
-        let operands = [(left.type, left.typeOrDefault), (right.type, right.typeOrDefault)]
-        let agreed = CheckedValue.agreedType(of: operands)
-        let shared = agreed?.isFloatingPoint == true ? agreed : nil
-
-        // Settle each toward the other's type, or toward the shared one.
+        let shared = copy floatType
         let settledLeft = settled(copy left, toward: right.type ?? shared, at: .operand)
         let settledRight = settled(copy right, toward: left.type ?? shared, at: .operand)
         guard let settledLeft, let settledRight else {
             return nil
         }
         return (settledLeft, settledRight)
+    }
+
+    /// The float type that `left` and `right` both default to where either is a float, or nil where neither is.
+    private func floatDefault(of left: borrowing CheckedValue, _ right: borrowing CheckedValue) -> RayoType? {
+        let operands = [(left.type, left.typeOrDefault), (right.type, right.typeOrDefault)]
+        let agreed = CheckedValue.agreedType(of: operands)
+        return agreed?.isFloatingPoint == true ? agreed : nil
     }
 
     /// Checks `left op right`, whose operands the source writes as `leftExpr` and `rightExpr`, and whose operator it
@@ -1041,7 +1052,7 @@ struct ExpressionChecker {
         /// Integers or floats.
         case numbers
 
-        func include(_ type: borrowing RayoType) -> Bool {
+        func includes(_ type: borrowing RayoType) -> Bool {
             type.isInteger || self == .numbers && type.isFloatingPoint
         }
     }
@@ -1055,7 +1066,7 @@ struct ExpressionChecker {
         in range: SourceLocation,
     ) -> Bool {
         // Two numbers of one type pass.
-        let areAccepted = accepted.include(left.type) && accepted.include(right.type)
+        let areAccepted = accepted.includes(left.type) && accepted.includes(right.type)
         if areAccepted && left.type == right.type {
             return true
         }

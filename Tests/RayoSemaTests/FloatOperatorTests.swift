@@ -56,6 +56,15 @@ struct FloatOperatorTests {
         #expect(errors(withLocals: "let r = \(comparison)\nisBool(r)") == [])
     }
 
+    @Test func `operands of an operator that takes no float are each named by their own type`() {
+        #expect(errors(withLocals: "_ = 1 && 2.5") == [
+            .operandTypes(op: "&&", needs: "Bool", left: "Int", right: "Double"),
+        ])
+        #expect(errors(withLocals: "for _ in 1...2.5 {}") == [
+            .integerOperands(op: "...", left: "Int", right: "Double"),
+        ])
+    }
+
     @Test(arguments: [
         ("f + d", ErrorCode.operandsDiffer(op: "+", left: "Float", right: "Double")),
         ("f * i", .operandsDiffer(op: "*", left: "Float", right: "Int")),
