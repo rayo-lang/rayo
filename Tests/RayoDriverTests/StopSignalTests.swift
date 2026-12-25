@@ -185,6 +185,33 @@ struct StopSignalTests {
         }
     }
 
+    @Test(arguments: [SIGINT, SIGQUIT, SIGTERM, SIGHUP, SIGUSR1])
+    func `a program ignores a signal that rayo was started to ignore`(signal: Int32) throws {
+        try withTemporaryDirectory { directory in
+            // Save a program that sends itself the signal, and exits with a code of its own if it goes on.
+            let source = """
+                extern(c) func raise(_ signal: CInt) -> CInt
+                extern(c) func exit(_ code: CInt)
+                func main() {
+                    _ = unsafe raise(\(signal))
+                    unsafe exit(7)
+                }
+                """
+            _ = try save(source, as: "main.rayo", in: directory)
+
+            // Start `rayo` from a shell that ignores the signal, which `rayo` inherits.
+            let run = try RunningRayo(
+                ["-c", "trap '' \(signal); exec \"$0\" run main.rayo", builtProduct("rayo").path],
+                in: directory,
+                running: URL(fileURLWithPath: "/bin/sh"),
+            )
+
+            // The program goes on after the signal.
+            #expect(run.end() == .exited(7))
+            #expect(try String(contentsOf: run.errors, encoding: .utf8) == "")
+        }
+    }
+
     @Test func `cancelling the task that runs a command ends the process it is running`() async throws {
         try await withTemporaryDirectory { directory in
             // Start a `rayoc` that waits.
