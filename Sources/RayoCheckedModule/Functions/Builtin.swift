@@ -34,7 +34,11 @@ public enum Builtin: Hashable, Sendable {
 
     /// The built-ins that initialize `type`: a scalar type's conversions, and none for any other type.
     public static func initializers(of type: RayoType) -> [Builtin] {
-        if case .scalar(let scalar) = type { conversions(to: scalar) } else { [] }
+        if case .scalar(let scalar) = type {
+            conversions(to: scalar)
+        } else {
+            []
+        }
     }
 
     /// The conversions to `target`, from each scalar type it converts from.
@@ -45,17 +49,24 @@ public enum Builtin: Hashable, Sendable {
     /// Where the built-in's name lives in the prelude.
     public var name: BuiltinName {
         switch self {
-        case .conversion(_, let target): .initializer(of: .scalar(target))
-        case .address: .function(Self.addressName)
-        case .advanced: .method(Self.advancedName)
-        case .distance: .method(Self.distanceName)
-        case .cast: .method(Self.castName)
+        case .conversion(_, let target):
+            .initializer(of: .scalar(target))
+        case .address:
+            .function(Self.addressName)
+        case .advanced:
+            .method(Self.advancedName)
+        case .distance:
+            .method(Self.distanceName)
+        case .cast:
+            .method(Self.castName)
         }
     }
 
     /// The prelude type the built-in initializes, or nil where it is no initializer.
     public var initializedType: RayoType? {
-        guard case .initializer(let type) = name else { return nil }
+        guard case .initializer(let type) = name else {
+            return nil
+        }
         return type
     }
 
@@ -85,9 +96,14 @@ public enum Builtin: Hashable, Sendable {
 
     public var result: RayoType {
         switch self {
-        case .conversion(_, let target): .scalar(target)
-        case .address(let pointee, _), .advanced(let pointee), .cast(_, let pointee): .pointer(pointee)
-        case .distance: .int
+        case .conversion(_, let target):
+            .scalar(target)
+        case .address(let pointee, _),
+            .advanced(let pointee),
+            .cast(_, let pointee):
+            .pointer(pointee)
+        case .distance:
+            .int
         }
     }
 
@@ -95,10 +111,15 @@ public enum Builtin: Hashable, Sendable {
     public var pointers: CallPointers {
         switch self {
         // `ptr(to:)` keeps the address it gives back, and follows no pointer.
-        case .address: CallPointers(mayChangePointees: false, mayKeepLentAddresses: true)
+        case .address:
+            CallPointers(mayChangePointees: false, mayKeepLentAddresses: true)
         // No other built-in follows a pointer or keeps an address: a pointer's method only computes with the address
         // it is given.
-        case .conversion, .advanced, .distance, .cast: .none
+        case .conversion,
+            .advanced,
+            .distance,
+            .cast:
+            .none
         }
     }
 }

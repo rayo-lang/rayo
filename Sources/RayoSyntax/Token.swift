@@ -2,23 +2,80 @@ public import RayoSource
 
 /// Reserved words. Other words, such as `borrows`, lex as identifiers.
 public enum Keyword: String, Sendable, CaseIterable {
-    case `enum`, `case`, when, `where`
-    case `let`, `var`, `func`, `struct`, `if`, `else`, `while`, `break`, `continue`, `return`, copy, `true`, `false`
-    case consume, consuming, `self`, `Self`, mutable, mutating, ref, unsafe, extern, `static`
+    case `enum`
+    case `case`
+    case when
+    case `where`
+
+    case `let`
+    case `var`
+    case `func`
+    case `struct`
+    case `if`
+    case `else`
+    case `while`
+    case `break`
+    case `continue`
+    case `return`
+    case copy
+    case `true`
+    case `false`
+
+    case consume
+    case consuming
+    case `self`
+    case `Self`
+    case mutable
+    case mutating
+    case ref
+    case unsafe
+    case extern
+    case `static`
 
     static let spellings = SpellingIndex<Keyword>()
 }
 
 /// Punctuation and operators. The lexer takes the longest match.
 public enum Punct: String, Sendable, CaseIterable {
-    case lparen = "(", rparen = ")", lbrace = "{", rbrace = "}", lbracket = "[", rbracket = "]"
-    case comma = ",", colon = ":", semicolon = ";", bang = "!", dot = ".", ampersand = "&"
-    case arrow = "->", assign = "="
-    case plus = "+", minus = "-", star = "*", slash = "/", percent = "%"
-    case less = "<", greater = ">", lessEqual = "<=", greaterEqual = ">="
-    case equal = "==", notEqual = "!="
-    case andAnd = "&&", orOr = "||"
-    case plusAssign = "+=", minusAssign = "-=", starAssign = "*=", slashAssign = "/=", percentAssign = "%="
+    case lparen = "("
+    case rparen = ")"
+    case lbrace = "{"
+    case rbrace = "}"
+    case lbracket = "["
+    case rbracket = "]"
+
+    case comma = ","
+    case colon = ":"
+    case semicolon = ";"
+    case bang = "!"
+    case dot = "."
+    case ampersand = "&"
+
+    case arrow = "->"
+    case assign = "="
+
+    case plus = "+"
+    case minus = "-"
+    case star = "*"
+    case slash = "/"
+    case percent = "%"
+
+    case less = "<"
+    case greater = ">"
+    case lessEqual = "<="
+    case greaterEqual = ">="
+
+    case equal = "=="
+    case notEqual = "!="
+
+    case andAnd = "&&"
+    case orOr = "||"
+
+    case plusAssign = "+="
+    case minusAssign = "-="
+    case starAssign = "*="
+    case slashAssign = "/="
+    case percentAssign = "%="
 
     static let spellings = SpellingIndex<Punct>()
 
@@ -26,40 +83,64 @@ public enum Punct: String, Sendable, CaseIterable {
     // parser a search on every token they ask about.
     var unaryOperator: UnaryOperator? {
         switch self {
-        case .minus: .negate
-        case .bang: .not
-        default: nil
+        case .minus:
+            .negate
+        case .bang:
+            .not
+        default:
+            nil
         }
     }
 
     var binaryOperator: BinaryOperator? {
         switch self {
-        case .plus: .add
-        case .minus: .subtract
-        case .star: .multiply
-        case .slash: .divide
-        case .percent: .remainder
-        case .equal: .equal
-        case .notEqual: .notEqual
-        case .less: .less
-        case .lessEqual: .lessEqual
-        case .greater: .greater
-        case .greaterEqual: .greaterEqual
-        case .andAnd: .and
-        case .orOr: .or
-        default: nil
+        case .plus:
+            .add
+        case .minus:
+            .subtract
+        case .star:
+            .multiply
+        case .slash:
+            .divide
+        case .percent:
+            .remainder
+        case .equal:
+            .equal
+        case .notEqual:
+            .notEqual
+        case .less:
+            .less
+        case .lessEqual:
+            .lessEqual
+        case .greater:
+            .greater
+        case .greaterEqual:
+            .greaterEqual
+        case .andAnd:
+            .and
+        case .orOr:
+            .or
+        default:
+            nil
         }
     }
 
     var assignOperator: AssignOperator? {
         switch self {
-        case .assign: .assign
-        case .plusAssign: .add
-        case .minusAssign: .subtract
-        case .starAssign: .multiply
-        case .slashAssign: .divide
-        case .percentAssign: .remainder
-        default: nil
+        case .assign:
+            .assign
+        case .plusAssign:
+            .add
+        case .minusAssign:
+            .subtract
+        case .starAssign:
+            .multiply
+        case .slashAssign:
+            .divide
+        case .percentAssign:
+            .remainder
+        default:
+            nil
         }
     }
 }
@@ -89,14 +170,22 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
 
     public var description: String {
         switch kind {
-        case .identifier(let name): name
-        case .keyword(let keyword): keyword.rawValue
-        case .intLiteral(let value): String(value)
-        case .punct(let punct): punct.rawValue
-        case .newline: "newline"
-        case .eof: "end of file"
-        case .invalid: "invalid token"
-        case .unexpected(let character): character
+        case .identifier(let name):
+            name
+        case .keyword(let keyword):
+            keyword.rawValue
+        case .intLiteral(let value):
+            String(value)
+        case .punct(let punct):
+            punct.rawValue
+        case .newline:
+            "newline"
+        case .eof:
+            "end of file"
+        case .invalid:
+            "invalid token"
+        case .unexpected(let character):
+            character
         }
     }
 
@@ -106,17 +195,23 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     /// Whether the token is a name a place starts from: an identifier, or `self`.
     var startsPlaceName: Bool {
         switch kind {
-        case .identifier, .keyword(.`self`): true
-        default: false
+        case .identifier,
+            .keyword(.`self`):
+            true
+        default:
+            false
         }
     }
 
     /// How the token is spelled as an argument label, when it can be one: any identifier or keyword is one.
     var labelSpelling: String? {
         switch kind {
-        case .identifier(let name): name
-        case .keyword(let keyword): keyword.rawValue
-        default: nil
+        case .identifier(let name):
+            name
+        case .keyword(let keyword):
+            keyword.rawValue
+        default:
+            nil
         }
     }
 
@@ -127,9 +222,16 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     /// The depth of brackets after the token, from `depth` before it. A closer that closes nothing leaves it at 0.
     func bracketDepth(from depth: consuming Int) -> Int {
         switch kind {
-        case .punct(.lparen), .punct(.lbrace), .punct(.lbracket): depth + 1
-        case .punct(.rparen), .punct(.rbrace), .punct(.rbracket): max(depth - 1, 0)
-        default: depth
+        case .punct(.lparen),
+            .punct(.lbrace),
+            .punct(.lbracket):
+            depth + 1
+        case .punct(.rparen),
+            .punct(.rbrace),
+            .punct(.rbracket):
+            max(depth - 1, 0)
+        default:
+            depth
         }
     }
 }

@@ -23,7 +23,11 @@ final class Reachability {
     /// Whether `condition`, a loop's condition, is true on every test and has no effect of its own, so that only a
     /// `break` leaves the loop. Only the literal `true` is taken to hold always.
     static func alwaysHolds(_ condition: Expr) -> Bool {
-        if case .boolLiteral(true) = condition.unparenthesized.kind { true } else { false }
+        if case .boolLiteral(true) = condition.unparenthesized.kind {
+            true
+        } else {
+            false
+        }
     }
 
     /// Whether a run can go on past `statement`.
@@ -59,7 +63,9 @@ final class Reachability {
 
     /// Whether a run can go on past `ifExpr`.
     private func canComplete(_ ifExpr: IfExpr) -> Bool {
-        if let completes = completesPastIf[ifExpr.condition.location] { return completes }
+        if let completes = completesPastIf[ifExpr.condition.location] {
+            return completes
+        }
         let completes = canCompleteFromParts(ifExpr)
         completesPastIf[ifExpr.condition.location] = completes
         return completes
@@ -68,9 +74,13 @@ final class Reachability {
     /// Whether a run can go on past `ifExpr`, worked out from its parts.
     private func canCompleteFromParts(_ ifExpr: IfExpr) -> Bool {
         // A condition that can't complete leaves before either branch runs.
-        guard canComplete(ifExpr.condition) else { return false }
+        guard canComplete(ifExpr.condition) else {
+            return false
+        }
         // Without an `else`, a run goes on where the condition fails.
-        guard let otherwise = ifExpr.otherwise else { return true }
+        guard let otherwise = ifExpr.otherwise else {
+            return true
+        }
         return canComplete(ifExpr.then) || canComplete(otherwise)
     }
 
@@ -96,8 +106,10 @@ final class Reachability {
     /// Whether a run can go on past `child`, a part of a statement or an expression that evaluates it whole.
     private func canComplete(_ child: SyntaxChild) -> Bool {
         switch child {
-        case .expression(let expr): canComplete(expr)
-        case .block(let block): canComplete(block)
+        case .expression(let expr):
+            canComplete(expr)
+        case .block(let block):
+            canComplete(block)
         }
     }
 
@@ -106,7 +118,9 @@ final class Reachability {
     private func takenStatements(of staticIf: StaticIf<Block>) -> [Stmt]? {
         // The body's checker reports a condition that fails, so reachability, which only follows the body's runs,
         // reports nothing.
-        guard let branches = try? target.branches(of: staticIf) else { return nil }
+        guard let branches = try? target.branches(of: staticIf) else {
+            return nil
+        }
         return branches.taken?.statements ?? []
     }
 
@@ -119,16 +133,20 @@ final class Reachability {
     private func breaks(_ statement: Stmt) -> Bool {
         switch statement.kind {
         // A `break` leaves the loop.
-        case .breakStmt: true
+        case .breakStmt:
+            true
         // A loop's condition runs outside the loop, but a `break` in its body leaves the nested loop.
-        case .whileStmt(let condition, _): breaks(condition)
+        case .whileStmt(let condition, _):
+            breaks(condition)
         // A `static if` leaves the loop where the branch the target takes does. One with a condition that fails is a
         // statement that failed.
-        case .staticIf(let staticIf): takenStatements(of: staticIf)?.contains(where: breaks) ?? false
+        case .staticIf(let staticIf):
+            takenStatements(of: staticIf)?.contains(where: breaks) ?? false
         // Any other statement leaves the loop where one of its parts does. A statement that failed to parse has none,
         // so it is taken to leave no loop, the loop isn't taken to complete, and no missing `return` is reported
         // after it.
-        default: statement.children.contains(where: breaks)
+        default:
+            statement.children.contains(where: breaks)
         }
     }
 
@@ -140,8 +158,10 @@ final class Reachability {
     /// Whether a `break` in `child`, outside any loop nested in it, leaves the loop the child belongs to.
     private func breaks(_ child: SyntaxChild) -> Bool {
         switch child {
-        case .expression(let expr): breaks(expr)
-        case .block(let block): breaks(block)
+        case .expression(let expr):
+            breaks(expr)
+        case .block(let block):
+            breaks(block)
         }
     }
 }

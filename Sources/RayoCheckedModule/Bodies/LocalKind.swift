@@ -17,27 +17,43 @@ public enum LocalKind: Equatable, Sendable {
     /// The word the program's text starts the local's declaration with.
     public var keyword: String {
         switch self {
-        case .let: "let"
-        case .refLet: "ref"
-        case .refVar: "ref var"
-        case .var: "var"
-        case .ownedPayload: "payload"
-        case .parameter: "param"
+        case .let:
+            "let"
+        case .refLet:
+            "ref"
+        case .refVar:
+            "ref var"
+        case .var:
+            "var"
+        case .ownedPayload:
+            "payload"
+        case .parameter:
+            "param"
         }
     }
 
     /// Whether the local holds a shared reference: a `ref let` or a borrowing parameter.
     public var holdsSharedReference: Bool {
         switch self {
-        case .refLet, .parameter(.borrowed): true
-        case .let, .var, .refVar, .ownedPayload, .parameter(.owned), .parameter(.mutable): false
+        case .refLet,
+            .parameter(.borrowed):
+            true
+        case .let,
+            .var,
+            .refVar,
+            .ownedPayload,
+            .parameter(.owned),
+            .parameter(.mutable):
+            false
         }
     }
 
     /// `type` as the source declares the local with it: after the reference a parameter takes where the local is one
     /// that borrows its argument, and on its own otherwise.
     public func spelling(of type: RayoType) -> String {
-        guard case .parameter(let convention) = self else { return "\(type)" }
+        guard case .parameter(let convention) = self else {
+            return "\(type)"
+        }
         return convention.spelling(of: type)
     }
 }

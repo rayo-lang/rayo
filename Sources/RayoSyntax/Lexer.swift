@@ -39,7 +39,9 @@ private struct Lexer: ~Copyable {
     private mutating func lexAll() -> [Token]? {
         // A file that isn't UTF-8 has no characters to lex, so its one error points at the first byte that breaks it.
         if let invalid = Self.firstInvalidByte(in: source.bytes.span) {
-            while index < invalid { advance() }
+            while index < invalid {
+                advance()
+            }
             let start = coordinate
             advance()
             reportError(.notUTF8, from: start)
@@ -56,7 +58,9 @@ private struct Lexer: ~Copyable {
             }
             tokens.append(token)
             // The end of the file is the last token.
-            if token.kind == .eof { return tokens }
+            if token.kind == .eof {
+                return tokens
+            }
         }
     }
 
@@ -124,7 +128,9 @@ private struct Lexer: ~Copyable {
         }
         // The longest punctuation that matches wins, so `->` lexes as one token and not as `-` and `>`.
         if let (punct, length) = Punct.spellings.longestMatch(of: source.bytes.span, from: index) {
-            for _ in 0..<length { advance() }
+            for _ in 0..<length {
+                advance()
+            }
             return Token(.punct(punct), location(from: start))
         }
         // Any other character starts no token of the language.
@@ -136,12 +142,16 @@ private struct Lexer: ~Copyable {
     private mutating func lexUnexpectedCharacter(from start: borrowing SourceCoordinate) -> Token {
         // Take the character's continuation bytes with its first.
         advance()
-        while let byte = peek(), byte & 0xC0 == 0x80 { advance() }
+        while let byte = peek(), byte & 0xC0 == 0x80 {
+            advance()
+        }
         let character = String(decoding: source.bytes[start.offset..<index], as: UTF8.self)
 
         // A `"` skips its quoted text, so that a bracket inside the quotes can't end the block the parser skips to
         // when it reports the `"`.
-        if character == "\"" { skipQuotedText() }
+        if character == "\"" {
+            skipQuotedText()
+        }
         return Token(.unexpected(consume character), location(from: start))
     }
 
@@ -150,10 +160,14 @@ private struct Lexer: ~Copyable {
         while let byte = peek(), byte != UInt8(ascii: "\""), byte != UInt8(ascii: "\n") {
             advance()
             // A backslash escapes the character after it, unless that is the newline that ends the text.
-            if byte == UInt8(ascii: "\\"), let escaped = peek(), escaped != UInt8(ascii: "\n") { advance() }
+            if byte == UInt8(ascii: "\\"), let escaped = peek(), escaped != UInt8(ascii: "\n") {
+                advance()
+            }
         }
         // A closing `"` belongs to the text; a newline doesn't, and is lexed next.
-        if peek() == UInt8(ascii: "\"") { advance() }
+        if peek() == UInt8(ascii: "\"") {
+            advance()
+        }
     }
 
     /// Whether the bytes from the current one on start with `text`.
@@ -161,7 +175,9 @@ private struct Lexer: ~Copyable {
         var position = index
         for byte in text.utf8 {
             // The text runs past the end of the bytes, or differs from them here.
-            guard position < source.bytes.count, source.bytes[position] == byte else { return false }
+            guard position < source.bytes.count, source.bytes[position] == byte else {
+                return false
+            }
             position += 1
         }
         return true
@@ -175,7 +191,9 @@ private struct Lexer: ~Copyable {
                 advance()
             } else if byte == UInt8(ascii: "/"), peek(1) == UInt8(ascii: "/") {
                 // A line comment runs to the newline, which stays to end the line.
-                while let next = peek(), next != UInt8(ascii: "\n") { advance() }
+                while let next = peek(), next != UInt8(ascii: "\n") {
+                    advance()
+                }
             } else if byte == UInt8(ascii: "/"), peek(1) == UInt8(ascii: "*") {
                 // A block comment runs to its matching `*/`.
                 skipBlockComment()
@@ -212,7 +230,9 @@ private struct Lexer: ~Copyable {
 
     /// Lexes a word as a keyword, or else as an identifier.
     private mutating func lexIdentifier(from start: borrowing SourceCoordinate) -> Token {
-        while let byte = peek(), isIdentifierContinue(byte) { advance() }
+        while let byte = peek(), isIdentifierContinue(byte) {
+            advance()
+        }
         let word = start.offset..<index
         // A keyword is found from the word's bytes, so only an identifier's text is made into a string.
         let kind: TokenKind =
@@ -264,9 +284,14 @@ private struct Lexer: ~Copyable {
         var count = 0
         while let byte = peek() {
             // An underscore separates digits and adds nothing to the value.
-            if byte == UInt8(ascii: "_") { advance(); continue }
+            if byte == UInt8(ascii: "_") {
+                advance()
+                continue
+            }
             // The literal ends at the first byte that isn't a digit of its radix.
-            guard let digit = digitValue(byte), digit < radix else { break }
+            guard let digit = digitValue(byte), digit < radix else {
+                break
+            }
             let (product, multiplyOverflowed) = value.multipliedReportingOverflow(by: UInt64(copy radix))
             let (sum, addOverflowed) = product.addingReportingOverflow(UInt64(digit))
             overflowed = overflowed || multiplyOverflowed || addOverflowed
@@ -280,26 +305,37 @@ private struct Lexer: ~Copyable {
     /// The error for a word that runs on from a literal's digits at `byte`, a letter or a digit beyond `radix`, once
     /// the rest of the word is skipped.
     private mutating func invalidDigitError(skippingFrom byte: borrowing UInt8, radix: borrowing Int) -> ErrorCode {
-        while let next = peek(), isIdentifierContinue(next) { advance() }
+        while let next = peek(), isIdentifierContinue(next) {
+            advance()
+        }
         return .invalidDigit(digit: String(UnicodeScalar(copy byte)), base: baseName(of: radix))
     }
 
     /// Moves past a `0x`, `0b` or `0o` prefix, and returns the radix it names, or 10 where there is none.
     private mutating func skipRadixPrefix() -> Int {
         // Without a `0` and a byte after it, there is no prefix.
-        guard peek() == UInt8(ascii: "0"), let marker = peek(1) else { return 10 }
+        guard peek() == UInt8(ascii: "0"), let marker = peek(1) else {
+            return 10
+        }
 
         // The byte after the `0` names the radix.
         let radix =
             switch marker {
-            case UInt8(ascii: "x"): 16
-            case UInt8(ascii: "b"): 2
-            case UInt8(ascii: "o"): 8
-            default: 10
+            case UInt8(ascii: "x"):
+                16
+            case UInt8(ascii: "b"):
+                2
+            case UInt8(ascii: "o"):
+                8
+            default:
+                10
             }
 
         // A prefix's two bytes are no digits of the literal.
-        if radix != 10 { advance(); advance() }
+        if radix != 10 {
+            advance()
+            advance()
+        }
         return radix
     }
 }
@@ -309,29 +345,45 @@ private func isDigit(_ byte: borrowing UInt8) -> Bool { (UInt8(ascii: "0")...UIn
 /// The name of the base an integer literal in `radix` is written in, as an error names it, such as `binary`.
 private func baseName(of radix: borrowing Int) -> String {
     switch radix {
-    case 2: "binary"
-    case 8: "octal"
-    case 16: "hexadecimal"
-    default: "decimal"
+    case 2:
+        "binary"
+    case 8:
+        "octal"
+    case 16:
+        "hexadecimal"
+    default:
+        "decimal"
     }
 }
 
 private func isIdentifierStart(_ byte: borrowing UInt8) -> Bool {
     switch byte {
-    case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "_"): true
-    default: false
+    case UInt8(ascii: "a")...UInt8(ascii: "z"),
+        UInt8(ascii: "A")...UInt8(ascii: "Z"),
+        UInt8(ascii: "_"):
+        true
+    default:
+        false
     }
 }
 
 private func isIdentifierContinue(_ byte: borrowing UInt8) -> Bool {
-    if isDigit(byte) { true } else { isIdentifierStart(byte) }
+    if isDigit(byte) {
+        true
+    } else {
+        isIdentifierStart(byte)
+    }
 }
 
 private func digitValue(_ byte: borrowing UInt8) -> Int? {
     switch byte {
-    case UInt8(ascii: "0")...UInt8(ascii: "9"): Int(byte - UInt8(ascii: "0"))
-    case UInt8(ascii: "a")...UInt8(ascii: "f"): Int(byte - UInt8(ascii: "a")) + 10
-    case UInt8(ascii: "A")...UInt8(ascii: "F"): Int(byte - UInt8(ascii: "A")) + 10
-    default: nil
+    case UInt8(ascii: "0")...UInt8(ascii: "9"):
+        Int(byte - UInt8(ascii: "0"))
+    case UInt8(ascii: "a")...UInt8(ascii: "f"):
+        Int(byte - UInt8(ascii: "a")) + 10
+    case UInt8(ascii: "A")...UInt8(ascii: "F"):
+        Int(byte - UInt8(ascii: "A")) + 10
+    default:
+        nil
     }
 }

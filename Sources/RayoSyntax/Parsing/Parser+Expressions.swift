@@ -109,7 +109,9 @@ extension Parser {
     /// After a `&`: the place it lends, `(identifier | 'self') postfix*`. A token other than a name first is reported,
     /// since a literal or a parenthesized expression is no place a name starts.
     private mutating func parseLent() throws(ParseFailure) -> Expr {
-        guard current.startsPlaceName else { throw fail(ErrorCode.missingLentName) }
+        guard current.startsPlaceName else {
+            throw fail(ErrorCode.missingLentName)
+        }
         return try parsePostfix()
     }
 
@@ -137,9 +139,12 @@ extension Parser {
         var value = base
         while true {
             switch current.kind {
-            case .punct(.dot): value = try parseMembers(of: value)
-            case .punct(.lbracket): value = try parseElement(of: value)
-            default: return value
+            case .punct(.dot):
+                value = try parseMembers(of: value)
+            case .punct(.lbracket):
+                value = try parseElement(of: value)
+            default:
+                return value
             }
         }
     }
@@ -354,11 +359,21 @@ private extension BinaryOperator {
     /// How tightly the operator binds, from 1 for the loosest.
     var level: Int {
         switch self {
-        case .or: 1
-        case .and: 2
-        case .equal, .notEqual, .less, .lessEqual, .greater, .greaterEqual: 3
-        case .add, .subtract: 4
-        case .multiply, .divide, .remainder: 5
+        case .or:
+            1
+        case .and:
+            2
+        case .equal,
+            .notEqual,
+            .less,
+            .lessEqual,
+            .greater,
+            .greaterEqual:
+            3
+        case .add, .subtract:
+            4
+        case .multiply, .divide, .remainder:
+            5
         }
     }
 }

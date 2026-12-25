@@ -73,19 +73,29 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
 
     /// Whether the type is an integer type, which arithmetic and orderings take.
     public var isInteger: Bool {
-        if case .integer = kind { true } else { false }
+        if case .integer = kind {
+            true
+        } else {
+            false
+        }
     }
 
     /// Whether an integer of the type reads its top bit as a sign. Bool has no sign.
     public var isSigned: Bool {
-        if case .integer(_, let isSigned) = kind { isSigned } else { false }
+        if case .integer(_, let isSigned) = kind {
+            isSigned
+        } else {
+            false
+        }
     }
 
     /// The bits a value of the type holds: an integer's width, and one bit for a Bool.
     public var bitWidth: Int {
         switch kind {
-        case .integer(let width, _): width
-        case .bool: 1
+        case .integer(let width, _):
+            width
+        case .bool:
+            1
         }
     }
 
@@ -93,14 +103,18 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     /// and a Bool in one byte.
     public var layout: Layout {
         switch kind {
-        case .integer(let width, _): Layout(size: width / 8, alignment: width / 8)
-        case .bool: Layout(size: 1, alignment: 1)
+        case .integer(let width, _):
+            Layout(size: width / 8, alignment: width / 8)
+        case .bool:
+            Layout(size: 1, alignment: 1)
         }
     }
 
     /// The values an integer literal of the type can have, or nil where the type takes no integer literal.
     public var literalRange: ClosedRange<Int128>? {
-        guard case .integer(let width, let isSigned) = kind else { return nil }
+        guard case .integer(let width, let isSigned) = kind else {
+            return nil
+        }
         let top = Int128(1) << (isSigned ? width - 1 : width)
         return isSigned ? -top...(top - 1) : 0...(top - 1)
     }
@@ -120,7 +134,10 @@ public struct ScalarType: Hashable, Sendable, CustomStringConvertible {
     /// wherever `source` is.
     public func holdsEveryValue(of source: ScalarType) -> Bool {
         guard case .integer(let width, let isSigned) = kind,
-              case .integer(let sourceWidth, let sourceIsSigned) = source.kind else { return false }
+              case .integer(let sourceWidth, let sourceIsSigned) = source.kind
+        else {
+            return false
+        }
         return width > sourceWidth && (isSigned || !sourceIsSigned)
     }
 
