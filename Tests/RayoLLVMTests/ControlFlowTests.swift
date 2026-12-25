@@ -1,8 +1,43 @@
+import RayoIR
 import RayoLLVM
+@testable import RayoOwnership
 import Testing
 
 @Suite("Running the terminators that pass control between a function's blocks")
 struct ControlFlowTests {
+    @Test(arguments: [Build.debug, .release])
+    func `an access can begin in a higher numbered block than its use`(build: borrowing Build) throws {
+        // Take the body of a `main` that lends a local to a call.
+        let source = """
+            func main() {
+                let x = 42
+                print(read(&x))
+            }
+            func read(_ x: &Int) -> Int { x }
+            """
+        var program = try executable(source).ir
+        let main = try #require(program.product.main)
+        var body = try #require(program.bodies[main])
+
+        // Split the block after the borrow. The path runs from block zero to two to one.
+        let entry = body.blocks[0]
+        let begin = try #require(entry.statements.firstIndex { statement in
+            if case .begin = statement {
+                return true
+            }
+            return false
+        })
+        let statements = entry.statements
+        let use = BasicBlock(statements: Array(statements.dropFirst(begin + 1)), terminator: entry.terminator)
+        let borrow = BasicBlock(statements: [statements[begin]], terminator: .goto(BlockID(index: 1)))
+        let setup = BasicBlock(statements: Array(statements.prefix(begin)), terminator: .goto(BlockID(index: 2)))
+        body.blocks = [setup, use, borrow]
+        program.bodies[main] = body
+
+        // The program prints what it would with the block whole.
+        #expect(try run(OwnershipCheckedModule(ir: program), in: copy build) == .init(printed: "42\n"))
+    }
+
     @Test func `a goto goes on in its target block, skipping the blocks between`() throws {
         // The `if` ends in a goto past the `else` to the block after both.
         let source = """

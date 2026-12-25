@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 
 /// What a position expects of the value that stands in it: its type, the error a value of another type reports

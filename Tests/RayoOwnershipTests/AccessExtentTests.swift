@@ -43,7 +43,9 @@ struct AccessExtentTests {
         ("a[0].damage", "a[0]", "'a[0]' can't be used while 'a[0].damage' is mutably borrowed"),
     ])
     func `accesses to two elements of one array conflict, unless the source writes both indices and they differ`(
-        changed: String, read: String, message: String,
+        changed: borrowing String,
+        read: borrowing String,
+        message: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -73,7 +75,8 @@ struct AccessExtentTests {
         ("let h = consume s.hit", "4:13: error[E0314]: 's.hit' can't be moved while 's.hit' is borrowed"),
     ])
     func `a change to a place that a live read access overlaps conflicts with it`(
-        change: String, error: String,
+        change: borrowing String,
+        error: borrowing String,
     ) throws {
         // `r`'s value depends on the borrow of `s.hit`, so the borrow is live until the last read of `r`.
         let source = """
@@ -84,7 +87,7 @@ struct AccessExtentTests {
                 show(r.damage)
             }
             """
-        #expect(try errors(in: source) == [error, "3:17: note: borrowed here"])
+        #expect(try errors(in: source) == [copy error, "3:17: note: borrowed here"])
     }
 
     @Test(arguments: [
@@ -96,7 +99,8 @@ struct AccessExtentTests {
         ("let m = consume h.damage\n    pair(r.damage, m)", 13),
     ])
     func `a move conflicts with a borrow that a value later code reads depends on`(
-        statements: String, moveColumn: Int,
+        statements: borrowing String,
+        moveColumn: borrowing Int,
     ) throws {
         let source = """
             func main() {
@@ -224,15 +228,15 @@ struct AccessExtentTests {
               %1 = operand 1
               declare %2
               begin a0 read %1
-              %2 = operand read %1
+              %2 = call builtin ptr(to: &Int)(a0)
               depend %2 on a0
               branch read %0, bb1, bb2
             bb1:
               retire %0
-              begin a1 read %2
+              begin a1 read *%2
+              retire %2
               _ = call "main.show(_: &Int)"(a1)
               end a1
-              retire %2
               end a0
               retire %1
               goto bb3
@@ -274,17 +278,17 @@ struct AccessExtentTests {
               %1 = operand 1
               declare %2
               begin a0 read %1
-              %2 = operand read %1
+              %2 = call builtin ptr(to: &Int)(a0)
               depend %2 on a0
               goto bb1
             bb1:
               branch read %0, bb2, bb5
             bb2:
               retire %0
-              begin a1 read %2
+              begin a1 read *%2
+              retire %2
               _ = call "main.show(_: &Int)"(a1)
               end a1
-              retire %2
               end a0
               retire %1
               goto bb3
@@ -338,4 +342,53 @@ struct AccessExtentTests {
             }
             """)
     }
+
+    @Test(arguments: [
+        "both(mutable s.range, mutable s.hit.damage)",
+        "both(mutable a[0], mutable a[1])",
+        "heal(mutable s, x)",
+        "bump(mutable x)\n    bump(mutable x)",
+    ])
+    func `calls that change disjoint places, or one place after another, don't conflict`(
+        statement: borrowing String,
+    ) throws {
+        #expect(try errors(in: changing(statement)) == [])
+    }
+
+    @Test(arguments: [
+        ("both(mutable x, mutable x)", 29, "'x' can't be used while 'x' is mutably borrowed"),
+        ("both(mutable a[i], mutable a[j])", 32, "'a' can't be used while 'a' is mutably borrowed"),
+        ("heal(mutable s, s.range)", 21, "'s.range' can't be used while 's' is mutably borrowed"),
+    ])
+    func `a call that changes one place twice, or reads a part of what it changes, conflicts`(
+        statement: borrowing String,
+        column: borrowing Int,
+        message: borrowing String,
+    ) throws {
+        #expect(try errors(in: changing(statement)) == [
+            "7:\(column): error[E0312]: \(message)",
+            "7:18: note: mutably borrowed here",
+        ])
+    }
+}
+
+/// A program whose `main` runs `statement`, on its seventh line, after locals for it to change, and reads each local
+/// after it.
+private func changing(_ statement: borrowing String) -> String {
+    """
+    func main() {
+        var x = 1
+        var s = Shot(range: 1, hit: Hit(damage: 2))
+        var a = [1, 2]
+        let i: UInt = 0
+        let j: UInt = 1
+        \(statement)
+        show(x)
+        show(s)
+        _ = a[i] + a[j]
+    }
+    func bump(_ n: mutable &Int) { n += 1 }
+    func both(_ m: mutable &Int, _ n: mutable &Int) { m += n }
+    func heal(_ s: mutable &Shot, _ n: &Int) { s.range += n }
+    """
 }

@@ -27,7 +27,9 @@ struct FieldMoveTests {
         ),
     ])
     func `a place that a field was moved out of can't be read or moved whole, and the error names the field`(
-        moved: String, use: String, error: String,
+        moved: borrowing String,
+        use: borrowing String,
+        error: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -36,7 +38,7 @@ struct FieldMoveTests {
                 \(use)
             }
             """
-        #expect(try errors(in: source) == [error, "3:9: note: moved here"])
+        #expect(try errors(in: source) == [copy error, "3:9: note: moved here"])
     }
 
     @Test(arguments: [
@@ -45,7 +47,8 @@ struct FieldMoveTests {
         ("s.hit.damage", "s.hit = Hit(damage: 3)"),
     ])
     func `assigning a moved field, or a field that holds it, makes the local whole again`(
-        moved: String, assignment: String,
+        moved: borrowing String,
+        assignment: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -76,7 +79,8 @@ struct FieldMoveTests {
         ),
     ])
     func `a store to an element uses its array, which must hold a value`(
-        emptying: String, expected: [String],
+        emptying: borrowing String,
+        expected: borrowing [String],
     ) throws {
         // The read after the store has the same cause, so the store alone is reported.
         let source = """
@@ -86,7 +90,7 @@ struct FieldMoveTests {
                 show(a[0].damage)
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test func `a compound assignment to an element uses its array, which must hold a value`() throws {
@@ -103,7 +107,8 @@ struct FieldMoveTests {
 
     @Test(arguments: [("s", "s.hit.damage"), ("a", "a[0].damage")])
     func `a read of a part of a moved local, a field or an element, reports that the local was moved`(
-        local: String, part: String,
+        local: borrowing String,
+        part: borrowing String,
     ) throws {
         let source = """
             func main() {
@@ -121,7 +126,8 @@ struct FieldMoveTests {
         ("s.hit = consume h", []),
     ])
     func `a field moved in a loop's body may have been moved on the next pass, unless the body assigns it again`(
-        afterMove: String, expected: [String],
+        afterMove: borrowing String,
+        expected: borrowing [String],
     ) throws {
         let source = """
             func main() {
@@ -135,7 +141,7 @@ struct FieldMoveTests {
                 }
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test func `a compound assignment's use comes before its store, so the errors about both come in that order`()
@@ -192,7 +198,8 @@ struct FieldMoveTests {
         ("show(s.range)", []),
     ])
     func `a field moved on some of the paths that join may have been moved, and so its local may be partly moved`(
-        use: String, expected: [String],
+        use: borrowing String,
+        expected: borrowing [String],
     ) throws {
         let source = """
             func main() {
@@ -202,7 +209,7 @@ struct FieldMoveTests {
                 \(use)
             }
             """
-        #expect(try errors(in: source) == expected)
+        #expect(try errors(in: source) == copy expected)
     }
 
     @Test func `a field moved on every path that joins was moved`() throws {
@@ -219,5 +226,55 @@ struct FieldMoveTests {
             "4:16: note: moved here",
             "4:43: note: moved here",
         ])
+    }
+
+    @Test(arguments: [
+        ("_ = consume s\n    show(s.range)", ["6:10: error[E0302]: 's' was moved", "5:9: note: moved here"]),
+        (
+            "_ = consume s.hit\n    _ = consume s",
+            [
+                "6:9: error[E0309]: 's.hit' was moved out of 's', so 's' can't be used as a whole",
+                "5:9: note: moved here",
+            ],
+        ),
+        ("_ = consume s.hit\n    show(s.range)", []),
+    ])
+    func `a parameter that owns its argument is moved, whole or in part, as a local is`(
+        statements: borrowing String,
+        expected: borrowing [String],
+    ) throws {
+        let source = """
+            func main() {
+                f(Shot(range: 1, hit: Hit(damage: 2)))
+            }
+            func f(_ s: Shot) {
+                \(statements)
+            }
+            """
+        #expect(try errors(in: source) == copy expected)
+    }
+
+    @Test func `a field taken from a copy moves out of the copy, so what was copied keeps its field`() throws {
+        let source = """
+            func main() {
+                let s = Shot(range: 1, hit: Hit(damage: 2))
+                let h = (copy s).hit
+                show(h)
+                show(s.hit)
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test func `a field taken from a copy of a borrowed parameter moves out of the copy`() throws {
+        let source = """
+            func main() {
+                let s = Shot(range: 1, hit: Hit(damage: 2))
+                let h = hit(s)
+                show(h)
+            }
+            func hit(_ s: &Shot) -> Hit { (copy s).hit }
+            """
+        #expect(try errors(in: source) == [])
     }
 }

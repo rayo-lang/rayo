@@ -1,13 +1,12 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// Writes Rayo IR as text for a person to read, as `rayoc --emit=ir` prints it.
 ///
-/// The text gives the program's structs, then the function it starts at, then each function, in the order of their
-/// IDs. A function is named by its module and its name, as `main.f(_: Int)`, so two modules' functions of one name
-/// are two. Its parameters are written as the source writes them, each with its label and its type, after `&` or
-/// `mutable &` where the parameter borrows its argument. A struct's primary initializer is declared with `init`, and
-/// has no body:
+/// The dump lists structs and enums, the entry point, and then functions in ID order. Each function name
+/// includes its module and parameter types. Each block ends with a jump, a branch, a return, or `unreachable`.
+/// A place that ends in `.discriminant` is an enum's tag. A `switch_int` lists integer values and their blocks,
+/// followed by the fallback block.
 ///
 /// ```
 /// struct Pair {
@@ -44,10 +43,11 @@ import RayoSource
 /// destination's and its operands'.
 public enum IRPrinter {
     /// `program` as text.
-    public static func text(of program: IRProgram) -> String {
-        // Structs and the function a run starts at come before the functions, which name them.
-        var sections = program.types.structs.map(text(of:))
-        if let main = program.main { sections.append("main \(quoted(program.functions[main].qualifiedName))\n") }
+    public static func text(of program: borrowing IRModule) -> String {
+        var sections = program.types.declared.map { $0.declarationLines.joined(separator: "\n") + "\n" }
+        if let main = program.product.main {
+            sections.append("main \(quoted(program.functions[main].qualifiedName))\n")
+        }
 
         // Each function, in the order of its ID.
         for id in program.functions.ids {
@@ -56,17 +56,17 @@ public enum IRPrinter {
         return sections.joined(separator: "\n")
     }
 
-    /// A struct's declaration, a line for each field.
-    private static func text(of type: StructType) -> String {
-        let fields = type.fields.map { "  \($0.kind.rawValue) \($0.name): \($0.type)\n" }.joined()
-        return "struct \(type.name) {\n\(fields)}\n"
-    }
-
     /// A function's declaration, followed, where it has a body, by its locals and its blocks.
-    private static func text(of function: FunctionDeclaration, body: IRBody?, in program: IRProgram) -> String {
+    private static func text(
+        of function: borrowing FunctionDeclaration,
+        body: consuming IRBody?,
+        in program: borrowing IRModule
+    ) -> String {
         let parameters = function.parameters.map(\.description).joined(separator: ", ")
         let header = "\(function.kind.keyword) \(quoted(function.qualifiedName))(\(parameters)) -> \(function.result)"
-        guard let body else { return header + "\n" }
+        guard let body else {
+            return header + "\n"
+        }
 
         // Each local on a line, then each block under its label.
         let locals = body.locals.enumerated().map { "  \(text(of: $1, id: $0))\n" }.joined()
@@ -78,23 +78,25 @@ public enum IRPrinter {
     }
 
     /// A local's declaration, such as `param %0 x: &Int @1:8-1:9` or `temp %1: Bool`.
-    private static func text(of local: IRLocal, id: Int) -> String {
+    private static func text(of local: consuming IRLocal, id: borrowing Int) -> String {
         switch local {
         case .source(let name, let kind, let type, let range):
-            "\(kind.keyword) %\(id) \(name): \(kind.spelling(of: type)) \(text(of: range))"
+            "\(kind.keyword) %\(id) \(name): \(kind.spelling(of: type)) \(range.dumpText)"
+        case .reference(let name, let referent, let kind, let range):
+            "\(kind == .read ? "ref" : "ref var") %\(id) \(name): \(referent) \(range.dumpText)"
         case .temporary(let type):
             "temp %\(id): \(type)"
         }
     }
 
-    private static func text(of statement: Statement, in program: IRProgram) -> String {
+    private static func text(of statement: consuming Statement, in program: borrowing IRModule) -> String {
         switch statement {
         case .declare(let local):
             "declare %\(local.index)"
         case .retire(let local):
             "retire %\(local.index)"
         case .compute(let destination, let value, let range):
-            "\(text(of: destination)) = \(text(of: value, in: program)) \(text(of: range))"
+            "\(text(of: destination)) = \(text(of: value, in: program)) \(range.dumpText)"
         case .begin(let id, let access):
             "begin \(text(of: id)) \(text(of: access))"
         case .end(let id):
@@ -108,30 +110,32 @@ public enum IRPrinter {
 
     /// What an access does, and the place it reaches, such as `read %0.1 @2:3-2:6`, then `addressed` where its callee
     /// may keep the place's address.
-    private static func text(of access: Access) -> String {
-        let text = "\(access.kind.rawValue) \(text(of: access.place)) \(text(of: access.range))"
+    private static func text(of access: borrowing Access) -> String {
+        let text = "\(access.kind.rawValue) \(text(of: access.place)) \(access.range.dumpText)"
         return access.isAddressed ? text + " addressed" : text
     }
 
     /// An access as its number, such as `a2`.
-    private static func text(of id: AccessID) -> String {
+    private static func text(of id: borrowing AccessID) -> String {
         "a\(id.index)"
     }
 
     /// The place a computation stores its value in and where the source names it, or `_` where it drops the value.
-    private static func text(of destination: Destination?) -> String {
-        guard let destination else { return "_" }
-        return "\(text(of: destination.place)) \(text(of: destination.range))"
+    private static func text(of destination: consuming Destination?) -> String {
+        guard let destination else {
+            return "_"
+        }
+        return "\(text(of: destination.place)) \(destination.range.dumpText)"
     }
 
-    private static func text(of value: Rvalue, in program: IRProgram) -> String {
+    private static func text(of value: consuming Rvalue, in program: borrowing IRModule) -> String {
         switch value {
         case .operand(let operand):
             "operand \(text(of: operand))"
         case .unary(let op, let operand):
-            "\(name(of: op)) \(text(of: operand))"
+            "\(op) \(text(of: operand))"
         case .binary(let op, let left, let right):
-            "\(name(of: op)) \(text(of: left)), \(text(of: right))"
+            "\(op) \(text(of: left)), \(text(of: right))"
         case .call(let callee, let arguments):
             "call \(text(of: callee, in: program))(\(arguments.map(text(of:)).joined(separator: ", ")))"
         case .array(let elements, let element):
@@ -147,96 +151,107 @@ public enum IRPrinter {
     /// takes values of any type, such as `ptr(to:)`, has its parameters written out after its name, unquoted, as a
     /// declaration writes them, such as `builtin ptr(to: mutable &Int)`, and a cast, whose parameters don't fix its
     /// result, has its result after them, such as `builtin cast(_: *Int) -> *UInt8`.
-    private static func text(of callee: Callee, in program: IRProgram) -> String {
+    private static func text(of callee: consuming Callee, in program: borrowing IRModule) -> String {
         let name = callee.name(in: program.functions)
         return switch callee {
-        case .builtin(.conversion): "builtin \(quoted(name))"
-        case .builtin(.address), .builtin(.advanced), .builtin(.distance): "builtin \(name)"
-        case .builtin(.cast(_, let target)): "builtin \(name) -> \(RayoType.pointer(target))"
-        case .function(let id): quoted(program.functions[id].qualifiedName)
+        case .builtin(.conversion):
+            "builtin \(quoted(name))"
+        case .builtin(.address),
+            .builtin(.advanced),
+            .builtin(.distance):
+            "builtin \(name)"
+        case .builtin(.cast(_, let target)):
+            "builtin \(name) -> \(RayoType.pointer(target))"
+        case .function(let id):
+            quoted(program.functions[id].qualifiedName)
         }
     }
 
-    private static func text(of terminator: Terminator) -> String {
+    private static func text(of terminator: consuming Terminator) -> String {
         switch terminator {
-        case .goto(let target): "goto bb\(target.index)"
+        case .goto(let target):
+            "goto bb\(target.index)"
         case .branch(let condition, let then, let otherwise):
             "branch \(text(of: condition)), bb\(then.index), bb\(otherwise.index)"
-        case .return(let result?): "return \(text(of: result))"
-        case .return(nil): "return"
-        case .unreachable: "unreachable"
+        case .switchInt(let value, let targets, let fallback):
+            switchText(value, targets, fallback)
+        case .return(let result?):
+            "return \(text(of: result))"
+        case .return(nil):
+            "return"
+        case .unreachable:
+            "unreachable"
         }
     }
 
-    private static func text(of argument: CallArgument) -> String {
+    private static func switchText(
+        _ value: borrowing Operand,
+        _ targets: borrowing [SwitchTarget],
+        _ fallback: borrowing BlockID,
+    ) -> String {
+        let cases = targets.map { "\($0.value): bb\($0.block.index)" }
+        let edges = cases + ["otherwise: bb\(fallback.index)"]
+        return "switch_int \(text(of: copy value)) [\(edges.joined(separator: ", "))]"
+    }
+
+    private static func text(of argument: consuming CallArgument) -> String {
         switch argument {
-        case .operand(let operand): text(of: operand)
-        case .access(let id): text(of: id)
+        case .operand(let operand):
+            text(of: operand)
+        case .access(let id):
+            text(of: id)
         }
     }
 
-    private static func text(of operand: Operand) -> String {
+    private static func text(of operand: consuming Operand) -> String {
         switch operand {
         // An Int is written on its own, and an integer of another type after its type's name.
-        case .constant(.integer(let value, .int)): "\(value)"
-        case .constant(.integer(let value, let type)): "\(type) \(value)"
-        case .constant(.bool(let value)): "\(value)"
-        case .read(let place, let range): "read \(text(of: place)) \(text(of: range))"
-        case .move(let place, let range): "move \(text(of: place)) \(text(of: range))"
+        case .constant(.integer(let value, .int)):
+            "\(value)"
+        case .constant(.integer(let value, let type)):
+            "\(type) \(value)"
+        case .constant(.bool(let value)):
+            "\(value)"
+        case .read(let place, let range):
+            "read \(text(of: place)) \(range.dumpText)"
+        case .move(let place, let range):
+            "move \(text(of: place)) \(range.dumpText)"
         }
     }
 
     /// A place as its local's number, after `*` where it lies at the address the local holds, then the field or the
     /// element each step leads into, such as `%2.1[0][%3]` or `*%4.0`, where `[%3]` is the element at the index the
     /// local `%3` holds.
-    private static func text(of place: Place) -> String {
+    private static func text(of place: borrowing Place) -> String {
         let steps = place.steps.map { step in
             switch step {
-            case .field(let index): ".\(index)"
-            case .element(let index): "[\(index)]"
-            case .elementAt(let local): "[%\(local.index)]"
+            case .field(let index):
+                ".\(index)"
+            case .discriminant:
+                ".discriminant"
+            case .payload(let variant, let index):
+                ".\(variant.name)[\(index)]"
+            case .element(let index):
+                "[\(index)]"
+            case .elementAt(let local):
+                "[%\(local.index)]"
             }
         }
         let root = switch place.root {
-        case .local(let local): "%\(local.index)"
-        case .pointee(let pointer): "*%\(pointer.index)"
+        case .local(let local):
+            "%\(local.index)"
+        case .pointee(let holder),
+            .referent(let holder):
+            "*%\(holder.index)"
         }
         return root + steps.joined()
     }
 
-    private static func text(of range: SourceRange) -> String {
-        let file = range.file == .compiled ? "" : "#\(range.file.index) "
-        return "@\(file)\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
-    }
-
-    private static func list(_ operands: [Operand]) -> String {
+    private static func list(_ operands: borrowing [Operand]) -> String {
         operands.map(text(of:)).joined(separator: ", ")
     }
 
-    private static func quoted(_ name: String) -> String {
+    private static func quoted(_ name: borrowing String) -> String {
         "\"\(name)\""
-    }
-
-    private static func name(of op: IRUnaryOperator) -> String {
-        switch op {
-        case .negate: "negate"
-        case .not: "not"
-        }
-    }
-
-    private static func name(of op: IRBinaryOperator) -> String {
-        switch op {
-        case .add: "add"
-        case .subtract: "subtract"
-        case .multiply: "multiply"
-        case .divide: "divide"
-        case .remainder: "remainder"
-        case .equal: "equal"
-        case .notEqual: "notEqual"
-        case .less: "less"
-        case .lessEqual: "lessEqual"
-        case .greater: "greater"
-        case .greaterEqual: "greaterEqual"
-        }
     }
 }

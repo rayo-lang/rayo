@@ -57,27 +57,16 @@ struct OwnershipCheckTests {
         ])
     }
 
-    @Test func `a function a check fails has no body, and one that passes has its accesses' ends written in`() throws {
-        // No code reads `y`.
+    @Test func `a program that passes every check has its accesses' ends written in`() throws {
         let source = """
             func main() {
-                failing()
                 passing()
-            }
-            func failing() {
-                let y = 1
             }
             func passing() {
                 let x = 1
                 show(x)
             }
             """
-        let (program, errors) = try checked(source)
-        let failing = try program.function(named: "failing()")
-        #expect(errors.mapValues { $0.map(\.description) } == [
-            failing: ["6:9: error[E0308]: the value assigned to 'y' is never read"],
-        ])
-        #expect(program.bodies[failing] == nil)
         #expect(try ended("passing()", in: source) == """
             func "main.passing()"() -> Void {
               let %0 x: Int
@@ -93,8 +82,7 @@ struct OwnershipCheckTests {
             """)
     }
 
-    @Test func `each function's errors come under its ID, in source order, and a function without any has none`()
-        throws {
+    @Test func `a program is refused with the errors of every function, in source order`() throws {
         // No code reads `a` or `b`. The outer `if`'s `else` lowers to a block before the inner `if`'s, so the IR has
         // the stores to them out of order.
         let source = """
@@ -116,13 +104,10 @@ struct OwnershipCheckTests {
             }
             func clean() {}
             """
-        let (program, errors) = try checked(source)
-        #expect(errors.mapValues { $0.map(\.description) } == [
-            try program.function(named: "early()"): ["7:9: error[E0308]: the value assigned to 'y' is never read"],
-            try program.function(named: "late()"): [
-                "12:20: error[E0308]: the value assigned to 'a' is never read",
-                "14:13: error[E0308]: the value assigned to 'b' is never read",
-            ],
+        #expect(try errors(in: source) == [
+            "7:9: error[E0308]: the value assigned to 'y' is never read",
+            "12:20: error[E0308]: the value assigned to 'a' is never read",
+            "14:13: error[E0308]: the value assigned to 'b' is never read",
         ])
     }
 

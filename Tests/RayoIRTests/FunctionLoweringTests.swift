@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import RayoLoweringTestSupport
 import RayoSemaTestSupport
@@ -119,7 +119,7 @@ struct FunctionLoweringTests {
         // A C function has no body, and the program declares it before `main`.
         let program = try lowered("extern(c) func f()\nfunc main() {\n    unsafe f()\n}")
         let bodiless = try #require(program.functions.ids.first { program.functions[$0].name == "f()" })
-        let main = try #require(program.main)
+        let main = try #require(program.product.main)
 
         // Lowering keeps both declarations and their IDs, and lowers the one body there is.
         #expect([bodiless, main] == [FunctionID(index: 0), FunctionID(index: 1)])

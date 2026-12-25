@@ -52,11 +52,11 @@ bb8:
   goto bb3
 bb9:
   begin a0 read %1 @6:52-6:56
-  %2 @6:17-6:21 = operand read %1 @6:52-6:56 @6:52-6:56
+  %2 @6:17-6:21 = call builtin ptr(to: &Int)(a0) @6:52-6:56
   depend %2 on a0
   goto bb10
 bb10:
-  _ = call "std.print(_: Int)"(read %2 @7:15-7:19) @7:9-7:20
+  _ = call "std.print(_: Int)"(read *%2 @7:15-7:19) @7:9-7:20
   goto bb1
 bb11:
   goto bb10

@@ -27,7 +27,7 @@ struct ProgramTests {
     }
 
     @Test(arguments: [
-        ("enum E {}", ErrorCode.missingDeclaration(found: .token("enum"))),
+        ("class C {}", ErrorCode.missingDeclaration(found: .token("class"))),
         ("func 1() {}", .missingFunctionName(found: .token("1"))),
         ("func main(x) {}", .missingParameterType(found: .token(")"))),
         ("func f(1: Int) {}", .missingParameterName(found: .token("1"))),
@@ -38,7 +38,7 @@ struct ProgramTests {
         ("func main() { let x: 3 = 1 }", .missingType(found: .token("3"))),
         ("func main() { let f = { 1 } }", .missingExpression(found: .token("{"))),
     ])
-    func `a program is structs and functions, each function a name, parameters, a result type and a body`(
+    func `a file rejects unknown declarations and malformed functions`(
         source: String, expected: ErrorCode,
     ) {
         #expect(errors(source) == [expected])

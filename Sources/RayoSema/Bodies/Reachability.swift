@@ -9,7 +9,7 @@ final class Reachability {
     private let target: Target
     /// Whether a run can go on past each `if` worked out so far, by its condition's range, which no two `if`s share.
     /// Each `if` whose branch is checked for its value asks about the `if`s nested in it, so each is worked out once.
-    private var completesPastIf: [SourceRange: Bool] = [:]
+    private var completesPastIf: [SourceLocation: Bool] = [:]
 
     init(target: Target) {
         self.target = target
@@ -23,11 +23,11 @@ final class Reachability {
     /// Whether `condition`, a loop's condition, is true on every test and has no effect of its own, so that only a
     /// `break` leaves the loop. Only the literal `true` is taken to hold always.
     static func alwaysHolds(_ condition: Expr) -> Bool {
-        if case .boolLiteral(true) = condition.kind { true } else { false }
+        if case .boolLiteral(true) = condition.unparenthesized.kind { true } else { false }
     }
 
     /// Whether a run can go on past `statement`.
-    private func canComplete(_ statement: Stmt) -> Bool {
+    private func canComplete(_ statement: borrowing Stmt) -> Bool {
         switch statement.kind {
         // A `return`, a `break` and a `continue` go elsewhere.
         case .returnStmt, .breakStmt, .continueStmt:
@@ -38,10 +38,6 @@ final class Reachability {
         case .error:
             return false
 
-        // An `if` completes as it does as a value.
-        case .ifStmt(let ifExpr):
-            return canComplete(ifExpr)
-
         // A `static if` completes as the branch the target takes does. One with a condition that fails is a statement
         // that failed.
         case .staticIf(let staticIf):
@@ -50,7 +46,9 @@ final class Reachability {
         // A loop completes once its condition fails, and one whose condition always holds only where a `break` leaves
         // it.
         case .whileStmt(let condition, let body):
-            if Self.alwaysHolds(condition) { return breaks(body) }
+            if Self.alwaysHolds(condition) {
+                return breaks(body)
+            }
             return canComplete(condition)
 
         // Any other statement completes once the values it evaluates do.
@@ -61,9 +59,9 @@ final class Reachability {
 
     /// Whether a run can go on past `ifExpr`.
     private func canComplete(_ ifExpr: IfExpr) -> Bool {
-        if let completes = completesPastIf[ifExpr.condition.range] { return completes }
+        if let completes = completesPastIf[ifExpr.condition.location] { return completes }
         let completes = canCompleteFromParts(ifExpr)
-        completesPastIf[ifExpr.condition.range] = completes
+        completesPastIf[ifExpr.condition.location] = completes
         return completes
     }
 
@@ -77,14 +75,21 @@ final class Reachability {
     }
 
     /// Whether a run can go on past `expr`, which it can't where an `if` it evaluates can't.
-    private func canComplete(_ expr: Expr) -> Bool {
-        switch expr.kind {
+    func canComplete(_ expression: borrowing Expr) -> Bool {
+        let expr = expression.unparenthesized
+        return switch expr.kind {
         // An `if` completes when a run gets through it.
-        case .if(let ifExpr): canComplete(ifExpr)
+        case .if(let ifExpr):
+            canComplete(ifExpr)
+        case .when(let match):
+            canComplete(match.subject) && match.arms.contains { canComplete($0.body) }
         // `&&` and `||` evaluate their right operand on some runs only, so their left operand decides.
-        case .binary(.and, let left, _), .binary(.or, let left, _): canComplete(left)
+        case .binary(.and, let left, _),
+            .binary(.or, let left, _):
+            canComplete(left)
         // Every other expression evaluates each of its operands.
-        default: expr.children.allSatisfy(canComplete)
+        default:
+            expr.children.allSatisfy(canComplete)
         }
     }
 
@@ -129,7 +134,7 @@ final class Reachability {
 
     /// Whether a `break` in a branch of an `if` inside `expr` leaves the loop the expression belongs to.
     private func breaks(_ expr: Expr) -> Bool {
-        expr.children.contains(where: breaks)
+        expr.unparenthesized.children.contains(where: breaks)
     }
 
     /// Whether a `break` in `child`, outside any loop nested in it, leaves the loop the child belongs to.

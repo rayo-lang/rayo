@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// What checking an expression gives before its position is known: a typed value, or one that waits for its position
 /// to settle its type.
@@ -37,6 +37,16 @@ enum CheckedValue {
         switch self {
         case .typed(let value): TypeFit.fits(value.type, type)
         case .waiting(let value): value.fits(type, in: declarations)
+        }
+    }
+
+    /// Whether the value names a member of an enum that failed to parse, where it stands for a value of `type`.
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        switch self {
+        case .typed:
+            false
+        case .waiting(let value):
+            value.namesFailedMember(in: type, among: declarations)
         }
     }
 

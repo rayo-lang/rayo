@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct DefaultTypeOverloadTests {
     // Each overload prints what tells it apart: the Int one its argument, the UInt one half of it, so a

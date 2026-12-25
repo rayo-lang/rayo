@@ -129,6 +129,7 @@ let package = Package(
         .executable(name: "rayoc", targets: ["rayoc"]),
     ],
     dependencies: [
+        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.2"),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", from: "604.0.0"),
         // The driver runs processes through swift-subprocess, and needs none of the Foundation extras its trait adds.
         .package(url: "https://github.com/swiftlang/swift-subprocess.git", from: "1.0.2", traits: []),
@@ -143,11 +144,11 @@ let package = Package(
         .target(name: "RayoSource"),
         .target(name: "RayoDiagnostics", dependencies: ["RayoDiagnosticsMacros", "RayoSource"]),
         .target(name: "RayoSyntax", dependencies: ["RayoDiagnostics", "RayoSource"]),
-        .target(name: "RayoCheckedProgram", dependencies: ["RayoDiagnostics", "RayoSource"]),
-        .target(name: "RayoSema", dependencies: ["RayoCheckedProgram", "RayoDiagnostics", "RayoSource", "RayoSyntax"]),
-        .target(name: "RayoIR", dependencies: ["RayoCheckedProgram", "RayoSource"]),
+        .target(name: "RayoCheckedModule", dependencies: ["RayoDiagnostics", "RayoSource"]),
+        .target(name: "RayoSema", dependencies: ["RayoCheckedModule", "RayoDiagnostics", "RayoSource", "RayoSyntax"]),
+        .target(name: "RayoIR", dependencies: ["RayoCheckedModule", "RayoSource"]),
         .target(name: "RayoOwnership", dependencies: [
-            "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoSource",
+            "RayoCheckedModule", "RayoDiagnostics", "RayoIR", "RayoSource",
         ]),
         .systemLibrary(name: "CLLVM"),
         .target(name: "CLLVMInstall", cSettings: [
@@ -187,14 +188,29 @@ let package = Package(
         ),
         .target(
             name: "RayoLLVM",
-            dependencies: ["LLVM", "RayoCheckedProgram", "RayoIR", "RayoRuntime", "RayoSource"],
+            dependencies: ["LLVM", "RayoCheckedModule", "RayoIR", "RayoOwnership", "RayoRuntime", "RayoSource"],
         ),
+        .target(name: "RayoCLI", dependencies: [
+            .product(name: "ArgumentParser", package: "swift-argument-parser"),
+        ]),
         .target(name: "RayoCompiler", dependencies: [
-            "RayoDiagnostics", "RayoSyntax", "RayoSema", "RayoCheckedProgram", "RayoIR", "RayoOwnership", "RayoLLVM",
+            "RayoDiagnostics", "RayoSyntax", "RayoSema", "RayoCheckedModule", "RayoIR", "RayoOwnership", "RayoLLVM",
             "RayoSource", "RayoStd",
         ]),
-        .executableTarget(name: "rayoc", dependencies: ["RayoCompiler"]),
+        .executableTarget(
+            name: "rayoc",
+            dependencies: [
+                "RayoCLI", "RayoCompiler", .product(name: "ArgumentParser", package: "swift-argument-parser"),
+            ],
+            // Static Windows builds must link Dispatch and its block support explicitly for Foundation.
+            linkerSettings: [
+                .linkedLibrary("dispatch", .when(platforms: [.windows])),
+                .linkedLibrary("BlocksRuntime", .when(platforms: [.windows])),
+            ],
+        ),
         .target(name: "RayoDriver", dependencies: [
+            "RayoCLI",
+            .product(name: "ArgumentParser", package: "swift-argument-parser"),
             "RayoLLVMInstall", .product(name: "Subprocess", package: "swift-subprocess"),
         ]),
         .executableTarget(name: "rayo", dependencies: ["RayoDriver"]),
@@ -205,19 +221,32 @@ let package = Package(
             .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
             .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),
         ]),
-        .testTarget(name: "RayoSyntaxTests", dependencies: ["RayoDiagnostics", "RayoSyntax"]),
+        .target(
+            name: "RayoSyntaxTestSupport",
+            dependencies: ["RayoDiagnostics", "RayoSource", "RayoSyntax"],
+            path: "Tests/RayoSyntaxTestSupport",
+        ),
+        .testTarget(
+            name: "RayoSyntaxTests",
+            dependencies: ["RayoDiagnostics", "RayoSource", "RayoSyntax", "RayoSyntaxTestSupport"]
+        ),
         .target(name: "SnapshotTesting", path: "Tests/SnapshotTesting"),
-        .target(name: "RayoSemaTestSupport", dependencies: ["RayoSyntax"], path: "Tests/RayoSemaTestSupport"),
+        .target(
+            name: "RayoSemaTestSupport",
+            dependencies: ["RayoSyntax", "RayoSyntaxTestSupport"],
+            path: "Tests/RayoSemaTestSupport",
+        ),
         .testTarget(
             name: "RayoSemaTests",
             dependencies: [
-                "RayoCheckedProgram", "RayoDiagnostics", "RayoSema", "RayoSemaTestSupport", "RayoSyntax",
-                "SnapshotTesting",
+                "RayoCheckedModule", "RayoDiagnostics", "RayoSema", "RayoSemaTestSupport", "RayoSyntax",
+                "RayoSyntaxTestSupport", "SnapshotTesting",
             ],
             exclude: ["Snapshots"],
         ),
         .testTarget(name: "RayoCompilerTests", dependencies: [
-            "RayoCompiler", "RayoDiagnostics", "RayoIR", "RayoSema", "RayoSource", "RayoSyntax",
+            "LLVM",
+            "RayoCompiler", "RayoDiagnostics", "RayoLLVM", "RayoOwnership", "RayoSema", "RayoSource", "RayoSyntax",
         ]),
         .target(name: "ToolStandIn", path: "Tests/ToolStandIn"),
         .executableTarget(name: "tool-stand-in", dependencies: ["ToolStandIn"], path: "Tests/tool-stand-in"),
@@ -229,20 +258,21 @@ let package = Package(
             name: "RayoLoweringTestSupport",
             dependencies: [
                 "RayoDiagnostics", "RayoIR", "RayoSema", "RayoSemaTestSupport", "RayoSource", "RayoSyntax",
+                "RayoSyntaxTestSupport",
             ],
             path: "Tests/RayoLoweringTestSupport",
         ),
         .testTarget(name: "RayoIRTests", dependencies: [
-            "RayoCheckedProgram", "RayoIR", "RayoLoweringTestSupport", "RayoSemaTestSupport", "RayoSource",
+            "RayoCheckedModule", "RayoIR", "RayoLoweringTestSupport", "RayoSemaTestSupport", "RayoSource",
             "RayoSyntax", "SnapshotTesting",
         ], exclude: ["Snapshots"]),
         .testTarget(name: "RayoOwnershipTests", dependencies: [
-            "RayoCheckedProgram", "RayoDiagnostics", "RayoIR", "RayoLoweringTestSupport", "RayoOwnership",
+            "RayoCheckedModule", "RayoDiagnostics", "RayoIR", "RayoLoweringTestSupport", "RayoOwnership",
         ]),
         .testTarget(name: "LLVMTests", dependencies: ["LLVM"]),
         .target(name: "RayoLLVMTestSupport", path: "Tests/RayoLLVMTestSupport"),
         .testTarget(name: "RayoLLVMTests", dependencies: [
-            "LLVM", "RayoCheckedProgram", "RayoIR", "RayoLLVM", "RayoLLVMInstall", "RayoLLVMTestSupport",
+            "LLVM", "RayoCheckedModule", "RayoIR", "RayoLLVM", "RayoLLVMInstall", "RayoLLVMTestSupport",
             "RayoLoweringTestSupport", "RayoOwnership", "RayoRuntime", "RayoSource",
         ]),
     ],

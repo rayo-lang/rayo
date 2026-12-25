@@ -1,13 +1,18 @@
-public import RayoSource
-
-/// A declaration that failed to parse, whose syntax errors were reported, with what the parser read of it.
+/// A declaration that failed to parse, whose syntax error was reported.
 public struct FailedDecl: Sendable {
-    /// The declaration's name, or nil where it failed before its name.
-    public var name: String?
-    /// Where the name is written, or nil where the declaration failed before its name.
-    public var nameRange: SourceRange?
-    /// What the parser read of the declaration's header and body, which also says its kind.
-    public var parts: FailedDeclParts
-    /// The source the declaration covers, up to where the parser stopped skipping it.
-    public var range: SourceRange
+    /// What the declaration would have declared.
+    public enum Kind: Sendable {
+        /// A function with a body in Rayo.
+        case function
+        /// A function that another language implements.
+        case externalFunction
+        /// A struct or an enum.
+        case type
+    }
+
+    /// The name, if the parser could read it.
+    public let identifier: Identifier?
+    public let kind: Kind
+
+    public var name: String? { identifier?.text }
 }

@@ -1,34 +1,56 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSyntax
 
-/// Resolves the names and checks the types of a parsed file, beside std's prelude.
+/// Resolves names and types across the files of a module.
 public enum Checker {
-    /// Checks `file`, compiled for `target`, where it sees the declarations of `prelude`, std's prelude, and returns
-    /// its checked program, with the errors checking found in either, each at its place in its own file. It also says
-    /// whether a function that failed to parse may have been the file's `main`: one that failed before its name, or
-    /// named `main`.
-    ///
-    /// The checked program holds only the functions `main` reaches, from either file, and a body for each of those
-    /// whose body isn't tainted. Every function is checked, so one that `main` doesn't reach still reports its errors.
-    /// The program's functions come first, then the prelude's. The prelude's bodies see the prelude's names alone, so
-    /// nothing of `file` changes what they mean.
-    public static func check(_ file: SourceFile, seeing prelude: SourceFile, for target: Target) -> (
-        program: CheckedProgram, diagnostics: [Diagnostic], mainMayHaveFailed: Bool,
-    ) {
-        let (program, std) = FileChecker.checkedProgram(file, beside: prelude, for: target)
-        // A struct of the prelude would take an ID that one of the program's has, since each module numbers its own.
-        precondition(std.types.structs.isEmpty, "std's prelude declares no struct")
+    /// Check every declaration before selecting the functions needed for emission.
+    /// With no product specified, a top-level `main` is optional but must be a valid entry point.
+    public static func check(
+        _ source: borrowing ParsedModule,
+        seeing prelude: borrowing ParsedModule,
+        for target: borrowing Target,
+        as kind: borrowing ProductKind? = nil,
+    ) -> (module: CheckedModule, diagnostics: [Diagnostic]) {
+        // Check the module against the prelude and enforce the requested entry point policy.
+        let (local, dependency) = ModuleChecker.checkedModule(
+            copy source,
+            beside: copy prelude,
+            for: target,
+            as: copy kind,
+        )
+        if kind == .executable {
+            local.requireMain()
+        }
 
-        let functions = program.checkedFunctions + std.checkedFunctions
-        let checked = self.program(of: functions, types: program.types, main: program.main).withoutUnreachedFunctions()
-        return (checked, (program.errors.list + std.errors.list).inSourceOrder, program.mainMayHaveFailed)
+        // Structure IDs are still local to each module, so only the source module may define structures.
+        precondition(dependency.types.declared.isEmpty, "std's prelude declares no struct")
+
+        // Later stages take a module with no `main` as a library, even where an executable was asked for.
+        let product: Product = if let main = local.main {
+            .executable(main: main)
+        } else {
+            .library
+        }
+
+        // Keep the dependency's function IDs after the local IDs so calls resolve across modules.
+        let functions = local.checkedFunctions + dependency.checkedFunctions
+        let module = checkedModule(
+            named: source.name,
+            functions: functions,
+            types: local.types,
+            product: product,
+        )
+        return (module, (local.errors.list + dependency.errors.list).inSourceOrder)
     }
 
-    /// The checked program of `functions`, in the order of their IDs, with `types` and `main`.
-    private static func program(
-        of functions: [(declaration: FunctionDeclaration?, body: CheckedBody?)], types: TypeTable, main: FunctionID?,
-    ) -> CheckedProgram {
+    private static func checkedModule(
+        named name: consuming ModuleName,
+        functions: consuming [(declaration: FunctionDeclaration?, body: CheckedBody?)],
+        types: consuming TypeTable,
+        product: consuming Product,
+    ) -> CheckedModule {
+        // Reserve a slot even for a failed declaration so later IDs keep their meaning.
         var table = FunctionTable()
         var bodies: [FunctionID: CheckedBody] = [:]
         for (index, function) in functions.enumerated() {
@@ -38,6 +60,8 @@ public enum Checker {
             precondition(id.index == index, "a checked function keeps its ID")
             bodies[id] = function.body
         }
-        return CheckedProgram(types: types, functions: table, bodies: bodies, main: main)
+
+        // Hand the resolved signatures and usable bodies to the next stage.
+        return CheckedModule(name: name, types: types, functions: table, bodies: bodies, product: product)
     }
 }

@@ -1,6 +1,6 @@
 import LLVM
-import RayoIR
 import RayoLoweringTestSupport
+import RayoOwnership
 import RayoSource
 @testable import RayoLLVM
 
@@ -9,7 +9,7 @@ import RayoSource
 /// `main.rayo`, and code in a second file is written in `other.rayo`.
 struct ProgramModule: ~Copyable {
     let target: TargetMachine
-    let emitter: ProgramEmitter
+    let emitter: ModuleEmitter
 
     /// A program's emitter for `triple`, which names the host's processor, or for the host itself where it is nil.
     init(for build: Build, triple: String? = nil) throws(LLVMError) {
@@ -21,7 +21,7 @@ struct ProgramModule: ~Copyable {
             try TargetMachine(optimizes: build.optimizes)
         }
         let sourcePaths = SourcePaths([.compiled: "main.rayo", cPrintingPreludeFile: "other.rayo"])
-        let emitter = try ProgramEmitter(sourcePaths: sourcePaths, for: target, build: build)
+        let emitter = try ModuleEmitter(sourcePaths: sourcePaths, for: target, build: build)
 
         self.emitter = emitter
         self.target = target
@@ -37,9 +37,9 @@ struct ProgramModule: ~Copyable {
         try emitter.linkedModule()
     }
 
-    /// Emits `executable` into the module, as the build does.
-    func emit(_ executable: IRExecutable) {
-        emitter.emit(executable)
+    /// Emits `program` into the module, as the build does.
+    func emit(_ program: borrowing OwnershipCheckedModule) {
+        emitter.emit(program)
     }
 }
 

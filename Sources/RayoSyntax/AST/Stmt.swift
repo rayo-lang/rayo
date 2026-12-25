@@ -1,58 +1,50 @@
 public import RayoSource
 
-public struct Stmt: Sendable {
+/// A statement and its location in the source file.
+public struct Stmt: SyntaxNode {
     public var kind: StmtKind
-    public var range: SourceRange
+    public var location: SourceLocation
 }
 
+/// The form of a statement and the expressions or blocks it contains.
 public indirect enum StmtKind: Sendable {
-    /// `let`, `var`, `ref let` or `ref var`, and its bindings, separated by commas.
-    case declaration(DeclarationKind, [Binding])
+    /// A local declaration can introduce several bindings separated by commas.
+    case declaration(LocalBindingKind, [Binding])
     case assign(target: Expr, op: AssignOperator, value: Expr)
-    /// `_ = value`, which drops a value on purpose.
+    /// An explicit discard written as `_ = value`.
     case drop(Expr)
     case expression(Expr)
-    /// An `if` that starts a statement, whose branches' values go unused.
-    case ifStmt(IfExpr)
     case whileStmt(condition: Expr, body: Block)
-    /// An `unsafe` block that starts a statement, whose last value goes unused.
-    case unsafeBlock(UnsafeBlock)
-    /// A `static if`, whose taken branch's statements run where it stands.
+    /// A conditional that selects statements at compile time.
     case staticIf(StaticIf<Block>)
     case breakStmt
     case continueStmt
     case returnStmt(Expr?)
-    /// A statement that failed to parse, whose syntax error was reported, with the names its `let` or `var` binds
-    /// before the error, which the code after it may still use.
+    /// Preserves names declared before a syntax error so later statements can still refer to them.
     case error(boundNames: [String])
 }
 
-/// `name: Type = value`, where the type and the value are optional.
-public struct Binding: Sendable {
-    public var name: String
-    public var nameRange: SourceRange
-    public var type: TypeExpr?
-    /// The local's first value, or nil when the local holds none until it is assigned.
-    public var value: Expr?
-}
-
-public enum AssignOperator: String, Sendable, Hashable, CaseIterable {
-    case assign = "="
-    case add = "+="
-    case subtract = "-="
-    case multiply = "*="
-    case divide = "/="
-    case remainder = "%="
-
-    /// The binary operator a compound assignment applies.
-    public var binary: BinaryOperator? {
-        switch self {
-        case .assign: nil
-        case .add: .add
-        case .subtract: .subtract
-        case .multiply: .multiply
-        case .divide: .divide
-        case .remainder: .remainder
+extension Stmt {
+    /// The statement's immediate expressions and blocks in source order, including all branches.
+    public var children: [SyntaxChild] {
+        switch kind {
+        case .declaration(_, let bindings):
+            bindings.compactMap { $0.value.map(SyntaxChild.expression) }
+        case .assign(let target, _, let value):
+            [.expression(target), .expression(value)]
+        case .drop(let value),
+            .expression(let value),
+            .returnStmt(let value?):
+            [.expression(value)]
+        case .whileStmt(let condition, let body):
+            [.expression(condition), .block(body)]
+        case .staticIf(let staticIf):
+            staticIf.children
+        case .breakStmt,
+            .continueStmt,
+            .returnStmt(nil),
+            .error:
+            []
         }
     }
 }

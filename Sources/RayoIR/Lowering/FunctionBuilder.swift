@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// Builds one IR body's blocks and locals.
@@ -15,7 +15,7 @@ struct FunctionBuilder: ~Copyable {
     /// How many accesses the body begins so far, which numbers the next.
     private var accessCount = 0
 
-    init(locals: [IRLocal]) {
+    init(locals: consuming [IRLocal]) {
         self.locals = locals
     }
 
@@ -23,10 +23,17 @@ struct FunctionBuilder: ~Copyable {
     consuming func body() -> IRBody {
         // Each pending block becomes the block it was built as, with its terminator.
         let blocks = blocks.map { block in
-            guard let terminator = block.terminator else { preconditionFailure("a block was left unterminated") }
+            guard let terminator = block.terminator else {
+                preconditionFailure("a block was left unterminated")
+            }
             return BasicBlock(statements: block.statements, terminator: terminator)
         }
         return IRBody(locals: locals, blocks: blocks)
+    }
+
+    /// Whether `local` names a place, whose address it holds.
+    func isReference(_ local: borrowing LocalID) -> Bool {
+        locals[local.index].isReference
     }
 
     mutating func newBlock() -> BlockID {
@@ -35,27 +42,37 @@ struct FunctionBuilder: ~Copyable {
     }
 
     /// Ends the current block with `terminator`.
-    mutating func end(with terminator: Terminator) {
+    mutating func end(with terminator: consuming Terminator) {
         blocks[current.index].terminator = terminator
     }
 
     /// Ends the current block with `terminator`, and continues in `next`.
-    mutating func end(with terminator: Terminator, continuingIn next: BlockID) {
+    mutating func end(with terminator: consuming Terminator, continuingIn next: consuming BlockID) {
         end(with: terminator)
-        current = next
+        resume(in: next)
     }
 
-    mutating func emit(_ value: Rvalue, into destination: Destination?, range: SourceRange) {
+    /// Goes on in `block`, which hasn't ended.
+    mutating func resume(in block: consuming BlockID) {
+        precondition(blocks[block.index].terminator == nil, "a block that has ended takes no more statements")
+        current = block
+    }
+
+    mutating func emit(
+        _ value: consuming Rvalue,
+        into destination: consuming Destination?,
+        range: consuming SourceLocation
+    ) {
         emit(.compute(destination: destination, value: value, range: range))
     }
 
-    mutating func emit(_ statement: Statement) {
+    mutating func emit(_ statement: consuming Statement) {
         blocks[current.index].statements.append(statement)
     }
 
     /// Begins `access` in the current block, and returns its ID. Lowering writes no end: the ownership stage works
     /// out where each access ends.
-    mutating func begin(_ access: Access) -> AccessID {
+    mutating func begin(_ access: consuming Access) -> AccessID {
         let id = AccessID(index: accessCount)
         accessCount += 1
         emit(.begin(id, access))
@@ -63,7 +80,7 @@ struct FunctionBuilder: ~Copyable {
     }
 
     /// Adds a temporary of `type` to the function, starts its life in the current block, and returns it.
-    mutating func newTemporary(_ type: RayoType) -> LocalID {
+    mutating func newTemporary(_ type: consuming RayoType) -> LocalID {
         let temporary = LocalID(index: locals.count)
         locals.append(.temporary(type))
         emit(.declare(temporary))

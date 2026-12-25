@@ -19,12 +19,11 @@ struct AccessConflicts {
     }
 
     let places: PlaceTypes
-    /// The access that each statement of the body that begins one begins, by its ID.
-    let accesses: [AccessID: Access]
+    let accesses: BodyAccesses
     /// The errors found so far.
     private(set) var errors: [Diagnostic] = []
 
-    init(places: PlaceTypes, accesses: [AccessID: Access]) {
+    init(places: consuming PlaceTypes, accesses: consuming BodyAccesses) {
         self.places = places
         self.accesses = accesses
     }
@@ -32,7 +31,7 @@ struct AccessConflicts {
     /// Finds the conflicts at each of `effects`, a block's in their order, where `liveAfter` holds the accesses live
     /// just after each, as `AccessExtents` gives them. So a call's operands meet the accesses it passes, and its
     /// store meets only those that outlive it.
-    mutating func check(_ effects: some Sequence<Effect>, liveAfter: [Set<AccessID>]) {
+    mutating func check(_ effects: borrowing some Sequence<Effect>, liveAfter: borrowing [Set<AccessID>]) {
         for (effect, live) in zip(effects, liveAfter) {
             check(effect, against: live)
         }
@@ -40,7 +39,7 @@ struct AccessConflicts {
 
     /// Finds the conflicts of `effect` with the accesses in `live`: a read conflicts with a live modify access, and a
     /// move or a store, which changes its place, with any live access.
-    private mutating func check(_ effect: Effect, against live: Set<AccessID>) {
+    private mutating func check(_ effect: consuming Effect, against live: consuming Set<AccessID>) {
         switch effect {
         case .read(let place, let range):
             check(.read, of: place, at: range, against: live)
@@ -56,7 +55,13 @@ struct AccessConflicts {
 
         // Using or ending an access, making a value depend on one, starting or ending a local's life, and leaving the
         // function reach no place anew.
-        case .use, .end, .depend, .declare, .retire, .exit, .otherTargetRead:
+        case .use,
+            .end,
+            .depend,
+            .declare,
+            .retire,
+            .exit,
+            .otherTargetRead:
             break
         }
     }
@@ -64,40 +69,63 @@ struct AccessConflicts {
     /// Reports each access in `live` that conflicts with a use that `reach`es `place`, which the source names at
     /// `range`: each that overlaps `place`, where it or the use may change its place. Accesses that the use conflicts
     /// with in the same way, such as the borrows of one place on two paths, are one error, with a note for each.
-    private mutating func check(_ reach: Reach, of place: Place, at range: SourceRange, against live: Set<AccessID>) {
-        // The law holds of the places the compiler tracks, and the memory at a pointer's address is none of them, so a
-        // use there, or an access there, conflicts with nothing.
-        guard place.local != nil else { return }
+    ///
+    /// Only accesses from the same root conflict. The access that a reference depends on guards the place it names
+    /// against every other name for it, and the compiler doesn't track what a pointer leads to.
+    private mutating func check(
+        _ reach: consuming Reach,
+        of place: consuming Place,
+        at range: consuming SourceLocation,
+        against live: borrowing Set<AccessID>,
+    ) {
+        // What a pointer leads to isn't tracked, so it conflicts with nothing.
+        if case .pointee = place.root {
+            return
+        }
 
-        var conflicts: [(code: ErrorCode, borrows: [SourceRange])] = []
+        // Gather the errors, each with the borrows that cause it.
+        var conflicts: [(code: ErrorCode, borrows: [Diagnostic.Note])] = []
         for id in live.sorted() {
-            guard let held = accesses[id] else { preconditionFailure("a\(id.index) is live, but nothing begins it") }
-            guard held.place.local != nil, held.place.mayOverlap(place), reach.kind == .modify || held.kind == .modify
-            else { continue }
+            // Find the access that is live.
+            guard let held = accesses[id] else {
+                preconditionFailure("a\(id.index) is live, but nothing begins it")
+            }
+
+            // Skip an access that can't conflict with the use.
+            guard held.place.root == place.root, held.place.mayOverlap(place),
+                  reach.kind == .modify || held.kind == .modify
+            else {
+                continue
+            }
 
             // A live modify access forbids any other access, and a live read access forbids a change or a move.
             let (name, borrowed) = (name(of: place), name(of: held.place))
             let code: ErrorCode = switch (held.kind, reach) {
-            case (.modify, _): .usedWhileMutablyBorrowed(name: name, borrowed: borrowed)
-            case (.read, .move): .movedWhileBorrowed(name: name, borrowed: borrowed)
-            case (.read, _): .changedWhileBorrowed(name: name, borrowed: borrowed)
+            case (.modify, _):
+                .usedWhileMutablyBorrowed(name: name, borrowed: borrowed)
+            case (.read, .move):
+                .movedWhileBorrowed(name: name, borrowed: borrowed)
+            case (.read, _):
+                .changedWhileBorrowed(name: name, borrowed: borrowed)
             }
 
+            // Accesses that the use conflicts with in the same way share an error.
+            let borrow = Diagnostic.Note(held.kind == .modify ? .mutableBorrow : .borrow, at: held.range)
             if let same = conflicts.firstIndex(where: { $0.code == code }) {
-                conflicts[same].borrows.append(held.range)
+                conflicts[same].borrows.append(borrow)
             } else {
-                conflicts.append((code, [held.range]))
+                conflicts.append((code, [borrow]))
             }
         }
 
+        // Report each error once, with all its borrows.
         for conflict in conflicts {
-            let labels = conflict.borrows.map { Diagnostic.LabeledRange(.borrowed, at: $0) }
-            errors.append(Diagnostic(conflict.code, at: range, labeling: labels))
+            errors.append(Diagnostic(conflict.code, at: range, notes: conflict.borrows))
         }
     }
 
     /// The name of `place` as the source writes it.
-    private func name(of place: Place) -> String {
+    private func name(of place: borrowing Place) -> String {
         guard let name = places.sourceName(of: place) else {
             preconditionFailure("lowering accesses each temporary once, so no access to one conflicts")
         }

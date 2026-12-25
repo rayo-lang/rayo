@@ -2,29 +2,37 @@ import LLVM
 import Testing
 
 struct TypeTests {
-    @Test func `an integer value converts to an integer of its own width, and of no other`() {
+    @Test func `an integer of one bit converts to a condition, and one of any other width doesn't`() {
+        // Make a type of eight bits, beside the bench's of one and 64.
         let bench = Workbench()
-        let int64 = bench.int64.constant(7).anyValue
+        let int8 = bench.context.typeMaker.integerType(bitWidth: 8)
 
-        #expect(IntValue<I64>(int64) != nil)
-        #expect(IntValue<I1>(int64) == nil)
-        #expect(IntValue<I32>(int64) == nil)
+        // Only the one-bit integer says whether something holds.
+        #expect(Condition(bench.bool.constant(1)) != nil)
+        #expect(Condition(int8.constant(1)) == nil)
+        #expect(Condition(bench.int64.constant(1)) == nil)
     }
 
-    @Test func `a value that is no integer converts to no integer`() {
+    @Test func `a value that is no integer converts to no integer, and to no condition`() {
+        // Make an array of bytes, and a struct of one bit.
         let bench = Workbench()
         let bytes = bench.context.constant(bytes: Array("hi".utf8))
+        let bit = bench.context.structType(of: [bench.bool]).poison
 
-        #expect(IntValue<I8>(bytes) == nil)
-        #expect(AnyIntValue(bytes) == nil)
+        // Neither handle takes one, though they hold integers.
+        #expect(IntValue(bytes) == nil)
+        #expect(IntValue(bit) == nil)
+        #expect(Condition(bit) == nil)
     }
 
     @Test(arguments: [1, 8, 32, 64])
     func `an integer value of any width converts to an integer whose width it carries`(width: Int) throws {
+        // Make an integer of the width, and convert it.
         let bench = Workbench()
         let type = bench.context.typeMaker.integerType(bitWidth: width)
-        let value = try #require(AnyIntValue(type.constant(1)))
+        let value = try #require(IntValue(type.constant(1)))
 
+        // The value and its type both give the width.
         #expect(value.bitWidth == width)
         #expect(type.bitWidth == width)
         #expect(type.anyType.text == "i\(width)")
@@ -42,13 +50,16 @@ struct TypeTests {
     }
 
     @Test func `a type says what LLVM IR writes it as`() {
+        // Make a packed struct.
         let bench = Workbench()
         let pair = bench.context.typeMaker.makeStructType(named: "Pair")
         pair.setFields([bench.int64, bench.bool], packed: true)
+        let int8 = bench.context.typeMaker.integerType(bitWidth: 8)
 
+        // A type gives its text, and a function's type the types it is made of.
         #expect(bench.int64.anyType.text == "i64")
         #expect(bench.context.voidType.isVoid)
-        #expect(bench.context.typeMaker.arrayType(of: bench.context.integerType(I8.self), count: 3).text == "[3 x i8]")
+        #expect(bench.context.typeMaker.arrayType(of: int8, count: 3).text == "[3 x i8]")
         #expect(pair.anyType.text == "%Pair = type <{ i64, i1 }>")
         #expect(bench.context.functionType(returning: pair, taking: [bench.int64]).parameters == [bench.int64.anyType])
         #expect(bench.context.functionType(returning: pair, taking: [bench.int64]).result == pair.anyType)

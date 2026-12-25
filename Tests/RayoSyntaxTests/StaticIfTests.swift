@@ -1,14 +1,18 @@
 import RayoDiagnostics
 import Testing
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// Each of `items` as a summary: a declaration as its name, and a `static if` as its condition's text and its
-/// branches' summaries, as `static if c {f} else static if d {g} else {h}`.
+/// branches' summaries, as `static if c {f} else static if d {g} else {h}`, or `failed static if {f; g}` for one that
+/// failed.
 private func summaries(of items: [FileItem], in source: String) -> [String] {
     items.map { item in
         switch item {
         case .declaration(let declaration): declaration.name ?? "unnamed"
         case .staticIf(let staticIf): summary(of: staticIf, in: source)
+        case .failedStaticIf(let items):
+            "failed static if {\(joined(items, in: source))}"
         }
     }
 }
@@ -32,11 +36,11 @@ private func joined(_ items: [FileItem], in source: String) -> String {
 private func text(of expr: Expr?, in source: String) -> String {
     guard let expr else { return "failed" }
     let bytes = Array(source.utf8)
-    return String(decoding: bytes[expr.range.start.offset..<expr.range.end.offset], as: UTF8.self)
+    return String(decoding: bytes[expr.location.start.offset..<expr.location.end.offset], as: UTF8.self)
 }
 
 private func errors(_ source: String) -> [ErrorCode] {
-    Parser.parse(source).diagnostics.map(\.code)
+    parseSource(source).diagnostics.map(\.code)
 }
 
 struct StaticIfTests {
@@ -54,17 +58,16 @@ struct StaticIfTests {
     func `a file's 'static if' holds its condition, each branch's items, and any 'else static if' after it`(
         source: String, expected: [String],
     ) {
-        let (file, diagnostics) = Parser.parse(source)
+        let (file, diagnostics) = parseSource(source)
         #expect(diagnostics.isEmpty)
         #expect(summaries(of: file.items, in: source) == expected)
     }
 
     @Test func `a function body's 'static if' is a statement that holds its condition and each branch's block`() {
         let source = "func f() {\n    static if a { g() } else static if b { h()\n    i() } else {}\n}"
-        let (file, diagnostics) = Parser.parse(source)
+        let (file, diagnostics) = parseSource(source)
         #expect(diagnostics.isEmpty)
-        guard case .declaration(.function(let function))? = file.items.first,
-              case .staticIf(let outer) = function.body.statements.first?.kind,
+        guard case .staticIf(let outer) = file.firstFunctionBody?.statements.first?.kind,
               case .staticIf(let inner)? = outer.otherwise, case .branch(let last)? = inner.otherwise else {
             Issue.record("expected a function whose body is a 'static if' with an 'else static if'")
             return
@@ -81,6 +84,12 @@ struct StaticIfTests {
         ("func f() {\n    static let x = 1\n}", [.missingStaticIf(found: .token("let"))]),
         ("static if a {\n    let x = 1\n}", [.missingDeclaration(found: .token("let"))]),
         ("static if a {} else if b {}", [.missingBlock(found: .token("if"))]),
+        // The braces of a declaration after a missing `{` hold no branch.
+        ("static if a func f() { g() }", [.missingBlock(found: .token("func"))]),
+        ("static if a {} else extern(c) struct S { g() }", [.missingBlock(found: .token("extern"))]),
+        ("static if a = b func f() { g() }", [.missingBlock(found: .token("="))]),
+        ("static if a {} else if b {} struct S { g() }", [.missingBlock(found: .token("if"))]),
+        ("static if a {} else static b {} enum E { g() }", [.missingStaticIf(found: .token("b"))]),
         ("static if a {\n    func f() {}", [.unclosedBlock(found: .endOfFile)]),
         ("struct S {\n    static if a {}\n}", [.missingFuncAfterModifier(modifier: "static", found: .token("if"))]),
     ])
@@ -89,15 +98,37 @@ struct StaticIfTests {
     }
 
     @Test func `'static' in a struct's body before anything but 'func' says what it expected`() {
-        let diagnostics = Parser.parse("struct S {\n    static if a {}\n}").diagnostics
+        let diagnostics = parseSource("struct S {\n    static if a {}\n}").diagnostics
         #expect(diagnostics.map(\.description) == ["2:12: error[E0143]: expected 'func' after 'static', found 'if'"])
     }
 
     @Test func `a 'static if' whose condition fails to parse keeps its branches, and is reported`() {
         let source = "static if a == {\n    func f() {}\n} else {\n    func g() {}\n}"
-        let (file, diagnostics) = Parser.parse(source)
+        let (file, diagnostics) = parseSource(source)
         #expect(diagnostics.map(\.code) == [.missingExpression(found: .token("{"))])
         #expect(summaries(of: file.items, in: source) == ["static if failed {f} else {g}"])
+    }
+
+    @Test(arguments: [
+        ("static if a {\n    func f() {}\n    struct S", ["failed static if {f; S}"]),
+        ("static if a {\n    func f() {}\n} else {\n    func g() {}", ["failed static if {f; g}"]),
+        ("static if a { func f() {} } else static if b { func g() {}", ["failed static if {f; g}"]),
+        ("static if a {\n    func f() {}\n} else if b {}\nfunc h() {}", ["failed static if {f}", "h"]),
+        ("static if a {\n    static if b {\n        func f() {}", ["failed static if {failed static if {f}}"]),
+        ("static if a {} else if b {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
+        ("static if a = b {\n    func f() {}\n} else {\n    func g() {}\n}", ["failed static if {f; g}"]),
+        ("static if a = b {\n    func f() {}\n} else {\n    func g() {}", ["failed static if {f; g}"]),
+        ("static if a {} else static b {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
+        ("static if a {} else static {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
+        ("static if a\nfunc h() {}", ["failed static if {}", "h"]),
+        ("static if a func f() {}\nfunc h() {}", ["failed static if {}", "h"]),
+        // Without its `if`, a `static` starts no `static if`.
+        ("static struct S\nfunc h() {}", ["h"]),
+    ])
+    func `a file's 'static if' that fails keeps the items read before the error`(source: String, expected: [String]) {
+        let (file, diagnostics) = parseSource(source)
+        #expect(!diagnostics.isEmpty)
+        #expect(summaries(of: file.items, in: source) == expected)
     }
 
     @Test func `a syntax error in either branch is reported, and the parser goes on after it`() {

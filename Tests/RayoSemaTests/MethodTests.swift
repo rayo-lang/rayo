@@ -46,8 +46,8 @@ struct MethodDeclarationTests {
     }
 
     @Test(arguments: [
-        ("mutating func f() {}", "1:1: error[E0420]: 'mutating' declares a method, so it needs a struct's body"),
-        ("consuming func f() {}", "1:1: error[E0420]: 'consuming' declares a method, so it needs a struct's body"),
+        ("mutating func f() {}", "1:1: error[E0420]: 'mutating' declares a method, so it needs a type's body"),
+        ("consuming func f() {}", "1:1: error[E0420]: 'consuming' declares a method, so it needs a type's body"),
         (
             "struct S {\n    static mutating func f() {}\n}",
             "2:12: error[E0421]: 'mutating' can't be written with 'static'",
@@ -61,10 +61,11 @@ struct MethodDeclarationTests {
             "2:14: error[E0421]: 'consuming' can't be written with 'mutating'",
         ),
     ])
-    func `'mutating' and 'consuming' outside a struct's body, or beside 'static' or each other, are reported`(
-        source: String, error: String,
+    func `'mutating' and 'consuming' outside a type's body, or beside 'static' or each other, are reported`(
+        source: borrowing String,
+        error: borrowing String,
     ) {
-        #expect(diagnostics(source).map(\.description) == [error])
+        #expect(diagnostics(copy source).map(\.description) == [copy error])
     }
 }
 
@@ -113,6 +114,59 @@ struct MethodBodyTests {
         #expect(errorLines(inStructBody: members) == [error])
     }
 
+    @Test(arguments: [
+        ("func f(_ s: S) { let q = s.hit }", "2:32: error[E0427]: 'hit' is a method of S, not a value"),
+        ("func f() { let q = hit }", "2:24: error[E0427]: 'hit' is a method of S, not a value"),
+        ("static func f() { let q = hit }", "2:31: error[E0427]: 'hit' is a method of S, not a value"),
+        ("mutating func f() { self.hit = 1 }", "2:30: error[E0428]: 'hit' is a method of S, so it can't change"),
+        ("mutating func f() { hit = 1 }", "2:25: error[E0428]: 'hit' is a method of S, so it can't change"),
+        ("static func f() { hit = 1 }", "2:23: error[E0428]: 'hit' is a method of S, so it can't change"),
+    ])
+    func `a method that is named and not called is reported as a method`(function: String, error: String) {
+        #expect(errorLines(inStructBody: "    \(function)\n    func hit() -> Int { 1 }") == [error])
+    }
+
+    @Test func `an enum's method that is named and not called is reported as a method`() {
+        #expect(diagnostics("""
+            enum E {
+                case idle
+                func hit() -> Int { 1 }
+            }
+            func f(_ e: E) { let q = e.hit }
+            """).map(\.code) == [.methodAsValue(name: "hit", type: "E")])
+    }
+
+    @Test(arguments: [
+        // A static member of the struct.
+        ("struct S { TESTS\nstatic func hit(x: Int) -> Int { x } }", ErrorCode.functionAsValue(name: "hit")),
+        ("enum S { case hit, other\nTESTS }", .functionAsValue(name: "hit")),
+        // A declaration of the module.
+        ("struct S { TESTS }\nfunc hit(x: Int) -> Int { x }", .functionAsValue(name: "hit")),
+        ("struct S { TESTS }\nstruct hit(var a: Int)", .typeAsValue(name: "hit")),
+        // One that failed, whose own error is the only one.
+        ("struct S { TESTS }\nfunc hit(x: ) -> Int { 1 }", .missingType(found: .token(")"))),
+        ("struct S { TESTS }\nstruct hit(var a: )", .missingType(found: .token(")"))),
+        ("struct S { TESTS }\nstatic if 1 { func hit() {} }", .unsupportedStaticCondition),
+    ])
+    func `a name that isn't called skips a method for what else has the name`(source: String, error: ErrorCode) {
+        for function in ["func f() { let q = hit }", "static func f() { let q = hit }"] {
+            let members = "\(function)\nfunc hit() -> Int { 1 }"
+            #expect(errors(source.replacing("TESTS", with: members)) == [error], "\(function)")
+        }
+    }
+
+    @Test func `a method whose declaration failed reports nothing more where it is named and not called`() {
+        let enemy = """
+            struct Enemy(var hp: Int) {
+                func boss(hp: ) -> Int { 1 }
+                func grunt() { let q = boss }
+            }
+            """
+        let lines = errorLines(inMain: "let e = Enemy(hp: 1)\nlet q = e.boss", beside: enemy)
+        #expect(lines.count == 1)
+        #expect(lines.allSatisfy { $0.contains("error[E0109]") })
+    }
+
     @Test func `with a program's function of the name, a static function's body calls it, not the method`() {
         // The program's function returns `Int` and the method `Bool`, so a call of the method would be a type error.
         let source = """
@@ -133,7 +187,7 @@ struct ReceiverErrorTests {
         ("ref let r = &e\nr.takeHit(1)", "4:1: error[E0296]: 'r' is a 'ref let', so it can't change"),
         (
             "var w = W(e: Enemy.grunt(), fixed: Enemy.grunt())\nw.fixed.takeHit(1)",
-            "4:1: error[E0252]: 'fixed' is a 'let' field, so it can't change",
+            "4:3: error[E0252]: 'fixed' is a 'let' field, so it can't change",
         ),
         (
             "let a = [Enemy.grunt()]\na[0].takeHit(1)",
@@ -141,11 +195,15 @@ struct ReceiverErrorTests {
         ),
     ])
     func `a 'mutating' call on a place that can't change is the error for that place, which names it`(
-        body: String, error: String,
+        body: borrowing String,
+        error: borrowing String,
     ) {
+        // Run the body beside a struct that holds an enemy in a field of each kind.
         let declarations = "struct W(var e: Enemy, let fixed: Enemy)\n" + enemy
         let source = "func main() {\nlet e = Enemy.grunt()\n\(body)\n}\n" + declarations
-        #expect(diagnostics(source).map(\.description).filter { !$0.contains("never read") } == [error])
+
+        // Expect the one error, beside any warning of a value that is never read.
+        #expect(diagnostics(source).map(\.description).filter { !$0.contains("never read") } == [copy error])
     }
 
     @Test func `a 'mutating' call on a '&T' parameter is the error for changing it`() {

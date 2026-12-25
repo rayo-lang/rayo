@@ -2,6 +2,7 @@ public import RayoSource
 
 /// Reserved words. Other words, such as `borrows`, lex as identifiers.
 public enum Keyword: String, Sendable, CaseIterable {
+    case `enum`, `case`, when, `where`
     case `let`, `var`, `func`, `struct`, `if`, `else`, `while`, `break`, `continue`, `return`, copy, `true`, `false`
     case consume, consuming, `self`, `Self`, mutable, mutating, ref, unsafe, extern, `static`
 
@@ -79,11 +80,11 @@ public enum TokenKind: Sendable, Hashable {
 
 public struct Token: Sendable, Hashable, CustomStringConvertible {
     public var kind: TokenKind
-    public var range: SourceRange
+    public var location: SourceLocation
 
-    public init(_ kind: consuming TokenKind, _ range: consuming SourceRange) {
+    public init(_ kind: consuming TokenKind, _ location: consuming SourceLocation) {
         self.kind = kind
-        self.range = range
+        self.location = location
     }
 
     public var description: String {

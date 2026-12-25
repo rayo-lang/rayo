@@ -98,6 +98,12 @@ struct UntypedAddressTests {
             #expect(coveredText(reported, in: source) == [covered])
         }
     }
+
+    @Test(arguments: ["[]", ".foo"])
+    func `an argument with no type isn't reported beside one that fails`(argument: borrowing String) {
+        let source = mainSource("let p = unsafe ptr(to: \(argument), nope)")
+        #expect(errors(source) == [.notDeclared(name: "nope")])
+    }
 }
 
 /// Locals of two types, and pointers to them, beside which each statement below stands in `main`.
@@ -375,9 +381,14 @@ struct ChangeThroughPointerTests {
         "let a = [p, p]\nunsafe {\na[1].pointee = 2\n}",
         "unsafe {\nmakeHolder(p).p.pointee = 2\n}",
         "let h = Holder(p: p)\nchange(h)",
+        "let b = Box(cell: Cell(p: p), ps: [p])\nunsafe {\nb.cell.p.pointee = 2\nb.ps[0].pointee += 1\n}",
+        "let b = Box(cell: Cell(p: p), ps: [p])\nunsafe {\ngrow(mutable b.cell.p.pointee)\ngrow(mutable b.ps[0][0])\n}",
     ])
-    func `the place at a pointer's address changes, whatever holds the pointer`(body: String) {
+    func `the place at a pointer's address changes, whatever holds the pointer`(body: borrowing String) {
+        // Run the body between the pointer's declaration and a use of what it points at.
         let source = mainSource("var x = 1\nlet p = unsafe ptr(to: mutable x)\n\(body)\nprint(x)") + "\n" + holders
+
+        // Every change is allowed.
         #expect(errors(source) == [])
     }
 
@@ -388,10 +399,13 @@ struct ChangeThroughPointerTests {
     }
 }
 
-/// A struct that holds a pointer in a `let` field, and functions that make one, change one's pointee, and change an
-/// Int, beside which the bodies above stand as `main`'s.
+/// A struct that holds a pointer in a `let` field, and one whose `let` fields hold a struct and an array that hold
+/// pointers. Beside them, functions make the first, change what its pointer points at, and change an Int. The bodies
+/// above stand as `main`'s.
 private let holders = """
     struct Holder(let p: *Int)
+    struct Cell(var p: *Int)
+    struct Box(let cell: Cell, let ps: [1 of *Int])
     func makeHolder(_ p: *Int) -> Holder { Holder(p: p) }
     func change(_ h: &Holder) { unsafe { h.p.pointee = 3 } }
     func grow(_ x: mutable &Int) {}

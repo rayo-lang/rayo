@@ -12,26 +12,34 @@ struct LiveAccesses: DataflowState {
     }
 
     /// The accesses live where `ids` are.
-    private init(_ ids: Set<AccessID>) {
+    private init(_ ids: consuming Set<AccessID>) {
         self.ids = ids
     }
 
-    func merged(with other: LiveAccesses) -> LiveAccesses {
+    func merged(with other: borrowing LiveAccesses) -> LiveAccesses {
         LiveAccesses(ids.union(other.ids))
     }
 
-    mutating func apply(_ effect: Effect, in function: Void) {
+    mutating func apply(_ effect: consuming Effect, in function: borrowing Void) {
         switch effect {
         // A use reaches the place through the access, and a dependence needs the access live where a value comes to
         // depend on it.
-        case .use(let id), .depend(_, let id):
+        case .use(let id),
+            .depend(_, let id):
             ids.insert(id)
 
         // Code before an access begins can't use it, whatever the code after it does.
         case .begin(let id, _):
             ids.remove(id)
 
-        case .read, .move, .store, .end, .declare, .retire, .exit, .otherTargetRead:
+        case .read,
+            .move,
+            .store,
+            .end,
+            .declare,
+            .retire,
+            .exit,
+            .otherTargetRead:
             break
         }
     }

@@ -21,16 +21,17 @@ c-import-rule = ('struct' | 'union' | 'enum') identifier 'in' plain-string-lit ;
 module-path   = identifier ('.' identifier)* ;
 
 declaration   = attribute* modifier* ( let-decl | var-decl | const-decl | func-decl | task-decl
-              | struct-decl | union-decl | enum-decl | protocol-decl | extension-decl | typealias-decl
-              | extern-decl ) ;
-modifier      = 'public' | 'private' | 'static' | 'mutating' | 'consuming' | 'unsafe' | 'alloc' ;
+              | struct-decl | union-decl | enum-decl | protocol-decl | extension-decl | typealias-decl ) ;
+modifier      = 'public' | 'private' | 'static' | 'mutating' | 'consuming' | 'unsafe' | 'alloc'
+              | 'extern' foreign-lang ;
                                                                    (* each only where a chapter gives it a meaning, and a compile error elsewhere:
                                                                       'public' and 'private' on a declaration outside a function body (11),
                                                                       'static' on a type's member, 'mutating' and 'consuming' on a method,
                                                                       'mutating' on a computed property or subscript (04),
                                                                       'unsafe' on a function, initializer, subscript, accessor, field or protocol,
-                                                                      'alloc' on a function that makes a new value for its caller, of any type (06).
-                                                                      An extern-decl or protocol-decl only at a file's top level *)
+                                                                      'alloc' on a function that makes a new value for its caller, of any type (06),
+                                                                      'extern' on a top-level function that a linked library or object file defines (08).
+                                                                      A protocol-decl only at a file's top level *)
 attribute     = '@' (type-name | keyword) ('(' attribute-args? ')')? ;   (* a keyword right after '@' is an attribute name: @guard; @ui.Bounds names another module's *)
 attribute-args= attribute-arg (',' attribute-arg)* ','? ;
 attribute-arg = ((identifier | keyword) ':')? (expression | keyword) ;   (* @layout(.packed(4)); @checks(.all); @reflect(private), a keyword argument; @export(c, name: "nav_path"), a labeled one *)
@@ -45,7 +46,8 @@ ref-binding   = pattern (':' type)? '=' expression ;               (* a referenc
                                                                       such as '&p', and 'ref var' a mutable one, such as 'mutable p' (01) *)
 
 func-decl     = 'func' func-name generic-params? param-clause ('->' result-type)?
-                where-clause? block ;
+                where-clause? block? ;                            (* 'extern' requires an identifier, a parameter list and an optional '->' type,
+                                                                      with no generic parameters, where clause or body. Every other function here requires a body. *)
 func-name     = identifier | operator ;
 operator      = '+' | '-' | '*' | '/' | '%' | '==' | '!=' | '<' | '<=' | '>' | '>=' | '&' | '|' | '^'
               | '<<' | '>>' | '&<<' | '&>>' | '&+' | '&-' | '&*' | '+|' | '-|' | '*|' | '!' | '~' ;   (* the fixed operator set.
@@ -57,7 +59,7 @@ task-decl     = 'task' 'func' identifier generic-params? param-clause
 param-clause  = '(' (param (',' param)* ','?)? ')' ;
 param         = (arg-label | '_')? identifier ':' type ('=' expression)? ;
                                                                    (* x: T owns its argument, x: &T borrows it, x: mutable &T borrows it for change (01) *)
-arg-label     = identifier | keyword ;                            (* func index(of x: &T, in s: &[T]); any keyword but 'self' *)
+arg-label     = identifier | keyword ;                            (* func index(of x: &T, in s: &[T]) *)
 result-type   = type | result-base '!' ;                           (* a bare '!' infers the failure type: only on a non-public function with a body (10) *)
 init-result   = '->' 'Self' '!' failure-type? ;                    (* an initializer that can fail: init(mass: Float) -> Self!PhysicsError; bare only on a non-public one (10) *)
 
@@ -85,7 +87,6 @@ extension-decl= 'extension' type inheritance? where-clause? '{' member* '}' ;
                                                                       only in an unconditional extension, in the type's module (04);
                                                                       a conformance only at a file's top level (05) *)
 typealias-decl= 'typealias' identifier generic-params? '=' type ;
-extern-decl   = 'extern' foreign-lang 'func' identifier param-clause ('->' type)? ;   (* a function a linked library or object file defines (08) *)
 
 member        = declaration | init-decl | deinit-decl | subscript-decl | static-if-decl | static-for-decl | static-error ;
 init-decl     = attribute* modifier* 'init' '?'? generic-params? param-clause init-result? where-clause? block ;   (* not both '?' and an init-result *)

@@ -1,13 +1,15 @@
 import RayoSyntax
 
-/// The declarations a file keeps for its target: those outside every `static if`, and those of each branch the target
-/// takes, in source order. It also holds the declarations of each `static if` with a condition that failed, which keeps
-/// no branch, so that their names can be declared as failed, and their uses report nothing more.
+/// The declarations a module keeps for its target: those outside every `static if`, and those of each branch the target
+/// takes, in source order. It also holds the declarations of each `static if` that failed to parse, or whose condition
+/// failed, which keeps no branch, so that their names can be declared as failed, and their uses report nothing more.
 struct TopLevelDeclarations {
     /// The declarations the target keeps, in source order.
     private(set) var kept: [Declaration] = []
-    /// The declarations in each branch of a `static if` with a condition that failed, at any depth.
+    /// The declarations in each branch of a `static if` that failed to parse, or whose condition failed, at any depth.
     private(set) var unresolved: [Declaration] = []
+    /// Whether a `static if` the target may keep failed to parse, so it may hold declarations the parser didn't read.
+    private(set) var mayLackDeclarations = false
 
     /// The declarations among `items` that `target` keeps. Reports each condition that the target tests and that
     /// fails, each of an `else static if` chain included; a condition in a branch the target doesn't take is never
@@ -26,20 +28,31 @@ struct TopLevelDeclarations {
             // A `static if` keeps the branch the target takes, and one with a condition that fails keeps none.
             case .staticIf(let staticIf):
                 guard let branches = target.branches(of: staticIf, reporting: errors) else {
-                    unresolved += Self.declarations(in: staticIf)
+                    leaveUnresolved([item])
                     continue
                 }
                 keep(branches.taken ?? [], for: target, reporting: errors)
+
+            // One that failed to parse doesn't say which branch the target takes.
+            case .failedStaticIf:
+                leaveUnresolved([item])
             }
         }
     }
 
-    /// Every declaration in each branch of `staticIf`, at any depth.
-    private static func declarations(in staticIf: StaticIf<[FileItem]>) -> [Declaration] {
-        staticIf.branches.joined().flatMap { item in
+    /// Adds every declaration among `items`, those in each branch of a `static if` included, to the unresolved ones.
+    private mutating func leaveUnresolved(_ items: borrowing [FileItem]) {
+        for item in copy items {
             switch item {
-            case .declaration(let declaration): [declaration]
-            case .staticIf(let nested): declarations(in: nested)
+            case .declaration(let declaration):
+                unresolved.append(declaration)
+            case .staticIf(let staticIf):
+                for branch in staticIf.branches {
+                    leaveUnresolved(branch)
+                }
+            case .failedStaticIf(let itemsRead):
+                leaveUnresolved(itemsRead)
+                mayLackDeclarations = true
             }
         }
     }

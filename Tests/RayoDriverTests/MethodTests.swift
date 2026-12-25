@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 /// `Enemy`, with a plain, a `mutating` and a `consuming` method, and static functions that make one.
 private let enemy = """

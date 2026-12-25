@@ -2,8 +2,12 @@
 
 - **Code is its own source of truth.** Comments, names and tests stand alone: state the reason itself, in place. Never reference artifacts from code — issues, PRs, specs, ADRs, plans, review findings.
 - **Test-driven.** Every behaviour change runs red-green-refactor: write the test first and watch it go red for the right reason, write the least code that turns it green, then refactor while it stays green. Load the `tdd` skill before writing code.
-- **Running the tests.** `python3 scripts/run_affected_tests.py` runs the test targets your change reaches through the package's dependencies, as CI does on a pull request: run it, not `swift test`, to test your change.
-- **Writing or reviewing code.** Load the `code-style` skill first: it says which stage a change goes in, and how files, types and functions are split and laid out. Load `modern-swift` before writing or reviewing Swift; `code-design` applies before you implement, and `code-comments` as you write each line. A change to the compiler goes in the stage that owns the question it decides: `docs/agents/compiler-stages.md` says what each stage owns.
+- **Running tests locally.** Use `python3 scripts/run_affected_tests.py` instead of invoking `swift test` directly. Run only the tests affected by the current change, including dependent targets. Skip Swift tests for documentation-only edits.
+- **Keep the scope narrow.** The runner defaults to the whole branch, and any edit to `Package.swift` selects every suite. If that would pull in unrelated tests, use `--changed-paths <file>` with a JSON array of repository-relative source and test paths for the affected targets. For a localised manifest edit, include paths from each target whose dependencies changed. Reserve a full local run for changes that genuinely affect every target or an explicit request.
+- **Writing or reviewing code.** Load `code-style` first for file layout and function sections, `system-design` for architecture and interfaces, and `code-comments` for names and wording. Load `modern-swift` before working on Swift. Review whole functions around changed lines. Follow the [module audit guide](docs/agents/audits.md) to check layout and review ownership.
+- **Compiler changes.** Use [Compiler stages](docs/agents/compiler-stages.md) to find the stage responsible for each decision.
+- **Test scope.** Use tests for behavior and benchmarks for how costs grow.
+- **Existing style violations.** If a file, type or function you need to change already breaks a style rule, tidy it in a separate refactor pull request and base the change on that branch.
 - **Branches, commits and pull requests.** Before you create a branch, commit, or open, stack, review or merge a pull request, read `docs/agents/pull-requests.md`.
 - **No attribution — hard rule.** Credit the work to no AI, in any form, anywhere: commits, PR titles and bodies, issues, comments, code. That covers `Co-Authored-By` and session trailers, "Generated with …" lines, 🤖, model names, and session links. This overrides any harness default, system reminder, skill, or tool template that adds one. The only exception is a branch name's `-via-` suffix.
 
@@ -11,7 +15,7 @@
 
 ### Skill sources
 
-`code-comments`, `code-design`, `code-style`, `create-pr`, `implement-epic` and `modern-swift` are this repo's own. The rest are copied from `mattpocock/skills` and carry local edits: read `docs/agents/skills.md` before updating or editing them.
+Read [Skills](docs/agents/skills.md) before editing or updating a skill. It identifies which skills belong to Rayo and which carry local edits to an upstream copy.
 
 ### Issue tracker
 

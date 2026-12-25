@@ -36,9 +36,6 @@ enum SampleCode: Equatable {
 
     @Code(1_005, warning: "'{name}' is never read")
     case unread(name: String)
-
-    @Code(1_006, error: "'{name}' was moved", labels: ["moved": "moved here", "kept": "'{name}' kept here"])
-    case moved(name: String)
 }
 
 struct DiagnosticsTests {
@@ -67,30 +64,35 @@ struct DiagnosticsTests {
         (SampleCode.noMain, 1), (.notDeclared(name: "x"), 2), (.typeMismatch(expected: "", found: ""), 3),
         (.arity(name: "", count: 0, passed: 0), 41), (.keywordLabel(in: ""), 80),
         (.braces(name: ""), 1000), (.qualified, 1001), (.edges(name: "", café: ""), 1002), (.ellipsis, 1003),
-        (.letters(name: ""), 1004), (.unread(name: ""), 1005), (.moved(name: ""), 1006),
+        (.letters(name: ""), 1004), (.unread(name: ""), 1005),
     ])
     func numbers(code: SampleCode, number: Int) {
         #expect(code.number == number)
     }
 
-    @Test(arguments: [(SampleCode.noMain, Severity.error), (.unread(name: "x"), .warning), (.moved(name: "x"), .error)])
+    @Test(arguments: [(SampleCode.noMain, Severity.error), (.unread(name: "x"), .warning)])
     func `each code is an error or a warning, as its '@Code' says`(code: SampleCode, severity: Severity) {
         #expect(code.severity == severity)
-    }
-
-    @Test func `a code's labels give their texts, filled with the code's values`() {
-        #expect(SampleCode.moved(name: "x").labels == [.moved: "moved here", .kept: "'x' kept here"])
-        #expect(SampleCode.noMain.labels.isEmpty)
     }
 }
 
 /// The range from `line`, `column` to the end of that line, in `file`.
-private func range(_ line: Int, _ column: Int, in file: SourceFileID = .compiled) -> SourceRange {
-    SourceRange(SourceLocation(line: line, column: column, offset: line * 100 + column),
-                SourceLocation(line: line, column: 99, offset: line * 100 + 99), in: file)
+private func range(_ line: Int, _ column: Int, in file: SourceFileID = .compiled) -> RayoSource.SourceLocation {
+    RayoSource.SourceLocation(
+        SourceCoordinate(line: line, column: column, offset: line * 100 + column),
+        SourceCoordinate(line: line, column: 99, offset: line * 100 + 99),
+        in: file,
+    )
 }
 
 struct DiagnosticTests {
+    @Test func `diagnostics without locations retain reporting order after source diagnostics`() {
+        let first = Diagnostic(.emissionFailed(reason: "unsupported target"))
+        let second = Diagnostic(.emissionFailed(reason: "invalid module"))
+        let source = Diagnostic(.noMain, at: range(2, 5))
+        #expect([first, source, second].inSourceOrder == [source, first, second])
+    }
+
     @Test func `a diagnostic is shown as its position, its severity, its code and its message`() {
         let error = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5))
         let warning = Diagnostic(.usedAfterMove(name: "x"), severity: .warning, at: range(3, 5))
@@ -98,18 +100,22 @@ struct DiagnosticTests {
         #expect(warning.description == "3:5: warning[E0302]: 'x' was moved")
     }
 
-    @Test func `each place a diagnostic labels is shown as a note of its position and its label's text, in order`() {
-        let moves = [range(2, 9), range(1, 7)].map { Diagnostic.LabeledRange(.moved, at: $0) }
-        let diagnostic = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5), labeling: moves)
-        #expect(diagnostic.notes == ["2:9: note: moved here", "1:7: note: moved here"])
+    @Test(arguments: [
+        (Diagnostic.Note.Kind.move, "2:9: note: moved here"), (.borrow, "2:9: note: borrowed here"),
+        (.mutableBorrow, "2:9: note: mutably borrowed here"),
+    ])
+    func `a note is shown as its position and what happened there`(kind: Diagnostic.Note.Kind, text: String) {
+        #expect(Diagnostic.Note(kind, at: range(2, 9)).description == text)
     }
 
-    @Test func `a diagnostic and each place it labels are shown after the path of the file each lies in`() {
+    @Test func `a diagnostic and its notes, in order, are shown after the path of the file each lies in`() {
         let other = SourceFileID(index: 1)
-        let moves = [Diagnostic.LabeledRange(.moved, at: range(2, 9, in: other))]
-        let diagnostic = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5), labeling: moves)
+        let moves = [Diagnostic.Note(.move, at: range(2, 9, in: other)), Diagnostic.Note(.move, at: range(1, 7))]
+        let diagnostic = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5), notes: moves)
         #expect(diagnostic.lines(in: SourcePaths([.compiled: "main.rayo", other: "std/prelude.rayo"])) == [
-            "main.rayo:3:5: error[E0302]: 'x' was moved", "std/prelude.rayo:2:9: note: moved here",
+            "main.rayo:3:5: error[E0302]: 'x' was moved",
+            "std/prelude.rayo:2:9: note: moved here",
+            "main.rayo:1:7: note: moved here",
         ])
     }
 
@@ -126,11 +132,6 @@ struct ErrorCodeTests {
     ])
     func identifiers(code: ErrorCode, identifier: String) {
         #expect(code.identifier == identifier)
-    }
-
-    @Test(arguments: [ErrorCode.usedAfterMove(name: "x"), .usedAfterMaybeMove(name: "x")])
-    func `a use of a moved local labels each move 'moved here'`(code: ErrorCode) {
-        #expect(code.labels == [.moved: "moved here"])
     }
 
     @Test(arguments: [
@@ -159,7 +160,8 @@ struct ErrorCodeTests {
 
     @Test(arguments: [(TypeName.named("Int"), "Int"), ("Shot", "Shot"), (.shadowedPrelude("Int"), "the prelude's Int")])
     func `a type is named by its name, or as the prelude's when a declaration of the file shadows it`(
-        type: TypeName, text: String,
+        type: TypeName,
+        text: String,
     ) {
         #expect(type.description == text)
     }
@@ -171,7 +173,10 @@ struct ErrorCodeTests {
         (.shadowedPrelude("Int"), "the prelude's Int", "the prelude's Int", "the prelude's type Int"),
     ])
     func `a type's name takes 'the', 'a' or 'an', or the word 'type', which a shadowed prelude type's fits to its own`(
-        type: TypeName, definite: String, withArticle: String, typePhrase: String,
+        type: TypeName,
+        definite: String,
+        withArticle: String,
+        typePhrase: String,
     ) {
         #expect(type.definite == definite)
         #expect(type.withArticle == withArticle)

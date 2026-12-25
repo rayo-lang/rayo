@@ -73,6 +73,32 @@ struct LocalRetirementTests {
             """)
     }
 
+    @Test func `a matched local never retires once a call may keep the address of its payload's payload`() throws {
+        // `p` points into `o`, through the names that both matches lend for change.
+        let source = """
+            enum Inner { case value(Int), none }
+            enum Outer { case inner(Inner), none }
+            func main() {
+                var o = Outer.inner(Inner.value(1))
+                when mutable o {
+                    .inner(i) {
+                        when mutable i {
+                            .value(n) {
+                                let p = unsafe ptr(to: mutable n)
+                                show(unsafe p.pointee)
+                            }
+                            .none {}
+                        }
+                    }
+                    .none {}
+                }
+            }
+            """
+        let text = try ended(in: source)
+        #expect(text.contains("var %0 o: Outer"))
+        #expect(!text.contains("retire %0\n"))
+    }
+
     @Test func `a local that no code uses retires just after its declaration`() throws {
         let source = """
             func main() {

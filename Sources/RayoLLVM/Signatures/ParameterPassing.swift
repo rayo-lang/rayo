@@ -23,8 +23,10 @@ enum ParameterPassing: Equatable {
         /// The attribute that has LLVM extend the argument so.
         var attribute: Attribute {
             switch self {
-            case .bySign: .signExtend
-            case .withZeros: .zeroExtend
+            case .bySign:
+                .signExtend
+            case .withZeros:
+                .zeroExtend
             }
         }
     }
@@ -32,9 +34,13 @@ enum ParameterPassing: Equatable {
     /// The attributes of each LLVM parameter that passes the argument.
     var llvmParameterAttributes: [[Attribute]] {
         switch self {
-        case .direct(let scalars): Array(repeating: [], count: scalars.count)
-        case .extended(_, let `extension`): [[`extension`.attribute]]
-        case .callerPlace(let attributes), .filledSlot(let attributes): [attributes]
+        case .direct(let scalars):
+            Array(repeating: [], count: scalars.count)
+        case .extended(_, let `extension`):
+            [[`extension`.attribute]]
+        case .callerPlace(let attributes),
+            .filledSlot(let attributes):
+            [attributes]
         }
     }
 }

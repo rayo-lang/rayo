@@ -1,5 +1,5 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// A function's signature as LLVM sees it: how each parameter and the result are passed, and the LLVM function type
 /// and parameter attributes that follow.
@@ -19,14 +19,21 @@ struct LoweredSignature {
     private let firstParameters: [Int]
 
     init(
-        parameters: [ParameterPassing], resultType: RayoType, result: ResultPassing, type: FunctionType,
-        returnedStruct: LLVM.StructType?,
+        parameters: consuming [ParameterPassing],
+        resultType: consuming RayoType,
+        result: consuming ResultPassing,
+        type: consuming FunctionType,
+        returnedStruct: consuming LLVM.StructType?,
     ) {
         // A result's slot is passed ahead of the parameters, and each parameter in as many LLVM parameters as its
         // passing takes.
-        var attributes: [[Attribute]] = if case .slot(let slotAttributes) = result { [slotAttributes] } else { [] }
+        var attributes: [[Attribute]] = if case .slot(let slotAttributes) = result {
+            [slotAttributes]
+        } else {
+            []
+        }
         var firstParameters: [Int] = []
-        for parameter in parameters {
+        for parameter in copy parameters {
             firstParameters.append(attributes.count)
             attributes += parameter.llvmParameterAttributes
         }
@@ -42,7 +49,7 @@ struct LoweredSignature {
     }
 
     /// The indices of the LLVM parameters that pass the function's parameter at `index`.
-    func llvmParameters(of index: Int) -> Range<Int> {
+    func llvmParameters(of index: borrowing Int) -> Range<Int> {
         firstParameters[index]..<firstParameters[index + 1]
     }
 }

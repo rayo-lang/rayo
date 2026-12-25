@@ -19,8 +19,10 @@ struct ModuleTests {
 
     @Test func `a parsed module links into another, which then defines its functions`() throws {
         let bench = Workbench()
-        let parsed = try bench.context.parseModule(Array("define i64 @answer() {\n  ret i64 42\n}\n".utf8),
-                                                   named: "answer.ll")
+        let parsed = try bench.context.parseModule(
+            Array("define i64 @answer() {\n  ret i64 42\n}\n".utf8),
+            named: "answer.ll",
+        )
         try bench.module.link(parsed)
 
         let found = bench.module.function(named: "answer")
@@ -42,8 +44,10 @@ struct ModuleTests {
         let bench = Workbench()
         _ = bench.function(named: "twice", returning: bench.context.voidType)
         bench.builder.returnVoid()
-        let other = try bench.context.parseModule(Array("define void @twice() {\n  ret void\n}\n".utf8),
-                                                  named: "other.ll")
+        let other = try bench.context.parseModule(
+            Array("define void @twice() {\n  ret void\n}\n".utf8),
+            named: "other.ll",
+        )
 
         // The link consumes `other`, which a closure of `#expect(throws:)` can't.
         var thrown: LLVMError?
@@ -86,7 +90,8 @@ struct ModuleTests {
             bench.builder.returnVoid()
         }
         let declared = bench.module.addFunction(
-            named: "declared", type: bench.context.functionType(returning: bench.context.voidType, taking: []),
+            named: "declared",
+            type: bench.context.functionType(returning: bench.context.voidType, taking: []),
         )
         _ = bench.module.addGlobal(named: "message", initializer: bench.int64.constant(1))
         _ = bench.module.addGlobal(named: "llvm.marker", initializer: bench.int64.constant(2))
@@ -122,8 +127,10 @@ struct ModuleTests {
         try bench.module.checkReportedErrors()
         _ = bench.function(named: "twice", returning: bench.context.voidType)
         bench.builder.returnVoid()
-        let other = try bench.context.parseModule(Array("define void @twice() {\n  ret void\n}\n".utf8),
-                                                  named: "other.ll")
+        let other = try bench.context.parseModule(
+            Array("define void @twice() {\n  ret void\n}\n".utf8),
+            named: "other.ll",
+        )
         // The link consumes `other`, which a closure of `#expect(throws:)` can't.
         do { try bench.module.link(other) } catch {}
 
@@ -149,16 +156,20 @@ struct ModuleTests {
     @Test func `a module keeps its context alive after the context goes`() throws {
         /// A module whose context this function made, and no longer holds.
         func orphanedModule() -> Module {
+            // Declare a function in a module of a new context.
             let context = Context()
             let module = context.makeModule(named: "orphan")
-            let int64 = context.integerType(I64.self)
+            let int64 = context.typeMaker.integerType(bitWidth: 64)
             let function = module.addFunction(named: "one", type: context.functionType(returning: int64, taking: []))
+
+            // Give it a body that returns 1.
             let builder = context.makeBuilder()
             builder.position(atEndOf: context.appendBlock(named: "entry", to: function))
             builder.return(int64.constant(1))
             return module
         }
 
+        // The module still holds the constant, which belongs to the context.
         let module = orphanedModule()
         try module.verify()
         #expect(module.text.contains("ret i64 1"))

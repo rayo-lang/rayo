@@ -1,14 +1,21 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSema
 import RayoSyntax
+import RayoSyntaxTestSupport
 import Testing
 
 /// The qualified names of the functions that the checked program of `source`, checked beside `prelude`, keeps, and of
 /// those it keeps a body for.
 private func reached(
-    _ source: String, prelude: String = "",
+    _ source: borrowing String,
+    prelude: borrowing String = "",
 ) -> (declared: [String], withBodies: [String]) {
-    let program = Checker.check(Parser.parse(source).file, seeing: Parser.parse(prelude).file, for: .host).program
+    // Check the source, and drop what it doesn't reach.
+    let input = ParsedModule([parseSource(source).file])
+    let program = Checker.check(input, seeing: .init([parseSource(prelude).file], named: .std), for: .host).module
+        .withoutUnreachedFunctions()
+
+    // Name the functions that are left.
     let ids = program.functions.ids
     let declared = ids.map { program.functions[$0].qualifiedName }
     let withBodies = ids.filter { program.bodies[$0] != nil }.map { program.functions[$0].qualifiedName }
@@ -16,6 +23,17 @@ private func reached(
 }
 
 struct UnreachedFunctionTests {
+    @Test func `library main is an ordinary function and cannot make other declarations unreachable`() {
+        // No executable's `main` may take a parameter or return a value.
+        let file = parseSource("func main(_ n: Int) -> Int { n }\nfunc other() {}").file
+        let checked = Checker.check(.init([file]), seeing: .init([], named: .std), for: .host, as: .library)
+
+        // The library has no entry point, and keeps both functions.
+        #expect(checked.diagnostics.isEmpty)
+        #expect(checked.module.product == .library)
+        #expect(checked.module.withoutUnreachedFunctions().bodies.count == 2)
+    }
+
     @Test func `the functions main reaches are kept, whichever module declares them, and the rest are dropped`() {
         let source = """
             func main() {
@@ -33,8 +51,9 @@ struct UnreachedFunctionTests {
         #expect(reached(source, prelude: prelude) == (kept, kept))
     }
 
-    @Test func `a library, which has no main, keeps no function`() {
-        #expect(reached("func f() {\n    g()\n}\nfunc g() {}") == ([], []))
+    @Test func `a library keeps every function because its callers may live in other modules`() {
+        let kept = ["main.f()", "main.g()"]
+        #expect(reached("func f() {\n    g()\n}\nfunc g() {}") == (kept, kept))
     }
 
     @Test func `a call reaches its function from wherever in a body it lies`() {
@@ -56,6 +75,25 @@ struct UnreachedFunctionTests {
             """
         let kept = ["main.main()", "main.index()", "main.value()", "main.condition()", "main.point(to: &[2 of Int])"]
         #expect(reached(source) == (kept, kept))
+    }
+
+    @Test func `a match reaches what its guards call, but for the last arm's, which nothing asks`() {
+        // The patterns before the last arm take every value, so its guard can't decide anything.
+        let source = """
+            enum E { case a(Int), b }
+            func main() {
+                when E.a(1) {
+                    .a(n) where isFirst(n) {}
+                    .a(_) {}
+                    .b {}
+                    .a(n) where isLast(n) { body() }
+                }
+            }
+            func isFirst(_ n: Int) -> Bool { n > 1 }
+            func isLast(_ n: Int) -> Bool { n > 2 }
+            func body() {}
+            """
+        #expect(reached(source).withBodies == ["main.main()", "main.isFirst(_: Int)", "main.body()"])
     }
 
     @Test func `a function whose body is tainted is kept without a body where main calls it`() {

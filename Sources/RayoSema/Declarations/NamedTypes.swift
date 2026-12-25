@@ -1,87 +1,95 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
-/// The file's named types, of every kind, which share one namespace: the type each name declares, the types whose
-/// declarations failed, and, once the types are checked, the table of those that can be laid out, with their fields.
+/// A module's named types, of every kind, once they are laid out: their names, the types that can't be laid out, and
+/// the table of the others, with their fields and cases.
 struct NamedTypes {
-    /// The type each name declares.
-    private var ids: [String: TypeID] = [:]
-    /// The names of the types whose declarations failed to parse, which name no type.
-    private var unparsed: Set<String> = []
+    private let names: TypeNames
     /// The types that can't be laid out, whose uses report nothing more.
-    private var unlaidOut: Set<TypeID> = []
-    /// The types that can be laid out, which lay out every type that holds them; nil until the types are checked,
-    /// while their fields' types are resolved.
-    private var table: TypeTable?
+    private let unlaidOut: Set<TypeID>
+    /// The types that can be laid out, which lay out every type that holds them.
+    let table: TypeTable
 
-    /// Declares `name` as the name of the type `id`.
-    mutating func declare(_ name: String, as id: TypeID) {
-        ids[name] = id
-    }
-
-    /// Declares `name` as the name of a type whose declaration failed to parse, which names no type.
-    mutating func declareUnparsed(_ name: String) {
-        unparsed.insert(name)
-    }
-
-    /// Declares the type `id` as one that can't be laid out, whose uses report nothing more.
-    mutating func declareUnlaidOut(_ id: TypeID) {
-        unlaidOut.insert(id)
-    }
-
-    /// Declares `table`, the types that can be laid out, so that each type resolved from here on is checked to fit in
-    /// memory.
-    mutating func declare(_ table: TypeTable) {
+    /// The types called by `names`, laid out in `table`, which leaves out those of `unlaidOut`.
+    init(names: consuming TypeNames, unlaidOut: consuming Set<TypeID>, table: consuming TypeTable) {
+        self.names = names
+        self.unlaidOut = unlaidOut
         self.table = table
     }
 
-    /// Whether a type of the file is called `name`, whether or not its declaration parsed.
-    func isDeclared(_ name: String) -> Bool {
-        ids[name] != nil || unparsed.contains(name)
+    /// Whether a value of `type`, which fits in memory, may lie on the stack.
+    func fitsOnStack(_ type: borrowing RayoType) -> Bool {
+        table.fitsOnStack(type)
     }
 
-    /// The type called `name`, or nil where no type has the name, or the declaration of the type that has it failed
-    /// to parse.
-    func type(named name: String) -> RayoType? {
-        ids[name].map(RayoType.named)
+    /// Whether a value of `type`, which fits in memory, takes any, as an empty struct doesn't.
+    func takesMemory(_ type: borrowing RayoType) -> Bool {
+        table.layout(of: type).size > 0
     }
 
-    /// Whether the type called `name` failed to parse, or can't be laid out.
-    func hasFailed(named name: String) -> Bool {
-        guard let id = ids[name] else { return unparsed.contains(name) }
-        return unlaidOut.contains(id)
+    /// Whether `type` is implicitly copyable, so that a position copies a value of it from a place with no `copy`
+    /// written.
+    func isImplicitlyCopyable(_ type: borrowing RayoType) -> Bool {
+        table.isImplicitlyCopyable(type)
     }
 
-    /// Whether the size of a value of `type`, which isn't Void, fits in an Int. Every type fits until the types are
-    /// checked, which reports those that don't.
-    func fitsInMemory(_ type: RayoType) -> Bool {
-        table?.fitsInMemory(type) ?? true
+    /// The struct that `type` is, or nil where it is any other type, or can't be laid out.
+    func structure(_ type: borrowing RayoType) -> StructType? {
+        if case .structure(let structure)? = declared(type) {
+            structure
+        } else {
+            nil
+        }
     }
 
-    /// Whether a value of `type`, which fits in memory, may lie on the stack. Only a body or a function's signature
-    /// asks, once the types are laid out.
-    func fitsOnStack(_ type: RayoType) -> Bool {
-        guard let table else { preconditionFailure("the types aren't laid out yet, so no value lies on the stack") }
-        return table.fitsOnStack(type)
+    /// The enum that `type` is, or nil where it is any other type, or can't be laid out.
+    func enumeration(_ type: borrowing RayoType) -> EnumType? {
+        if case .enumeration(let enumeration)? = declared(type) {
+            enumeration
+        } else {
+            nil
+        }
     }
 
-    /// Whether a value of `type`, which fits in memory, takes any, as an empty struct doesn't. Only a body asks, once
-    /// the types are laid out.
-    func takesMemory(_ type: RayoType) -> Bool {
-        guard let table else { preconditionFailure("the types aren't laid out yet, so no body is checked") }
-        return table.layout(of: type).size > 0
-    }
-
-    /// The fields of the struct `id`, which must be laid out, in the order it declares them.
-    func fields(of id: StructID) -> [Field] {
-        // The checker lays out the types before it checks a body, which alone asks for fields.
-        guard let table else { preconditionFailure("the types aren't laid out yet, so '\(id.name)' has no fields") }
-        return table[id].fields
+    /// The struct or the enum that `type` is, or nil where it is neither, or can't be laid out.
+    private func declared(_ type: borrowing RayoType) -> NamedType? {
+        // A type that can't be laid out has no entry in the table.
+        guard case .named(.structure(let id)) = copy type, !unlaidOut.contains(.structure(id)) else {
+            return nil
+        }
+        return table[id]
     }
 
     /// What `callee`, whose parameters are of `parameters` and whose result is a value of `result`, may do through
-    /// pointers. Only a body asks, once the types are laid out.
-    func pointers(of callee: Callee, taking parameters: [RayoType], returning result: RayoType) -> CallPointers {
-        guard let table else { preconditionFailure("the types aren't laid out yet, so no body is checked") }
-        return callee.pointers(taking: parameters, returning: result, among: table)
+    /// pointers.
+    func pointers(
+        of callee: borrowing Callee,
+        taking parameters: borrowing [RayoType],
+        returning result: borrowing RayoType,
+    ) -> CallPointers {
+        callee.pointers(taking: parameters, returning: result, among: table)
+    }
+}
+
+extension NamedTypes: TypeLookup {
+    func isDeclared(_ name: borrowing String) -> Bool {
+        names.isDeclared(name)
+    }
+
+    func type(named name: borrowing String) -> RayoType? {
+        names.type(named: name)
+    }
+
+    /// Whether the type called `name` failed to parse, or can't be laid out.
+    func hasFailed(named name: borrowing String) -> Bool {
+        if let id = names.id(named: name) {
+            unlaidOut.contains(id)
+        } else {
+            names.hasFailed(named: name)
+        }
+    }
+
+    /// Admits an array whose size in bytes fits in an Int.
+    func admits(_ array: borrowing RayoType) -> Bool {
+        table.fitsInMemory(array)
     }
 }

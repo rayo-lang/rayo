@@ -3,18 +3,15 @@ import Testing
 import RayoDiagnostics
 import RayoSema
 
-/// Reads every path as a file whose `main` calls each `print` of std's prelude, which between them reach every
-/// function in it.
-private func callsEachPrint(_ path: String) -> [UInt8]? {
-    Array("""
-        func main() {
-            let count: UInt = 2
-            print(1)
-            print(count)
-            print(true)
-        }
-        """.utf8)
-}
+/// Calling each overload of `print` reaches every function in the prelude.
+private let callsEachPrint = Array("""
+    func main() {
+        let count: UInt = 2
+        print(1)
+        print(count)
+        print(true)
+    }
+    """.utf8)
 
 struct PreludeTests {
     // A fault in std's prelude would stop every compile, so it passes each stage of the front end for each target.
@@ -26,13 +23,17 @@ struct PreludeTests {
         target: Target,
     ) throws {
         var errors: [Diagnostic] = []
-        let checked = try Compiler.checkedProgram("main.rayo", readFile: callsEachPrint, for: target, errors: &errors)
-        let compiled = try Compiler.frontEnd("main.rayo", readFile: callsEachPrint, for: target, errors: &errors)
+        let checked = try Compiler.parse([callsEachPrint])
+            .check(for: target)
+            .value(reporting: &errors)
+        let compiled = try Compiler.parse([callsEachPrint])
+            .validate(for: target)
+            .value(reporting: &errors)
         #expect(errors.isEmpty)
 
         // Checking drops each function `main` doesn't reach, so the program reaches each body of the prelude, and no
         // stage after checking finds one failed.
-        let checkedBodies = Set(try #require(checked).program.bodies.keys)
-        #expect(Set(try #require(compiled).program.bodies.keys) == checkedBodies)
+        let checkedBodies = Set(checked.bodies.keys)
+        #expect(Set(compiled.ir.bodies.keys) == checkedBodies)
     }
 }

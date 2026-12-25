@@ -2,6 +2,7 @@ import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// The codes of the errors and warnings that checking `source` for `target` reports.
 func errors(_ source: String, for target: Target = .host) -> [ErrorCode] {
@@ -11,17 +12,23 @@ func errors(_ source: String, for target: Target = .host) -> [ErrorCode] {
 /// The source text each of `diagnostics` covers in `source`.
 func coveredText(_ diagnostics: [Diagnostic], in source: String) -> [String] {
     let bytes = Array(source.utf8)
-    return diagnostics.map { String(decoding: bytes[$0.range.start.offset..<$0.range.end.offset], as: UTF8.self) }
+    return diagnostics.map { diagnostic in
+        guard let range = diagnostic.range else {
+            preconditionFailure("semantic errors refer to a source location")
+        }
+        return String(decoding: bytes[range.start.offset..<range.end.offset], as: UTF8.self)
+    }
 }
 
 /// The errors and warnings that parsing `source` and checking its syntax tree for `target`, beside `prelude` in place
 /// of std's, report, in source order. The checker takes the tree as the parser leaves it, with what failed to parse
 /// marked, as the pipeline gives it.
 func diagnostics(
-    _ source: String, besidePrelude prelude: SourceFile = standInPrelude, for target: Target = .host,
+    _ source: String, besidePrelude prelude: ParsedFile = standInPrelude, for target: Target = .host,
 ) -> [Diagnostic] {
-    let (file, syntaxErrors) = Parser.parse(source)
-    return (syntaxErrors + Checker.check(file, seeing: prelude, for: target).diagnostics).inSourceOrder
+    let (file, syntaxErrors) = parseSource(source)
+    let checked = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: target)
+    return (syntaxErrors + checked.diagnostics).inSourceOrder
 }
 
 /// The errors and warnings that `body`, as `main`'s body, reports, each as its position, code and message.

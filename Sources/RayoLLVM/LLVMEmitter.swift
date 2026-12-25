@@ -1,32 +1,67 @@
 import LLVM
 import RayoIR
+import RayoOwnership
 import RayoSource
 
-/// Compiles Rayo IR to object code for the host, through LLVM.
-public enum LLVMEmitter {
-    /// The object code of `executable` and the program runtime, compiled for `build` and ready to link into an
-    /// executable for the host. A panic names the file it happens in by its path in `sourcePaths`.
-    public static func objectCode(
-        for executable: IRExecutable, sourcePaths: SourcePaths, build: Build,
-    ) throws(LLVMError) -> [UInt8] {
-        let target = try TargetMachine(optimizes: build.optimizes)
-        let program = try ProgramEmitter(sourcePaths: sourcePaths, for: target, build: build)
+/// A backend that generates object bytes for a module that passed the ownership checks.
+public protocol ObjectCodeEmitter {
+    static func objectCode(
+        for program: borrowing OwnershipCheckedModule,
+        sourcePaths: borrowing SourcePaths,
+        build: borrowing Build,
+    ) throws(LLVMError) -> [UInt8]
+}
 
-        program.emit(executable)
-        let module = try program.linkedModule()
-        try ready(module, for: target, exporting: [Runtime.entryPoint])
+/// Compiles Rayo IR to object code for the host, through LLVM.
+public enum LLVMEmitter: ObjectCodeEmitter {
+    /// Emit one host object file with the symbols required by its callers.
+    public static func objectCode(
+        for program: borrowing OwnershipCheckedModule,
+        sourcePaths: consuming SourcePaths,
+        build: consuming Build,
+    ) throws(LLVMError) -> [UInt8] {
+        // Only an executable needs the runtime's C entry point.
+        let target = try TargetMachine(optimizes: build.optimizes)
+        let emitter = try ModuleEmitter(
+            sourcePaths: sourcePaths,
+            for: target,
+            build: build,
+            includeEntryPoint: program.ir.product.main != nil
+        )
+        emitter.emit(program)
+
+        // Keep runtime support and dependency definitions local to the object.
+        let module = try emitter.linkedModule()
+        try ready(module, for: target, exporting: exports(of: program.ir))
         return try writeObjectCode(of: module, for: target)
+    }
+
+    private static func exports(of program: borrowing IRModule) -> Set<String> {
+        switch program.product {
+        case .executable:
+            return [Runtime.entryPoint]
+        case .library:
+            // Other modules call the functions this one declares, and not those of its dependencies.
+            let (name, functions) = (program.name, program.functions)
+            return Set(program.definedFunctions.compactMap { id, _ in
+                functions[id].module == name ? Mangler.symbol(of: functions[id]) : nil
+            })
+        }
     }
 
     /// Readies `module` to compile as `target`'s build: hides every definition but the functions `exported` names
     /// from code outside the module, checks the module is well formed, and optimises it if `target` optimises.
     /// Throws the errors LLVM has reported in the module's context, if any.
     static func ready(
-        _ module: borrowing Module, for target: borrowing TargetMachine, exporting exported: Set<String>,
+        _ module: borrowing Module,
+        for target: borrowing TargetMachine,
+        exporting exported: borrowing Set<String>,
     ) throws(LLVMError) {
         module.hideDefinitions(except: exported)
         try module.verify()
-        if target.optimizes { try target.optimize(module) }
+        if target.optimizes {
+            try target.optimize(module)
+        }
         try module.checkReportedErrors()
     }
 

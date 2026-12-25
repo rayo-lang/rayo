@@ -1,14 +1,18 @@
 import Foundation
 import LLVM
-import RayoIR
 import RayoLLVM
 import RayoLLVMInstall
+import RayoOwnership
 import RayoSource
 import Testing
 
-/// Compiles `executable` the way `build` does.
-func compile(_ executable: IRExecutable, for build: Build) throws(LLVMError) -> [UInt8] {
-    try LLVMEmitter.objectCode(for: executable, sourcePaths: SourcePaths([.compiled: "main.rayo"]), build: build)
+/// Compiles `program` the way `build` does.
+func compile(_ program: borrowing OwnershipCheckedModule, for build: borrowing Build) throws(LLVMError) -> [UInt8] {
+    try LLVMEmitter.objectCode(
+        for: program,
+        sourcePaths: SourcePaths([.compiled: "main.rayo"]),
+        build: copy build,
+    )
 }
 
 /// What `tool`, from the LLVM install `rayoc` builds against, writes to its standard output when it reads

@@ -21,15 +21,19 @@ struct CallTests {
     }
 
     @Test func `an intrinsic that reports overflow gives the result and the overflow as its two fields`() throws {
+        // Call the intrinsic on a function's two parameters.
         let bench = Workbench()
         let function = bench.function(named: "f", returning: bench.bool, taking: [bench.int64, bench.int64])
         let add = bench.module.intrinsic(named: "llvm.sadd.with.overflow", overloadedOn: bench.int64)
         let call = bench.builder.call(add, [function.parameter(at: 0), function.parameter(at: 1)])
         let result = try #require(call)
+
+        // Return the second field, whether the addition overflowed.
         let pair = try #require(AggregateValue(result))
         let field = bench.builder.extractValue(from: pair, at: 1)
-        bench.builder.return(try #require(IntValue<I1>(field)))
+        bench.builder.return(try #require(Condition(field)))
 
+        // The call gives both fields as one struct.
         try bench.module.verify()
         #expect(function.text.contains("""
               %2 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %0, i64 %1)

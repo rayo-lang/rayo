@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 import RayoRuntime
 
 struct FunctionTests {

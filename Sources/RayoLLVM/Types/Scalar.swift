@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// One of the integers, Bools and pointers a value splits into: where it lies inside the value, and its type.
 struct Scalar: Equatable {
@@ -7,6 +7,8 @@ struct Scalar: Equatable {
     enum Step: Equatable {
         /// Into a struct's field, by its place in its struct's declaration.
         case field(Int)
+        /// Into the tag of an enum, which holds nothing else where the enum is small.
+        case tag
         /// Into an array's element, by its index.
         case element(Int)
     }

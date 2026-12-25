@@ -1,9 +1,10 @@
 import Testing
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// A program whose `main` runs `body`, after `declarations`.
 private func program(_ declarations: String, main body: String = "") -> String {
@@ -11,19 +12,29 @@ private func program(_ declarations: String, main body: String = "") -> String {
 }
 
 /// A prelude that declares C's `abs`, as std's declares its C functions, and a `print` of an Int.
-private let cAbs = Parser.parse("""
+private let cAbs = parseSource("""
     extern(c) func abs(_ x: CInt) -> CInt
     func print(_ x: Int) {}
     """).file
 
 /// `cAbs`, with a function that calls its `abs`.
-private let cAbsWithCaller = Parser.parse("""
+private let cAbsWithCaller = parseSource("""
     extern(c) func abs(_ x: CInt) -> CInt
     func print(_ x: Int) {}
     func magnitude(_ x: CInt) -> CInt { unsafe abs(x) }
     """).file
 
 struct ExternFunctionTests {
+    @Test(arguments: [
+        ("static extern(c)", ErrorCode.staticOutsideType),
+        ("extern(c) static", .staticOutsideType),
+        ("mutating extern(c)", .methodModifierOutsideType(modifier: "mutating")),
+        ("extern(c) consuming", .methodModifierOutsideType(modifier: "consuming")),
+    ])
+    func `external functions reject member modifiers in either order`(_ modifiers: String, _ error: ErrorCode) {
+        #expect(errors(program("\(modifiers) func f()")) == [error])
+    }
+
     @Test(arguments: [
         ("extern(c) func abs(_ x: CInt) -> CInt", "print(Int(unsafe abs(-7)))"),
         (
@@ -141,13 +152,14 @@ struct ExternFunctionTests {
          "print(Int(unsafe abs(-7)))", "main.abs(_: Int32)"),
     ], CIntegerAliasTests.targets)
     func `a C function rejected for a C symbol another declares fails, and its calls report nothing more`(
-        rejection: (prelude: SourceFile, declarations: String, main: String, kept: String), target: Target,
+        rejection: (prelude: ParsedFile, declarations: String, main: String, kept: String), target: Target,
     ) {
         let (prelude, declarations, main, kept) = rejection
-        let source = Parser.parse(program(declarations, main: main)).file
-        let checked = Checker.check(source, seeing: prelude, for: target)
+        let source = parseSource(program(declarations, main: main)).file
+        let checked = Checker.check(.init([source]), seeing: .init([prelude], named: .std), for: target)
         #expect(checked.diagnostics.count == 1)
-        let declared = checked.program.functions.ids.map { checked.program.functions[$0] }
+        let executable = checked.module.withoutUnreachedFunctions()
+        let declared = executable.functions.ids.map { executable.functions[$0] }
         let cFunctions = declared.filter { if case .external = $0.kind { true } else { false } }
         #expect(cFunctions.map(\.qualifiedName) == [kept])
     }

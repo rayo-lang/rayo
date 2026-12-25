@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// Lowers expressions, from the current block on, as the operations that compute them and the operands that hold
@@ -6,30 +6,38 @@ import RayoSource
 extension FunctionLowering {
     /// Lowers `expr` as the computation of its value into `destination`, or, where `destination` is nil, of a value
     /// that is dropped.
-    mutating func compute(_ expr: CheckedExpr, into destination: Destination?) {
+    mutating func compute(_ expr: borrowing CheckedExpr, into destination: consuming Destination?) {
         compute(expr, into: destination, borrowsPlaces: expr.borrowsPlaces)
     }
 
-    /// Lowers `expr` as `compute(_:into:)` does, where `borrowsPlaces` says whether it borrows places. An `if` passes
-    /// this on to its branches, which borrow places exactly when it does, so a nested `if` isn't walked again.
-    private mutating func compute(_ expr: CheckedExpr, into destination: Destination?, borrowsPlaces: Bool) {
+    /// Lowers `expr` as `compute(_:into:)` does, where `borrowsPlaces` says whether it borrows places. An `if` or a
+    /// match passes this on to its branches, which borrow places exactly when it does, so a nested one isn't walked
+    /// again.
+    private mutating func compute(
+        _ expr: borrowing CheckedExpr,
+        into destination: consuming Destination?,
+        borrowsPlaces: consuming Bool,
+    ) {
         switch expr.kind {
-        // A borrow makes the value of the local it declares depend on what it borrows, so it needs the local.
+        // A borrow makes the reference it declares depend on what it borrows, so it needs the reference.
         case .place(let place, .borrow):
-            // Checking gives only a `ref let` a place it borrows.
-            guard let destination else { preconditionFailure("only a 'ref let' borrows a place") }
-            borrow(place, at: expr.range, into: destination)
+            borrow(place, of: expr.type, lent: .read, at: expr.range, into: destination)
+        case .place(let place, .lendForChange):
+            borrow(place, of: expr.type, lent: .modify, at: expr.range, into: destination)
 
-        // An `if` whose value is dropped runs the branch its condition picks, and computes that branch's value for
-        // what it does, so a Void `if` needs no temporary. An `if` whose branches borrow places has the branch that
-        // runs compute its value into the `ref let` itself, so the local depends on the access of whichever branch ran.
-        case .if(let condition, let then, let otherwise) where destination == nil || borrowsPlaces:
-            lowerIf(condition, then, otherwise, into: destination, borrowsPlaces: borrowsPlaces)
+        // An `if` or a match whose value is dropped runs one of its branches, and computes that branch's value for
+        // what it does, so a Void one needs no temporary. Where the branches borrow places, the one that runs
+        // computes its value into the reference itself, so it depends on the access of whichever branch ran.
+        case .if where destination == nil || borrowsPlaces,
+            .match where destination == nil || borrowsPlaces:
+            lowerBranches(of: expr, into: destination, borrowsPlaces: borrowsPlaces)
 
-        // A block runs its statements, then computes its value where the block's would go.
+        // A block that exits in its statements never writes a result.
         case .block(let statements, let value):
             lower(statements)
-            compute(value, into: destination, borrowsPlaces: borrowsPlaces)
+            if let value {
+                compute(value, into: destination, borrowsPlaces: borrowsPlaces)
+            }
 
         // Any other value is one operation, whose operands are computed first.
         default:
@@ -37,52 +45,82 @@ extension FunctionLowering {
         }
     }
 
-    /// Lowers the borrow of `place`, which the source names at `range`, into `destination`, the local of the `ref let`
-    /// that borrows it. The place is read through a read access, which the local's value then depends on, so the
-    /// access lasts for as long as the local is used.
-    private mutating func borrow(_ place: CheckedPlace, at range: SourceRange, into destination: Destination) {
-        // Checking reports a place in a temporary given to a `ref let`, which has no place to refer to.
-        guard !place.liesInTemporary else { preconditionFailure("only a place that no temporary holds is borrowed") }
+    /// Lowers the borrow of `place`, a place of `type` that the source names at `range`, into `destination`, the
+    /// reference that names it from then on. The reference holds the address that an access of `kind` finds, and
+    /// depends on the access, which so lasts for as long as the reference is used.
+    private mutating func borrow(
+        _ place: consuming CheckedPlace,
+        of type: consuming RayoType,
+        lent kind: consuming AccessKind,
+        at range: consuming SourceLocation,
+        into destination: consuming Destination?
+    ) {
+        // Checking lets only a declared reference borrow, and reports one given a place in a temporary.
+        guard let destination, !place.liesInTemporary else {
+            preconditionFailure("only a reference borrows a place, and never one that a temporary holds")
+        }
 
+        // Begin the access, which finds the place once, with each index in it.
         let borrowed = self.place(of: place)
-        let access = builder.begin(Access(.read, to: borrowed, at: range))
-        builder.emit(.operand(.read(borrowed, at: range)), into: destination, range: range)
+        let access = builder.begin(Access(copy kind, to: borrowed, at: copy range))
+
+        // Store the address the access found, and keep the access live while the reference is used.
+        let address = Callee.builtin(.address(of: type, lent: kind == .read ? .shared : .mutable))
+        builder.emit(.call(address, arguments: [.access(access)]), into: destination, range: range)
         builder.emit(.depend(destination.place, on: access))
     }
 
     /// Lowers `expr` to an operand that holds its value, computing it into a new temporary unless it is a constant or
     /// a place.
-    mutating func operand(of expr: CheckedExpr) -> Operand {
+    mutating func operand(of expr: borrowing CheckedExpr) -> Operand {
         switch expr.kind {
         // An integer is a constant operand.
-        case .integerLiteral(let value, let type): .constant(.integer(value, type))
+        case .integerLiteral(let value, let type):
+            .constant(.integer(value, type))
         // So is a Bool.
-        case .boolLiteral(let value): .constant(.bool(value))
+        case .boolLiteral(let value):
+            .constant(.bool(value))
         // A place written on its own is read where its position copies its value or is lent it, and moved out of
         // where its position takes the value.
         case .place(let place, let use):
             switch use {
-            case .copy, .lend: .read(self.place(of: place), at: expr.range)
-            case .move: .move(self.place(of: place), at: expr.range)
-            case .borrow: preconditionFailure("a borrow is lowered into the local it declares, as no operand")
-            case .lendForChange: preconditionFailure("a place lent for change is passed as its argument, as no operand")
+            case .copy,
+                .lend:
+                .read(self.place(of: place), at: expr.range)
+            case .move:
+                .move(self.place(of: place), at: expr.range)
+            case .borrow:
+                preconditionFailure("a borrow is lowered into the local it declares, as no operand")
+            case .lendForChange:
+                preconditionFailure("a place lent for change is lent to a call or a reference, as no operand")
             }
         // An array's count is a constant, which the type of the array it counts fixes.
-        case .arrayCount(let place, let count): arrayCount(of: place, fixedAt: count, at: expr.range)
+        case .arrayCount(let place, let count, _):
+            arrayCount(of: place, fixedAt: count, at: expr.range)
         // `&&` evaluates its right operand only when its left one is true.
-        case .binary(.and, let left, let right):
+        case .shortCircuit(.and, let left, let right):
             shortCircuit(left, right, decidedWhenLeftIs: false, range: expr.range)
         // `||` evaluates its right operand only when its left one is false.
-        case .binary(.or, let left, let right):
+        case .shortCircuit(.or, let left, let right):
             shortCircuit(left, right, decidedWhenLeftIs: true, range: expr.range)
-        // Any other value, an `if`, a copy or a consume included, is computed into a temporary, from where it is read.
-        // So a copy is made, and a move made, where the source writes it: a later operand that changes the copied
-        // place leaves the copy as it was, and one that uses the consumed place finds it moved.
-        case .copy, .consume, .unary, .binary, .call, .if, .arrayLiteral, .filledArray:
+        // Any other value, an `if`, a match, a copy or a consume included, is computed into a temporary, from where it
+        // is read. So a copy is made, and a move made, where the source writes it: a later operand that changes the
+        // copied place leaves the copy as it was, and one that uses the consumed place finds it moved.
+        case .copy,
+            .consume,
+            .discriminant,
+            .unary,
+            .binary,
+            .call,
+            .if,
+            .match,
+            .arrayLiteral,
+            .filledArray,
+            .block(_, nil):
             .read(Place(root: .local(temporary(holding: expr))), at: expr.range)
         // A block's value is its operand, after its statements, so a place it ends in is read where the operation
         // that uses the block reads it.
-        case .block(let statements, let value):
+        case .block(let statements, let value?):
             operand(of: value, after: statements)
         }
     }
@@ -90,35 +128,44 @@ extension FunctionLowering {
     /// Lowers `place` to the IR place it names, computing its root into a new temporary where it is a value that no
     /// local holds, or the pointer it lies at where it lies at one, then each index of an element it steps into, in the
     /// order of its steps. The root's value is read, so a place that an `if`'s branch gives keeps its value.
-    mutating func place(of place: CheckedPlace) -> Place {
+    mutating func place(of place: borrowing CheckedPlace) -> Place {
         let root: PlaceRoot = switch place.root {
-        case .local(let local, _): .local(local)
-        case .temporary(let value): .local(temporary(holding: value))
-        case .pointee(let pointer, _): .pointee(of: temporary(holding: pointer))
+        case .local(let local, _):
+            builder.isReference(local) ? .referent(of: local) : .local(local)
+        case .temporary(let value):
+            .local(temporary(holding: value))
+        case .pointee(let pointer, _):
+            .pointee(of: temporary(holding: pointer))
         }
 
-        var lowered = Place(root: root)
+        // Evaluate dynamic indices in source order while building the projection once.
+        var steps: [PlaceStep] = []
+        steps.reserveCapacity(place.steps.count)
         for step in place.steps {
-            lowered = lowered.appending(self.step(step))
+            steps.append(self.step(step))
         }
-        return lowered
+        return Place(root: root, steps: consume steps)
     }
 
     /// Lowers `step`, computing the index of an element it steps into where the IR can't write it.
-    private mutating func step(_ step: CheckedPlaceStep) -> PlaceStep {
+    private mutating func step(_ step: borrowing CheckedPlaceStep) -> PlaceStep {
         switch step {
-        case .field(let index, _): .field(index)
-        case .element(let index, let count, _): elementStep(at: index, below: count)
+        case .field(let index, _, _, _):
+            .field(index)
+        case .payload(let variant, let index, _):
+            .payload(variant, index)
+        case .element(let index, let count, _):
+            elementStep(at: index, below: count)
         }
     }
 
     /// Lowers the step into the element at `index` of an array of `count` elements: one the IR writes where `index`
     /// is a UInt literal inside the array, and otherwise one at a new temporary that holds the index, which is
     /// computed once and checked against `count` where the source writes it.
-    private mutating func elementStep(at index: CheckedExpr, below count: Int) -> PlaceStep {
+    private mutating func elementStep(at index: consuming CheckedExpr, below count: consuming Int) -> PlaceStep {
         // A literal index inside the array needs no check. It names an element apart from those at other literals.
         // A literal outside the array was reported, and is checked as any other index is, as the trap it would reach.
-        if case .integerLiteral(let value, _) = index.kind, (0..<Int128(count)).contains(value) {
+        if case .integerLiteral(let value, _) = index.kind, (0..<Int128(copy count)).contains(value) {
             return .element(Int(value))
         }
 
@@ -133,29 +180,50 @@ extension FunctionLowering {
     /// `count`. The array is read where the count is, and the read dropped, so the count is a use of the array, which
     /// must hold a value, though no code loads any of it. What naming the place does runs first, such as a call that
     /// gives its root or an index it checks.
-    private mutating func arrayCount(of place: CheckedPlace, fixedAt count: Int, at range: SourceRange) -> Operand {
+    private mutating func arrayCount(
+        of place: consuming CheckedPlace,
+        fixedAt count: consuming Int,
+        at range: consuming SourceLocation
+    ) -> Operand {
         let array = self.place(of: place)
         builder.emit(.operand(.read(array, at: range)), into: nil, range: range)
         return .constant(.integer(Int128(count), .uint))
     }
 
-    /// Computes `expr` into a new temporary, or, for an `if`, has the branch that runs compute its value there, and
-    /// returns the temporary.
-    private mutating func temporary(holding expr: CheckedExpr) -> LocalID {
-        // An `if` computes its value on the path of the branch that runs.
-        if case .if(let condition, let then, let otherwise) = expr.kind {
-            return lowerIf(condition, then, otherwise, intoTemporaryOf: expr.type, at: expr.range)
+    /// Computes `expr` into a new temporary, or, for an `if` or a match, has the branch that runs compute its value
+    /// there, and returns the temporary.
+    private mutating func temporary(holding expr: borrowing CheckedExpr) -> LocalID {
+        switch expr.kind {
+        // Each branch computes its value on its own path. Only a reference borrows places, into its own local, so no
+        // branch whose value a temporary holds borrows one.
+        case .if, .match:
+            let temporary = builder.newTemporary(expr.type)
+            let destination = Destination(Place(root: .local(temporary)), at: expr.range)
+            lowerBranches(of: expr, into: destination, borrowsPlaces: false)
+            return temporary
+        // Any other value is one operation.
+        default:
+            return lowerIntoTemporary(expr)
         }
-        return lowerIntoTemporary(expr)
     }
 
     /// Lowers `expr` to the operation that computes its value, computing its operands first.
-    private mutating func rvalue(of expr: CheckedExpr) -> Rvalue {
+    private mutating func rvalue(of expr: borrowing CheckedExpr) -> Rvalue {
         switch expr.kind {
-        // A constant or a place is an operand as it is, and so is `&&`, `||` or an `if`, which lowers to branches, and
-        // a block, which runs its statements first.
-        case .integerLiteral, .boolLiteral, .place, .arrayCount, .binary(.and, _, _), .binary(.or, _, _), .if, .block:
+        // A constant or a place is an operand as it is, and so is `&&`, `||`, an `if` or a match, which lowers to
+        // branches, and a block, which runs its statements first.
+        case .integerLiteral,
+            .boolLiteral,
+            .place,
+            .arrayCount,
+            .shortCircuit,
+            .if,
+            .match,
+            .block:
             .operand(operand(of: expr))
+        // An enum's tag is read where the enum lies, and its payload isn't.
+        case .discriminant(let subject):
+            .operand(.read(place(of: subject).appending(.discriminant), at: expr.range))
         // A copy reads the place it copies, whatever its position does with the value.
         case .copy(let place):
             .operand(.read(self.place(of: place), at: expr.range))
@@ -164,11 +232,10 @@ extension FunctionLowering {
             .operand(.move(self.place(of: place), at: expr.range))
         // A unary operation applies to its operand, computed first.
         case .unary(let op, let value):
-            .unary(IRUnaryOperator(op), operand(of: value))
+            .unary(op, operand(of: value))
         // The left operand is computed before the right one, in the order the source reads.
         case .binary(let op, let left, let right):
-            .binary(IRBinaryOperator(op), operand(of: left, readBeforeChanges: right.mayChangePlaces),
-                    operand(of: right))
+            .binary(op, operand(of: left, readBeforeChanges: right.mayChangePlaces), operand(of: right))
         // So are the arguments of a call, from first to last.
         case .call(let callee, let arguments, let pointers):
             .call(callee, arguments: passed(arguments, keepingAddresses: pointers.mayKeepLentAddresses))
@@ -182,7 +249,7 @@ extension FunctionLowering {
     }
 
     /// The count and element type of the array that `expr` makes.
-    private func arrayShape(of expr: CheckedExpr) -> (count: Int, element: RayoType) {
+    private func arrayShape(of expr: borrowing CheckedExpr) -> (count: Int, element: RayoType) {
         // Checking gives an array literal or a filled array an array type.
         guard case .array(let count, let element) = expr.type else {
             preconditionFailure("an array literal or a filled array makes an array")
@@ -195,17 +262,20 @@ extension FunctionLowering {
     /// and a mutable place as a modify access to it. Each access is addressed where the callee `keepsAddresses` of
     /// the places lent to it.
     private mutating func passed(
-        _ arguments: [CheckedArgument], keepingAddresses keepsAddresses: Bool,
+        _ arguments: borrowing [CheckedArgument],
+        keepingAddresses keepsAddresses: consuming Bool,
     ) -> [CallArgument] {
-        // Every argument is evaluated, left to right, before any of the call's accesses begins: they begin together
-        // as the call begins, in the order of the arguments. A value read for an argument is read before then, where
-        // the call lends a place for change, so that place may hold what the value was read from.
+        // Save values before a later argument can mutate their storage.
         let lendsForChange = arguments.contains(where: \.lendsForChange)
-        let changesFollow = anyFollows(arguments.map(\.mayChangePlaces))
+        let changes = arguments.map(\.mayChangePlaces)
+        let changesFollow = anyFollows(changes.span)
         let evaluated = zip(arguments, changesFollow).map { evaluate($0, readBeforeChanges: $1 || lendsForChange) }
+
+        // Begin accesses only after evaluating all arguments from left to right.
         return evaluated.map { argument in
             switch argument {
-            case .value(let operand): .operand(operand)
+            case .value(let operand):
+                .operand(operand)
             case .place(let place, let range, let kind):
                 .access(builder.begin(Access(kind, to: place, at: range, isAddressed: keepsAddresses)))
             }
@@ -215,31 +285,47 @@ extension FunctionLowering {
     /// Evaluates `argument`, and returns what the call passes for it, before the call's accesses begin. An owned
     /// value is read at once where a later argument may change places; a lent place is the call's to reach.
     private mutating func evaluate(
-        _ argument: CheckedArgument, readBeforeChanges changesFollow: Bool,
+        _ argument: consuming CheckedArgument,
+        readBeforeChanges changesFollow: consuming Bool,
     ) -> EvaluatedArgument {
         switch argument {
-        case .borrowed(let value): .borrowing(operand(of: value))
-        case .owned(let value): .value(operand(of: value, readBeforeChanges: changesFollow))
-        case .mutable(let place): .place(self.place(of: place), at: place.range, .modify)
+        case .borrowed(let value):
+            .borrowing(operand(of: value))
+        case .owned(let value):
+            .value(operand(of: value, readBeforeChanges: changesFollow))
+        case .mutable(let place):
+            .place(self.place(of: place), at: place.range, .modify)
         }
     }
 
-    /// Lowers `condition` and the branches it chooses between, computing the value of the branch that runs into a
-    /// new temporary of `type` at `range`, and returns the temporary.
-    private mutating func lowerIf(_ condition: CheckedExpr, _ then: CheckedBranch, _ otherwise: CheckedBranch,
-                                  intoTemporaryOf type: RayoType, at range: SourceRange) -> LocalID {
-        let temporary = builder.newTemporary(type)
-        // Only a `ref let` borrows places, into its own local, so no branch whose value a temporary holds borrows one.
-        let destination = Destination(Place(root: .local(temporary)), at: range)
-        lowerIf(condition, then, otherwise, into: destination, borrowsPlaces: false)
-        return temporary
+    /// Lowers `expr`, an `if` or a match, computing the value of the branch that runs into `destination`, or dropping
+    /// it where `destination` is nil. Where the branches borrow places, each computes its value straight into the
+    /// reference that `destination` names.
+    private mutating func lowerBranches(
+        of expr: borrowing CheckedExpr,
+        into destination: consuming Destination?,
+        borrowsPlaces: consuming Bool,
+    ) {
+        switch expr.kind {
+        case .if(let condition, let then, let otherwise):
+            lowerIf(condition, then, otherwise, into: destination, borrowsPlaces: borrowsPlaces)
+        case .match(let match):
+            lowerMatch(match, into: destination, borrowsPlaces: borrowsPlaces)
+        default:
+            preconditionFailure("only an 'if' or a match has branches")
+        }
     }
 
     /// Lowers `condition` and the branches it chooses between, computing the value of the branch that runs into
     /// `destination`, or dropping it where `destination` is nil. Where the branches borrow places, each computes its
-    /// value straight into the `ref let`'s local that `destination` names.
-    private mutating func lowerIf(_ condition: CheckedExpr, _ then: CheckedBranch, _ otherwise: CheckedBranch,
-                                  into destination: Destination?, borrowsPlaces: Bool) {
+    /// value straight into the reference that `destination` names.
+    private mutating func lowerIf(
+        _ condition: consuming CheckedExpr,
+        _ then: consuming CheckedBranch,
+        _ otherwise: consuming CheckedBranch,
+        into destination: consuming Destination?,
+        borrowsPlaces: consuming Bool,
+    ) {
         // Compute the condition, and make the blocks of the two branches and of the join after them.
         let conditionValue = operand(of: condition)
         let thenBlock = builder.newBlock()
@@ -248,53 +334,72 @@ extension FunctionLowering {
 
         // Each branch runs its statements and computes its value, then goes on to the join.
         builder.end(with: .branch(conditionValue, then: thenBlock, otherwise: elseBlock), continuingIn: thenBlock)
-        lower(then, into: destination, borrowsPlaces: borrowsPlaces)
+        lower(then, into: copy destination, borrowsPlaces: copy borrowsPlaces)
         builder.end(with: .goto(join), continuingIn: elseBlock)
         lower(otherwise, into: destination, borrowsPlaces: borrowsPlaces)
         builder.end(with: .goto(join), continuingIn: join)
     }
 
     /// Lowers `branch`'s statements, then computes its value, where it gives one, into `destination`.
-    private mutating func lower(_ branch: CheckedBranch, into destination: Destination?, borrowsPlaces: Bool) {
+    mutating func lower(
+        _ branch: borrowing CheckedBranch,
+        into destination: consuming Destination?,
+        borrowsPlaces: consuming Bool,
+    ) {
+        // Run its statements.
         lower(branch.statements)
 
         // A branch that gives no value computes none.
-        guard let value = branch.value else { return }
+        guard let value = branch.value else {
+            return
+        }
         compute(value, into: destination, borrowsPlaces: borrowsPlaces)
     }
 
     /// Computes `expr`, an operation that is neither a place nor an `if`, into a new temporary that an operand reads,
     /// and returns the temporary.
-    private mutating func lowerIntoTemporary(_ expr: CheckedExpr) -> LocalID {
+    private mutating func lowerIntoTemporary(_ expr: borrowing CheckedExpr) -> LocalID {
         let temporary = builder.newTemporary(expr.type)
         compute(expr, into: Destination(Place(root: .local(temporary)), at: expr.range))
         return temporary
     }
 
     /// Lowers `exprs`, evaluated left to right, to the operands that hold their values.
-    private mutating func operands(of exprs: [CheckedExpr]) -> [Operand] {
-        let changesFollow = anyFollows(exprs.map(\.mayChangePlaces))
+    private mutating func operands(of exprs: borrowing [CheckedExpr]) -> [Operand] {
+        let changes = exprs.map(\.mayChangePlaces)
+        let changesFollow = anyFollows(changes.span)
         return zip(exprs, changesFollow).map { operand(of: $0, readBeforeChanges: $1) }
     }
 
     /// Lowers `expr` to an operand that holds its value. An operation reads a place's value only as it runs, so where
     /// code after `expr` may change places before then, the value is read into a new temporary at once.
-    private mutating func operand(of expr: CheckedExpr, readBeforeChanges changesFollow: Bool) -> Operand {
+    private mutating func operand(
+        of expr: borrowing CheckedExpr,
+        readBeforeChanges changesFollow: consuming Bool
+    ) -> Operand {
         let operand = operand(of: expr)
-        guard changesFollow, expr.isReadWhereUsed else { return operand }
+        guard changesFollow, expr.isReadWhereUsed else {
+            return operand
+        }
         return readNow(operand, of: expr.type, at: expr.range)
     }
 
     /// `operand` where it is a constant, and otherwise its value, read into a new temporary of `type` at `range`.
-    mutating func readNow(_ operand: Operand, of type: RayoType, at range: SourceRange) -> Operand {
-        guard operand.place != nil else { return operand }
+    mutating func readNow(
+        _ operand: consuming Operand,
+        of type: consuming RayoType,
+        at range: consuming SourceLocation
+    ) -> Operand {
+        guard operand.place != nil else {
+            return operand
+        }
         let temporary = Place(root: .local(builder.newTemporary(type)))
-        builder.emit(.operand(operand), into: Destination(temporary, at: range), range: range)
+        builder.emit(.operand(operand), into: Destination(temporary, at: copy range), range: copy range)
         return .read(temporary, at: range)
     }
 
     /// For each of `flags`, whether any flag after it is true.
-    private func anyFollows(_ flags: [Bool]) -> [Bool] {
+    private func anyFollows(_ flags: borrowing Span<Bool>) -> [Bool] {
         var follows = Array(repeating: false, count: flags.count)
         var seen = false
         for index in flags.indices.reversed() {
@@ -304,7 +409,10 @@ extension FunctionLowering {
         return follows
     }
 
-    private mutating func operand(of value: CheckedExpr, after statements: [CheckedStmt]) -> Operand {
+    private mutating func operand(
+        of value: borrowing CheckedExpr,
+        after statements: consuming [CheckedStmt]
+    ) -> Operand {
         lower(statements)
         return operand(of: value)
     }
@@ -312,13 +420,16 @@ extension FunctionLowering {
     /// Lowers `left && right` or `left || right` into branches, and returns an operand that holds the result: `left`
     /// when `left` is `decidingValue`, and otherwise `right`, which is evaluated only then.
     private mutating func shortCircuit(
-        _ left: CheckedExpr, _ right: CheckedExpr, decidedWhenLeftIs decidingValue: Bool, range: SourceRange,
+        _ left: consuming CheckedExpr,
+        _ right: consuming CheckedExpr,
+        decidedWhenLeftIs decidingValue: consuming Bool,
+        range: consuming SourceLocation,
     ) -> Operand {
         // The result starts as `left`'s value, which is the result when it is `decidingValue`.
-        let result = Destination(Place(root: .local(builder.newTemporary(.bool))), at: range)
+        let result = Destination(Place(root: .local(builder.newTemporary(.bool))), at: copy range)
         let resultValue = Operand.read(result.place, at: range)
         let leftValue = operand(of: left)
-        builder.emit(.operand(leftValue), into: result, range: range)
+        builder.emit(.operand(leftValue), into: result, range: copy range)
 
         // A `left` that decides goes on to the join, and any other to a block of its own that evaluates `right`.
         let evaluateRight = builder.newBlock()
@@ -341,20 +452,31 @@ private extension CheckedExpr {
     /// its position copies or moves, or a block that ends in one. Any other value is computed into a temporary.
     var isReadWhereUsed: Bool {
         switch kind {
-        case .place(_, .copy), .place(_, .move): true
-        case .block(_, let value): value.isReadWhereUsed
-        default: false
+        case .place(_, .copy),
+            .place(_, .move):
+            true
+        case .block(_, let value):
+            value?.isReadWhereUsed == true
+        default:
+            false
         }
     }
 
-    /// Whether the value is a place that its position borrows, or an `if` or a block that gives such places, as the
-    /// branches of a `ref let`'s value do.
+    /// Whether the value is a place that its position borrows, or an `if`, a match or a block that gives such places,
+    /// as the branches of a `ref let`'s value do.
     var borrowsPlaces: Bool {
         switch kind {
-        case .place(_, .borrow): true
-        case .if(_, let then, let otherwise): [then.value, otherwise.value].contains { $0?.borrowsPlaces == true }
-        case .block(_, let value): value.borrowsPlaces
-        default: false
+        case .place(_, .borrow),
+            .place(_, .lendForChange):
+            true
+        case .if(_, let then, let otherwise):
+            [then.value, otherwise.value].contains { $0?.borrowsPlaces == true }
+        case .match(let match):
+            match.arms.contains { $0.body.value?.borrowsPlaces == true }
+        case .block(_, let value):
+            value?.borrowsPlaces == true
+        default:
+            false
         }
     }
 }
@@ -365,12 +487,14 @@ private enum EvaluatedArgument {
     case value(Operand)
     /// A place the call reaches through an access of the kind, which begins with the call's other accesses, and
     /// which the source names at the range.
-    case place(Place, at: SourceRange, AccessKind)
+    case place(Place, at: SourceLocation, AccessKind)
 
     /// What the call passes for a borrowed argument whose value `operand` gives: a constant as it is, and the place
     /// any other value lies in, through a read access.
-    static func borrowing(_ operand: Operand) -> EvaluatedArgument {
-        guard case .read(let place, let range) = operand else { return .value(operand) }
+    static func borrowing(_ operand: consuming Operand) -> EvaluatedArgument {
+        guard case .read(let place, let range) = operand else {
+            return .value(operand)
+        }
         return .place(place, at: range, .read)
     }
 }
@@ -378,6 +502,10 @@ private enum EvaluatedArgument {
 private extension CheckedArgument {
     /// Whether the call lends a place for change for the argument, through an access that begins with the call.
     var lendsForChange: Bool {
-        if case .mutable = self { true } else { false }
+        if case .mutable = self {
+            true
+        } else {
+            false
+        }
     }
 }

@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct MutableParameterTests {
     @Test(arguments: [["--debug"], ["--release"]])

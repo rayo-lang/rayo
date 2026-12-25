@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import RayoLoweringTestSupport
 import RayoSemaTestSupport
@@ -8,7 +8,7 @@ import Testing
 
 /// Lowers `source`, which sees `prelude` in place of std's, and expects the IR's text to be the snapshot `name.ir`.
 func expectLowering(
-    of source: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
+    of source: String, toMatch name: String, seeing prelude: ParsedFile = emptyPrelude,
     sourceLocation: Testing.SourceLocation = #_sourceLocation,
 ) throws {
     let program = try lowered(source, seeing: prelude)
@@ -19,13 +19,13 @@ func expectLowering(
 /// Lowers a `main` whose body is `body`, which sees `prelude` in place of std's, and expects the IR's text to be the
 /// snapshot `name.ir`.
 func expectLowering(
-    ofMain body: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
+    ofMain body: String, toMatch name: String, seeing prelude: ParsedFile = emptyPrelude,
     sourceLocation: Testing.SourceLocation = #_sourceLocation,
 ) throws {
     try expectLowering(of: "func main() {\n\(body)\n}", toMatch: name, seeing: prelude, sourceLocation: sourceLocation)
 }
 
-extension IRProgram {
+extension IRModule {
     /// The body of the function whose ID is at `index`.
     func body(at index: Int) -> IRBody {
         // A test asks only for the body of a function its source writes, which has one.

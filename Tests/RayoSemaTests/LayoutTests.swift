@@ -1,10 +1,61 @@
-@testable import RayoCheckedProgram
+@testable import RayoCheckedModule
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 import Testing
 
 struct LayoutTests {
+    @Test func `the final padding of an enum must fit in memory`() {
+        // Lay a word, which aligns the enum to 8, over a payload that ends past the last multiple of 8.
+        let payloads = [
+            [Layout(size: 8, alignment: 8)],
+            [Layout(size: Int.max - 8, alignment: 1)],
+        ]
+        #expect(EnumLayout(tag: Layout(size: 1, alignment: 1), payloads: payloads) == nil)
+    }
+
+    @Test func `every payload of an enum starts at one offset after the tag, and arranges its values like a struct`()
+        throws {
+        // Lay out a case of a byte and a word, and one of 17 bytes.
+        let byte = Layout(size: 1, alignment: 1)
+        let word = Layout(size: 8, alignment: 8)
+        let bytes = Layout(size: 17, alignment: 1)
+        let result = try #require(EnumLayout(tag: byte, payloads: [[byte, word], [bytes]]))
+
+        // Both payloads start at the first multiple of 8 after the tag.
+        #expect(result.tagOffset == 0)
+        #expect(result.payloadOffsets == [[16, 8], [8]])
+        #expect(result.layout == Layout(size: 32, alignment: 8))
+    }
+
+    @Test func `an enum of cases without payloads takes its tag's memory alone`() throws {
+        // Lay out a tag of two bytes, and two cases that hold nothing.
+        let tag = Layout(size: 2, alignment: 2)
+        let result = try #require(EnumLayout(tag: tag, payloads: [[], []]))
+
+        // The payloads add nothing to the tag.
+        #expect(result.payloadOffsets == [[], []])
+        #expect(result.layout == tag)
+    }
+
+    @Test func `an enum must fit both the tag and its largest payload`() {
+        // Lay out a payload that takes all the memory an Int counts, and so leaves none for the tag.
+        let tag = Layout(size: 1, alignment: 1)
+        let payload = Layout(size: Int.max, alignment: 1)
+        #expect(EnumLayout(tag: tag, payloads: [[payload]]) == nil)
+    }
+
+    @Test func `an enum has no layout where a payload's later value would start past what an Int counts`() {
+        // Lay out a case whose second value lies at its payload's last byte, and one that aligns the enum to 8.
+        let byte = Layout(size: 1, alignment: 1)
+        let payloads = [
+            [Layout(size: Int.max - 1, alignment: 1), byte],
+            [Layout(size: 8, alignment: 8)],
+        ]
+        #expect(EnumLayout(tag: byte, payloads: payloads) == nil)
+    }
+
     @Test("a struct's fields lie in memory by decreasing alignment, fields of one alignment in declaration order")
     func layoutOrder() throws {
         let hit = try layout(of: "Hit", in: types("struct Hit(var crit: Bool, var damage: Int, let team: Bool)"))
@@ -28,14 +79,18 @@ struct LayoutTests {
     }
 
     @Test func `a struct whose body declares functions lies in memory as it does without them`() throws {
-        let plain = try layout(of: "Hit", in: types("struct Hit(var crit: Bool, var damage: Int, let team: Bool)"))
-        let withBody = try layout(of: "Hit", in: types("""
+        // Lay out one struct with functions in its body, and one without.
+        let functions = """
             struct Hit(var crit: Bool, var damage: Int, let team: Bool) {
                 func isCritical() -> Bool { crit }
                 mutating func double() { damage *= 2 }
                 static func make() -> Self { Self(crit: false, damage: 1, team: true) }
             }
-            """))
+            """
+        let plain = try layout(of: "Hit", in: types("struct Hit(var crit: Bool, var damage: Int, let team: Bool)"))
+        let withBody = try layout(of: "Hit", in: types(functions))
+
+        // Both lie alike.
         #expect(withBody.layoutOrder == plain.layoutOrder)
         #expect(withBody.fieldOffsets == plain.fieldOffsets)
         #expect(withBody.layout == plain.layout)
@@ -94,24 +149,27 @@ struct LayoutTests {
             struct Hit(var crit: Bool, var damage: Int, let team: Bool)
             struct Other(var count: Int)
             """)
-        let outer = RayoType.named(.structure(StructID(index: 0, name: "Outer")))
-        let hit = RayoType.named(.structure(StructID(index: 1, name: "Hit")))
+        let outer = StructID(index: 0, name: "Outer")
+        let hit = StructID(index: 1, name: "Hit")
 
-        _ = table.layout(of: outer)
+        _ = table.layout(of: .named(.structure(outer)))
         #expect(table.laidOut == [outer, hit])
     }
 }
 
 /// The types of the program `declarations` make, after an empty `main`.
-private func types(_ declarations: String) throws -> TypeTable {
-    let file = Parser.parse("func main() {}\n" + declarations).file
-    let checked = Checker.check(file, seeing: standInPrelude, for: .host)
+private func types(_ declarations: consuming String) throws -> TypeTable {
+    // Check the program, which must have no error.
+    let file = parseSource("func main() {}\n" + declarations).file
+    let checked = Checker.check(.init([file]), seeing: .init([standInPrelude], named: .std), for: .host)
     #expect(checked.diagnostics.isEmpty)
-    return checked.program.types
+    return checked.module.types
 }
 
-/// The layout of the struct `name` among `table`'s structs.
-private func layout(of name: String, in table: TypeTable) throws -> StructLayout {
-    let index = try #require(table.structs.firstIndex { $0.name == name })
-    return table.structLayout(of: .named(.structure(StructID(index: index, name: name))))
+/// The layout of the struct `name` among `table`'s types.
+private func layout(of name: borrowing String, in table: borrowing TypeTable) throws -> StructLayout {
+    // A struct's ID is its place among the types, none of which failed.
+    let (name, types) = (copy name, table.declared)
+    let index = try #require(types.firstIndex { $0.name == name })
+    return table.structLayout(of: StructID(index: index, name: name))
 }

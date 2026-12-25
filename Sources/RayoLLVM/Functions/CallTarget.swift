@@ -1,10 +1,11 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
-/// What a call of one of the program's functions reaches in the module.
+/// How LLVM handles a call to a function, a struct initializer, or an enum case.
 enum CallTarget {
-    /// A function the module declares, which the call calls.
+    /// Emit a call to a function declared in the LLVM module.
     case function(DeclaredFunction)
-    /// The primary initializer of the struct, which the module declares no function for: the call builds the struct
-    /// in its destination from its arguments.
+    /// Write the arguments directly into the struct's fields.
     case primaryInitializer(StructID)
+    /// Write the case tag and its payload directly into the enum's storage.
+    case enumCase(StructID, tag: Int)
 }

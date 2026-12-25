@@ -6,6 +6,8 @@ Every Rayo function is emitted under a mangled symbol, in a scheme of Rayo's own
 
 A static function's qualified name is its struct's name, a `.` and its own, as `main.Enemy.boss(hp: Int)`. A method's also shows its receiver first, as `main.Enemy.takeHit(self: mutable &Enemy, _: Int)`.
 
+When a static function's first argument has the label `self`, the compiler prints `static` before its qualified name. This distinguishes `static main.Pair.make(self: &Pair)` from the method `main.Pair.make(self: &Pair)`. The symbol encodes that distinction with `S` and `M`.
+
 What other languages' schemes teach, and what this one takes from them, is in [symbol-mangling.md](../research/symbol-mangling.md).
 
 Three kinds of symbol keep names of their own. A C function that a program declares with `extern(c)` is emitted under its C name. The runtime's functions keep the names its LLVM IR gives them, such as `rayo.panic`. The program's `main` takes the runtime's name `rayo.main` as a second name, through an LLVM alias, which is the name the runtime's C entry point calls it by.

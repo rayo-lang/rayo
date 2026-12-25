@@ -5,7 +5,7 @@ import Testing
 /// Lowers a `main` that runs `body`, in a program that declares `Enemy`, of a `hp` and then an `armor`, after it,
 /// which sees `prelude` in place of std's, and expects the IR's text to be the snapshot `name.ir`.
 private func expectLowering(
-    withEnemy body: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
+    withEnemy body: String, toMatch name: String, seeing prelude: ParsedFile = emptyPrelude,
 ) throws {
     let source = "func main() {\n\(body)\n}\nstruct Enemy(var hp: Int, let armor: Int)"
     try expectLowering(of: source, toMatch: name, seeing: prelude)
@@ -15,7 +15,7 @@ private func expectLowering(
 /// `damage`, after it, which sees `prelude` in place of std's, and expects the IR's text to be the snapshot
 /// `name.ir`.
 private func expectLowering(
-    withShot body: String, toMatch name: String, seeing prelude: SourceFile = emptyPrelude,
+    withShot body: String, toMatch name: String, seeing prelude: ParsedFile = emptyPrelude,
 ) throws {
     let structs = "struct Shot(let range: Int, var hit: Hit)\nstruct Hit(var damage: Int)"
     try expectLowering(of: "func main() {\n\(body)\n}\n\(structs)", toMatch: name, seeing: prelude)

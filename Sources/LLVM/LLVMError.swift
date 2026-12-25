@@ -1,8 +1,11 @@
 internal import CLLVM
 
 /// A fault in a module or in the code that builds it: never one in the program the module compiles.
-public struct LLVMError: Error, Equatable {
+public struct LLVMError: Error, Equatable, CustomStringConvertible {
     public var message: String
+
+    /// Preserve LLVM's explanation when a caller reports the error.
+    public var description: String { message }
 
     public init(message: String) {
         self.message = message

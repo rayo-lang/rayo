@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 import RayoSyntax
@@ -14,96 +14,130 @@ struct CallChecker {
 
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.file.errors }
-    private var declarations: Declarations { expressions.file.declarations }
+    private var errors: ErrorList { expressions.module.errors }
+    private var declarations: Declarations { expressions.module.declarations }
 
     /// Checks `callee(arguments)`. Every argument is checked, whether or not the call reaches a function or a type.
     /// A call of an implicit member waits for its position to give the type whose member it calls.
-    func call(_ callee: Expr, _ arguments: [Argument], in range: SourceRange) -> CheckedValue? {
-        switch callee.kind {
-        // A name calls the functions it names, or the initializers of the type it names.
-        case .name(let name):
-            call(named: name, at: callee.range, arguments, in: range).map { .typed($0) }
+    func call(
+        _ callee: borrowing Expr,
+        _ arguments: borrowing [Argument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedValue? {
+        // Take the name that the call is made by.
+        guard case .name(let qualification, let identifier) = callee.kind else {
+            preconditionFailure("a call requires a name")
+        }
 
-        // A member call through a struct's name calls one of its static functions.
-        case .member(let base, let name, let nameRange):
-            if case .name(let typeName) = base.kind,
-               case .named(.structure(let id))? = expressions.names.type(named: typeName) {
-                staticCall(named: name, at: nameRange, of: id, passing: arguments, in: range).map { .typed($0) }
+        // The qualification determines where to look up the function.
+        let name = identifier.text
+        return switch qualification {
+        case .unqualified:
+            call(named: name, at: callee.location, arguments, in: range).map { .typed($0) }
+
+        case .explicit(let base):
+            if case .named(.structure(let id))? = expressions.names.type(namedBy: base) {
+                staticCall(named: name, at: identifier.location, of: id, passing: checked(arguments), in: range)
+                    .map { .typed($0) }
             } else {
-                // Any other member call calls a method of its base's type, which only a pointer has.
-                memberCall(named: name, at: nameRange, of: base, calledAt: callee.range, passing: arguments,
-                           in: range)
+                memberCall(
+                    named: name,
+                    at: identifier.location,
+                    of: base,
+                    calledAt: callee.location,
+                    passing: arguments,
+                    in: range,
+                )
             }
 
-        // An implicit member names a member of the type the call's position expects.
-        case .implicitMember(let name):
-            implicitMemberCall(named: name, at: callee.range, passing: arguments, in: range)
-
-        // The parser calls nothing else.
-        default:
-            preconditionFailure("only a name, a member or an implicit member is called")
+        case .implicit:
+            implicitMemberCall(named: name, at: callee.location, passing: arguments, in: range)
         }
     }
 
     /// Checks `name(arguments)`, where the source writes `name` at `nameRange`.
-    private func call(named name: String, at nameRange: SourceRange, _ arguments: [Argument],
-                      in range: SourceRange) -> CheckedExpr? {
+    private func call(
+        named name: borrowing String,
+        at nameRange: borrowing SourceLocation,
+        _ arguments: borrowing [Argument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedExpr? {
         switch expressions.names.lookUp(name, at: nameRange, for: .call) {
         // A type's name calls one of the type's initializers.
         case .type(let type):
             typeCall(of: type, named: name, at: nameRange, passing: arguments, in: range)
 
         // The name's functions are the call's candidates, and a method among them is called on the body's `self`.
-        case .functions(let functions):
-            call(among: functions, named: name, passing: arguments, in: range,
-                 receiver: expressions.names.selfPlace(at: nameRange))
+        case .functions(let candidates):
+            call(
+                among: candidates,
+                writtenAs: name,
+                at: nameRange,
+                named: name,
+                passing: checked(arguments),
+                in: range,
+                receiver: expressions.names.selfPlace(at: nameRange),
+            )
 
         // `ptr(to:)` takes the address of the place its argument names, whose type picks its signatures.
         case .addressBuiltin:
             addressCall(passing: arguments, in: range)
 
-        // A local or a field of `self` can't be called.
-        case .inScope(.local), .instanceField:
-            reachingNothing(reporting: .notAFunction(name: name), at: nameRange, passing: arguments)
+        // A local or a field of `self` can't be called, and a call finds a method among the functions.
+        case .inScope(.local),
+            .instanceField,
+            .method:
+            reachingNothing(reporting: .notAFunction(name: copy name), at: nameRange, passing: checked(arguments))
 
         // A local, a function or a struct whose declaration failed was reported there.
-        case .inScope(.failed), .failed:
-            reachingNothing(reporting: nil, at: nameRange, passing: arguments)
+        case .inScope(.failed),
+            .failed:
+            reachingNothing(reporting: nil, at: nameRange, passing: checked(arguments))
 
         // Nothing has the name.
         case nil:
-            reachingNothing(reporting: .notDeclared(name: name), at: nameRange, passing: arguments)
+            reachingNothing(reporting: .notDeclared(name: copy name), at: nameRange, passing: checked(arguments))
         }
     }
 
     /// Checks `name(arguments)`, where `name`, which the source writes at `nameRange`, names `type`, as a call of one
     /// of the type's initializers.
-    private func typeCall(of type: RayoType, named name: String, at nameRange: SourceRange,
-                          passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
+    private func typeCall(
+        of type: borrowing RayoType,
+        named name: borrowing String,
+        at nameRange: borrowing SourceLocation,
+        passing arguments: borrowing [Argument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedExpr? {
         // A type without initializers makes no value by a call.
-        let initializerName = Member.initializerName
-        guard case .initializers(let initializers)? = declarations.member(named: initializerName, of: type) else {
+        let initializerName = TypeMember.initializerName
+        let member = declarations.typeMember(named: initializerName, of: copy type)
+        guard case .initializers(let initializers)? = member else {
             let code = ErrorCode.noSuchMember(type: expressions.typeName(of: type), name: initializerName)
-            return reachingNothing(reporting: code, at: nameRange, passing: arguments)
+            return reachingNothing(reporting: code, at: nameRange, passing: checked(arguments))
         }
 
         // A prelude type's initializer called with one unlabeled literal makes the literal a value of the type, so
         // `UInt(-1)` is an error, as `let u: UInt = -1` is, where a conversion would only fail as the program runs.
         if case .overloads(let candidates) = initializers, candidates.allSatisfy(\.isBuiltin),
            let literal = soleLiteral(of: arguments) {
-            return self.literal(literal, as: type, in: range)
+            return self.literal(literal, as: copy type, in: copy range)
         }
-        return call(initializers, named: name, passing: arguments, in: range)
+        return call(initializers, named: name, passing: checked(arguments), in: range)
     }
 
     /// Checks a call of one of `initializers`, which the source names as `name`, that passes `arguments`.
-    func call(_ initializers: Member.Initializers, named name: String, passing arguments: [some CallArgument],
-              in range: SourceRange) -> CheckedExpr? {
+    func call(
+        _ initializers: borrowing TypeMember.Initializers,
+        named name: borrowing String,
+        passing arguments: borrowing [CallArgument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedExpr? {
         switch initializers {
         // A struct's primary initializer is made from its fields' values.
-        case .primary(let id):
-            InitializerChecker(expressions: expressions).checkCall(making: id, passing: arguments, in: range)
+        case .primary(let id, let fields):
+            InitializerChecker(expressions: expressions)
+                .checkCall(making: id, of: fields, passing: arguments, in: range)
 
         // Any other initializers are the call's candidates.
         case .overloads(let candidates):
@@ -113,117 +147,226 @@ struct CallChecker {
 
     /// Checks `Type.name(arguments)`, written at `range`, with `name` at `nameRange`: a call of the static function
     /// `name` of the struct `id`.
-    private func staticCall(named name: String, at nameRange: SourceRange, of id: StructID,
-                            passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
-        let candidates = declarations.staticFunctions(named: name, of: id)
-        // A function of the name whose declaration failed was reported there, and might have been the one the call
-        // means, so the call fails, tainting its body.
-        guard !declarations.hasFailedMember(named: name, of: id) else {
-            errors.taints.taint()
+    private func staticCall(
+        named name: consuming String,
+        at nameRange: borrowing SourceLocation,
+        of id: consuming StructID,
+        passing arguments: borrowing [CallArgument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedExpr? {
+        // Look the name up among the type's own members.
+        let type = RayoType.named(.structure(id))
+        switch declarations.typeMember(named: name, of: type) {
+        // The call chooses among the cases and static functions of the name.
+        case .statics(let statics)?:
+            let calledName = FunctionOwner.staticFunction(of: id).qualifying(name)
+            return call(
+                among: statics.candidates,
+                writtenAs: name,
+                at: nameRange,
+                named: calledName,
+                passing: arguments,
+                in: range,
+            )
+
+        // A function or a case of the name whose declaration failed was reported there, and might have been the one
+        // the call means, so the call fails, tainting its body.
+        case .failed?:
+            errors.bodies.taint()
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
+
+        // A type's name calls its initializers, and the type has no static member of the name.
+        case .initializers?,
+            nil:
+            break
         }
-        guard !candidates.isEmpty else {
-            // A method is called on a value of the struct, and the struct has no other member of the name.
-            let typeName = expressions.typeName(of: .named(.structure(id)))
-            let code: ErrorCode = if declarations.methods(named: name, of: id).isEmpty {
-                .noSuchMember(type: typeName, name: name)
-            } else {
-                .methodThroughType(name: name, type: typeName)
-            }
-            return reachingNothing(reporting: code, at: nameRange, passing: arguments)
+
+        // A method is called on a value of the type, which has no other member of the name.
+        let typeName = expressions.typeName(of: type)
+        let code: ErrorCode = if case .methods? = declarations.instanceMember(named: name, of: type, for: .call) {
+            .methodThroughType(name: name, type: typeName)
+        } else {
+            .noSuchMember(type: typeName, name: name)
         }
-        let calledName = FunctionNamespace.staticMembers(of: id).signatureName(of: name)
-        return call(among: candidates, named: calledName, passing: arguments, in: range)
+        return reachingNothing(reporting: code, at: nameRange, passing: arguments)
+    }
+
+    /// Checks a call of one of `candidates`, whose name the source writes as `written` at `nameRange`, that passes
+    /// `arguments`. An error names the function as `name`, and a method is called on `receiver`. Reports a call that
+    /// means a case without a payload, which is a value and can't be called.
+    private func call(
+        among candidates: borrowing CallCandidates,
+        writtenAs written: borrowing String,
+        at nameRange: borrowing SourceLocation,
+        named name: borrowing String,
+        passing arguments: borrowing [CallArgument],
+        in range: borrowing SourceLocation,
+        receiver: consuming TypedPlace? = nil,
+    ) -> CheckedExpr? {
+        // A call that means a case without a payload is reported.
+        guard !candidates.meanEmptyCase(passing: arguments.count) else {
+            let code = ErrorCode.calledEmptyCase(name: copy written)
+            return reachingNothing(reporting: code, at: copy nameRange, passing: copy arguments)
+        }
+
+        // Call the candidate that the arguments fit.
+        return call(
+            among: candidates.functions,
+            named: copy name,
+            passing: copy arguments,
+            in: copy range,
+            receiver: receiver,
+        )
     }
 
     /// Checks `base.name(arguments)`, written at `range`, with `name` at `nameRange` and `base.name` at `calleeRange`:
     /// a struct's method, a pointer's method, or a member that can't be called. The base is worked out as a place
     /// first, which the method then takes as it takes `self`.
-    private func memberCall(named name: String, at nameRange: SourceRange, of base: Expr,
-                            calledAt calleeRange: SourceRange, passing arguments: [Argument],
-                            in range: SourceRange) -> CheckedValue? {
+    private func memberCall(
+        named name: borrowing String,
+        at nameRange: borrowing SourceLocation,
+        of base: borrowing Expr,
+        calledAt calleeRange: borrowing SourceLocation,
+        passing arguments: borrowing [Argument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedValue? {
         // A base that failed was reported, and gives no type to find the member in.
-        guard let receiver = expressions.place(base, under: expressions) else {
-            return reachingNothing(reporting: nil, at: calleeRange, passing: arguments).map { .typed($0) }
+        guard let receiver = expressions.place(base, as: .value) else {
+            return reachingNothing(reporting: nil, at: calleeRange, passing: checked(arguments)).map { .typed($0) }
         }
 
         // A struct's value is the receiver of one of its methods.
-        if case .named(.structure(let id)) = receiver.type {
-            return methodCall(named: name, at: nameRange, of: id, on: receiver, calledAt: calleeRange,
-                              passing: arguments, in: range).map { .typed($0) }
+        if case .named = receiver.type {
+            return methodCall(
+                named: name,
+                at: nameRange,
+                on: receiver,
+                calledAt: calleeRange,
+                passing: checked(arguments),
+                in: range,
+            ).map { .typed($0) }
         }
 
         // Any other type's member is called on the base's value.
-        guard let value = expressions.value(at: receiver, writtenAt: base.range) else {
-            return reachingNothing(reporting: nil, at: calleeRange, passing: arguments).map { .typed($0) }
+        guard let value = expressions.value(at: receiver, writtenAt: base.location) else {
+            return reachingNothing(reporting: nil, at: calleeRange, passing: checked(arguments)).map { .typed($0) }
         }
-        let call = switch declarations.member(named: name, of: value.type) {
+
+        // Call the member, or report why it can't be called.
+        let call = switch declarations.instanceMember(named: name, of: value.type, for: .call) {
         // A pointer's method takes the pointer the call is made through.
         case .pointerMethod(let method, let pointee)?:
             pointerMethodCall(method, of: value, pointingTo: pointee, passing: arguments, in: range)
         // A property gives a value, which can't be called.
-        case .field?, .count?, .pointee?:
-            reachingNothing(reporting: .notAFunction(name: name), at: nameRange, passing: arguments)
-        // A type's initializers aren't called through a value of the type, and any other member would be a method.
-        case .initializers?, nil:
-            missingMethodCall(named: name, at: nameRange, of: value.type, calledAt: calleeRange,
-                              passing: arguments)
+        case .field?,
+            .count?,
+            .pointee?:
+            reachingNothing(reporting: .notAFunction(name: copy name), at: nameRange, passing: checked(arguments))
+        // Only a struct or an enum declares methods, so the value's type has no member of the name.
+        case .methods?,
+            .failed?,
+            nil:
+            missingMethodCall(
+                named: name,
+                at: nameRange,
+                of: value.type,
+                calledAt: calleeRange,
+                passing: checked(arguments),
+            )
         }
         return call.map { .typed($0) }
     }
 
     /// Checks `receiver.name(arguments)`, written at `range`, with `name` at `nameRange` and `receiver.name` at
-    /// `calleeRange`: a call of one of the methods `name` of the struct `id`, on `receiver`. Reports a field, a static
-    /// function or nothing of that name.
-    private func methodCall(named name: String, at nameRange: SourceRange, of id: StructID, on receiver: TypedPlace,
-                            calledAt calleeRange: SourceRange, passing arguments: [Argument],
-                            in range: SourceRange) -> CheckedExpr? {
+    /// `calleeRange`: a call of one of the methods `name` of the struct or enum on `receiver`. Reports a field, a
+    /// static function, a case or nothing of that name.
+    private func methodCall(
+        named name: borrowing String,
+        at nameRange: borrowing SourceLocation,
+        on receiver: consuming TypedPlace,
+        calledAt calleeRange: borrowing SourceLocation,
+        passing arguments: borrowing [CallArgument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedExpr? {
+        // Find what the name means among the members of the receiver's type.
+        let type = receiver.type
+        switch declarations.instanceMember(named: name, of: type, for: .call) {
+        // The call chooses among the methods of the name.
+        case .methods(let candidates)?:
+            return call(among: candidates, named: name, passing: arguments, in: range, receiver: receiver)
+
         // A function of the name whose declaration failed was reported there, and might have been the one the call
         // means, so the call fails, tainting its body.
-        if declarations.hasFailedMember(named: name, of: id) {
-            errors.taints.taint()
+        case .failed?:
+            errors.bodies.taint()
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
-        }
-        let candidates = declarations.methods(named: name, of: id)
-        if !candidates.isEmpty {
-            return call(among: candidates, named: name, passing: arguments, in: range, receiver: receiver)
+
+        // A property gives a value, which can't be called. A struct's are its fields.
+        case .field?,
+            .count?,
+            .pointee?,
+            .pointerMethod?:
+            return reachingNothing(reporting: .notAFunction(name: copy name), at: nameRange, passing: arguments)
+
+        case nil:
+            break
         }
 
-        // Without a method of the name, a field gives a value, a static function is called through the struct, and
-        // the struct has no other member.
-        let typeName = expressions.typeName(of: receiver.type)
-        let (code, codeRange): (ErrorCode, SourceRange) = if declarations.hasField(named: name, of: id) {
-            (.notAFunction(name: name), nameRange)
-        } else if !declarations.staticFunctions(named: name, of: id).isEmpty {
-            (.staticMemberThroughValue(name: name, type: typeName), calleeRange)
-        } else {
-            (.noSuchMember(type: typeName, name: name), nameRange)
+        // A case or a static function is called through the type, which has no other member of the name.
+        let typeName = expressions.typeName(of: type)
+        guard case .statics? = declarations.typeMember(named: name, of: type) else {
+            let code = ErrorCode.noSuchMember(type: typeName, name: copy name)
+            return reachingNothing(reporting: code, at: nameRange, passing: arguments)
         }
-        return reachingNothing(reporting: code, at: codeRange, passing: arguments)
+        let code = ErrorCode.staticMemberThroughValue(name: copy name, type: typeName)
+        return reachingNothing(reporting: code, at: calleeRange, passing: arguments)
     }
 
     /// Reports a call of `name`, written at `nameRange`, through a value of `type`, which has no method of that name,
     /// with the errors of each argument.
-    private func missingMethodCall(named name: String, at nameRange: SourceRange, of type: RayoType,
-                                   calledAt calleeRange: SourceRange, passing arguments: [Argument]) -> CheckedExpr? {
+    private func missingMethodCall(
+        named name: borrowing String,
+        at nameRange: borrowing SourceLocation,
+        of type: borrowing RayoType,
+        calledAt calleeRange: borrowing SourceLocation,
+        passing arguments: borrowing [CallArgument],
+    ) -> CheckedExpr? {
+        // The type tells which error the call gets, and where.
         let typeName = expressions.typeName(of: type)
-        let (code, range): (ErrorCode, SourceRange) = switch type {
+        let (code, range): (ErrorCode, SourceLocation) = switch type {
         // A pointer has methods, so it lacks only this one, as it would lack a property of the name.
-        case .pointer: (.noSuchMember(type: typeName, name: name), nameRange)
+        case .pointer:
+            (.noSuchMember(type: typeName, name: copy name), copy nameRange)
         // No other type here has a method, so the whole call is in error.
-        case .scalar, .void, .named, .array: (.noMethods(type: typeName), calleeRange)
+        case .scalar,
+            .void,
+            .named,
+            .array:
+            (.noMethods(type: typeName), copy calleeRange)
         }
+
+        // Report it, with each argument's own errors.
         return reachingNothing(reporting: code, at: range, passing: arguments)
     }
 
     /// Checks `receiver.method(arguments)`, a call that the source writes at `range` of a method of `receiver`, a
     /// pointer to a value of `pointee`.
-    private func pointerMethodCall(_ method: PointerMethod, of receiver: CheckedExpr, pointingTo pointee: RayoType,
-                                   passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
-        if method.needsUnsafe { expressions.requireUnsafe(for: method.operation, at: range) }
+    private func pointerMethodCall(
+        _ method: borrowing PointerMethod,
+        of receiver: borrowing CheckedExpr,
+        pointingTo pointee: borrowing RayoType,
+        passing arguments: borrowing [Argument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedExpr? {
+        // Report a method that needs `unsafe` where the call isn't in any.
+        if method.needsUnsafe {
+            expressions.requireUnsafe(for: method.operation, at: range)
+        }
+
+        // Check the call by the kind of the method.
         return switch method {
         case .advanced, .distance:
-            steppingCall(method, over: pointee, on: receiver, passing: arguments, in: range)
+            steppingCall(method, over: pointee, on: receiver, passing: checked(arguments), in: range)
         case .cast:
             castCall(on: receiver, pointingTo: pointee, passing: arguments, in: range)
         }
@@ -232,30 +375,50 @@ struct CallChecker {
     /// Checks `receiver.method(arguments)`, a call that the source writes at `range` of `method`, which steps from one
     /// value of `pointee`, the receiver's, to the next. Such values must take memory, or every step would stay where
     /// it is.
-    private func steppingCall(_ method: PointerMethod, over pointee: RayoType, on receiver: CheckedExpr,
-                              passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
+    private func steppingCall(
+        _ method: borrowing PointerMethod,
+        over pointee: borrowing RayoType,
+        on receiver: borrowing CheckedExpr,
+        passing arguments: borrowing [CallArgument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedExpr? {
+        // Find the built-in that steps over values of the pointee's type.
         guard let builtin = method.builtin(pointingTo: pointee) else {
             preconditionFailure("a cast takes a type, and steps over no values")
         }
+
+        // A pointee that takes no memory was reported.
         guard expressions.takesMemory(pointee, for: method.operation, at: range) else {
             return reachingNothing(reporting: nil, at: range, passing: arguments)
         }
-        return call(among: [Signature(of: builtin, calledOn: receiver)], named: method.name, passing: arguments,
-                    in: range)
+
+        // Call the built-in on the receiver.
+        return call(
+            among: [Signature(of: builtin, calledOn: copy receiver)],
+            named: method.name,
+            passing: arguments,
+            in: range,
+        )
     }
 
     /// Checks `receiver.cast(to: T.self)`, a call that the source writes at `range`, which gives the address of
     /// `receiver`, a pointer to a value of `pointee`, as a pointer to a value of `T`. Its argument names a type, which
     /// is no value, so it is checked as a type, and the type picks the call's signature.
-    private func castCall(on receiver: CheckedExpr, pointingTo pointee: RayoType, passing arguments: [Argument],
-                          in range: SourceRange) -> CheckedExpr? {
+    private func castCall(
+        on receiver: borrowing CheckedExpr,
+        pointingTo pointee: borrowing RayoType,
+        passing arguments: borrowing [Argument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedExpr? {
+        // Report a call that doesn't pass one argument.
         let method = PointerMethod.cast
         guard arguments.count == 1 else {
             let code = ErrorCode.argumentCount(name: method.name, takes: ArgumentCount(1), passes: arguments.count)
+
             // Of the arguments of a call that passes too many or too few, those that aren't a type are values, which
             // are still checked.
-            let values = arguments.filter { Self.typeName(writtenAs: $0.value) == nil }
-            return reachingNothing(reporting: code, at: range, passing: values)
+            let values = (copy arguments).filter { Self.typeName(writtenAs: $0.value) == nil }
+            return reachingNothing(reporting: code, at: range, passing: checked(values))
         }
 
         // A label other than `to` is reported, and fails the call once the type is checked.
@@ -263,121 +426,185 @@ struct CallChecker {
         let isLabeledRight = argument.label == "to"
         if !isLabeledRight {
             let code = ErrorCode.argumentLabel(expected: .label("to"), found: ArgumentLabel(argument.label))
-            errors.report(code, at: argument.range)
+            errors.report(code, at: argument.location)
         }
 
         // A target that names no type a pointer can point to was reported.
-        guard let target = castTarget(argument.value), isLabeledRight else { return nil }
-        let signature = Signature(of: .cast(from: pointee, to: target), calledOn: receiver)
-        return call(among: [signature], named: method.name, passing: [Argument](), in: range)
+        guard let target = castTarget(argument.value), isLabeledRight else {
+            return nil
+        }
+
+        // Call the cast, whose signature the types of both pointers give.
+        let signature = Signature(of: .cast(from: copy pointee, to: target), calledOn: copy receiver)
+        return call(among: [signature], named: method.name, passing: [], in: range)
     }
 
     /// The type that `target` names as `T.self`, which a cast's pointer points to a value of, or nil after reporting
     /// a target that is no type, or is Void, which no pointer points to.
-    private func castTarget(_ target: Expr) -> RayoType? {
+    private func castTarget(_ target: borrowing Expr) -> RayoType? {
+        // Report a target that isn't written as a type.
         guard let (name, nameRange) = Self.typeName(writtenAs: target) else {
-            errors.report(.typeValueExpected(operation: PointerMethod.cast.operation), at: target.range)
+            errors.report(.typeValueExpected(operation: PointerMethod.cast.operation), at: target.location)
             return nil
         }
 
         // The type is resolved as a pointer type's pointee is, which reports Void there too.
-        let pointer = TypeExpr.pointer(.named(name, range: nameRange), range: target.range)
+        let pointer = TypeExpr.pointer(.named(name, location: nameRange), location: target.location)
         let resolved = declarations.resolve(pointer, insideBodyOf: expressions.names.owner, reporting: errors)
-        guard case .pointer(let pointee)? = resolved else { return nil }
+        guard case .pointer(let pointee)? = resolved else {
+            return nil
+        }
         return pointee
     }
 
     /// The name that `expr` writes as `Name.self`, and where it writes it, or nil where `expr` is anything else.
-    private static func typeName(writtenAs expr: Expr) -> (name: String, range: SourceRange)? {
-        guard case .member(let base, Keyword.`self`.rawValue, _) = expr.kind, case .name(let name) = base.kind else {
+    private static func typeName(writtenAs expr: borrowing Expr) -> (name: String, range: SourceLocation)? {
+        // Only `self` after an unqualified name writes a type.
+        guard case .name(.explicit(let base), let member) = expr.unparenthesized.kind,
+              member.text == Keyword.`self`.rawValue,
+              let name = base.unparenthesized.unqualifiedName else {
             return nil
         }
-        return (name, base.range)
+
+        // The base is the type's name.
+        return (name.text, base.location)
     }
 
     /// Checks `.name(arguments)`, where the source writes `.name` at `nameRange`, with each argument checked on its
     /// own, since the member that takes them is known only once the call's position gives its type.
-    private func implicitMemberCall(named name: String, at nameRange: SourceRange, passing arguments: [Argument],
-                                    in range: SourceRange) -> CheckedValue? {
-        guard let checked = prechecked(arguments, checkingEach: expressions.value(of:)) else { return nil }
-        return .waiting(ImplicitMember(name: name, nameRange: nameRange, arguments: checked, range: range))
+    private func implicitMemberCall(
+        named name: borrowing String,
+        at nameRange: borrowing SourceLocation,
+        passing arguments: borrowing [Argument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedValue? {
+        // An argument that fails leaves no call to wait for a type.
+        let checked = checked(arguments)
+        guard values(of: checked) != nil else {
+            return nil
+        }
+
+        // The member's position settles the call.
+        return .waiting(ImplicitMember(
+            name: copy name,
+            nameRange: copy nameRange,
+            arguments: checked,
+            range: copy range,
+        ))
     }
 
     /// Checks `ptr(to: place)`, a call of the prelude's `ptr(to:)`. Its forms take a place lent shared and one lent
     /// for change, of the type that the argument's place binds, so the argument is checked on its own first. The
     /// compiler can't check what code does with the address, so only `unsafe` code takes one.
-    private func addressCall(passing arguments: [Argument], in range: SourceRange) -> CheckedExpr? {
+    private func addressCall(
+        passing arguments: borrowing [Argument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedExpr? {
+        // Report a call outside `unsafe`, and check the arguments on their own. One that fails leaves no call to
+        // choose a form for.
         expressions.requireUnsafe(for: "\(Builtin.addressName)(to:)", at: range)
-        guard let checked = prechecked(arguments, checkingEach: expressions.addressedValue(of:)) else { return nil }
+        let checked = checked(arguments, by: expressions.addressedValue(of:))
+        guard let values = values(of: checked) else {
+            return nil
+        }
 
         // A call that passes no argument binds no type, and is reported as passing too few. An argument that settles
         // to no type, such as `[]`, reports that as it settles.
-        guard let argument = checked.first else {
-            errors.report(.argumentCount(name: Builtin.addressName, takes: ArgumentCount(1), passes: 0), at: range)
+        guard let value = values.first else {
+            errors.report(.argumentCount(name: Builtin.addressName, takes: ArgumentCount(1), passes: 0), at: copy range)
             return nil
         }
-        guard let pointee = argument.value.typeOrDefault else {
-            _ = expressions.settled(argument.value, toward: nil, at: .operand)
-            checkValues(of: Array(checked.dropFirst()))
+        guard let pointee = value.typeOrDefault else {
+            _ = expressions.settled(value, toward: nil, at: .operand)
+            reportErrors(of: Array(checked.dropFirst()))
             return nil
         }
 
+        // Call the form that takes the place as the argument lends it.
         let forms = AddressLend.allCases.map { Signature(of: .address(of: pointee, lent: $0)) }
         return call(among: forms, named: Builtin.addressName, passing: checked, in: range)
     }
 
-    /// `arguments`, each with its value checked on its own, or nil where one fails. Every argument is checked, so each
-    /// one's errors are reported, before any failure fails the call. `check` checks each value on its own.
-    private func prechecked(
-        _ arguments: [Argument], checkingEach check: (Expr) -> CheckedValue?,
-    ) -> [PrecheckedArgument]? {
-        let values = arguments.map { check($0.value) }
-        let checked = values.compactMap { $0 }
-        // An argument that failed was reported, and the others' literals are settled for their own errors.
-        guard checked.count == values.count else {
-            expressions.reportSettlingErrors(of: values)
-            return nil
+    /// `arguments`, each with its value checked on its own.
+    private func checked(_ arguments: borrowing [Argument]) -> [CallArgument] {
+        checked(arguments, by: expressions.value(of:))
+    }
+
+    /// `arguments`, each with its value checked by `check`.
+    private func checked(
+        _ arguments: borrowing [Argument],
+        by check: borrowing (Expr) -> CheckedValue?,
+    ) -> [CallArgument] {
+        arguments.map { argument in
+            CallArgument(label: argument.label, location: argument.location, value: check(argument.value))
         }
-        return zip(arguments, checked).map { PrecheckedArgument(label: $0.label, value: $1, range: $0.range) }
     }
 
     /// Checks a call that reaches no function or struct: reports `error`, where there is one, at `range`, and the
     /// errors of each of `arguments`, and returns nil.
     private func reachingNothing(
-        reporting error: ErrorCode?, at range: SourceRange, passing arguments: [some CallArgument],
+        reporting error: consuming ErrorCode?,
+        at range: borrowing SourceLocation,
+        passing arguments: borrowing [CallArgument],
     ) -> CheckedExpr? {
         // A name whose declaration failed comes with no error, since its error was reported there.
-        if let error { errors.report(error, at: range) }
+        if let error {
+            errors.report(error, at: copy range)
+        }
 
-        // The arguments' values are still checked, with no parameter to take them.
-        checkValues(of: arguments)
+        // No parameter takes the arguments, so they settle for their own errors.
+        reportErrors(of: arguments)
         return nil
     }
 
     /// Checks a call of one of `candidates`, which the source names as `name`, that passes `arguments`. A method
     /// among them is called on `receiver`, which a call that can reach one gives.
-    private func call(among candidates: [Signature], named name: String, passing arguments: [some CallArgument],
-                      in range: SourceRange, receiver: TypedPlace? = nil) -> CheckedExpr? {
+    func call(
+        among candidates: borrowing [Signature],
+        named name: borrowing String,
+        passing arguments: borrowing [CallArgument],
+        in range: borrowing SourceLocation,
+        receiver: consuming TypedPlace? = nil,
+    ) -> CheckedExpr? {
         // A call whose arguments fit no candidate was reported.
-        guard let match = match(arguments, among: candidates, named: name, in: range) else { return nil }
-        if match.signature.isUnsafe { expressions.requireUnsafe(for: match.signature.labeledName, at: range) }
+        guard let match = match(arguments, among: candidates, named: name, in: range) else {
+            return nil
+        }
+
+        // Report a function that needs `unsafe` where the call isn't in any.
+        if match.signature.isUnsafe {
+            expressions.requireUnsafe(for: match.signature.labeledName, at: range)
+        }
 
         // A result type that isn't known was reported in the function that gives it, or here as a cycle, and a
         // receiver the method can't take as it takes `self` was reported.
-        guard let result = expressions.file.result(of: match.signature, calledAt: range),
-              let target = target(of: match.signature, on: receiver) else { return nil }
-        let call = target.call(passing: match.arguments, to: match.signature.parameters, returning: result,
-                               among: declarations.types)
-        return CheckedExpr(kind: call, type: result, range: range)
+        guard let result = expressions.module.result(of: match.signature, calledAt: range),
+              let target = target(of: match.signature, on: receiver) else {
+            return nil
+        }
+
+        // Give the value that the call makes.
+        let call = target.call(
+            passing: match.arguments,
+            to: match.signature.parameters,
+            returning: result,
+            among: declarations.types,
+        )
+        return CheckedExpr(kind: call, type: result, range: copy range)
     }
 
     /// What a call of the function `signature` declares does: for a method, a call with `receiver` passed as the
     /// method takes `self`, or nil after reporting a receiver it can't take so.
-    private func target(of signature: Signature, on receiver: TypedPlace?) -> CallTarget? {
-        guard case .methods(_, let convention) = signature.namespace else { return signature.target }
+    private func target(of signature: borrowing Signature, on receiver: consuming TypedPlace?) -> CallTarget? {
+        // A function that isn't a method takes no receiver.
+        guard case .methods(_, let convention) = signature.namespace else {
+            return signature.target
+        }
         guard let receiver, case .callee(.function(let id)) = signature.target else {
             preconditionFailure("only a call that names a receiver, or a body with a 'self', reaches a method")
         }
+
+        // Pass the receiver as the method takes `self`.
         let passed = receiverArgument(passing: receiver, as: convention)
         return passed.map { .structMethod(id, receiver: $0, receiverType: receiver.type) }
     }
@@ -386,9 +613,12 @@ struct CallChecker {
     /// `convention`, or nil after reporting a receiver it can't take so: a place that can't change, for a `mutating`
     /// method, and a part of a temporary.
     private func receiverArgument(
-        passing receiver: TypedPlace, as convention: ParameterConvention,
+        passing receiver: consuming TypedPlace,
+        as convention: borrowing ParameterConvention,
     ) -> CheckedArgument? {
+        // Take the receiver's place and type apart.
         let (place, type) = receiver
+
         // A temporary is a receiver whole alone: a part of one is no place a method reaches. A `mutating` call on one
         // is left to the changeability check below, whose error says why changing a temporary does nothing.
         if place.liesInTemporary, !place.steps.isEmpty, convention != .mutable {
@@ -396,6 +626,7 @@ struct CallChecker {
             return nil
         }
 
+        // Pass the place the way the method takes `self`.
         switch convention {
         // A plain method borrows the place, which may be a temporary that ends with the statement.
         case .borrowed:
@@ -403,9 +634,8 @@ struct CallChecker {
 
         // A `mutating` method changes the place where it is, so the place must be changeable.
         case .mutable:
-            let rules = MutablyLentPlaceRules(expressions: expressions, isLentForAddress: false)
-            if let (refusal, range) = rules.refusal(toLend: receiver) {
-                errors.report(refusal, at: range)
+            if let refusal = expressions.refusal(of: .lend, to: place) {
+                errors.report(refusal.error, at: refusal.range)
                 return nil
             }
             return .mutable(place)
@@ -413,35 +643,51 @@ struct CallChecker {
         // A `consuming` method takes the value: a temporary's whole, or one moved out of the place, which the
         // ownership checks refuse where the place can't be moved from.
         case .owned:
-            if place.steps.isEmpty, case .temporary(let value) = place.root { return .owned(value) }
+            if place.steps.isEmpty, case .temporary(let value) = place.root {
+                return .owned(value)
+            }
             return .owned(CheckedExpr(kind: .consume(place), type: type, range: place.range))
         }
     }
 
-    /// The value of `arguments` where they are one unlabeled integer literal, or nil where they are anything else.
-    private func soleLiteral(of arguments: [Argument]) -> Expr? {
-        guard arguments.count == 1, arguments[0].label == nil else { return nil }
-        return switch arguments[0].value.kind {
-        case .intLiteral, .negativeIntLiteral: arguments[0].value
-        default: nil
+    /// Returns the integer literal passed as the only unlabeled argument.
+    private func soleLiteral(of arguments: borrowing [Argument]) -> Expr? {
+        // Any other arguments pass no sole literal.
+        guard arguments.count == 1, let argument = arguments.first, argument.label == nil else {
+            return nil
         }
+
+        // The argument counts only where it is an integer literal.
+        return argument.value.isIntegerLiteral ? argument.value : nil
     }
 
     /// Checks `literal` as a value of `type`, which the call at `range` makes it.
-    private func literal(_ literal: Expr, as type: RayoType, in range: SourceRange) -> CheckedExpr? {
+    private func literal(
+        _ literal: borrowing Expr,
+        as type: consuming RayoType,
+        in range: consuming SourceLocation,
+    ) -> CheckedExpr? {
         // A literal that the type can't hold was reported.
-        guard let value = expressions.check(literal, expecting: Expectation(type, at: .operand)) else { return nil }
+        guard let value = expressions.check(literal, expecting: Expectation(copy type, at: .operand)) else {
+            return nil
+        }
+
+        // The call is the literal's value, at the call's own range.
         return CheckedExpr(kind: value.kind, type: type, range: range)
     }
 
     /// The one of `candidates`, which the source names as `name`, that `arguments` fit, with the arguments checked
     /// against its parameters.
-    private func match(_ arguments: [some CallArgument], among candidates: [Signature], named name: String,
-                       in range: SourceRange) -> Match? {
+    private func match(
+        _ arguments: borrowing [CallArgument],
+        among candidates: borrowing [Signature],
+        named name: borrowing String,
+        in range: borrowing SourceLocation,
+    ) -> Match? {
         switch candidates.count {
-        // Without a candidate, the arguments are checked for their own errors.
+        // Without a candidate, the arguments settle for their own errors.
         case 0:
-            checkValues(of: arguments)
+            reportErrors(of: arguments)
             return nil
 
         // One candidate is the call's, if the arguments fit its parameters.
@@ -456,14 +702,18 @@ struct CallChecker {
 
     /// Checks `arguments` against `signature`'s parameters, in order, reporting each mismatch. An error names the
     /// signature as `name`, the way the call writes it.
-    private func check(_ arguments: [some CallArgument], against signature: Signature, named name: String,
-                       in range: SourceRange) -> [CheckedExpr]? {
+    private func check(
+        _ arguments: borrowing [CallArgument],
+        against signature: borrowing Signature,
+        named name: borrowing String,
+        in range: borrowing SourceLocation,
+    ) -> [CheckedExpr]? {
         // A call that passes too few or too many arguments fails, though each argument's own errors are reported.
         let parameters = signature.parameters
         guard arguments.count == parameters.count else {
             let takes = ArgumentCount(parameters.count)
-            errors.report(.argumentCount(name: name, takes: takes, passes: arguments.count), at: range)
-            checkValues(of: arguments)
+            errors.report(.argumentCount(name: copy name, takes: takes, passes: arguments.count), at: copy range)
+            reportErrors(of: arguments)
             return nil
         }
 
@@ -474,35 +724,38 @@ struct CallChecker {
     }
 
     /// Checks `argument`'s label and value against `parameter`, of the function the call names as `name`.
-    private func check(_ argument: some CallArgument, against parameter: Parameter, of name: String) -> CheckedExpr? {
-        // A label other than the parameter's is reported, and fails the argument once its value is checked.
+    private func check(
+        _ argument: borrowing CallArgument,
+        against parameter: borrowing Parameter,
+        of name: borrowing String,
+    ) -> CheckedExpr? {
+        // A label other than the parameter's is reported, and fails the argument once its value settles.
         let isLabeledRight = argument.label == parameter.label
         if !isLabeledRight {
             let expected = ArgumentLabel(parameter.label)
-            errors.report(.argumentLabel(expected: expected, found: ArgumentLabel(argument.label)), at: argument.range)
+            let found = ArgumentLabel(argument.label)
+            errors.report(.argumentLabel(expected: expected, found: found), at: argument.location)
         }
 
-        // A parameter whose type isn't known was reported where it is declared; the value is checked on its own.
+        // A parameter whose type isn't known was reported where it is declared; the value settles on its own.
         guard let expected = parameter.expectation(calledAs: name, isBorrowedByOverload: false) else {
-            argument.reportErrors(by: expressions)
+            expressions.reportSettlingErrors(of: [argument.value])
             return nil
         }
-        let value = argument.checked(expecting: expected, by: expressions)
+        let value = argument.settled(expecting: expected, by: expressions)
         return isLabeledRight ? value : nil
     }
 
     /// The one of `candidates`, which the source names as `name`, whose labels and parameter types `arguments` fit,
     /// with the arguments settled to its parameters' types.
-    private func pick(among candidates: [Signature], named name: String, for arguments: [some CallArgument],
-                      in range: SourceRange) -> Match? {
-        // Check each argument on its own, since the candidate that takes it isn't known yet, so an untyped one stays
-        // untyped.
-        let checked = arguments.map { $0.uncheckedValue(by: expressions) }
-        let values = checked.compactMap { $0 }
-        // An argument that failed was reported, and without it no candidate can be picked. The other arguments'
-        // literals are settled to their default types, for their own errors.
-        guard values.count == arguments.count else {
-            expressions.reportSettlingErrors(of: checked)
+    private func pick(
+        among candidates: borrowing [Signature],
+        named name: borrowing String,
+        for arguments: borrowing [CallArgument],
+        in range: borrowing SourceLocation,
+    ) -> Match? {
+        // Where an argument failed, no candidate can be picked.
+        guard let values = values(of: arguments) else {
             return nil
         }
 
@@ -510,16 +763,28 @@ struct CallChecker {
         let labels = arguments.map(\.label)
         let fitting = fitting(candidates, passing: labels, values)
         let (remaining, takeWrittenReferences) = remaining(of: fitting, passing: values)
+
         // No candidate fits, which is reported with the arguments' types.
         guard !remaining.isEmpty else {
             reportNoMatch(of: name, labels: labels, values: values, in: range)
             return nil
         }
-        // Several fit, each owning a `&` argument. A failed candidate was reported, so `chosen` passes over it.
-        if !takeWrittenReferences, remaining.count > 1, !remaining.contains(where: \.hasFailed) {
+
+        // A parameter whose type failed fits any argument, and an enum fits a case that failed in it. So where several
+        // fit, one of them may do so only for a failure, which was reported where it is, and none is the call's.
+        if remaining.count > 1,
+           remaining.contains(where: { $0.hasFailed || $0.passesFailedMember(among: values, in: declarations) }) {
+            errors.bodies.taint()
+            expressions.reportSettlingErrors(of: values)
+            return nil
+        }
+
+        // Several fit, each owning a `&` argument.
+        if !takeWrittenReferences, remaining.count > 1 {
             reportMiswritten(values, among: remaining, named: name, labels: labels, in: range)
             return nil
         }
+
         // Where several fit and none of them is the call's, the arguments' literals are settled for their own errors.
         guard let chosen = chosen(among: remaining, for: values, named: name, in: range) else {
             expressions.reportSettlingErrors(of: values)
@@ -536,44 +801,56 @@ struct CallChecker {
 
         // The chosen candidate's parameters settle the untyped arguments, and take each argument as it fits them.
         let settled = zip(values, expectations).compactMap { expressions.settled($0, expecting: $1) }
+
         // An argument that failed to settle to its parameter's type was reported.
-        guard settled.count == values.count else { return nil }
+        guard settled.count == values.count else {
+            return nil
+        }
         return (chosen, settled)
     }
 
-    /// The candidate of `remaining` that a call passing `values` reaches. Reports a call that several fit, naming them
-    /// as `name`, unless one of them failed, which was reported where it is declared.
-    private func chosen(among remaining: [Signature], for values: [CheckedValue], named name: String,
-                        in range: SourceRange) -> Signature? {
+    /// The candidate of `remaining`, none of which failed, that a call passing `values` reaches. Reports a call that
+    /// several fit, naming them as `name`.
+    private func chosen(
+        among remaining: borrowing [Signature],
+        for values: borrowing [CheckedValue],
+        named name: borrowing String,
+        in range: borrowing SourceLocation,
+    ) -> Signature? {
         // A candidate that alone remains is the call's.
-        if remaining.count == 1 { return remaining[0] }
-
-        // A parameter whose type failed to resolve fits any argument, so several remain; that failure was reported
-        // where the function is declared.
-        if remaining.contains(where: \.hasFailed) { return nil }
+        if remaining.count == 1 {
+            return remaining[0]
+        }
 
         // Of several, the one that alone takes each untyped argument as its default type is the call's, so `f(1)`
         // takes an `Int` as `let x = 1` does.
-        let defaulting = remaining.filter { $0.givesDefaultTypes(to: values) }
-        if defaulting.count == 1 { return defaulting[0] }
+        let defaulting = (copy remaining).filter { $0.givesDefaultTypes(to: values) }
+        if defaulting.count == 1 {
+            return defaulting[0]
+        }
 
         // Of several still, the one declared nearest the call is the call's, so a struct's static function beats a
         // program's function in the struct's own bodies.
-        let tied = defaulting.isEmpty ? remaining : defaulting
+        let tied = defaulting.isEmpty ? copy remaining : defaulting
         let nearest = tied.map(\.namespace.nearness).min()
         let nearestTied = tied.filter { $0.namespace.nearness == nearest }
-        if nearestTied.count == 1 { return nearestTied[0] }
+        if nearestTied.count == 1 {
+            return nearestTied[0]
+        }
 
         // Otherwise an argument that waits for a type fits more than one of the functions.
-        errors.report(.ambiguousCall(name: name), at: range)
+        errors.report(.ambiguousCall(name: copy name), at: copy range)
         return nil
     }
 
     /// What each of `chosen`'s parameters expects of its argument, where the call names the function as `name`. Each
     /// notes whether one of `fitting`, the candidates the arguments fit, borrows the argument. A parameter whose type
     /// isn't known expects nothing, and is left out.
-    private func expectations(of chosen: Signature, named name: String,
-                              among fitting: [Signature]) -> [Expectation] {
+    private func expectations(
+        of chosen: borrowing Signature,
+        named name: borrowing String,
+        among fitting: borrowing [Signature],
+    ) -> [Expectation] {
         chosen.parameters.indices.compactMap { index in
             let isBorrowedByOverload = fitting.contains { $0.parameters[index].convention == .borrowed }
             return chosen.parameters[index].expectation(calledAs: name, isBorrowedByOverload: isBorrowedByOverload)
@@ -582,13 +859,18 @@ struct CallChecker {
 
     /// The candidates whose labels a call passing `labels` and `values` matches, in order, and whose parameter types
     /// the values fit.
-    private func fitting(_ candidates: [Signature], passing labels: [String?],
-                         _ values: [CheckedValue]) -> [Signature] {
+    private func fitting(
+        _ candidates: borrowing [Signature],
+        passing labels: borrowing [String?],
+        _ values: borrowing [CheckedValue],
+    ) -> [Signature] {
         // Keep the candidates whose labels the arguments match, in order.
-        let labeled = candidates.filter { $0.takesLabels(labels) }
+        let labeled = (copy candidates).filter { $0.takesLabels(labels) }
+
         // Keep those that the typed arguments fit, so that an untyped argument is offered only the parameters of the
         // candidates the typed ones leave.
         let typedFit = labeled.filter { $0.takes(values, in: declarations, where: { $0.type != nil }) }
+
         // Each untyped argument takes each remaining candidate's parameter type, and a candidate it doesn't fit drops
         // out.
         return typedFit.filter { $0.takes(values, in: declarations, where: { $0.type == nil }) }
@@ -596,16 +878,21 @@ struct CallChecker {
 
     /// The ones of `fitting`, the candidates whose labels and types `values` fit, that the call can reach, and
     /// whether they take its `&` arguments.
-    private func remaining(of fitting: [Signature],
-                           passing values: [CheckedValue]) -> (candidates: [Signature], takeWrittenReferences: Bool) {
+    private func remaining(
+        of fitting: borrowing [Signature],
+        passing values: borrowing [CheckedValue],
+    ) -> (candidates: [Signature], takeWrittenReferences: Bool) {
         // A candidate drops out where it borrows for change an argument written without `mutable`, or the other way
         // round; where all do, all stay, so the one reached reports how to write its arguments.
-        let mutableLendsFit = fitting.filter { $0.takesMutableLends(in: values) }
-        let mutableFit = mutableLendsFit.isEmpty ? fitting : mutableLendsFit
+        let mutableLendsFit = (copy fitting).filter { $0.takesMutableLends(in: values) }
+        let mutableFit = mutableLendsFit.isEmpty ? copy fitting : mutableLendsFit
+
         // A candidate that owns a `&` argument drops out; where all do, all stay, so the one reached reports how to
         // write it.
         let takingReferences = mutableFit.filter { $0.takesReferences(in: values) }
-        guard !takingReferences.isEmpty else { return (mutableFit, false) }
+        guard !takingReferences.isEmpty else {
+            return (mutableFit, false)
+        }
 
         // A candidate that needs a conversion, a bare place lent or a value widened, drops out where another needs
         // none.
@@ -616,39 +903,63 @@ struct CallChecker {
 
     /// Whether each value counts as a shared reference when choosing among candidates. A value that every candidate
     /// takes the same way counts as they take it, since how they take it tells none apart.
-    private func countedAsReferences(_ values: [CheckedValue], by candidates: [Signature]) -> [Bool] {
+    private func countedAsReferences(
+        _ values: borrowing [CheckedValue],
+        by candidates: borrowing [Signature],
+    ) -> [Bool] {
         values.indices.map { index in
+            // Where every candidate takes the value the same way, it counts as they take it.
             let conventions = Set(candidates.map { $0.parameters[index].convention })
-            if conventions.count == 1 { return conventions.first == .borrowed }
+            if conventions.count == 1 {
+                return conventions.first == .borrowed
+            }
+
+            // Otherwise the value counts as what it is.
             return values[index].lendsPlace || holdsSharedReference(values[index])
         }
     }
 
     /// Whether `value` is a local that holds a shared reference, or an `if` or a block that ends in them.
-    private func holdsSharedReference(_ value: CheckedValue) -> Bool {
-        switch value {
-        case .waiting(let bare as BarePlace): namesSharedReference(bare.place)
-        case .waiting(let ifValue as IfValue): endsInSharedReferences(ifValue)
-        case .waiting(let block as BlockValue): holdsSharedReference(block.value)
-        case .typed, .waiting: false
+    private func holdsSharedReference(_ value: borrowing CheckedValue) -> Bool {
+        switch copy value {
+        case .waiting(let bare as BarePlace):
+            namesSharedReference(bare.place)
+        case .waiting(let branched as BranchedValue):
+            endsInSharedReferences(branched)
+        case .waiting(let block as BlockValue):
+            holdsSharedReference(block.value)
+        case .typed, .waiting:
+            false
         }
     }
 
     /// Whether `place` is a whole local that holds a shared reference.
-    private func namesSharedReference(_ place: CheckedPlace) -> Bool {
-        guard place.steps.isEmpty, let local = place.local else { return false }
+    private func namesSharedReference(_ place: borrowing CheckedPlace) -> Bool {
+        // A part of a local, or a place outside one, isn't a whole local.
+        guard place.steps.isEmpty, let local = place.local else {
+            return false
+        }
+
+        // The local's kind tells what it holds.
         return expressions.names[local].kind.holdsSharedReference
     }
 
-    /// Whether every branch of `ifValue` that runs to its end ends in a shared reference.
-    private func endsInSharedReferences(_ ifValue: IfValue) -> Bool {
-        let reached = ifValue.ends.filter(\.isReached)
+    /// Whether every branch of `branched` that runs to its end ends in a shared reference.
+    private func endsInSharedReferences(_ branched: borrowing BranchedValue) -> Bool {
+        // Look only at the branches that run to their end, of which there must be one.
+        let reached = branched.reachedEnds
         return !reached.isEmpty && reached.allSatisfy { $0.value.map(holdsSharedReference) ?? false }
     }
 
     /// Reports `values`, which several of `candidates` fit by type though each owns a `&` argument.
-    private func reportMiswritten(_ values: [CheckedValue], among candidates: [Signature], named name: String,
-                                  labels: [String?], in range: SourceRange) {
+    private func reportMiswritten(
+        _ values: borrowing [CheckedValue],
+        among candidates: borrowing [Signature],
+        named name: borrowing String,
+        labels: borrowing [String?],
+        in range: borrowing SourceLocation,
+    ) {
+        // Candidates that take the arguments in different ways can't tell how to write them.
         let conventions = candidates[0].parameters.map(\.convention)
         guard candidates.allSatisfy({ $0.parameters.map(\.convention) == conventions }) else {
             reportNoMatch(of: name, labels: labels, values: values, in: range)
@@ -663,12 +974,17 @@ struct CallChecker {
         for (value, expected) in zip(values, expectations) {
             _ = expressions.settled(value, expecting: expected)
         }
-        errors.taints.taint()
+        errors.bodies.taint()
     }
 
     /// Reports a call of `name` whose arguments, with `labels` and `values`, fit none of its functions, unless an
     /// untyped argument reports an error as it settles to its default type, which is reported in its place.
-    private func reportNoMatch(of name: String, labels: [String?], values: [CheckedValue], in range: SourceRange) {
+    private func reportNoMatch(
+        of name: borrowing String,
+        labels: borrowing [String?],
+        values: borrowing [CheckedValue],
+        in range: borrowing SourceLocation,
+    ) {
         // Each untyped argument takes its default type, which the error names it by.
         let reportedBefore = errors.list.count
         let types = values.compactMap { spelledType(of: $0) }
@@ -676,25 +992,33 @@ struct CallChecker {
         // An argument that reports an error as it settles, such as a literal its default type can't hold, is the
         // error in place of the mismatch. The call still fails, so its body is tainted.
         guard types.count == values.count, errors.list.count == reportedBefore else {
-            errors.taints.taint()
+            errors.bodies.taint()
             return
         }
+
+        // Report the mismatch with the arguments as the call writes them.
         let typed = values.indices.map {
             (label: labels[$0], type: types[$0], convention: writtenConvention(of: values[$0]))
         }
-        errors.report(.noMatchingFunction(name: name, arguments: spelling(of: typed)), at: range)
+        errors.report(.noMatchingFunction(name: copy name, arguments: spelling(of: typed)), at: copy range)
     }
 
     /// The type an error naming the call's arguments spells `value` by, or nil where it fails to settle, which is
     /// reported. A `&` or a `mutable` takes its place's type, since no parameter settles it.
-    private func spelledType(of value: CheckedValue) -> RayoType? {
-        if value.lendsPlace || value.lendsForChange, let type = value.type { return type }
-        return expressions.settled(value, toward: nil, at: .operand)?.type
+    private func spelledType(of value: borrowing CheckedValue) -> RayoType? {
+        // Name a lent place by its own type.
+        let lendsForChange = value.lendsForChange
+        if value.lendsPlace || lendsForChange, let type = value.type {
+            return type
+        }
+
+        // Settle any other value to its default type.
+        return expressions.settled(copy value, toward: nil, at: .operand)?.type
     }
 
     /// The convention of a parameter that takes `value` as the source writes it: one that borrows for change for a
     /// `mutable`, one that borrows for a `&`, and one that owns for anything else.
-    private func writtenConvention(of value: CheckedValue) -> ParameterConvention {
+    private func writtenConvention(of value: borrowing CheckedValue) -> ParameterConvention {
         if value.lendsForChange {
             .mutable
         } else if value.lendsPlace {
@@ -704,15 +1028,28 @@ struct CallChecker {
         }
     }
 
-    /// Checks the values of `arguments` for their own errors, where no function's parameters take them.
-    private func checkValues(of arguments: [some CallArgument]) {
-        for argument in arguments {
-            argument.reportErrors(by: expressions)
+    /// The values of `arguments`, or nil where one failed, which was reported. The others then settle on their own, for
+    /// their own errors.
+    private func values(of arguments: borrowing [CallArgument]) -> [CheckedValue]? {
+        // Settle the values that are left where one failed.
+        let values = arguments.compactMap(\.value)
+        guard values.count == arguments.count else {
+            reportErrors(of: arguments)
+            return nil
         }
+
+        // Every argument has its value.
+        return values
+    }
+
+    /// Reports the errors that the values of `arguments` give as they settle, where no function's parameters take them.
+    private func reportErrors(of arguments: borrowing [CallArgument]) {
+        expressions.reportSettlingErrors(of: arguments.map(\.value))
     }
 
     /// The arguments as an error writes them.
-    private func spelling(of arguments: [TypedArgument]) -> String {
+    private func spelling(of arguments: borrowing [TypedArgument]) -> String {
+        // Write each argument's label, its reference mark and its type.
         let written = arguments.map { argument in
             let label = argument.label.map { "\($0): " } ?? ""
             return label + argument.convention.reference + "\(expressions.typeName(of: argument.type))"

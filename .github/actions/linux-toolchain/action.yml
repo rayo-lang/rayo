@@ -1,13 +1,7 @@
 name: Set up the Linux toolchain
 description: >-
-  Installs LLVM, clang and LLD from apt.llvm.org in Swift's Ubuntu container, with any other packages a job names,
-  from packages that only a push to main caches.
-
-inputs:
-  packages:
-    description: The Ubuntu packages a job needs besides LLVM's, separated by spaces.
-    required: false
-    default: ""
+  Installs LLVM, clang and LLD from apt.llvm.org in Swift's Ubuntu container.
+  Only pushes to main populate the package cache.
 
 outputs:
   llvm-version:
@@ -22,15 +16,10 @@ runs:
     - name: Name the packages' cache
       id: image
       shell: bash
-      env:
-        PACKAGES: ${{ inputs.packages }}
       run: |
         revision=1
         packages=$(dpkg-query -W -f='${Package}=${Version}\n' | git hash-object --stdin | cut -c 1-16)
         key="llvm-$LLVM_MAJOR_VERSION-noble-$packages-r$revision"
-        if [ -n "$PACKAGES" ]; then
-          key+="-with-$(printf '%s' "$PACKAGES" | tr -s ' ' '-')"
-        fi
         echo "key=$key" >> "$GITHUB_OUTPUT"
         echo "path=/var/cache/rayo-llvm" >> "$GITHUB_OUTPUT"
     - name: Restore the packages
@@ -46,7 +35,6 @@ runs:
         # The fingerprint apt.llvm.org publishes for the key that signs its packages.
         LLVM_KEY_FINGERPRINT: 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
         CACHED: ${{ steps.image.outputs.path }}
-        PACKAGES: ${{ inputs.packages }}
       run: |
         # Fetch Ubuntu's packages from Azure's mirror of the archive rather than archive.ubuntu.com, which has
         # stalled for minutes at a time from GitHub's runners. A server that stalls fails the step within
@@ -69,7 +57,7 @@ runs:
           exit 1
         fi
 
-        # Fetch LLVM's packages and the job's, with what the container lacks, into the cached directory.
+        # Cache the LLVM packages and their missing dependencies.
         # The pin names only LLVM's major release, since apt.llvm.org serves only its newest build.
         suite="llvm-toolchain-noble-$LLVM_MAJOR_VERSION"
         echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/noble/ $suite main" \
@@ -77,10 +65,9 @@ runs:
         apt-get update
         mkdir -p "$CACHED/partial"
         version="1:$LLVM_MAJOR_VERSION.1.*"
-        # The packages are words, split where they have spaces.
         apt-get install -y --no-install-recommends --download-only -o Dir::Cache::Archives="$CACHED" \
           "llvm-$LLVM_MAJOR_VERSION-dev=$version" "clang-$LLVM_MAJOR_VERSION=$version" \
-          "lld-$LLVM_MAJOR_VERSION=$version" $PACKAGES
+          "lld-$LLVM_MAJOR_VERSION=$version"
         rm -rf "$CACHED/partial" "$CACHED/lock"
     - name: Install the packages
       id: llvm

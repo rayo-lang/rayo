@@ -1,67 +1,86 @@
 import RayoSource
 
-/// An error or a warning in a program, where it is, and the other places that explain it, each under a label.
+/// A compiler error or warning, with source locations when it refers to the input.
 public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
-    /// A place a diagnostic points to beside its own, and the label that says what happened there.
-    public struct LabeledRange: Sendable, Hashable {
-        public let label: ErrorCode.Label
-        public let range: SourceRange
+    /// A place that explains a diagnostic beside its own, and what happened there.
+    public struct Note: Sendable, Hashable, CustomStringConvertible {
+        /// What happened at a note's place.
+        public enum Kind: String, Sendable, Hashable {
+            case move = "moved here"
+            case borrow = "borrowed here"
+            case mutableBorrow = "mutably borrowed here"
+        }
 
-        public init(_ label: ErrorCode.Label, at range: SourceRange) {
-            self.label = label
+        public let kind: Kind
+        public let range: SourceLocation
+
+        public init(_ kind: consuming Kind, at range: consuming SourceLocation) {
+            self.kind = kind
             self.range = range
+        }
+
+        public var description: String {
+            "\(range.start): note: \(kind.rawValue)"
         }
     }
 
     public let code: ErrorCode
     public let severity: Severity
-    public let range: SourceRange
+    /// Compiler failures that affect the whole build have no source location.
+    public let range: SourceLocation?
     /// The other places that explain the diagnostic, in the order a reader goes through them.
-    public let labeledRanges: [LabeledRange]
+    public let notes: [Note]
 
-    /// A diagnostic of `code` at `range`, with `labeledRanges`, each under a label `code` declares.
-    public init(_ code: ErrorCode, at range: SourceRange, labeling labeledRanges: [LabeledRange] = []) {
-        self.init(code, severity: code.severity, at: range, labeling: labeledRanges)
+    /// Supply a range when the diagnostic refers to a specific part of the source.
+    public init(
+        _ code: consuming ErrorCode,
+        at range: consuming SourceLocation? = nil,
+        notes: consuming [Note] = [],
+    ) {
+        let severity = code.severity
+        self.init(consume code, severity: severity, at: consume range, notes: consume notes)
     }
 
-    /// A diagnostic as `init(_:at:labeling:)` makes it, but with `severity` in place of its code's.
-    init(_ code: ErrorCode, severity: Severity, at range: SourceRange, labeling labeledRanges: [LabeledRange] = []) {
-        let labels = code.labels
-        precondition(labeledRanges.allSatisfy { labels[$0.label] != nil }, "\(code) declares no such label")
+    /// Override the default severity while retaining the code's message.
+    init(
+        _ code: consuming ErrorCode,
+        severity: consuming Severity,
+        at range: consuming SourceLocation?,
+        notes: consuming [Note] = [],
+    ) {
         self.code = code
         self.severity = severity
         self.range = range
-        self.labeledRanges = labeledRanges
+        self.notes = notes
     }
 
-    public var description: String { "\(range.start): \(severity)[\(code.identifier)]: \(code.message)" }
-
-    /// Each labeled place, as its position and its label's text, in order.
-    public var notes: [String] {
-        labeledRanges.map(note(of:))
+    public var description: String {
+        let origin = range?.start.description ?? "rayoc"
+        return "\(origin): \(severity)[\(code.identifier)]: \(code.message)"
     }
 
-    /// The diagnostic, then each labeled place, as a line that starts with the path of the file it lies in, which
-    /// `paths` gives.
+    /// Prefix source locations with their paths and leave compiler failures unqualified.
     public func lines(in paths: SourcePaths) -> [String] {
-        let notes = labeledRanges.map { "\(paths[$0.range.file]):\(note(of: $0))" }
-        return ["\(paths[range.file]):\(description)"] + notes
-    }
-
-    /// The note of `labeled`, as its position and its label's text.
-    private func note(of labeled: LabeledRange) -> String {
-        // The initializer checked that the code declares each label.
-        "\(labeled.range.start): note: \(code.labels[labeled.label]!)"
+        // Each note carries its own location, independent of the main message.
+        let message = range.map { "\(paths[$0.file]):\(description)" } ?? description
+        return [message] + notes.map { "\(paths[$0.range.file]):\($0)" }
     }
 }
 
 extension Array where Element == Diagnostic {
-    /// The diagnostics by where they start in the source, file by file, the compiled file's first, and those that
-    /// start at one place in the order they come in.
+    /// Sort by file and position, keeping compiler failures last and ties in reporting order.
     public var inSourceOrder: [Diagnostic] {
         enumerated().sorted { a, b in
-            let (rangeA, rangeB) = (a.element.range, b.element.range)
-            return (rangeA.file, rangeA.start, a.offset) < (rangeB.file, rangeB.start, b.offset)
+            switch (a.element.range, b.element.range) {
+            case (let lhs?, let rhs?):
+                (lhs.file, lhs.start, a.offset) < (rhs.file, rhs.start, b.offset)
+            case (_?, nil):
+                true
+            case (nil, _?):
+                false
+            case (nil, nil):
+                a.offset < b.offset
+            }
         }.map(\.element)
     }
 }

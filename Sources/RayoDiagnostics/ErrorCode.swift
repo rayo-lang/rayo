@@ -29,7 +29,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(103, error: "the '}' has no matching '{'")
     case unmatchedBrace
 
-    @Code(104, error: "expected 'func', 'struct' or 'extern' to begin a declaration, found {found}")
+    @Code(104, error: "expected 'func', 'struct', 'enum' or 'extern' to begin a declaration, found {found}")
     case missingDeclaration(found: FoundToken)
 
     @Code(105, error: "expected a newline or ';' after the declaration, found {found}")
@@ -150,15 +150,26 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(144, error: "'{modifier}' is written more than once")
     case repeatedModifier(modifier: String)
 
-    @Code(145, error: "'self' can't label a parameter or an argument, since it names a method's receiver")
-    case selfLabel
+    // 145 is unused, and stays so.
+
+    @Code(146, error: "expected the enum's name, found {found}")
+    case missingEnumName(found: FoundToken)
+
+    @Code(147, error: "expected a case name, found {found}")
+    case missingCaseName(found: FoundToken)
+
+    @Code(148, error: "expected ')' to close the payload, found {found}")
+    case unclosedPayload(found: FoundToken)
+
+    @Code(149, error: "omit the parentheses for a case pattern without payloads")
+    case emptyCasePattern
 
     // MARK: Checking
 
-    // A checking error takes a number from 201 to 299, then from 401 onwards, since ownership errors hold 301 to 399.
-    // When a block fills, name the next one here.
+    // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership
+    // errors hold the rest of 301 to 399.
 
-    @Code(201, error: "the file has no 'main' function, so it can't be built into an executable or run")
+    @Code(201, error: "the module has no 'main' function, so it can't be built into an executable or run")
     case noMain
 
     @Code(202, error: "'{signature}' is declared more than once")
@@ -373,7 +384,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(274, error: "index {index} is out of range for a {type}")
     case indexOutOfRange(index: UInt64, type: TypeName)
 
-    @Code(275, error: "declarations in a struct's body aren't supported")
+    @Code(275, error: "declarations in a type's body aren't supported")
     case unsupportedMember
 
     @Code(276, error: "{type.withArticle} is too large to hold on the stack")
@@ -449,6 +460,33 @@ public enum ErrorCode: Sendable, Hashable {
         "{found.withArticle} doesn't widen to {expected.withArticle}; write '{expected}(…)' to convert it")
     case integerDoesntWiden(found: TypeName, expected: TypeName)
 
+    @Code(320, error: "'when' needs an enum value")
+    case requiresEnum
+
+    @Code(321, error: "'when' leaves out {cases}")
+    case missingCases(cases: String)
+
+    @Code(322, error: "write {marks} as the subject of 'when'")
+    case bareEnumSubject(marks: PlaceMarks)
+
+    @Code(323, error: "the pattern doesn't match a case of '{name}'")
+    case invalidPattern(name: String)
+
+    @Code(324, error: "patterns of one arm must bind the same names with the same types")
+    case differentBindings
+
+    @Code(325, error: "case '{name}' carries no payload, so remove the parentheses")
+    case calledEmptyCase(name: String)
+
+    @Code(326, error: "the payload name '{name}' can't be reassigned")
+    case reassignedPayload(name: String)
+
+    @Code(327, error: "enums without cases aren't supported yet")
+    case unsupportedEmptyEnum
+
+    @Code(328, error: "every arm of 'when' exits, so there is no value to infer a type from")
+    case matchLeavesEveryArm
+
     @Code(401, error: "an 'unsafe' block used for its value needs an expression at its end")
     case valuelessUnsafeBlock
 
@@ -510,7 +548,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(419, error: "{type} has a field and a method both called '{name}'")
     case fieldAndMethodShareName(name: String, type: TypeName)
 
-    @Code(420, error: "'{modifier}' declares a method, so it needs a struct's body")
+    @Code(420, error: "'{modifier}' declares a method, so it needs a type's body")
     case methodModifierOutsideType(modifier: String)
 
     @Code(421, error: "'{second}' can't be written with '{first}'")
@@ -532,15 +570,24 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(426, error: "'self' names a method's receiver, and a static function has none")
     case selfInStaticFunction
 
+    @Code(427, error: "'{name}' is a method of {type}, not a value")
+    case methodAsValue(name: String, type: TypeName)
+
+    @Code(428, error: "'{name}' is a method of {type}, so it can't change")
+    case assignToMethod(name: String, type: TypeName)
+
+    @Code(429, error: "the 'when' gives {first} in one arm and {second} in another")
+    case armTypesDiffer(first: TypeName, second: TypeName)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")
     case moveFromParameter(name: String)
 
-    @Code(302, error: "'{name}' was moved", labels: ["moved": "moved here"])
+    @Code(302, error: "'{name}' was moved")
     case usedAfterMove(name: String)
 
-    @Code(303, error: "'{name}' may have been moved", labels: ["moved": "moved here"])
+    @Code(303, error: "'{name}' may have been moved")
     case usedAfterMaybeMove(name: String)
 
     @Code(304, error: "'{name}' isn't initialized")
@@ -558,26 +605,23 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(308, error: "the value assigned to '{name}' is never read")
     case unreadValue(name: String)
 
-    @Code(309, error: "'{field}' was moved out of '{name}', so '{name}' can't be used as a whole",
-          labels: ["moved": "moved here"])
+    @Code(309, error: "'{field}' was moved out of '{name}', so '{name}' can't be used as a whole")
     case usedPartlyMoved(name: String, field: String)
 
-    @Code(310, error: "'{field}' may have been moved out of '{name}', so '{name}' can't be used as a whole",
-          labels: ["moved": "moved here"])
+    @Code(310, error: "'{field}' may have been moved out of '{name}', so '{name}' can't be used as a whole")
     case usedMaybePartlyMoved(name: String, field: String)
 
     @Code(311, error:
         "can't move '{field}' out of the borrowed parameter '{parameter}'; write 'copy' before it to take a copy")
     case moveFieldFromParameter(field: String, parameter: String)
 
-    @Code(312, error: "'{name}' can't be used while '{borrowed}' is mutably borrowed",
-          labels: ["borrowed": "mutably borrowed here"])
+    @Code(312, error: "'{name}' can't be used while '{borrowed}' is mutably borrowed")
     case usedWhileMutablyBorrowed(name: String, borrowed: String)
 
-    @Code(313, error: "'{name}' can't change while '{borrowed}' is borrowed", labels: ["borrowed": "borrowed here"])
+    @Code(313, error: "'{name}' can't change while '{borrowed}' is borrowed")
     case changedWhileBorrowed(name: String, borrowed: String)
 
-    @Code(314, error: "'{name}' can't be moved while '{borrowed}' is borrowed", labels: ["borrowed": "borrowed here"])
+    @Code(314, error: "'{name}' can't be moved while '{borrowed}' is borrowed")
     case movedWhileBorrowed(name: String, borrowed: String)
 
     @Code(315, error: "can't move {part}; write 'copy' before it to take a copy")
@@ -595,6 +639,11 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(319, error: "can't move a value out of the place a pointer points to; write 'copy' before it to take a copy")
     case moveFromPointee
+
+    // MARK: Object code
+
+    @Code(901, error: "object code generation failed: {reason}")
+    case emissionFailed(reason: String)
 }
 
 extension ErrorCode {

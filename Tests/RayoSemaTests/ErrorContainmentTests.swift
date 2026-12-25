@@ -3,17 +3,31 @@ import RayoDiagnostics
 import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
+import RayoSyntaxTestSupport
 
 /// The codes of the errors and warnings that checking `source` reports, and whether the checked program holds a body
 /// for its `main`, which the stages after checking would go on to check, or nil where it declares no `main`.
 private func checked(_ source: String) -> (errors: [ErrorCode], mainHasBody: Bool?) {
-    let (file, syntaxErrors) = Parser.parse(source)
-    let (program, checkErrors, _) = Checker.check(file, seeing: standInPrelude, for: .host)
+    let (file, syntaxErrors) = parseSource(source)
+    let (program, checkErrors) = Checker.check(.init([file]), seeing: .init([standInPrelude], named: .std), for: .host)
     let main = program.functions.ids.first { program.functions[$0].name == "main()" }
     return ((syntaxErrors + checkErrors).inSourceOrder.map(\.code), main.map { program.bodies[$0] != nil })
 }
 
 struct ErrorContainmentTests {
+    @Test func `only executable checking requires a main in the source file`() {
+        // Check one source as each product, where only the prelude has a `main`.
+        let input = ParsedModule([parseSource("func helper() {}").file])
+        let std = ParsedModule([parseSource("func main() {}").file], named: .std)
+        let library = Checker.check(input, seeing: std, for: .host, as: .library)
+        let executable = Checker.check(input, seeing: std, for: .host, as: .executable)
+
+        // The prelude's `main` isn't the program's.
+        #expect(library.diagnostics.isEmpty)
+        #expect(executable.diagnostics.map(\.code) == [.noMain])
+        #expect(executable.module.product == .library)
+    }
+
     @Test(arguments: [
         // A function that failed to parse, with its name.
         ("func broken( {\n}", [ErrorCode.missingParameterName(found: .token("{"))]),
@@ -51,6 +65,189 @@ struct ErrorContainmentTests {
         #expect(reported.mainHasBody == false)
     }
 
+    @Test(arguments: [
+        "static if true {\n    DECLARATIONS",
+        "static if false {\n    DECLARATIONS",
+        "static if true {} else {\n    DECLARATIONS",
+        "static if true {\n    DECLARATIONS\n} else if false {}",
+        "static if true {\n    static if true {\n    DECLARATIONS",
+        "static if true {} else if false {\n    DECLARATIONS\n}",
+        "static if true {} else if false {} else {\n    DECLARATIONS\n}",
+        "static if true {} else static false {\n    DECLARATIONS\n}",
+        "static if true {} else static {\n    DECLARATIONS\n}",
+        "static if target.platform = .macOS {\n    DECLARATIONS\n}",
+    ])
+    func `a use of a declaration in a 'static if' that failed to parse reports nothing more`(staticIf: String) {
+        let uses = """
+            func f(_ s: &S) { g(); take(E.a) }
+            func main() { let s = S(); f(&s) }
+
+            """
+        let declarations = "func g() {}\n struct S\n enum E { case a }\n func take(_ e: E) {}"
+        let source = staticIf.replacing("DECLARATIONS", with: declarations)
+        #expect(errors(uses + source) == errors(source))
+        #expect(!errors(source).isEmpty)
+    }
+
+    @Test(arguments: ["enum Broken { case a", "enum Broken\n"])
+    func `a use of an enum that failed to parse reports nothing more`(declaration: String) {
+        let uses = """
+            func take(_ b: &Broken) { when &b { .a {} } }
+            func main() { let b: Broken = .a; take(&b); _ = Broken.a }
+
+            """
+        #expect(errors(uses + declaration) == errors(declaration))
+        #expect(errors(declaration).count == 1)
+    }
+
+    @Test(arguments: [
+        // The type, and a value of it, give a member that failed.
+        "_ = State.go(1)",
+        "_ = State.go",
+        "_ = s.hit(1)",
+        // A case that failed might make a value wherever one of its enum stands.
+        "_ = State.running(speed: 1)",
+        "_ = State.running",
+        "let t: State = .running(speed: 1)\n_ = t",
+        "let t: State = .running\n_ = t",
+        "take(.running(speed: 1))",
+        "take(.running)",
+        "_ = s == .running",
+        // A pattern that names the case binds names that nothing says the type of.
+        "when &s { .running(_) {} else {} }",
+        "when &s { .running(v) where v > 1 { _ = v } .idle {} }",
+        "when &s { State.running(speed: v) { _ = v } else {} }",
+        "when &w { .on(.running(v)) { _ = v } .off {} }",
+        // The other cases are all that a match is known to need.
+        "when &s { .idle {} }",
+        // Nothing says that a value of the enum isn't copyable, or that it is.
+        "when s { .idle {} }",
+        "let t = copy s\n_ = t",
+        "let t = consume s\n_ = t",
+        // A failed function might be what a call means, where a case has its name.
+        "_ = State.idle(a: 1)",
+        "let t: State = .idle(a: 1)\n_ = t",
+    ])
+    func `a use of a member of an enum that failed to parse reports nothing more`(use: String) {
+        let declarations = """
+            enum State {
+                case idle
+                case running(speed: )
+                static func go(a: ) -> Int { 1 }
+                static func idle(a: ) -> State { .idle }
+                func hit(a: ) -> Int { 1 }
+            }
+            enum Wrapper { case on(State), off }
+            func take(_ s: State) { _ = consume s }
+
+            """
+        let reported = errors(declarations + "func f(_ s: State, _ w: Wrapper) {\n\(use)\n}")
+        #expect(reported == errors(declarations))
+        #expect(reported.count == 4)
+    }
+
+    @Test(arguments: [
+        "take(.running(count: 1))",
+        "take(.halted)",
+        "take(if n == 1 { .halted } else { .halted })",
+        "take(unsafe { .halted })",
+        "takeAll([.halted])",
+        "takeAll(.init(repeating: .halted))",
+        "takeWrapped(.on(.halted))",
+        // Each function owns the argument that the call lends.
+        "takeBeside(.halted, &n)",
+    ])
+    func `a call that may pass a case that failed to parse to one of several functions reports nothing more`(
+        call: String,
+    ) {
+        let declarations = """
+            enum State { case idle, running(speed: ), halted(speed: ) }
+            enum Other { case running(count: Int), halted }
+            enum StateWrapper { case on(State), off }
+            enum OtherWrapper { case on(Other), off }
+            func take(_ s: State) { _ = consume s }
+            func take(_ o: Other) { _ = consume o }
+            func takeAll(_ s: [1 of State]) { _ = consume s }
+            func takeAll(_ o: [1 of Other]) { _ = consume o }
+            func takeWrapped(_ s: StateWrapper) { _ = consume s }
+            func takeWrapped(_ o: OtherWrapper) { _ = consume o }
+            func takeBeside(_ s: State, _ n: Int) { _ = consume s }
+            func takeBeside(_ o: Other, _ n: Int) { _ = consume o }
+
+            """
+        let reported = errors(declarations + "func f(_ n: Int) { \(call) }")
+        #expect(reported == errors(declarations))
+        #expect(reported.count == 2)
+    }
+
+    @Test func `an 'if' in a call that fails for another reason isn't asked for the type the call would give it`() {
+        let source = """
+            enum State { case idle, load(Int) }
+            func take(_ s: State, _ n: Int) { _ = consume s }
+            func take(_ s: State, _ b: Bool) { _ = consume s }
+            func f(_ n: Int) { take(if n == 1 { .idle } else { .load(9223372036854775808) }, nope) }
+            """
+        #expect(errors(source) == [.literalDoesntFit(type: "Int"), .notDeclared(name: "nope")])
+    }
+
+    // The target could have had a type that each value fits, so nothing says that a value is wrong.
+    @Test(arguments: [
+        "nope = .off",
+        "nope.mode = .on(1)",
+        "nope += .off",
+        "nope = []",
+        "nope += []",
+        "nope = [.off, 1]",
+        "nope = [[1, 2], .init(repeating: byte)]",
+        "nope = [byte, 300]",
+        "nope = [byte, short]",
+    ])
+    func `a value that waits for the type of a target that failed reports nothing more`(assignment: borrowing String) {
+        let source = "func f(_ byte: UInt8, _ short: UInt16) { \(copy assignment) }"
+        #expect(errors(source) == [.notDeclared(name: "nope")])
+    }
+
+    @Test(arguments: ["hit", "if flag { hit } else { copy hit }", "unsafe { hit }"])
+    func `a place given bare beside a target that failed is still reported`(value: borrowing String) {
+        let source = "struct Hit(var damage: Int)\nfunc f(_ hit: &Hit, _ flag: Bool) { nope = \(copy value) }"
+        let marks = PlaceMarks("hit", mayMove: false, mayLend: false)
+        #expect(errors(source) == [.notDeclared(name: "nope"), .assignmentBorrowsPlace(marks: marks)])
+    }
+
+    @Test(arguments: [
+        "enum State { case idle = 0, running = 1 }",
+        "enum State { case idle(x: Int)), running }",
+        "enum State { case idle(x: Int) -> Int, running }",
+    ])
+    func `a case written before text that belongs to no case leaves the cases after it in use`(declaration: String) {
+        let uses = """
+            func f(_ s: &State) { when &s { .idle {} .running {} } }
+            func main() { let s: State = .running; f(&s); _ = State.running }
+
+            """
+        #expect(errors(uses + declaration) == errors(declaration))
+        #expect(!errors(declaration).isEmpty)
+    }
+
+    @Test func `a use of a case that failed to parse hides no error in its arguments`() {
+        let source = """
+            enum State { case idle, running(speed: ) }
+            func f() {
+                _ = State.running(nope1)
+                let s: State = .running(speed: 9223372036854775808)
+                _ = s
+            }
+            """
+        #expect(errors(source) == [
+            .missingType(found: .token(")")), .notDeclared(name: "nope1"), .literalDoesntFit(type: "Int"),
+        ])
+    }
+
+    @Test(arguments: ["case only(x: )", "case"])
+    func `an enum whose every case failed to parse isn't reported as empty`(line: String) {
+        #expect(errors("enum E {\n    \(line)\n}").count == 1)
+    }
+
     @Test func `no missing 'return' is reported after a statement that failed to parse`() {
         #expect(errors("func main() {}\nfunc f() -> Int {\n    return )\n}") == [
             .missingExpression(found: .token(")")),
@@ -75,22 +272,39 @@ struct ErrorContainmentTests {
     }
 
     @Test(arguments: [
-        // A function that failed before its name, or that is named `main`, may have been `main`.
-        ("func (", true),
-        ("func main( {\n}", true),
-        // So may a `main`, or a function that failed before its name, in a `static if` whose condition failed.
-        ("static if true {\n    func main() {}\n}", true),
-        ("static if true {} else {\n    func () {}\n}", true),
-        // Any other declaration that failed can't have been, and nor can a `main` that parsed.
-        ("func helper( {\n}", false),
-        ("struct main(", false),
+        ("func (", false),
+        ("func main( {\n}", false),
+        ("static if true {\n    func main() {}\n}", false),
+        ("static if true {} else {\n    func () {}\n}", false),
+        ("func helper( {\n}", true),
+        ("extern(c) func main()", true),
+        ("extern(c) func main(", true),
+        ("extern c func main()", true),
+        ("struct main(", true),
         ("func main() {\n    let = 1\n}", false),
-        ("static if true {\n    func helper() {}\n    struct main\n}", false),
+        ("static if true {\n    func helper() {}\n    struct main\n}", true),
+        ("static if target.platform == .macOS {\nfunc main() {}", false),
+        ("static if true {} else if false {\n    func main() {}\n}", false),
+        ("static if 1 {\n    static if true {} else if false {\n        func main() {}\n    }\n}", false),
+        ("static struct main", true),
     ])
-    func `checking says whether a function that failed may have been 'main'`(
-        source: String, mayHaveBeenMain: Bool,
+    func `an executable reports missing main only when earlier errors cannot explain its absence`(
+        source: String, reportsMissingMain: Bool,
     ) {
-        let checked = Checker.check(Parser.parse(source).file, seeing: standInPrelude, for: .host)
-        #expect(checked.mainMayHaveFailed == mayHaveBeenMain)
+        let input = ParsedModule([parseSource(source).file])
+        let checked = Checker.check(input, seeing: .init([standInPrelude], named: .std), for: .host, as: .executable)
+        #expect(checked.diagnostics.contains { $0.code == .noMain } == reportsMissingMain)
+    }
+
+    @Test func `a missing main is reported unless the target takes the branch where the parser may have skipped it`() {
+        let skipped = "static if target.platform == .linux func main() {}"
+        let input = ParsedModule([parseSource("static if target.platform == .macOS {\n\(skipped)\n}").file])
+        let std = ParsedModule([standInPrelude], named: .std)
+
+        for (platform, expected) in [(Target.Platform.macOS, []), (.windows, [ErrorCode.noMain])] {
+            let target = Target(platform: platform, architecture: .arm64)
+            let checked = Checker.check(input, seeing: std, for: target, as: .executable)
+            #expect(checked.diagnostics.map(\.code) == expected, "on \(platform)")
+        }
     }
 }

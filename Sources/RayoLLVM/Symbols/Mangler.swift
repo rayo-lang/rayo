@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// Spells each Rayo function as the symbol its object code knows it by, in Rayo's own scheme. Every type is spelled
 /// alike, by its module, its name and its generic arguments, and a module or a type that the symbol has spelled already
@@ -16,7 +16,7 @@ struct Mangler {
     private var types: [SpelledType: Int] = [:]
 
     /// The symbol of `function`, a function the source writes, such as `.Y4mainF1f0N3std3IntEE` for `main.f(_: Int)`.
-    static func symbol(of function: FunctionDeclaration) -> String {
+    static func symbol(of function: borrowing FunctionDeclaration) -> String {
         var mangler = Mangler()
         mangler.spell(function)
         return prefix + mangler.spelled
@@ -25,38 +25,43 @@ struct Mangler {
     /// Spells the function's owner and its name, then each parameter's label, reference and type, then `E`. A static
     /// function starts with its struct, spelled as a type, and `S`, and a method with its struct and `M`; any other
     /// with its module and `F`.
-    private mutating func spell(_ function: FunctionDeclaration) {
+    private mutating func spell(_ function: borrowing FunctionDeclaration) {
         switch function.owner {
         case .module:
             spell(function.module)
             spelled += "F"
-        case .staticFunction(let owner), .method(let owner):
-            spell(SpelledType(.named(.structure(owner))))
-            let tag = if case .method = function.owner { "M" } else { "S" }
+        case .staticFunction(let owner),
+            .method(let owner):
+            spell(SpelledType(.named(.structure(owner)), in: function.module))
+            let tag = if case .method = function.owner {
+                "M"
+            } else {
+                "S"
+            }
             spelled += tag
         }
         spelled += Self.word(function.ownName)
         for parameter in function.parameters {
             spelled += Self.word(parameter.label ?? "") + parameter.convention.mangledCode
-            spell(SpelledType(parameter.type))
+            spell(SpelledType(parameter.type, in: function.module))
         }
         spelled += "E"
     }
 
     /// Spells `module` as its name, or as a back-reference where the symbol spelled it already.
-    private mutating func spell(_ module: ModuleName) {
-        if let offset = modules[module] {
+    private mutating func spell(_ module: consuming ModuleName) {
+        if let offset = modules[copy module] {
             spelled += Self.backReference(to: offset)
         } else {
-            modules[module] = spelled.utf8.count
+            modules[copy module] = spelled.utf8.count
             spelled += Self.word(module.description)
         }
     }
 
     /// Spells `type` as `N`, its module, its name, its generic arguments between `I` and `E`, and `E`, or as a
     /// back-reference where the symbol spelled it already.
-    private mutating func spell(_ type: SpelledType) {
-        if let offset = types[type] {
+    private mutating func spell(_ type: consuming SpelledType) {
+        if let offset = types[copy type] {
             spelled += Self.backReference(to: offset)
             return
         }
@@ -67,7 +72,9 @@ struct Mangler {
         spelled += Self.word(type.name)
         if !type.arguments.isEmpty {
             spelled += "I"
-            for argument in type.arguments { spell(argument) }
+            for argument in type.arguments {
+                spell(argument)
+            }
             spelled += "E"
         }
         spelled += "E"
@@ -75,21 +82,23 @@ struct Mangler {
     }
 
     /// Spells a generic argument: a type, or a value as `K`, the number and `_`.
-    private mutating func spell(_ argument: SpelledType.Argument) {
+    private mutating func spell(_ argument: borrowing SpelledType.Argument) {
         switch argument {
-        case .type(let type): spell(type)
-        case .value(let value): spelled += "K\(value)_"
+        case .type(let type):
+            spell(type)
+        case .value(let value):
+            spelled += "K\(value)_"
         }
     }
 
     /// `text` as its length and then itself, such as `4main`, and an empty one, an unlabeled parameter's label, as `0`.
-    private static func word(_ text: String) -> String {
+    private static func word(_ text: borrowing String) -> String {
         "\(text.utf8.count)\(text)"
     }
 
     /// `B` and the offset, from just after the prefix, of what the symbol spelled there: `_` for 0, and any other
     /// offset less one in base 62, then `_`.
-    private static func backReference(to offset: Int) -> String {
+    private static func backReference(to offset: borrowing Int) -> String {
         "B" + (offset == 0 ? "" : base62(offset - 1)) + "_"
     }
 
@@ -97,7 +106,7 @@ struct Mangler {
     static let base62Digits = Array("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
     /// `number` in base 62, whose digits are `0` to `9`, then `a` to `z`, then `A` to `Z`.
-    private static func base62(_ number: Int) -> String {
+    private static func base62(_ number: consuming Int) -> String {
         let digits = base62Digits
         var remaining = number
         var spelled = ""

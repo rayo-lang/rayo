@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 /// What a program that prints 1 on macOS, 2 on Linux and 3 on Windows prints on the host.
 private let hostNumber: String = {

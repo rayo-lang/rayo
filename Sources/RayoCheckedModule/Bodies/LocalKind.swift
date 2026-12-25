@@ -1,0 +1,43 @@
+/// What declares a local, which decides whether it may change.
+public enum LocalKind: Equatable, Sendable {
+    /// A local assigned at most once on each path, its declaration's value included.
+    case `let`
+    /// A `ref let`, which borrows a place read-only: it sees the place's value without owning it, so it gives up no
+    /// value, and the place can't change or move while the local is used.
+    case refLet
+    /// A mutable match lends a payload by reference. The enum still owns it.
+    case refVar
+    /// A local assigned any number of times.
+    case `var`
+    /// An owned pattern binding can change in place but cannot be rebound.
+    case ownedPayload
+    /// A parameter, which holds the caller's argument as its convention takes it.
+    case parameter(ParameterConvention)
+
+    /// The word the program's text starts the local's declaration with.
+    public var keyword: String {
+        switch self {
+        case .let: "let"
+        case .refLet: "ref"
+        case .refVar: "ref var"
+        case .var: "var"
+        case .ownedPayload: "payload"
+        case .parameter: "param"
+        }
+    }
+
+    /// Whether the local holds a shared reference: a `ref let` or a borrowing parameter.
+    public var holdsSharedReference: Bool {
+        switch self {
+        case .refLet, .parameter(.borrowed): true
+        case .let, .var, .refVar, .ownedPayload, .parameter(.owned), .parameter(.mutable): false
+        }
+    }
+
+    /// `type` as the source declares the local with it: after the reference a parameter takes where the local is one
+    /// that borrows its argument, and on its own otherwise.
+    public func spelling(of type: RayoType) -> String {
+        guard case .parameter(let convention) = self else { return "\(type)" }
+        return convention.spelling(of: type)
+    }
+}

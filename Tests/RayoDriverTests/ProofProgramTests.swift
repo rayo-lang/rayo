@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-import RayoDriver
 
 /// The repository's `examples` directory, found from this file's place in `Tests/RayoDriverTests/`.
 private let examples = URL(fileURLWithPath: #filePath)

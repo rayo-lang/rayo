@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
 
@@ -7,22 +7,25 @@ import RayoSource
 struct ImplicitMember {
     var name: String
     /// Where the source writes the `.` and the name.
-    var nameRange: SourceRange
-    /// The call's arguments, or nil where the member isn't called.
-    var arguments: [PrecheckedArgument]?
+    var nameRange: SourceLocation
+    /// The call's arguments, none of which failed, or nil where the member isn't called.
+    var arguments: [CallArgument]?
     /// Where the source writes the member, with the call's arguments where it is called.
-    var range: SourceRange
+    var range: SourceLocation
 
     /// The values of the call's arguments; none where the member isn't called.
     var argumentValues: [CheckedValue] {
-        arguments?.map(\.value) ?? []
+        arguments?.compactMap(\.value) ?? []
     }
 
-    /// Whether a position that expects `type` takes an implicit member, which only an array's does: of the
-    /// language's implicit members, rayoc builds only an array's `.init(repeating:)`, so another type's are reported
-    /// as unsupported rather than looked up.
-    static func isSupported(in type: RayoType) -> Bool {
-        if case .array = type { true } else { false }
+    /// Whether an expected type, one that `declarations` knows, can supply an array initializer or enum case.
+    static func isSupported(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        // An array has initializers, and an enum has cases.
+        if case .array = copy type {
+            true
+        } else {
+            declarations.types.enumeration(type) != nil
+        }
     }
 }
 
@@ -33,69 +36,165 @@ extension ImplicitMember: TypeWaitingValue {
     /// None, for the same reason.
     var defaultType: RayoType? { nil }
 
-    /// Whether the member makes a value of `type`, among whose members `declarations` finds it: a call of one of the
-    /// type's initializers whose labels and parameter types the call's arguments fit.
-    func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
-        guard Self.isSupported(in: type), let arguments,
-              case .initializers(.overloads(let candidates))? = declarations.member(named: name, of: type)
-        else { return false }
-        let labels = arguments.map(\.label)
+    /// What the member's name finds among the members of `type`, or nil where `type` has none of the name, or where a
+    /// member of it can't be written without the type's name.
+    fileprivate func found(in type: borrowing RayoType, among declarations: borrowing Declarations) -> TypeMember? {
+        // Any other type takes no member without its name.
+        guard Self.isSupported(in: type, among: declarations) else {
+            return nil
+        }
+
+        // Look among the type's own members.
+        return declarations.typeMember(named: name, of: copy type)
+    }
+
+    /// Whether the member, or one that an argument names, may be one that failed.
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        // Find the functions that may take the arguments.
+        let candidates: [Signature]
+        switch found(in: type, among: declarations) {
+        case .failed?:
+            return true
+        case .statics(let statics)?:
+            candidates = statics.enumCase.map { [$0.signature] } ?? []
+        case .initializers(.overloads(let initializers))?:
+            candidates = initializers
+        case .initializers(.primary)?,
+            nil:
+            candidates = []
+        }
+
+        // Look in the arguments, as those functions take them.
+        return candidates.contains { $0.passesFailedMember(among: argumentValues, in: declarations) }
+    }
+
+    /// Whether the arguments fit an enum case or an initializer of the expected type.
+    func fits(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
+        // Find the functions that may take the arguments.
+        let candidates: [Signature]
+        switch found(in: type, among: declarations) {
+        // Nothing says what a member that failed to parse takes.
+        case .failed?:
+            return true
+
+        // A case is called where it has a payload, and only there.
+        case .statics(let statics)?:
+            guard let enumCase = statics.enumCase, enumCase.isEmpty == (arguments == nil) else {
+                return false
+            }
+            candidates = [enumCase.signature]
+
+        // An initializer is always called.
+        case .initializers(.overloads(let initializers))? where arguments != nil:
+            candidates = initializers
+
+        case .initializers?,
+            nil:
+            return false
+        }
+
+        // Fit the arguments to one of the functions the member may call.
+        let labels = arguments?.map(\.label) ?? []
         return candidates.contains {
             $0.takesLabels(labels) && $0.takes(argumentValues, in: declarations, where: { _ in true })
         }
     }
 
-    func settled(toward type: RayoType?, by expressions: ExpressionChecker) -> CheckedExpr? {
-        ImplicitMemberChecker(expressions: expressions).settled(self, toward: type)
+    func settled(toward type: borrowing RayoType?, by expressions: borrowing ExpressionChecker) -> CheckedExpr? {
+        ImplicitMemberChecker(expressions: copy expressions).settled(self, toward: type)
     }
 
     /// Reports the arguments' errors, and not the member's own, whose type the failed expression would have given.
-    func reportErrors(by expressions: ExpressionChecker) {
+    func reportErrors(by expressions: borrowing ExpressionChecker) {
         expressions.reportSettlingErrors(of: argumentValues)
     }
 }
 
 /// Settles an implicit member to the member it names of the type its position expects, as the type's members give
-/// it. Only an array has implicit members, and the one it has is `.init(repeating: value)`, a call of its initializer.
+/// it. The expected type supplies the enum case or array initializer.
 private struct ImplicitMemberChecker {
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.file.errors }
+    private var errors: ErrorList { expressions.module.errors }
 
     /// Settles `member` to the member of `type` it names, reporting it where `type` is nil or has no such member.
-    func settled(_ member: ImplicitMember, toward type: RayoType?) -> CheckedExpr? {
+    func settled(_ member: borrowing ImplicitMember, toward type: borrowing RayoType?) -> CheckedExpr? {
         // A position that gives no type gives no type to find the member in.
-        guard let type else {
+        guard let type = copy type else {
             return failed(member, reporting: .implicitMemberWithoutType(name: member.name), at: member.nameRange)
         }
-        // A type other than an array has no implicit members.
-        guard ImplicitMember.isSupported(in: type) else {
+
+        // Only an enum or an array has members that can be written without naming the type.
+        guard ImplicitMember.isSupported(in: type, among: expressions.module.declarations) else {
             let code = ErrorCode.unsupportedImplicitMember(type: expressions.typeName(of: type))
             return failed(member, reporting: code, at: member.nameRange)
         }
 
-        switch expressions.file.declarations.member(named: member.name, of: type) {
+        // Make a value by what the name finds.
+        switch member.found(in: type, among: expressions.module.declarations) {
+        // A member that failed to parse was reported there, so its use fails, tainting its body.
+        case .failed?:
+            errors.bodies.taint()
+            expressions.reportSettlingErrors(of: member.argumentValues)
+            return nil
+
         // The type's initializers make a value of it.
         case .initializers(let initializers)?:
             return initializerCall(member, of: initializers)
 
-        // A property or a method belongs to a value of the type, so it is no implicit member, nor is a name the type
-        // lacks.
-        case .field?, .count?, .pointee?, .pointerMethod?, nil:
-            let code = ErrorCode.noSuchMember(type: expressions.typeName(of: type), name: member.name)
-            return failed(member, reporting: code, at: member.nameRange)
+        // A case makes a value of its enum from its payload, and a static function is no implicit member.
+        case .statics(let statics)?:
+            guard let enumCase = statics.enumCase else {
+                return missing(member, in: type)
+            }
+            return value(of: enumCase, namedBy: member)
+
+        // The type has no member of the name.
+        case nil:
+            return missing(member, in: type)
         }
     }
 
+    /// Checks `member`, which names `enumCase`, as the value of the case, made from its payload where it has one.
+    private func value(of enumCase: borrowing CaseMember, namedBy member: borrowing ImplicitMember) -> CheckedExpr? {
+        // A case without a payload is a value, which takes no arguments.
+        if enumCase.isEmpty && member.arguments != nil {
+            return failed(member, reporting: .calledEmptyCase(name: member.name))
+        }
+
+        // Call the case with its payload.
+        return CallChecker(expressions: expressions).call(
+            among: [enumCase.signature],
+            named: member.name,
+            passing: member.arguments ?? [],
+            in: member.range,
+        )
+    }
+
+    /// Reports that `type` has no member that `member` may name, and returns nil.
+    private func missing(_ member: borrowing ImplicitMember, in type: borrowing RayoType) -> CheckedExpr? {
+        // Name the member and the type in the error.
+        let code = ErrorCode.noSuchMember(type: expressions.typeName(of: copy type), name: member.name)
+        return failed(member, reporting: code, at: member.nameRange)
+    }
+
     /// Checks `member`, which names `initializers`, as a call of one of them.
-    private func initializerCall(_ member: ImplicitMember, of initializers: Member.Initializers) -> CheckedExpr? {
+    private func initializerCall(
+        _ member: borrowing ImplicitMember,
+        of initializers: borrowing TypeMember.Initializers,
+    ) -> CheckedExpr? {
         // An initializer makes a value only when it is called.
-        guard let arguments = member.arguments else { return failed(member, reporting: .uncalledInitializer) }
+        guard let arguments = member.arguments else {
+            return failed(member, reporting: .uncalledInitializer)
+        }
+
         // An array's `.init(each:)`, which calls a function for each element, is an initializer of the language
         // that rayoc doesn't build, so it is reported as unsupported rather than as a call that fits no initializer.
         if arguments.count == 1, arguments[0].label == "each" {
             return failed(member, reporting: .unsupportedEachInitializer)
         }
+
+        // Call the initializer that the arguments fit.
         return CallChecker(expressions: expressions)
             .call(initializers, named: ".\(member.name)", passing: arguments, in: member.range)
     }
@@ -103,9 +202,14 @@ private struct ImplicitMemberChecker {
     /// Reports `code` at `range`, or at the whole member where there is none, settles `member`'s arguments for their
     /// own errors, and returns nil.
     private func failed(
-        _ member: ImplicitMember, reporting code: ErrorCode, at range: SourceRange? = nil,
+        _ member: borrowing ImplicitMember,
+        reporting code: consuming ErrorCode,
+        at range: consuming SourceLocation? = nil,
     ) -> CheckedExpr? {
+        // Report the member's error first.
         errors.report(code, at: range ?? member.range)
+
+        // Report its arguments' own.
         expressions.reportSettlingErrors(of: member.argumentValues)
         return nil
     }

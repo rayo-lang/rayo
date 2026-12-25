@@ -1,5 +1,5 @@
 import Testing
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 
 struct ParameterTests {
@@ -14,6 +14,39 @@ struct ParameterTests {
         let reported = diagnostics(source)
         #expect(reported.map(\.code) == expected)
         #expect(coveredText(reported, in: source) == covered)
+    }
+
+    // The value is checked before the call finds the parameter or the field that takes it. Taking an address outside
+    // `unsafe` is an error that still leaves a value.
+    @Test(arguments: [
+        ("scaled(by: nope)", [ErrorCode.notDeclared(name: "nope")]),
+        ("scaled(nope)", [.notDeclared(name: "nope"), .argumentLabel(expected: .label("by"), found: .none)]),
+        ("Scale(nope)", [.notDeclared(name: "nope"), .argumentLabel(expected: .label("by"), found: .none)]),
+        ("Scale(by: 1, nope)", [.notDeclared(name: "nope"), .argumentNamesNoField(type: "Scale")]),
+        ("moved(ptr(to: n))", [
+            .needsUnsafe(operation: "ptr(to:)"),
+            .argumentLabel(expected: .label("by"), found: .none),
+        ]),
+        ("Scale(by: 1, ptr(to: n))", [
+            .needsUnsafe(operation: "ptr(to:)"),
+            .argumentNamesNoField(type: "Scale"),
+        ]),
+    ])
+    func `an error in a value is reported once, ahead of its argument's label`(
+        call: consuming String,
+        expected: borrowing [ErrorCode],
+    ) {
+        let source = """
+            func main() {
+                let n = 1
+                _ = \(call)
+                print(n)
+            }
+            func scaled(by: Int) -> Int { by * 2 }
+            func moved(by: *Int) -> Int { 2 }
+            struct Scale(var by: Int)
+            """
+        #expect(errors(source) == copy expected)
     }
 
     @Test("a '&T' parameter is borrowed: it can't change, and an expression reads it", arguments: [
@@ -93,7 +126,7 @@ struct ParameterTests {
 
     // A bare `mutable &T` given to a `&T` reborrows, as `&r` does, so it isn't a shared reference.
     @Test(arguments: [
-        (LocalKind.refLet, true), (.parameter(.borrowed), true), (.parameter(.mutable), false),
+        (LocalKind.refLet, true), (.refVar, false), (.parameter(.borrowed), true), (.parameter(.mutable), false),
         (.parameter(.owned), false), (.let, false), (.var, false),
     ])
     func `a 'ref let' and a parameter that borrows its argument hold a shared reference, and no other local does`(

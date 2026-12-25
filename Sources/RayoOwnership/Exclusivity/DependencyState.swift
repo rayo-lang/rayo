@@ -1,12 +1,12 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 
 /// The accesses that the value each local holds depends on at a point, and those that each access depends on through
 /// the place it reaches.
 ///
 /// A value comes to depend on an access only where a dependence says so. A value stored anew depends on nothing, since
-/// a value the IR computes, copies or moves carries no dependence of its own: a `ref let`'s value is its one source,
-/// and it can't be moved.
+/// a value the IR computes, copies or moves carries no dependence of its own: a reference is its one source, and it
+/// can't be moved.
 struct DependencyState: DataflowState {
     /// The accesses each local's value depends on, indexed by `LocalID`, wherever in the local the value lies. Blocks
     /// change few locals, so their states share the rest.
@@ -18,12 +18,12 @@ struct DependencyState: DataflowState {
 
     /// The state on entry to `body`, which numbers its accesses below `accessCount`. No value depends on an access
     /// there, since none has begun.
-    init(entering body: IRBody, accessCount: Int) {
+    init(entering body: borrowing IRBody, accessCount: borrowing Int) {
         localDependencies = PersistentArray(Array(repeating: [], count: body.locals.count))
         accessDependencies = PersistentArray(Array(repeating: [], count: accessCount))
     }
 
-    func merged(with other: DependencyState) -> DependencyState {
+    func merged(with other: borrowing DependencyState) -> DependencyState {
         var merged = self
         merged.localDependencies = localDependencies.merged(with: other.localDependencies) { $0.union($1) }
         merged.accessDependencies = accessDependencies.merged(with: other.accessDependencies) { $0.union($1) }
@@ -31,39 +31,54 @@ struct DependencyState: DataflowState {
     }
 
     /// The accesses that the value `local` holds depends on.
-    func dependencies(of local: LocalID) -> Set<AccessID> {
+    func dependencies(of local: borrowing LocalID) -> Set<AccessID> {
         localDependencies[local.index]
     }
 
     /// The accesses that `access` depends on.
-    func dependencies(of access: AccessID) -> Set<AccessID> {
+    func dependencies(of access: borrowing AccessID) -> Set<AccessID> {
         accessDependencies[access.index]
     }
 
-    mutating func apply(_ effect: Effect, in function: Void) {
+    mutating func apply(_ effect: consuming Effect, in function: borrowing Void) {
         switch effect {
         // The value at the place now depends on the access too, and on what the access depends on.
         case .depend(let place, let id):
-            guard let local = place.local else { preconditionFailure("only a 'ref let's local depends on an access") }
+            guard let local = place.local else {
+                preconditionFailure("only a reference depends on an access")
+            }
             localDependencies[local.index].formUnion(dependencies(of: id).union([id]))
 
-        // An access depends on what its place's value depends on, since the code reaches that value through it. The
-        // compiler tracks no dependence of a value at a pointer's address.
+        // A reborrow through a reference keeps the access that the reference depends on alive.
         case .begin(let id, let access):
-            accessDependencies[id.index] = access.place.local.map(dependencies(of:)) ?? []
+            switch access.place.root {
+            case .local(let local),
+                .pointee(let local),
+                .referent(let local):
+                accessDependencies[id.index] = dependencies(of: local)
+            }
 
         // A value stored in a whole local replaces the old one and what it depended on; one stored in a part of it,
         // or at a pointer's address, leaves what the rest of the local's value depends on.
         case .store(let destination) where destination.place.steps.isEmpty:
-            guard let local = destination.place.local else { break }
+            guard let local = destination.place.local else {
+                break
+            }
             localDependencies[local.index] = []
 
         // A declaration starts a local's life without a value, and a retirement ends it, so the local depends on
         // nothing.
-        case .declare(let local), .retire(let local):
+        case .declare(let local),
+            .retire(let local):
             localDependencies[local.index] = []
 
-        case .read, .move, .store, .use, .end, .exit, .otherTargetRead:
+        case .read,
+            .move,
+            .store,
+            .use,
+            .end,
+            .exit,
+            .otherTargetRead:
             break
         }
     }

@@ -15,4 +15,13 @@ struct BoolTests {
     func rejected(body: String, expected: ErrorCode) {
         #expect(errors("func main() {\n\(body)\n}") == [expected])
     }
+
+    @Test(arguments: ["&&", "||"])
+    func `an error of a short-circuit operator names each operand's own type`(op: String) {
+        #expect(errors("""
+            func f(_ narrow: Int8, _ wide: Int16) {
+                _ = narrow \(op) wide
+            }
+            """) == [.operandTypes(op: op, needs: "Bool", left: "Int8", right: "Int16")])
+    }
 }

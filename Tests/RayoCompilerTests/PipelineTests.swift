@@ -1,85 +1,169 @@
 import Testing
+import LLVM
+import RayoLLVM
+import RayoCheckedModule
 @testable import RayoDiagnostics
 @testable import RayoCompiler
-import RayoIR
+import RayoOwnership
 import RayoSema
 import RayoSource
 
 /// An error at `line` of the file.
 private func error(on line: Int) -> Diagnostic {
-    let start = SourceLocation(line: line, column: 1, offset: line * 10)
-    return Diagnostic(.noMain, at: SourceRange(start, start))
+    let start = SourceCoordinate(line: line, column: 1, offset: line * 10)
+    return Diagnostic(.noMain, at: RayoSource.SourceLocation(start, start))
 }
 
 /// A warning at `line` of the file. No code is a warning, so it takes an error's code.
 private func warning(on line: Int) -> Diagnostic {
-    let start = SourceLocation(line: line, column: 1, offset: line * 10)
-    return Diagnostic(.noMain, severity: .warning, at: SourceRange(start, start))
+    let start = SourceCoordinate(line: line, column: 1, offset: line * 10)
+    return Diagnostic(.noMain, severity: .warning, at: RayoSource.SourceLocation(start, start))
 }
 
-/// Reads every path as a file that holds an empty `main`.
-private func emptyMain(_ path: String) -> [UInt8]? {
-    Array("func main() {}".utf8)
-}
+private let emptyMain = Array("func main() {}".utf8)
 
 /// What `rayoc --check` gives for `a.rayo`, a file whose `main` calls `f`, checked for `target` beside `prelude` in
 /// place of std's.
 private func compiledCallingF(beside prelude: String, for target: Target) -> CompilerResult {
-    let callsF: (String) -> [UInt8]? = { _ in Array("func main() {\n    f()\n}".utf8) }
-    return Compiler.result(compiling: "a.rayo") { errors throws(CompilationError) in
-        let program = try Compiler.frontEnd("a.rayo", readFile: callsF, prelude: Array(prelude.utf8), for: target,
-                                            errors: &errors)
-        _ = try Compiler.accepted(program, errors: errors)
-        return ""
-    }
+    var files = InMemoryFileSystem()
+    let source = Array("func main() {\n    f()\n}".utf8)
+    return Compiler.parse([source])
+        .check(for: target, prelude: Array(prelude.utf8))
+        .then(Compiler.lowerAndCheckOwnership)
+        .finish(paths: Compiler.sourcePaths(compiling: ["a.rayo"]), files: &files)
 }
 
 struct PipelineTests {
-    @Test func `accepting a stage's result gives it on when the program has no errors`() throws {
-        #expect(try Compiler.accepted(">", errors: []) == ">")
+    @Test func `a startup failure reports that compilation could not begin`() {
+        let paths = Compiler.sourcePaths(compiling: ["a.rayo"])
+        let result = CompilerResult.failure(.cannotStartCompilation, in: paths)
+
+        #expect(result.exitCode == 1)
+        #expect(result.errors == "rayoc: can't start compilation\n")
     }
 
-    @Test func `accepting a stage's result ends the compile with every error gathered, in source order`() {
-        let errors = [error(on: 3), error(on: 1), error(on: 2)]
-        let gathered = [error(on: 1), error(on: 2), error(on: 3)]
-        #expect(throws: CompilationError.rejected(gathered)) {
-            try Compiler.accepted(">", errors: errors)
+    private enum FailingEmitter: ObjectCodeEmitter {
+        static func objectCode(
+            for program: borrowing OwnershipCheckedModule,
+            sourcePaths: borrowing SourcePaths,
+            build: borrowing Build,
+        ) throws(LLVMError) -> [UInt8] {
+            throw LLVMError(message: "target unavailable")
         }
     }
 
-    @Test func `accepting a stage's result gives it on past warnings`() throws {
-        #expect(try Compiler.accepted(">", errors: [warning(on: 1)]) == ">")
+    @Test func `an emission failure follows earlier warnings without blaming a source file`() {
+        // Force the backend to fail after a successful check.
+        var files = InMemoryFileSystem()
+        let paths = Compiler.sourcePaths(compiling: ["a.rayo"])
+        let output = Compiler.parse([emptyMain])
+            .complete(after: { _, found in found.append(warning(on: 2)) })
+            .objectFile(at: "a.o", build: .debug, as: .executable, paths: paths, using: FailingEmitter.self)
+
+        // The failure belongs to the stage result before any file access.
+        #expect(output.diagnostics.map(\.code) == [.noMain, .emissionFailed(reason: "target unavailable")])
+        let result = output.finish(paths: paths, files: &files)
+        #expect(result.exitCode == 1)
+        #expect(result.diagnostics.last?.range == nil)
+        #expect(result.errors.hasPrefix("a.rayo:2:1: warning[E0201]"))
+        #expect(result.errors.hasSuffix("\nrayoc: error[E0901]: object code generation failed: target unavailable\n"))
+        #expect(files.written.isEmpty)
     }
 
-    @Test func `a stage that gives nothing ends the compile with the errors gathered`() {
-        let nothing: String? = nil
+    @Test func `source errors stop emission even when the module has an entry point`() {
+        let paths = Compiler.sourcePaths(compiling: ["a.rayo"])
+        let output = Compiler.parse([emptyMain])
+            .complete(after: { _, found in found.append(error(on: 1)) })
+            .objectFile(at: "a.o", build: .debug, as: .executable, paths: paths, using: FailingEmitter.self)
+        #expect(output.diagnostics == [error(on: 1)])
+    }
+
+    @Test func `semantic checking yields a checked program before ownership checking rejects a use after move`() {
+        let source = """
+            func main() {
+                let x = 1
+                _ = consume x
+                print(x)
+            }
+            """
+        let parsed = Compiler.parse([Array(source.utf8)])
+        let checked: Compilation<CheckedModule> = parsed.check()
+        #expect(checked.diagnostics.isEmpty)
+        let lowered = checked.then(Compiler.lowerAndCheckOwnership)
+        #expect(lowered.diagnostics.map(\.code) == [.usedAfterMove(name: "x")])
+    }
+
+    @Test func `the checked dump keeps the checked program after ownership checking`() throws {
+        var errors: [Diagnostic] = []
+        let parsed: Compilation<ParsedModule> = Compiler.parse([emptyMain])
+        let program = try parsed.checkedDump().value(reporting: &errors)
+        #expect(program.bodies.count == 1)
+        #expect(errors.isEmpty)
+    }
+
+    @Test func `a successful stage returns its result`() throws {
+        var errors: [Diagnostic] = []
+        let value = try Compilation(value: ">", diagnostics: []).value(reporting: &errors)
+        #expect(value == ">")
+        #expect(errors.isEmpty)
+    }
+
+    @Test func `each stage contributes errors and the final report sorts them by source location`() {
+        var errors: [Diagnostic] = []
+        let gathered = [error(on: 1), error(on: 2), error(on: 3)]
+        #expect(throws: CompilationError.rejected(gathered)) {
+            try Compilation(value: ">", diagnostics: [error(on: 3)])
+                .then { value, found in
+                    found.append(error(on: 1))
+                    return value
+                }
+                .complete(after: { _, found in found.append(error(on: 2)) })
+                .value(reporting: &errors)
+        }
+        #expect(errors == gathered)
+    }
+
+    @Test func `warnings leave the result available`() throws {
+        var errors: [Diagnostic] = []
+        let value = try Compilation(value: ">", diagnostics: [warning(on: 1)]).value(reporting: &errors)
+        #expect(value == ">")
+        #expect(errors == [warning(on: 1)])
+    }
+
+    @Test func `a missing result skips the next stage and preserves earlier errors`() {
+        var errors: [Diagnostic] = []
         #expect(throws: CompilationError.rejected([error(on: 1)])) {
-            try Compiler.accepted(nothing, errors: [error(on: 1)])
+            try Compilation<String>(value: nil, diagnostics: [error(on: 1)])
+                .then { value, _ in
+                    Issue.record("no input for the next stage")
+                    return value
+                }
+                .value(reporting: &errors)
         }
     }
 
     @Test func `a warning is shown as one, and doesn't fail the compile`() {
-        let result = Compiler.result(compiling: "a.rayo") { errors throws(CompilationError) in
-            let program = try Compiler.frontEnd("a.rayo", readFile: emptyMain, errors: &errors)
-            errors.append(warning(on: 1))
-            _ = try Compiler.accepted(program, errors: errors)
-            return ""
-        }
+        var files = InMemoryFileSystem()
+        let result = Compiler.parse([emptyMain])
+            .validate()
+            .complete(after: { _, found in found.append(warning(on: 1)) })
+            .finish(paths: Compiler.sourcePaths(compiling: ["a.rayo"]), files: &files)
         #expect(result.exitCode == 0)
         #expect(result.diagnostics == [warning(on: 1)])
         #expect(result.errors == """
-            a.rayo:1:1: warning[E0201]: the file has no 'main' function, so it can't be built into an \
+            a.rayo:1:1: warning[E0201]: the module has no 'main' function, so it can't be built into an \
             executable or run
 
             """)
     }
 
     @Test func `the warnings found before rayoc can't go on are shown before why`() {
-        let result = Compiler.result(compiling: "a.rayo") { errors throws(CompilationError) in
-            errors.append(warning(on: 2))
-            try Compiler.write([], to: "a.o") { _, _ in false }
-            return ""
-        }
+        var files = InMemoryFileSystem(writable: false)
+        let result = Compiler.parse([emptyMain])
+            .objectFile(at: "a.o", build: .release, as: .executable, paths: Compiler.sourcePaths(compiling: ["a.rayo"]))
+            .complete(after: { _, found in found.append(warning(on: 2)) })
+            .finish(paths: Compiler.sourcePaths(compiling: ["a.rayo"]), files: &files)
+        #expect(files.readPaths.isEmpty)
         #expect(result.exitCode == 1)
         #expect(result.errors.hasPrefix("a.rayo:2:1: warning[E0201]: "))
         #expect(result.errors.hasSuffix("\nrayoc: can't write 'a.o'\n"))
@@ -152,9 +236,11 @@ struct PipelineTests {
     }
 
     @Test func `a file that can't be read stops the compile with why`() {
-        var errors: [Diagnostic] = []
-        #expect(throws: CompilationError.failed("can't read 'a.rayo'")) {
-            try Compiler.frontEnd("a.rayo", readFile: { _ in nil }, errors: &errors)
-        }
+        var files = InMemoryFileSystem()
+        let invocation = CompilerInvocation(path: "a.rayo", output: .objectFile(path: "a.o", build: .release))
+        let result = Compiler.run(invocation, files: &files)
+        #expect(files.written.isEmpty)
+        #expect(result.exitCode == 1)
+        #expect(result.errors == "rayoc: can't read 'a.rayo'\n")
     }
 }

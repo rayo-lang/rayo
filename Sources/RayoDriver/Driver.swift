@@ -1,206 +1,149 @@
 import Foundation
 import RayoLLVMInstall
 
-/// The driver, `rayo`, which has the compiler, `rayoc`, compile a source file, and links and runs the program.
+/// Checks, builds and runs Rayo programs using the host toolchain.
 public enum Driver {
-    static let usage = """
-        usage: rayo check <file>
-               rayo build|run [--debug | --release] [--linker=lld | --linker=platform] <file>
-
-        commands:
-          check    check the file and report its errors and warnings
-          build    compile the file to an executable beside it, named after it
-          run      compile the file and run it
-
-        build modes:
-          --debug    integer overflow panics, and the program isn't optimised
-          --release  integer overflow wraps, and the program is optimised; a build that names no mode is a
-                     release build
-
-        linkers:
-          --linker=lld       LLD, from beside rayo or the LLVM that rayo was built with; the linker when none
-                             is named
-          --linker=platform  the platform's own linker
-
-        """
-
-    private enum Command: String {
-        case check, build, run
-    }
-
-    /// What the arguments ask `rayo` to do.
-    private struct Invocation {
-        var command: Command
-        var mode: BuildMode
-        var linker: Linker
-        var path: String
-
-        init(_ arguments: [String]) throws(CommandLineError) {
-            // Arguments that start with no command `rayo` knows ask for nothing it does.
-            guard let command = arguments.first.flatMap(Command.init(rawValue:)) else { throw .usage }
-
-            // `check` builds nothing, so it takes no option, only the file.
-            var operands = arguments.dropFirst()
-            if command == .check, operands.count > 1 { throw .usage }
-
-            // Read each option of a build before the file, each at most once.
-            var mode: BuildMode?
-            var linker: Linker?
-            while operands.count > 1, let option = operands.first {
-                if let newMode = BuildMode(rawValue: option), mode == nil {
-                    // A build mode says how the program is built.
-                    mode = newMode
-                } else if let name = Self.value(of: option, named: "--linker"), linker == nil {
-                    // `--linker=` names the linker, which has to be one `rayo` knows.
-                    guard let newLinker = Linker(rawValue: name) else { throw .unknownLinker(name) }
-                    linker = newLinker
-                } else {
-                    // An option `rayo` doesn't take, or one given twice, asks for nothing it does.
-                    throw .usage
-                }
-                operands = operands.dropFirst()
-            }
-
-            // The one operand left is the source file; an option there leaves the arguments without one.
-            guard operands.count == 1, let path = operands.first, !Self.isOption(path) else { throw .usage }
-            self.command = command
-            self.mode = mode ?? .release
-            self.linker = linker ?? .lld
-            self.path = path
-        }
-
-        /// Whether `operand` is one of `rayo`'s options, which leaves the arguments without a file.
-        private static func isOption(_ operand: String) -> Bool {
-            BuildMode(rawValue: operand) != nil || operand == "--linker" || value(of: operand, named: "--linker") != nil
-        }
-
-        /// The value `option` gives, when it is `name=value`.
-        private static func value(of option: String, named name: String) -> String? {
-            option.hasPrefix(name + "=") ? String(option.dropFirst(name.count + 1)) : nil
-        }
-    }
-
-    /// Why the arguments don't make a command `rayo` can run.
-    private enum CommandLineError: Error {
-        case usage
-        case unknownLinker(String)
-
-        var errors: String {
-            switch self {
-            case .usage: Driver.usage
-            case .unknownLinker(let name): "rayo: unknown linker '\(name)': use --linker=lld or --linker=platform\n"
-            }
-        }
-    }
-
-    /// Runs `rayo` with `arguments`, which exclude the program's name. It compiles with the `rayoc` at `compiler`,
-    /// and `build` and `run` run each link tool from the first of `linkTools` that holds it; `environment` is the
-    /// environment those tools and a program run in.
+    /// Runs a command on `streams` with the supplied compiler and environment, and returns the code to exit with. Pass
+    /// the arguments after `rayo` and list linker locations in search order. Cancelling the task ends the process the
+    /// command is running and removes its temporary files. A command that one of `stopRequests` stops ends this process
+    /// the same way.
     public static func run(
-        _ arguments: [String], compiler: URL, processOutput: ProcessOutput = .captured,
-        environment: [String: String] = ProcessInfo.processInfo.environment, linkTools: [LinkTools] = [.installed],
-    ) async -> CommandResult {
-        // Read what the arguments ask for.
-        let invocation: Invocation
+        _ arguments: consuming [String],
+        compiler: consuming URL,
+        streams: consuming StandardStreams,
+        environment: consuming [String: String] = ProcessInfo.processInfo.environment,
+        linkTools: consuming [LinkTools] = [.installed],
+        stopRequests: consuming StopRequests? = nil,
+    ) async -> Int32 {
+        // Handle help and invalid arguments before starting any tools.
+        let invocation: DriverInvocation
         do {
-            invocation = try Invocation(arguments)
+            invocation = try DriverInvocation(arguments)
         } catch {
-            // Arguments that ask for nothing `rayo` does are reported with how to use it.
-            return CommandResult(exitCode: 2, output: "", errors: error.errors)
+            return DriverInvocation.report(error, on: streams)
         }
 
-        // Run the command the arguments ask for, with the host's tools.
-        let toolchain = Toolchain(compiler: compiler, linkTools: linkTools, linker: invocation.linker,
-                                  output: processOutput, environment: environment)
-        let command = CommandRun(invocation: invocation, toolchain: toolchain)
-        do {
-            return try await command.result()
-        } catch {
-            // A command that stops is reported with why.
-            return result(of: error)
+        // Configure the host tools with the selected linker and process settings.
+        let toolchain = Toolchain(
+            compiler: compiler,
+            linkTools: linkTools,
+            linker: invocation.linker,
+            streams: copy streams,
+            environment: environment,
+            stopRequests: copy stopRequests,
+        )
+        let command = CommandRun(invocation: consume invocation, toolchain: consume toolchain)
+
+        // Run the command, letting a request to stop cancel it.
+        let result = if let stopRequests {
+            await stopRequests.run { await command.result() }
+        } else {
+            await command.result()
         }
+
+        // Give the code the command ends with, or say why it stopped.
+        return switch result {
+        case .success(let exitCode):
+            exitCode
+        case .failure(let error):
+            report(error, on: streams)
+        }
+    }
+
+    /// Writes why a command stopped with `error` to `streams`, unless `rayoc` has said it, and returns the code that
+    /// `rayo` exits with.
+    private static func report(_ error: borrowing CommandError, on streams: borrowing StandardStreams) -> Int32 {
+        if let message = error.message {
+            streams.writeError("rayo: \(message)\n")
+        }
+        return error.exitCode
     }
 
     /// Returns the `rayoc` that `rayo` compiles with: the one `RAYOC` in `environment` names, or else the one
     /// beside `executable`, the `rayo` that runs.
-    public static func compiler(in environment: [String: String], beside executable: URL) -> URL {
+    public static func compiler(
+        in environment: borrowing [String: String],
+        beside executable: borrowing URL,
+    ) -> URL {
         // `RAYOC` names the compiler to use.
-        if let path = environment["RAYOC"], !path.isEmpty { return URL(fileURLWithPath: path) }
+        if let path = environment["RAYOC"], !path.isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+
+        // Without it, a toolchain keeps the two together.
         return executable.deletingLastPathComponent().appendingPathComponent(Executable.fileName("rayoc"))
     }
 
     /// Returns where `rayo` looks for the tools a link runs, in order: beside `executable`, the `rayo` that runs, where
     /// a toolchain that bundles them keeps them, then in the LLVM install that `rayo` was built against.
-    public static func linkTools(beside executable: URL) -> [LinkTools] {
+    public static func linkTools(beside executable: borrowing URL) -> [LinkTools] {
         [LinkTools(in: executable.deletingLastPathComponent()), .installed]
     }
 
     /// The command an invocation asks for, run on the file it names, with the host's tools.
     private struct CommandRun {
-        var invocation: Invocation
+        var invocation: DriverInvocation
         var toolchain: Toolchain
 
-        func result() async throws(CommandError) -> CommandResult {
+        /// Runs the command, and returns the code that `rayo` exits with, or why the command stopped.
+        func result() async -> Result<Int32, CommandError> {
+            await Result { () async throws(CommandError) in try await run() }
+        }
+
+        /// Runs the command, and returns the code that `rayo` exits with.
+        private func run() async throws(CommandError) -> Int32 {
             switch invocation.command {
-            case .check: try await check()
-            case .build: try await build()
-            case .run: try await runProgram()
+            case .check:
+                try await check()
+            case .build:
+                try await build()
+            case .run:
+                try await runProgram()
             }
         }
 
-        /// Checks the file, and writes nothing but what `rayoc` wrote.
-        private func check() async throws(CommandError) -> CommandResult {
-            let errors = try await toolchain.check(invocation.path)
-
-            return CommandResult(exitCode: 0, output: "", errors: errors)
+        /// Checks the file without producing an executable, and returns the exit code of a file without errors.
+        private func check() async throws(CommandError) -> Int32 {
+            try await toolchain.check(invocation.path)
+            return 0
         }
 
-        /// Compiles the file to an executable beside it, and writes nothing but what `rayoc` wrote.
-        private func build() async throws(CommandError) -> CommandResult {
+        /// Compiles the file to an executable beside it, and returns the exit code of a build that worked.
+        private func build() async throws(CommandError) -> Int32 {
+            // Validate the destination before compiling.
             let executable = try executable(building: invocation.path)
 
-            let compiled = try await toolchain.compile(invocation.path, mode: invocation.mode) {
+            // Link while the temporary object file still exists.
+            try await toolchain.compile(invocation.path, mode: invocation.mode) {
                 objectFile throws(CommandError) in try await toolchain.link(objectFile, to: executable)
             }
-
-            return CommandResult(exitCode: 0, output: "", errors: compiled.errors)
+            return 0
         }
 
-        /// Compiles the file and runs it, and gives what the run gave, after what `rayoc` wrote.
-        private func runProgram() async throws(CommandError) -> CommandResult {
-            let compiled = try await toolchain.compile(invocation.path, mode: invocation.mode) {
+        /// Compiles the file and runs the program, and returns its exit code.
+        private func runProgram() async throws(CommandError) -> Int32 {
+            // Link and run the program while the temporary object file still exists.
+            try await toolchain.compile(invocation.path, mode: invocation.mode) {
                 objectFile throws(CommandError) in try await toolchain.linkAndRun(objectFile)
             }
-
-            return CommandResult(exitCode: compiled.value.exitCode, output: compiled.value.output,
-                                 errors: compiled.errors + compiled.value.errors)
         }
 
         /// Returns the executable for the source at `path`: the same path without `.rayo`, and on Windows with
         /// `.exe`. Fails when `path` doesn't end in `.rayo`, or has no name before it.
-        private func executable(building path: String) throws(CommandError) -> URL {
-            // A path that doesn't end in '.rayo' isn't a source's, and where executables take no extension it would
-            // name the source itself.
-            guard path.hasSuffix(".rayo") else { throw .failed("'\(path)' doesn't end in '.rayo'") }
+        private func executable(building path: consuming String) throws(CommandError) -> URL {
+            // Require a source extension so the executable cannot overwrite the source.
+            guard path.hasSuffix(".rayo") else {
+                throw .failed("'\(path)' doesn't end in '.rayo'")
+            }
+
+            // Reject names that would resolve to a directory after removing the extension.
             let name = URL(fileURLWithPath: path).lastPathComponent.dropLast(".rayo".count)
-            // An empty name, '.' or '..' names no program, and where executables take no extension it would name the
-            // source's own directory.
             guard !name.isEmpty && name != "." && name != ".." else {
                 throw .failed("'\(path)' has no name before '.rayo'")
             }
-            return URL(fileURLWithPath: Executable.fileName(String(path.dropLast(".rayo".count))))
-        }
-    }
 
-    /// Returns what `rayo` gives when a command stops with `error`.
-    private static func result(of error: CommandError) -> CommandResult {
-        switch error {
-        // A file `rayoc` didn't compile ends the command as `rayoc` ended, with its errors.
-        case .compileFailed(let exitCode, let errors):
-            CommandResult(exitCode: exitCode, output: "", errors: errors)
-        // A reason of rayo's own is shown as its message, after what `rayoc` wrote.
-        case .failed(let message, let errors):
-            CommandResult(exitCode: 1, output: "", errors: errors + "rayo: \(message)\n")
+            // Keep the source directory and use the platform's executable suffix.
+            return URL(fileURLWithPath: Executable.fileName(String(path.dropLast(".rayo".count))))
         }
     }
 }

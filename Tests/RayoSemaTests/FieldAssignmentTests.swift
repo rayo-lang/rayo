@@ -6,11 +6,11 @@ private let enemyAndStats = """
 
     func made() -> Enemy { Enemy(stats: Stats(alive: true, hp: 100), armor: 5) }
     struct Enemy(var stats: Stats, var armor: Int)
-    struct Stats(let alive: Bool, var hp: Int)
+    struct Stats(let alive: Bool, var hp: Int) { func look() {} }
     """
 
 /// A program whose `f` holds the `let` `l` and the `var` `e`, takes the borrowed parameter `p`, and runs `body`.
-private func source(running body: String) -> String {
+private func source(running body: borrowing String) -> String {
     "func main() {}\nfunc f(_ p: &Enemy) {\nlet l = made()\nvar e = made()\n\(body)\n}" + enemyAndStats
 }
 
@@ -32,14 +32,17 @@ struct FieldAssignmentTests {
         ("Int.armor = 1", .assignToType(name: "Int"), "Int"),
     ])
     func `a field's assignment needs a 'var' local or a 'var' field, and a value of its type`(
-        body: String, expected: ErrorCode, covered: String,
+        body: borrowing String,
+        expected: borrowing ErrorCode,
+        covered: borrowing String,
     ) {
+        // Check the body.
         let source = source(running: body)
+        let reported = diagnostics(source)
 
         // The one error covers the binding, the field or the value that is wrong.
-        let reported = diagnostics(source)
-        #expect(reported.map(\.code) == [expected])
-        #expect(coveredText(reported, in: source) == [covered])
+        #expect(reported.map(\.code) == [copy expected])
+        #expect(coveredText(reported, in: source) == [copy covered])
     }
 
     @Test(arguments: [
@@ -50,23 +53,32 @@ struct FieldAssignmentTests {
         ("nope().armor = 1", .notDeclared(name: "nope"), "nope"),
     ])
     func `what a target names is checked before whether its root may change part by part`(
-        body: String, expected: ErrorCode, covered: String,
+        body: borrowing String,
+        expected: borrowing ErrorCode,
+        covered: borrowing String,
     ) {
+        // Check the body.
         let source = source(running: body)
-
         let reported = diagnostics(source)
-        #expect(reported.map(\.code) == [expected])
-        #expect(coveredText(reported, in: source) == [covered])
+
+        // The one error covers the name.
+        #expect(reported.map(\.code) == [copy expected])
+        #expect(coveredText(reported, in: source) == [copy covered])
     }
 
     @Test(arguments: [
         ("b.stats.hp = 1", ErrorCode.changeOfLetField(field: "stats"), "stats"),
         ("b.level *= 2", .changeOfLetField(field: "level"), "level"),
         ("b.stats.hp /= 2", .changeOfLetField(field: "stats"), "stats"),
+        ("b.stats.mana = 1", .noSuchField(type: "Stats", field: "mana"), "mana"),
+        ("b.stats.look = 1", .assignToMethod(name: "look", type: "Stats"), "look"),
     ])
-    func `a 'let' field anywhere on the target's path rules out an assignment or a compound one`(
-        body: String, expected: ErrorCode, covered: String,
+    func `a 'let' field anywhere on the target's path rules out a change of what the target names`(
+        body: borrowing String,
+        expected: borrowing ErrorCode,
+        covered: borrowing String,
     ) {
+        // Check the body on a struct whose fields are 'let'.
         let source = """
             func main() {
             var b = Boss(stats: Stats(alive: true, hp: 1), level: 4)
@@ -74,10 +86,11 @@ struct FieldAssignmentTests {
             }
             struct Boss(let stats: Stats, let level: Int)
             """ + enemyAndStats
-
         let reported = diagnostics(source)
-        #expect(reported.map(\.code) == [expected])
-        #expect(coveredText(reported, in: source) == [covered])
+
+        // The one error covers the field, or the name that is no field.
+        #expect(reported.map(\.code) == [copy expected])
+        #expect(coveredText(reported, in: source) == [copy covered])
     }
 
     @Test func `a 'let' declared without a value is given one whole, never field by field`() {

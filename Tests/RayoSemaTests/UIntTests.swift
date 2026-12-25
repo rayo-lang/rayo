@@ -164,6 +164,7 @@ struct UIntTests {
 
     @Test(arguments: [
         ("let u = UInt(-1)", ErrorCode.literalDoesntFit(type: "UInt"), "-1"),
+        ("let u = UInt((-(1)))", .literalDoesntFit(type: "UInt"), "(-(1))"),
         ("let i = Int(18446744073709551615)", .literalDoesntFit(type: "Int"), "18446744073709551615"),
     ])
     func `a literal that 'UInt' or 'Int' is called with must fit in its type`(

@@ -4,7 +4,7 @@ The Rayo toolchain is a Swift package at the root of this repository. It builds 
 
 - **SwiftPM only.** No Xcode project files, and no Apple-only frameworks: the compiler reaches the C library through `Glibc`, `Musl`, `Darwin` or `CRT`.
 - **Swift 6.4, and macOS 27 or later**, whose standard library has the spans and the unique-ownership types the `modern-swift` rules call for. Linux and Windows need no particular release.
-- **Two package dependencies:** `swift-syntax`, which the macros that build the table of diagnostic codes are written with, and `swift-subprocess`, which `rayo` runs `rayoc`, clang and a program through, and which brings in `swift-system` on Linux and Windows.
+- **Three direct package dependencies** support the toolchain. Both commands parse arguments with `swift-argument-parser`. The diagnostic macros use `swift-syntax`. The driver uses `swift-subprocess` to run the compiler, clang and the compiled program. It brings in `swift-system` on Linux and Windows.
 - **CI tests on Linux, macOS and Windows**: on Linux in the `swift:6.4-noble` container, and on macOS with the runner's Xcode that holds Swift 6.4. On Windows it tests x64 and arm64, each built natively, with Swift 6.4 and the build of LLVM that LLVM publishes for it. Code must pass on all four. On Linux, CI also builds `rayo` and `rayoc` in release, and runs each version's proof program with them, in debug and in release builds. A pull request runs only the test targets that its changes reach through the manifest's dependencies, and a push to `main` runs them all.
 - **CI installs the toolchain on each platform**, as [Build it](#build-it) says, and has that toolchain alone build and run a proof program, with no other LLVM to find.
 - **LLVM is the backend.** `rayoc` builds each program's module through LLVM's C API and has LLVM write the object code. It never writes LLVM IR as text, and the only such text it reads is the program runtime's.
@@ -72,14 +72,16 @@ python3 scripts/check_imports.py
 
 ## Benchmark it
 
-The test targets hold functional tests only. How fast `rayoc` is, and how its cost grows with a function's length, is measured from outside by `Benchmarks/benchmark.py`, which builds a release `rayoc` and runs it as a user does. Run it from anywhere:
+The benchmark runner builds a release `rayoc` with counters around `Compiler.run`. Instructions and elapsed time start after argument parsing and end before the CLI prints its output. They include reading the source files, creating the compiler thread and producing the requested result. Peak memory covers the whole process up to that point.
+
+Run benchmarks on demand from the repository root. CI runs the benchmark script’s unit tests only.
 
 ```sh
 python3 Benchmarks/benchmark.py
 python3 Benchmarks/benchmark.py --filter check/
 ```
 
-Each benchmark runs `rayoc` to one stop point over one program, and is named `stop/program-size`, such as `check/loops-800`. `parse` runs `rayoc --parse`, which parses the file and std's prelude and prints nothing. `check` runs `rayoc --check`, which runs every check and prints nothing. `emit-checked` and `emit-ir` print the checked program or the IR, and `compile-debug` and `compile-release` compile to object code. Checking costs the difference from `parse`, and what a stop point does past checking the difference from `check`, which the script prints as each stage's cost.
+Each benchmark runs `rayoc` to one stop point over one program, and is named `stop/program-size`, such as `check/loops-800`. `parse` runs `rayoc --parse`, which parses the input files and prints nothing. `check` runs `rayoc --check`, which runs every check and prints nothing. `emit-checked` and `emit-ir` print the checked program or the IR, and `compile-debug` and `compile-release` compile to object code. Checking costs the difference from `parse`, and what a stop point does past checking the difference from `check`, which the script prints as each stage's cost.
 
 - `loops-M` is a `main` of M copies of a block of two loops over an array of eight structs, each copy with names of its own: 16 M + 5 lines.
 - `ref-let-loops-M` is a `main` of M copies of a block that borrows a `var` with a `ref let`, which stays in scope to the end, and loops three times reading it: 7 M + 2 lines.
@@ -89,28 +91,30 @@ Each benchmark runs `rayoc` to one stop point over one program, and is named `st
 - `loop-nest-D` is a `main` of D loops, each in the body of the loop around it, and each testing a `let`: 5 lines.
 - `loop-call-nest-D` is a `main` of D loops, each in the body of the loop around it, the innermost printing the result of D calls, each an argument of the call around it: 7 lines.
 - `if-chain-M` is a `main` of M `if`s in a row, each testing a `var` and storing in it, so each adds the same few blocks: M + 4 lines.
+- `borrow-chain-M` is a `main` that binds a `ref let` to a chain of M `if`s, each in the `else` of the one before it, and each branch borrowing the same `let`: 5 lines.
 - `small-functions-M` is a `main` that prints the result of a call to each of M functions, each summing in a loop, so each adds the same small body: 11 M + 2 lines.
+- `small-functions-30-files-M` splits the same source across 30 files at function boundaries. One invocation checks all files together. This workload runs for sizes of at least 30.
 
-M is 200, 400, 800 and 1600 unless `--sizes` names others, N is five times M, D is M, and T twice M, which keeps the sum within how deep an expression may nest at the default sizes. `--stops` names the stop points to measure, such as `check,compile-debug`. The script measures the instructions `rayoc` retires and its peak memory, as the system reports them for the process, and its wall-clock time, and gives the median of three runs.
+The default sizes are 200, 400, 800 and 1600. Each size sets M and D. Straight lines use N = 5M and sums use T = 2M. Use `--sizes` to change them and `--stops` to select operations.
 
-On Linux, `--counter valgrind` has Valgrind's Cachegrind count the instructions instead, with its cache and branch simulations off, on a processor it simulates, and takes peak memory and wall-clock time from a run of its own outside Valgrind.
+The system counter takes the median of three runs. On macOS it reads process instruction counts. On Linux it uses a hardware counter inherited by the compiler thread.
 
-The size of the environment and of the arguments, and Swift's random hash seed, each move that count by up to 0.14%. So the script runs a copy of `rayoc` from a temporary directory in `/tmp`, which is also its working directory, with only `SWIFT_DETERMINISTIC_HASHING=1` in its environment. Its count then varies by under 0.002%, from run to run and between builds from two checkouts, even on a virtual machine whose processor counts nothing, so it measures one run. Valgrind runs `rayoc` about 40 times slower, so measure small sizes with it:
+On Linux, `--counter valgrind` uses Cachegrind with instrumentation enabled only during compilation. Install Valgrind with its Cachegrind headers. The runner measures elapsed time and peak memory separately outside Valgrind. The example uses smaller workloads because instrumentation takes longer.
 
 ```sh
 python3 Benchmarks/benchmark.py --counter valgrind --sizes 50,100,200 --stops parse,check,compile-debug
 ```
 
-A baseline is a saved run to compare later runs with. The script names it for the commit it measured, and records what you say the code at that commit is, the machine and how it was measured:
+To compare two revisions, use the same idle machine, power settings, Swift and LLVM versions, counter, workload sizes and stop points. Run `--save` on the base revision to store a local baseline in `Benchmarks/baselines`. Then switch to the revision under test in the same checkout and replace `COMMIT` with the commit name the first run printed.
 
 ```sh
-python3 Benchmarks/benchmark.py --save --code 'main, as merged'
-python3 Benchmarks/benchmark.py --compare 2042c3c1
+python3 Benchmarks/benchmark.py --save --code 'first pipeline measurement'
+python3 Benchmarks/benchmark.py --compare COMMIT
 ```
 
-A comparison fails where a benchmark's instructions rise more than 5% over the baseline's, since the system's count varies by up to 2.8% between runs, or more than 1% under Valgrind; `--threshold` names another. A baseline counted one way is never compared with a run counted the other. Peak memory and wall-clock time are reported, never compared, since peak memory varies by up to 11% between runs of one `rayoc` and wall-clock time with the machine's load.
+The runner rejects older baselines that include startup and argument parsing. It reports a regression when instructions rise by more than 5% with the system counter or 1% with Cachegrind. Use `--threshold` to change that percentage. Time and peak memory are informational.
 
-CI's benchmark job compares each pull request that changes the compiler with its base, both measured in the same job on Linux with the command above. GitHub's runners are virtual machines whose processors count no instructions, so Valgrind counts them there. The job measures parsing, checking and a debug compile: printing costs little past checking, and LLVM's optimisations make most of a release compile's cost.
+The runner compares only workloads with identical source files in the same order and the same compiler arguments.
 
 ## How rayo and rayoc work together
 
@@ -118,19 +122,23 @@ CI's benchmark job compares each pull request that changes the compiler with its
 
 `rayo` runs the `clang` and the host's LLD (`ld64.lld`, `ld.lld` or `lld-link`, with `.exe` on Windows) that are beside it, so a toolchain that bundles them runs its own. Each tool that isn't beside it, as with a `rayo` run from its build directory, runs from the LLVM `rayo` was built against ([LLVM](#llvm)). A tool the link needs that is in neither place stops it, and the error names each place it looked. On macOS and Linux, a `rayo` reached through a symbolic link looks beside the file the link names, so a link to a toolchain's `rayo` runs that toolchain's `rayoc`, clang and LLD.
 
-`rayoc` takes one source file, and writes no file but its object code. It prints to its standard output only what `--emit` asks for:
+`rayoc` compiles one or more files as a single module. Declarations can refer to each other in any file order. `--module-name games` sets the name used in dumps and object symbols. The default is `main`.
+
+Use `rayoc --library --module-name games -o games.o player.rayo score.rayo` to produce a library object. A library can declare an ordinary function named `main` with parameters and a result. All its functions are available to callers. Only executable builds add the runtime entry point and discard functions unreachable from `main`.
+
+`--library` also applies to checks and dumps. Without it, those commands accept a missing `main` and check its entry point signature when present.
 
 | Command line | Does |
 | --- | --- |
-| `rayoc --parse [--] <file>` | Parses the file and reports its syntax errors, checking nothing and writing no file |
-| `rayoc --check [--] <file>` | Checks the file, a program or a library, and writes no file |
-| `rayoc --emit=checked [--] <file>` | Checks the file, and prints its checked program as text |
-| `rayoc --emit=ir [--] <file>` | Checks the file, and prints its Rayo IR as text, for a person to read |
-| `rayoc [--debug \| --release] -o <object file> [--] <file>` | Compiles the file, which must have a `main`, to object code for the host, in release mode where no mode is named, and writes it to the object file |
+| `rayoc --parse [--] <file> ...` | Parses each file and reports syntax errors, checking nothing and writing no file |
+| `rayoc --check [--] <file> ...` | Checks the module and writes no file |
+| `rayoc --emit=checked [--] <file> ...` | Checks the module and prints its resolved declarations and bodies as text |
+| `rayoc --emit=ir [--] <file> ...` | Checks the module and prints its Rayo IR as text, for a person to read |
+| `rayoc [--debug \| --release] -o <object file> [--] <file> ...` | Writes a host object file. The defaults are executable output and release mode. Executable output requires `main` |
 
 `--` ends the options, so the file after it may be named like one; `rayo` always passes it. A program with only warnings compiles.
 
-`rayoc` exits with 0 when it checked, printed or compiled the file, 1 when the program has errors or is a library given to `-o`, or `rayoc` couldn't go on, and 2 when the arguments name no compile. It writes the program's errors and warnings, each followed by a `note:` line for each place it labels, or why it stopped, to its standard error, and `rayo` passes on what it writes there as it is.
+`rayoc` exits with 0 when it checked, printed or compiled the file, 1 when the module has errors or compilation fails, and 2 when the arguments name no compile. It writes the program's errors and warnings, each followed by a `note:` line for each place it labels, or why it stopped, to its standard error, and `rayo` passes on what it writes there as it is.
 
 ## LLVM
 
@@ -233,7 +241,7 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Sources/RayoDiagnostics` | Diagnostics, and the macros that build the table of diagnostic codes |
 | `Sources/RayoDiagnosticsMacros` | Those macros' implementation |
 | `Sources/RayoSyntax` | The parsing of source text into a syntax tree |
-| `Sources/RayoCheckedProgram` | The checked program, which semantic checking gives and every later stage reads |
+| `Sources/RayoCheckedModule` | The resolved declarations and typed bodies of a module |
 | `Sources/RayoSema` | The semantic checking of a syntax tree, which gives the checked program |
 | `Sources/RayoIR` | Rayo IR, and the lowering of a checked program to it |
 | `Sources/RayoOwnership` | The ownership checks over Rayo IR |
@@ -242,7 +250,11 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Sources/RayoStd` | std's Rayo source, its prelude, which `rayoc` embeds and checks with every program |
 | `Sources/RayoRuntime` | The program runtime, as LLVM IR files that `rayoc` embeds |
 | `Sources/RayoLLVM` | The compiling of Rayo IR to object code through LLVM |
-| `Sources/RayoCompiler` | What `rayoc` does: the pipeline from a source file to what it writes or prints |
+| `Sources/RayoCompiler` | The compiler entry point, invocation options and final result |
+| `Sources/RayoCompiler/Execution` | File access and the worker thread that runs the compiler |
+| `Sources/RayoCompiler/Pipeline` | How each command combines stages, carries diagnostics and accepts or rejects the result |
+| `Sources/RayoCompiler/Stages` | Parsing, semantic checking, lowering, ownership checking and object code generation |
+| `Sources/RayoCompiler/CompilerOutput.swift` | How accepted results become printed dumps or files |
 | `Sources/rayoc` | The compiler's executable |
 | `Sources/CLLVMInstall` | The LLVM install that `Package.swift` found, as C constants |
 | `Sources/RayoLLVMInstall` | That install, as Swift, whose clang and LLD link programs where none are beside `rayo` |
@@ -252,6 +264,7 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Tests/RayoDiagnosticsTests` | Tests of diagnostics and the table of codes the macros build |
 | `Tests/RayoDiagnosticsMacrosTests` | Tests of the macros' implementation |
 | `Tests/RayoSyntaxTests` | Tests of parsing |
+| `Tests/RayoSyntaxTestSupport` | Parses Swift string fixtures for syntax, semantic checking and lowering tests |
 | `Tests/RayoSemaTests` | Tests of semantic checking |
 | `Tests/RayoCompilerTests` | Tests of `rayoc`'s command line and pipeline, and of errors in source programs that more than one stage takes part in |
 | `Tests/RayoDriverTests` | Tests of the `rayo` commands, and of what whole programs print and how they end when built and run |
@@ -277,10 +290,10 @@ Each kind of test has its target, and nearly every test of a target is given the
 - **What one stage makes of its input** goes in that stage's target, which calls the stage's own interface.
     - `RayoSyntaxTests` gives the lexer and the parser source text, and reads the tokens, the syntax tree and the syntax errors.
     - `RayoSemaTests` gives parsing and checking source text, and reads the errors and warnings. It compares the checked program of a source that checks with a snapshot.
-    - `RayoIRTests` gives lowering source text that checks, and compares the IR with a snapshot. It gives the IR that source text lowers to the analyses that later stages build on.
-    - `RayoOwnershipTests` gives the ownership checks source text, which it parses, checks and lowers first. It reads the errors they report, at their places in the source, and the IR they give with each access and local ended, as text.
+    - `RayoIRTests` gives lowering source text that checks, and compares the IR with a snapshot.
+    - `RayoOwnershipTests` gives the ownership checks source text, which it parses, checks and lowers first. It reads the errors they report, at their places in the source, and the IR they give with each access and local ended, as text. It also gives the IR of source text to the dataflow analysis that the checks build on.
     - `RayoLLVMTests` gives the emitter the IR of source text, taken through checking, lowering and the ownership checks, and reads the LLVM module and the object code it makes.
 - **What emitted code does when it runs** goes in `RayoLLVMTests` too. A test gives the emitter the IR of source text, as the stages before it give it, and runs the code in the test's own process. Its program sees a prelude whose prints call C functions of the test's own. It reads what the code printed and the panic that ended it, in a debug and in a release build where the two could differ. The tests of operators are the exception: each writes one operator on the parameters of a function and calls that function, since a release build folds an operator whose operands a program writes.
-- **An error that more than one stage takes part in** goes in `RayoCompilerTests`, which gives source text to `rayoc --check` in the test's own process and reads the errors. An ownership error that `rayoc` reports is one, since the program is parsed, checked and lowered before the ownership checks see it; `RayoOwnershipTests` reads the same kind of error from the ownership checks themselves. How one stage's error bears on what the others report is another.
+- **An error that more than one stage takes part in** goes in `RayoCompilerTests`, which gives source text to `rayoc --check` in the test's own process and reads the errors. How one stage's error bears on what the others report is one, such as an error of checking that keeps the ownership checks from running. An error that one stage alone decides goes in that stage's target, an ownership error in `RayoOwnershipTests`.
 - **What a program prints, and how it ends, when built and run** goes in `RayoDriverTests`. A test gives source text to `rayo run`, which compiles it with the built `rayoc` and links it with the installed clang and LLD. It reads the program's output, its exit code and its panic, in a debug and in a release build where the two could differ.
 - **What `rayo` and `rayoc` themselves do** goes in the target of each. `RayoCompilerTests` holds `rayoc`'s options, its exit codes, what it prints and the files it writes, and gives the compiler the files it reads. `RayoDriverTests` holds the same for `rayo`, and puts a stand-in in place of `rayoc`, clang or a linker where a test decides what that tool does.

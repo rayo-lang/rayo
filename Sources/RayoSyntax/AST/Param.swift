@@ -1,22 +1,28 @@
 public import RayoSource
 
-/// `label name: convention Type = default`, where all but the name and the type are optional.
-public struct Param: Sendable {
-    /// The label a call writes before the argument, or nil for `_`. A parameter declared without a label takes
-    /// its name as its label, unless the name is `_`.
+/// A function parameter with its name, type and optional default argument.
+public struct Param: SyntaxNode, NamedDeclaration {
+    /// The argument label defaults to the parameter name. An underscore removes the label.
     public var label: String?
-    public var name: String
-    public var nameRange: SourceRange
-    /// The reference the parameter's type is written as, or nil where the parameter owns its argument.
+    public let identifier: Identifier
+    /// How the parameter borrows its argument, or `nil` if it takes ownership.
     public var convention: ParamConvention?
-    /// The type of the argument, or of the place a reference parameter refers to.
+    /// The type without the borrowing convention.
     public var type: TypeExpr
-    /// The value a call that leaves the argument out passes.
+    /// The expression used when the caller omits this argument.
     public var defaultValue: Expr?
-    public var range: SourceRange
+    public var location: SourceLocation
 
-    /// The parameter's type as the source writes it, after its reference where it has one, such as `&Enemy`.
+    /// The type including any borrowing prefix, such as `&Enemy`.
     public var spelledType: String {
         (convention?.rawValue ?? "") + type.spelling
     }
+}
+
+/// How a parameter borrows its argument.
+public enum ParamConvention: String, Sendable {
+    /// The function can read the argument.
+    case borrowed = "&"
+    /// The function can also modify the argument.
+    case mutable = "mutable &"
 }

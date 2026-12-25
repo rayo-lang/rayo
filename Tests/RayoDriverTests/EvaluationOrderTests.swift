@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct EvaluationOrderTests {
     // Each operand that reads `x` comes before one that changes it, which must not change the value already read.

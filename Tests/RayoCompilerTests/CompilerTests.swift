@@ -1,6 +1,7 @@
 import Testing
 import RayoCompiler
 import RayoDiagnostics
+import RayoLLVM
 
 /// What a run of the compiler gave, and the files it wrote.
 private struct Compiled {
@@ -8,19 +9,15 @@ private struct Compiled {
     var written: [String: [UInt8]]
 }
 
-/// Runs the compiler with `arguments` over the source files `files` holds, where `writable` says whether a file
-/// may be written.
+/// Compiles one source file in memory and records any object code the compiler writes.
 private func compile(
-    _ arguments: borrowing [String], files: borrowing [String: String] = [:], writable: consuming Bool = true,
+    _ output: consuming CompilerInvocation.Output, _ source: String? = nil,
+    path: String = "a.rayo", writable: consuming Bool = true,
 ) -> Compiled {
-    var written: [String: [UInt8]] = [:]
-    let result = Compiler.run(arguments, readFile: { files[$0].map { Array($0.utf8) } }) { path, bytes in
-        // A file that can't be written keeps nothing.
-        guard writable else { return false }
-        written[path] = bytes
-        return true
-    }
-    return Compiled(result: consume result, written: consume written)
+    var files = InMemoryFileSystem(source.map { [path: Array($0.utf8)] } ?? [:], writable: writable)
+    let invocation = CompilerInvocation(path: path, output: consume output)
+    let result = Compiler.run(invocation, files: &files)
+    return Compiled(result: consume result, written: files.written)
 }
 
 /// The name of the C library's function that std's prelude writes to a file through on the host.
@@ -46,37 +43,189 @@ private func isObjectFile(_ bytes: borrowing [UInt8]) -> Bool {
 }
 
 struct CompilerTests {
-    @Test func `'--check' checks the file, and writes nothing`() {
-        let compiled = compile(["--check", "a.rayo"], files: ["a.rayo": "func main() { print(1) }"])
+    @Test func `a missing second input names its own path`() {
+        var files = InMemoryFileSystem(["start.rayo": Array("func main() {}".utf8)])
+        let invocation = CompilerInvocation(path: "start.rayo", additionalFiles: ["missing.rayo"], output: .check)
+
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.errors == "rayoc: can't read 'missing.rayo'\n")
+    }
+
+    @Test func `a named library keeps declarations on both sides of main`() {
+        var files = InMemoryFileSystem([
+            "a.rayo": Array("func first() {}\nfunc main(_ x: Int) -> Int { x }".utf8),
+            "b.rayo": Array("func last() {}".utf8),
+        ])
+        let invocation = CompilerInvocation(
+            path: "a.rayo",
+            additionalFiles: ["b.rayo"],
+            moduleName: .init("games"),
+            product: .library,
+            output: .dump(.ir),
+        )
+
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.errors.isEmpty)
+        #expect(result.standardOutput.contains("games.first("))
+        #expect(result.standardOutput.contains("games.main("))
+        #expect(result.standardOutput.contains("games.last("))
+    }
+
+    @Test(arguments: Build.allCases)
+    func `a library accepts an ordinary main in object output`(build: Build) throws {
+        // A library may give main an ordinary parameter and result.
+        var files = InMemoryFileSystem([
+            "games.rayo": Array("func main(_ n: Int) -> Int { n }\nfunc score() -> Int { 42 }".utf8),
+        ])
+        let invocation = CompilerInvocation(
+            path: "games.rayo",
+            moduleName: .init("games"),
+            product: .library,
+            output: .objectFile(path: "games.o", build: build),
+        )
+
+        // Emission must succeed without an entry point.
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.errors.isEmpty)
+        let bytes = try #require(files.written["games.o"])
+        #expect(isObjectFile(bytes))
+    }
+
+    @Test func `a module resolves a call before the file declaring its type and function`() {
+        // Put the entry point first to exercise forward lookup across files.
+        var files = InMemoryFileSystem([
+            "start.rayo": Array("func main() { print(score(Player(hp: 5))) }".utf8),
+            "player.rayo": Array("struct Player(let hp: Int)\nfunc score(_ p: Player) -> Int { p.hp }".utf8),
+        ])
+        let invocation = CompilerInvocation(path: "start.rayo", additionalFiles: ["player.rayo"], output: .dump(.ir))
+
+        // The call and its target must survive lowering in the same module.
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.errors.isEmpty)
+        #expect(result.standardOutput.contains("main.score("))
+        #expect(files.readPaths == ["start.rayo", "player.rayo"])
+    }
+
+    @Test(arguments: CompilerInvocation.Dump.allCases)
+    func `a dump says which file each position is in, after the first file's`(dump: CompilerInvocation.Dump) {
+        // Give each file a value at a position of its own.
+        var files = InMemoryFileSystem([
+            "start.rayo": Array("func main() { print(score(7)) }".utf8),
+            "player.rayo": Array("func score(_ n: Int) -> Int {\n    n\n}".utf8),
+        ])
+        let invocation = CompilerInvocation(path: "start.rayo", additionalFiles: ["player.rayo"], output: .dump(dump))
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.errors.isEmpty)
+
+        // The call lies in the first file, and the parameter's use in the second.
+        #expect(result.standardOutput.contains("@1:21-1:29"))
+        #expect(result.standardOutput.contains("@#1 2:5-2:6"))
+        #expect(!result.standardOutput.contains("@2:5-2:6"))
+    }
+
+    @Test func `diagnostics use the file and position of the failing declaration`() {
+        var files = InMemoryFileSystem([
+            "start.rayo": Array("func main() { helper() }".utf8),
+            "helper.rayo": Array("func helper() {\n    print(missing)\n}".utf8),
+        ])
+        let invocation = CompilerInvocation(path: "start.rayo", additionalFiles: ["helper.rayo"], output: .check)
+
+        // An error in a sibling file belongs to that file even when called from the entry point.
+        let result = Compiler.run(invocation, files: &files)
+        #expect(result.exitCode == 1)
+        #expect(result.errors.hasPrefix("helper.rayo:2:11: error[E0206]"))
+    }
+
+    @Test(arguments: CompilerInvocation.Dump.allCases)
+    func `nested matches identify each case and its own payload in both dumps`(
+        dump: borrowing CompilerInvocation.Dump,
+    ) {
+        // Dump a match that tests a case within another's payload.
+        let source = """
+            enum Inner { case idle, hit(Int) }
+            enum Outer { case empty, other(Bool), wrap(Inner) }
+            func main() {
+                let event = Outer.wrap(.hit(3))
+                when &event {
+                    .wrap(.hit(n)) where n > 0 { print(n) }
+                    else {}
+                }
+            }
+            """
+        let result = compile(.dump(copy dump), source).result
+        #expect(result.errors.isEmpty)
+
+        // Expect a test of each case, which the checked program writes as a pattern, and a read of what each holds.
+        #expect(!result.standardOutput.contains("is_case"))
+        if copy dump == .checked {
+            #expect(result.standardOutput.contains("pattern .wrap(.hit(_))"))
+        } else {
+            #expect(result.standardOutput.contains("discriminant"))
+        }
+        #expect(result.standardOutput.contains(".wrap[0]"))
+        #expect(result.standardOutput.contains(".hit[0]"))
+    }
+
+    @Test func `multi-case dispatch reads the discriminant once and switches on its value`() {
+        let source = """
+            enum State { case ready, running, done }
+            func code(_ state: State) -> Int {
+                when state { .running { 2 } .ready { 1 } .done { 3 } }
+            }
+            func main() { print(code(.running)) }
+            """
+        let result = compile(.dump(.ir), source).result
+        #expect(result.errors.isEmpty)
+        let lines = result.standardOutput.split(separator: "\n")
+        #expect(lines.filter { $0.contains("discriminant ") }.count == 1)
+        #expect(lines.filter { $0.contains("switch_int ") }.count == 1)
+    }
+
+    @Test(arguments: [
+        CompilerInvocation.Output.parse, .check, .dump(.checked), .dump(.ir), .objectFile(path: "a.o", build: .release),
+    ])
+    func `only parsing stops before ownership errors block output`(output: CompilerInvocation.Output) {
+        let source = """
+            func main() {
+                let x = 1
+                _ = consume x
+                print(x)
+            }
+            """
+        let compiled = compile(output, source)
+        let parseOnly = if case .parse = output { true } else { false }
+        let expected: [ErrorCode] = parseOnly ? [] : [.usedAfterMove(name: "x")]
+        #expect(compiled.result.exitCode == (parseOnly ? 0 : 1))
+        #expect(compiled.result.diagnostics.map(\.code) == expected)
+        #expect(compiled.result.standardOutput.isEmpty)
+        #expect(compiled.written.isEmpty)
+    }
+
+    @Test func `checking the file writes nothing`() {
+        let compiled = compile(.check, "func main() { print(1) }")
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
         #expect(compiled.written.isEmpty)
     }
 
     @Test(arguments: ["func double(_ n: Int) -> Int { n * 2 }", ""])
-    func `'--check' checks a file without 'main' as a library`(source: borrowing String) {
-        let library = compile(["--check", "lib.rayo"], files: ["lib.rayo": copy source])
+    func `checking accepts a file without 'main' as a library`(source: borrowing String) {
+        let library = compile(.check, copy source, path: "lib.rayo")
         #expect(library.result == CompilerResult(exitCode: 0, errors: ""))
     }
 
-    @Test func `'--check' reports only a library's own errors, and no missing 'main'`() {
-        let wrong = compile(["--check", "lib.rayo"], files: ["lib.rayo": "func f() { print(x) }"])
+    @Test func `checking reports only a library's own errors, and no missing 'main'`() {
+        let wrong = compile(.check, "func f() { print(x) }", path: "lib.rayo")
         #expect(wrong.result.diagnostics.map(\.code) == [.notDeclared(name: "x")])
     }
 
-    @Test func `'--parse' parses the file and checks nothing, so a file whose only errors are type errors passes`() {
-        let compiled = compile(["--parse", "a.rayo"], files: ["a.rayo": "func main() {\n    print(nope)\n}"])
+    @Test func `parsing accepts a file with type errors`() {
+        let compiled = compile(.parse, "func main() {\n    print(nope)\n}")
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
         #expect(compiled.written.isEmpty)
     }
 
-    @Test func `the usage names '--parse'`() {
-        let usage = compile([]).result.errors
-        #expect(usage.contains("rayoc --parse [--] <file>\n"))
-        #expect(usage.contains("  --parse         parse the file"))
-    }
-
-    @Test func `'--emit=ir' prints the Rayo IR of a file that checks, and writes nothing`() {
-        let compiled = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": "func main() {\n    print(1)\n}"])
+    @Test func `the IR dump prints the Rayo IR of a file that checks, and writes nothing`() {
+        let compiled = compile(.dump(.ir), "func main() {\n    print(1)\n}")
         #expect(compiled.result.exitCode == 0 && compiled.result.errors.isEmpty)
         #expect(compiled.result.standardOutput.hasPrefix("""
             main "main.main()"
@@ -91,9 +240,9 @@ struct CompilerTests {
         #expect(compiled.written.isEmpty)
     }
 
-    @Test func `'--emit=ir' prints the IR the emitter receives, with each access and local ended after its last use`() {
+    @Test func `the IR dump prints the IR the emitter receives, with each access and local ended after its last use`() {
         let source = "func main() {\n    let x = 1\n    show(&x)\n}\nfunc show(_ n: &Int) {}"
-        let compiled = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source])
+        let compiled = compile(.dump(.ir), source)
         #expect(compiled.result.standardOutput.hasPrefix("""
             main "main.main()"
 
@@ -118,7 +267,7 @@ struct CompilerTests {
             """))
     }
 
-    @Test func `'--emit=ir' prints std's functions after the program's, each named by its module`() throws {
+    @Test func `the IR dump prints std's functions after the program's, each named by its module`() throws {
         // std's `print` calls std's `printDecimal`, which the program's own takes no call of.
         let source = """
             func main() {
@@ -130,7 +279,7 @@ struct CompilerTests {
                 print(negative)
             }
             """
-        let text = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source]).result.standardOutput
+        let text = compile(.dump(.ir), source).result.standardOutput
         // The program's `printDecimal` and std's are two functions of one name, each named by its module.
         let signature = "printDecimal(_: UInt, negative: Bool)\"(_: UInt, negative: Bool) -> Void {"
         let program = try #require(text.firstRange(of: "func \"main.\(signature)"))
@@ -138,15 +287,48 @@ struct CompilerTests {
         #expect(program.upperBound < std.lowerBound)
     }
 
-    @Test func `'--emit=ir' prints the std functions the program calls, and none it doesn't`() throws {
+    @Test func `the IR dump prints the std functions the program calls, and none it doesn't`() throws {
         let source = "func main() {\n    print(1)\n}"
-        let text = compile(["--emit=ir", "a.rayo"], files: ["a.rayo": source]).result.standardOutput
+        let text = compile(.dump(.ir), source).result.standardOutput
         #expect(text.contains(#"func "std.print(_: Int)"(_: Int) -> Void {"#))
         #expect(!text.contains(#"std.print(_: Bool)"#))
     }
 
-    @Test func `'--emit=checked' prints the checked program of a file that checks, and writes nothing`() {
-        let compiled = compile(["--emit=checked", "a.rayo"], files: ["a.rayo": "func main() {\n    print(1)\n}"])
+    @Test(arguments: CompilerInvocation.Dump.allCases)
+    func `dumps show enum tags and payloads alongside structs`(dump: CompilerInvocation.Dump) {
+        let source = """
+            enum Terrain { case road, mud }
+            enum Event {
+                case stride(Terrain, sprint: Bool)
+                case snare(armed: Bool)
+                case dusk
+            }
+            struct Target(let bounty: Int)
+            func main() {}
+            """
+        let result = compile(.dump(dump), source).result
+        #expect(result.exitCode == 0)
+        #expect(result.standardOutput.hasPrefix("""
+            enum Terrain [tag UInt8] {
+              case 0 road
+              case 1 mud
+            }
+
+            enum Event [tag UInt8] {
+              case 0 stride(Terrain, sprint: Bool)
+              case 1 snare(armed: Bool)
+              case 2 dusk
+            }
+
+            struct Target {
+              let bounty: Int
+            }
+
+            """))
+    }
+
+    @Test func `the checked dump prints the checked program of a file that checks, and writes nothing`() {
+        let compiled = compile(.dump(.checked), "func main() {\n    print(1)\n}")
         #expect(compiled.result.exitCode == 0 && compiled.result.errors.isEmpty)
         #expect(compiled.result.standardOutput.hasPrefix("""
             main "main.main()"
@@ -161,59 +343,51 @@ struct CompilerTests {
         #expect(compiled.written.isEmpty)
     }
 
-    @Test(arguments: ["--emit=checked", "--emit=ir"])
-    func `'--emit' prints nothing for a file that doesn't check, and reports its errors`(option: borrowing String) {
+    @Test(arguments: CompilerInvocation.Dump.allCases)
+    func `a dump prints nothing for a file that doesn't check, and reports its errors`(dump: CompilerInvocation.Dump) {
         let source = "func main() {\n    let x = 1\n    let y = consume x\n    print(x)\n}"
-        let compiled = compile([copy option, "a.rayo"], files: ["a.rayo": source])
+        let compiled = compile(.dump(dump), source)
         #expect(compiled.result.exitCode == 1)
         #expect(compiled.result.diagnostics.map(\.code) == [.usedAfterMove(name: "x")])
         #expect(compiled.result.standardOutput.isEmpty)
     }
 
-    @Test func `the usage names each dump '--emit' prints`() {
-        let usage = compile([]).result.errors
-        #expect(usage.contains("rayoc --emit=checked|ir [--] <file>\n"))
-        #expect(usage.contains("--emit=checked"))
-        #expect(usage.contains("--emit=ir"))
-    }
-
-    @Test(arguments: [[], ["--debug"], ["--release"]])
-    func `'-o' makes no object code of a file without 'main', which is a library`(mode: borrowing [String]) {
-        let compiled = compile(mode + ["-o", "lib.o", "lib.rayo"],
-                               files: ["lib.rayo": "func double(_ n: Int) -> Int { n * 2 }"])
+    @Test(arguments: [Build.debug, .release])
+    func `the compiler makes no object code of a file without 'main', which is a library`(mode: Build) {
+        let source = "func double(_ n: Int) -> Int { n * 2 }"
+        let compiled = compile(.objectFile(path: "lib.o", build: mode), source, path: "lib.rayo")
         #expect(compiled.result.exitCode == 1)
         #expect(compiled.result.diagnostics.map(\.code) == [.noMain])
         #expect(compiled.result.errors == """
-            lib.rayo:1:1: error[E0201]: the file has no 'main' function, so it can't be built into \
+            lib.rayo:1:1: error[E0201]: the module has no 'main' function, so it can't be built into \
             an executable or run
 
             """)
         #expect(compiled.written.isEmpty)
     }
 
-    @Test(arguments: [[], ["--debug"], ["--release"]])
-    func `'-o' writes the file's object code to the path it names, in either build mode`(
-        mode: borrowing [String],
+    @Test(arguments: [Build.debug, .release])
+    func `the compiler writes the file's object code to the path it names, in either build mode`(
+        mode: Build,
     ) throws {
-        let compiled = compile(mode + ["-o", "a.o", "a.rayo"], files: ["a.rayo": "func main() { print(1) }"])
+        let compiled = compile(.objectFile(path: "a.o", build: mode), "func main() { print(1) }")
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
         #expect(Array(compiled.written.keys) == ["a.o"])
         #expect(isObjectFile(try #require(compiled.written["a.o"])))
     }
 
     @Test func `a program that prints compiles from its own file alone, since std's prelude is inside rayoc`() {
-        var read: [String] = []
-        let result = Compiler.run(["-o", "a.o", "a.rayo"], readFile: { path in
-            read.append(path)
-            return path == "a.rayo" ? Array("func main() {\n    print(1)\n}".utf8) : nil
-        }) { _, _ in true }
+        var files = InMemoryFileSystem(["a.rayo": Array("func main() {\n    print(1)\n}".utf8)])
+        let invocation = CompilerInvocation(path: "a.rayo", output: .objectFile(path: "a.o", build: .release))
+        let result = Compiler.run(invocation, files: &files)
         #expect(result == CompilerResult(exitCode: 0, errors: ""))
-        #expect(read == ["a.rayo"])
+        #expect(files.readPaths == ["a.rayo"])
+        #expect(files.written["a.o"] != nil)
     }
 
     @Test func `a program sees every declaration of std's prelude, so 'write' is declared on POSIX alone`() {
         let source = "func main() {\n    let b: UInt8 = 33\n    _ = unsafe write(1, ptr(to: b), 1)\n}"
-        let compiled = compile(["-o", "a.o", "a.rayo"], files: ["a.rayo": source])
+        let compiled = compile(.objectFile(path: "a.o", build: .release), source)
         #if os(Windows)
         #expect(compiled.result.diagnostics.map(\.code) == [.notDeclared(name: "write")])
         #else
@@ -238,27 +412,27 @@ struct CompilerTests {
             print(Int(unsafe abs(-1)))
         }
         """,
-    ], [["--check", "a.rayo"], ["--emit=checked", "a.rayo"], ["--emit=ir", "a.rayo"], ["-o", "a.o", "a.rayo"]])
+    ], [CompilerInvocation.Output.check, .dump(.checked), .dump(.ir), .objectFile(path: "a.o", build: .release)])
     func `a C function of a C symbol another declares with other types fails the run with its one error`(
-        source: borrowing String, arguments: borrowing [String],
+        source: borrowing String, output: CompilerInvocation.Output,
     ) {
-        let compiled = compile(arguments, files: ["a.rayo": copy source])
+        let compiled = compile(output, copy source)
         #expect(compiled.result.exitCode == 1)
         #expect(compiled.result.diagnostics.count == 1)
         #expect(compiled.result.errors.split(separator: "\n").count == 1)
     }
 
     @Test func `a program's type error names its own path and position, though std's prelude is checked beside it`() {
-        let compiled = compile(["--check", "a.rayo"], files: ["a.rayo": "func main() {\n    print(nope)\n}"])
+        let compiled = compile(.check, "func main() {\n    print(nope)\n}")
         #expect(compiled.result.exitCode == 1)
         #expect(compiled.result.errors == "a.rayo:2:11: error[E0206]: 'nope' isn't declared\n")
     }
 
-    @Test(arguments: [["--parse", "a.rayo"], ["--check", "a.rayo"], ["-o", "a.o", "a.rayo"]])
+    @Test(arguments: [CompilerInvocation.Output.parse, .check, .objectFile(path: "a.o", build: .release)])
     func `a program's errors fail the run, each as the file's path, the position, the code and the message`(
-        arguments: borrowing [String],
+        output: CompilerInvocation.Output,
     ) {
-        let compiled = compile(arguments, files: ["a.rayo": "func main() {\n    let = 1\n    x = )\n}"])
+        let compiled = compile(output, "func main() {\n    let = 1\n    x = )\n}")
         #expect(compiled.result.exitCode == 1)
         #expect(compiled.result.diagnostics.map(\.code) == [
             .missingBindingName(found: .token("=")), .missingExpression(found: .token(")")),
@@ -271,9 +445,9 @@ struct CompilerTests {
         #expect(compiled.written.isEmpty)
     }
 
-    @Test func `each place an error labels is shown after it, as the file's path, the position and the label`() {
+    @Test func `each note of an error is shown after it, as the file's path, the position and what happened there`() {
         let source = "func main() {\n    let x = 1\n    let y = consume x\n    print(x)\n}"
-        let compiled = compile(["--check", "a.rayo"], files: ["a.rayo": source])
+        let compiled = compile(.check, source)
         #expect(compiled.result.exitCode == 1)
         #expect(compiled.result.errors == """
             a.rayo:4:11: error[E0302]: 'x' was moved
@@ -282,61 +456,23 @@ struct CompilerTests {
             """)
     }
 
-    @Test(arguments: [
-        (["--check", "--", "-o"], [String]()), (["--check", "--", "--"], []), (["-o", "a.o", "--", "--check"], ["a.o"]),
-        (["--parse", "--", "--parse"], []),
-    ])
-    func `'--' ends the options, so the file after it may be named like one`(
-        arguments: borrowing [String], written: borrowing [String],
-    ) {
-        let source = "func main() {}"
-        let compiled = compile(arguments, files: ["-o": source, "--": source, "--check": source, "--parse": source])
-        #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))
-        #expect(Array(compiled.written.keys) == copy written)
-    }
-
-    @Test(arguments: [["--parse", "a.rayo"], ["--check", "a.rayo"]])
-    func `a file that isn't UTF-8 is an error`(arguments: borrowing [String]) {
+    @Test(arguments: [CompilerInvocation.Output.parse, .check])
+    func `a file that isn't UTF-8 is an error`(output: CompilerInvocation.Output) {
         let source = String(decoding: Array("func main() {\n    print(1) // é".utf8) + [0xFF], as: UTF8.self)
-        let result = Compiler.run(arguments, readFile: { _ in Array(source.utf8.dropLast(3)) + [0xFF] }) {
-            _, _ in true
-        }
+        let invocation = CompilerInvocation(path: "a.rayo", output: output)
+        var files = InMemoryFileSystem(["a.rayo": Array(source.utf8.dropLast(3)) + [0xFF]])
+        let result = Compiler.run(invocation, files: &files)
         #expect(result.exitCode == 1)
         #expect(result.diagnostics.map(\.code) == [.notUTF8])
     }
 
     @Test func `a file that can't be read fails the run`() {
-        #expect(compile(["--check", "missing.rayo"]).result ==
+        #expect(compile(.check, path: "missing.rayo").result ==
             CompilerResult(exitCode: 1, errors: "rayoc: can't read 'missing.rayo'\n"))
     }
 
     @Test func `an object file that can't be written fails the run`() {
-        let compiled = compile(["-o", "a.o", "a.rayo"], files: ["a.rayo": "func main() {}"], writable: false)
+        let compiled = compile(.objectFile(path: "a.o", build: .release), "func main() {}", writable: false)
         #expect(compiled.result == CompilerResult(exitCode: 1, errors: "rayoc: can't write 'a.o'\n"))
-    }
-
-    @Test(arguments: [
-        [], ["a.rayo"], ["--check"], ["-o"], ["-o", "a.o"], ["check", "a.rayo"], ["run", "a.rayo"],
-        ["--check", "a.rayo", "b.rayo"], ["-o", "a.o", "a.rayo", "b.rayo"],
-        ["--check", "-o", "a.o", "a.rayo"], ["-o", "a.o", "--check", "a.rayo"], ["--check", "--check", "a.rayo"],
-        ["-o", "a.o", "-o", "b.o", "a.rayo"], ["--check", "--debug", "a.rayo"], ["--release", "--check", "a.rayo"],
-        ["--debug", "--release", "-o", "a.o", "a.rayo"], ["--fast", "-o", "a.o", "a.rayo"],
-        ["-o", "--check", "a.rayo"], ["-o", "a.o", "--debug"], ["--check", "--debug"],
-        ["--check", "--"], ["--", "a.rayo"], ["--", "--check", "a.rayo"], ["--check", "--", "a.rayo", "b.rayo"],
-        ["-o", "--", "a.rayo"], ["--check", "--", "--", "a.rayo"],
-        ["--emit=asm", "a.rayo"], ["--emit", "a.rayo"], ["--emit=", "a.rayo"], ["--emit=ir", "--check", "a.rayo"],
-        ["--check", "--emit=checked", "a.rayo"], ["--emit=ir", "-o", "a.o", "a.rayo"],
-        ["--emit=ir", "--emit=checked", "a.rayo"], ["--emit=ir", "--debug", "a.rayo"], ["--emit=ir"],
-        ["--warnings-as-errors", "--check", "a.rayo"], ["--check", "--warnings-as-errors", "a.rayo"],
-        ["--warnings-as-errors", "-o", "a.o", "a.rayo"], ["--warnings-as-errors", "--emit=ir", "a.rayo"],
-        ["--parse"], ["--check", "--parse"], ["--parse", "--parse", "a.rayo"], ["--parse", "--check", "a.rayo"],
-        ["--check", "--parse", "a.rayo"], ["--parse", "--emit=ir", "a.rayo"], ["--parse", "-o", "a.o", "a.rayo"],
-        ["--parse", "--debug", "a.rayo"],
-    ])
-    func `arguments that name no one compile print the usage, and write nothing`(arguments: borrowing [String]) {
-        let compiled = compile(arguments, files: ["a.rayo": "func main() {}", "b.rayo": "func main() {}"])
-        #expect(compiled.result.exitCode == 2)
-        #expect(compiled.result.errors.hasPrefix("usage: rayoc --parse [--] <file>\n"))
-        #expect(compiled.written.isEmpty)
     }
 }

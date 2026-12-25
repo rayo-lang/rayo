@@ -1,65 +1,102 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoDiagnostics
 import RayoIR
 
-/// Checks what each function of a lowered program does with its places: its moves, the values its locals hold at each
-/// use, its accesses, and the values it leaves unread. It writes the end of each access and the retirement of each
-/// local into the program, which the emitter then receives.
+/// Checks moves, initialization, conflicting accesses and unread values in lowered functions.
 public enum OwnershipChecker {
-    /// The program with the end of each access and the retirement of each local written into the body of each function
-    /// that passes every check, and without the body of each function that fails one, and the errors the checks find,
-    /// under the ID of each function that has any, in source order.
-    public static func check(_ program: IRProgram) -> (program: IRProgram, errors: [FunctionID: [Diagnostic]]) {
-        var checked = program
-        var errors: [FunctionID: [Diagnostic]] = [:]
+    /// Inserts lifetime ends into every body of a valid module. Throws the errors of all invalid bodies.
+    public static func check(_ program: consuming IRModule) throws(OwnershipErrors) -> OwnershipCheckedModule {
+        // Replace each body with its checked version, and go on past an error to find those of the other functions.
+        var errors: [Diagnostic] = []
         for (id, body) in program.definedFunctions {
-            let places = PlaceTypes(body: body, types: program.types)
-            let (ended, found) = check(places)
-            checked.bodies[id] = ended
-            // The sort is stable, so errors at one place keep the order the check gives them, such as a compound
-            // assignment's use of a local before its store to it.
-            if !found.isEmpty { errors[id] = found.inSourceOrder }
+            do {
+                program.bodies[id] = try check(PlaceTypes(body: body, types: program.types))
+            } catch {
+                errors += error.diagnostics
+            }
         }
-        return (checked, errors)
+
+        // Refuse the module if any body failed, with the errors of all of them in source order.
+        guard errors.isEmpty else {
+            throw OwnershipErrors(errors.inSourceOrder)
+        }
+        return OwnershipCheckedModule(ir: consume program)
     }
 
-    /// Runs the checks on the body whose places `places` gives the types of. It gives, without the body, the errors of
-    /// the first check that finds any, in the order moves, initialization, conflicting accesses, unread values, so that
-    /// no later check reports the same mistake again. Every diagnostic these checks report is an error, so any of them
-    /// fails the function. A body that passes every check comes back with the end of each access and the retirement of
-    /// each local written in.
-    private static func check(_ places: PlaceTypes) -> (body: IRBody?, errors: [Diagnostic]) {
-        // A use of a place after a move out of a borrowed parameter or element isn't reported again as a use after a
-        // move.
+    /// Throws the first category of errors in priority order, starting with invalid moves.
+    private static func check(_ places: consuming PlaceTypes) throws(OwnershipErrors) -> IRBody {
+        // Reject illegal moves before tracking which places still have a value.
         let moves = MoveChecker.errors(in: places)
-        guard moves.isEmpty else { return (nil, moves) }
+        guard moves.isEmpty else {
+            throw OwnershipErrors(moves)
+        }
 
-        // The body's effects are built once, and serve every solve on the body. What code after each point uses is
-        // solved once, and serves both where accesses end and which values no code reads.
+        // Share the original body's access information and backward analysis.
+        let accesses = BodyAccesses(places.body)
         let effects = BodyEffects(places.body)
-        let uses = DataflowSolver.solve(from: AccessUseState(), through: places.body, effects: effects, knowing: places)
-        let (ended, conflicts) = ExclusivityChecker.check(places, effects: effects, uses: uses)
-        // The locals that a pointer may reach are found once, for both where locals retire and which values no code
-        // reads.
-        let addressed = places.body.addressedLocals
+        let uses = laterUses(in: places, effects: effects, accesses: accesses)
+        let exclusivity = ExclusivityChecker(copy places, effects: effects, uses: uses, accesses: accesses)
 
-        // The retirements are written into the body that already has the ends of its accesses, because an access's end
-        // uses the local it reaches. If they were written in before the ends, a local could retire while an access
-        // still reaches it.
-        let retired = LocalRetirements.written(into: ended, keepingAlive: addressed)
+        // An access end uses its local. Insert those ends before deciding when locals retire.
+        let retired = LocalRetirements.written(into: exclusivity.bodyWithEnds(), accesses: accesses)
 
-        // The initialization check runs on the retired body, where the paths that meet at a join agree on each local no
-        // later code uses, so a join costs only the locals still in use, however deep a nest is. Its errors come first,
-        // so a misused local, such as a `let` assigned twice, isn't reported again for the accesses it is in, or for
-        // the values it leaves unread.
+        // Check initialization on the rewritten body, where the paths that meet at a join agree on each local no later
+        // code uses. So a join costs only the locals still in use, however deep a nest is.
         let missing = InitializationChecker.errors(in: PlaceTypes(body: retired, types: places.types))
-        guard missing.isEmpty else { return (nil, missing) }
+        guard missing.isEmpty else {
+            throw OwnershipErrors(missing)
+        }
 
-        guard conflicts.isEmpty else { return (nil, conflicts) }
+        // Look for conflicts only where initialization has no error, so one misused local isn't reported twice.
+        let conflicts = exclusivity.conflicts()
+        guard conflicts.isEmpty else {
+            throw OwnershipErrors(conflicts)
+        }
 
-        let unread = UnusedValueChecker.errors(in: places, effects: effects, uses: uses, addressed: addressed)
-        guard unread.isEmpty else { return (nil, unread) }
+        // Look for unread values last, in a body with no other mistake.
+        let unread = unreadValues(in: places, retiredAs: retired, effects: effects, uses: uses, accesses: accesses)
+        guard unread.isEmpty else {
+            throw OwnershipErrors(unread)
+        }
+        return retired
+    }
 
-        return (retired, [])
+    /// The errors for the values that no code reads in the body of `places`, whose `effects` and later `uses` are
+    /// given, where `retired` is the same body with the end of each access and local written in.
+    private static func unreadValues(
+        in places: consuming PlaceTypes,
+        retiredAs retired: consuming IRBody,
+        effects: consuming BodyEffects,
+        uses: consuming DataflowResults<AccessUseState>,
+        accesses: borrowing BodyAccesses,
+    ) -> [Diagnostic] {
+        // A body that lends no name a place to change stores only in its locals, which the analysis so far covers.
+        guard places.body.locals.contains(where: { $0.kind == .refVar }) else {
+            return UnusedValueChecker.errors(in: places, effects: effects, uses: uses, accesses: accesses)
+        }
+
+        // The last value stored through such a name is read by other names, from where the name retires on.
+        let retiredPlaces = PlaceTypes(body: retired, types: places.types)
+        let retiredEffects = BodyEffects(retiredPlaces.body)
+        return UnusedValueChecker.errors(
+            in: retiredPlaces,
+            effects: retiredEffects,
+            uses: laterUses(in: retiredPlaces, effects: retiredEffects, accesses: accesses),
+            accesses: accesses
+        )
+    }
+
+    /// What the code after each point of the body of `places` uses.
+    private static func laterUses(
+        in places: borrowing PlaceTypes,
+        effects: borrowing BodyEffects,
+        accesses: borrowing BodyAccesses,
+    ) -> DataflowResults<AccessUseState> {
+        DataflowSolver.solve(
+            from: AccessUseState(),
+            through: places.body,
+            effects: copy effects,
+            knowing: LivenessState.Function(places: copy places, accesses: copy accesses)
+        )
     }
 }

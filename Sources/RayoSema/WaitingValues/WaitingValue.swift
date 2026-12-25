@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// A value checked on its own that waits for the position it stands in: an untyped value, an array literal or an
 /// implicit member, whose type the position settles, a place written bare, which the position decides what to do with,
@@ -19,6 +19,10 @@ protocol WaitingValue {
     /// `type` holds the value of an integer literal that stands outside arithmetic. `declarations` gives the members
     /// an implicit member names.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool
+
+    /// Whether the value names a member of an enum that failed to parse, where it stands for a value of `type`, so
+    /// nothing says whether it fits. The value fits then, so its use reports nothing more.
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool
 
     /// Whether settling the value to `type` gives a value of that type. A literal in it that `type` can't hold is
     /// reported as it settles, so the value can settle to a type it doesn't fit.
@@ -58,6 +62,9 @@ extension WaitingValue {
     func canSettle(to type: RayoType, in declarations: Declarations) -> Bool {
         fits(type, in: declarations)
     }
+
+    /// Only an implicit member, or a value that holds one, names a member without its type.
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool { false }
 
     /// No value but a `&` of a place, or an `if` whose branches end in one, is written as a `&`.
     var lendsPlace: Bool { false }

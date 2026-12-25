@@ -16,13 +16,15 @@ struct Workbench: ~Copyable {
         module
     }
 
-    var int64: IntegerType<I64> { context.integerType(I64.self) }
-    var bool: IntegerType<I1> { context.integerType(I1.self) }
+    var int64: IntegerType { context.typeMaker.integerType(bitWidth: 64) }
+    var bool: IntegerType { context.typeMaker.integerType(bitWidth: 1) }
 
     /// Adds a function named `name` that takes `parameters` and returns `result`, and positions the builder at the
     /// end of its entry block.
     func function(
-        named name: String, returning result: some TypeHandle, taking parameters: [any TypeHandle] = [],
+        named name: String,
+        returning result: some TypeHandle,
+        taking parameters: [any TypeHandle] = [],
     ) -> Function {
         let type = context.functionType(returning: result, taking: parameters)
         let function = module.addFunction(named: name, type: type)
@@ -31,8 +33,8 @@ struct Workbench: ~Copyable {
     }
 }
 
-/// The argument `function` takes at `index`, as an integer of `Width`.
-func parameter<Width>(_ index: Int, of function: Function, as width: Width.Type) -> IntValue<Width> {
-    // The tests declare each integer parameter they read as one of the width they read it as.
-    IntValue<Width>(function.parameter(at: index))!
+/// The argument `function` takes at `index`, as an integer.
+func parameter(_ index: consuming Int, of function: borrowing Function) -> IntValue {
+    // The tests read only the parameters that they declare as integers.
+    IntValue(function.parameter(at: index))!
 }

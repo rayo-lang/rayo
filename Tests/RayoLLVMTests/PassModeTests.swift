@@ -1,6 +1,6 @@
 import LLVM
 @testable import RayoLLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import Testing
 
 @Suite("How a function's arguments and result are passed")
@@ -116,6 +116,31 @@ struct PassModeTests {
         }
     }
 
+    @Test func `a large value is copied with memmove to or from an address, and with memcpy between locals`() throws {
+        // Each function makes one copy, and a library keeps all three, which no code calls.
+        let source = """
+            func fromAddress(_ t: mutable &Trio, _ p: *Trio) { t = unsafe copy p.pointee }
+            func toAddress(_ t: &Trio, _ p: *Trio) { unsafe { p.pointee = copy t } }
+            func between(_ t: mutable &Trio, _ u: &Trio) { t = copy u }
+            """
+
+        // Only a place at an address may overlap part of the other.
+        let copies = [
+            (name: "fromAddress", made: "memmove", other: "memcpy"),
+            (name: "toAddress", made: "memmove", other: "memcpy"),
+            (name: "between", made: "memcpy", other: "memmove"),
+        ]
+
+        // Each function calls the one intrinsic, and not the other.
+        try withEmitted(ownedProgram(source + structs)) { module in
+            for (name, made, other) in copies {
+                let function = try #require(module.functions.first { $0.name.contains(name) })
+                #expect(function.text.contains("@llvm.\(made)."))
+                #expect(!function.text.contains("@llvm.\(other)."))
+            }
+        }
+    }
+
     @Test func `a call whose argument reads its destination writes its result to a new slot, copied in after`() throws {
         // `main` passes its Trio to `relay`, and keeps what it returns in the same Trio.
         let source = """
@@ -137,6 +162,74 @@ struct PassModeTests {
                   call void @.Y4mainF5relay0RNB_4TrioEE(\(resultSlot) %1, \(borrowedPlace) %0)
                   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %0, ptr align 8 %1, i64 24, i1 false)
                 """))
+        }
+    }
+
+    // `replace` makes no other copy, so each copy takes a call's result out of a slot of its own.
+    @Test(arguments: [
+        // The address is taken of the destination, or of the payload of it that a `when` lends for change.
+        ("func replace(_ t: mutable &Trio) { let p = unsafe ptr(to: mutable t); t = read(p) }", copies: 1),
+        ("""
+            func replace(_ e: mutable &Event) {
+                when mutable e {
+                    .moved(t) { e = event(unsafe ptr(to: mutable t)) }
+                    .stopped {}
+                }
+            }
+            """, copies: 1),
+        // The destination itself lies at an address, though the call takes no pointer.
+        ("func replace(_ p: *Trio) { unsafe { p.pointee = make(3) } }", copies: 1),
+        // No code takes the destination's address, nor that of the local a `when` matches.
+        ("func replace(_ t: mutable &Trio) { t = make(3) }", copies: 0),
+        ("func replace(_ e: mutable &Event) { when mutable e { .moved(t) { t = make(3) } .stopped {} } }", copies: 0),
+    ])
+    func `a call writes its result straight into its destination only where no pointer may reach it`(
+        replace: String,
+        copies: Int,
+    ) throws {
+        // A library keeps `replace`, which no code calls.
+        let source = replace + """
+
+            func make(_ a: Int) -> Trio { Trio(a: a, b: 2, c: true) }
+            func read(_ p: *Trio) -> Trio { unsafe copy p.pointee }
+            func event(_ p: *Trio) -> Event { Event.moved(unsafe copy p.pointee) }
+            enum Event { case moved(Trio), stopped }
+            """
+        try withEmitted(ownedProgram(source + structs)) { module in
+            let function = try #require(module.functions.first { $0.name.contains("replace") })
+            #expect(function.text.components(separatedBy: "@llvm.memcpy").count == copies + 1)
+        }
+    }
+
+    // A library keeps `name`, which no code calls.
+    @Test(arguments: [
+        "func name(_ t: &Trio) { ref let u = &t; read(u) }",
+        "func name(_ e: &Event) { when &e { .moved(t) { read(t) } .stopped {} } }",
+    ])
+    func `a name that borrows a large place copies nothing`(name: String) throws {
+        let source = name + """
+
+            func read(_ t: &Trio) {}
+            enum Event { case moved(Trio), stopped }
+            """
+        try withEmitted(ownedProgram(source + structs)) { module in
+            let function = try #require(module.functions.first { $0.name.contains("name") })
+            #expect(!function.text.contains("@llvm.mem"))
+        }
+    }
+
+    @Test func `a call that reads a borrowed place writes its result straight into a local apart from it`() throws {
+        let source = """
+            func name(_ t: &Trio) -> Int {
+                ref let u = &t
+                let v = turned(u)
+                return v.a
+            }
+            func turned(_ t: &Trio) -> Trio { Trio(a: t.b, b: t.a, c: t.c) }
+            """
+        try withEmitted(ownedProgram(source + structs)) { module in
+            let function = try #require(module.functions.first { $0.name.contains("name") })
+            #expect(!function.text.contains("@llvm.mem"))
         }
     }
 
@@ -185,6 +278,24 @@ struct PassModeTests {
             let type = try function(named: "main.f(_: &[4000000000 of E])", in: module).type
             #expect(type.parameters.isEmpty)
         }
+        #expect(try !compile(program, for: build).isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: ["[0 of Int]", "[1 of Int]"], Build.allCases)
+    func `structs that each hold two of the one before compile without walking every part of the last`(
+        part: String,
+        build: Build,
+    ) throws {
+        // S26 holds 67 million S0s, so walking each of them for every parameter, result and copy takes minutes.
+        let doubled = (1...26).map { "struct S\($0)(var a: S\($0 - 1), var b: S\($0 - 1))" }.joined(separator: "\n")
+        let program = try ownedProgram("""
+            func relay(_ value: &S26) -> S26 {
+                copy value
+            }
+            struct S0(var part: \(part))
+            \(doubled)
+            """)
+
         #expect(try !compile(program, for: build).isEmpty)
     }
 

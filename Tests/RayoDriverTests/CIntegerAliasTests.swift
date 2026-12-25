@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct CIntegerAliasTests {
     // A CInt and a CLongLong are an Int32 and an Int64 on every host, so each passes to the other's type with no

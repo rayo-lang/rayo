@@ -1,26 +1,29 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// An input to an operation: a constant, or the value at a place, either read or moved out.
 public enum Operand: Equatable, Sendable {
     case constant(Constant)
     /// Reads the value at the place, which keeps it. The range is where the source names the place.
-    case read(Place, at: SourceRange)
+    case read(Place, at: SourceLocation)
     /// Moves the value out of the place, a local or a field of one, which then holds no value until it is assigned
     /// again. The range is where the source names the place.
-    case move(Place, at: SourceRange)
+    case move(Place, at: SourceLocation)
 
     /// The place the operand reads or moves, or nil for a constant.
     public var place: Place? {
         switch self {
-        case .read(let place, _), .move(let place, _): place
-        case .constant: nil
+        case .read(let place, _),
+            .move(let place, _):
+            place
+        case .constant:
+            nil
         }
     }
 
     /// Lends `visit` each thing that finding the operand's value does, in turn: nothing for a constant, and otherwise
     /// the reads that finding its place makes, then the read or the move of the place.
-    func forEachEffect(_ visit: (Effect) -> Void) {
+    func forEachEffect(_ visit: borrowing (Effect) -> Void) {
         switch self {
         case .constant:
             break
@@ -34,10 +37,13 @@ public enum Operand: Equatable, Sendable {
     }
 
     /// The type of the operand's value, in the given body of a program with the given structs.
-    public func type(in body: IRBody, types: TypeTable) -> RayoType {
+    public func type(in body: borrowing IRBody, types: borrowing TypeTable) -> RayoType {
         switch self {
-        case .constant(let constant): constant.type
-        case .read(let place, _), .move(let place, _): place.type(in: body, types: types)
+        case .constant(let constant):
+            constant.type
+        case .read(let place, _),
+            .move(let place, _):
+            place.type(in: body, types: types)
         }
     }
 }
@@ -50,8 +56,10 @@ public enum Constant: Equatable, Sendable {
 
     public var type: RayoType {
         switch self {
-        case .integer(_, let type): .scalar(type)
-        case .bool: .bool
+        case .integer(_, let type):
+            .scalar(type)
+        case .bool:
+            .bool
         }
     }
 }

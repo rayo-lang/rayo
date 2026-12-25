@@ -1,0 +1,20 @@
+/// Where a function is declared and whether it needs an instance.
+public enum FunctionOwner: Equatable, Sendable {
+    /// The module declares the function outside any type.
+    case module
+    /// A call uses the struct or enum name to select the function.
+    case staticFunction(of: StructID)
+    /// A method takes the instance as its first argument, `self`.
+    case method(of: StructID)
+
+    /// `name`, a function's own, after the name of the type that declares it where one does, such as `Enemy.boss`.
+    public func qualifying(_ name: borrowing String) -> String {
+        switch self {
+        case .module:
+            copy name
+        case .staticFunction(let id),
+            .method(let id):
+            "\(id.name).\(name)"
+        }
+    }
+}

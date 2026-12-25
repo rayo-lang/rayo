@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// One parameter of a signature, as a call is checked against it.
 struct Parameter {

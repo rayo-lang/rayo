@@ -1,5 +1,5 @@
-import RayoCheckedProgram
-@testable import RayoIR
+import RayoCheckedModule
+import RayoIR
 import RayoLoweringTestSupport
 import RayoSource
 import Testing
@@ -28,6 +28,35 @@ struct TerminatorEffects: CustomTestStringConvertible, Sendable {
 
 @Suite("What each statement and terminator does to places")
 struct EffectTests {
+    @Test func `access tables span sparse IDs and reflect only the body they were built from`() {
+        // Capture the initial state before any access begins.
+        let point = SourceCoordinate(line: 1, column: 1, offset: 0)
+        let local = LocalID(index: 0)
+        let access = Access(
+            .read,
+            to: Place(root: .local(local)),
+            at: SourceLocation(point, point),
+            isAddressed: true
+        )
+        var body = IRBody(
+            locals: [.temporary(.bool)],
+            blocks: [BasicBlock(statements: [], terminator: .return(nil))]
+        )
+        let empty = BodyAccesses(body)
+        #expect(empty.capacity == 0)
+
+        // Two accesses share the same storage, with a gap between their IDs.
+        body.blocks[0].statements = [.begin(AccessID(index: 2), access), .begin(AccessID(index: 7), access)]
+        let active = BodyAccesses(body)
+
+        // Only the new snapshot sees the accesses and their shared local.
+        #expect(active.capacity == 8)
+        #expect(active[AccessID(index: 3)] == nil)
+        #expect(active.addressedLocals == [local])
+        #expect(active.local(usedBy: .end(AccessID(index: 7))) == local)
+        #expect(empty.addressedLocals.isEmpty)
+    }
+
     @Test(arguments: statementEffects)
     func `a statement's effects are what it does, in the order it does them`(statement: StatementEffects) throws {
         let statements = try mainBody(running: statement.main).blocks[0].statements
@@ -40,34 +69,6 @@ struct EffectTests {
         let program = try lowered(program(running: terminator.main))
         let body = try program.body(of: terminator.function)
         #expect(body.blocks[terminator.block].terminator.effects.map(effectText) == terminator.effects)
-    }
-
-    @Test func `a block's effects are each statement's, then the terminator's`() throws {
-        let body = try mainBody(running: "let x = 1\n_ = x")
-        let effects = BodyEffects(body)[BlockID(index: 0)]
-        #expect(effects.map { $0.map(effectText) } == [
-            ["declare %0"], ["store %0 @6:9-6:10"], ["read %0 @7:9-7:10"], ["exit"],
-        ])
-    }
-
-    @Test func `a body's effects give each block its own, including a statement or jump with none`() throws {
-        // The loop's header is bb1, its body bb2, and its exit bb3, which drops a constant.
-        let body = try mainBody(running: "var i = 0\nwhile i < 3 { i += 1 }\n_ = 1")
-        let effects = BodyEffects(body)
-        #expect(effects[BlockID(index: 0)].map { $0.map(effectText) } == [["declare %0"], ["store %0 @6:9-6:10"], []])
-        #expect(effects[BlockID(index: 2)].map { $0.map(effectText) } == [
-            ["read %0 @7:19-7:20", "store %0 @7:19-7:20"], [],
-        ])
-        #expect(effects[BlockID(index: 3)].map { $0.map(effectText) } == [[], ["exit"]])
-    }
-
-    @Test func `all of a block's effects are each statement's in turn, then the terminator's`() throws {
-        let body = try mainBody(running: "var i = 0\nwhile i < 3 { i += 1 }")
-        let effects = BodyEffects(body)
-        #expect(effects[BlockID(index: 3)].all.map(effectText) == ["exit"])
-        #expect(effects[BlockID(index: 1)].all.map(effectText) == [
-            "declare %1", "read %0 @7:11-7:12", "store %1 @7:11-7:16", "read %1 @7:11-7:16",
-        ])
     }
 
     @Test func `a walk of a block's effects takes each statement's in turn, then the terminator's`() throws {
@@ -201,39 +202,60 @@ private let terminatorEffects = [
 
 /// `effect` as a test writes it: what it does, then the place, local or access it does it to, and, for a read, a move
 /// or a store, where the source names the place, as in `read %2[%1] @1:3-1:8`.
-private func effectText(_ effect: Effect) -> String {
+private func effectText(_ effect: consuming Effect) -> String {
     switch effect {
-    case .read(let place, let range): "read \(placeText(place)) \(rangeText(range))"
-    case .move(let place, let range): "move \(placeText(place)) \(rangeText(range))"
-    case .store(let destination): "store \(placeText(destination.place)) \(rangeText(destination.range))"
-    case .begin(let id, let access): "begin a\(id.index) \(access.kind.rawValue) \(placeText(access.place))"
-    case .use(let id): "use a\(id.index)"
-    case .end(let id): "end a\(id.index)"
-    case .depend(let place, let id): "depend \(placeText(place)) on a\(id.index)"
-    case .declare(let local): "declare %\(local.index)"
-    case .retire(let local): "retire %\(local.index)"
-    case .exit: "exit"
-    case .otherTargetRead(let local): "other_target_read %\(local.index)"
+    case .read(let place, let range):
+        "read \(placeText(place)) \(range.dumpText)"
+    case .move(let place, let range):
+        "move \(placeText(place)) \(range.dumpText)"
+    case .store(let destination):
+        "store \(placeText(destination.place)) \(destination.range.dumpText)"
+    case .begin(let id, let access):
+        "begin a\(id.index) \(access.kind.rawValue) \(placeText(access.place))"
+    case .use(let id):
+        "use a\(id.index)"
+    case .end(let id):
+        "end a\(id.index)"
+    case .depend(let place, let id):
+        "depend \(placeText(place)) on a\(id.index)"
+    case .declare(let local):
+        "declare %\(local.index)"
+    case .retire(let local):
+        "retire %\(local.index)"
+    case .exit:
+        "exit"
+    case .otherTargetRead(let local):
+        "other_target_read %\(local.index)"
     }
 }
 
 /// `place` as the IR's text writes it, such as `%1.0[%4]`, or `*%2.1` at the address `%2` holds.
-private func placeText(_ place: Place) -> String {
+private func placeText(_ place: borrowing Place) -> String {
+    // Describe the root.
     let root = switch place.root {
-    case .local(let local): "%\(local.index)"
-    case .pointee(let pointer): "*%\(pointer.index)"
+    case .local(let local):
+        "%\(local.index)"
+    case .pointee(let holder),
+        .referent(let holder):
+        "*%\(holder.index)"
     }
+
+    // Describe the steps from it to the place.
     let steps = place.steps.map { step in
         switch step {
-        case .field(let index): ".\(index)"
-        case .element(let index): "[\(index)]"
-        case .elementAt(let local): "[%\(local.index)]"
+        case .field(let index):
+            ".\(index)"
+        case .discriminant:
+            ".discriminant"
+        case .payload(let variant, let index):
+            ".\(variant.name)[\(index)]"
+        case .element(let index):
+            "[\(index)]"
+        case .elementAt(let local):
+            "[%\(local.index)]"
         }
     }
-    return root + steps.joined()
-}
 
-/// `range` as the IR's text writes it, such as `@1:3-1:8`.
-private func rangeText(_ range: SourceRange) -> String {
-    "@\(range.start.line):\(range.start.column)-\(range.end.line):\(range.end.column)"
+    // Put the steps after the root.
+    return root + steps.joined()
 }

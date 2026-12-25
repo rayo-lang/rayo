@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct BorrowTests {
     // The place changes once the `ref let`s that borrow it are last used, and a parameter's part is borrowed in place.
@@ -47,5 +46,38 @@ struct BorrowTests {
             struct Stats(var hp: Int)
             """
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "9\n2\n", errors: ""))
+    }
+
+    // The callee's frame is gone once `main` reads through the address, so only the caller's own place holds the 9.
+    @Test(arguments: [["--debug"], ["--release"]], [
+        """
+        func hpAddress(_ s: mutable &S) -> *Int {
+            ref let x = &s
+            return unsafe ptr(to: x.hp)
+        }
+        """,
+        """
+        func hpAddress(_ s: mutable &S) -> *Int {
+            when &s { .alive(hp) { return unsafe ptr(to: hp) } }
+        }
+        """,
+    ])
+    func `the address taken through a name that borrows a place is the place's own`(
+        mode: [String],
+        hpAddress: String,
+    ) {
+        // Each form of `S` holds the 7 that the later assignment replaces.
+        let isEnum = hpAddress.contains("when")
+        let source = """
+            func main() {
+                var s = \(isEnum ? "S.alive(7)" : "S(hp: 7)")
+                let hp = hpAddress(mutable s)
+                s = \(isEnum ? "S.alive(9)" : "S(hp: 9)")
+                print(unsafe hp.pointee)
+            }
+            \(isEnum ? "enum S { case alive(Int) }" : "struct S(var hp: Int)")
+            """
+        #expect(run(source + "\n" + hpAddress, options: mode)
+            == CommandResult(exitCode: 0, output: "9\n", errors: ""))
     }
 }

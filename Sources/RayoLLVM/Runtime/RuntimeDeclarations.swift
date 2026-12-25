@@ -1,5 +1,5 @@
 import LLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// The type of each runtime function, made once for a program, which the program's module declares the function with:
 /// the program's `main` where the module defines it, and the panic the first time the program's code calls it.
@@ -11,23 +11,27 @@ struct RuntimeDeclarations {
     private let panicType: FunctionType
 
     /// Lowers the signature of each runtime function with `lowering`, in `context`.
-    init(lowering: SignatureLowering, in context: borrowing Context) {
+    init(lowering: borrowing SignatureLowering, in context: borrowing Context) {
         mainSignature = lowering.lower([], returning: .void, in: context)
         let length = lowering.types.format(of: .int).type
         panicType = context.functionType(returning: context.voidType, taking: [context.pointerType, length])
     }
 
     /// The LLVM type the program declares `function` with.
-    func type(of function: RuntimeFunction) -> FunctionType {
+    func type(of function: borrowing RuntimeFunction) -> FunctionType {
         switch function {
-        case .main: mainSignature.type
-        case .panic: panicType
+        case .main:
+            mainSignature.type
+        case .panic:
+            panicType
         }
     }
 
     /// The panic, declared in `module`, unless the module declares it already.
     func panic(in module: borrowing Module) -> Function {
-        if let declared = module.function(named: RuntimeFunction.panic.symbol) { return declared }
+        if let declared = module.function(named: RuntimeFunction.panic.symbol) {
+            return declared
+        }
         return module.addFunction(named: RuntimeFunction.panic.symbol, type: panicType)
     }
 }

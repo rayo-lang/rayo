@@ -1,5 +1,4 @@
 import Testing
-import RayoDriver
 
 struct ArrayTests {
     @Test(arguments: [["--debug"], ["--release"]])

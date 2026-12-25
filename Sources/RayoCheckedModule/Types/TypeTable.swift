@@ -1,0 +1,217 @@
+internal import Synchronization
+
+/// A program's structs and enums, and how a value of each of its types lies in memory. A struct or an enum whose
+/// declaration failed keeps its ID, with no type under it, and no body of the program reaches it.
+///
+/// A type's layout is worked out the first time it's asked for, and kept for every later ask, so the stages from
+/// checking on lay out only the types they use.
+public struct TypeTable: Equatable, Sendable {
+    /// The structs and enums, indexed by `StructID`, nil for one whose declaration failed.
+    private let entries: [NamedType?]
+    /// What was worked out for each entry so far, which every copy of the table shares.
+    private let known = KnownTypes()
+
+    /// The table of `structs` alone, each of which checked, so none contains itself, indexed by `StructID`.
+    public init(structs: consuming [StructType]) {
+        entries = structs.map(NamedType.structure)
+    }
+
+    /// The table of `entries`, indexed by `StructID`, nil for each struct or enum whose declaration failed.
+    public init(entries: consuming [NamedType?]) {
+        self.entries = entries
+    }
+
+    /// The structs and enums whose declarations checked, in the order of their IDs.
+    public var declared: [NamedType] {
+        entries.compactMap(\.self)
+    }
+
+    /// The struct or enum `id`, which must have checked.
+    public subscript(id: StructID) -> NamedType {
+        // A body that reaches a failed declaration is tainted, and no stage after checking sees it.
+        guard let type = entries[id.index] else {
+            preconditionFailure("'\(id.name)' failed to declare, so no checked program reaches it")
+        }
+        return type
+    }
+
+    /// How a value of `type`, which isn't Void, lies in memory. Checking reports a type whose size doesn't fit in an
+    /// Int, so the type must have a layout.
+    public func layout(of type: borrowing RayoType) -> Layout {
+        guard let layout = layoutIfFits(type) else {
+            preconditionFailure("\(copy type) is too large to lay out")
+        }
+        return layout
+    }
+
+    /// How the fields of the struct `id`, whose size fits in an Int, lie in its memory.
+    public func structLayout(of id: borrowing StructID) -> StructLayout {
+        // An enum has no fields, and its parts are laid out apart.
+        guard case .structure(let layout)? = namedLayoutIfFits(id) else {
+            preconditionFailure("'\(id.name)' is no struct that fits in memory")
+        }
+        return layout
+    }
+
+    /// How the tag and the payloads of the enum `id`, whose size fits in an Int, lie in its memory.
+    public func enumLayout(of id: borrowing StructID) -> EnumLayout {
+        // A struct has neither.
+        guard case .enumeration(let layout)? = namedLayoutIfFits(id) else {
+            preconditionFailure("'\(id.name)' is no enum that fits in memory")
+        }
+        return layout
+    }
+
+    /// Whether the size of a value of `type`, which isn't Void, fits in an Int, so that the value can lie in memory.
+    public func fitsInMemory(_ type: borrowing RayoType) -> Bool {
+        layoutIfFits(type) != nil
+    }
+
+    /// The most bytes one value on the stack may take: `Int.max` on a target with 32-bit pointers, so that a
+    /// program whose values fit on one target's stack fits on every target's.
+    static let largestStackValue = Int(Int32.max)
+
+    /// How a pointer lies in memory: one 64-bit address. The emitter refuses a target whose pointers differ.
+    public static let pointerLayout = Layout(size: 8, alignment: 8)
+
+    /// Whether a value of `type`, which fits in memory, may lie on the stack: it is Void, or its size is at most
+    /// `largestStackValue`.
+    public func fitsOnStack(_ type: borrowing RayoType) -> Bool {
+        copy type == .void || layout(of: type).size <= Self.largestStackValue
+    }
+
+    /// Whether `type` is implicitly copyable: a value of it that a position takes from a place is copied, and the
+    /// place keeps its value, with no `copy` written. Scalars, pointers and enums without payloads qualify.
+    public func isImplicitlyCopyable(_ type: borrowing RayoType) -> Bool {
+        switch type {
+        case .scalar, .pointer:
+            true
+        case .void, .array:
+            false
+        case .named(.structure(let id)):
+            switch self[id] {
+            case .structure:
+                false
+            case .enumeration(let enumeration):
+                !enumeration.hasPayload
+            }
+        }
+    }
+
+    /// Whether a value of `type` holds a pointer, whole or in a part, through which code given the value may change
+    /// a place. No struct or enum holds itself by value, so the recursion ends.
+    func holdsPointer(_ type: borrowing RayoType) -> Bool {
+        switch type {
+        case .pointer:
+            true
+        case .scalar, .void:
+            false
+        case .array(_, let element):
+            holdsPointer(element)
+        case .named(.structure(let id)):
+            holdsPointer(id)
+        }
+    }
+
+    /// Whether a value of the struct or enum `id` holds a pointer. The first ask works it out.
+    private func holdsPointer(_ id: borrowing StructID) -> Bool {
+        // A type asked for already keeps its answer.
+        let id = copy id
+        if let holdsPointer = known.pointerHolding.withLock({ $0[id] }) {
+            return holdsPointer
+        }
+
+        // A type whose declaration failed holds nothing that a checked body reaches.
+        let holdsPointer = entries[id.index]?.heldTypes.contains { self.holdsPointer($0) } ?? false
+
+        // Two threads that ask for one type at once work out the same answer, so either may keep it.
+        known.pointerHolding.withLock { $0[id] = holdsPointer }
+        return holdsPointer
+    }
+
+    /// The structs and enums laid out so far.
+    var laidOut: Set<StructID> {
+        known.layouts.withLock { Set($0.keys) }
+    }
+
+    /// Whether `left` and `right` declare the same structs and enums, which decide every layout.
+    public static func == (left: borrowing TypeTable, right: borrowing TypeTable) -> Bool {
+        left.entries == right.entries
+    }
+
+    /// The layout of `type`, or nil where its size doesn't fit in an Int.
+    private func layoutIfFits(_ type: borrowing RayoType) -> Layout? {
+        switch type {
+        case .scalar(let scalar):
+            scalar.layout
+        case .named(.structure(let id)):
+            namedLayoutIfFits(id)?.layout
+        case .array(let count, let element):
+            layoutIfFits(element)?.array(of: count)
+        // A pointer is one address, whatever it points to.
+        case .pointer:
+            Self.pointerLayout
+        case .void:
+            preconditionFailure("no value of type Void lies in memory")
+        }
+    }
+
+    /// The layout of the struct or enum `id`, or nil where its size doesn't fit in an Int. Neither holds itself by
+    /// value, so the recursion through the values it holds ends.
+    private func namedLayoutIfFits(_ id: borrowing StructID) -> NamedLayout? {
+        // A type laid out already keeps its layout.
+        let id = copy id
+        if let layout = known.layouts.withLock({ $0[id] }) {
+            return layout
+        }
+
+        // Lay out what it holds, as its kind arranges it.
+        let computed: NamedLayout? = switch self[id] {
+        case .structure(let type):
+            layouts(of: type.fields.map(\.type)).flatMap(StructLayout.init(fields:)).map(NamedLayout.structure)
+        case .enumeration(let type):
+            enumLayoutIfFits(type).map(NamedLayout.enumeration)
+        }
+        guard let layout = computed else {
+            return nil
+        }
+
+        // Two threads that lay out one type at once work out the same layout, so either may keep it.
+        known.layouts.withLock { $0[id] = layout }
+        return layout
+    }
+
+    /// The layout of `type`, or nil where its size doesn't fit in an Int.
+    private func enumLayoutIfFits(_ type: borrowing EnumType) -> EnumLayout? {
+        // Lay out the values of each case; one too large makes the enum too large.
+        var payloads: [[Layout]] = []
+        for item in type.cases {
+            guard let payload = layouts(of: item.payload.map(\.type)) else {
+                return nil
+            }
+            payloads.append(payload)
+        }
+
+        // Arrange them after the tag.
+        return EnumLayout(tag: type.tag.layout, payloads: payloads)
+    }
+
+    /// The layout of each of `types`, none of which is Void, or nil where one's size doesn't fit in an Int.
+    private func layouts(of types: borrowing [RayoType]) -> [Layout]? {
+        var layouts: [Layout] = []
+        for type in copy types {
+            guard let layout = layoutIfFits(type) else {
+                return nil
+            }
+            layouts.append(layout)
+        }
+        return layouts
+    }
+}
+
+/// What a `TypeTable` has worked out about its structs and enums, shared by the threads that ask it.
+private final class KnownTypes: Sendable {
+    let layouts = Mutex<[StructID: NamedLayout]>([:])
+    /// Whether each holds a pointer.
+    let pointerHolding = Mutex<[StructID: Bool]>([:])
+}

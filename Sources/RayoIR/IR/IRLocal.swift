@@ -1,22 +1,66 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 public enum IRLocal: Equatable, Sendable {
     /// A local or a parameter that the source declares, with the name and the kind it declares it with, and where it
-    /// declares the name.
-    case source(name: String, kind: LocalKind, type: RayoType, range: SourceRange)
+    /// declares the name. Its kind is never one that names a place, which `reference` stands for.
+    case source(name: String, kind: LocalKind, type: RayoType, range: SourceLocation)
+    /// A name that the source declares for a place, such as a `ref let` or a payload of a borrowed match. It holds the
+    /// address of the place, whose value is of type `to`, and borrows it to read or to change, as `lent` says.
+    case reference(name: String, to: RayoType, lent: AccessKind, range: SourceLocation)
     /// A temporary that lowering adds to hold a value it computes.
     case temporary(RayoType)
 
+    /// The type of the value the local holds, which for a reference is the address of the place it names.
     public var type: RayoType {
         switch self {
-        case .source(_, _, let type, _), .temporary(let type): type
+        case .source(_, _, let type, _),
+            .temporary(let type):
+            type
+        case .reference(_, let referent, _, _):
+            .pointer(referent)
+        }
+    }
+
+    /// The name the source declares the local with, or nil for a temporary.
+    public var name: String? {
+        switch self {
+        case .source(let name, _, _, _),
+            .reference(let name, _, _, _):
+            name
+        case .temporary:
+            nil
+        }
+    }
+
+    /// The kind the source declares the local with, or nil for a temporary.
+    public var kind: LocalKind? {
+        switch self {
+        case .source(_, let kind, _, _):
+            kind
+        case .reference(_, _, .read, _):
+            .refLet
+        case .reference(_, _, .modify, _):
+            .refVar
+        case .temporary:
+            nil
+        }
+    }
+
+    /// Whether the local names a place, whose address it holds.
+    public var isReference: Bool {
+        if case .reference = self {
+            true
+        } else {
+            false
         }
     }
 
     /// The convention of the parameter the local is, or nil where it is no parameter.
     public var parameterConvention: ParameterConvention? {
-        guard case .source(_, .parameter(let convention), _, _) = self else { return nil }
+        guard case .source(_, .parameter(let convention), _, _) = self else {
+            return nil
+        }
         return convention
     }
 }

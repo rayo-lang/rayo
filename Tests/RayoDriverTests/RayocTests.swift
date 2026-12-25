@@ -1,0 +1,148 @@
+import Foundation
+import Testing
+
+/// Exercises argument parsing and file handling through the installed command interfaces.
+struct RayocTests {
+    @Test(arguments: [
+        ["--check", "--parse", "a.rayo"],
+        ["--check", "--check", "a.rayo"],
+        ["--check", "--debug", "a.rayo"],
+        ["--check", "--fast", "a.rayo"],
+        ["--emit=ir", "--emit=checked", "a.rayo"],
+        ["-o", "a.o", "-o", "b.o", "a.rayo"],
+        ["-o", "a.o", "--debug", "--debug", "a.rayo"],
+        ["-o", "a.o", "--debug", "--release", "a.rayo"],
+        ["-o", "", "a.rayo"],
+        ["-o=", "a.rayo"],
+        ["-o"],
+        ["--check", "--library", "--library", "a.rayo"],
+        ["--check", "--module-name", "a", "--module-name", "a", "a.rayo"],
+        ["--check", "--module-name", "", "a.rayo"],
+    ])
+    func `invalid options report a usage error`(_ arguments: borrowing [String]) throws {
+        try withTemporaryDirectory { directory in
+            let result = rayo(copy arguments, in: directory, running: builtProduct("rayoc"))
+            #expect(result.exitCode == 2)
+            #expect(!result.errors.isEmpty)
+        }
+    }
+
+    @Test(arguments: [
+        ("--libary", ["--libary", "--check", "a.rayo"]),
+        ("--libary", ["--check", "--libary", "a.rayo"]),
+        ("--libary", ["--check", "a.rayo", "--libary"]),
+        ("-check", ["-check", "a.rayo"]),
+        ("-check", ["--check", "a.rayo", "-check"]),
+    ])
+    func `a mistyped option is reported as an option wherever it stands`(option: String, arguments: [String]) throws {
+        try withTemporaryDirectory { directory in
+            _ = try save("func main() {}", as: "a.rayo", in: directory)
+            let result = rayo(arguments, in: directory, running: builtProduct("rayoc"))
+            #expect(result.exitCode == 2)
+            #expect(result.errors.hasPrefix("Error: Unknown option '\(option)'"), "\(result)")
+        }
+    }
+
+    @Test(arguments: [
+        (["--check", "--module-name", "a", "--module-name", "b", "a.rayo"], "Got two module names, 'a' and 'b'."),
+        (["-o", "a.o", "--debug", "--release", "a.rayo"], "Got two build modes, 'debug' and 'release'."),
+        (["--parse", "--check", "a.rayo"], "Got two operations, 'parse' and 'check'."),
+        (["a.rayo"], "Choose exactly one of the operations that the help lists."),
+        (["--check", "--debug", "a.rayo"], "A build mode applies only where object code is written."),
+    ])
+    func `a usage error says what is wrong`(arguments: [String], message: String) throws {
+        try withTemporaryDirectory { directory in
+            let result = rayo(arguments, in: directory, running: builtProduct("rayoc"))
+            #expect(result.exitCode == 2)
+            #expect(result.errors.hasPrefix("Error: \(message)"), "\(result.errors)")
+        }
+    }
+
+    @Test(arguments: ["-h", "--help"])
+    func `both commands show their help for each of its names`(name: String) throws {
+        try withTemporaryDirectory { directory in
+            let compiler = rayo(["--check", name], in: directory, running: builtProduct("rayoc"))
+            #expect(compiler.exitCode == 0)
+            #expect(compiler.output.contains("\n  -h, --help "))
+            for arguments in [[name], ["check", name]] {
+                let driver = rayo(arguments, in: directory)
+                #expect(driver.exitCode == 0)
+                #expect(driver.output.contains("\n  -h, --help "))
+            }
+        }
+    }
+
+    @Test(arguments: ["-foo.rayo", "-hello.rayo", "--check"])
+    func `both commands take a source name that starts with a dash only after '--'`(name: String) throws {
+        try withTemporaryDirectory { directory in
+            // After `--`, both commands check the file.
+            _ = try save("func main() {}", as: name, in: directory)
+            let compiler = builtProduct("rayoc")
+            #expect(rayo(["--check", "--", name], in: directory, running: compiler).exitCode == 0)
+            #expect(rayo(["check", "--", name], in: directory).exitCode == 0)
+
+            // Without it, both take the name for an option.
+            #expect(rayo(["--check", name], in: directory, running: compiler).exitCode == 2)
+            #expect(rayo(["check", name], in: directory).exitCode == 2)
+        }
+    }
+
+    @Test func `a '-h' after '--' is a source name, and asks for no help`() throws {
+        try withTemporaryDirectory { directory in
+            _ = try save("func main() {}", as: "-h", in: directory)
+            let checked = CommandResult(exitCode: 0, output: "", errors: "")
+            #expect(rayo(["--check", "--", "-h"], in: directory, running: builtProduct("rayoc")) == checked)
+            #expect(rayo(["check", "--", "-h"], in: directory) == checked)
+        }
+    }
+
+    @Test(arguments: ["--name", "--debug", "-o", "-h", "--help"])
+    func `the word after '-o' is the output path, whatever it starts with`(name: String) throws {
+        try withTemporaryDirectory { directory in
+            _ = try save("func main() {}", as: "a.rayo", in: directory)
+            let result = rayo(["-o", name, "a.rayo"], in: directory, running: builtProduct("rayoc"))
+            #expect(result.exitCode == 0, "\(result.errors)")
+            #expect(try !Data(contentsOf: directory.appendingPathComponent(name)).isEmpty)
+        }
+    }
+
+    @Test func `help lists each option, and shows none as one to repeat`() throws {
+        try withTemporaryDirectory { directory in
+            // Every option has its place in the list, with the values and the default it has.
+            let result = rayo(["--help"], in: directory, running: builtProduct("rayoc"))
+            #expect(result.exitCode == 0)
+            for option in ["--parse", "--check", "--emit", "-o", "--debug", "--release", "--library", "--module-name"] {
+                #expect(result.output.contains("\n  \(option) "))
+            }
+            #expect(result.output.contains("OPERATIONS:\n  --parse "))
+            #expect(result.output.contains("checked, ir"))
+            #expect(result.output.contains("default: main"))
+
+            // Only the source files may be several.
+            let usage = result.output.split(separator: "\n").filter { $0.hasPrefix("USAGE:") }
+            #expect(usage == ["USAGE: rayoc [<options>] [--] <file> ..."])
+        }
+    }
+
+    @Test func `a named library can dump IR and write an object from two source files`() throws {
+        try withTemporaryDirectory { directory in
+            // A library can use main as a regular function with a parameter.
+            try Data("func main(_ n: Int) -> Int { score() + n }".utf8)
+                .write(to: directory.appendingPathComponent("a.rayo"))
+            try Data("func score() -> Int { 42 }".utf8).write(to: directory.appendingPathComponent("b.rayo"))
+            let inputs = ["--library", "--module-name", "games", "a.rayo", "b.rayo"]
+
+            // Check that the requested module name reaches the IR.
+            let compiler = builtProduct("rayoc")
+            let dump = rayo(["--emit=ir"] + inputs, in: directory, running: compiler)
+            #expect(dump.exitCode == 0)
+            #expect(dump.output.contains("games"))
+
+            // The output path can also begin with a dash.
+            let built = rayo(["-o", "-games.o"] + inputs, in: directory, running: compiler)
+            #expect(built.exitCode == 0)
+            let bytes = try Data(contentsOf: directory.appendingPathComponent("-games.o"))
+            #expect(!bytes.isEmpty)
+        }
+    }
+}

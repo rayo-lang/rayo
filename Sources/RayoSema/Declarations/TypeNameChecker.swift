@@ -1,28 +1,37 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 import RayoSyntax
 
-/// Declares the names of a file's types, of every kind, before anything resolves a type, so that a type may name any
-/// type of the file. Types of every kind share one namespace.
+/// Declares the names of a module's types, of every kind, before anything resolves a type, so that a type may name any
+/// type of the module. Types of every kind share one namespace.
 struct TypeNameChecker {
     let errors: ErrorList
+    /// The module's top-level names, which say whether a name belongs to a type or to functions.
+    let names: TopLevelNames
 
-    /// Declares the name of each type among `topLevel`, the file's top-level declarations, in `declarations`, in
-    /// source order, and returns the ID of the type each of them declares, nil for one that declares no type or gets
-    /// no ID. A type whose name is `_` or another type's is reported, and gets no ID. A type whose name belongs to the
-    /// file's functions is reported, and still declared. A type whose declaration failed to parse after its name
+    /// Declares the name of each type among `topLevel`, in source order, and returns the names, with the ID of the type
+    /// that each declaration the target keeps declares, nil for one that declares no type or gets no ID.
+    ///
+    /// A type whose name is `_` or another type's is reported, and gets no ID. A type whose name belongs to the
+    /// module's functions is reported, and still declared. A type whose declaration failed to parse after its name
     /// takes the name, so its uses find it, and gets no ID.
-    func declare(_ topLevel: [Declaration], in declarations: inout Declarations) -> [TypeID?] {
+    func declare(
+        _ topLevel: borrowing TopLevelDeclarations,
+    ) -> (types: TypeNames, ids: [TypeID?]) {
+        // Give each declaration its ID, or none, in source order.
+        var types = TypeNames()
         var ids: [TypeID?] = []
         var numbering = TypeID.Numbering()
-        for declaration in topLevel {
+        for declaration in topLevel.kept {
             // A function and a type that failed before its name get no ID.
-            guard declaration.declaresType, let name = declaration.name, let nameRange = declaration.nameRange else {
+            guard declaration.declaresType, let identifier = declaration.identifier else {
                 ids.append(nil)
                 continue
             }
+
             // A type that can't take its name gets no ID either.
-            guard takesName(name, at: nameRange, in: declarations) else {
+            let name = identifier.text
+            guard takesName(name, at: identifier.location, besides: types) else {
                 ids.append(nil)
                 continue
             }
@@ -30,44 +39,77 @@ struct TypeNameChecker {
             // Only a type that takes its name is numbered, so each lies at its ID's index; one that failed to parse
             // takes the name with no ID.
             let id = numbering.id(for: declaration)
-            if let id { declarations.types.declare(name, as: id) } else { declarations.types.declareUnparsed(name) }
+            if let id {
+                types.declare(name, as: id)
+            } else {
+                types.declareUnparsed(name)
+            }
             ids.append(id)
         }
-        return ids
+
+        // A type of a `static if` that failed is one whose uses report nothing more, unless a type the target keeps
+        // has the name.
+        for declaration in topLevel.unresolved where declaration.declaresType {
+            guard let name = declaration.name, !types.isDeclared(name) else {
+                continue
+            }
+            types.declareUnparsed(name)
+        }
+        return (types, ids)
     }
 
     /// Whether a type may take `name`, which is written at `range`. Reports a name that is `_` or another type's,
-    /// which the type can't take, and one that belongs to the file's functions, which it still takes.
-    private func takesName(_ name: String, at range: SourceRange, in declarations: Declarations) -> Bool {
-        guard errors.isNaming(name, at: range) else { return false }
+    /// which the type can't take, and one that belongs to the module's functions, which it still takes.
+    private func takesName(
+        _ name: borrowing String,
+        at range: borrowing SourceLocation,
+        besides types: borrowing TypeNames,
+    ) -> Bool {
+        // `_` names nothing.
+        let name = copy name
+        guard errors.isNaming(name, at: range) else {
+            return false
+        }
+
         // A type before it holds the name already, whatever its kind.
-        guard !declarations.types.isDeclared(name) else {
-            errors.report(.alreadyDeclared(name: name), at: range)
+        guard !types.isDeclared(name) else {
+            errors.report(.alreadyDeclared(name: name), at: copy range)
             return false
         }
 
         // The type takes the name even when it belongs to functions: a type is looked up apart from a function, so
         // the type's uses still find it, and raise no error of their own.
-        if declarations.kind(of: name) == .functions {
-            errors.report(.alreadyDeclared(name: name), at: range)
+        if names.kind(of: name) == .functions {
+            errors.report(.alreadyDeclared(name: name), at: copy range)
         }
         return true
     }
 }
 
 private extension TypeID {
-    /// Gives the types a file declares their IDs in source order, numbering each kind apart, so that each type lies
+    /// Gives the types a module declares their IDs in source order, numbering each kind apart, so that each type lies
     /// at its ID's index in its kind's table.
     struct Numbering {
         private var structCount = 0
 
         /// The ID of the type that `declaration` declares, or nil where it declares no type, or failed to parse.
-        mutating func id(for declaration: Declaration) -> TypeID? {
-            switch declaration {
+        mutating func id(for declaration: borrowing Declaration) -> TypeID? {
+            switch declaration.kind {
+            // Structs and enums are numbered together.
             case .structure(let structure):
-                defer { structCount += 1 }
+                defer {
+                    structCount += 1
+                }
                 return .structure(StructID(index: structCount, name: structure.name))
-            case .function, .externFunction, .failed:
+            case .enumeration(let type):
+                defer {
+                    structCount += 1
+                }
+                return .structure(StructID(index: structCount, name: type.name))
+
+            // A function declares no type.
+            case .function,
+                .failed:
                 return nil
             }
         }

@@ -1,5 +1,5 @@
 @testable import RayoLLVM
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoIR
 import Testing
 
@@ -79,24 +79,30 @@ private func resultType(of op: String, on type: ScalarType) -> ScalarType {
 /// Emits the function `f` of an operator program, as `build` does, and runs it on `operands`, the bits of values of
 /// `operandType`, in this process.
 private func outcome(
-    of expression: String, on operands: [Int64], of operandType: ScalarType, giving resultType: ScalarType,
-    in build: Build,
+    of expression: borrowing String,
+    on operands: borrowing [Int64],
+    of operandType: borrowing ScalarType,
+    giving resultType: borrowing ScalarType,
+    in build: borrowing Build,
 ) throws -> OperatorOutcome {
+    // Compile a program that calls `f`, and find the symbol `f` is emitted under.
     let source = operatorProgram(expression, taking: operands.count, of: operandType, giving: resultType)
-    let program = try ownedProgram(source)
+    let program = try executable(source)
     let name = "main.f(\(Array(repeating: "_: \(operandType)", count: operands.count).joined(separator: ", ")))"
-    let symbol = try symbol(of: name, in: program)
+    let symbol = try symbol(of: name, in: program.ir)
 
     // Run `f` in this process, exported so that the optimiser keeps it, and read what it came to as the type it gave.
-    let jit = try jit(executable(program), in: build, exporting: [symbol])
+    let jit = try jit(program, in: build, exporting: [symbol])
     let call = if operands.count == 1 {
         try jit.call(symbol, operands[0])
     } else {
         try jit.call(symbol, operands[0], operands[1])
     }
     return switch call {
-    case .returned(let bits): OperatorOutcome(returned: bits, as: resultType)
-    case .panicked(let message): .panic(message)
+    case .returned(let bits):
+        OperatorOutcome(returned: bits, as: copy resultType)
+    case .panicked(let message):
+        .panic(message)
     }
 }
 

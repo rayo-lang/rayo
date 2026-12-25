@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// A place that the source writes on its own, such as `boss` or `e.stats`, checked on its own: the place, the type of
@@ -9,7 +9,7 @@ struct BarePlace {
     /// The type of the value the place holds.
     var placeType: RayoType
     /// Where the source writes the place.
-    var range: SourceRange
+    var range: SourceLocation
 
     /// The place as the value of a position that makes `use` of it.
     func expression(as use: PlaceUse) -> CheckedExpr {

@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 
 /// A value that waits for its position only to give it a type: an untyped value, an array literal or an implicit
 /// member. It settles to a type on its own, and its position then takes the value it settles to as it takes any typed

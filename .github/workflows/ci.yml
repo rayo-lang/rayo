@@ -31,7 +31,6 @@ jobs:
       code: ${{ steps.paths.outputs.code }}
       test-paths: ${{ steps.paths.outputs.test-paths }}
       docs: ${{ steps.paths.outputs.docs }}
-      benchmarks: ${{ steps.paths.outputs.benchmarks }}
       install: ${{ steps.paths.outputs.install }}
       swift-release: ${{ env.SWIFT_RELEASE }}
     steps:
@@ -55,7 +54,6 @@ jobs:
           else
             echo "code=true" >> "$GITHUB_OUTPUT"
             echo "docs=true" >> "$GITHUB_OUTPUT"
-            echo "benchmarks=true" >> "$GITHUB_OUTPUT"
             echo "install=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -65,25 +63,22 @@ jobs:
           changed=$(git diff --name-only --no-renames "$base" HEAD)
           deleted=$(git diff --name-only --no-renames --diff-filter=D "$base" HEAD)
 
-          # The test paths are the changed paths that can change what a test does, which `select_tests.py` names,
-          # so CI and a local run of the tests agree on them. The code jobs also run the scripts that pick the tests
-          # and check the imports, which no test reads. The docs check reads every Markdown file, its own scripts
-          # and every file a link names, so a deleted file of any kind can break a link. The docs job also tests the
-          # benchmark script, since the benchmark job doesn't block a merge.
+          # Use the same test selection as a local run.
           test_paths=$(python3 scripts/select_tests.py <<< "$changed")
-          script_paths='^scripts/(select_tests|run_affected_tests|check_imports)\.py$'
+
+          # Changes to the test runner or either code checker also trigger the code jobs.
+          script_paths='^scripts/((select_tests|run_affected_tests|check_imports|check_style)\.py$|style/)'
+
+          # The docs job checks links and runs unit tests for the scripts and benchmark runner.
+          # Any deletion can break a link, so the docs check also runs for deleted files.
           docs_paths='\.md$|^scripts/|^Benchmarks/|^\.github/workflows/ci\.yml$'
+
           if [ "$test_paths" != '[]' ] || grep -q -E "$script_paths" <<< "$changed"; then
             code=true
           else
             code=false
           fi
           if grep -q -E "$docs_paths" <<< "$changed" || [ -n "$deleted" ]; then docs=true; else docs=false; fi
-          # The benchmarks measure the rayoc that the compiler's sources and manifest build, with a script of their
-          # own, in a job that the workflow and the Linux toolchain's action set up.
-          benchmark_paths='^(Sources|Benchmarks)/|^Package\.swift$|^\.github/'
-          benchmark_paths+='(workflows/ci\.yml$|actions/linux-toolchain/)'
-          if grep -q -E "$benchmark_paths" <<< "$changed"; then benchmarks=true; else benchmarks=false; fi
           # The install builds the release rayo and rayoc from the sources and the manifest, against the LLVM the pin
           # names, with the install script and the version it installs, in a job that the workflow and its own actions
           # set up, and runs every version's proof program with them. It compares what each prints with its expected
@@ -92,12 +87,10 @@ jobs:
           install_paths='^(Sources|examples/v[0-9.]+)/|^Package\.(swift|resolved)$'
           install_paths+='|^scripts/(test_)?install_toolchain\.py$'
           install_paths+='|^(llvm-release\.json|VERSION|\.gitattributes)$'
-          install_paths+='|^\.github/workflows/ci\.yml$'
-          install_paths+='|^\.github/actions/(install-toolchain|select-xcode|windows-build-folder)/'
+          install_paths+='|^\.github/(workflows/ci\.yml$|actions/)'
           if grep -q -E "$install_paths" <<< "$changed"; then install=true; else install=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
-          echo "benchmarks=$benchmarks" >> "$GITHUB_OUTPUT"
           echo "install=$install" >> "$GITHUB_OUTPUT"
 
           # A pull request runs only the tests that its test paths reach, which each test job finds from them, and
@@ -107,20 +100,33 @@ jobs:
             echo "test-paths=$test_paths" >> "$GITHUB_OUTPUT"
           fi
 
+  # Each platform's one job runs the tests, then installs the toolchain as a user does and runs the proof programs
+  # with it alone. The install runs even where a test failed, so one run reports both.
   linux:
-    name: Test on Linux
+    name: Test and install on Linux
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.install == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     container: swift:${{ needs.changes.outputs.swift-release }}-noble
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - uses: ./.github/actions/linux-toolchain
         id: toolchain
 
+      - name: Test the Swift layout checker
+        run: python3 -m unittest discover -s scripts/style
+      - name: Check changed Swift lines against the pull request base
+        if: github.event_name == 'pull_request'
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 scripts/check_style.py --base HEAD^1
+
       - uses: ./.github/actions/swift-test
+        if: needs.changes.outputs.code == 'true'
         with:
           platform: linux
           llvm-version: ${{ steps.toolchain.outputs.llvm-version }}
@@ -133,14 +139,27 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: python3 scripts/check_imports.py
 
+      # The installed toolchain must need no LLVM but its own, and the loader would find this one.
+      - name: Remove the LLVM the tests used
+        id: remove-llvm
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && needs.changes.outputs.install == 'true' }}
+        run: |
+          apt-get purge -y "libllvm$LLVM_MAJOR_VERSION"
+          if ldconfig -p | grep libLLVM; then
+            echo "::error::the loader still finds an LLVM"
+            exit 1
+          fi
+      - uses: ./.github/actions/install-toolchain
+        if: ${{ !cancelled() && steps.remove-llvm.outcome == 'success' }}
+
   macos:
-    name: Test on macOS
+    name: Test and install on macOS
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.install == 'true'
     # Swift 6.4 comes with Xcode 27, which GitHub installs only on its image of that name. A new Swift release
     # changes this label with it, and the step that selects Xcode fails until it does.
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 75
     env:
       # Install the formulae the runner's Homebrew already knows, without the update it would run first.
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -153,15 +172,25 @@ jobs:
         id: toolchain
 
       - uses: ./.github/actions/swift-test
+        if: needs.changes.outputs.code == 'true'
         with:
           platform: macos
           llvm-version: ${{ steps.toolchain.outputs.llvm-version }}
           changed-paths: ${{ needs.changes.outputs.test-paths }}
 
+      # The installed toolchain must need no LLVM but its own, and the manifest would build against this one where the
+      # script named none.
+      - name: Remove the LLVM the tests used
+        id: remove-llvm
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && needs.changes.outputs.install == 'true' }}
+        run: brew uninstall "llvm@$LLVM_MAJOR_VERSION" "lld@$LLVM_MAJOR_VERSION"
+      - uses: ./.github/actions/install-toolchain
+        if: ${{ !cancelled() && steps.remove-llvm.outcome == 'success' }}
+
   windows:
-    name: Test on Windows ${{ matrix.name }}
+    name: Test and install on Windows ${{ matrix.name }}
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.install == 'true'
     # Each architecture builds and tests on a runner of its own, natively, from the one list of steps, so the Swift
     # and LLVM builds it pins below are the same for both. A failure on one doesn't cancel the other.
     strategy:
@@ -179,7 +208,7 @@ jobs:
             swift-arch: arm64
             llvm-host: windows-aarch64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 105
     defaults:
       run:
         shell: bash
@@ -258,173 +287,29 @@ jobs:
       # rayoc builds against the archive, and loads its LLVM-C.dll from the search path, ahead of the LLVM the
       # runner's image installs.
       - name: Use LLVM
+        id: toolchain
         run: |
           llvm=$(cygpath -m "$RUNNER_TEMP/llvm")
           echo "LLVM_PREFIX=$llvm" >> "$GITHUB_ENV"
           cygpath -w "$llvm/bin" >> "$GITHUB_PATH"
 
       - uses: ./.github/actions/swift-test
+        if: needs.changes.outputs.code == 'true'
         with:
           platform: windows
           llvm-version: ${{ steps.llvm.outputs.release }}
           build-folder: ${{ steps.build-folder.outputs.path }}
           changed-paths: ${{ needs.changes.outputs.test-paths }}
 
-  # The install script builds a toolchain and installs it as a user installs one, on each platform, and the toolchain
-  # alone then builds and runs every version's proof program, in debug and release builds. They are the only jobs
-  # that build release rayo and rayoc for the tests, since the test jobs build in debug.
-  install-linux:
-    name: Install the toolchain on Linux
-    needs: changes
-    if: needs.changes.outputs.install == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    container: swift:${{ needs.changes.outputs.swift-release }}-noble
-    steps:
-      - uses: actions/checkout@v7
-      # Swift's container holds no Python, which the script runs with, and no certificates to download over HTTPS.
-      - name: Install Python
-        run: |
-          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' \
-            > /etc/apt/apt.conf.d/80-rayo-ci
-          apt-get update
-          apt-get install -y --no-install-recommends python3 ca-certificates
+      # The installed toolchain must need no LLVM but its own, and `LLVM_PREFIX` still names this one.
+      - name: Remove the LLVM the tests used
+        id: remove-llvm
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && needs.changes.outputs.install == 'true' }}
+        run: rm -rf "$RUNNER_TEMP/llvm"
       - uses: ./.github/actions/install-toolchain
-
-  install-macos:
-    name: Install the toolchain on macOS
-    needs: changes
-    if: needs.changes.outputs.install == 'true'
-    # The image that holds Swift 6.4, as the macOS test job says.
-    runs-on: xcode-27
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/select-xcode
-      - uses: ./.github/actions/install-toolchain
-
-  install-windows:
-    name: Install the toolchain on Windows ${{ matrix.name }}
-    needs: changes
-    if: needs.changes.outputs.install == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: x64
-            runner: windows-2022
-            swift-arch: amd64
-          - name: arm64
-            runner: windows-11-arm
-            swift-arch: arm64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/windows-build-folder
-        id: build-folder
-      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
-        with:
-          swift-version: swift-${{ env.SWIFT_BUILD }}-release
-          swift-build: ${{ env.SWIFT_BUILD }}-RELEASE
-          build_arch: ${{ matrix.swift-arch }}
-      - uses: ./.github/actions/install-toolchain
+        if: ${{ !cancelled() && steps.remove-llvm.outcome == 'success' }}
         with:
           build-folder: ${{ steps.build-folder.outputs.path }}
-
-  # Counts both sides' instructions under Valgrind, since GitHub's runners count none, and fails past the threshold.
-  # The CI check leaves it out, since a change may cost more on purpose.
-  benchmarks:
-    name: Benchmark on Linux
-    needs: changes
-    if: needs.changes.outputs.benchmarks == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    container: swift:${{ needs.changes.outputs.swift-release }}-noble
-    env:
-      # Valgrind runs rayoc about 40 times slower, so these take about two minutes a side.
-      # Printing costs little past checking, and a release compile's cost is mostly LLVM's.
-      SIZES: 50,100,200
-      STOPS: parse,check,compile-debug
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/linux-toolchain
-        id: toolchain
-        with:
-          packages: valgrind time
-      # The container runs as root, and git refuses a checkout another user owns, which the runner's user does.
-      - name: Let git read the checkout
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      # A build is reused only by the same Swift compiler and LLVM in the same workspace path, as the test jobs' are.
-      # Only a push to main saves one, under its commit, so a pull request whose base is that commit starts from its
-      # build, and any other starts from the latest build main saved.
-      - name: Name the build's cache
-        id: name
-        env:
-          LLVM_VERSION: ${{ steps.toolchain.outputs.llvm-version }}
-          COMMIT: ${{ github.event.pull_request.base.sha || github.sha }}
-        run: |
-          toolchain=$( (swift --version 2>&1; echo "$LLVM_VERSION") | git hash-object --stdin | cut -c 1-16)
-          workspace=$(printf '%s' "$GITHUB_WORKSPACE" | git hash-object --stdin | cut -c 1-16)
-          prefix="benchmark-build-linux-$RUNNER_ARCH-$toolchain-$workspace-"
-          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
-          echo "key=$prefix$COMMIT" >> "$GITHUB_OUTPUT"
-      - name: Restore the build
-        id: build
-        uses: actions/cache/restore@v6
-        with:
-          path: .build
-          key: ${{ steps.name.outputs.key }}
-          restore-keys: ${{ steps.name.outputs.prefix }}
-      - name: Build release rayoc
-        if: github.event_name == 'push'
-        run: swift build -c release --product rayoc
-      - name: Save the build
-        if: github.event_name == 'push' && steps.build.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: .build
-          key: ${{ steps.name.outputs.key }}
-
-      # The pull request's script measures both sides, so a base older than the script is measured too. It runs
-      # from a copy, since the checkout moves to the base and back.
-      - name: Copy the benchmark script
-        if: github.event_name == 'pull_request'
-        run: cp -R Benchmarks "$RUNNER_TEMP/benchmarks"
-
-      # Only the base is fetched. The pull request is then built in the same place, so its build compiles only what
-      # it changed. A base that can't be fetched or built leaves the pull request measured alone.
-      - name: Measure the base
-        if: github.event_name == 'pull_request'
-        id: base
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          head=$(git rev-parse HEAD)
-          echo "head=$head" >> "$GITHUB_OUTPUT"
-          if ! git fetch --depth=1 origin "$BASE"; then
-            echo "::notice::The base '$BASE' couldn't be fetched, so the pull request is measured alone."
-            exit 0
-          fi
-          git checkout --detach FETCH_HEAD
-          if ! python3 "$RUNNER_TEMP/benchmarks/benchmark.py" --package . --counter valgrind --sizes "$SIZES" \
-            --stops "$STOPS" --save --code 'the base'
-          then
-            echo "::notice::The base '$BASE' couldn't be built or measured, so the pull request is measured alone."
-            exit 0
-          fi
-          echo "commit=$(git rev-parse --short=8 HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Measure the pull request and compare it with the base
-        if: github.event_name == 'pull_request'
-        env:
-          HEAD_COMMIT: ${{ steps.base.outputs.head }}
-          BASE_COMMIT: ${{ steps.base.outputs.commit }}
-        run: |
-          git checkout --detach "$HEAD_COMMIT"
-          python3 "$RUNNER_TEMP/benchmarks/benchmark.py" --package . --counter valgrind --sizes "$SIZES" \
-            --stops "$STOPS" --code 'the pull request' --summary "$GITHUB_STEP_SUMMARY" \
-            ${BASE_COMMIT:+--compare "$BASE_COMMIT"}
 
   docs:
     name: Check docs
@@ -446,7 +331,7 @@ jobs:
   # was cancelled, and fails then, since a skipped required check would pass.
   ci:
     name: CI
-    needs: [changes, linux, macos, windows, install-linux, install-macos, install-windows, docs]
+    needs: [changes, linux, macos, windows, docs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

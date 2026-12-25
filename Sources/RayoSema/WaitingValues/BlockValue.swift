@@ -1,4 +1,4 @@
-import RayoCheckedProgram
+import RayoCheckedModule
 import RayoSource
 
 /// An `unsafe` block used for its value, or `unsafe` before an expression, checked on its own: the statements it runs,
@@ -7,7 +7,7 @@ struct BlockValue {
     let statements: [CheckedStmt]
     let value: CheckedValue
     /// Where the source writes the whole block.
-    let range: SourceRange
+    let range: SourceLocation
 
     /// The block, over its range, once `settled` is the value it ends in. A block that runs no statements is that
     /// value.
@@ -36,6 +36,10 @@ extension BlockValue: WaitingValue {
 
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
         value.fits(type, in: declarations)
+    }
+
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        value.namesFailedMember(in: type, among: declarations)
     }
 
     func canSettle(to type: RayoType, in declarations: Declarations) -> Bool {

@@ -1,13 +1,13 @@
 ---
 name: modern-swift
-description: Read before writing or reviewing Swift in this repo. Says which Swift 6.4 forms code uses: the ownership forms by default and when the plain form stands instead, `switch` and `if` as expressions, typed errors, and Swift Testing.
+description: Read before writing or reviewing Swift. Covers Swift 6.4 ownership, storage, control flow, typed errors and testing.
 ---
 
 # Modern Swift
 
 **Code is written in the newest Swift that Swift 6.4 compiles, in the Swift 6 language mode, using only what plain `swift build` compiles**: no experimental or upcoming feature flag, and no underscored name.
 
-**Code uses Swift 6.4's ownership forms by default, so that copies, reference counting and heap allocation happen only where the code asks for them.** The plain form stands only in the cases each rule names.
+Express ownership at the boundary where a value changes hands. Check the generated work before making performance claims. A Swift array assignment can share storage until mutation.
 
 ## Types
 
@@ -18,8 +18,10 @@ description: Read before writing or reviewing Swift in this repo. Says which Swi
 
 ## Parameters and locals
 
-- **Every parameter names its convention**: `borrowing` to read it, `consuming` to keep or end it, `inout` to change it. A borrowed parameter's copies are written `copy x`, and a loop over a borrowed array runs over its span's indices or over `copy xs`.
-- **A local handed on at its last use is handed with `consume x`.**
+- Leave subscript indices in their plain form. Swift 6.4 rejects ownership modifiers on these parameters.
+- **Name each parameter's convention.** Use `borrowing` to read it, `consuming` to keep or end it, and `inout` to change it. Match an externally required signature for an override or witness. A borrowed parameter's copies are written `copy x`. Iterate a borrowed array through its span's indices or over `copy xs`.
+- **A local handed on at its last use is handed with `consume x`.** Read any other fields first. Check closure captures and early exits for unintended copies.
+- **Use `some P` for one generic argument** when no other type needs to refer to it. Name the generic when its identity connects multiple parameters or the result. A protocol that permits noncopyable conformers still needs `~Copyable` on generic parameters that accept them.
 
 ## Access
 
@@ -38,6 +40,7 @@ description: Read before writing or reviewing Swift in this repo. Says which Swi
 
 - **A value a `switch` or `if` picks is an expression**, bound with `let`, returned once before it, or the body's one expression, in place of a `var` set in each branch or a `return` in each case. A branch is one expression or a `throw`; one that needs statements is a step to extract.
 - **A function that throws one kind of error names it**, `throws(E)`, in place of a bare `throws`, and a generic `throws(E)` takes the place of `rethrows`. A `do` whose block holds a `throw` statement is `do throws(E)`, and one `catch` switches on the error, in place of a `catch` per case.
+- Translate a thrown infrastructure failure into a typed diagnostic at the stage that owns the operation. Keep its cause available for reporting. Use a default argument when the default is independent of instance state.
 
 ## Tests
 
