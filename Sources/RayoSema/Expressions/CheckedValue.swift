@@ -9,8 +9,10 @@ enum CheckedValue {
     /// The value's type, where it has one or a part of it fixes one; nil where its position settles it.
     var type: RayoType? {
         switch self {
-        case .typed(let value): value.type
-        case .waiting(let value): value.type
+        case .typed(let value):
+            value.type
+        case .waiting(let value):
+            value.type
         }
     }
 
@@ -18,16 +20,20 @@ enum CheckedValue {
     /// then, such as `[]`, or an implicit member, which names a member of no type until its position gives one.
     var typeOrDefault: RayoType? {
         switch self {
-        case .typed(let value): value.type
-        case .waiting(let value): value.defaultType
+        case .typed(let value):
+            value.type
+        case .waiting(let value):
+            value.defaultType
         }
     }
 
     /// The fewest levels of nested array types that any type the value settles to has.
     var arrayLevels: Int {
         switch self {
-        case .typed(let value): value.type.arrayLevels
-        case .waiting(let value): value.arrayLevels
+        case .typed(let value):
+            value.type.arrayLevels
+        case .waiting(let value):
+            value.arrayLevels
         }
     }
 
@@ -35,8 +41,10 @@ enum CheckedValue {
     /// members an implicit member names. An integer literal's value counts, so it fits only a type that holds it.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
         switch self {
-        case .typed(let value): TypeFit.fits(value.type, type)
-        case .waiting(let value): value.fits(type, in: declarations)
+        case .typed(let value):
+            TypeFit.fits(value.type, type)
+        case .waiting(let value):
+            value.fits(type, in: declarations)
         }
     }
 
@@ -53,32 +61,40 @@ enum CheckedValue {
     /// Whether a position that expects `type` takes the value, though a literal in it may be one `type` can't hold.
     func canSettle(to type: RayoType, in declarations: Declarations) -> Bool {
         switch self {
-        case .typed(let value): TypeFit.fits(value.type, type)
-        case .waiting(let value): value.canSettle(to: type, in: declarations)
+        case .typed(let value):
+            TypeFit.fits(value.type, type)
+        case .waiting(let value):
+            value.canSettle(to: type, in: declarations)
         }
     }
 
     /// Whether the source writes the value as a `&` of a place.
     var lendsPlace: Bool {
         switch self {
-        case .typed: false
-        case .waiting(let value): value.lendsPlace
+        case .typed:
+            false
+        case .waiting(let value):
+            value.lendsPlace
         }
     }
 
     /// Whether the value, or any branch of it that runs to its end, is written as a `&` of a place.
     var mayLendPlace: Bool {
         switch self {
-        case .typed: false
-        case .waiting(let value): value.mayLendPlace
+        case .typed:
+            false
+        case .waiting(let value):
+            value.mayLendPlace
         }
     }
 
     /// Whether the source writes the value as a `mutable` of a place.
     var lendsForChange: Bool {
         switch self {
-        case .typed: false
-        case .waiting(let value): value.lendsForChange
+        case .typed:
+            false
+        case .waiting(let value):
+            value.lendsForChange
         }
     }
 

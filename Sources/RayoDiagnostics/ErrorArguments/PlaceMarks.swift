@@ -10,8 +10,12 @@ public struct PlaceMarks: Sendable, Hashable, CustomStringConvertible {
     /// Whether the position accepts a mutable borrow of this place.
     public var mayLendForChange: Bool
 
-    public init(_ place: consuming String, mayMove: consuming Bool, mayLend: consuming Bool,
-                mayLendForChange: consuming Bool = false) {
+    public init(
+        _ place: consuming String,
+        mayMove: consuming Bool,
+        mayLend: consuming Bool,
+        mayLendForChange: consuming Bool = false,
+    ) {
         self.place = place
         self.mayMove = mayMove
         self.mayLend = mayLend
@@ -23,7 +27,9 @@ public struct PlaceMarks: Sendable, Hashable, CustomStringConvertible {
         let lend = mayLend ? ["'&\(place)'"] : []
         let mutable = mayLendForChange ? ["'mutable \(place)'"] : []
         let marks = consume + ["'copy \(place)'"] + lend + mutable
-        guard let last = marks.last, marks.count > 1 else { return marks.joined() }
+        guard let last = marks.last, marks.count > 1 else {
+            return marks.joined()
+        }
         return marks.dropLast().joined(separator: ", ") + " or " + last
     }
 }

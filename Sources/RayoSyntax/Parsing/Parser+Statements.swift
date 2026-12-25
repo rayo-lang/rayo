@@ -38,12 +38,22 @@ extension Parser {
     /// Consumes the words that start a declaration, when they come next, and gives the kind they declare: a `let`'s
     /// bindings never change, and a `var`'s can, and after `ref` each refers to a place instead of owning a value.
     private mutating func consumeBindingKeywords() throws(StatementFailure) -> LocalBindingKind? {
-        if consume(.let) { return .let }
-        if consume(.var) { return .var }
-        guard consume(.ref) else { return nil }
+        if consume(.let) {
+            return .let
+        }
+        if consume(.var) {
+            return .var
+        }
+        guard consume(.ref) else {
+            return nil
+        }
 
-        if consume(.let) { return .refLet }
-        if consume(.var) { return .refVar }
+        if consume(.let) {
+            return .refLet
+        }
+        if consume(.var) {
+            return .refVar
+        }
         _ = fail(ErrorCode.missingReferenceKind)
         throw StatementFailure()
     }
@@ -92,7 +102,9 @@ extension Parser {
     /// Consumes `_ =`, which starts a statement that drops a value, when it comes next.
     private mutating func consumeDrop() -> Bool {
         // Anything but `_ =` starts some other statement.
-        guard current.kind == .identifier("_"), peek().isPunct(.assign) else { return false }
+        guard current.kind == .identifier("_"), peek().isPunct(.assign) else {
+            return false
+        }
         advance()
         advance()
         return true
@@ -113,7 +125,9 @@ extension Parser {
     /// before it.
     private mutating func parseBindings(of kind: borrowing LocalBindingKind) throws(StatementFailure) -> [Binding] {
         var bindings = [try parseBinding(of: kind, after: [])]
-        while consume(.comma) { bindings.append(try parseBinding(of: kind, after: bindings)) }
+        while consume(.comma) {
+            bindings.append(try parseBinding(of: kind, after: bindings))
+        }
         return bindings
     }
 
@@ -130,7 +144,9 @@ extension Parser {
 
         do throws(ParseFailure) {
             let type = consume(.colon) ? try parseType() : nil
-            if kind.refersToPlace, !current.isPunct(.assign) { throw fail(ErrorCode.missingReferencedPlace) }
+            if kind.refersToPlace, !current.isPunct(.assign) {
+                throw fail(ErrorCode.missingReferencedPlace)
+            }
             let value = consume(.assign) ? try parseExpression() : nil
             let covered = location(from: identifier.location)
             return Binding(
@@ -148,7 +164,9 @@ extension Parser {
 private extension Stmt {
     /// The names the statement binds: a declaration's, and none for any other statement.
     var boundNames: [String] {
-        guard case .declaration(_, let bindings) = kind else { return [] }
+        guard case .declaration(_, let bindings) = kind else {
+            return []
+        }
         return bindings.map(\.name)
     }
 }

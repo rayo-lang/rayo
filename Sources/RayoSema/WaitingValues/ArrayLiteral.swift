@@ -42,7 +42,9 @@ extension ArrayLiteral: TypeWaitingValue {
 
     /// Whether `type` is an array of as many elements as the literal, each of which fits its element type.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
-        guard case .array(let count, let element) = type, count == elements.count else { return false }
+        guard case .array(let count, let element) = type, count == elements.count else {
+            return false
+        }
         return elements.allSatisfy { $0.fits(element, in: declarations) }
     }
 
@@ -56,7 +58,9 @@ extension ArrayLiteral: TypeWaitingValue {
 
     /// Whether `type` is an array of as many elements as the literal, each of which can settle to its element type.
     func canSettle(to type: RayoType, in declarations: Declarations) -> Bool {
-        guard case .array(let count, let element) = type, count == elements.count else { return false }
+        guard case .array(let count, let element) = type, count == elements.count else {
+            return false
+        }
         return elements.allSatisfy { $0.canSettle(to: element, in: declarations) }
     }
 
@@ -101,7 +105,9 @@ private struct ArrayLiteralChecker {
         }
         // Nor has one whose elements are each an empty literal, or hold only empty literals; each is reported.
         guard let element = literal.defaultElementType else {
-            for element in literal.elements { _ = expressions.settled(element, toward: nil, at: .arrayElement) }
+            for element in literal.elements {
+                _ = expressions.settled(element, toward: nil, at: .arrayElement)
+            }
             return nil
         }
         return settled(literal, toArrayOf: literal.elements.count, element, mismatch: ErrorCode.elementTypesDiffer)
@@ -111,7 +117,9 @@ private struct ArrayLiteralChecker {
     /// element that doesn't have the type `element`, with the error `mismatch` gives, or the checker's own where it
     /// is nil.
     private func settled(
-        _ literal: ArrayLiteral, toArrayOf count: Int, _ element: RayoType,
+        _ literal: ArrayLiteral,
+        toArrayOf count: Int,
+        _ element: RayoType,
         mismatch: ((TypeName, TypeName) -> ErrorCode)?,
     ) -> CheckedExpr? {
         let type = RayoType.array(count: count, element: element)
@@ -121,15 +129,19 @@ private struct ArrayLiteralChecker {
         if !hasCount {
             let typeName = expressions.typeName(of: type)
             let needs = ElementCount(count)
-            errors.report(.arrayLiteralCount(type: typeName, needs: needs, found: literal.elements.count),
-                          at: literal.range)
+            errors.report(
+                .arrayLiteralCount(type: typeName, needs: needs, found: literal.elements.count),
+                at: literal.range,
+            )
         }
 
         // Every element is settled, so each one's errors are reported, before any failure fails the literal.
         let expected = Expectation(element, at: .arrayElement, mismatch: mismatch)
         let settled = literal.elements.map { expressions.settled($0, expecting: expected) }
         let elements = settled.compactMap { $0 }
-        guard hasCount, elements.count == settled.count else { return nil }
+        guard hasCount, elements.count == settled.count else {
+            return nil
+        }
         return CheckedExpr(kind: .arrayLiteral(elements), type: type, range: literal.range)
     }
 }

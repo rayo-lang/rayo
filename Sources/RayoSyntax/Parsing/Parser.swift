@@ -77,14 +77,18 @@ struct Parser: ~Copyable {
 
     mutating func consume(_ punct: borrowing Punct) -> Bool {
         // Any other token stays current.
-        guard current.isPunct(punct) else { return false }
+        guard current.isPunct(punct) else {
+            return false
+        }
         advance()
         return true
     }
 
     mutating func consume(_ keyword: borrowing Keyword) -> Bool {
         // Any other token stays current.
-        guard current.isKeyword(keyword) else { return false }
+        guard current.isKeyword(keyword) else {
+            return false
+        }
         advance()
         return true
     }
@@ -92,7 +96,9 @@ struct Parser: ~Copyable {
     @discardableResult
     mutating func expect(_ punct: borrowing Punct, else error: borrowing ErrorCase) throws(ParseFailure) -> Token {
         // Any other token is reported as `error`.
-        guard current.isPunct(punct) else { throw fail(error) }
+        guard current.isPunct(punct) else {
+            throw fail(error)
+        }
         return advance()
     }
 

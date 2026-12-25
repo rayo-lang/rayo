@@ -34,7 +34,9 @@ struct BranchUses {
             // A binding's value is read before it declares its name, which a later binding's value may read.
             case .declaration(_, let bindings):
                 for binding in bindings {
-                    if let value = binding.value { add(value, hiding: hidden) }
+                    if let value = binding.value {
+                        add(value, hiding: hidden)
+                    }
                     hidden.insert(binding.name)
                 }
             case .error(let boundNames):
@@ -51,7 +53,9 @@ struct BranchUses {
         switch statement.kind {
         case .assign(let target, .assign, let value):
             add(value, hiding: hidden)
-            guard let local = addFinding(assigned: target, hiding: hidden), !hidden.contains(local) else { return }
+            guard let local = addFinding(assigned: target, hiding: hidden), !hidden.contains(local) else {
+                return
+            }
             assigned.insert(local)
             if runsWhole, target.unparenthesized.unqualifiedName != nil {
                 overwritten.insert(local)
@@ -67,10 +71,14 @@ struct BranchUses {
 
         // A `static if`'s conditions read the target, and never a local.
         case .staticIf(let staticIf):
-            for branch in staticIf.branches { add(branch, hiding: hidden, runsWhole: false) }
+            for branch in staticIf.branches {
+                add(branch, hiding: hidden, runsWhole: false)
+            }
 
         default:
-            for child in statement.children { add(child, hiding: hidden) }
+            for child in statement.children {
+                add(child, hiding: hidden)
+            }
         }
     }
 
@@ -81,15 +89,19 @@ struct BranchUses {
             read.insert(name)
         }
 
-        for child in expr.children { add(child, hiding: hidden) }
+        for child in expr.children {
+            add(child, hiding: hidden)
+        }
     }
 
     /// Adds what `child` does, where `hidden` holds the names the branch declares there. A block that an expression or
     /// a statement holds runs on some runs only, as an `if`'s or a loop's does.
     private mutating func add(_ child: SyntaxChild, hiding hidden: Set<String>) {
         switch child {
-        case .expression(let expr): add(expr, hiding: hidden)
-        case .block(let block): add(block, hiding: hidden, runsWhole: false)
+        case .expression(let expr):
+            add(expr, hiding: hidden)
+        case .block(let block):
+            add(block, hiding: hidden, runsWhole: false)
         }
     }
 

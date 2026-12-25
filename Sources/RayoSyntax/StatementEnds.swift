@@ -12,21 +12,31 @@ enum StatementEnds {
                 brackets.append(bracket)
 
             // A closing bracket ends the innermost one; a stray one ends nothing.
-            case .punct(.rparen), .punct(.rbracket), .punct(.rbrace):
+            case .punct(.rparen),
+                .punct(.rbracket),
+                .punct(.rbrace):
                 _ = brackets.popLast()
 
             // A newline is kept where it ends a statement, and each `continue` drops it where the statement goes on.
             case .newline:
                 // Where `(` or `[` is the innermost bracket, a call's arguments, a grouped expression, an array type
                 // and an array literal run across lines.
-                if brackets.last == .lparen || brackets.last == .lbracket { continue }
+                if brackets.last == .lparen || brackets.last == .lbracket {
+                    continue
+                }
                 // A line that ends in a binary or assignment operator, `->`, `(`, `[` or `{` runs on into the next.
-                if let previous = result.last, continuesLine(previous) { continue }
+                if let previous = result.last, continuesLine(previous) {
+                    continue
+                }
                 // A line that starts with `.`, `->`, `{`, `else`, or a binary operator other than `-` joins the line
                 // above; a `-` there starts a negation.
-                if index + 1 < raw.count, joinsLine(raw[index + 1]) { continue }
+                if index + 1 < raw.count, joinsLine(raw[index + 1]) {
+                    continue
+                }
                 // A blank line, or a newline before the first statement, ends nothing.
-                if result.isEmpty || result.last?.kind == .newline { continue }
+                if result.isEmpty || result.last?.kind == .newline {
+                    continue
+                }
 
             // Every other token needs no bookkeeping.
             default:
@@ -42,7 +52,9 @@ enum StatementEnds {
     /// Whether a line that ends in `token` runs on into the next line.
     private static func continuesLine(_ token: borrowing Token) -> Bool {
         // No token but punctuation runs a line on.
-        guard case .punct(let punct) = token.kind else { return false }
+        guard case .punct(let punct) = token.kind else {
+            return false
+        }
         let isArrowOrOpeningBracket = [.arrow, .lparen, .lbracket, .lbrace].contains(punct)
         return punct.binaryOperator != nil || punct.assignOperator != nil || isArrowOrOpeningBracket
     }

@@ -12,8 +12,13 @@ struct BodyChecker {
     init(module: ModuleChecker, function: FuncDecl, declaredAs signature: Signature) {
         // Give the body names and a reachability of its own, which every checker it builds shares.
         let names = NameScopes(module: module, insideBodyOf: signature.namespace.owningStruct)
-        let expressions = ExpressionChecker(module: module, names: names, reachability: Reachability(target: module.target),
-                                            jumps: JumpTargets(result: signature.result.type), isInsideUnsafe: false)
+        let expressions = ExpressionChecker(
+            module: module,
+            names: names,
+            reachability: Reachability(target: module.target),
+            jumps: JumpTargets(result: signature.result.type),
+            isInsideUnsafe: false
+        )
         self.init(expressions: expressions)
 
         // Declare a method's `self`, then the parameters, in the scope around the body's blocks.
@@ -194,7 +199,9 @@ struct BodyChecker {
     /// branch, or the lack of one, doesn't assign whole. On that platform the value from before the `static if` goes
     /// on past it, where later code may read it.
     private func namesKeptElsewhere(assignedBy taken: Block?, in staticIf: StaticIf<Block>) -> Set<String> {
-        guard let taken else { return [] }
+        guard let taken else {
+            return []
+        }
         let overwrittenElsewhere = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
             branch.map { BranchUses(of: $0).overwritten } ?? []
         }
@@ -225,7 +232,9 @@ struct BodyChecker {
     /// Checks a `return` without a value, reporting it in a function that returns a value.
     private func checkEmptyReturn(at range: SourceLocation) -> CheckedStmt? {
         // A Void function, or one whose result type isn't known, may return without a value.
-        guard let result = jumps.result, result != .void else { return .returnStmt(nil) }
+        guard let result = jumps.result, result != .void else {
+            return .returnStmt(nil)
+        }
         errors.report(.missingReturnValue(type: expressions.typeName(of: result)), at: range)
         return nil
     }
@@ -234,13 +243,19 @@ struct BodyChecker {
     private func checkUnused(_ expr: Expr) -> CheckedExpr? {
         // An expression that failed was reported. The statement only reads a place it names, so a mistake in it moves
         // nothing out of the place.
-        guard let value = expressions.check(expr, at: .statement) else { return nil }
-        guard !TypeFit.fits(value.type, .void) else { return value }
+        guard let value = expressions.check(expr, at: .statement) else {
+            return nil
+        }
+        guard !TypeFit.fits(value.type, .void) else {
+            return value
+        }
 
         // A value that no code uses is a mistake, unless `_ =` drops it on purpose. The statement keeps a meaning all
         // the same: it drops the value it reads.
-        let unused = ErrorCode.unusedValue(type: expressions.typeName(of: value.type),
-                                           drop: expressions.dropMark(of: value))
+        let unused = ErrorCode.unusedValue(
+            type: expressions.typeName(of: value.type),
+            drop: expressions.dropMark(of: value)
+        )
         errors.reportKeepingMeaning(unused, at: value.range)
         return value
     }
@@ -249,7 +264,9 @@ struct BodyChecker {
     /// its value, as any assignment's target does, so its position reports a place it can't take.
     private func checkDropped(_ expr: Expr) -> CheckedExpr? {
         // An expression that failed was reported.
-        guard let value = expressions.check(expr, at: .drop) else { return nil }
+        guard let value = expressions.check(expr, at: .drop) else {
+            return nil
+        }
 
         // A temporary lies on the stack, so one too large for it is reported.
         return declarations.fittingOnStack(value, reporting: errors)
@@ -258,7 +275,9 @@ struct BodyChecker {
     /// Whether a loop encloses the `keyword` statement, reporting it when none does.
     private func isInsideLoop(_ keyword: String, at range: SourceLocation) -> Bool {
         // Inside a loop, `break` and `continue` have a loop to leave or go on with.
-        if jumps.loops > 0 { return true }
+        if jumps.loops > 0 {
+            return true
+        }
         errors.report(.outsideLoop(keyword: keyword), at: range)
         return false
     }

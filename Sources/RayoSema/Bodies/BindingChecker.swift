@@ -17,15 +17,20 @@ struct BindingChecker {
         /// What `annotation` gives the local of a binding without a value.
         init(_ annotation: Annotation) {
             switch annotation {
-            case .absent: self = .untyped
-            case .resolved(let type, let range): self = .typed(type, typeRange: range, value: nil)
-            case .failed: self = .failed
+            case .absent:
+                self = .untyped
+            case .resolved(let type, let range):
+                self = .typed(type, typeRange: range, value: nil)
+            case .failed:
+                self = .failed
             }
         }
 
         var value: CheckedExpr? {
             // Only a typed binding gives its local a first value.
-            guard case .typed(_, _, let value) = self else { return nil }
+            guard case .typed(_, _, let value) = self else {
+                return nil
+            }
             return value
         }
     }
@@ -49,9 +54,15 @@ struct BindingChecker {
     func declare(_ parameters: [Param], declaredAs signature: [Parameter]) {
         for (parameter, declared) in zip(parameters, signature) {
             // A parameter named `_` is reported, and declares no local.
-            guard errors.isNaming(parameter.name, at: parameter.identifier.location) else { continue }
-            _ = names.declare(parameter.name, type: declared.type, kind: .parameter(declared.convention),
-                              at: parameter.identifier.location)
+            guard errors.isNaming(parameter.name, at: parameter.identifier.location) else {
+                continue
+            }
+            _ = names.declare(
+                parameter.name,
+                type: declared.type,
+                kind: .parameter(declared.convention),
+                at: parameter.identifier.location,
+            )
         }
     }
 
@@ -133,7 +144,9 @@ struct BindingChecker {
     private func checkTypeAndValue(of binding: Binding, declaredWith kind: LocalBindingKind) -> Declared {
         let annotation = resolveAnnotation(of: binding)
         // Without a value, the annotation alone gives the local's type.
-        guard let valueExpr = binding.value else { return Declared(annotation) }
+        guard let valueExpr = binding.value else {
+            return Declared(annotation)
+        }
 
         // A binding of `_` declares no local, so nothing takes its value, which reports only its own errors.
         let position: Position = binding.name == "_" ? .unnamedDeclaration : kind.valuePosition
@@ -141,15 +154,24 @@ struct BindingChecker {
         // A value that failed, or that has another type than the annotation names, was reported; otherwise the value
         // has the local's type, which the annotation gives where there is one.
         let value: CheckedExpr? = switch annotation {
-        case .resolved(let type, _): expressions.check(valueExpr, expecting: Expectation(type, at: position))
-        case .absent: expressions.check(valueExpr, at: position)
+        case .resolved(let type, _):
+            expressions.check(valueExpr, expecting: Expectation(type, at: position))
+        case .absent:
+            expressions.check(valueExpr, at: position)
         // An annotation that failed was reported, and leaves the value no type to settle to, so the value reports
         // only the errors it has on its own, and not those the missing type would bring, such as an implicit
         // member's.
-        case .failed: reportOwnErrors(of: valueExpr)
+        case .failed:
+            reportOwnErrors(of: valueExpr)
         }
-        guard let value else { return .failed }
-        let typeRange = if case .resolved(_, let range) = annotation { range } else { value.range }
+        guard let value else {
+            return .failed
+        }
+        let typeRange = if case .resolved(_, let range) = annotation {
+            range
+        } else {
+            value.range
+        }
         return .typed(value.type, typeRange: typeRange, value: value)
     }
 
@@ -163,7 +185,9 @@ struct BindingChecker {
     /// Resolves `binding`'s type annotation, reporting it when it names no type.
     private func resolveAnnotation(of binding: Binding) -> Annotation {
         // A binding may leave its type to its value.
-        guard let annotation = binding.type else { return .absent }
+        guard let annotation = binding.type else {
+            return .absent
+        }
         // A name that names no type was reported.
         guard let type = declarations.resolve(annotation, insideBodyOf: names.owner, reporting: errors) else {
             return .failed
@@ -204,9 +228,12 @@ private extension LocalKind {
     /// declared as a `ref let`, so its uses report nothing more.
     init(_ kind: LocalBindingKind) {
         switch kind {
-        case .let: self = .let
-        case .var: self = .var
-        case .refLet, .refVar: self = .refLet
+        case .let:
+            self = .let
+        case .var:
+            self = .var
+        case .refLet, .refVar:
+            self = .refLet
         }
     }
 }
@@ -215,19 +242,26 @@ private extension LocalBindingKind {
     /// The words that start the declaration, as an error names them.
     var keyword: String {
         switch self {
-        case .let: "let"
-        case .var: "var"
-        case .refLet: "ref let"
-        case .refVar: "ref var"
+        case .let:
+            "let"
+        case .var:
+            "var"
+        case .refLet:
+            "ref let"
+        case .refVar:
+            "ref var"
         }
     }
 
     /// The position of the declaration's value.
     var valuePosition: Position {
         switch self {
-        case .let, .var: .ownerDeclaration(keyword: keyword)
-        case .refLet: .referenceDeclaration
-        case .refVar: .mutableReferenceDeclaration
+        case .let, .var:
+            .ownerDeclaration(keyword: keyword)
+        case .refLet:
+            .referenceDeclaration
+        case .refVar:
+            .mutableReferenceDeclaration
         }
     }
 }

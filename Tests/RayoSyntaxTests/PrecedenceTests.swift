@@ -8,7 +8,9 @@ private func grouping(of expression: String) throws -> String {
     let (file, diagnostics) = parseSource("func f() {\n    _ = \(expression)\n}")
     try #require(diagnostics.isEmpty, "\(diagnostics)")
     let statement = try #require(file.firstFunctionBody?.statements.first)
-    guard case .drop(let dropped) = statement.kind else { throw NotADrop() }
+    guard case .drop(let dropped) = statement.kind else {
+        throw NotADrop()
+    }
     return grouped(dropped)
 }
 
@@ -25,32 +27,47 @@ private func grouped(_ expression: Expr) -> String {
         grouped(inner)
     case .intLiteral(let magnitude):
         String(magnitude)
-    case .boolLiteral(let value): "\(value)"
+    case .boolLiteral(let value):
+        "\(value)"
     case .name(.unqualified, let identifier):
         identifier.text
     case .name(.implicit, let identifier):
         ".\(identifier.text)"
     case .name(.explicit(let base), let identifier):
         "\(grouped(base)).\(identifier.text)"
-    case .unary(let op, let operand): "(\(op.rawValue) \(grouped(operand)))"
-    case .binary(let op, let left, let right): "(\(grouped(left)) \(op.rawValue) \(grouped(right)))"
-    case .copy(let place): "(copy \(grouped(place)))"
-    case .consume(let place): "(consume \(grouped(place)))"
-    case .reference(let place): "(& \(grouped(place)))"
-    case .mutableReference(let place): "(mutable \(grouped(place)))"
-    case .unsafe(let operand): "(unsafe \(grouped(operand)))"
+    case .unary(let op, let operand):
+        "(\(op.rawValue) \(grouped(operand)))"
+    case .binary(let op, let left, let right):
+        "(\(grouped(left)) \(op.rawValue) \(grouped(right)))"
+    case .copy(let place):
+        "(copy \(grouped(place)))"
+    case .consume(let place):
+        "(consume \(grouped(place)))"
+    case .reference(let place):
+        "(& \(grouped(place)))"
+    case .mutableReference(let place):
+        "(mutable \(grouped(place)))"
+    case .unsafe(let operand):
+        "(unsafe \(grouped(operand)))"
     // A postfix binds tighter than any operator, so it is written as the source writes it.
-    case .element(let base, let index): "\(grouped(base))[\(grouped(index))]"
-    case .call(let callee, let arguments): "\(grouped(callee))(\(arguments.map(grouped).joined(separator: ", ")))"
+    case .element(let base, let index):
+        "\(grouped(base))[\(grouped(index))]"
+    case .call(let callee, let arguments):
+        "\(grouped(callee))(\(arguments.map(grouped).joined(separator: ", ")))"
     // The tests write no other expression.
-    default: "\(expression.kind)"
+    default:
+        "\(expression.kind)"
     }
 }
 
 /// `argument` as source text, its label before its value where it has one, with the value's operators grouped.
 private func grouped(_ argument: Argument) -> String {
     let value = grouped(argument.value)
-    return if let label = argument.label { "\(label): \(value)" } else { value }
+    return if let label = argument.label {
+        "\(label): \(value)"
+    } else {
+        value
+    }
 }
 
 struct PrecedenceTests {
@@ -69,7 +86,9 @@ struct PrecedenceTests {
         let (file, diagnostics) = parseSource("func f() {\n    a \(op.rawValue) 1\n}")
         try #require(diagnostics.isEmpty, "\(diagnostics)")
         let statement = try #require(file.firstFunctionBody?.statements.first)
-        guard case .assign(_, let parsed, _) = statement.kind else { throw NotAnAssignment() }
+        guard case .assign(_, let parsed, _) = statement.kind else {
+            throw NotAnAssignment()
+        }
         #expect(parsed == op)
     }
 
@@ -78,7 +97,8 @@ struct PrecedenceTests {
         ("(2 + 3) * 4", "((2 + 3) * 4)"), ("20 % 6 / 2", "((20 % 6) / 2)"), ("24 / 4 / 2", "((24 / 4) / 2)"),
     ])
     func `'*', '/' and '%' bind tighter than '+' and '-', and operators of one level group from the left`(
-        expression: String, expected: String,
+        expression: String,
+        expected: String,
     ) throws {
         #expect(try grouping(of: expression) == expected)
     }
@@ -89,7 +109,8 @@ struct PrecedenceTests {
         ("false && true || true", "((false && true) || true)"), ("1 == 1 && 2 > 3", "((1 == 1) && (2 > 3))"),
     ])
     func `arithmetic binds tighter than comparison, comparison than '&&', and '&&' than '||'`(
-        expression: String, expected: String,
+        expression: String,
+        expected: String,
     ) throws {
         #expect(try grouping(of: expression) == expected)
     }
@@ -111,7 +132,8 @@ struct PrecedenceTests {
         ("mutable &a.x + 1", "((mutable (& a.x)) + 1)"),
     ])
     func `prefix operators, 'copy', 'consume', '&' and 'mutable' bind tighter than binary operators`(
-        expression: String, expected: String,
+        expression: String,
+        expected: String,
     ) throws {
         #expect(try grouping(of: expression) == expected)
     }
@@ -122,7 +144,8 @@ struct PrecedenceTests {
         ("unsafe -a * 2", "((unsafe (- a)) * 2)"), ("unsafe mutable a", "(unsafe (mutable a))"),
     ])
     func `'unsafe' before an expression takes the unary expression after it, as a prefix operator does`(
-        expression: String, expected: String,
+        expression: String,
+        expected: String,
     ) throws {
         #expect(try grouping(of: expression) == expected)
     }

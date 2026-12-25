@@ -11,8 +11,11 @@ public enum BuiltinName: Hashable {
     /// The name a call writes to reach the built-in: an initializer's is its type's.
     public var spelling: String {
         switch self {
-        case .function(let name), .method(let name): name
-        case .initializer(let type): type.description
+        case .function(let name),
+            .method(let name):
+            name
+        case .initializer(let type):
+            type.description
         }
     }
 }
