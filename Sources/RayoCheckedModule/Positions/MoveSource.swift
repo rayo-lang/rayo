@@ -35,7 +35,7 @@ public struct MoveSource {
         case .temporary,
             .local(.let),
             .local(.var),
-            .local(.ownedPayload),
+            .local(.ownedPart),
             .local(.parameter(.owned)):
             true
         // Borrowing a place for change still leaves the value with its owner.

@@ -82,7 +82,7 @@ struct EnumLifetimeTests {
                 switch body.locals[local.index] {
                 case .source(_, .let, .named, _):
                     events.append(.retirePair)
-                case .source(let name, .ownedPayload, _, _):
+                case .source(let name, .ownedPart, _, _):
                     events.append(.retireHit(name))
                 default:
                     break

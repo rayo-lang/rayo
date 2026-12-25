@@ -70,7 +70,7 @@ extension ExpressionChecker {
         case .parameter(.borrowed):
             .changeOfBorrowedParameter(name: declared.name, type: typeName(of: declared.type))
         // An owned payload may change in place, but no other value may replace it.
-        case .ownedPayload:
+        case .ownedPart:
             givesValue ? .reassignedPayload(name: declared.name) : nil
         case .let where givesValue,
             .refLet where givesValue:
