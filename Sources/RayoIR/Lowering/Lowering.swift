@@ -38,7 +38,7 @@ private extension IRLocal {
             .reference(name: local.name, to: local.type, lent: .modify, range: local.range)
         case .let,
             .var,
-            .ownedPayload,
+            .ownedPart,
             .parameter:
             .source(name: local.name, kind: local.kind, type: local.type, range: local.range)
         }

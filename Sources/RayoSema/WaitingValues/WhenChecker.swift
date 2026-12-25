@@ -10,26 +10,13 @@ struct WhenChecker: ~Copyable {
     private var names: NameScopes { expressions.names }
     private var declarations: Declarations { expressions.module.declarations }
     private var errors: ErrorList { expressions.module.errors }
+    private var holder: SubjectHolder { SubjectHolder(expressions: expressions) }
 
-    /// The local that holds what the tests inspect, and how a selected arm takes its parts.
+    /// What the match inspects, held while its arms are tested, and how a selected arm takes its parts.
     private struct Subject {
-        let local: LocalID
-        /// What gives the local its value.
-        let value: CheckedExpr
-        var kind: LocalKind
+        var held: HeldSubject
+        /// The move of a consumed place's value into the arm that is selected, which the tests leave where it lies.
         var move: CheckedExpr?
-
-        var type: RayoType {
-            value.type
-        }
-
-        var place: CheckedPlace {
-            CheckedPlace(root: .local(local, range: value.range))
-        }
-
-        var declaration: CheckedStmt {
-            .binding(local, at: value.range, value)
-        }
     }
 
     /// A name introduced by a payload pattern.
@@ -97,7 +84,7 @@ struct WhenChecker: ~Copyable {
             tests.append(withoutGuard(last))
         }
         return BranchedValue(
-            choice: .match(subject: subject.local, value: subject.value, tests: tests),
+            choice: .match(subject: subject.held.local, value: subject.held.value, tests: tests),
             branches: result.branches,
             range: range,
             in: declarations,
@@ -121,7 +108,7 @@ struct WhenChecker: ~Copyable {
         }
 
         // Only an enum has cases for the patterns to name.
-        guard let enumeration = declarations.types.enumeration(subject.type) else {
+        guard let enumeration = declarations.types.enumeration(subject.held.type) else {
             errors.report(.requiresEnum, at: syntax.location)
             return nil
         }
@@ -251,7 +238,7 @@ struct WhenChecker: ~Copyable {
         var signature: [String: RayoType]?
         for expression in arm.patterns {
             // Find the case the pattern matches and the parts its names stand for.
-            guard let pattern = pattern(expression, in: subject.place, of: subject.type) else {
+            guard let pattern = pattern(expression, in: subject.held.place, of: subject.held.type) else {
                 result.hasFailedPattern = true
                 continue
             }
@@ -313,30 +300,18 @@ struct WhenChecker: ~Copyable {
             return nil
         }
 
-        // Hold what it gives: a value, or a reference to a place the match borrows.
-        switch value {
-        case .typed(let owned):
-            return subject(taking: consume owned)
-        case .waiting(let mutable as MutablyLentPlace):
-            return held(mutable.placeExpression, kind: .refVar)
-        case .waiting(let borrow as LentPlace):
-            return subject(borrowing: borrow)
-        case .waiting(let bare as BarePlace):
-            let position = Position.matchSubject(borrowAllowed(for: bare.place))
-            return expressions.given(bare, to: position).flatMap { held($0, kind: .let) }
-        default:
-            return expressions.settled(value, toward: nil, at: .matchSubject(.none)).flatMap { held($0, kind: .let) }
+        // The tests leave a value that moves out of a place where it lies.
+        if case .typed(let owned) = value, case .consume(let place) = owned.kind, !place.liesInTemporary {
+            return subject(moving: owned, outOf: place)
         }
+
+        // Hold what any other gives: a value, or a reference to a place the match borrows.
+        return holder.subject(giving: value).map { Subject(held: $0, move: nil) }
     }
 
-    /// The subject of a match that takes `owned`. A value that moves out of a place stays there while the arms are
+    /// The subject of a match that takes `owned`, which moves out of `place`. The value stays there while the arms are
     /// tested, and moves into the arm they select.
-    private func subject(taking owned: consuming CheckedExpr) -> Subject? {
-        // Hold a value that moves out of no place.
-        guard case .consume(let place) = owned.kind, !place.liesInTemporary else {
-            return held(consume owned, kind: .let)
-        }
-
+    private func subject(moving owned: consuming CheckedExpr, outOf place: consuming CheckedPlace) -> Subject? {
         // The arm takes the whole value onto the stack, so check that it fits there.
         guard let owned = declarations.fittingOnStack(owned, reporting: errors) else {
             return nil
@@ -344,55 +319,13 @@ struct WhenChecker: ~Copyable {
 
         // Test the value where it lies.
         let read = CheckedExpr(kind: .place(place, .borrow), type: owned.type, range: owned.range)
-        guard var subject = held(consume read, kind: .refLet) else {
+        guard var held = holder.held(consume read, kind: .refLet) else {
             return nil
         }
 
         // The selected arm then owns what it takes from the value.
-        subject.kind = .let
-        subject.move = consume owned
-        return subject
-    }
-
-    /// The subject of a match that borrows what `borrow` lends. A temporary has no place of its own to stay in, so the
-    /// match holds it, and still lends its parts to the arms.
-    private func subject(borrowing borrow: borrowing LentPlace) -> Subject? {
-        // Refer to a place that lasts as long as the match.
-        guard borrow.place.liesInTemporary else {
-            return held(borrow.placeExpression(as: .borrow), kind: .refLet)
-        }
-
-        // Hold a temporary, and lend its parts as a borrowed place's are lent.
-        var temporary = held(borrow.placeExpression(as: .lend), kind: .let)
-        temporary?.kind = .refLet
-        return temporary
-    }
-
-    /// The strongest borrow of `place` that a match may take.
-    private func borrowAllowed(for place: borrowing CheckedPlace) -> Position.MatchBorrow {
-        expressions.refusal(of: .lend, to: place) == nil ? .mutable : .shared
-    }
-
-    /// Declares a hidden local of `kind` for `value`: one that holds the value, or a reference to the place it names.
-    private func held(_ value: consuming CheckedExpr, kind: consuming LocalKind) -> Subject? {
-        // Declare the local under a name that no source can write, checking that it fits on the stack where it holds
-        // the value itself. A reference leaves the value in its place, however large it is.
-        let name = "$subject\(names.locals.count)"
-        let declared = switch copy kind {
-        case .refLet, .refVar:
-            names.declare(name, type: value.type, kind: copy kind, at: value.range)
-        case .let,
-            .var,
-            .ownedPayload,
-            .parameter:
-            names.declare(name, holding: value.type, givenAt: value.range, kind: copy kind, at: value.range)
-        }
-        guard let local = declared else {
-            return nil
-        }
-
-        // Inspect the local in place of the value from here on.
-        return Subject(local: local, value: value, kind: kind)
+        held.kind = .let
+        return Subject(held: held, move: owned)
     }
 
     private func decoded(_ syntax: consuming Expr, of type: borrowing RayoType) -> (String?, [Argument]?) {
@@ -590,7 +523,7 @@ struct WhenChecker: ~Copyable {
         defer {
             names.leaveBlock()
         }
-        let kind: LocalKind = subject.kind == .let ? .ownedPayload : subject.kind
+        let kind = subject.held.partKind
         guard let locals = declareNames(of: patterns, as: copy kind, using: used),
               let taken = take(patterns, as: locals, of: kind, from: subject) else {
             return nil
@@ -631,7 +564,7 @@ struct WhenChecker: ~Copyable {
         }
 
         // The tests only read a consumed subject, so move it into a local of the arm's, and the parts out of that.
-        guard let owner = held(move, kind: .let) else {
+        guard let owner = holder.held(move, kind: .let) else {
             return nil
         }
         let names = patterns.map { [owner.declaration] + bindings(of: $0, to: locals, by: use, from: owner.place.root) }

@@ -70,7 +70,7 @@ enum MoveChecker {
             part.map { .moveFieldFromReference(field: $0, local: local) } ?? .moveFromReference(name: local)
         case .let,
             .var,
-            .ownedPayload:
+            .ownedPart:
             preconditionFailure("a 'let' or a 'var' owns its value")
         }
     }
