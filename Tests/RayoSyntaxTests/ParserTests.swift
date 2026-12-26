@@ -71,6 +71,11 @@ struct ParserErrorTests {
             .missingType(found: .token("=")), .missingParameterType(found: .token(")")),
             .missingCopiedName(found: .newline),
         ]),
+        ("func f(1, x: Int = if true { ( } else { 2 }, y {}, z) {\n    copy\n}", [
+            .missingParameterName(found: .token("1")), .missingExpression(found: .token("}")),
+            .missingParameterType(found: .token("{")), .missingParameterType(found: .token(")")),
+            .missingCopiedName(found: .newline),
+        ]),
         ("func f(x: Int y: Int = if true { 1 } else { 2 }) {\n    copy\n}", [
             .unclosedParameters(found: .token("y")), .missingCopiedName(found: .newline),
         ]),
