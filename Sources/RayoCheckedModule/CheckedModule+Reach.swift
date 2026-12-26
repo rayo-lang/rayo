@@ -25,9 +25,10 @@ extension CheckedModule {
     }
 
     /// Follows calls across module boundaries, visiting each body once.
-    private func functions(reachedFrom roots: [FunctionID]) -> Set<FunctionID> {
+    private func functions(reachedFrom roots: consuming [FunctionID]) -> Set<FunctionID> {
+        // Take each function that waits, and add those its body calls.
         var reached: Set<FunctionID> = []
-        var unvisited = roots
+        var unvisited = consume roots
         while let id = unvisited.popLast() {
             guard reached.insert(id).inserted else {
                 continue
@@ -37,7 +38,8 @@ extension CheckedModule {
         return reached
     }
 
-    private func keeping(only kept: Set<FunctionID>) -> CheckedModule {
+    private func keeping(only kept: consuming Set<FunctionID>) -> CheckedModule {
+        // Drop the other functions and their bodies. Each kept function keeps its ID.
         var program = self
         program.functions.keep(only: kept)
         program.bodies = bodies.filter { kept.contains($0.key) }
