@@ -219,6 +219,25 @@ struct ArrayLoopTests {
     }
 
     @Test(arguments: modes)
+    func `a loop in a consuming method takes an array out of 'self', and leaves the other fields`(mode: [String]) {
+        let body = """
+            let wave = Wave(enemies: makeEnemies(), score: 7)
+            let score = (consume wave).drain()
+            print(score)
+            """
+        let wave = """
+            struct Wave(var enemies: [3 of Enemy], let score: Int) {
+                consuming func drain() -> Int {
+                    for e in consume self.enemies { spend(consume e) }
+                    return score
+                }
+            }
+            """
+        let result = output(of: body, beside: "\(declarations)\n\(wave)", mode: mode)
+        #expect(result == printing([100, 11, 22, 33, 7]))
+    }
+
+    @Test(arguments: modes)
     func `a loop over 'mutable' rows holds one over the elements of each, which changes them all`(mode: [String]) {
         let body = """
             var grid: [8 of [8 of Int]] = .init(repeating: .init(repeating: 1))

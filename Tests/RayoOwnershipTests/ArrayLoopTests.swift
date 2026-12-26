@@ -180,4 +180,25 @@ struct ArrayLoopMoveTests {
             "9:23: error[\(code)]: can't move \(unmovable); write 'copy' before it to take a copy",
         ])
     }
+
+    @Test(arguments: ["func", "mutating func"])
+    func `an array of a 'self' that the method borrows can't be consumed`(introducer: String) throws {
+        let source = """
+            func main() {
+                var line = Line(row: [1, 2])
+                line.row[0] = 3
+                line.drain()
+                show(line.row[1])
+            }
+            struct Line(var row: [2 of Int]) {
+                \(introducer) drain() {
+                    for n in consume self.row { show(n) }
+                }
+            }
+            """
+        #expect(try errors(in: source) == [
+            "9:18: error[E0311]: can't move 'self.row' out of the borrowed parameter 'self'; "
+                + "write 'copy' before it to take a copy",
+        ])
+    }
 }
