@@ -201,6 +201,32 @@ struct CompilerTests {
         #expect(compiled.written.isEmpty)
     }
 
+    @Test(arguments: [
+        CompilerInvocation.Output.check, .dump(.checked), .dump(.ir), .objectFile(path: "a.o", build: .release),
+    ])
+    func `an ownership error blocks output even in a function main doesn't reach`(output: CompilerInvocation.Output) {
+        let source = """
+            struct P(var x: Int)
+            func bad(_ p: P) { _ = consume p; _ = consume p }
+            func main() { print(1) }
+            """
+        let compiled = compile(output, source)
+        #expect(compiled.result.exitCode == 1)
+        #expect(compiled.result.diagnostics.map(\.code) == [.usedAfterMove(name: "p")])
+        #expect(compiled.result.standardOutput.isEmpty)
+        #expect(compiled.written.isEmpty)
+    }
+
+    @Test(arguments: CompilerInvocation.Dump.allCases)
+    func `dumps of an executable leave out the functions main doesn't reach`(dump: CompilerInvocation.Dump) {
+        let source = "func main() { used() }\nfunc used() {}\nfunc unused() { print(1) }"
+        let result = compile(.dump(dump), source).result
+        #expect(result.exitCode == 0)
+        #expect(result.standardOutput.contains("used()"))
+        #expect(!result.standardOutput.contains("unused()"))
+        #expect(!result.standardOutput.contains("print"))
+    }
+
     @Test func `checking the file writes nothing`() {
         let compiled = compile(.check, "func main() { print(1) }")
         #expect(compiled.result == CompilerResult(exitCode: 0, errors: ""))

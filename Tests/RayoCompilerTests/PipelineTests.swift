@@ -169,7 +169,7 @@ struct PipelineTests {
         #expect(result.errors.hasSuffix("\nrayoc: can't write 'a.o'\n"))
     }
 
-    // A function of the prelude that `main` doesn't call is dropped before the stages after checking, so the
+    // A function of the prelude that the module doesn't call is dropped before the stages after checking, so the
     // program calls `f`.
     @Test(arguments: [
         // The prelude's `f` fails to declare, so the program's call of it names nothing.
@@ -221,7 +221,7 @@ struct PipelineTests {
         #expect(compiledCallingF(beside: prelude, for: other).errors == shown)
     }
 
-    @Test func `a function main doesn't reach reports its semantic errors, and none of its ownership errors`() {
+    @Test func `a function main doesn't reach reports its semantic errors and its ownership errors`() {
         let source = """
             func main() {}
             func f(x: &Int) {
@@ -232,7 +232,47 @@ struct PipelineTests {
                 let flag: Bool = 1
             }
             """
-        #expect(errors(source) == [.typeMismatch(expected: "Bool", found: "Int")])
+        #expect(errors(source) == [.moveFromParameter(name: "x"), .typeMismatch(expected: "Bool", found: "Int")])
+    }
+
+    @Test func `an ownership error in a function of the prelude that the module doesn't call isn't reported`() {
+        let prelude = "func f() {}\nfunc g() {\n    var x = 1\n    x = 2\n}"
+        #expect(compiledCallingF(beside: prelude, for: .host).errors == "")
+    }
+
+    /// Gives the qualified name of each function it is handed to emit, one on each line, in place of object code.
+    private enum NamingEmitter: ObjectCodeEmitter {
+        static func objectCode(
+            for program: borrowing OwnershipCheckedModule,
+            sourcePaths: borrowing SourcePaths,
+            build: borrowing Build,
+        ) throws(LLVMError) -> [UInt8] {
+            let functions = program.ir.functions
+            return Array(functions.ids.map { functions[$0].qualifiedName }.joined(separator: "\n").utf8)
+        }
+    }
+
+    // `unused` alone calls `print`, so ownership checking sees `print` and the emitter doesn't.
+    @Test(arguments: [
+        (ProductKind.executable, ["main.main()", "main.used()"]),
+        (.library, ["main.main()", "main.used()", "main.unused()", "std.print(_: Int)"]),
+    ])
+    func `the emitter is handed the functions that the product reaches`(
+        kind: ProductKind,
+        emitted: [String],
+    ) throws {
+        // Compile a module in which `main` leaves one function uncalled.
+        let source = "func main() { used() }\nfunc used() {}\nfunc unused() { print(1) }"
+        let paths = Compiler.sourcePaths(compiling: ["a.rayo"])
+        var errors: [Diagnostic] = []
+        let object = try Compiler.parse([Array(source.utf8)])
+            .check(as: kind, prelude: Array("func print(_ n: Int) { _ = n }".utf8))
+            .then(Compiler.lowerAndCheckOwnership)
+            .objectCode(build: .debug, paths: paths, using: NamingEmitter.self)
+            .value(reporting: &errors)
+
+        #expect(errors.isEmpty)
+        #expect(String(decoding: object, as: UTF8.self).split(separator: "\n").map(String.init) == emitted)
     }
 
     @Test func `a file that can't be read stops the compile with why`() {

@@ -31,8 +31,8 @@ struct PreludeTests {
             .value(reporting: &errors)
         #expect(errors.isEmpty)
 
-        // Checking drops each function `main` doesn't reach, so the program reaches each body of the prelude, and no
-        // stage after checking finds one failed.
+        // Checking drops each function of the prelude that the module doesn't reach, so the program reaches each body
+        // of the prelude, and no stage after checking finds one failed.
         let checkedBodies = Set(checked.bodies.keys)
         #expect(Set(compiled.ir.bodies.keys) == checkedBodies)
     }

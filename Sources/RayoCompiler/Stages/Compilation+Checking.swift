@@ -20,11 +20,11 @@ extension Compilation where Value == ParsedModule {
                 return nil
             }
 
-            // Resolve declarations across all input files before selecting the functions to lower.
+            // Resolve declarations across all input files before dropping what they don't reach of the prelude.
             let standard = ParsedModule([file], named: .std)
             let checked = Checker.check(module, seeing: standard, for: target, as: kind)
             errors += checked.diagnostics
-            return checked.module.withoutUnreachedFunctions()
+            return checked.module.withoutUnreachedDependencies()
         }
     }
 }

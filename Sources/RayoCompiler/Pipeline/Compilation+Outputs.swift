@@ -14,10 +14,11 @@ extension Compilation where Value == ParsedModule {
             .then(Compiler.lowerAndCheckOwnership)
     }
 
-    /// Check ownership and keep the typed module for the checked dump.
+    /// Check ownership and keep the typed functions the product can call for the checked dump.
     consuming func checkedDump(as kind: borrowing ProductKind? = nil) -> Compilation<CheckedModule> {
         check(as: kind)
             .complete(after: Compiler.lowerAndCheckOwnership)
+            .then { module, _ in module.withoutUnreachedFunctions() }
     }
 
     consuming func irDump(as kind: borrowing ProductKind? = nil) -> Compilation<IRDump> {

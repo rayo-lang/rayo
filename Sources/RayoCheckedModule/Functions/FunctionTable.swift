@@ -35,8 +35,11 @@ public struct FunctionTable: Equatable, Sendable {
         return FunctionID(index: declarations.count - 1)
     }
 
-    /// Removes the declaration of the function `id`, which keeps its ID, so every other function keeps its own.
-    mutating func drop(_ id: FunctionID) {
-        declarations[id.index] = nil
+    /// Drops the declaration of every function but those of `kept`, which must hold each function that the body of
+    /// another of them calls. Every function keeps its ID, so the calls in those bodies stay valid.
+    public mutating func keep(only kept: borrowing Set<FunctionID>) {
+        for id in ids where !kept.contains(id) {
+            declarations[id.index] = nil
+        }
     }
 }
