@@ -103,17 +103,9 @@ extension FunctionLowering {
             result = readNow(operand, of: type, at: range)
         }
 
-        // Leave what holds each subject, and return.
+        // Leave what holds each subject, and return the value, which the caller takes.
         leaveHeldSubjects(downTo: 0)
-        leave(with: .return(result))
-    }
-
-    /// Whether `operand` is the whole value of a temporary that lowering made.
-    private func readsTemporary(_ operand: borrowing Operand) -> Bool {
-        guard let place = operand.place, place.steps.isEmpty, case .local(let local) = place.root else {
-            return false
-        }
-        return builder.isTemporary(local)
+        leave(with: .return(result.map { taking($0) }))
     }
 
     /// Reads `place`, the subject of a match or a loop, and drops what it reads. The subject must then hold a value,

@@ -20,7 +20,7 @@ bb0:
   declare %0
   declare %4
   %4 @2:14-2:26 = call "main.Stats(hp: Int)"(1) @2:14-2:26
-  %0 @2:9-2:10 = array of Stats(read %4 @2:14-2:26) @2:13-2:27
+  %0 @2:9-2:10 = array of Stats(move %4 @2:14-2:26) @2:13-2:27
   declare %1
   %1 @3:9-3:10 = operand UInt 0 @3:19-3:20
   declare %2
@@ -33,8 +33,8 @@ bb0:
   %7 @5:18-5:30 = call "main.Stats(hp: Int)"(2) @5:18-5:30
   declare %8
   %8 @5:32-5:44 = call "main.Stats(hp: Int)"(3) @5:32-5:44
-  %6 @5:17-5:45 = array of Stats(read %7 @5:18-5:30, read %8 @5:32-5:44) @5:17-5:45
-  %3 @5:9-5:13 = array of [2 of Stats](read %6 @5:17-5:45) @5:16-5:46
+  %6 @5:17-5:45 = array of Stats(move %7 @5:18-5:30, move %8 @5:32-5:44) @5:17-5:45
+  %3 @5:9-5:13 = array of [2 of Stats](move %6 @5:17-5:45) @5:16-5:46
   _ = operand move %3[0][1] @6:9-6:27 @6:9-6:27
   return
 }

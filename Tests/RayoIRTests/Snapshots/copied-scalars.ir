@@ -34,7 +34,7 @@ bb2:
   %5 @7:19-7:44 = operand 0 @7:41-7:42
   goto bb3
 bb3:
-  %4 @7:9-7:12 = array of Int(read %0 @7:16-7:17, read %5 @7:19-7:44) @7:15-7:45
+  %4 @7:9-7:12 = array of Int(read %0 @7:16-7:17, move %5 @7:19-7:44) @7:15-7:45
   return read %0 @8:12-8:13
 bb4:
   unreachable

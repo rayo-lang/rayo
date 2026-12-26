@@ -5,7 +5,7 @@ func "main.main()"() -> Void {
 bb0:
   declare %0
   %0 @2:7-2:12 = add 1, 2 @2:7-2:12
-  _ = call "std.print(_: Int)"(read %0 @2:7-2:12) @2:1-2:13
+  _ = call "std.print(_: Int)"(move %0 @2:7-2:12) @2:1-2:13
   return
 }
 

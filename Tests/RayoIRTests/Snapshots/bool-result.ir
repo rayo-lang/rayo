@@ -12,7 +12,7 @@ func "main.isZero(_: Int)"(_: Int) -> Bool {
 bb0:
   declare %1
   %1 @4:33-4:39 = equal read %0 @4:33-4:34, 0 @4:33-4:39
-  return read %1 @4:33-4:39
+  return move %1 @4:33-4:39
 bb1:
   unreachable
 }

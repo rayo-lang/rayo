@@ -28,7 +28,8 @@ extension FunctionLowering {
             if let destination, let reference {
                 refer(reference, at: destination, to: expr)
             } else {
-                builder.emit(rvalue(of: expr), into: destination, range: expr.range)
+                let value = rvalue(of: expr)
+                builder.emit(destination == nil ? value : taking(value), into: destination, range: expr.range)
             }
         }
     }
@@ -337,7 +338,7 @@ extension FunctionLowering {
         case .borrowed(let value):
             .borrowing(operand(of: value))
         case .owned(let value):
-            .value(operand(of: value, readBeforeChanges: changesFollow))
+            .value(taking(operand(of: value, readBeforeChanges: changesFollow)))
         case .mutable(let place):
             .place(self.place(of: place), at: place.range, .modify)
         }
@@ -393,11 +394,37 @@ extension FunctionLowering {
         compute(value, into: destination)
     }
 
-    /// Lowers `exprs`, evaluated left to right, to the operands that hold their values.
+    /// Lowers `exprs`, evaluated left to right, to the operands that hold their values, for an operation that takes
+    /// them.
     private mutating func operands(of exprs: borrowing [CheckedExpr]) -> [Operand] {
         let changes = exprs.map(\.mayChangePlaces)
         let changesFollow = anyFollows(changes.span)
-        return zip(exprs, changesFollow).map { operand(of: $0, readBeforeChanges: $1) }
+        return zip(exprs, changesFollow).map { taking(operand(of: $0, readBeforeChanges: $1)) }
+    }
+
+    /// `operand` as an operation that takes its value uses it: a move where it reads the whole of a temporary, and
+    /// otherwise unchanged, since the source says whether its own places are moved or copied.
+    func taking(_ operand: consuming Operand) -> Operand {
+        guard readsTemporary(operand), case .read(let place, let range) = operand else {
+            return operand
+        }
+        return .move(place, at: range)
+    }
+
+    /// `value`, which a place stores: moved out of the temporary that holds it, where one does.
+    private func taking(_ value: consuming Rvalue) -> Rvalue {
+        guard case .operand(let operand) = value else {
+            return value
+        }
+        return .operand(taking(operand))
+    }
+
+    /// Whether `operand` is the whole value of a temporary that lowering made.
+    func readsTemporary(_ operand: borrowing Operand) -> Bool {
+        guard let place = operand.place, place.steps.isEmpty, let local = place.local else {
+            return false
+        }
+        return builder.isTemporary(local)
     }
 
     /// Lowers `expr` to an operand that holds its value. An operation reads a place's value only as it runs, so where
@@ -423,7 +450,7 @@ extension FunctionLowering {
             return operand
         }
         let temporary = Place(root: .local(builder.newTemporary(type)))
-        builder.emit(.operand(operand), into: Destination(temporary, at: copy range), range: copy range)
+        builder.emit(.operand(taking(operand)), into: Destination(temporary, at: copy range), range: copy range)
         return .read(temporary, at: range)
     }
 
@@ -457,7 +484,7 @@ extension FunctionLowering {
         // The result starts as `left`'s value, which is the result when it is `decidingValue`.
         let result = Destination(Place(root: .local(builder.newTemporary(.bool))), at: copy range)
         let resultValue = Operand.read(result.place, at: range)
-        let leftValue = operand(of: left)
+        let leftValue = taking(operand(of: left))
         builder.emit(.operand(leftValue), into: result, range: copy range)
 
         // A `left` that decides goes on to the join, and any other to a block of its own that evaluates `right`.
@@ -469,7 +496,7 @@ extension FunctionLowering {
         builder.end(with: branch, continuingIn: evaluateRight)
 
         // There `right`'s value becomes the result, and both paths meet at the join, where lowering goes on.
-        let rightValue = operand(of: right)
+        let rightValue = taking(operand(of: right))
         builder.emit(.operand(rightValue), into: result, range: range)
         builder.end(with: .goto(join), continuingIn: join)
         return resultValue

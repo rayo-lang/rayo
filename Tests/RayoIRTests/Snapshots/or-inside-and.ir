@@ -23,12 +23,12 @@ bb1:
   %5 @5:14-5:22 = operand read %1 @5:15-5:16 @5:14-5:22
   branch read %5 @5:14-5:22, bb4, bb3
 bb2:
-  %3 @5:5-5:6 = operand read %4 @5:9-5:22 @5:9-5:22
+  %3 @5:5-5:6 = operand move %4 @5:9-5:22 @5:9-5:22
   return
 bb3:
   %5 @5:14-5:22 = operand read %2 @5:20-5:21 @5:14-5:22
   goto bb4
 bb4:
-  %4 @5:9-5:22 = operand read %5 @5:14-5:22 @5:9-5:22
+  %4 @5:9-5:22 = operand move %5 @5:14-5:22 @5:9-5:22
   goto bb2
 }

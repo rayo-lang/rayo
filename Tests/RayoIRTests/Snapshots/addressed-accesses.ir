@@ -27,7 +27,7 @@ bb0:
   declare %1
   begin a0 read %0 @8:55-8:56 addressed
   %1 @8:40-8:57 = call builtin ptr(to: &Int)(a0) @8:40-8:57
-  return read %1 @8:40-8:57
+  return move %1 @8:40-8:57
 bb1:
   unreachable
 }

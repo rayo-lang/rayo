@@ -77,6 +77,10 @@ struct EnumLifetimeTests {
         for index in path.indices {
             switch path[index] {
             case .move(let place, _):
+                // A guard's result moves between temporaries, and takes nothing from the pair.
+                if case .local(let local) = place.root, case .temporary = body.locals[local.index] {
+                    break
+                }
                 events.append(place.steps.isEmpty ? .movePair : .movePart(place.steps))
             case .retire(let local):
                 switch body.locals[local.index] {
