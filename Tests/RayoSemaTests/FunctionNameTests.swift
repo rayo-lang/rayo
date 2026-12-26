@@ -75,8 +75,9 @@ struct FunctionNameTests {
         ("extern(c) func _()\nextern(c) func _()", [.underscoreDeclared, .underscoreDeclared]),
         ("extern(d) func _()", [.unknownExternLanguage(language: "d"), .underscoreDeclared]),
     ])
-    func `'_' can't name a C function`(declaration: borrowing String, expected: borrowing [ErrorCode]) {
+    func `'_' can't name a C function, which fails`(declaration: borrowing String, expected: borrowing [ErrorCode]) {
         #expect(errors(copy declaration) == copy expected)
+        #expect(declarations(in: copy declaration).isEmpty)
     }
 
     @Test(arguments: [

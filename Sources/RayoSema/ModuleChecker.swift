@@ -88,8 +88,9 @@ final class ModuleChecker {
 
         // A function that failed is declared before any other, so every use of its name finds it: one that failed to
         // parse, and any function of a `static if` that failed. A type that failed is declared with the other types'
-        // names. One that failed to parse and is named `_` is reported, and declares no name.
+        // names.
         for declaration in topLevel.kept {
+            // A function named `_` is reported, and declares no name.
             guard case .failed(let failed) = declaration.kind, !declaration.declaresType,
                   let identifier = failed.identifier,
                   errors.isNaming(identifier.text, at: identifier.location) else {
