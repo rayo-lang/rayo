@@ -403,7 +403,7 @@ struct SignatureLoweringTests {
     // A pointer that a parameter or the result holds may carry the address of a place lent to the function out of
     // the call, so no copy of the pointer that passes the place is known to end with the call.
     @Test func `an argument passed as a pointer may be kept where a parameter or the result holds a pointer`() throws {
-        let holder = RayoType.named(.structure(StructID(index: 2, name: "Holder")))
+        let holder = RayoType.named(.structure(StructID(module: .main, index: 2, name: "Holder")))
         let signatures: [(others: [RayoType], result: RayoType, keepsAddress: Bool)] = [
             (others: [.pointer(.int)], result: .void, keepsAddress: true),
             (others: [.array(count: 2, element: holder)], result: .int, keepsAddress: true),
@@ -443,8 +443,8 @@ struct SignatureLoweringTests {
         StructType(name: "Holder", fields: [Field(name: "p", kind: .let, type: .pointer(.int))]),
     ])
 
-    private var trioType: RayoType { .named(.structure(StructID(index: 0, name: "Trio"))) }
-    private var emptyType: RayoType { .named(.structure(StructID(index: 1, name: "Empty"))) }
+    private var trioType: RayoType { .named(.structure(StructID(module: .main, index: 0, name: "Trio"))) }
+    private var emptyType: RayoType { .named(.structure(StructID(module: .main, index: 1, name: "Empty"))) }
 
     /// Runs `body` with a function that says how a parameter of a convention and a type passes, under Rayo's
     /// convention, in a function that takes it alone and returns nothing, in a program whose structs are `table`'s.

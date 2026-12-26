@@ -3,10 +3,13 @@ import RayoCheckedModule
 /// A module's named types, of every kind, once they are laid out: their names, the types that can't be laid out, and
 /// the table of the others, with their fields and cases.
 struct NamedTypes {
+    /// The types of a module that declares none.
+    static let none = NamedTypes(names: TypeNames(), unlaidOut: [], table: TypeTable(entries: []))
+
     private let names: TypeNames
     /// The types that can't be laid out, whose uses report nothing more.
     private let unlaidOut: Set<TypeID>
-    /// The types that can be laid out, which lay out every type that holds them.
+    /// The types that can be laid out, which lay out every type that holds them, after the prelude's types.
     let table: TypeTable
 
     /// The types called by `names`, laid out in `table`, which leaves out those of `unlaidOut`.

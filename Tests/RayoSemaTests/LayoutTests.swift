@@ -135,7 +135,7 @@ struct LayoutTests {
 
     @Test func `an array takes its count times its element's size, and is aligned as its element`() throws {
         let table = try types("struct Hit(var crit: Bool, var damage: Int, let team: Bool)")
-        let hit = RayoType.named(.structure(StructID(index: 0, name: "Hit")))
+        let hit = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Hit")))
         #expect(table.layout(of: .array(count: 3, element: hit)) == Layout(size: 48, alignment: 8))
         #expect(table.layout(of: .array(count: 3, element: .bool)) == Layout(size: 3, alignment: 1))
         #expect(table.layout(of: .array(count: 2, element: .array(count: 3, element: .int))) ==
@@ -158,8 +158,8 @@ struct LayoutTests {
             struct Hit(var crit: Bool, var damage: Int, let team: Bool)
             struct Other(var count: Int)
             """)
-        let outer = StructID(index: 0, name: "Outer")
-        let hit = StructID(index: 1, name: "Hit")
+        let outer = StructID(module: .main, index: 0, name: "Outer")
+        let hit = StructID(module: .main, index: 1, name: "Hit")
 
         _ = table.layout(of: .named(.structure(outer)))
         #expect(table.laidOut == [outer, hit])
@@ -180,5 +180,5 @@ private func layout(of name: borrowing String, in table: borrowing TypeTable) th
     // A struct's ID is its place among the types, none of which failed.
     let (name, types) = (copy name, table.declared)
     let index = try #require(types.firstIndex { $0.name == name })
-    return table.structLayout(of: StructID(index: index, name: name))
+    return table.structLayout(of: StructID(module: .main, index: index, name: name))
 }

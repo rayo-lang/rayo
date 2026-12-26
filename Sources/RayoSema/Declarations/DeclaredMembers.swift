@@ -51,6 +51,24 @@ struct DeclaredMembers {
         failed.insert(name)
     }
 
+    /// These members with each function's signature as `resolve` gives it. One that it gives nil for failed, so its
+    /// name is that of a declaration that failed.
+    func resolved(by resolve: borrowing (Signature) -> Signature?) -> DeclaredMembers {
+        // The declaration of a case gives its type, so only the functions wait for theirs.
+        var resolved = self
+        resolved.staticFunctions = staticFunctions.mapValues { $0.compactMap { resolve($0) } }
+        resolved.methods = methods.mapValues { $0.compactMap { resolve($0) } }
+
+        // A function that failed might have been the one a use of its name means.
+        for (name, signatures) in staticFunctions where resolved.staticFunctions[name]?.count != signatures.count {
+            resolved.declareFailed(named: name)
+        }
+        for (name, signatures) in methods where resolved.methods[name]?.count != signatures.count {
+            resolved.declareFailed(named: name)
+        }
+        return resolved
+    }
+
     /// The methods called `name`, or a declaration of the name that failed.
     func methods(named name: borrowing String) -> InstanceMember? {
         if failed.contains(copy name) {

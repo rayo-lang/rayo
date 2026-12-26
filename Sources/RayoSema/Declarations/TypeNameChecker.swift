@@ -8,6 +8,10 @@ struct TypeNameChecker {
     let errors: ErrorList
     /// The module's top-level names, which say whether a name belongs to a type or to functions.
     let names: TopLevelNames
+    /// The module that declares the types.
+    let module: ModuleName
+    /// The index of the module's first type. The program numbers its modules' types in one sequence.
+    let firstIndex: Int
 
     /// Declares the name of each type among `topLevel`, in source order, and returns the names, with the ID of the type
     /// that each declaration the target keeps declares, nil for one that declares no type or gets no ID.
@@ -21,7 +25,7 @@ struct TypeNameChecker {
         // Give each declaration its ID, or none, in source order.
         var types = TypeNames()
         var ids: [TypeID?] = []
-        var numbering = TypeID.Numbering()
+        var numbering = TypeID.Numbering(module: module, nextIndex: firstIndex)
         for declaration in topLevel.kept {
             // A function and a type that failed before its name get no ID.
             guard declaration.declaresType, let identifier = declaration.identifier else {
@@ -87,31 +91,35 @@ struct TypeNameChecker {
 }
 
 private extension TypeID {
-    /// Gives the types a module declares their IDs in source order, numbering each kind apart, so that each type lies
-    /// at its ID's index in its kind's table.
+    /// Gives the types that `module` declares their IDs in source order, from `nextIndex` on, so that each type lies at
+    /// its ID's index in the program's table.
     struct Numbering {
-        private var structCount = 0
+        let module: ModuleName
+        /// The index that the next struct or enum takes.
+        var nextIndex: Int
 
         /// The ID of the type that `declaration` declares, or nil where it declares no type, or failed to parse.
         mutating func id(for declaration: borrowing Declaration) -> TypeID? {
             switch declaration.kind {
             // Structs and enums are numbered together.
             case .structure(let structure):
-                defer {
-                    structCount += 1
-                }
-                return .structure(StructID(index: structCount, name: structure.name))
+                return nextID(named: structure.name)
             case .enumeration(let type):
-                defer {
-                    structCount += 1
-                }
-                return .structure(StructID(index: structCount, name: type.name))
+                return nextID(named: type.name)
 
             // A function declares no type.
             case .function,
                 .failed:
                 return nil
             }
+        }
+
+        /// The ID of the next struct or enum, which is called `name`.
+        private mutating func nextID(named name: borrowing String) -> TypeID {
+            defer {
+                nextIndex += 1
+            }
+            return .structure(StructID(module: module, index: nextIndex, name: copy name))
         }
     }
 }

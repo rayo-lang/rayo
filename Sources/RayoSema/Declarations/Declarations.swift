@@ -9,10 +9,10 @@ struct Declarations {
     /// Finds the types that signatures and bodies write, among the module's laid out types and the prelude's.
     private let resolver: TypeResolver<NamedTypes>
     private var functions: [String: [Signature]] = [:]
-    /// What the body of each struct and enum declares.
+    /// What the body of each struct and enum declares, the prelude's among them.
     private(set) var members: [StructID: DeclaredMembers] = [:]
-    /// The primary initializer of each struct that can be laid out.
-    private var primaryInitializers: [StructID: Signature] = [:]
+    /// The primary initializer of each struct that can be laid out, the prelude's among them.
+    private(set) var primaryInitializers: [StructID: Signature] = [:]
     /// The names of the functions whose declarations failed, whose uses report nothing more.
     private var failedFunctions: Set<String> = []
 
@@ -89,13 +89,18 @@ struct Declarations {
         primaryInitializers[id] = initializer
     }
 
-    /// Declares the prelude's functions of `signatures`, except those the module's own declarations shadow.
-    mutating func declarePrelude(_ signatures: [Signature]) {
+    /// Declares the prelude's functions, except those the module's own declarations shadow, and the members of its
+    /// types, which a value of a type has even where the module shadows the type's name.
+    mutating func declarePrelude(_ prelude: borrowing ExportedDeclarations) {
         // A type of the module shadows every prelude function of its name. A function of the module shadows only the
         // one it takes arguments like, which `declare` leaves out, and overloads the rest.
-        for signature in signatures where kind(of: signature.name) != .type {
+        for signature in prelude.functions where kind(of: signature.name) != .type {
             _ = declare(signature)
         }
+
+        // No type of the module has the ID of one of the prelude's.
+        members.merge(prelude.members) { own, _ in own }
+        primaryInitializers.merge(prelude.primaryInitializers) { own, _ in own }
     }
 
     /// The kind of the module's declarations that `name` belongs to, nil when no type or function of the module has it.
