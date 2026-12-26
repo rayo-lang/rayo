@@ -66,7 +66,8 @@ struct ErrorContainmentTests {
         ("S.f(1)", "static func f(_ n: Nope) {}\n    static func f() {}"),
     ])
     func `a call to a member whose declaration failed reports nothing more, and taints its caller`(
-        call: String, member: String,
+        call: String,
+        member: String,
     ) {
         // Call the member on a place that can change, as a 'mutating' method needs.
         let source = "func main() {\n    var s = S(a: 1)\n    \(call)\n}\nstruct S(var a: Int) {\n    \(member)\n}"
