@@ -69,18 +69,21 @@ struct DataflowSolver<State: DataflowState> {
         boundaryStates = Array(repeating: nil, count: body.blocks.count)
 
         // The walk begins at the function's entry going forward, and at the exit of each reached block going
-        // backward, so that a loop that no path leaves has a state too. Going backward, postorder visits each block
-        // after those it leads to.
+        // backward, so that a loop that no path leaves has a state too.
+        let nestOrder = LoopNestOrder(order, going: direction)
         switch direction {
         case .forward:
             boundaryStates[0] = start
-            let forwardOrder = LoopNestOrder(order)
-            pending = WorkQueue(forwardOrder.blocks, blockCount: body.blocks.count)
+            pending = WorkQueue(nestOrder.blocks, blockCount: body.blocks.count)
+
+        // The first visits, in postorder, gather in each loop's header what its blocks hand back to it, the inner loops
+        // before the outer. The later visits carry what each header gathered into its loop, the outer loops before the
+        // inner. So a block needs about two visits, however deep it lies.
         case .backward:
             for block in order.postorder {
                 boundaryStates[block.index] = copy start
             }
-            pending = WorkQueue(order.postorder, blockCount: body.blocks.count)
+            pending = WorkQueue(nestOrder.blocks, firstVisits: order.postorder, blockCount: body.blocks.count)
         }
     }
 
@@ -140,29 +143,42 @@ struct DataflowSolver<State: DataflowState> {
     }
 }
 
-/// Blocks waiting their turn, each at most once at a time, handed out earliest in the solver's order first.
+/// Blocks waiting their turn, each at most once at a time, handed out earliest in the solver's order first. The first
+/// visit to each block may follow an order of its own.
 private struct WorkQueue {
     private let order: [BlockID]
     /// The position in `order` of each block, indexed by `BlockID`; `outsideOrder` for a block it leaves out.
     private let positions: [Int]
-    /// The positions of the waiting blocks, as a binary heap whose root is the earliest.
+
+    /// The blocks to hand out once each before any in `heap`, in the order to do so.
+    private let firstVisits: [BlockID]
+    /// How many of `firstVisits` have been handed out.
+    private var firstVisitsMade = 0
+
+    /// The positions of the other waiting blocks, as a binary heap whose root is the earliest.
     private var heap: [Int]
     /// Whether the block at each position is waiting.
     private var isWaiting: [Bool]
 
     private static var outsideOrder: Int { -1 }
 
-    /// A queue of `order`, every block of it waiting, from a function of `blockCount` blocks.
-    init(_ order: consuming [BlockID], blockCount: borrowing Int) {
-        self.order = order
+    /// A queue of `order`, every block of it waiting, from a function of `blockCount` blocks. `firstVisits` is empty,
+    /// or holds the same blocks in the order to hand each out for the first time, before any is handed out again.
+    init(_ order: consuming [BlockID], firstVisits: consuming [BlockID] = [], blockCount: borrowing Int) {
+        // Record where each block lies in the order.
         var positions = Array(repeating: Self.outsideOrder, count: blockCount)
         for (position, block) in order.enumerated() {
             positions[block.index] = position
         }
-        self.positions = positions
-        // Positions in increasing order already form a heap.
-        heap = Array(order.indices)
+
+        // Every block waits in the heap, which positions in increasing order already form, unless its first visit is
+        // still to come.
+        heap = firstVisits.isEmpty ? Array(order.indices) : []
         isWaiting = Array(repeating: true, count: order.count)
+
+        self.order = order
+        self.positions = positions
+        self.firstVisits = firstVisits
     }
 
     /// Adds `block`, unless it is already waiting.
@@ -183,8 +199,20 @@ private struct WorkQueue {
         }
     }
 
-    /// Takes the waiting block that comes first in the order, or returns nil when none is waiting.
+    /// Takes the next of the first visits, or, once they are all made, the waiting block that comes first in the order.
+    /// Returns nil when no block is waiting.
     mutating func pop() -> BlockID? {
+        guard firstVisitsMade < firstVisits.count else {
+            return popEarliest()
+        }
+        let block = firstVisits[firstVisitsMade]
+        firstVisitsMade += 1
+        isWaiting[positions[block.index]] = false
+        return block
+    }
+
+    /// Takes the block in the heap that comes first in the order, or returns nil when the heap is empty.
+    private mutating func popEarliest() -> BlockID? {
         guard let first = heap.first else {
             return nil
         }
@@ -289,20 +317,29 @@ private struct BlockOrder {
     }
 }
 
-/// The reached blocks in the order a forward walk visits them: each after the blocks that lead to it, and each loop's
-/// blocks together, header first, so the solver settles a loop before it carries the loop's state on. It takes time
-/// about linear in the function, however deep its loops nest.
+/// The reached blocks in an order that keeps each loop's blocks together, header first. Otherwise each block comes
+/// after those whose states flow into it: the blocks that lead to it going forward, and those it leads to going
+/// backward. So the solver settles a loop before it carries the loop's state on. It takes time about linear in the
+/// function, however deep its loops nest.
 private struct LoopNestOrder {
     private(set) var blocks: [BlockID] = []
 
-    /// The order of the blocks that `order` reached.
-    init(_ order: borrowing BlockOrder) {
+    /// The order, going in `direction`, of the blocks that `order` reached.
+    init(_ order: borrowing BlockOrder, going direction: consuming DataflowDirection) {
         let loops = InnermostLoops(order)
         let blockCount = order.blockCount
 
-        // Each loop's blocks, and at `blockCount` the blocks in no loop, in reverse postorder, which puts each block
-        // after those that lead to it, leaving out the edges back to a loop's header.
-        let loopOfEachBlock = order.postorder.reversed().map { block in
+        // Postorder puts each block after those it leads to, and its reverse after those that lead to it, leaving out
+        // the edges back to a loop's header.
+        let flowOrder = switch direction {
+        case .forward:
+            Array(order.postorder.reversed())
+        case .backward:
+            order.postorder
+        }
+
+        // Each loop's blocks, and at `blockCount` the blocks in no loop, in that order.
+        let loopOfEachBlock = flowOrder.map { block in
             (group: loops.header[block.index]?.index ?? blockCount, block: block)
         }
         let members = BlockGroups(loopOfEachBlock, groupCount: blockCount + 1)
