@@ -112,13 +112,8 @@ indirect enum UntypedValue {
         isNegative: consuming Bool,
         to type: borrowing ScalarType,
     ) -> Double? {
-        // Round straight to the type. A value that went through a Double on its way to a Float would round twice.
-        let magnitude = if type.bitWidth == 32 {
-            Float(copy digits).map { Double($0) }
-        } else {
-            Double(copy digits)
-        }
-        guard let magnitude, magnitude.isFinite else {
+        let magnitude = LiteralDigits(copy digits).rounded(to: type)
+        guard magnitude.isFinite else {
             return nil
         }
         return isNegative ? -magnitude : magnitude

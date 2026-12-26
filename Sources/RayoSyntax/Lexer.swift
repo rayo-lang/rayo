@@ -301,7 +301,7 @@ private struct Lexer: ~Copyable {
     /// The digits in `radix` that lie between `start` and the current byte, without `_` or leading zeros. Decimal
     /// digits stay as they are, and any others are written in hexadecimal after a `0x`.
     private func wideDigits(from start: borrowing Int, radix: borrowing Int) -> String {
-        // Zeros in front add nothing to the value, but Swift reads no number from a text that is too long.
+        // Zeros in front add nothing to the value.
         let written = source.bytes[copy start..<index].filter { $0 != UInt8(ascii: "_") }
         let digits = written.drop { $0 == UInt8(ascii: "0") }
 

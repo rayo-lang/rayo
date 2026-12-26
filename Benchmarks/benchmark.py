@@ -70,7 +70,27 @@ PROGRAM_DESCRIPTIONS = [
     'N + 2 lines',
     'small-functions-30-files-M: the source of small-functions-M split across 30 files at function boundaries, for '
     'M >= 30',
+    'failed-parameters-P: a function whose P parameters each fail to parse, which only the parse stop point measures: '
+    '1 line',
 ]
+
+
+class Program(typing.NamedTuple):
+    """A module that a benchmark compiles: its name, the text of each of its files, and whether it parses."""
+    name: str
+    files: list
+    parses: bool = True
+
+    @property
+    def stops(self):
+        """The points the program is measured at. One that doesn't parse is there to measure how the parser recovers, so
+        only `parse` measures it."""
+        return [stop for stop, _ in STOP_POINTS] if self.parses else ['parse']
+
+    @property
+    def exit_status(self):
+        """What rayoc exits with at each of those points."""
+        return 0 if self.parses else 1
 
 
 def loops(copies):
@@ -195,11 +215,16 @@ def nested_structs(count):
     return f'func main() {{}}\n\nstruct S0(var value: Int)\n{chain}'
 
 
+def failed_parameters(count):
+    """A function whose `count` parameters each fail to parse, so the parser recovers `count` times in one list."""
+    return f"func main({', '.join(['1'] * count)}) {{}}\n"
+
+
 def programs(sizes):
-    """Each program a benchmark compiles at each of `sizes`, by name, in order of size within each kind. A straight
-    line has five turns for each copy of a loop, and a chain of structs five structs, since a turn and a struct are far
-    smaller than a copy. A sum of `if`s has two terms for each copy, which keeps it within how deep an expression may
-    nest at the default sizes."""
+    """Each program a benchmark compiles at each of `sizes`, in order of size within each kind. A straight line has
+    five turns for each copy of a loop, and a chain of structs five structs, since a turn and a struct are far smaller
+    than a copy. A sum of `if`s has two terms for each copy, which keeps it within how deep an expression may nest at
+    the default sizes. A list has 25 failed parameters for each copy, since recovering from one costs so little."""
     made = [(f'loops-{size}', loops(size)) for size in sizes]
     made += [(f'ref-let-loops-{size}', ref_let_loops(size)) for size in sizes]
     made += [(f'straight-line-{5 * size}', straight_line(5 * size)) for size in sizes]
@@ -211,9 +236,11 @@ def programs(sizes):
     made += [(f'borrow-chain-{size}', borrow_chain(size)) for size in sizes]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
     made += [(f'nested-structs-{5 * size}', nested_structs(5 * size)) for size in sizes]
-    modules = [(name, [source]) for name, source in made]
-    modules += [(f'small-functions-30-files-{size}', small_function_files(size, 30))
+    modules = [Program(name, [source]) for name, source in made]
+    modules += [Program(f'small-functions-30-files-{size}', small_function_files(size, 30))
                 for size in sizes if size >= 30]
+    modules += [Program(f'failed-parameters-{25 * size}', [failed_parameters(25 * size)], parses=False)
+                for size in sizes]
     return modules
 
 
@@ -245,12 +272,14 @@ def read(path):
         return f.read()
 
 
-def system_measures(command, directory, env=None):
-    """Collect the pipeline report before rayoc writes any dump to standard output."""
+def system_measures(command, directory, env=None, exit_status=0):
+    """Collect the pipeline report before rayoc writes any dump to standard output. The command must exit with
+    `exit_status`."""
     result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, cwd=directory, env=env,
                             text=True, errors='replace')
-    if result.returncode != 0:
-        raise RuntimeError(f"'{' '.join(command)}' failed: {result.stderr}")
+    if result.returncode != exit_status:
+        raise RuntimeError(f"'{' '.join(command)}' exited with {result.returncode}, not {exit_status}: "
+                           f'{result.stderr}')
     return pipeline_measures(result.stderr)
 
 
@@ -265,18 +294,19 @@ def cachegrind_run(command, counts):
     return wrapped, {'SWIFT_DETERMINISTIC_HASHING': '1'}
 
 
-def valgrind_measures(command, directory):
-    """The measures of `command` on Linux, which must succeed: the instructions Cachegrind counts, and the peak memory
-    and wall time of a run outside Valgrind, which slows it many times over and adds memory of its own."""
+def valgrind_measures(command, directory, exit_status=0):
+    """The measures of `command` on Linux, which must exit with `exit_status`: the instructions Cachegrind counts, and
+    the peak memory and wall time of a run outside Valgrind, which slows it many times over and adds memory of its
+    own."""
     counts = os.path.join(directory, 'cachegrind.out')
     wrapped, environment = cachegrind_run(command, counts)
-    system_measures(wrapped, directory, env=environment)
+    system_measures(wrapped, directory, env=environment, exit_status=exit_status)
     instructions = cachegrind_instructions(read(counts))
     if not instructions:
         raise ValueError('No pipeline instructions recorded. Check the Cachegrind version and headers.')
 
     # Measure time and memory without Valgrind's overhead.
-    return {**system_measures(command, directory), 'instructions': instructions}
+    return {**system_measures(command, directory, exit_status=exit_status), 'instructions': instructions}
 
 
 class InstructionCounter(typing.NamedTuple):
@@ -331,23 +361,26 @@ def measure_all(rayoc, sources, options):
     results = {}
     with scratch_directory() as directory:
         rayoc = copied_rayoc(rayoc, directory)
-        for program, files in sources:
+        for program in sources:
             # Submit all inputs together so the compiler checks one module per measurement.
             paths = []
-            for index, source in enumerate(files):
-                path = os.path.join(directory, f'{program}-{index}.rayo')
+            for index, source in enumerate(program.files):
+                path = os.path.join(directory, f'{program.name}-{index}.rayo')
                 with open(path, 'w', encoding='utf-8') as f:
                     f.write(source)
                 paths.append(path)
 
             for stop, arguments in STOP_POINTS:
-                name = f'{stop}/{program}'
-                if stop not in options.stops or (options.filter and options.filter not in name):
+                name = f'{stop}/{program.name}'
+                if stop not in options.stops or stop not in program.stops:
+                    continue
+                if options.filter and options.filter not in name:
                     continue
                 filled = [argument.format(object=os.path.join(directory, 'out.o')) for argument in arguments]
-                measured = [measure_once([rayoc, *filled, *paths], directory) for _ in range(options.runs)]
+                measured = [measure_once([rayoc, *filled, *paths], directory, exit_status=program.exit_status)
+                            for _ in range(options.runs)]
                 results[name] = median_measures(measured)
-                results[name]['workload'] = workload_id(files, arguments)
+                results[name]['workload'] = workload_id(program.files, arguments)
                 print(row(name, results[name]), flush=True)
     return results
 
@@ -545,10 +578,10 @@ def main(arguments):
         print('benchmark.py: no benchmarks matched the requested filters', file=sys.stderr)
         return 2
 
-    for program, _ in sources:
-        costs = stage_costs(results, program)
+    for program in sources:
+        costs = stage_costs(results, program.name)
         if costs:
-            print(f'{program}: ' + ', '.join(f'{stage} {cost / 1e6:,.0f} M' for stage, cost in costs.items()))
+            print(f'{program.name}: ' + ', '.join(f'{stage} {cost / 1e6:,.0f} M' for stage, cost in costs.items()))
 
     if options.save:
         saved = {
