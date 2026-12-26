@@ -40,6 +40,7 @@ struct LocalUseState: DataflowState {
 
         case .read,
             .move,
+            .moveNext,
             .store,
             .begin,
             .use,

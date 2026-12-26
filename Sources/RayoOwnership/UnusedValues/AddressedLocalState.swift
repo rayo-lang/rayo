@@ -36,6 +36,7 @@ struct AddressedLocalState: DataflowState {
             locals.remove(local)
         case .read,
             .move,
+            .moveNext,
             .store,
             .begin,
             .use,

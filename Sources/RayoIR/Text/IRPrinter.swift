@@ -6,7 +6,8 @@ import RayoSource
 /// The dump lists structs and enums, the entry point, and then functions in ID order. Each function name
 /// includes its module and parameter types. Each block ends with a jump, a branch, a return, or `unreachable`.
 /// A place that ends in `.discriminant` is an enum's tag. A `switch_int` lists integer values and their blocks,
-/// followed by the fallback block.
+/// followed by the fallback block. `%1[%3...]` is the elements that a loop has left in the array in `%1`, from the
+/// index in `%3` on: `move_next` takes the first of them and adds 1 to the index, and `drop` drops them all.
 ///
 /// ```
 /// struct Pair {
@@ -105,7 +106,15 @@ public enum IRPrinter {
             "depend \(text(of: place)) on \(text(of: id))"
         case .otherTargetRead(let local):
             "other_target_read %\(local.index)"
+        case .drop(let elements, let range):
+            "drop \(text(of: elements)) \(range.dumpText)"
         }
+    }
+
+    /// The elements a loop has left in an array, as the array's local and the one that holds the first's index, such
+    /// as `%1[%3...]`.
+    private static func text(of elements: borrowing RemainingElements) -> String {
+        "%\(elements.array.index)[%\(elements.counter.index)...]"
     }
 
     /// What an access does, and the place it reaches, such as `read %0.1 @2:3-2:6`, then `addressed` where its callee
@@ -144,6 +153,8 @@ public enum IRPrinter {
             "fill \(count) of \(text(of: value))"
         case .index(let operand, let count):
             "index \(text(of: operand)) below \(count)"
+        case .nextElement(let elements):
+            "move_next \(text(of: elements))"
         }
     }
 

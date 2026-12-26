@@ -1,0 +1,115 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+  temp %0: Int
+  temp %1: [2 of [3 of Int]]
+  temp %2: [3 of Int]
+  temp %3: [3 of Int]
+bb0:
+  declare %0
+  declare %1
+  declare %2
+  %2 @1:24-1:33 = array of Int(1, 2, 3) @1:24-1:33
+  declare %3
+  %3 @1:35-1:44 = array of Int(4, 5, 6) @1:35-1:44
+  %1 @1:23-1:45 = array of [3 of Int](read %2 @1:24-1:33, read %3 @1:35-1:44) @1:23-1:45
+  %0 @1:21-1:46 = call "main.f(_: [2 of [3 of Int]])"(read %1 @1:23-1:45) @1:21-1:46
+  _ = call "std.print(_: Int)"(read %0 @1:21-1:46) @1:15-1:47
+  return
+}
+
+func "main.f(_: [2 of [3 of Int]])"(_: [2 of [3 of Int]]) -> Int {
+  param %0 grid: [2 of [3 of Int]] @2:10-2:14
+  let %1 $subject1: [2 of [3 of Int]] @3:16-3:28
+  part %2 row: [3 of Int] @3:9-3:12
+  let %3 $subject3: [3 of Int] @4:18-4:29
+  part %4 n: Int @4:13-4:14
+  temp %5: UInt
+  temp %6: Bool
+  temp %7: UInt
+  temp %8: Bool
+  temp %9: Bool
+  temp %10: Bool
+  temp %11: Bool
+  temp %12: Int
+  temp %13: Bool
+  temp %14: Bool
+bb0:
+  declare %1
+  %1 @3:16-3:28 = operand move %0 @3:16-3:28 @3:16-3:28
+  declare %5
+  %5 @3:16-3:28 = operand UInt 0 @3:16-3:28
+  declare %6
+  %6 @3:16-3:28 = less read %5 @3:16-3:28, UInt 2 @3:16-3:28
+  branch read %6 @3:16-3:28, bb1, bb3
+bb1:
+  declare %2
+  %2 @3:9-3:12 = move_next %1[%5...] @3:9-3:12
+  declare %3
+  %3 @4:18-4:29 = operand move %2 @4:18-4:29 @4:18-4:29
+  declare %7
+  %7 @4:18-4:29 = operand UInt 0 @4:18-4:29
+  declare %8
+  %8 @4:18-4:29 = less read %7 @4:18-4:29, UInt 3 @4:18-4:29
+  branch read %8 @4:18-4:29, bb4, bb6
+bb2:
+  declare %14
+  %14 @3:16-3:28 = less read %5 @3:16-3:28, UInt 2 @3:16-3:28
+  branch read %14 @3:16-3:28, bb1, bb3
+bb3:
+  drop %1[%5...] @3:16-3:28
+  return 0
+bb4:
+  declare %4
+  %4 @4:13-4:14 = move_next %3[%7...] @4:13-4:14
+  declare %9
+  %9 @5:16-5:22 = equal read %4 @5:16-5:17, 1 @5:16-5:22
+  branch read %9 @5:16-5:22, bb7, bb8
+bb5:
+  declare %13
+  %13 @4:18-4:29 = less read %7 @4:18-4:29, UInt 3 @4:18-4:29
+  branch read %13 @4:18-4:29, bb4, bb6
+bb6:
+  drop %3[%7...] @4:18-4:29
+  goto bb2
+bb7:
+  goto bb5
+bb8:
+  goto bb9
+bb9:
+  declare %10
+  %10 @6:16-6:22 = equal read %4 @6:16-6:17, 2 @6:16-6:22
+  branch read %10 @6:16-6:22, bb11, bb12
+bb10:
+  goto bb9
+bb11:
+  goto bb6
+bb12:
+  goto bb13
+bb13:
+  declare %11
+  %11 @7:16-7:22 = equal read %4 @7:16-7:17, 5 @7:16-7:22
+  branch read %11 @7:16-7:22, bb15, bb16
+bb14:
+  goto bb13
+bb15:
+  declare %12
+  %12 @7:32-7:33 = operand read %4 @7:32-7:33 @7:32-7:33
+  drop %3[%7...] @4:18-4:29
+  drop %1[%5...] @3:16-3:28
+  return read %12 @7:32-7:33
+bb16:
+  goto bb17
+bb17:
+  goto bb5
+bb18:
+  goto bb17
+bb19:
+  unreachable
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}

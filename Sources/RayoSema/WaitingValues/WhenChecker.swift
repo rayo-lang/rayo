@@ -324,7 +324,7 @@ struct WhenChecker: ~Copyable {
         }
 
         // The selected arm then owns what it takes from the value.
-        held.partKind = .ownedPart
+        held.partUse = .move
         return Subject(held: held, move: owned)
     }
 
@@ -537,7 +537,7 @@ struct WhenChecker: ~Copyable {
             holder.declare(name.name, forPartOf: held, holding: name.type, at: name.range)
         }
         guard let locals = declared,
-              let taken = take(patterns, as: locals, of: held.partKind, from: subject) else {
+              let taken = take(patterns, as: locals, from: subject) else {
             return nil
         }
 
@@ -549,12 +549,12 @@ struct WhenChecker: ~Copyable {
         return (taken.names, branch)
     }
 
-    /// The statements that take what an arm uses of `subject` into `locals`, which are of `kind`: those of each of
-    /// `patterns` apart, and those that all of them share. Returns nil where a consumed subject failed to be held.
+    /// The statements that take what an arm uses of `subject` into `locals`, each part as the subject gives it: those
+    /// of each of `patterns` apart, and those that all of them share. Returns nil where a consumed subject failed to be
+    /// held.
     private func take(
         _ patterns: borrowing [Pattern],
         as locals: borrowing [String: LocalID],
-        of kind: borrowing LocalKind,
         from subject: borrowing Subject,
     ) -> (names: [[CheckedStmt]], shared: [CheckedStmt])? {
         // An arm that uses no part still takes a consumed subject.
@@ -562,15 +562,8 @@ struct WhenChecker: ~Copyable {
             return (patterns.map { _ in [] }, subject.move.map { [.expression($0)] } ?? [])
         }
 
-        // Take each part as the arm's names hold it.
-        let use: PlaceUse = switch copy kind {
-        case .refLet:
-            .borrow
-        case .refVar:
-            .lendForChange
-        default:
-            .move
-        }
+        // Take each part from where the subject holds it.
+        let use = subject.held.partUse.placeUse
         guard let move = subject.move else {
             return (patterns.map { bindings(of: $0, to: locals, by: use) }, [])
         }

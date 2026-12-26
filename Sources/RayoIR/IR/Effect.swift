@@ -10,6 +10,10 @@ public enum Effect: Equatable, Sendable {
     /// Moves the value out of the place, which then holds no value until a store gives it one. The range is where the
     /// source names the place.
     case move(Place, at: SourceLocation)
+    /// Moves the value out of the place, the first of the elements that a loop has left in the array it owns. The
+    /// loop's counter then passes the element, so the array still holds a value: the elements from the counter on. The
+    /// range is where the source names the element, or writes the array where the loop names none.
+    case moveNext(Place, at: SourceLocation)
     /// Stores a value in the destination's place, replacing whatever the place held.
     case store(Destination)
     /// Begins the access, which reaches the value its place holds from here until it ends.
@@ -37,6 +41,7 @@ public enum Effect: Equatable, Sendable {
         switch self {
         case .read(let place, _),
             .move(let place, _),
+            .moveNext(let place, _),
             .depend(let place, _):
             place
         case .store(let destination):

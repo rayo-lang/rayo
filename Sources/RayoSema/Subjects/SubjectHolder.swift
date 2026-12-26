@@ -31,16 +31,27 @@ struct SubjectHolder {
     /// Declares a hidden local of `kind` for `value`: one that holds the value, or a reference to the place it names.
     /// The names of its parts own them where the local holds the value, and are references of its kind otherwise.
     func held(_ value: consuming CheckedExpr, kind: consuming LocalKind) -> HeldSubject? {
-        // Declare the local under a name that no source can write, checking that it fits on the stack where it holds
-        // the value itself. A reference leaves the value in its place, however large it is.
-        let name = "$subject\(names.locals.count)"
-        let declared = switch copy kind {
-        case .refLet, .refVar:
-            names.declare(name, type: value.type, kind: copy kind, at: value.range)
+        // A reference leaves the parts where they lie, and a local that holds the value gives them up.
+        let partUse: PartUse = switch copy kind {
+        case .refLet:
+            .borrow
+        case .refVar:
+            .lendForChange
         case .let,
             .var,
             .ownedPart,
             .parameter:
+            .move
+        }
+
+        // Declare the local under a name that no source can write, checking that it fits on the stack where it holds
+        // the value itself. A reference leaves the value in its place, however large it is.
+        let name = "$subject\(names.locals.count)"
+        let declared = switch partUse {
+        case .borrow,
+            .lendForChange:
+            names.declare(name, type: value.type, kind: copy kind, at: value.range)
+        case .move:
             names.declare(name, holding: value.type, givenAt: value.range, kind: copy kind, at: value.range)
         }
         guard let local = declared else {
@@ -48,7 +59,7 @@ struct SubjectHolder {
         }
 
         // Use the local in place of the value from here on.
-        return HeldSubject(local: local, value: value, partKind: kind == .let ? .ownedPart : kind)
+        return HeldSubject(local: local, value: value, partUse: partUse)
     }
 
     /// Declares `name`, which the source writes at `range`, for a part of `subject` that holds a value of `type`.
@@ -79,7 +90,7 @@ struct SubjectHolder {
         let isTemporary = borrow.place.liesInTemporary
         let use = isTemporary ? PlaceUse.lend : .borrow
         var subject = held(borrow.placeExpression(as: use), kind: isTemporary ? .let : .refLet)
-        subject?.partKind = .refLet
+        subject?.partUse = .borrow
 
         // Say what the names refer to parts of.
         subject?.shared = SharedSubject(

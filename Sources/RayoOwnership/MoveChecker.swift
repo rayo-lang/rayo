@@ -24,7 +24,8 @@ enum MoveChecker {
 
     /// The error at `effect` where it moves a value out of a place that can't give it up, or nil where it doesn't.
     private static func error(at effect: consuming Effect, in places: borrowing PlaceTypes) -> Diagnostic? {
-        // Only a move takes a value out of its place, and one out of a place that can give its value up is allowed.
+        // Only a move leaves its place without a value, and one out of a place that can give its value up is allowed. A
+        // loop's next element comes out of an array that the loop owns, whose counter says which elements it has left.
         guard case .move(let place, let range) = effect else {
             return nil
         }

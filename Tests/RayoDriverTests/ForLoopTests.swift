@@ -316,6 +316,32 @@ struct ArrayLoopTests {
     }
 
     @Test(arguments: modes)
+    func `a jump in a loop that owns its elements goes where it does in any other`(mode: [String]) {
+        let body = """
+            for row in [[1, 2, 3], [4, 5, 6], [7, 8, 9]] {
+                for n in consume row where n != 5 {
+                    if n == 4 { continue }
+                    if n == 8 { break }
+                    print(n)
+                }
+            }
+            print(firstAbove(6, in: [[1, 2, 3], [4, 5, 6], [7, 8, 9]]))
+            print(firstAbove(9, in: [[1, 2, 3], [4, 5, 6], [7, 8, 9]]))
+            """
+        let declarations = """
+            func firstAbove(_ limit: Int, in grid: [3 of [3 of Int]]) -> Int {
+                for row in consume grid {
+                    for n in consume row {
+                        if n > limit { return n }
+                    }
+                }
+                return 0
+            }
+            """
+        #expect(output(of: body, beside: declarations, mode: mode) == printing([1, 2, 3, 6, 7, 7, 0]))
+    }
+
+    @Test(arguments: modes)
     func `'_' names no element, under each mark`(mode: [String]) {
         let body = """
             var a = [1, 2]

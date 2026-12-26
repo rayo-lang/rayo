@@ -28,18 +28,15 @@ public enum LoopSubject: Sendable {
     case array(HeldArray)
 }
 
-/// The local that a loop's name declares.
+/// The local that a loop's name declares. It owns each integer of a range, and has each element of an array as the
+/// array's `elementUse` says.
 public struct LoopName: Sendable {
     public let local: LocalID
-    /// How the name takes each value from where it lies: a borrow or a lend for change where the name refers to it, and
-    /// a copy where the name owns it.
-    public let use: PlaceUse
     /// Where the source declares the name.
     public let range: SourceLocation
 
-    public init(local: consuming LocalID, use: consuming PlaceUse, range: consuming SourceLocation) {
+    public init(local: consuming LocalID, range: consuming SourceLocation) {
         self.local = local
-        self.use = use
         self.range = range
     }
 }
@@ -78,16 +75,20 @@ public struct HeldArray: Sendable {
     public let value: CheckedExpr
     public let count: Int
     public let element: RayoType
+    /// How each pass takes its element from the array, whether or not the loop names it.
+    public let elementUse: PartUse
 
     public init(
         local: consuming LocalID,
         value: consuming CheckedExpr,
         count: consuming Int,
         element: consuming RayoType,
+        elementUse: consuming PartUse,
     ) {
         self.local = local
         self.value = value
         self.count = count
         self.element = element
+        self.elementUse = elementUse
     }
 }
