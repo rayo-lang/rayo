@@ -24,8 +24,8 @@ final class ModuleChecker {
     private(set) var main: FunctionID?
     /// The C functions declared so far, by name, each of which is a C symbol.
     private var cFunctions: [String: CFunction] = [:]
-    /// The C functions reported for a C symbol that another C function declares, which fail, so the checked program
-    /// declares each symbol once.
+    /// The C functions reported for a C symbol that another C function declares, or for the name `_`, which is no
+    /// symbol. They fail, so the checked program declares each symbol once.
     private var rejectedCFunctions: Set<FunctionID> = []
 
     /// A C function the module declares: its signature, and its declaration as the source writes it.
@@ -88,12 +88,14 @@ final class ModuleChecker {
 
         // A function that failed is declared before any other, so every use of its name finds it: one that failed to
         // parse, and any function of a `static if` that failed. A type that failed is declared with the other types'
-        // names.
+        // names. One that failed to parse and is named `_` is reported, and declares no name.
         for declaration in topLevel.kept {
-            guard case .failed(let failed) = declaration.kind, !declaration.declaresType, let name = failed.name else {
+            guard case .failed(let failed) = declaration.kind, !declaration.declaresType,
+                  let identifier = failed.identifier,
+                  errors.isNaming(identifier.text, at: identifier.location) else {
                 continue
             }
-            declarations.declareFailedFunction(named: name)
+            declarations.declareFailedFunction(named: identifier.text)
         }
         for declaration in topLevel.unresolved where !declaration.declaresType {
             if let name = declaration.name {
@@ -353,19 +355,28 @@ final class ModuleChecker {
 
         // A function of the body that failed to parse might have been the one a call means.
         for case .failed(let member) in members {
-            guard member.kind == .function, let name = member.name else {
+            guard member.kind == .function, let identifier = member.identifier else {
                 continue
             }
-            declarations.declareFailedMember(named: name, of: copy id)
+            declareFailedMember(identifier, of: id)
         }
 
         // So might a case.
         guard case .enumeration(let type) = declaration.kind else {
             return
         }
-        for name in type.failedCases.compactMap({ $0?.text }) {
-            declarations.declareFailedMember(named: name, of: copy id)
+        for identifier in type.failedCases.compactMap(\.self) {
+            declareFailedMember(identifier, of: id)
         }
+    }
+
+    /// Declares `identifier` as the name of a function or a case that failed to parse in the body of the type `id`,
+    /// so its uses report nothing more. Reports the name `_`, which declares nothing.
+    private func declareFailedMember(_ identifier: borrowing Identifier, of id: borrowing StructID) {
+        guard errors.isNaming(identifier.text, at: identifier.location) else {
+            return
+        }
+        declarations.declareFailedMember(named: identifier.text, of: copy id)
     }
 
     /// Reports member modifiers on top-level functions.
@@ -430,6 +441,11 @@ final class ModuleChecker {
             namespace: namespace,
         )
         functions.append(DeclaredFunction(signature: signature, kind: .function(function)))
+
+        // A function named `_` is reported, and no call reaches it.
+        guard errors.isNaming(function.name, at: function.identifier.location) else {
+            return nil
+        }
 
         // Declare its name where calls look for it.
         return switch namespace {
@@ -501,15 +517,21 @@ final class ModuleChecker {
         return isDeclared
     }
 
-    /// Declares `function`, a C function that only `unsafe` code calls. Reports a language other than C, a parameter
-    /// or a result that C can't pass, and a C function whose name another has, since both would be one C symbol.
+    /// Declares `function`, a C function that only `unsafe` code calls. Reports the name `_`, a language other than C,
+    /// a parameter or a result that C can't pass, and a C function whose name another has, since both would be one C
+    /// symbol.
     private func declareExternal(_ function: FuncDecl, language: Identifier) {
+        // A function named `_` is reported, and declares no name.
+        let isNamed = errors.isNaming(function.name, at: function.identifier.location)
+
         // C is the one language whose functions Rayo calls. A function in another fails, so it takes no C symbol,
         // and its uses report nothing more.
         guard language.text == "c" else {
             let code = ErrorCode.unknownExternLanguage(language: language.text)
             errors.report(code, at: language.location)
-            declarations.declareFailedFunction(named: function.name)
+            if isNamed {
+                declarations.declareFailedFunction(named: function.name)
+            }
             return
         }
 
@@ -524,6 +546,12 @@ final class ModuleChecker {
             isUnsafe: true,
         )
         functions.append(DeclaredFunction(signature: signature, kind: .function(function)))
+
+        // A C function named `_` fails, since it names no C symbol.
+        guard isNamed else {
+            rejectedCFunctions.insert(id)
+            return
+        }
 
         // A C function whose name another has already is reported, and fails, so no call reaches it.
         guard cFunctions[function.name] == nil else {
@@ -728,7 +756,7 @@ final class ModuleChecker {
     }
 
     /// The declaration of the function `id`, whose body is checked already; nil when its signature failed, its body
-    /// gives no result type, which fails it, or it is a C function of a symbol another declares.
+    /// gives no result type, which fails it, or it is a C function named `_` or of a symbol another declares.
     private func declaration(of id: FunctionID) -> FunctionDeclaration? {
         // A function that failed has no declaration.
         let function = function(id)
