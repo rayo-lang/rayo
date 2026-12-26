@@ -23,7 +23,7 @@ struct FileIdentity: Equatable, ~Copyable {
     /// the host can't tell which it is.
     init?(ofFileAt path: borrowing String) {
         #if os(Windows)
-        // Open the file for its attributes alone, which any other process may be using it alongside.
+        // Ask for no access to the contents, and share the file, so that a process that has it open doesn't stop this.
         let sharing = DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
         let opened = path.withCString(encodedAs: UTF16.self) { path in
             CreateFileW(path, 0, sharing, nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
