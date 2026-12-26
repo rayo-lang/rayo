@@ -244,18 +244,31 @@ private struct EvaluatedOperands: DataflowState {
     var merge = Merge.union
     var lines: Set<Int> = []
 
-    func merged(with other: EvaluatedOperands) -> EvaluatedOperands {
+    func merged(with other: borrowing EvaluatedOperands) -> EvaluatedOperands {
         switch merge {
-        case .union: EvaluatedOperands(direction: direction, merge: merge, lines: lines.union(other.lines))
-        case .keepingLatest: other
+        case .union:
+            EvaluatedOperands(direction: direction, merge: merge, lines: lines.union(other.lines))
+        case .keepingLatest:
+            copy other
         }
     }
 
-    mutating func apply(_ effect: Effect, in function: Void) {
+    mutating func apply(_ effect: consuming Effect, in function: borrowing Void) {
         // Only a read or a move evaluates an operand.
         switch effect {
-        case .read(_, let range), .move(_, let range): lines.insert(range.start.line)
-        case .store, .begin, .use, .end, .depend, .declare, .retire, .exit, .otherTargetRead: break
+        case .read(_, let range),
+            .move(_, let range):
+            lines.insert(range.start.line)
+        case .store,
+            .begin,
+            .use,
+            .end,
+            .depend,
+            .declare,
+            .retire,
+            .exit,
+            .otherTargetRead:
+            break
         }
     }
 }
