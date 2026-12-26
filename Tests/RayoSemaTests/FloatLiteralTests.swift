@@ -144,6 +144,24 @@ private let wideLiterals = [
     ),
 ]
 
+/// Zeros that make a literal longer than any text Swift reads a number from.
+private let manyZeros = String(repeating: "0", count: 20_000)
+
+/// The value halfway between 1 and the next `Float`.
+private let halfwayFloat = "1.000000059604644775390625"
+/// The value halfway between 4.450147717014402e-308 and the next `Double`, without its exponent. It has 768 digits, as
+/// many as any value halfway between two Doubles.
+private let halfwayDouble = """
+    4.45014771701440202508199667279499186358524265859260511351695091228726223124931264069530541271189\
+    424317838013700808305231545782515453032382772695923684574304409936197089118747150815050941806048\
+    037511737832041185193533879641611520514874130831632725201246060231058690536206311752656217652146\
+    466431814205051640436322226680064743260560117135282915796422274554896821334728738317548403413978\
+    098469341510556195293821919814730032341053661708792231510873354131880491105553390278848567812190\
+    177545006298062245710295816371174594568773301103242116891776567137054973871082078224775842509670\
+    618916870627821633352993761380751142008862499795052791018709663463944015644907297315659352441231\
+    715398102212132212018470035807616260163568645811358486831521563686919762403704226016998291015625
+    """
+
 struct FloatLiteralTests {
     @Test(arguments: [
         ("0.5", "isDouble"), ("1e3", "isDouble"), ("-2.5", "isDouble"), ("(0.5)", "isDouble"), ("1", "isInt"),
@@ -209,6 +227,53 @@ struct FloatLiteralTests {
         #expect(errors(inMain: body) == [])
     }
 
+    @Test(arguments: ["Float", "Double"], [
+        // Zeros at either end of the digits.
+        ("\(manyZeros)1.5", "1.5"), ("1.5\(manyZeros)", "1.5"), ("\(manyZeros).\(manyZeros)", "0.0"),
+        // An exponent that makes up for the zeros, and one that starts with them.
+        ("0.\(manyZeros)15e20001", "1.5"), ("15\(manyZeros).0e-20001", "1.5"), ("15e-\(manyZeros)1", "1.5"),
+        // Values too close to 0 for either type.
+        ("0.\(manyZeros)1", "0.0"), ("0.01e-9223372036854775808", "0.0"), ("1e-99999999999999999999", "0.0"),
+        // A 0 stays 0 whatever its exponent.
+        ("0e99999999999999999999", "0.0"),
+    ])
+    func `a float literal has the value its digits write, however long it is`(
+        type: String,
+        literal: (written: String, value: String),
+    ) throws {
+        #expect(try checkedFloats(inMain: "let x: \(type) = \(literal.written)") == [literal.value])
+        #expect(try checkedFloats(inMain: "let x: \(type) = -\(literal.written)") == ["-\(literal.value)"])
+    }
+
+    @Test(arguments: [0, 20, 100, 1_000, 20_000])
+    func `a digit other than 0 after a value halfway between two floats rounds it up, however far after`(
+        count: Int,
+    ) throws {
+        let zeros = String(repeating: "0", count: count)
+        #expect(try checkedFloats(inMain: "let x: Float = \(halfwayFloat)\(zeros)1") == ["1.0000001"])
+        #expect(try checkedFloats(inMain: "let x = \(halfwayDouble)\(zeros)1e-308") == ["4.4501477170144023e-308"])
+    }
+
+    @Test(arguments: [0, 20, 100, 1_000, 20_000])
+    func `zeros after a value halfway between two floats leave it halfway, and it rounds to the even one`(
+        count: Int,
+    ) throws {
+        let zeros = String(repeating: "0", count: count)
+        #expect(try checkedFloats(inMain: "let x: Float = \(halfwayFloat)\(zeros)") == ["1.0"])
+        #expect(try checkedFloats(inMain: "let x = \(halfwayDouble)\(zeros)e-308") == ["4.450147717014402e-308"])
+    }
+
+    @Test(arguments: ["Float", "Double"], [
+        "1\(manyZeros).0", "0.\(manyZeros)1e20400", "100e9223372036854775807", "1e99999999999999999999",
+        "1\(manyZeros)", "0x1\(manyZeros)",
+    ])
+    func `a literal of any length that would round to infinity doesn't fit its float type`(
+        type: String,
+        literal: String,
+    ) {
+        #expect(errors(inMain: "let x: \(type) = \(literal)") == [.literalDoesntFit(type: .named(type))])
+    }
+
     @Test(arguments: wideLiterals)
     private func `an integer literal past 64 bits is rounded once to its float type, in every base`(
         literal: WideLiteral,
@@ -244,13 +309,12 @@ struct FloatLiteralTests {
         }
     }
 
-    // Swift reads no number from a text this long, so the zeros have to go before it reads the digits.
     @Test(arguments: ["18446744073709551616", "0x10000000000000000"])
     func `zeros in front of an integer literal past 64 bits add nothing to it, however many there are`(
         literal: String,
     ) throws {
         let prefix = literal.hasPrefix("0x") ? "0x" : ""
-        let padded = prefix + String(repeating: "0", count: 20_000) + literal.dropFirst(prefix.count)
+        let padded = prefix + manyZeros + literal.dropFirst(prefix.count)
         #expect(try checkedFloats(inMain: "let x: Double = \(padded)") == [doublesFrom2To64[0]])
     }
 
