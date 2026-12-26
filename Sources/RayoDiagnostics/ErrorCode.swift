@@ -176,6 +176,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(152, error: "a float literal needs a digit before its '.', as in '0.5'")
     case floatWithoutLeadingDigit
 
+    @Code(153, error: "'{spelling}' has whitespace on one side only; write it on both sides or on neither")
+    case unevenRangeSpacing(spelling: String)
+
     // MARK: Checking
 
     // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership

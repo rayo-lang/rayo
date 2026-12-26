@@ -77,7 +77,7 @@ let bad = try readText(path).count       // error: '.count' applies to the Resul
 
 **A `?` after an operand is always postfix optional chaining.**
 
-**Whitespace tells the prefix and postfix range operators, as in `..<x` and `x...`, from the binary ones.** Between two operands, with whitespace on both sides or on neither, a range operator is binary. Attached to an operand on one side only, it is prefix or postfix, whatever is on its other side: whitespace, a bracket or punctuation.
+**Whitespace tells the prefix and postfix range operators, as in `..<x` and `x...`, from the binary ones.** Between two operands, with whitespace on both sides or on neither, a range operator is binary. Attached to an operand on one side only, it is prefix or postfix, whatever is on its other side: whitespace, a bracket or punctuation. So `0 ..<3` is no range from `0` to `3`, and is a compile error. A comment counts as whitespace here, and so does a newline that ends no statement ([12](../12-grammar.md#where-statements-end)).
 
 ```rayo
 let hp = target?.hp                 // '?' after an operand: optional chaining

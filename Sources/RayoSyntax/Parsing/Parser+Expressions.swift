@@ -12,14 +12,39 @@ extension Parser {
         var left = try parseUnary()
         // An operator takes the tighter ones after it as its right operand, so one level groups from the left.
         while case .punct(let punct) = current.kind, let op = InfixOperator(punct), op.level >= minimumLevel {
-            advance()
+            // Read the operator, and the end and the start of the tokens on its two sides.
+            let leftEnd = previousTokenLocation.end
+            let operatorLocation = advance().location
+            let rightStart = current.location.start
+
+            // The operator's right operand comes next. An operator without one reports only that.
             let right = try parseNested { parser throws(ParseFailure) in
                 try parser.parseBinary(minimumLevel: op.level + 1)
             }
+            if case .range(let range) = op {
+                checkSpacing(around: range, at: operatorLocation, from: leftEnd, to: rightStart)
+            }
+
+            // The operator and its two operands are the left operand of the next one.
             let covered = left.location.to(right.location)
             left = try checkedDepth(Expr(kind: op.expression(consume left, consume right), location: covered))
         }
         return left
+    }
+
+    /// Reports `op`, a range operator at `location`, where it touches only one of its operands, which end at `leftEnd`
+    /// and start at `rightStart`. Newlines and comments count as whitespace.
+    private mutating func checkSpacing(
+        around op: borrowing RangeOperator,
+        at location: borrowing SourceLocation,
+        from leftEnd: borrowing SourceCoordinate,
+        to rightStart: borrowing SourceCoordinate,
+    ) {
+        let touchesLeft = leftEnd.offset == location.start.offset
+        let touchesRight = location.end.offset == rightStart.offset
+        if touchesLeft != touchesRight {
+            reportError(.unevenRangeSpacing(spelling: op.rawValue), at: copy location)
+        }
     }
 
     /// Parses prefix operators and their operands. Member access, indexing and calls bind first.

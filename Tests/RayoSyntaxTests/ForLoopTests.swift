@@ -53,6 +53,35 @@ struct ForLoopTests {
     }
 
     @Test(arguments: [
+        "0..<3", "0 ..< 3", "0...3", "0 ... 3", "-2..<0", "0..<-1", "a[0]..<f(3)",
+        "0 ..<\n    3", "(0\n    ..< 3)", "0 /* from */ ... 3", "0 .../* to */3",
+    ])
+    func `a range operator between two operands has whitespace, a comment counted, on both sides or on neither`(
+        range: String,
+    ) {
+        #expect(errors("_ = \(range)") == [])
+    }
+
+    @Test(arguments: [
+        ("0 ..<3", "..<", 11), ("0..< 3", "..<", 10), ("0 ...3", "...", 11), ("0... 3", "...", 10),
+        ("0..<\n    3", "..<", 10), ("a[0] ..<f(3)", "..<", 14), ("0/* from */...3", "...", 20),
+    ])
+    func `a range operator with whitespace on one side only is an error at the operator`(
+        range: String,
+        spelling: String,
+        column: Int,
+    ) {
+        let message = "'\(spelling)' has whitespace on one side only; write it on both sides or on neither"
+        #expect(parseSource("func f() {\n    _ = \(range)\n}").diagnostics.map(\.description) == [
+            "2:\(column): error[E0153]: \(message)",
+        ])
+    }
+
+    @Test func `a range operator with whitespace on one side and no upper bound reports only the missing bound`() {
+        #expect(errors("_ = 0 ..<)") == [.missingExpression(found: .token(")"))])
+    }
+
+    @Test(arguments: [
         ("for in 0..<3 { }", ErrorCode.missingLoopName(found: .token("in"))),
         ("for 3 in 0..<3 { }", .missingLoopName(found: .token("3"))),
         ("for i 0..<3 { }", .missingLoopIn(found: .token("0"))),
