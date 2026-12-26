@@ -10,7 +10,7 @@ struct RuntimeDeclarations {
     /// defines the panic and no Rayo code declares it, so its type is built here and not lowered from a signature.
     private let panicType: FunctionType
 
-    /// Lowers the signature of each runtime function with `lowering`, in `context`.
+    /// Lowers the signature of `main` with `lowering` and builds the panic's type, both in `context`.
     init(lowering: borrowing SignatureLowering, in context: borrowing Context) {
         mainSignature = lowering.lower([], returning: .void, in: context)
         let length = lowering.types.format(of: .int).type
