@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 from benchmark import (STOP_POINTS, UNCOUNTED, borrow_chain, cachegrind_instructions, cachegrind_run, copied_rayoc,
-                       if_chain, if_nest, if_sum, loop_call_nest, loop_nest, loops, pipeline_measures,
+                       if_chain, if_nest, if_sum, loop_call_nest, loop_nest, loops, nested_structs, pipeline_measures,
                        main, parse_arguments, programs, read, ref_let_loops, regressions, scratch_directory,
                        small_functions, stage_costs, straight_line, summary, valgrind_measures)
 
@@ -302,14 +302,18 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(small_functions(10).count('func sum'), 10)
         self.assertEqual(small_functions(10).count('print(sum'), 10)
         self.assertEqual(small_functions(10).count('while '), 10)
+        self.assertEqual(len(nested_structs(10).splitlines()), 10 + 2)
+        self.assertEqual(nested_structs(10).count('struct S'), 10)
+        self.assertEqual(nested_structs(10).count('(var held: S'), 9)
 
-    def test_each_size_makes_each_program_with_five_turns_and_two_ifs_for_each_copy_of_a_loop(self):
+    def test_each_size_makes_each_program_with_five_turns_or_structs_and_two_ifs_for_each_copy_of_a_loop(self):
         self.assertEqual([name for name, _ in programs([200, 400])], [
             'loops-200', 'loops-400', 'ref-let-loops-200', 'ref-let-loops-400', 'straight-line-1000',
             'straight-line-2000', 'if-sum-400', 'if-sum-800', 'if-nest-200', 'if-nest-400', 'loop-nest-200',
             'loop-nest-400', 'loop-call-nest-200', 'loop-call-nest-400', 'if-chain-200', 'if-chain-400',
             'borrow-chain-200', 'borrow-chain-400', 'small-functions-200', 'small-functions-400',
-            'small-functions-30-files-200', 'small-functions-30-files-400',
+            'nested-structs-1000', 'nested-structs-2000', 'small-functions-30-files-200',
+            'small-functions-30-files-400',
         ])
 
 
