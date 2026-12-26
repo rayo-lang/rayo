@@ -51,12 +51,7 @@ struct DependencyState: DataflowState {
 
         // A reborrow through a reference keeps the access that the reference depends on alive.
         case .begin(let id, let access):
-            switch access.place.root {
-            case .local(let local),
-                .pointee(let local),
-                .referent(let local):
-                accessDependencies[id.index] = dependencies(of: local)
-            }
+            accessDependencies[id.index] = dependencies(of: access.place.root.holder)
 
         // A value stored in a whole local replaces the old one and what it depended on; one stored in a part of it,
         // or at a pointer's address, leaves what the rest of the local's value depends on.

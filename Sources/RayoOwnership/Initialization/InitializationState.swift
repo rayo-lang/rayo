@@ -14,10 +14,8 @@ struct InitializationState: DataflowState {
     /// Indexed by `LocalID`. Blocks change few locals, so their states share the rest.
     private var locals: PersistentArray<LocalState>
 
-    /// What the local of each place that a branch found holds, by the reference that leads to the place and the access
-    /// that found it. It holds only of the paths on which that access found it, so what another branch does with the
-    /// place leaves it as it is.
-    private var foundLocals: [LocalID: [AccessID: LocalState]] = [:]
+    /// What the locals that each reference which lowering added may lead to hold, path by path.
+    private var foundLocals: [LocalID: FoundLocals] = [:]
 
     /// The state on entry to `body`, where its function's parameters hold their arguments, and its other locals hold
     /// nothing yet.
@@ -28,9 +26,7 @@ struct InitializationState: DataflowState {
     func merged(with other: borrowing InitializationState) -> InitializationState {
         var merged = self
         merged.locals = locals.merged(with: other.locals) { $0.joined(with: $1) }
-        merged.foundLocals.merge(other.foundLocals) { found, others in
-            found.merging(others) { $0.joined(with: $1) }
-        }
+        merged.foundLocals.merge(other.foundLocals) { $0.merged(with: $1) }
         return merged
     }
 
@@ -58,10 +54,14 @@ struct InitializationState: DataflowState {
         // A move uses the place and takes its value.
         case .move(let place, let range):
             visitUse(of: place, at: range, in: accesses, use: use)
-            guard let local = place.local else {
+            switch place.root {
+            case .local(let local):
+                change(local, in: accesses) { $0.move(place, at: range) }
+            case .referent(let reference):
+                moveValue(through: reference, in: accesses)
+            case .pointee:
                 break
             }
-            change(local, in: accesses) { $0.move(place, at: range) }
 
         // A loop's next element leaves an array whose value is the elements from the counter on, and the counter passes
         // the element. So the array still holds a whole value, which the next pass takes from or the loop's end drops.
@@ -82,7 +82,7 @@ struct InitializationState: DataflowState {
         // is.
         case .depend(let reference, let id):
             if let reference = reference.local, let access = accesses[id], access.kind == .locate {
-                follow(reference, to: access.place, foundBy: id)
+                follow(reference, to: access.place, foundBy: id, in: accesses)
             }
 
         // A declaration, or a retirement, leaves the local without a value, even one an earlier pass of a loop gave it,
@@ -140,10 +140,33 @@ struct InitializationState: DataflowState {
         // Change it where the paths meet.
         change(&locals[local.index])
 
-        // Change it for each reference that leads to it.
-        for (reference, found) in foundLocals {
-            for id in found.keys where accesses[id]?.place.local == local {
-                change(&foundLocals[reference, default: [:]][id, default: .declared])
+        // Change it for each reference that may lead to it.
+        for reference in foundLocals.keys {
+            foundLocals[reference]?.change(copy local, in: accesses, change)
+        }
+    }
+
+    /// Moves the value out of the place that `reference` leads to, which is another place for each branch that gave it
+    /// one. Each place loses its value on the paths that found it, and keeps it on the others.
+    private mutating func moveValue(through reference: consuming LocalID, in accesses: borrowing BodyAccesses) {
+        // Only a reference that lowering added gives up a value.
+        guard let found = foundLocals.removeValue(forKey: reference) else {
+            return
+        }
+
+        // Each local that a branch may give up a value of keeps what the paths leave in it.
+        for local in accesses.localsTaken(through: reference) {
+            // What another reference knows of the local doesn't tell this one's branches apart, so the local may have
+            // kept its value there wherever some branch passes it over.
+            for other in foundLocals.keys {
+                foundLocals[other]?.change(local, in: accesses) { state in
+                    state = found.afterMove(outOf: local, holding: state, in: accesses) ?? state
+                }
+            }
+
+            // Where the paths meet, the local holds what each of them left in it.
+            if let state = found.afterMove(outOf: local, in: accesses) {
+                locals[local.index] = state
             }
         }
     }
@@ -153,11 +176,16 @@ struct InitializationState: DataflowState {
         _ reference: consuming LocalID,
         to place: borrowing Place,
         foundBy id: consuming AccessID,
+        in accesses: borrowing BodyAccesses,
     ) {
         switch place.root {
         // The place needs what its local holds from here on.
         case .local(let local):
-            foundLocals[reference] = [id: locals[local.index]]
+            let others = accesses.localsTaken(through: reference).subtracting([local])
+            foundLocals[reference] = FoundLocals(
+                reached: [id: locals[local.index]],
+                passedOver: Dictionary(uniqueKeysWithValues: others.map { ($0, locals[$0.index]) }),
+            )
         // A place found through another such reference needs what that one does. Any other reference names a place that
         // holds a value.
         case .referent(let other):
@@ -189,7 +217,7 @@ struct InitializationState: DataflowState {
                 return
             }
             accesses.forEachReached(by: copy place, at: copy range) { reached in
-                if let id = reached.foundBy, let missing = found[id]?.missingValue(forUseOf: reached.place) {
+                if let id = reached.foundBy, let missing = found.reached[id]?.missingValue(forUseOf: reached.place) {
                     use(reached.place, reached.range, missing)
                 }
             }

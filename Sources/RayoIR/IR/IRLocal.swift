@@ -11,9 +11,10 @@ public enum IRLocal: Equatable, Sendable {
     case reference(name: String?, to: RayoType, lent: AddressLend, range: SourceLocation)
     /// A temporary that lowering adds to hold a value it computes, or a hidden local that owns a statement's subject.
     case temporary(RayoType)
-    /// A reference that lowering adds for a place that a branch lends. It holds the address of the place, whose value
-    /// is of type `to`, for the access that later reaches the place, and borrows nothing itself.
-    case temporaryReference(to: RayoType)
+    /// A reference that lowering adds for the place that a branch gives. It holds the address of the place, whose value
+    /// is of type `to`, for the operation that later reaches the place, and borrows nothing itself. Where it `isTaken`,
+    /// each branch gives up its value, which a call moves out through the reference. Otherwise the branch lends it.
+    case temporaryReference(to: RayoType, isTaken: Bool)
 
     /// The type of the value the local holds, which for a reference is the address of the place it names.
     public var type: RayoType {
@@ -22,7 +23,7 @@ public enum IRLocal: Equatable, Sendable {
             .temporary(let type):
             type
         case .reference(_, let referent, _, _),
-            .temporaryReference(let referent):
+            .temporaryReference(let referent, _):
             .pointer(referent)
         }
     }

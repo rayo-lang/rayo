@@ -126,6 +126,16 @@ public enum PlaceRoot: Hashable, Sendable {
     /// The place that the local, a reference, names, which stays borrowed for as long as the reference is used.
     case referent(of: LocalID)
 
+    /// The local itself, or the one that holds the address the place lies at.
+    public var holder: LocalID {
+        switch self {
+        case .local(let holder),
+            .pointee(let holder),
+            .referent(let holder):
+            holder
+        }
+    }
+
     /// The type of the value at the root in `body`.
     func type(in body: borrowing IRBody) -> RayoType {
         switch self {

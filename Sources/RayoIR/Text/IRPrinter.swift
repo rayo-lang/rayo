@@ -88,8 +88,8 @@ public enum IRPrinter {
             "\(lend == .shared ? "ref" : "ref var") %\(id)\(name.map { " \($0)" } ?? ""): \(referent) \(range.dumpText)"
         case .temporary(let type):
             "temp %\(id): \(type)"
-        case .temporaryReference(let referent):
-            "temp ref %\(id): \(referent)"
+        case .temporaryReference(let referent, let isTaken):
+            "temp \(isTaken ? "taken " : "")ref %\(id): \(referent)"
         }
     }
 
