@@ -68,9 +68,11 @@ struct DataflowSolver<State: DataflowState> {
         order = BlockOrder(body)
         boundaryStates = Array(repeating: nil, count: body.blocks.count)
 
+        // Find the order to visit a block in once its state changes.
+        let nestOrder = LoopNestOrder(order, going: direction)
+
         // The walk begins at the function's entry going forward, and at the exit of each reached block going
         // backward, so that a loop that no path leaves has a state too.
-        let nestOrder = LoopNestOrder(order, going: direction)
         switch direction {
         case .forward:
             boundaryStates[0] = start

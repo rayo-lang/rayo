@@ -98,7 +98,7 @@ Each benchmark runs `rayoc` to one stop point over one program, and is named `st
 - `small-functions-30-files-M` splits the source of `small-functions-M` across 30 files at function boundaries. One invocation checks all files together. This workload runs for sizes of at least 30.
 - `failed-parameters-P` is a function whose P parameters each fail to parse, so the parser recovers P times in one list: 1 line. Only `parse` measures it, since that recovery is what it is for.
 
-The default sizes are 200, 400, 800 and 1600. Each size sets M and D. Straight lines and nested structs use N = 5M, sums use T = 2M, failed parameters use P = 25M and loops nested over arrays use D = M / 8. Use `--sizes` to change them and `--stops` to select operations.
+The default sizes are 200, 400, 800 and 1600. Each size sets M and D. Straight lines and nested structs use N = 5M, sums use T = 2M, failed parameters use P = 25M and loops nested over arrays use D = M / 8, for sizes of at least 8. Use `--sizes` to change them and `--stops` to select operations.
 
 The system counter takes the median of three runs. On macOS it reads process instruction counts. On Linux it uses a hardware counter inherited by the compiler thread.
 

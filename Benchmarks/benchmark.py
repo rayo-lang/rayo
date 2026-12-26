@@ -243,7 +243,7 @@ def programs(sizes):
     made += [(f'if-sum-{2 * size}', if_sum(2 * size)) for size in sizes]
     made += [(f'if-nest-{size}', if_nest(size)) for size in sizes]
     made += [(f'loop-nest-{size}', loop_nest(size)) for size in sizes]
-    made += [(f'array-loop-nest-{size // 8}', array_loop_nest(size // 8)) for size in sizes]
+    made += [(f'array-loop-nest-{size // 8}', array_loop_nest(size // 8)) for size in sizes if size >= 8]
     made += [(f'loop-call-nest-{size}', loop_call_nest(size)) for size in sizes]
     made += [(f'if-chain-{size}', if_chain(size)) for size in sizes]
     made += [(f'borrow-chain-{size}', borrow_chain(size)) for size in sizes]
