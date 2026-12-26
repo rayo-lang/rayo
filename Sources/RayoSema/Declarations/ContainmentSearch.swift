@@ -93,11 +93,13 @@ struct ContainmentSearch: ~Copyable {
             preconditionFailure("a type on the path was reached")
         }
 
-        // A type that shares its group with one reached before it leaves the group to that one's holder.
+        // A type that shares its group with one reached before it isn't the group's first, so its holder is in the
+        // group too.
         guard left.lowestOrderInGroup == left.order else {
-            if let holder = path.last {
-                lowerOrder(inGroupOf: holder.type, to: left.lowestOrderInGroup)
+            guard let holder = path.last else {
+                preconditionFailure("the type a search starts from is the first of its group")
             }
+            lowerOrder(inGroupOf: holder.type, to: left.lowestOrderInGroup)
             return
         }
 

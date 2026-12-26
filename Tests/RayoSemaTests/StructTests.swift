@@ -171,6 +171,7 @@ struct StructDeclarationTests {
         ("struct C(var next: C)", ["C"]),
         ("struct A(var b: B)\nstruct B(var a: A)", ["A", "B"]),
         ("struct A(var b: B)\nstruct B(var c: C)\nstruct C(var b: B)", ["B", "C"]),
+        ("struct A(var b: B)\nstruct B(var c: C)\nstruct C(var a: A)", ["A", "B", "C"]),
         // Two cycles share A.
         ("struct A(var b: B, var c: C)\nstruct B(var a: A)\nstruct C(var a: A)", ["A", "B", "C"]),
         // C's only way back to A is through B, which A holds first.
