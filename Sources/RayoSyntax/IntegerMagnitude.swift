@@ -5,7 +5,7 @@ public enum IntegerMagnitude: Sendable, Hashable, CustomStringConvertible {
     /// A larger value, as digits without `_`: decimal ones, or hexadecimal ones after a `0x`.
     case wide(digits: String)
 
-    /// The value as digits that `Float` and `Double` read.
+    /// The digits that write the value, as `wide` holds them.
     public var description: String {
         switch self {
         case .narrow(let value):
