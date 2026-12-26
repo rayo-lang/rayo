@@ -1,5 +1,6 @@
 import RayoCheckedModule
 import RayoIR
+import RayoSource
 
 /// Which locals, which places that references name, and which parts inside either, hold a value that some code reads
 /// later, at a point.
@@ -72,10 +73,10 @@ struct LivenessState: DataflowState {
     mutating func apply(_ effect: consuming Effect, in function: borrowing Function) {
         switch effect {
         // A read and a move both read the value the place holds.
-        case .read(let place, _),
-            .move(let place, _),
-            .moveNext(let place, _):
-            add(LiveRead(place: place))
+        case .read(let place, let range),
+            .move(let place, let range),
+            .moveNext(let place, let range):
+            read(place, at: range, in: function.accesses)
 
         // Code on another target may read any part of the local, or of the place it names.
         case .otherTargetRead(let local):
@@ -84,9 +85,13 @@ struct LivenessState: DataflowState {
                 add(LiveRead(place: Place(root: .referent(of: local))))
             }
 
-        // An access reaches the value its place holds, whether it reads it or changes it.
+        // An access that only finds its place leaves the value there to the access that reaches it later.
+        case .begin(_, let access) where access.kind == .locate:
+            break
+
+        // Any other access reaches the value its place holds, whether it reads it or changes it.
         case .begin(_, let access):
-            add(LiveRead(place: access.place))
+            read(access.place, at: access.range, in: function.accesses)
             if access.isAddressed {
                 readThroughPointer(to: access.place, in: function.accesses)
             }
@@ -118,6 +123,17 @@ struct LivenessState: DataflowState {
             .end,
             .depend:
             break
+        }
+    }
+
+    /// Reads the value at each place that code reaches as `place`, which the source names at `range`.
+    private mutating func read(
+        _ place: consuming Place,
+        at range: consuming SourceLocation,
+        in accesses: borrowing BodyAccesses,
+    ) {
+        accesses.forEachReached(by: place, at: range) { reached in
+            add(LiveRead(place: reached.place))
         }
     }
 

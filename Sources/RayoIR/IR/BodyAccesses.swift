@@ -1,4 +1,5 @@
 import RayoCheckedModule
+import RayoSource
 
 /// Where a place may lie, once each reference on the way to it is followed to the places it may name.
 public struct PlaceHolders: Equatable, Sendable {
@@ -14,6 +15,14 @@ public struct PlaceHolders: Equatable, Sendable {
     }
 }
 
+/// A place that code reaches, and where the source names it.
+public struct ReachedPlace: Sendable {
+    public let place: Place
+    public let range: SourceLocation
+    /// The access that found the place in a branch, where a reference that lowering added leads code there.
+    public let foundBy: AccessID?
+}
+
 /// A snapshot of the accesses begun in one body. Inserting ends or splitting edges preserves it.
 public struct BodyAccesses {
     private var accesses: [AccessID: Access] = [:]
@@ -24,6 +33,10 @@ public struct BodyAccesses {
 
     /// Where the place that each reference names may lie, for each that some path gives a place.
     private var referentHolders: [LocalID: PlaceHolders] = [:]
+
+    /// The places that each reference which lowering adds may lead to, one for each path that gives it one, and none of
+    /// them through another such reference.
+    private var locatedPlaces: [LocalID: [ReachedPlace]] = [:]
 
     /// Indexes every access begun in the body and records which locals have their addresses taken.
     public init(_ body: borrowing IRBody) {
@@ -40,7 +53,7 @@ public struct BodyAccesses {
         }
 
         // Find the locals that hold those places once every reference has been followed.
-        referentHolders = referentHolders(in: body)
+        followReferences(in: body)
         for place in addressedPlaces {
             addressedLocals.formUnion(holders(of: place).locals)
         }
@@ -48,14 +61,6 @@ public struct BodyAccesses {
 
     /// Where `place` may lie. A reference may name a different place on each path that gives it one.
     public func holders(of place: borrowing Place) -> PlaceHolders {
-        Self.holders(of: place, given: referentHolders)
-    }
-
-    /// Where `place` may lie, given where the place that each reference names may lie.
-    private static func holders(
-        of place: borrowing Place,
-        given referentHolders: borrowing [LocalID: PlaceHolders]
-    ) -> PlaceHolders {
         switch place.root {
         case .local(let local):
             PlaceHolders(locals: [local])
@@ -64,6 +69,28 @@ public struct BodyAccesses {
         // A reference that no path gives a place names none, and only code that never runs uses it.
         case .referent(let reference):
             referentHolders[reference] ?? PlaceHolders()
+        }
+    }
+
+    /// Lends `visit` each place that code may reach where it reaches `place`, which the source names at `range`:
+    /// `place` itself, or, where a reference that lowering added leads to it, the part that lies in the place of each
+    /// branch that gives the reference one. The analyses ask this of every place, and few lead through a reference.
+    public func forEachReached(
+        by place: consuming Place,
+        at range: consuming SourceLocation,
+        _ visit: borrowing (ReachedPlace) -> Void,
+    ) {
+        // Most places are reached as they are.
+        guard case .referent(let reference) = place.root, let located = locatedPlaces[reference] else {
+            visit(ReachedPlace(place: place, range: range, foundBy: nil))
+            return
+        }
+
+        // Go the rest of the way from where each branch leads.
+        let steps = place.steps
+        for found in located {
+            let part = Place(root: found.place.root, steps: found.place.steps + steps)
+            visit(ReachedPlace(place: part, range: found.range, foundBy: found.foundBy))
         }
     }
 
@@ -83,32 +110,45 @@ public struct BodyAccesses {
             || !holders.locals.isDisjoint(with: otherHolders.locals)
     }
 
-    /// Where the place that each reference of `body` names may lie, found through the accesses it depends on.
-    private func referentHolders(in body: borrowing IRBody) -> [LocalID: PlaceHolders] {
-        // Gather the places each reference is given, which are one for each path that gives it one.
-        var referents: [LocalID: [Place]] = [:]
+    /// Finds where the place that each reference of `body` names may lie, through the accesses it depends on.
+    private mutating func followReferences(in body: borrowing IRBody) {
+        // Gather the accesses that find each reference its places, which are one for each path that gives it one, and
+        // the last of them.
+        var referents: [LocalID: [(id: AccessID, access: Access)]] = [:]
+        var lastAccesses: [LocalID: AccessID] = [:]
         for block in body.blocks {
             for case .depend(let holder, let id) in block.statements {
                 if let reference = holder.local, let access = accesses[id] {
-                    referents[reference, default: []].append(access.place)
+                    referents[reference, default: []].append((id, access))
+                    lastAccesses[reference] = max(lastAccesses[reference] ?? id, id)
                 }
             }
         }
 
-        // The source declares a reference after any that leads to its place, so in the order of their IDs each finds
-        // the holders of the one before it.
-        var found: [LocalID: PlaceHolders] = [:]
-        for (reference, places) in referents.sorted(by: { $0.key < $1.key }) {
+        // Lowering gives a reference all its places before it begins an access through it, and numbers the accesses as
+        // it begins them. So in the order of their last accesses, each finds what those it leads through found.
+        for (reference, _) in lastAccesses.sorted(by: { $0.value < $1.value }) {
             var holders = PlaceHolders()
-            for place in places {
-                if case .referent(let earlier) = place.root, earlier >= reference {
-                    preconditionFailure("a reference names a place through one declared after it")
+            for (id, access) in referents[reference, default: []] {
+                // Find the locals that may hold the place.
+                let place = access.place
+                if case .referent(let other) = place.root, referents[other] != nil, referentHolders[other] == nil {
+                    preconditionFailure("a reference names a place through one that has none yet")
                 }
-                holders.formUnion(Self.holders(of: place, given: found))
+                holders.formUnion(self.holders(of: place))
+
+                // Keep the place itself where the reference only leads to it.
+                if access.kind == .locate {
+                    var located = locatedPlaces[reference, default: []]
+                    forEachReached(by: place, at: access.range) { reached in
+                        let found = reached.foundBy ?? id
+                        located.append(ReachedPlace(place: reached.place, range: reached.range, foundBy: found))
+                    }
+                    locatedPlaces[reference] = located
+                }
             }
-            found[reference] = holders
+            referentHolders[reference] = holders
         }
-        return found
     }
 
     /// The access begun with this ID, or `nil` if the body never begins it.

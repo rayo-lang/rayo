@@ -1,3 +1,4 @@
+import RayoCheckedModule
 import RayoIR
 import RayoSource
 
@@ -13,6 +14,11 @@ struct InitializationState: DataflowState {
     /// Indexed by `LocalID`. Blocks change few locals, so their states share the rest.
     private var locals: PersistentArray<LocalState>
 
+    /// What the local of each place that a branch found holds, by the reference that leads to the place and the access
+    /// that found it. It holds only of the paths on which that access found it, so what another branch does with the
+    /// place leaves it as it is.
+    private var foundLocals: [LocalID: [AccessID: LocalState]] = [:]
+
     /// The state on entry to `body`, where its function's parameters hold their arguments, and its other locals hold
     /// nothing yet.
     init(entering body: borrowing IRBody) {
@@ -22,55 +28,75 @@ struct InitializationState: DataflowState {
     func merged(with other: borrowing InitializationState) -> InitializationState {
         var merged = self
         merged.locals = locals.merged(with: other.locals) { $0.joined(with: $1) }
+        merged.foundLocals.merge(other.foundLocals) { found, others in
+            found.merging(others) { $0.joined(with: $1) }
+        }
         return merged
     }
 
     var direction: DataflowDirection { .forward }
 
-    mutating func apply(_ effect: consuming Effect, in function: borrowing Void) {
-        apply(effect, use: { _, _, _ in }, store: { _, _ in })
+    mutating func apply(_ effect: consuming Effect, in accesses: borrowing BodyAccesses) {
+        apply(effect, in: accesses, use: { _, _, _ in }, store: { _, _ in })
     }
 
-    /// Applies what `effect` does to the locals. On the way, it hands `use` the place that a read, a move or an access
-    /// uses where it may hold no value, and the destination of a store where that lies inside a local that may not hold
-    /// the rest of its value, and hands `store` the destination of a store where that is a whole local.
-    mutating func apply(_ effect: consuming Effect, use: borrowing UseVisitor, store: borrowing StoreVisitor) {
+    /// Applies what `effect` does to the locals, in the body that `accesses` come from. On the way, it hands `use` the
+    /// place that a read, a move or an access uses where it may hold no value, and the destination of a store where
+    /// that lies inside a local that may not hold the rest of its value, and hands `store` the destination of a store
+    /// where that is a whole local.
+    mutating func apply(
+        _ effect: consuming Effect,
+        in accesses: borrowing BodyAccesses,
+        use: borrowing UseVisitor,
+        store: borrowing StoreVisitor,
+    ) {
         switch effect {
         // A read uses the place and leaves its value in it.
         case .read(let place, let range):
-            visitUse(of: place, at: range, use: use)
+            visitUse(of: place, at: range, in: accesses, use: use)
 
         // A move uses the place and takes its value.
         case .move(let place, let range):
-            visitUse(of: place, at: range, use: use)
+            visitUse(of: place, at: range, in: accesses, use: use)
             guard let local = place.local else {
                 break
             }
-            locals[local.index].move(place, at: range)
+            change(local, in: accesses) { $0.move(place, at: range) }
 
         // A loop's next element leaves an array whose value is the elements from the counter on, and the counter passes
         // the element. So the array still holds a whole value, which the next pass takes from or the loop's end drops.
         case .moveNext(let place, let range):
-            visitUse(of: place, at: range, use: use)
+            visitUse(of: place, at: range, in: accesses, use: use)
 
         case .store(let destination):
-            assign(destination, use: use, store: store)
+            assign(destination, in: accesses, use: use, store: store)
 
-        // An access uses its place, whose value it reads or changes, and leaves the value there.
+        // An access uses its place, whose value it reads or changes, and leaves the value there. One that only finds
+        // the place leaves its use to the access that reaches it later.
         case .begin(_, let access):
-            visitUse(of: access.place, at: access.range, use: use)
+            if access.kind != .locate {
+                visitUse(of: access.place, at: access.range, in: accesses, use: use)
+            }
 
-        // A declaration, or a retirement, leaves the local without a value, even one an earlier pass of a loop gave it.
+        // A reference now leads to the place that the access found. Any other dependence leaves its place's value as it
+        // is.
+        case .depend(let reference, let id):
+            if let reference = reference.local, let access = accesses[id], access.kind == .locate {
+                follow(reference, to: access.place, foundBy: id)
+            }
+
+        // A declaration, or a retirement, leaves the local without a value, even one an earlier pass of a loop gave it,
+        // and a reference without a place.
         case .declare(let local),
             .retire(let local):
             locals[local.index] = .declared
+            foundLocals[local] = nil
 
-        // Reaching a place through an access and ending one use only the value that the access's beginning used, a
-        // dependence leaves its place's value as it is, and leaving the function uses none. Nor does a read on another
-        // target, whose code may assign the local before it reads it.
+        // Reaching a place through an access and ending one use only the value that the access's beginning used, and
+        // leaving the function uses none. Nor does a read on another target, whose code may assign the local before it
+        // reads it.
         case .use,
             .end,
-            .depend,
             .exit,
             .otherTargetRead:
             break
@@ -82,6 +108,7 @@ struct InitializationState: DataflowState {
     /// pointer's address holds, so a store there hands on nothing.
     private mutating func assign(
         _ destination: borrowing Destination,
+        in accesses: borrowing BodyAccesses,
         use: borrowing UseVisitor,
         store: borrowing StoreVisitor
     ) {
@@ -101,17 +128,74 @@ struct InitializationState: DataflowState {
             // A store to a part changes part of a value that the local must already hold around it.
             use(place, destination.range, missing)
         }
-        locals[id.index].assign(place)
+        change(id, in: accesses) { $0.assign(place) }
     }
 
-    /// Hands `use` the place that an effect uses, which the source names at `range`, where it may hold no value. The
-    /// compiler doesn't track what a pointer's address holds, and a reference always names a place that holds a value,
-    /// so a use of either hands on nothing.
-    private func visitUse(of place: borrowing Place, at range: borrowing SourceLocation, use: borrowing UseVisitor) {
-        // A place that holds its whole value on every path leaves nothing to hand on.
-        guard let local = place.local, let missing = locals[local.index].missingValue(forUseOf: place) else {
-            return
+    /// Makes `change` to what `local` holds, on every path, those on which a branch found a place in it included.
+    private mutating func change(
+        _ local: consuming LocalID,
+        in accesses: borrowing BodyAccesses,
+        _ change: borrowing (inout LocalState) -> Void,
+    ) {
+        // Change it where the paths meet.
+        change(&locals[local.index])
+
+        // Change it for each reference that leads to it.
+        for (reference, found) in foundLocals {
+            for id in found.keys where accesses[id]?.place.local == local {
+                change(&foundLocals[reference, default: [:]][id, default: .declared])
+            }
         }
-        use(place, range, missing)
+    }
+
+    /// Has `reference` lead to `place`, which the access `id` found, on the paths that come here.
+    private mutating func follow(
+        _ reference: consuming LocalID,
+        to place: borrowing Place,
+        foundBy id: consuming AccessID,
+    ) {
+        switch place.root {
+        // The place needs what its local holds from here on.
+        case .local(let local):
+            foundLocals[reference] = [id: locals[local.index]]
+        // A place found through another such reference needs what that one does. Any other reference names a place that
+        // holds a value.
+        case .referent(let other):
+            foundLocals[reference] = foundLocals[other]
+        case .pointee:
+            foundLocals[reference] = nil
+        }
+    }
+
+    /// Hands `use` the place that an effect uses, which the source names at `range`, where it may hold no value, or
+    /// each such place that a branch found for it. The compiler doesn't track what a pointer's address holds, and a
+    /// reference of the source always names a place that holds a value, so a use of either hands on nothing.
+    private func visitUse(
+        of place: borrowing Place,
+        at range: borrowing SourceLocation,
+        in accesses: borrowing BodyAccesses,
+        use: borrowing UseVisitor,
+    ) {
+        switch place.root {
+        // A place that holds its whole value on every path leaves nothing to hand on.
+        case .local(let local):
+            if let missing = locals[local.index].missingValue(forUseOf: place) {
+                use(place, range, missing)
+            }
+
+        // Each branch's place needs its value on the paths that found it.
+        case .referent(let reference):
+            guard let found = foundLocals[reference] else {
+                return
+            }
+            accesses.forEachReached(by: copy place, at: copy range) { reached in
+                if let id = reached.foundBy, let missing = found[id]?.missingValue(forUseOf: reached.place) {
+                    use(reached.place, reached.range, missing)
+                }
+            }
+
+        case .pointee:
+            break
+        }
     }
 }

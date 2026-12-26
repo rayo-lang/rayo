@@ -33,9 +33,9 @@ private extension IRLocal {
     init(_ local: borrowing CheckedLocal) {
         self = switch local.kind {
         case .refLet:
-            .reference(name: local.name, to: local.type, lent: .read, range: local.range)
+            .reference(name: local.name, to: local.type, lent: .shared, range: local.range)
         case .refVar:
-            .reference(name: local.name, to: local.type, lent: .modify, range: local.range)
+            .reference(name: local.name, to: local.type, lent: .mutable, range: local.range)
         case .let,
             .var,
             .ownedPart,

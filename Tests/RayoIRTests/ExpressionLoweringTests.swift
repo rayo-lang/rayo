@@ -28,7 +28,7 @@ struct ExpressionLoweringTests {
     }
 
     @Test
-    func `'_ =', an assignment and a 'consume' in an 'if' move a local, and a borrowed argument's 'if' reads it`()
+    func `'_ =', an assignment and a 'consume' in an 'if' move a local, and a borrowed argument's 'if' lends it`()
         throws {
         let source = """
             func main() {

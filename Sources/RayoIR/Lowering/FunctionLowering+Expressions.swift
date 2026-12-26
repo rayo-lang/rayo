@@ -5,62 +5,65 @@ import RayoSource
 /// their values.
 extension FunctionLowering {
     /// Lowers `expr` as the computation of its value into `destination`, or, where `destination` is nil, of a value
-    /// that is dropped.
+    /// that is dropped. A destination that is a reference is given the place of the value instead.
     mutating func compute(_ expr: borrowing CheckedExpr, into destination: consuming Destination?) {
-        compute(expr, into: destination, borrowsPlaces: expr.borrowsPlaces)
-    }
-
-    /// Lowers `expr` as `compute(_:into:)` does, where `borrowsPlaces` says whether it borrows places. An `if` or a
-    /// match passes this on to its branches, which borrow places exactly when it does, so a nested one isn't walked
-    /// again.
-    private mutating func compute(
-        _ expr: borrowing CheckedExpr,
-        into destination: consuming Destination?,
-        borrowsPlaces: consuming Bool,
-    ) {
+        let reference = destination.flatMap { reference(at: $0) }
         switch expr.kind {
-        // A borrow makes the reference it declares depend on what it borrows, so it needs the reference.
-        case .place(let place, .borrow):
-            borrow(place, of: expr.type, lent: .read, at: expr.range, into: destination)
-        case .place(let place, .lendForChange):
-            borrow(place, of: expr.type, lent: .modify, at: expr.range, into: destination)
-
         // An `if` or a match whose value is dropped runs one of its branches, and computes that branch's value for
-        // what it does, so a Void one needs no temporary. Where the branches borrow places, the one that runs
-        // computes its value into the reference itself, so it depends on the access of whichever branch ran.
-        case .if where destination == nil || borrowsPlaces,
-            .match where destination == nil || borrowsPlaces:
-            lowerBranches(of: expr, into: destination, borrowsPlaces: borrowsPlaces)
+        // what it does, so a Void one needs no temporary. Where a reference is given the value's place, the branch
+        // that runs gives it, so the reference depends on the access of whichever branch ran.
+        case .if where destination == nil || reference != nil,
+            .match where destination == nil || reference != nil:
+            lowerBranches(of: expr, into: destination)
 
         // A block that exits in its statements never writes a result.
         case .block(let statements, let value):
             lower(statements)
             if let value {
-                compute(value, into: destination, borrowsPlaces: borrowsPlaces)
+                compute(value, into: destination)
             }
 
-        // Any other value is one operation, whose operands are computed first.
+        // Any other value is one operation, whose operands are computed first. A reference is given where it lies.
         default:
-            builder.emit(rvalue(of: expr), into: destination, range: expr.range)
+            if let destination, let reference {
+                refer(reference, at: destination, to: expr)
+            } else {
+                builder.emit(rvalue(of: expr), into: destination, range: expr.range)
+            }
         }
     }
 
-    /// Lowers the borrow of `place`, a place of `type` that the source names at `range`, into `destination`, the
-    /// reference that names it from then on.
-    private mutating func borrow(
-        _ place: consuming CheckedPlace,
-        of type: consuming RayoType,
-        lent kind: consuming AccessKind,
-        at range: consuming SourceLocation,
-        into destination: consuming Destination?
+    /// The local that `destination` is the whole of, where it is a reference.
+    private func reference(at destination: borrowing Destination) -> LocalID? {
+        guard destination.place.steps.isEmpty, let local = destination.place.local, builder.isReference(local) else {
+            return nil
+        }
+        return local
+    }
+
+    /// Has `reference`, which `destination` is the whole of, refer to the place that `expr` borrows or lends, or, for
+    /// any other value, to a new temporary that holds it. A temporary that holds the place lives for as long as the
+    /// reference may be used, though only one path may fill it.
+    private mutating func refer(
+        _ reference: consuming LocalID,
+        at destination: consuming Destination,
+        to expr: borrowing CheckedExpr,
     ) {
-        // Checking lets only a declared reference borrow, and reports one given a place in a temporary.
-        guard let destination, !place.liesInTemporary else {
-            preconditionFailure("only a reference borrows a place, and never one that a temporary holds")
+        // Find the place, and what the source has a reference of its own do with it.
+        let (place, borrow): (Place, AccessKind) = switch expr.kind {
+        case .place(let place, .borrow),
+            .place(let place, .lend):
+            (self.place(of: place, namedBy: reference), .read)
+        case .place(let place, .lendForChange):
+            (self.place(of: place, namedBy: reference), .modify)
+        default:
+            (Place(root: .local(temporary(holding: expr, namedBy: reference))), .read)
         }
 
-        // Find the place, and have the reference refer to it.
-        refer(destination, to: self.place(of: place), of: type, lent: kind, at: range)
+        // Have the reference refer to it. One that lowering adds only leads the code after the branches to the place,
+        // which that code then borrows or reads itself.
+        let kind = builder.isTemporaryReference(reference) ? .locate : borrow
+        refer(destination, to: place, of: expr.type, lent: kind, at: expr.range)
     }
 
     /// Stores in `reference` the address of `place`, which holds a value of `type` and which the source lends at
@@ -77,7 +80,7 @@ extension FunctionLowering {
         let access = builder.begin(Access(copy kind, to: place, at: copy range))
 
         // Store the address the access found, and keep the access live while the reference is used.
-        let address = Callee.builtin(.address(of: type, lent: kind == .read ? .shared : .mutable))
+        let address = Callee.builtin(.address(of: type, lent: kind == .modify ? .mutable : .shared))
         builder.emit(.call(address, arguments: [.access(access)]), into: reference, range: range)
         builder.emit(.depend(reference.place, on: access))
     }
@@ -119,7 +122,8 @@ extension FunctionLowering {
             shortCircuit(left, right, decidedWhenLeftIs: true, range: expr.range)
         // Any other value, an `if`, a match, a copy or a consume included, is computed into a temporary, from where it
         // is read. So a copy is made, and a move made, where the source writes it: a later operand that changes the
-        // copied place leaves the copy as it was, and one that uses the consumed place finds it moved.
+        // copied place leaves the copy as it was, and one that uses the consumed place finds it moved. A place that a
+        // branch lends is read where it lies.
         case .copy,
             .consume,
             .discriminant,
@@ -131,7 +135,7 @@ extension FunctionLowering {
             .arrayLiteral,
             .filledArray,
             .block(_, nil):
-            .read(Place(root: .local(temporary(holding: expr))), at: expr.range)
+            .read(place(holding: expr), at: expr.range)
         // A block's value is its operand, after its statements, so a place it ends in is read where the operation
         // that uses the block reads it.
         case .block(let statements, let value?):
@@ -139,15 +143,19 @@ extension FunctionLowering {
         }
     }
 
-    /// Lowers `place` to the IR place it names, computing its root into a new temporary where it is a value that no
-    /// local holds, or the pointer it lies at where it lies at one, then each index of an element it steps into, in the
-    /// order of its steps. The root's value is read, so a place that an `if`'s branch gives keeps its value.
-    mutating func place(of place: borrowing CheckedPlace) -> Place {
+    /// Lowers `place` to the IR place it names, finding its root where it is a value that no local holds, or the
+    /// pointer it lies at where it lies at one, then each index of an element it steps into, in the order of its steps.
+    /// `reference`, where given, is the one that will name the place.
+    mutating func place(
+        of place: borrowing CheckedPlace,
+        namedBy reference: consuming LocalID? = nil,
+    ) -> Place {
+        // Find what the place starts from.
         let root: PlaceRoot = switch place.root {
         case .local(let local, _):
             builder.isReference(local) ? .referent(of: local) : .local(local)
         case .temporary(let value):
-            .local(temporary(holding: value))
+            self.place(holding: value, namedBy: reference).root
         case .pointee(let pointer, _):
             .pointee(of: temporary(holding: pointer))
         }
@@ -204,21 +212,43 @@ extension FunctionLowering {
         return .constant(.integer(Int128(count), .uint))
     }
 
-    /// Computes `expr` into a new temporary, or, for an `if` or a match, has the branch that runs compute its value
-    /// there, and returns the temporary.
-    mutating func temporary(holding expr: borrowing CheckedExpr) -> LocalID {
-        switch expr.kind {
-        // Each branch computes its value on its own path. Only a reference borrows places, into its own local, so no
-        // branch whose value a temporary holds borrows one.
-        case .if, .match:
-            let temporary = builder.newTemporary(expr.type)
-            let destination = Destination(Place(root: .local(temporary)), at: expr.range)
-            lowerBranches(of: expr, into: destination, borrowsPlaces: false)
-            return temporary
-        // Any other value is one operation.
-        default:
-            return lowerIntoTemporary(expr)
+    /// Lowers `expr` to a place that holds its value: a new temporary, or, where some branch lends a place, the place
+    /// that a new reference names, which is the lent one or a temporary that holds another branch's value. So a lent
+    /// place keeps its value. `reference`, where given, is the one that will name the place or a part of it.
+    private mutating func place(
+        holding expr: borrowing CheckedExpr,
+        namedBy reference: consuming LocalID? = nil,
+    ) -> Place {
+        // A value that nothing lends has a temporary of its own.
+        guard expr.lendsPlace else {
+            return Place(root: .local(temporary(holding: expr, namedBy: reference)))
         }
+
+        // Any other is found through a reference.
+        let lent = builder.newReference(to: expr.type, namedBy: reference)
+        compute(expr, into: Destination(Place(root: .local(lent)), at: expr.range))
+        return Place(root: .referent(of: lent))
+    }
+
+    /// Computes `expr` into a new temporary, or, for an `if` or a match, has the branch that runs compute its value
+    /// there, and returns the temporary. `reference`, where given, is the one that will name the temporary or a part
+    /// of it.
+    mutating func temporary(
+        holding expr: borrowing CheckedExpr,
+        namedBy reference: consuming LocalID? = nil,
+    ) -> LocalID {
+        // Make the temporary.
+        let temporary = builder.newTemporary(expr.type, namedBy: reference)
+        let destination = Destination(Place(root: .local(temporary)), at: expr.range)
+
+        // Each branch computes its value on its own path. Any other value is one operation.
+        switch expr.kind {
+        case .if, .match:
+            lowerBranches(of: expr, into: destination)
+        default:
+            compute(expr, into: destination)
+        }
+        return temporary
     }
 
     /// Lowers `expr` to the operation that computes its value, computing its operands first.
@@ -313,33 +343,29 @@ extension FunctionLowering {
         }
     }
 
-    /// Lowers `expr`, an `if` or a match, computing the value of the branch that runs into `destination`, or dropping
-    /// it where `destination` is nil. Where the branches borrow places, each computes its value straight into the
-    /// reference that `destination` names.
+    /// Lowers `expr`, an `if` or a match, computing the value of the branch that runs into `destination` as
+    /// `compute(_:into:)` does.
     private mutating func lowerBranches(
         of expr: borrowing CheckedExpr,
         into destination: consuming Destination?,
-        borrowsPlaces: consuming Bool,
     ) {
         switch expr.kind {
         case .if(let condition, let then, let otherwise):
-            lowerIf(condition, then, otherwise, into: destination, borrowsPlaces: borrowsPlaces)
+            lowerIf(condition, then, otherwise, into: destination)
         case .match(let match):
-            lowerMatch(match, into: destination, borrowsPlaces: borrowsPlaces)
+            lowerMatch(match, into: destination)
         default:
             preconditionFailure("only an 'if' or a match has branches")
         }
     }
 
     /// Lowers `condition` and the branches it chooses between, computing the value of the branch that runs into
-    /// `destination`, or dropping it where `destination` is nil. Where the branches borrow places, each computes its
-    /// value straight into the reference that `destination` names.
+    /// `destination` as `compute(_:into:)` does.
     private mutating func lowerIf(
         _ condition: consuming CheckedExpr,
         _ then: consuming CheckedBranch,
         _ otherwise: consuming CheckedBranch,
         into destination: consuming Destination?,
-        borrowsPlaces: consuming Bool,
     ) {
         // Compute the condition, and make the blocks of the two branches and of the join after them.
         let conditionValue = operand(of: condition)
@@ -349,18 +375,14 @@ extension FunctionLowering {
 
         // Each branch runs its statements and computes its value, then goes on to the join.
         builder.end(with: .branch(conditionValue, then: thenBlock, otherwise: elseBlock), continuingIn: thenBlock)
-        lower(then, into: copy destination, borrowsPlaces: copy borrowsPlaces)
+        lower(then, into: copy destination)
         builder.end(with: .goto(join), continuingIn: elseBlock)
-        lower(otherwise, into: destination, borrowsPlaces: borrowsPlaces)
+        lower(otherwise, into: destination)
         builder.end(with: .goto(join), continuingIn: join)
     }
 
     /// Lowers `branch`'s statements, then computes its value, where it gives one, into `destination`.
-    mutating func lower(
-        _ branch: borrowing CheckedBranch,
-        into destination: consuming Destination?,
-        borrowsPlaces: consuming Bool,
-    ) {
+    mutating func lower(_ branch: borrowing CheckedBranch, into destination: consuming Destination?) {
         // Run its statements.
         lower(branch.statements)
 
@@ -368,15 +390,7 @@ extension FunctionLowering {
         guard let value = branch.value else {
             return
         }
-        compute(value, into: destination, borrowsPlaces: borrowsPlaces)
-    }
-
-    /// Computes `expr`, an operation that is neither a place nor an `if`, into a new temporary that an operand reads,
-    /// and returns the temporary.
-    private mutating func lowerIntoTemporary(_ expr: borrowing CheckedExpr) -> LocalID {
-        let temporary = builder.newTemporary(expr.type)
-        compute(expr, into: Destination(Place(root: .local(temporary)), at: expr.range))
-        return temporary
+        compute(value, into: destination)
     }
 
     /// Lowers `exprs`, evaluated left to right, to the operands that hold their values.
@@ -472,24 +486,6 @@ private extension CheckedExpr {
             true
         case .block(_, let value):
             value?.isReadWhereUsed == true
-        default:
-            false
-        }
-    }
-
-    /// Whether the value is a place that its position borrows, or an `if`, a match or a block that gives such places,
-    /// as the branches of a `ref let`'s value do.
-    var borrowsPlaces: Bool {
-        switch kind {
-        case .place(_, .borrow),
-            .place(_, .lendForChange):
-            true
-        case .if(_, let then, let otherwise):
-            [then.value, otherwise.value].contains { $0?.borrowsPlaces == true }
-        case .match(let match):
-            match.arms.contains { $0.body.value?.borrowsPlaces == true }
-        case .block(_, let value):
-            value?.borrowsPlaces == true
         default:
             false
         }

@@ -87,6 +87,95 @@ struct BorrowTests {
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "2200\n4200\n", errors: ""))
     }
 
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `the address of what an 'if' lends is that of the place of the branch that ran`(mode: [String]) {
+        let source = """
+            func main() {
+                let c = true
+                var a = 1
+                var b = 2
+                let p = unsafe ptr(to: if c { &a } else { &b })
+                a = 5
+                b = 6
+                print(unsafe p.pointee)
+                print(a + b)
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "5\n11\n", errors: ""))
+    }
+
+    // Each pair of lines runs one expression over a place written alone and over one that an `if` lends. A call reads
+    // the place after its other arguments run, an element after its index does, and `+` reads its left side first.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a place that an 'if' lends is read when a place written alone is`(mode: [String]) {
+        let source = """
+            func main() {
+                let c = true
+                var a = enemy(1)
+                let b = enemy(50)
+                print(sum(&a.hit, raise(mutable a.hit), 3))
+                print(sum(if c { &a.hit } else { &b.hit }, raise(mutable a.hit), 3))
+                print(a.hits[UInt(raise(mutable a.hits[1])) % 2].damage)
+                print((if c { a } else { b }).hits[UInt(raise(mutable a.hits[1])) % 2].damage)
+                print(a.hit.damage + raise(mutable a.hit))
+                print((if c { a } else { b }).hit.damage + raise(mutable a.hit))
+            }
+            func enemy(_ n: Int) -> Enemy {
+                Enemy(hit: Hit(damage: n), hits: [Hit(damage: n + 1), Hit(damage: n + 3)])
+            }
+            func raise(_ h: mutable &Hit) -> Int {
+                h.damage += 2
+                return h.damage - 1
+            }
+            func sum(_ h: &Hit, _ n: Int, _ depth: Int) -> Int {
+                if depth > 0 { return sum(h, n, depth - 1) }
+                return h.damage * 100 + n
+            }
+            struct Enemy(var hit: Hit, var hits: [2 of Hit])
+            struct Hit(var damage: Int)
+            """
+        let output = "302\n504\n6\n8\n11\n15\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: output, errors: ""))
+    }
+
+    // Each value has a number of its own, and the calls recurse so that they stay calls in release. A temporary that a
+    // branch fills is read after the paths meet, on each pass, and one branch chooses again.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `what an 'if' lends is read where it lies, in a place or in a temporary of its branch`(mode: [String]) {
+        let source = """
+            func main() {
+                let a = squad(100)
+                var i: UInt = 0
+                while i < 4 {
+                    let c = i % 2 == 0
+                    let d = i < 2
+                    print((if c {
+                        (if d { a } else { squad(200) }).rest[i % 2]
+                    } else {
+                        squad(300).lead
+                    }).hits[0].damage)
+                    print(read(if c { &a.lead.hit } else { &a.rest[i % 2].hits[0] }, 3))
+                    for h in &squad(500).lead.hits { print(h.damage) }
+                    i += 1
+                }
+            }
+            func squad(_ n: Int) -> Squad { Squad(lead: enemy(n, 3), rest: [enemy(n + 10, 3), enemy(n + 20, 3)]) }
+            func enemy(_ n: Int, _ depth: Int) -> Enemy {
+                if depth > 0 { return enemy(n, depth - 1) }
+                return Enemy(hit: Hit(damage: n), hits: [Hit(damage: n + 1), Hit(damage: n + 2)])
+            }
+            func read(_ h: &Hit, _ depth: Int) -> Int {
+                if depth > 0 { return read(h, depth - 1) }
+                return h.damage
+            }
+            struct Squad(var lead: Enemy, var rest: [2 of Enemy])
+            struct Enemy(var hit: Hit, var hits: [2 of Hit])
+            struct Hit(var damage: Int)
+            """
+        let passes = ["111\n100", "301\n121", "211\n100", "301\n121"].map { "\($0)\n501\n502\n" }
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: passes.joined(), errors: ""))
+    }
+
     // The callee's frame is gone once `main` reads through the address, so only the caller's own place holds the 9.
     @Test(arguments: [["--debug"], ["--release"]], [
         """
