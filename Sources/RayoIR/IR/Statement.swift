@@ -23,9 +23,8 @@ public enum Statement: Equatable, Sendable {
     /// Marks the local as one whose value here another target may read, where code only it compiles runs in place of
     /// this target's, so the value counts as read. It does nothing when it runs.
     case otherTargetRead(LocalID)
-    /// Drops the elements that a loop leaves in the array it owns, where a path leaves the loop, after which the array
-    /// holds no value. It does nothing when it runs, since no type has code to run as a value of it is dropped. The
-    /// range is where the source writes the array.
+    /// Drops the elements left in a loop's array, which the source writes at the range, where a path leaves the loop.
+    /// It does nothing when it runs, since no type has code to run as a value of it is dropped.
     case drop(RemainingElements, at: SourceLocation)
 }
 

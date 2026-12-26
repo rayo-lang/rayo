@@ -18,8 +18,8 @@ struct FunctionLowering: ~Copyable {
         let heldCount: Int
     }
 
-    /// The subject of a match or a loop, which the code that holds it uses once more where a path leaves that code. The
-    /// range is where the source writes the subject.
+    /// The subject of a match or a loop, which the source writes at the range. A path that leaves the code holding it
+    /// uses it once more.
     enum HeldSubject {
         /// A place that nothing may change or move until then.
         case place(Place, at: SourceLocation)

@@ -21,6 +21,11 @@ struct ArrayLoopTests {
         #expect(try errors(aroundShots: "for _ in \(subject) {}\nshots = makeShots()\nshow(shots[0])") == [])
     }
 
+    @Test(arguments: ["consume shots", "copy shots", "makeShots()"])
+    func `an array that a loop owns counts as read where a pass never ends`(subject: String) throws {
+        #expect(try errors(aroundShots: "show(shots[0])\nfor _ in \(subject) { while true {} }") == [])
+    }
+
     @Test(arguments: [
         "show(e)\nshots[0].range = 1",
         "show(e)\nshots[0].range = 1; break",
