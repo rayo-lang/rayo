@@ -49,20 +49,15 @@ struct WideningTests {
         ("let a: Int32 = 1\ntakes(a)", "func takes(_ x: Int16) {}", "a"),
         ("let a: Int32 = 1\nprint(Int(gives(a)))", "func gives(_ x: Int32) -> Int16 { return x }", "x"),
         ("let a: Int32 = 1\nvar b: Int16 = 0\nb = a\nprint(Int(b))", "", "a"),
+        ("let a: Int32 = 1\nlet s = Save(hp: a)\nprint(Int(s.hp))", "struct Save(var hp: Int16)", "a"),
     ])
-    func `a narrowing argument, return or assignment names the conversion to write`(
+    func `a narrowing argument, return, assignment or field value names the conversion to write`(
         body: String, declaration: String, narrowed: String,
     ) {
         let source = mainSource(body) + "\n" + declaration
         let reported = diagnostics(source)
         #expect(reported.map(\.code) == [.numberDoesntWiden(found: "Int32", expected: "Int16")])
         #expect(coveredText(reported, in: source) == [narrowed])
-    }
-
-    @Test func `a narrowing field value is the initializer's own mismatch, which names the field`() {
-        let source = mainSource("let a: Int32 = 1\nlet s = Save(hp: a)\nprint(Int(s.hp))")
-            + "\nstruct Save(var hp: Int16)"
-        #expect(errors(source) == [.fieldTypeMismatch(field: "hp", expected: "Int16", found: "Int32")])
     }
 
     @Test func `two integers of two widths give a value of the wider type`() {

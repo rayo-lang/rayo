@@ -110,7 +110,8 @@ private struct ArrayLiteralChecker {
             }
             return nil
         }
-        return settled(literal, toArrayOf: literal.elements.count, element, mismatch: ErrorCode.elementTypesDiffer)
+        let mismatch = Expectation.Mismatch.always(ErrorCode.elementTypesDiffer)
+        return settled(literal, toArrayOf: literal.elements.count, element, mismatch: mismatch)
     }
 
     /// Settles `literal` to an array of `count` values of `element`. Reports a literal of another count, and each
@@ -120,7 +121,7 @@ private struct ArrayLiteralChecker {
         _ literal: ArrayLiteral,
         toArrayOf count: Int,
         _ element: RayoType,
-        mismatch: ((TypeName, TypeName) -> ErrorCode)?,
+        mismatch: Expectation.Mismatch?,
     ) -> CheckedExpr? {
         let type = RayoType.array(count: count, element: element)
 
