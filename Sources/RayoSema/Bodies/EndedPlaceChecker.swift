@@ -92,7 +92,7 @@ private extension EndedPlaceChecker {
     /// where the place has ended.
     mutating func declare(_ local: borrowing LocalID, holding value: borrowing CheckedExpr?) {
         // A local that owns its value ends it with this block, whether or not the declaration gives it.
-        guard refersToPlace(local), let value = copy value else {
+        guard locals[local.index].kind.refersToPlace, let value = copy value else {
             endDepths[local.index] = depth
             if let value = copy value {
                 take(value)
@@ -333,19 +333,6 @@ private extension EndedPlaceChecker {
     mutating func visitIndices(of place: borrowing CheckedPlace) {
         for case .element(let index, _, _) in place.steps {
             take(index)
-        }
-    }
-
-    /// Whether `local` holds the address of a place, rather than a value.
-    func refersToPlace(_ local: borrowing LocalID) -> Bool {
-        switch locals[local.index].kind {
-        case .refLet, .refVar:
-            true
-        case .let,
-            .var,
-            .ownedPart,
-            .parameter:
-            false
         }
     }
 

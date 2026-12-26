@@ -49,6 +49,20 @@ public enum LocalKind: Equatable, Sendable {
         }
     }
 
+    /// Whether the local is a name for a place that its declaration refers to, rather than the holder of a value.
+    public var refersToPlace: Bool {
+        switch self {
+        case .refLet,
+            .refVar:
+            true
+        case .let,
+            .var,
+            .ownedPart,
+            .parameter:
+            false
+        }
+    }
+
     /// `type` as the source declares the local with it: after the reference a parameter takes where the local is one
     /// that borrows its argument, and on its own otherwise.
     public func spelling(of type: RayoType) -> String {

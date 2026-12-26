@@ -128,7 +128,6 @@ struct EnumTests {
     @Test(arguments: [
         "if flag { e } else { copy e }",
         "when flagValue { .a { copy e } .b { e } }",
-        "unsafe { e }",
     ])
     func `each branch of a match subject needs its own ownership mark`(subject: consuming String) {
         let source = """
