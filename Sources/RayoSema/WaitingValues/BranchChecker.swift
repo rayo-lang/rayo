@@ -91,7 +91,7 @@ struct BranchChecker {
         case .match:
             ErrorCode.armTypesDiffer
         }
-        return settled(value, expecting: Expectation(ruled, at: copy position, mismatch: mismatch))
+        return settled(value, expecting: Expectation(ruled, at: copy position, mismatch: .always(mismatch)))
     }
 
     /// Settles each branch of `value` to the type `expected` names, reporting each branch of another type there.

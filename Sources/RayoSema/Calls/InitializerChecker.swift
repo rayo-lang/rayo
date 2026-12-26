@@ -163,9 +163,10 @@ struct InitializerChecker {
                 continue
             }
             let field = fields[index]
-            let expected = Expectation(field.type, at: .argument(owner)) {
+            let mismatch = Expectation.Mismatch.unlessConvertible {
                 .fieldTypeMismatch(field: field.name, expected: $0, found: $1)
             }
+            let expected = Expectation(field.type, at: .argument(owner), mismatch: mismatch)
 
             // A value that failed, or that has another type than its field's, was reported.
             guard let value = argument.settled(expecting: expected, by: expressions) else {

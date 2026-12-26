@@ -12,8 +12,8 @@ private let typed = """
     func isDouble(_ x: &Double) {}
     """
 
-/// The errors of a `main` that declares a local of each kind of number, and runs `body`.
-private func errors(withLocals body: borrowing String) -> [ErrorCode] {
+/// The errors of a `main` that declares a local of each kind of number, and runs `body`, beside `declarations`.
+private func errors(withLocals body: borrowing String, beside declarations: borrowing String = "") -> [ErrorCode] {
     errors("""
         func main() {
             let f: Float = 1.5
@@ -23,6 +23,7 @@ private func errors(withLocals body: borrowing String) -> [ErrorCode] {
             \(copy body)
         }
         \(typed)
+        \(copy declarations)
         """)
 }
 
@@ -82,5 +83,53 @@ struct FloatConversionTests {
         let error = ErrorCode.numberDoesntWiden(found: found, expected: expected)
         #expect(errors(withLocals: statement) == [error])
         #expect(error.message.contains("write '\(expected)(…)' to convert it"))
+    }
+
+    @Test(arguments: [
+        ("f", "Float", "Double"), ("d", "Double", "Float"), ("i", "Int", "Float"), ("i", "Int", "Double"),
+        ("d", "Double", "Int"),
+    ] as [(String, TypeName, TypeName)])
+    func `every position that owns its value names the conversion to write for a number of another type`(
+        value: String,
+        found: TypeName,
+        expected: TypeName,
+    ) {
+        let body = """
+            var x: \(expected)
+            x = \(value)
+            take(\(value))
+            _ = give(\(value))
+            _ = Body(speed: \(value))
+            _ = Body(speed: if i > 2 { \(value) } else { 1 })
+            _ = Shape.circle(\(value))
+            let row: [2 of \(expected)] = [1, \(value)]
+            let filled: [2 of \(expected)] = .init(repeating: \(value))
+            """
+        let declarations = """
+            func take(_ x: \(expected)) {}
+            func give(_ x: \(found)) -> \(expected) { return x }
+            struct Body(var speed: \(expected))
+            enum Shape { case circle(\(expected)), none }
+            """
+        let error = ErrorCode.numberDoesntWiden(found: found, expected: expected)
+        #expect(errors(withLocals: body, beside: declarations) == Array(repeating: error, count: 8))
+    }
+
+    // Either type could be the one that was meant, so neither error says which conversion to write.
+    @Test(arguments: [
+        ("let a = [f, d]", ErrorCode.elementTypesDiffer(settled: "Float", other: "Double")),
+        ("let x = when Shape.dot { .dot { f } .line { d } }", .armTypesDiffer(first: "Float", second: "Double")),
+    ])
+    func `elements or arms of two number types, where nothing expects one, name both types`(
+        statement: String,
+        expected: ErrorCode,
+    ) {
+        #expect(errors(withLocals: statement, beside: "enum Shape { case dot, line }") == [expected])
+    }
+
+    @Test func `a field given a value that no conversion makes a number names the field and both types`() {
+        #expect(errors(withLocals: "_ = Body(speed: true)", beside: "struct Body(var speed: Float)") == [
+            .fieldTypeMismatch(field: "speed", expected: "Float", found: "Bool"),
+        ])
     }
 }

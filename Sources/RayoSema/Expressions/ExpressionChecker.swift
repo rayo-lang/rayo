@@ -355,15 +355,21 @@ struct ExpressionChecker {
     }
 
     /// Reports a value or a place of `type` at `range` that doesn't fit the type `expected` names: with the position's
-    /// own error, else the conversion to write for a number, else a plain mismatch. A place gets no conversion
-    /// to write, since the position takes the place itself.
+    /// own error where it has one for the value, else the conversion to write for a number, else a plain mismatch. A
+    /// place gets no conversion to write, since the position takes the place itself.
     func reportMismatch(of type: RayoType, at range: SourceLocation, _ expected: Expectation, isPlace: Bool) {
+        // Name both types, and see whether a conversion between them could be written.
         let (expectedName, found) = (typeName(of: expected.type), typeName(of: type))
-        let code: ErrorCode = if let mismatch = expected.mismatch {
-            mismatch(expectedName, found)
-        } else if !isPlace && type.isNumber && expected.type.isNumber {
+        let isConvertible = !isPlace && type.isNumber && expected.type.isNumber
+
+        // Report the position's own error, the conversion or the plain mismatch.
+        let code: ErrorCode = switch (expected.mismatch, isConvertible) {
+        case (.always(let report)?, _),
+            (.unlessConvertible(let report)?, false):
+            report(expectedName, found)
+        case (_, true):
             .numberDoesntWiden(found: found, expected: expectedName)
-        } else {
+        case (nil, false):
             .typeMismatch(expected: expectedName, found: found)
         }
         errors.report(code, at: range)
@@ -841,7 +847,8 @@ struct ExpressionChecker {
     ) -> TypedPlace? {
         // The base and the index are both checked, so each one's errors are reported; a literal index is a UInt.
         let holder = place(base, as: role)
-        let indexExpected = Expectation(.uint, at: .operand) { _, found in .indexNotUInt(found: found) }
+        let mismatch = Expectation.Mismatch.always { _, found in .indexNotUInt(found: found) }
+        let indexExpected = Expectation(.uint, at: .operand, mismatch: mismatch)
         let index = check(indexExpr, expecting: indexExpected)
         guard let holder else {
             return nil
