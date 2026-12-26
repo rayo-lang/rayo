@@ -123,8 +123,8 @@ extension FunctionLowering {
             shortCircuit(left, right, decidedWhenLeftIs: true, range: expr.range)
         // Any other value, an `if`, a match, a copy or a consume included, is computed into a temporary, from where it
         // is read. So a copy is made, and a move made, where the source writes it: a later operand that changes the
-        // copied place leaves the copy as it was, and one that uses the consumed place finds it moved. A place that a
-        // branch lends is read where it lies.
+        // copied place leaves the copy as it was, and one that uses the consumed place finds it moved. Only an argument
+        // that a call takes is moved later, as the call begins. A place that a branch lends is read where it lies.
         case .copy,
             .consume,
             .discriminant,
@@ -311,13 +311,14 @@ extension FunctionLowering {
         _ arguments: borrowing [CheckedArgument],
         keepingAddresses keepsAddresses: consuming Bool,
     ) -> [CallArgument] {
-        // Save values before a later argument can mutate their storage.
-        let lendsForChange = arguments.contains(where: \.lendsForChange)
+        // Evaluate the arguments from left to right, saving each value whose place a later argument, or the call as it
+        // begins, may change.
+        let callChangesPlaces = arguments.contains(where: \.changesPlaceAsCallBegins)
         let changes = arguments.map(\.mayChangePlaces)
         let changesFollow = anyFollows(changes.span)
-        let evaluated = zip(arguments, changesFollow).map { evaluate($0, readBeforeChanges: $1 || lendsForChange) }
+        let evaluated = zip(arguments, changesFollow).map { evaluate($0, readBeforeChanges: $1 || callChangesPlaces) }
 
-        // Begin accesses only after evaluating all arguments from left to right.
+        // Begin the call's accesses, which are live as the call moves out the values it takes.
         return evaluated.map { argument in
             switch argument {
             case .value(let operand):
@@ -328,8 +329,9 @@ extension FunctionLowering {
         }
     }
 
-    /// Evaluates `argument`, and returns what the call passes for it, before the call's accesses begin. An owned
-    /// value is read at once where a later argument may change places; a lent place is the call's to reach.
+    /// Evaluates `argument`, and returns what the call passes for it, before the call begins. An owned value is read
+    /// at once where `changesFollow` before the call uses it. A place that is lent or consumed is only found here, and
+    /// is the call's to reach.
     private mutating func evaluate(
         _ argument: consuming CheckedArgument,
         readBeforeChanges changesFollow: consuming Bool,
@@ -338,9 +340,27 @@ extension FunctionLowering {
         case .borrowed(let value):
             .borrowing(operand(of: value))
         case .owned(let value):
-            .value(taking(operand(of: value, readBeforeChanges: changesFollow)))
+            .value(taken(value, readBeforeChanges: changesFollow))
         case .mutable(let place):
             .place(self.place(of: place), at: place.range, .modify)
+        }
+    }
+
+    /// Evaluates `value`, which a call takes, to the operand that gives it to the call. Where `value` consumes a place,
+    /// or is a block that ends in doing so, the call itself moves the value out, so the arguments after it still find
+    /// it there. An `if` or a match has the branch that runs move its value into a temporary at once.
+    private mutating func taken(
+        _ value: borrowing CheckedExpr,
+        readBeforeChanges changesFollow: consuming Bool,
+    ) -> Operand {
+        switch value.kind {
+        case .consume(let place):
+            return .move(self.place(of: place), at: value.range)
+        case .block(let statements, let result?):
+            lower(statements)
+            return taken(result, readBeforeChanges: changesFollow)
+        default:
+            return taking(operand(of: value, readBeforeChanges: changesFollow))
         }
     }
 
@@ -517,6 +537,18 @@ private extension CheckedExpr {
             false
         }
     }
+
+    /// Whether the expression consumes a place, or is a block that ends in doing so.
+    var endsInConsume: Bool {
+        switch kind {
+        case .consume:
+            true
+        case .block(_, let value):
+            value?.endsInConsume == true
+        default:
+            false
+        }
+    }
 }
 
 /// A call's argument once it is evaluated, before the call's accesses begin: what the call passes for it.
@@ -538,11 +570,15 @@ private enum EvaluatedArgument {
 }
 
 private extension CheckedArgument {
-    /// Whether the call lends a place for change for the argument, through an access that begins with the call.
-    var lendsForChange: Bool {
-        if case .mutable = self {
+    /// Whether the call changes a place for the argument as it begins: one it lends for change, or one that it moves
+    /// the argument's value out of.
+    var changesPlaceAsCallBegins: Bool {
+        switch self {
+        case .mutable:
             true
-        } else {
+        case .owned(let value):
+            value.endsInConsume
+        case .borrowed:
             false
         }
     }

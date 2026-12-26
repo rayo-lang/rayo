@@ -8,7 +8,6 @@ init "main.E(hp: Int)"(hp: Int) -> E
 
 func "main.main()"() -> Void {
   var %0 e: E @2:9-2:10
-  temp %1: E
 bb0:
   declare %0
   %0 @2:9-2:10 = call "main.E(hp: Int)"(3) @2:13-2:21
@@ -16,9 +15,7 @@ bb0:
   _ = call "main.E.hit(self: mutable &E, _: Int)"(a0, 1) @3:5-3:13
   begin a1 read %0 @4:9-4:10
   _ = call "main.E.alive(self: &E)"(a1) @4:9-4:18
-  declare %1
-  %1 @5:9-5:10 = operand move %0 @5:9-5:10 @5:9-5:10
-  _ = call "main.E.loot(self: E)"(move %1 @5:9-5:10) @5:9-5:17
+  _ = call "main.E.loot(self: E)"(move %0 @5:9-5:10) @5:9-5:17
   return
 }
 

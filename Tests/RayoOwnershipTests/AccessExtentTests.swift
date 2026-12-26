@@ -93,7 +93,7 @@ struct AccessExtentTests {
     @Test(arguments: [
         // The access to `r.damage` that the call passes keeps the borrow of `h` live at the call's move.
         ("pair(r.damage, consume h.damage)", 20),
-        // The call moves `h.damage` out, and then reads `r.damage`, whose value depends on the borrow of `h`.
+        // The access to `r.damage` that the call passes begins before the call moves `h.damage` out.
         ("sum(consume h.damage, r.damage)", 9),
         // The same move in a statement of its own, before the access to `r.damage` begins.
         ("let m = consume h.damage\n    pair(r.damage, m)", 13),
@@ -109,7 +109,7 @@ struct AccessExtentTests {
                 \(statements)
             }
             func pair(_ a: &Int, _ b: Int) { show(b) }
-            func sum(_ a: Int, _ b: Int) { g(a, b) }
+            func sum(_ a: Int, _ b: &Int) { g(a, b) }
             """
         #expect(try errors(in: source) == [
             "4:\(moveColumn): error[E0314]: 'h.damage' can't be moved while 'h' is borrowed",

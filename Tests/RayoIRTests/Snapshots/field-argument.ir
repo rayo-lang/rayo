@@ -18,7 +18,6 @@ func "main.main()"() -> Void {
   let %1 t: Shot @3:5-3:6
   temp %2: Hit
   temp %3: Int
-  temp %4: Hit
 bb0:
   declare %0
   declare %2
@@ -27,8 +26,6 @@ bb0:
   declare %1
   declare %3
   %3 @3:21-3:33 = operand read %0.0 @3:21-3:33 @3:21-3:33
-  declare %4
-  %4 @3:40-3:53 = operand move %0.1 @3:40-3:53 @3:40-3:53
-  %1 @3:5-3:6 = call "main.Shot(range: Int, hit: Hit)"(move %3 @3:21-3:33, move %4 @3:40-3:53) @3:9-3:54
+  %1 @3:5-3:6 = call "main.Shot(range: Int, hit: Hit)"(move %3 @3:21-3:33, move %0.1 @3:40-3:53) @3:9-3:54
   return
 }
