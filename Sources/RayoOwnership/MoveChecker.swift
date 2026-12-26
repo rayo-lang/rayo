@@ -1,19 +1,29 @@
 import RayoCheckedModule
 import RayoDiagnostics
 import RayoIR
+import RayoSource
 
 /// Checks that each move takes a value from a place the program owns and can leave empty.
 enum MoveChecker {
-    /// Reports invalid moves in every block, including those no path reaches.
-    static func errors(in places: borrowing PlaceTypes) -> [Diagnostic] {
+    /// Reports invalid moves in every block of the body of `places`, whose accesses `accesses` holds, including those
+    /// no path reaches.
+    static func errors(in places: borrowing PlaceTypes, accesses: borrowing BodyAccesses) -> [Diagnostic] {
         var errors: [Diagnostic] = []
         for block in places.body.blocks {
             block.forEachEffect { effect in
-                if let diagnostic = error(at: effect, in: places) {
-                    errors.append(diagnostic)
+                // Only a move leaves its place without a value. A loop's next element comes out of an array that the
+                // loop owns, whose counter says which elements it has left.
+                guard case .move(let place, let range) = effect else {
+                    return
+                }
+                forEachSource(ofMoveFrom: place, at: range, in: places, accesses: accesses) { source, range in
+                    if let error = error(movingOutOf: source, at: range, in: places) {
+                        errors.append(error)
+                    }
                 }
             }
         }
+
         // A single consuming match moves its subject on each path that selects an arm.
         guard errors.count > 1 else {
             return errors
@@ -22,13 +32,29 @@ enum MoveChecker {
         return errors.filter { reported.insert($0).inserted }
     }
 
-    /// The error at `effect` where it moves a value out of a place that can't give it up, or nil where it doesn't.
-    private static func error(at effect: consuming Effect, in places: borrowing PlaceTypes) -> Diagnostic? {
-        // Only a move leaves its place without a value, and one out of a place that can give its value up is allowed. A
-        // loop's next element comes out of an array that the loop owns, whose counter says which elements it has left.
-        guard case .move(let place, let range) = effect else {
-            return nil
+    /// Lends `visit` each place that a move out of `place` may take a value from, and where the source names it:
+    /// `place` itself at `range`, or, where branches give up their values through it, the place that each consumes.
+    private static func forEachSource(
+        ofMoveFrom place: consuming Place,
+        at range: consuming SourceLocation,
+        in places: borrowing PlaceTypes,
+        accesses: borrowing BodyAccesses,
+        _ visit: borrowing (Place, SourceLocation) -> Void,
+    ) {
+        guard case .temporaryReference(_, isTaken: true)? = places.namingLocal(of: place) else {
+            visit(place, range)
+            return
         }
+        accesses.forEachReached(by: place, at: range) { visit($0.place, $0.range) }
+    }
+
+    /// The error for the move at `range` out of `place` where it can't give up its value, or nil where it can.
+    private static func error(
+        movingOutOf place: consuming Place,
+        at range: consuming SourceLocation,
+        in places: borrowing PlaceTypes,
+    ) -> Diagnostic? {
+        // A place that can give its value up allows the move.
         guard let root = places.namingLocal(of: place) else {
             return Diagnostic(.moveFromPointee, at: range)
         }

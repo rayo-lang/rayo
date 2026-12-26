@@ -42,9 +42,9 @@ extension FunctionLowering {
         return local
     }
 
-    /// Has `reference`, which `destination` is the whole of, refer to the place that `expr` borrows or lends, or, for
-    /// any other value, to a new temporary that holds it. A temporary that holds the place lives for as long as the
-    /// reference may be used, though only one path may fill it.
+    /// Has `reference`, which `destination` is the whole of, refer to the place that `expr` borrows or lends, or
+    /// consumes where the reference is taken, or, for any other value, to a new temporary that holds it. A temporary
+    /// that holds the place lives for as long as the reference may be used, though only one path may fill it.
     private mutating func refer(
         _ reference: consuming LocalID,
         at destination: consuming Destination,
@@ -57,17 +57,41 @@ extension FunctionLowering {
             (self.place(of: place, namedBy: reference), .read)
         case .place(let place, .lendForChange):
             (self.place(of: place, namedBy: reference), .modify)
+        case .consume(let place) where builder.isTakenReference(reference):
+            (self.place(consuming: place, of: expr.type, at: expr.range, through: reference), .read)
         default:
             (Place(root: .local(temporary(holding: expr, namedBy: reference))), .read)
         }
 
         // Have the reference refer to it. One that lowering adds only leads the code after the branches to the place,
-        // which that code then borrows or reads itself.
+        // which that code then borrows, reads or moves out of itself.
         let kind = builder.isTemporaryReference(reference) ? .locate : borrow
         refer(destination, to: place, of: expr.type, lent: kind, at: expr.range)
     }
 
-    /// Stores in `reference` the address of `place`, which holds a value of `type` and which the source lends at
+    /// The place that a call moves a value of `type` out of through `reference`, for a branch that consumes `place` at
+    /// `range`: the place itself, or a new temporary where it lies in a local of the branch. Such a local ends with the
+    /// branch, so no code before the call can reach it, and its value moves to the temporary at once.
+    private mutating func place(
+        consuming place: borrowing CheckedPlace,
+        of type: consuming RayoType,
+        at range: consuming SourceLocation,
+        through reference: borrowing LocalID,
+    ) -> Place {
+        // Find the place, which is the one to move out of unless the branch declares what it starts from.
+        let consumed = self.place(of: place, namedBy: copy reference)
+        guard builder.isDeclared(consumed.root.holder, after: reference) else {
+            return consumed
+        }
+
+        // Move the value out of the branch's local, to where the reference may still lead once the branch ends.
+        let temporary = Place(root: .local(builder.newTemporary(type, namedBy: copy reference)))
+        let destination = Destination(temporary, at: copy range)
+        builder.emit(.operand(.move(consumed, at: copy range)), into: destination, range: range)
+        return temporary
+    }
+
+    /// Stores in `reference` the address of `place`, which holds a value of `type` and which the source names at
     /// `range`. The address is the one that an access of `kind` finds, and the reference depends on the access, which
     /// so lasts for as long as the reference is used.
     mutating func refer(
@@ -348,7 +372,8 @@ extension FunctionLowering {
 
     /// Evaluates `value`, which a call takes, to the operand that gives it to the call. Where `value` consumes a place,
     /// or is a block that ends in doing so, the call itself moves the value out, so the arguments after it still find
-    /// it there. An `if` or a match has the branch that runs move its value into a temporary at once.
+    /// it there. So it does where `value` is an `if` or a match with a branch that ends so: the branch that runs only
+    /// says where the value lies.
     private mutating func taken(
         _ value: borrowing CheckedExpr,
         readBeforeChanges changesFollow: consuming Bool,
@@ -359,6 +384,11 @@ extension FunctionLowering {
         case .block(let statements, let result?):
             lower(statements)
             return taken(result, readBeforeChanges: changesFollow)
+        case .if where value.endsInConsume,
+            .match where value.endsInConsume:
+            let reference = builder.newTakenReference(to: value.type)
+            lowerBranches(of: value, into: Destination(Place(root: .local(reference)), at: value.range))
+            return .move(Place(root: .referent(of: reference)), at: value.range)
         default:
             return taking(operand(of: value, readBeforeChanges: changesFollow))
         }
@@ -538,13 +568,18 @@ private extension CheckedExpr {
         }
     }
 
-    /// Whether the expression consumes a place, or is a block that ends in doing so.
+    /// Whether the expression consumes a place, or is a block, or an `if` or a match with a branch, that ends in doing
+    /// so.
     var endsInConsume: Bool {
         switch kind {
         case .consume:
             true
         case .block(_, let value):
             value?.endsInConsume == true
+        case .if(_, let then, let otherwise):
+            then.value?.endsInConsume == true || otherwise.value?.endsInConsume == true
+        case .match(let match):
+            match.arms.contains { $0.body.value?.endsInConsume == true }
         default:
             false
         }

@@ -16,6 +16,9 @@ struct FunctionBuilder: ~Copyable {
     private var accessCount = 0
     /// The block that starts the life of each reference declared so far.
     private var referenceBlocks: [LocalID: BlockID] = [:]
+    /// How many declarations lowering had made when it declared each local.
+    private var declarationNumbers: [LocalID: Int] = [:]
+    private var declarationCount = 0
 
     init(locals: consuming [IRLocal]) {
         self.locals = locals
@@ -38,13 +41,31 @@ struct FunctionBuilder: ~Copyable {
         locals[local.index].isReference
     }
 
-    /// Whether `local` is a reference that lowering added, to lead to a place that a branch lends.
+    /// Whether `local` is a reference that lowering added, to lead to the place that a branch gives.
     func isTemporaryReference(_ local: borrowing LocalID) -> Bool {
         if case .temporaryReference = locals[local.index] {
             true
         } else {
             false
         }
+    }
+
+    /// Whether `local` is a reference that lowering added, to lead to a value that each branch gives up.
+    func isTakenReference(_ local: borrowing LocalID) -> Bool {
+        if case .temporaryReference(_, isTaken: true) = locals[local.index] {
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Whether `local` was declared after `reference`, as one that belongs to a branch which gives `reference` its
+    /// place is. A parameter, which nothing declares, comes before every reference.
+    func isDeclared(_ local: borrowing LocalID, after reference: borrowing LocalID) -> Bool {
+        guard let number = declarationNumbers[local], let referenceNumber = declarationNumbers[reference] else {
+            return false
+        }
+        return number > referenceNumber
     }
 
     /// Whether `local`, which the source doesn't name, holds a value.
@@ -104,6 +125,8 @@ struct FunctionBuilder: ~Copyable {
         if isReference(local) {
             referenceBlocks[copy local] = current
         }
+        declarationNumbers[copy local] = declarationCount
+        declarationCount += 1
         emit(.declare(copy local))
     }
 
@@ -114,10 +137,16 @@ struct FunctionBuilder: ~Copyable {
         add(.temporary(type), namedBy: reference)
     }
 
-    /// Adds a temporary that refers to a place of `type`, which lowering lends, and starts its life as
+    /// Adds a temporary that refers to a place of `type`, which a branch lends, and starts its life as
     /// `newTemporary(_:namedBy:)` does.
     mutating func newReference(to type: consuming RayoType, namedBy reference: consuming LocalID?) -> LocalID {
-        add(.temporaryReference(to: type), namedBy: reference)
+        add(.temporaryReference(to: type, isTaken: false), namedBy: reference)
+    }
+
+    /// Adds a temporary that refers to a place of `type`, whose value a branch gives up, and starts its life in the
+    /// current block.
+    mutating func newTakenReference(to type: consuming RayoType) -> LocalID {
+        add(.temporaryReference(to: type, isTaken: true), namedBy: nil)
     }
 
     /// Adds `local` to the function, and starts its life in the current block or in that of `reference`.

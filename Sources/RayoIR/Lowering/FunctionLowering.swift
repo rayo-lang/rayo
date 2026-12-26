@@ -30,12 +30,7 @@ struct FunctionLowering: ~Copyable {
         var local: LocalID {
             switch self {
             case .place(let place, _):
-                switch place.root {
-                case .local(let holder),
-                    .pointee(let holder),
-                    .referent(let holder):
-                    holder
-                }
+                place.root.holder
             case .remaining(let elements, _):
                 elements.array
             }

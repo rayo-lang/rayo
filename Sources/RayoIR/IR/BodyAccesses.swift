@@ -38,6 +38,9 @@ public struct BodyAccesses {
     /// them through another such reference.
     private var locatedPlaces: [LocalID: [ReachedPlace]] = [:]
 
+    /// The locals of the source that the branches give up a value of, by the taken reference that leads to it.
+    private var takenLocals: [LocalID: Set<LocalID>] = [:]
+
     /// Indexes every access begun in the body and records which locals have their addresses taken.
     public init(_ body: borrowing IRBody) {
         // Index the accesses, and set aside the places whose addresses a call may keep.
@@ -94,6 +97,12 @@ public struct BodyAccesses {
         }
     }
 
+    /// The locals of the source that a move through `reference`, a taken one, may take a value out of; none for any
+    /// other reference. A temporary that holds a branch's value is left out, since no code uses it after the move.
+    public func localsTaken(through reference: borrowing LocalID) -> Set<LocalID> {
+        takenLocals[reference] ?? []
+    }
+
     /// Whether `place` and `other` may share memory when the code runs, given what each reference may name.
     public func mayOverlap(_ place: borrowing Place, _ other: borrowing Place) -> Bool {
         // The steps alone tell two places from one root apart.
@@ -148,6 +157,11 @@ public struct BodyAccesses {
                 }
             }
             referentHolders[reference] = holders
+
+            // Set aside the locals of the source that a move through it may take from.
+            if case .temporaryReference(_, isTaken: true) = body.locals[reference.index] {
+                takenLocals[reference] = holders.locals.filter { body.locals[$0.index].name != nil }
+            }
         }
     }
 

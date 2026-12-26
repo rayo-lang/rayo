@@ -7,9 +7,9 @@ public enum Operand: Equatable, Sendable {
     /// Reads the value at the place, which keeps it. The range is where the source names the place. An operation that
     /// takes the value as its own reads only a value that it copies.
     case read(Place, at: SourceLocation)
-    /// Moves the value out of the place, a local or a field of one, which then holds no value until it is assigned
-    /// again. The range is where the source names the place. An operation that takes a temporary's value moves it out,
-    /// so a temporary whose life ends holds a value only where nothing took it.
+    /// Moves the value out of the place, a local, a field of one or the place that a taken reference leads to, which
+    /// then holds no value until it is assigned again. The range is where the source names the place. An operation that
+    /// takes a temporary's value moves it out, so a temporary whose life ends holds a value only where nothing took it.
     case move(Place, at: SourceLocation)
 
     /// The place the operand reads or moves, or nil for a constant.
