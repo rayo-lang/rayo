@@ -1,31 +1,48 @@
 extension CheckedModule {
-    /// Keep the functions called from the entry point. A library can have callers outside this build.
-    public func withoutUnreachedFunctions() -> CheckedModule {
+    /// The functions the product can call: those `main` reaches, or, since a library can have callers outside this
+    /// build, each function it declares and those they reach.
+    public var reachedFunctions: Set<FunctionID> {
         switch product {
         case .executable(let main):
-            reachable(from: [main])
+            functions(reachedFrom: [main])
         case .library:
-            reachable(from: functions.ids.filter { functions[$0].module == name })
+            functions(reachedFrom: ownFunctions)
         }
     }
 
-    private func reachable(from roots: [FunctionID]) -> CheckedModule {
-        // Follow calls across module boundaries, visiting each body once.
+    /// Keeps the functions the product can call.
+    public func withoutUnreachedFunctions() -> CheckedModule {
+        keeping(only: reachedFunctions)
+    }
+
+    /// Keeps every function the module declares, and those of its dependencies that they reach.
+    public func withoutUnreachedDependencies() -> CheckedModule {
+        keeping(only: functions(reachedFrom: ownFunctions))
+    }
+
+    private var ownFunctions: [FunctionID] {
+        functions.ids.filter { functions[$0].module == name }
+    }
+
+    /// Follows calls across module boundaries, visiting each body once.
+    private func functions(reachedFrom roots: consuming [FunctionID]) -> Set<FunctionID> {
+        // Take each function that waits, and add those its body calls.
         var reached: Set<FunctionID> = []
-        var unvisited = roots
+        var unvisited = consume roots
         while let id = unvisited.popLast() {
             guard reached.insert(id).inserted else {
                 continue
             }
             bodies[id]?.statements.forEach { $0.addCalledFunctions(to: &unvisited) }
         }
+        return reached
+    }
 
-        // Preserve IDs so references in retained bodies stay valid.
+    private func keeping(only kept: consuming Set<FunctionID>) -> CheckedModule {
+        // Drop the other functions and their bodies. Each kept function keeps its ID.
         var program = self
-        for id in functions.ids where !reached.contains(id) {
-            program.functions.drop(id)
-        }
-        program.bodies = bodies.filter { reached.contains($0.key) }
+        program.functions.keep(only: kept)
+        program.bodies = bodies.filter { kept.contains($0.key) }
         return program
     }
 }

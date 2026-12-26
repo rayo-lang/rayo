@@ -29,4 +29,10 @@ public struct IRModule: Equatable, Sendable {
     public var definedFunctions: [(id: FunctionID, body: IRBody)] {
         functions.ids.compactMap { id in bodies[id].map { (id, $0) } }
     }
+
+    /// Drops every function but those of `kept`, which must hold each function that the body of another of them calls.
+    public mutating func keep(only kept: borrowing Set<FunctionID>) {
+        functions.keep(only: kept)
+        bodies = bodies.filter { [kept = copy kept] in kept.contains($0.key) }
+    }
 }

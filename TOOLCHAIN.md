@@ -124,7 +124,7 @@ The runner compares only workloads with identical source files in the same order
 
 `rayoc` compiles one or more files as a single module. Declarations can refer to each other in any file order. `--module-name games` sets the name used in dumps and object symbols. The default is `main`.
 
-Use `rayoc --library --module-name games -o games.o player.rayo score.rayo` to produce a library object. A library can declare an ordinary function named `main` with parameters and a result. All its functions are available to callers. Only executable builds add the runtime entry point and discard functions unreachable from `main`.
+Use `rayoc --library --module-name games -o games.o player.rayo score.rayo` to produce a library object. A library can declare an ordinary function named `main` with parameters and a result. All its functions are available to callers. Only executable builds add the runtime entry point and discard functions unreachable from `main`, once they pass every check.
 
 `--library` also applies to checks and dumps. Without it, those commands accept a missing `main` and check its entry point signature when present.
 
