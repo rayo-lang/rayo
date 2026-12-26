@@ -61,7 +61,31 @@ extension AssignOperator {
     }
 }
 
+/// The types of operand that an operator on numbers takes.
+enum NumberOperands {
+    case integers
+    /// Integers or floats.
+    case numbers
+
+    func includes(_ type: borrowing RayoType) -> Bool {
+        self == .integers ? type.isInteger : type.isNumber
+    }
+}
+
 extension ArithmeticOperator {
+    /// The types of operand that the operator takes. A remainder takes integers alone.
+    var operands: NumberOperands {
+        switch self {
+        case .add,
+            .subtract,
+            .multiply,
+            .divide:
+            .numbers
+        case .remainder:
+            .integers
+        }
+    }
+
     /// The operator as the source writes it between two operands.
     var spelling: String {
         let op: BinaryOperator = switch self {

@@ -996,12 +996,9 @@ struct ExpressionChecker {
         in range: borrowing SourceLocation,
     ) -> RayoType? {
         switch op {
-        // A remainder takes two integers of one type, and any other arithmetic two numbers. It gives a value of that
-        // type.
-        case .arithmetic(.remainder):
-            numberOperands(of: spelled, left, right, taking: .integers, in: range) ? left.type : nil
-        case .arithmetic:
-            numberOperands(of: spelled, left, right, taking: .numbers, in: range) ? left.type : nil
+        // Arithmetic takes two numbers of one type that has the operator, and gives a value of that type.
+        case .arithmetic(let arithmetic):
+            numberOperands(of: spelled, left, right, taking: arithmetic.operands, in: range) ? left.type : nil
 
         // An ordering takes two numbers of one type, and gives a Bool.
         case .comparison(.less),
@@ -1052,17 +1049,6 @@ struct ExpressionChecker {
         // A Void value holds nothing to compare, and a struct and an array have no `==`.
         case .void, .named, .array:
             false
-        }
-    }
-
-    /// The operands that an operator on numbers takes.
-    enum NumberOperands {
-        case integers
-        /// Integers or floats.
-        case numbers
-
-        func includes(_ type: borrowing RayoType) -> Bool {
-            self == .integers ? type.isInteger : type.isNumber
         }
     }
 

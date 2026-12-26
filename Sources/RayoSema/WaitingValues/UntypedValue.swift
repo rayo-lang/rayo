@@ -74,6 +74,20 @@ indirect enum UntypedValue {
         }
     }
 
+    /// Whether every operator in the value takes operands of `type`.
+    private func operatorsTake(_ type: borrowing RayoType) -> Bool {
+        switch self {
+        case .integer,
+            .float:
+            true
+        // Only a signed type has `-`.
+        case .negation(let operand, _):
+            type.isSigned && operand.operatorsTake(type)
+        case .arithmetic(let op, let left, let right, _):
+            op.operands.includes(type) && left.operatorsTake(type) && right.operatorsTake(type)
+        }
+    }
+
     /// The value of the integer literal of `magnitude`, negated where `isNegative`, or nil where `type` isn't an
     /// integer type that holds it.
     private static func value(
@@ -233,8 +247,8 @@ indirect enum UntypedValue {
             return nil
         }
 
-        // A remainder takes integers alone.
-        guard type.isInteger || op != .remainder else {
+        // The type is a number type, so an operator that doesn't take it takes integers alone.
+        guard op.operands.includes(type) else {
             errors.report(.integerOperands(op: op.spelling, left: copy typeName, right: copy typeName), at: range)
             return nil
         }
@@ -258,12 +272,10 @@ extension UntypedValue: TypeWaitingValue {
         case .integer,
             .float:
             literalsFit(in: scalar)
-        // Only a signed type has `-`.
-        case .negation:
-            scalar.isSigned
-        // Arithmetic fits every such type, whatever its operands hold.
-        case .arithmetic:
-            true
+        // Any other value fits a type that has its operators, whatever its literals hold.
+        case .negation,
+            .arithmetic:
+            operatorsTake(type)
         }
     }
 
