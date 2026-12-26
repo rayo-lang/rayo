@@ -78,8 +78,8 @@ struct LivenessState: DataflowState {
             .moveNext(let place, let range):
             read(place, at: range, in: function.accesses)
 
-        // Code on another target may read any part of the local, or of the place it names.
-        case .otherTargetRead(let local):
+        // Every part of a local kept in use counts as read, and so does every part of the place it names.
+        case .keepInUse(let local):
             add(LiveRead(place: Place(root: .local(local))))
             if function.places.body.locals[local.index].isReference {
                 add(LiveRead(place: Place(root: .referent(of: local))))

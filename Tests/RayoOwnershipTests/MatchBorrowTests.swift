@@ -32,6 +32,21 @@ struct MatchBorrowTests {
         ])
     }
 
+    @Test(arguments: ["&m", "mutable m", "consume m"])
+    func `a guard that never ends can't change its subject`(subject: String) throws {
+        let body = """
+                var m = Mode.on(1)
+                when \(subject) {
+                    .on where if true { while true { _ = reset(mutable m) } } else { true } {}
+                    else {}
+                }
+            """
+        let reported = try errors(inMain: body)
+        #expect(reported.count == 2)
+        #expect(reported.first?.hasPrefix("4:60: error[") == true)
+        #expect(reported.last?.hasPrefix("3:10: note: ") == true)
+    }
+
     @Test func `a guard inside another guard keeps the subjects of both matches borrowed`() throws {
         let body = """
                 let a = Mode.on(1)

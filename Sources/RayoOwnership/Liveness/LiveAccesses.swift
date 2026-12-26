@@ -40,7 +40,7 @@ struct LiveAccesses: DataflowState {
             .declare,
             .retire,
             .exit,
-            .otherTargetRead:
+            .keepInUse:
             break
         }
     }

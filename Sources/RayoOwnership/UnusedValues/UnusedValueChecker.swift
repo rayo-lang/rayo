@@ -117,7 +117,8 @@ enum UnusedValueChecker {
         guard !uses.values.reads(destination.place), !holders.includePointee else {
             return nil
         }
-        // Lowering reads each temporary it writes, so only a local of the source leaves a value unread.
+        // Lowering reads each temporary it writes, and a statement uses its subject whether or not its code reads it.
+        // So only a local that the source names leaves a value unread.
         guard let name = places.sourceName(of: destination.place) else {
             return nil
         }

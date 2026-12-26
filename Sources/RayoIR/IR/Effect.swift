@@ -30,9 +30,9 @@ public enum Effect: Equatable, Sendable {
     case retire(LocalID)
     /// Leaves the function, after which its caller reads what each parameter it passed by access holds.
     case exit
-    /// Another target may read the local's value here, where code only it compiles runs in place of this target's. It
-    /// keeps alive what the local holds, as a read does, but uses no value: that code may assign the local, or move it.
-    case otherTargetRead(LocalID)
+    /// Keeps in use the local, and the place it names where it is a reference. What each holds stays alive and counts
+    /// as read, as a read would have it, but nothing reads it, so it may be missing or borrowed for change.
+    case keepInUse(LocalID)
 
     /// The place the effect names: the one it reads, moves, stores to, begins an access to or makes depend on one.
     /// Nil for an effect that names only an access or a local, or none.
@@ -52,7 +52,7 @@ public enum Effect: Equatable, Sendable {
             .declare,
             .retire,
             .exit,
-            .otherTargetRead:
+            .keepInUse:
             nil
         }
     }

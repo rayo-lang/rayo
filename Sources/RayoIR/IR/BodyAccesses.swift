@@ -181,8 +181,8 @@ public struct BodyAccesses {
             }
             forEachLocal(holding: place, visit)
 
-        // A read on another target needs the local alive, as any read does.
-        case .otherTargetRead(let local):
+        // A local kept in use is alive, as one that is read is.
+        case .keepInUse(let local):
             forEachLocal(holding: Place(root: .local(local)), visit)
 
         case .declare,

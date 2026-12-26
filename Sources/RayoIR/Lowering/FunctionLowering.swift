@@ -25,6 +25,21 @@ struct FunctionLowering: ~Copyable {
         case place(Place, at: SourceLocation)
         /// What a loop has left in the array it owns, which it drops then.
         case remaining(RemainingElements, at: SourceLocation)
+
+        /// The hidden local that holds the subject, or the address of the place it is.
+        var local: LocalID {
+            switch self {
+            case .place(let place, _):
+                switch place.root {
+                case .local(let holder),
+                    .pointee(let holder),
+                    .referent(let holder):
+                    holder
+                }
+            case .remaining(let elements, _):
+                elements.array
+            }
+        }
     }
 
     var builder: FunctionBuilder

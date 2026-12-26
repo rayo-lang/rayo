@@ -1,0 +1,71 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+  var %0 grid: [2 of [2 of Int]] @2:9-2:13
+  ref %1: [2 of [2 of Int]] @4:16-4:21
+  ref %2 row: [2 of Int] @4:9-4:12
+  temp %3: [2 of Int]
+  temp %4: [2 of Int]
+  temp %5: [2 of Int]
+  temp %6: UInt
+  temp %7: Bool
+  temp %8: UInt
+  temp %9: Bool
+  temp %10: Bool
+  temp %11: Bool
+bb0:
+  declare %0
+  declare %4
+  %4 @2:17-2:23 = array of Int(1, 2) @2:17-2:23
+  declare %5
+  %5 @2:25-2:31 = array of Int(3, 4) @2:25-2:31
+  %0 @2:9-2:13 = array of [2 of Int](move %4 @2:17-2:23, move %5 @2:25-2:31) @2:16-2:32
+  %0[0][0] @3:5-3:15 = operand 5 @3:18-3:19
+  declare %1
+  begin a0 read %0 @4:16-4:21
+  %1 @4:16-4:21 = call builtin ptr(to: &[2 of [2 of Int]])(a0) @4:16-4:21
+  depend %1 on a0
+  declare %6
+  %6 @4:16-4:21 = operand UInt 0 @4:16-4:21
+  declare %7
+  %7 @4:16-4:21 = less read %6 @4:16-4:21, UInt 2 @4:16-4:21
+  branch read %7 @4:16-4:21, bb1, bb3
+bb1:
+  declare %2
+  begin a1 read *%1[%6] @4:9-4:12
+  %2 @4:9-4:12 = call builtin ptr(to: &[2 of Int])(a1) @4:9-4:12
+  depend %2 on a1
+  declare %3
+  %3 @5:18-5:26 = operand read *%2 @5:18-5:26 @5:18-5:26
+  declare %8
+  %8 @5:18-5:26 = operand UInt 0 @5:18-5:26
+  declare %9
+  %9 @5:18-5:26 = less read %8 @5:18-5:26, UInt 2 @5:18-5:26
+  branch read %9 @5:18-5:26, bb4, bb6
+bb2:
+  _ = operand read *%1 @4:16-4:21 @4:16-4:21
+  %6 @4:16-4:21 = add read %6 @4:16-4:21, UInt 1 @4:16-4:21
+  declare %11
+  %11 @4:16-4:21 = less read %6 @4:16-4:21, UInt 2 @4:16-4:21
+  branch read %11 @4:16-4:21, bb1, bb3
+bb3:
+  return
+bb4:
+  _ = move_next %3[%8...] @5:18-5:26
+  goto bb7
+bb5:
+  declare %10
+  %10 @5:18-5:26 = less read %8 @5:18-5:26, UInt 2 @5:18-5:26
+  branch read %10 @5:18-5:26, bb4, bb6
+bb6:
+  drop %3[%8...] @5:18-5:26
+  goto bb2
+bb7:
+  keep_in_use %1
+  keep_in_use %3
+  goto bb8
+bb8:
+  goto bb7
+bb9:
+  goto bb5
+}

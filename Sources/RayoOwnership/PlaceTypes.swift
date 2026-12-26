@@ -27,11 +27,12 @@ struct PlaceTypes {
         }
     }
 
-    /// The name of `place` as the source writes it, such as `e.stats.hp` or `e.slots[0]`, or nil where its local is a
-    /// temporary or it lies at a pointer's address. A place inside an element at an index a local holds is named by the
-    /// array, since the IR keeps no source for the index.
+    /// The name of `place` as the source writes it, such as `e.stats.hp` or `e.slots[0]`, or nil where its local has no
+    /// name in the source or it lies at a pointer's address. A place inside an element at an index a local holds is
+    /// named by the array, since the IR keeps no source for the index.
     func sourceName(of place: borrowing Place) -> String? {
-        // A temporary has no name in the source, and the IR keeps none for the pointer a place lies at.
+        // The source names neither a temporary nor a hidden local, and the IR keeps no name for the pointer a place
+        // lies at.
         guard let name = namingLocal(of: place)?.name else {
             return nil
         }

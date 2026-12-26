@@ -20,7 +20,7 @@ case "main.State.struck(_: Hit)"(_: Hit) -> State
 
 func "main.main()"() -> Void {
   let %0 c: Bool @2:9-2:10
-  let %1 $subject1: State @4:10-4:17
+  temp %1: State
   ref %2 h: Hit @4:28-4:29
   part %3 h: Hit @4:28-4:29
   temp %4: Bool

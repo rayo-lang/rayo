@@ -39,10 +39,10 @@ extension FunctionLowering {
         case .scope(let statements):
             lower(statements)
 
-        // Another target's reads mark each local apart, and do nothing when they run.
+        // Another target's reads keep each local in use, and do nothing when they run.
         case .otherTargetReads(let locals):
             for local in locals {
-                builder.emit(.otherTargetRead(local))
+                builder.emit(.keepInUse(local))
             }
 
         // A `break` goes to the innermost loop's exit.
@@ -120,6 +120,13 @@ extension FunctionLowering {
         leave(with: .goto(target.block))
     }
 
+    /// Keeps each held subject in use here without reading it, since names for its parts may be borrowed for change.
+    private mutating func keepHeldSubjectsInUse() {
+        for held in heldSubjects {
+            builder.emit(.keepInUse(held.local))
+        }
+    }
+
     /// Uses each held subject but the first `count`, the innermost first, where a jump leaves the code that holds it.
     private mutating func leaveHeldSubjects(downTo count: consuming Int) {
         for held in heldSubjects.dropFirst(count).reversed() {
@@ -166,8 +173,12 @@ extension FunctionLowering {
         let bodyBlock = builder.newBlock()
         let exit = builder.newBlock()
 
-        // Enter the loop at its header, which tests the condition and goes on to the body or the exit.
+        // Enter the loop at its header, which tests the condition and goes on to the body or the exit. A loop that
+        // never ends reaches no later use of the subjects held around it, so its header keeps them in use.
         builder.end(with: .goto(header), continuingIn: header)
+        if alwaysHolds {
+            keepHeldSubjectsInUse()
+        }
         let test = headerTerminator(testing: condition, alwaysHolds: alwaysHolds, body: bodyBlock, exit: exit)
         builder.end(with: test, continuingIn: bodyBlock)
 

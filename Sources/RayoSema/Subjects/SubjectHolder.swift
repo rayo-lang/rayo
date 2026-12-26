@@ -48,21 +48,15 @@ struct SubjectHolder {
             .move
         }
 
-        // Declare the local under a name that no source can write, checking that it fits on the stack where it holds
-        // the value itself. A reference leaves the value in its place, however large it is.
-        let name = "$subject\(names.locals.count)"
-        let declared = switch partUse {
-        case .borrow,
-            .lendForChange:
-            names.declare(name, type: value.type, kind: copy kind, at: value.range)
-        case .move:
-            names.declare(name, holding: value.type, givenAt: value.range, kind: copy kind, at: value.range)
-        }
-        guard let local = declared else {
+        // Check that a value the local itself holds fits on the stack. A reference leaves its value in its place,
+        // however large it is.
+        let module = expressions.module
+        if partUse == .move, !module.declarations.fitsOnStack(value.type, at: value.range, reporting: module.errors) {
             return nil
         }
 
         // Use the local in place of the value from here on.
+        let local = names.addHidden(value.type, kind: kind, at: value.range)
         return HeldSubject(local: local, value: value, partUse: partUse)
     }
 

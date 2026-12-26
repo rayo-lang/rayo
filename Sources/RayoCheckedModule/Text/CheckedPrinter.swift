@@ -3,8 +3,9 @@ import RayoSource
 /// Prints the program after name resolution and type checking, before lowering to IR.
 ///
 /// Struct and enum declarations come first, followed by the entry point and the functions it reaches.
-/// Each function lists its locals before its statements. Indentation shows how expressions nest.
-/// Each expression ends with its type and source range, which names the file by its index where it isn't the first.
+/// Each function lists its locals before its statements, a hidden one without a name. Indentation shows how expressions
+/// nest. Each expression ends with its type and source range, which names the file by its index where it isn't the
+/// first.
 ///
 /// ```
 /// func "main.main()"() -> Void {
@@ -66,7 +67,8 @@ public struct CheckedPrinter: ~Copyable {
         // Write the locals and the statements between braces.
         lines.append(header + " {")
         for (index, local) in body.locals.enumerated() {
-            let declared = "\(local.kind.keyword) %\(index) \(local.name): \(local.kind.spelling(of: local.type))"
+            let name = local.name.map { " \($0)" } ?? ""
+            let declared = "\(local.kind.keyword) %\(index)\(name): \(local.kind.spelling(of: local.type))"
             lines.append("  \(declared) \(local.range.dumpText)")
         }
         write(body.statements, depth: 1)

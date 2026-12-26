@@ -5,10 +5,11 @@ public enum IRLocal: Equatable, Sendable {
     /// A local or a parameter that the source declares, with the name and the kind it declares it with, and where it
     /// declares the name. Its kind is never one that names a place, which `reference` stands for.
     case source(name: String, kind: LocalKind, type: RayoType, range: SourceLocation)
-    /// A name that the source declares for a place, such as a `ref let` or a payload of a borrowed match. It holds the
-    /// address of the place, whose value is of type `to`, and borrows it to read or to change, as `lent` says.
-    case reference(name: String, to: RayoType, lent: AddressLend, range: SourceLocation)
-    /// A temporary that lowering adds to hold a value it computes.
+    /// A name that the source declares for a place, such as a `ref let` or a payload of a borrowed match, or, where the
+    /// name is nil, a hidden local that refers to the subject of a match or a loop. It holds the address of the place,
+    /// whose value is of type `to`, and borrows it to read or to change, as `lent` says.
+    case reference(name: String?, to: RayoType, lent: AddressLend, range: SourceLocation)
+    /// A temporary that lowering adds to hold a value it computes, or a hidden local that owns a statement's subject.
     case temporary(RayoType)
     /// A reference that lowering adds for a place that a branch lends. It holds the address of the place, whose value
     /// is of type `to`, for the access that later reaches the place, and borrows nothing itself.
@@ -26,11 +27,12 @@ public enum IRLocal: Equatable, Sendable {
         }
     }
 
-    /// The name the source declares the local with, or nil for one that lowering adds.
+    /// The name the source declares the local with, or nil for one it doesn't name.
     public var name: String? {
         switch self {
-        case .source(let name, _, _, _),
-            .reference(let name, _, _, _):
+        case .source(let name, _, _, _):
+            name
+        case .reference(let name, _, _, _):
             name
         case .temporary,
             .temporaryReference:
@@ -38,7 +40,7 @@ public enum IRLocal: Equatable, Sendable {
         }
     }
 
-    /// The kind the source declares the local with, or nil for one that lowering adds.
+    /// The kind the source declares the local with, or that a hidden reference has, or nil for a temporary.
     public var kind: LocalKind? {
         switch self {
         case .source(_, let kind, _, _):

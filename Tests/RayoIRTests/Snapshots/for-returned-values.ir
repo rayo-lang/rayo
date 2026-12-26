@@ -14,7 +14,7 @@ bb0:
 
 func "main.f(_: [2 of Int])"(_: [2 of Int]) -> Int {
   param %0 a: [2 of Int] @2:10-2:11
-  ref %1 $subject1: [2 of Int] @3:14-3:16
+  ref %1: [2 of Int] @3:14-3:16
   ref %2 n: Int @3:9-3:10
   temp %3: UInt
   temp %4: Bool

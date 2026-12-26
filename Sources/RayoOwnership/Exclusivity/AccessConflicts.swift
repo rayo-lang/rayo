@@ -80,7 +80,7 @@ struct AccessConflicts {
             .declare,
             .retire,
             .exit,
-            .otherTargetRead:
+            .keepInUse:
             break
         }
     }
@@ -171,7 +171,7 @@ struct AccessConflicts {
     /// The name of `place` as the source writes it.
     private func name(of place: borrowing Place) -> String {
         guard let name = places.sourceName(of: place) else {
-            preconditionFailure("lowering accesses each temporary once, so no access to one conflicts")
+            preconditionFailure("no access to a local that the source doesn't name conflicts with another")
         }
         return name
     }
