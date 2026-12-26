@@ -11,7 +11,7 @@ struct BlockValue {
 
     /// The block, over its range, once `settled` is the value it ends in. A block that runs no statements is that
     /// value.
-    private func block(giving settled: CheckedExpr) -> CheckedExpr {
+    func block(giving settled: CheckedExpr) -> CheckedExpr {
         let kind = statements.isEmpty ? settled.kind : .block(statements: statements, value: settled)
         return CheckedExpr(kind: kind, type: settled.type, range: range)
     }
