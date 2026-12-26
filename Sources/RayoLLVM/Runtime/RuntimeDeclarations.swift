@@ -6,8 +6,8 @@ import RayoCheckedModule
 struct RuntimeDeclarations {
     /// The signature of the program's `main`, which takes nothing and returns nothing, as the runtime calls it.
     let mainSignature: LoweredSignature
-    /// The type of the panic, which takes a pointer to its message's bytes and their count as an Int. No Rayo type
-    /// is a pointer, so no Rayo signature lowers to it.
+    /// The type of the panic, which takes a pointer to its message's bytes and their count as an Int. The runtime
+    /// defines the panic and no Rayo code declares it, so its type is built here and not lowered from a signature.
     private let panicType: FunctionType
 
     /// Lowers the signature of each runtime function with `lowering`, in `context`.

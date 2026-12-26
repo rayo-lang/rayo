@@ -1,6 +1,6 @@
 // std's prelude, whose declarations every program sees without an import. Its bodies see its own declarations alone,
-// so a program's declaration of one of its names changes nothing here. A panic in code here names std's module, `std`,
-// with no file and no position, since a program's author doesn't see this source.
+// so a program's declaration of one of its names changes nothing here. A panic in code here names this file, as
+// `std/prelude.rayo`, and the position it happens at.
 
 // Writes `x` in decimal, after a '-' where it is negative, and a newline, to standard output.
 func print(_ x: Int) {

@@ -258,6 +258,7 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Sources/RayoCompiler/Pipeline` | How each command combines stages, carries diagnostics and accepts or rejects the result |
 | `Sources/RayoCompiler/Stages` | Parsing, semantic checking, lowering, ownership checking and object code generation |
 | `Sources/RayoCompiler/CompilerOutput.swift` | How accepted results become printed dumps or files |
+| `Sources/RayoCLI` | The build modes, help requests and argument checks that `rayo` and `rayoc` share |
 | `Sources/rayoc` | The compiler's executable |
 | `Sources/CLLVMInstall` | The LLVM install that `Package.swift` found, as C constants |
 | `Sources/RayoLLVMInstall` | That install, as Swift, whose clang and LLD link programs where none are beside `rayo` |
