@@ -110,6 +110,11 @@ struct EnumTests {
         #expect(diagnostics.first?.code == code)
     }
 
+    @Test(arguments: ["Self.a,\nSelf.b {}", "M.a,\nM.b {}", ".a,\n.b {}", "true,\nfalse {}"])
+    func `an arm's patterns may span lines, whatever each starts with`(arm: String) {
+        #expect(parseSource("func f() { when m {\n\(arm)\n.c {} } }").diagnostics.isEmpty)
+    }
+
     @Test func `when accepts grouped patterns, nested cases, guards and a fallback`() {
         let (file, diagnostics) = parseSource("""
             func speed(_ s: &State) -> Int {

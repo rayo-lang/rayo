@@ -35,6 +35,43 @@ public enum Keyword: String, Sendable, CaseIterable {
     case `static`
 
     static let spellings = SpellingIndex<Keyword>()
+
+    /// Whether an expression can start with the keyword, as `if` and `Self` can.
+    var startsExpression: Bool {
+        switch self {
+        case .true,
+            .false,
+            .`self`,
+            .Self,
+            .copy,
+            .consume,
+            .mutable,
+            .unsafe,
+            .if,
+            .when:
+            true
+        case .enum,
+            .case,
+            .where,
+            .let,
+            .var,
+            .func,
+            .struct,
+            .else,
+            .while,
+            .for,
+            .in,
+            .break,
+            .continue,
+            .return,
+            .consuming,
+            .mutating,
+            .ref,
+            .extern,
+            .static:
+            false
+        }
+    }
 }
 
 /// Punctuation and operators. The lexer takes the longest match.
@@ -213,10 +250,10 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     public func isPunct(_ punct: borrowing Punct) -> Bool { kind == .punct(copy punct) }
     public func isKeyword(_ keyword: borrowing Keyword) -> Bool { kind == .keyword(copy keyword) }
 
-    /// Whether the token is a keyword, whichever one.
-    var isKeyword: Bool {
-        if case .keyword = kind {
-            true
+    /// Whether an item of a list can't start with the token, a keyword that no expression starts with.
+    var startsNoItem: Bool {
+        if case .keyword(let keyword) = kind {
+            !keyword.startsExpression
         } else {
             false
         }

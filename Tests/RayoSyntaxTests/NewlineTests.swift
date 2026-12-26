@@ -73,6 +73,19 @@ struct NewlineTests {
     @Test func `a line that ends in ',' runs on into the next, where the list goes on`() {
         #expect(tokens("let a = 1,\n    b = 2") == ["let", "a", "=", "1", ",", "b", "=", "2"])
         #expect(tokens("case a,\n\n    // The last one.\n    b\nx") == ["case", "a", ",", "b", "⏎", "x"])
+        #expect(tokens("when e { .a,\n.b {} }") == ["when", "e", "{", ".", "a", ",", ".", "b", "{", "}", "}"])
+    }
+
+    @Test(arguments: [
+        "Self", "self", "true", "false", "copy", "consume", "mutable", "unsafe", "if", "when",
+    ])
+    func `a list goes on after ',' with an item that starts with a keyword`(keyword: String) {
+        #expect(tokens("a,\n\(keyword)") == ["a", ",", keyword])
+    }
+
+    @Test(arguments: ["let", "var", "ref", "case", "func", "struct", "return", "for"])
+    func `a line that starts a declaration or a statement goes on with no list`(keyword: String) {
+        #expect(tokens("a,\n\(keyword)") == ["a", ",", "⏎", keyword])
     }
 
     @Test("a line continues after '=', '->' and '{', and before '->' and '{'")
