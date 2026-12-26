@@ -52,12 +52,10 @@ struct Rayoc: ParsableCommand {
         try moduleNames.requireAtMostOne("module names")
 
         // The module's name becomes a part of the names it declares.
-        guard moduleName != "std",
-              let first = moduleName.first,
-              first.isLetter || first == "_",
-              moduleName.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" })
-        else {
-            throw ValidationError("Choose a module identifier other than 'std'.")
+        guard CompilerInvocation.canNameModule(moduleName) else {
+            throw ValidationError(
+                "'\(moduleName)' can't name a module. Choose an identifier that isn't a keyword or 'std'.",
+            )
         }
     }
 

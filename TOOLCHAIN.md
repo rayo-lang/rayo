@@ -124,7 +124,7 @@ The runner compares only workloads with identical source files in the same order
 
 `rayo` runs the `clang` and the host's LLD (`ld64.lld`, `ld.lld` or `lld-link`, with `.exe` on Windows) that are beside it, so a toolchain that bundles them runs its own. Each tool that isn't beside it, as with a `rayo` run from its build directory, runs from the LLVM `rayo` was built against ([LLVM](#llvm)). A tool the link needs that is in neither place stops it, and the error names each place it looked. On macOS and Linux, a `rayo` reached through a symbolic link looks beside the file the link names, so a link to a toolchain's `rayo` runs that toolchain's `rayoc`, clang and LLD.
 
-`rayoc` compiles one or more files as a single module. Declarations can refer to each other in any file order. `--module-name games` sets the name used in dumps and object symbols. The default is `main`.
+`rayoc` compiles one or more files as a single module. Declarations can refer to each other in any file order. `--module-name games` sets the name used in dumps and object symbols. The default is `main`. The name is an identifier, as Rayo code writes one, other than `std`.
 
 Use `rayoc --library --module-name games -o games.o player.rayo score.rayo` to produce a library object. A library can declare an ordinary function named `main` with parameters and a result. All its functions are available to callers. Only executable builds add the runtime entry point and discard functions unreachable from `main`, once they pass every check.
 
