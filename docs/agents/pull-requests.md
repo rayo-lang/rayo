@@ -57,6 +57,7 @@ gh pr merge <N> -R rayo-lang/rayo --auto --squash --match-head-commit <approved 
   --subject "<pull request title> (#<N>)" --body-file <message file>
 ```
 
+- **macOS is tested on a Mac, not by CI**, whose macOS job is turned off. Before a pull request merges, its author runs `python3 scripts/run_affected_tests.py` on a Mac, on the head that will merge, a rebased one included, and reports the result with that head. Where the change touches `Package.swift`, `Package.resolved`, `llvm-release.json` or `scripts/install_toolchain.py`, the author also installs the toolchain into a temporary folder with that script and runs the proof programs with it. A failure counts as a failure of CI.
 - **The message file** is a plain paragraph, wrapped at 72 columns, that says what the change does, written from the diff as the pull request body is, with no section headings and no attribution.
 - **If GitHub refuses auto-merge because the pull request can already merge**, run the same command without `--auto`: it merges at once.
 - **Before you push to a pull request whose auto-merge is on, or edit its title or body**, turn it off with `gh pr merge <N> -R rayo-lang/rayo --disable-auto`, so nothing the next round hasn't approved can merge, whether a new head or the old subject and message. Turn it on again, with the subject and message that round's head and title call for, once that round approves, or, after a clean rebase or merge, at once for the new head, whose approval carries over ([above](#reviewing)).
