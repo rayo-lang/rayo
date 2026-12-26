@@ -40,6 +40,7 @@ x = 1; y = 2                    // ';' separates statements on one line
 - **The next line joins the current one** when it starts with one of these:
     - `.`, for method chaining;
     - a binary operator, except `-`, `&`, `..<` and `...`, which can also be prefix operators;
+    - `{`, so a block can begin on the line after its `if`, and a trailing closure on the line after its call;
     - `else`, `catch`, `where` or `->`, so a signature can wrap before its result.
 
   So a line that starts with `-x` or `..<n` starts a new statement, unless the line above continues.

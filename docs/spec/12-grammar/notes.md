@@ -24,13 +24,18 @@ when { … }                        // '{' right after 'when' begins the body: n
 when ({ … }) { … }                // a closure literal as the subject, in parentheses
 ```
 
-**A block's last expression can't start with `.` on a line of its own**, since that line joins the one above ([where statements end](../12-grammar.md#where-statements-end)). An implicit member on a line of its own as a block's value is written in parentheses:
+**A block's last expression can't start with `.` or `{` on a line that follows another statement**, since that line joins the one above ([where statements end](../12-grammar.md#where-statements-end)). An implicit member there is written in parentheses. A closure literal that is a block's value always is, since it is never a statement, and without them here it would be a trailing closure of the call above:
 
 ```rayo
 let shown: DoorState = if open {
     playSound()
     (.open)                   // written '.open', this line would join the one above: 'playSound().open'
 } else { .closed }
+
+let onUse: () -> Void = if open {
+    playSound()
+    ({ shut() })              // written '{ shut() }', it would be a trailing closure of 'playSound()'
+} else { ({ knock() }) }
 ```
 
 **A `{` right after a trailing closure's `}` is a compile error**, though `postfix*` would read it as a call of the first call's result. So an unlabeled closure never follows a trailing closure, and a later one carries its label, as in `} recover: {` ([05](../05-protocols-generics-and-closures/functions-and-closures.md#trailing-closures)). To call a call's result with a closure, parenthesize the call, or bind the result first:
