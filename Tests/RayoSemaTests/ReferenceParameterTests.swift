@@ -112,19 +112,36 @@ struct ReferenceParameterTests {
         ("var x = &a + 1", [13]), ("a = &a", [9]), ("_ = &e", [9]), ("if &c {}", [8]),
         ("a = if c { &a } else { &a }", [16, 28]), ("let s: [1 of Int] = [&a]", [26]),
     ])
-    func `'&' outside a call's arguments and a 'ref let' is reported as unsupported`(
+    func `'&' outside a call's arguments, a 'ref let' and a subject is reported as unsupported`(
         statement: String, columns: [Int],
     ) {
         #expect(messages(of: statement) == columns.map {
-            "\($0): error[E0285]: '&' isn't supported outside a call's arguments and a 'ref let'"
+            "\($0): error[E0285]: \(ErrorCode.unsupportedReference.message)"
         })
     }
 
+    @Test(arguments: [
+        (
+            ErrorCode.unsupportedReference,
+            "'&' is only supported in a call's arguments, in a 'ref let', "
+                + "and on the whole subject of a 'when' or a 'for'"
+        ),
+        (
+            .unsupportedMutableReference,
+            "'mutable' is only supported on a call's whole argument, and on the whole subject of a 'when' or a 'for'"
+        ),
+    ])
+    func `the error for a mark that a position doesn't take says which ones do`(code: ErrorCode, message: String) {
+        #expect(code.message == message)
+    }
+
     @Test(arguments: [("_ = mutable a", 9), ("let x = mutable a", 13), ("a = mutable a", 9)])
-    func `'mutable' outside a call's arguments and a 'ref var' is reported as unsupported`(
+    func `'mutable' outside a call's arguments and a subject is reported as unsupported`(
         statement: String, column: Int,
     ) {
-        #expect(messages(of: statement) == ["\(column): error[E0289]: 'mutable' isn't supported"])
+        #expect(messages(of: statement) == [
+            "\(column): error[E0289]: \(ErrorCode.unsupportedMutableReference.message)",
+        ])
     }
 
     @Test(arguments: [

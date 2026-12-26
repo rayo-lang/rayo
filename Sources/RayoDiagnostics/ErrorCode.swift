@@ -400,8 +400,8 @@ public enum ErrorCode: Sendable, Hashable {
     case tooLargeForStack(type: TypeName)
 
     @Code(277, error:
-        "a '{keyword}' can't borrow '{place}'; write 'copy' or 'consume' before it, or '&' and declare 'ref let'")
-    case ownerBorrowsPlace(keyword: String, place: String)
+        "a '{keyword}' can't borrow '{marks.place}'; write {marks}, or '&{marks.place}' and declare 'ref let'")
+    case ownerBorrowsPlace(keyword: String, marks: PlaceMarks)
 
     @Code(278, error: "an assignment can't borrow '{marks.place}'; write {marks}")
     case assignmentBorrowsPlace(marks: PlaceMarks)
@@ -423,7 +423,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(284, error: "'{name}' takes {type.withArticle}, not a reference; remove the '&'")
     case referenceToOwnedParameter(name: String, type: TypeName)
 
-    @Code(285, error: "'&' isn't supported outside a call's arguments and a 'ref let'")
+    @Code(285, error:
+        "'&' is only supported in a call's arguments, in a 'ref let', and on the whole subject of a 'when' or a 'for'")
     case unsupportedReference
 
     @Code(286, error: "lending a value that no local holds isn't supported; put it in a 'let' and lend that")
@@ -435,7 +436,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(288, error: "a '{keyword}' holding a reference isn't supported; declare 'ref let', or remove the '&'")
     case unsupportedHeldReference(keyword: String)
 
-    @Code(289, error: "'mutable' isn't supported")
+    @Code(289, error:
+        "'mutable' is only supported on a call's whole argument, and on the whole subject of a 'when' or a 'for'")
     case unsupportedMutableReference
 
     @Code(290, error: "'mutable' takes a place, not a reference; write 'mutable {place}'")
