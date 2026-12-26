@@ -140,17 +140,25 @@ struct LocalRetirements {
         // after it is one the statement uses. A declaration's life ends at once where no code after it uses the local.
         var retiring: Set<LocalID> = []
         statement.forEachEffect { effect in
-            let named = if case .declare(let local) = effect {
-                local
+            if case .declare(let local) = effect {
+                retire(local, unusedIn: after, among: &retiring)
             } else {
-                localUses.local(usedBy: effect)
+                localUses.forEachLocal(usedBy: effect) { retire($0, unusedIn: after, among: &retiring) }
             }
-            guard let named, declared.contains(named), !after.uses(named) else {
-                return
-            }
-            retiring.insert(named)
         }
         return retirements(of: retiring)
+    }
+
+    /// Adds `local` to `retiring` where a declaration starts its life and no later code uses it, as `after` says.
+    private func retire(
+        _ local: consuming LocalID,
+        unusedIn after: borrowing LocalUseState,
+        among retiring: inout Set<LocalID>,
+    ) {
+        guard declared.contains(local), !after.uses(local) else {
+            return
+        }
+        retiring.insert(local)
     }
 
     /// The statements that retire, on an edge from the block `walk` walked into a block that begins where `entry`
@@ -165,10 +173,7 @@ struct LocalRetirements {
 
         // The terminator may use a local itself, such as a branch's condition, that the target doesn't.
         for effect in walk.terminatorEffects {
-            guard let local = localUses.local(usedBy: effect), declared.contains(local), !entry.uses(local) else {
-                continue
-            }
-            retiring.insert(local)
+            localUses.forEachLocal(usedBy: effect) { retire($0, unusedIn: entry, among: &retiring) }
         }
         return retirements(of: retiring)
     }

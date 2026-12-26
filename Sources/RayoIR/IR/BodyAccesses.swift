@@ -116,38 +116,60 @@ public struct BodyAccesses {
         accesses[id]
     }
 
-    /// The local used directly by this effect. Each use or end must have a matching begin in the indexed body.
-    public func local(usedBy effect: consuming Effect) -> LocalID? {
+    /// Lends `visit` each local that must be alive for this effect. One may be visited more than once. Each use or end
+    /// must have a matching begin in the indexed body.
+    public func forEachLocal(usedBy effect: consuming Effect, _ visit: borrowing (LocalID) -> Void) {
         switch effect {
         // An access reaches its place until it ends.
         case .use(let id),
             .end(let id):
-            accessedLocal(of: id)
-        // An effect that names a place uses the local that holds it. A dependence marks the value its place holds,
-        // which must be alive to hold it.
+            guard let access = accesses[id] else {
+                preconditionFailure("an access must begin before it can be used")
+            }
+            forEachLocal(holding: access.place, visit)
+
+        // An effect that names a place uses what holds it. A dependence marks the value its place holds, which must be
+        // alive to hold it.
         case .read,
             .move,
             .moveNext,
             .store,
             .begin,
             .depend:
-            effect.place?.local
+            guard let place = effect.place else {
+                preconditionFailure("an effect on a place names it")
+            }
+            forEachLocal(holding: place, visit)
+
         // A read on another target needs the local alive, as any read does.
         case .otherTargetRead(let local):
-            local
+            forEachLocal(holding: Place(root: .local(local)), visit)
+
         case .declare,
             .retire,
             .exit:
-            nil
+            break
         }
     }
 
-    /// The local whose storage the access `id` reaches, which the body begins, or nil where it reaches a place at an
-    /// address.
-    private func accessedLocal(of id: borrowing AccessID) -> LocalID? {
-        guard let access = accesses[id] else {
-            preconditionFailure("an access must begin before it can be used")
+    /// Lends `visit` the local that `place` lies in, where it lies in one, and each that may hold the place a reference
+    /// names, where `place` is the reference itself or lies in what it names.
+    private func forEachLocal(holding place: borrowing Place, _ visit: borrowing (LocalID) -> Void) {
+        // Visit the local the place starts from.
+        let reference: LocalID
+        switch place.root {
+        case .local(let local):
+            visit(local)
+            reference = local
+        case .referent(let holder):
+            reference = holder
+        case .pointee:
+            return
         }
-        return access.place.local
+
+        // Visit those that a reference may lead to.
+        for local in referentHolders[reference]?.locals ?? [] {
+            visit(local)
+        }
     }
 }
