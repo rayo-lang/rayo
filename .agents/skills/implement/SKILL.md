@@ -17,4 +17,4 @@ Start a fresh reviewer agent on the pull request. Fix every finding that blocks 
 
 ## Hand back
 
-Report the pull request, its approved head and what is still unchecked after the review to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make. When they send you back, because CI failed or the pull request conflicts with or falls behind its base, fix it and take what changed through the same reviewer again. A rebase that changes no commit needs only CI on its new head.
+Once the review approves, make the Mac run on the approved head. Report the pull request, that head, the run's result and what is still unchecked after the review to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make. When they send you back, because CI failed or the pull request conflicts with or falls behind its base, fix it and take what changed through the same reviewer again. A rebase that changes no commit needs only CI and the Mac run on its new head.
