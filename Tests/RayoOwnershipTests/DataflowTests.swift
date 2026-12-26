@@ -62,6 +62,14 @@ struct DataflowTests {
         #expect(states(of: results, in: 3)?.first == [2, 3, 4, 5, 7])
     }
 
+    @Test func `going backward, nested loops hand on what every pass of each body reads`() throws {
+        let results = try solve(EvaluatedOperands(direction: .backward), nestedLoops)
+        // The inner loop's header is bb4, its body bb5, and the outer loop's exit bb3.
+        #expect(states(of: results, in: 4)?.first == [2, 3, 4, 5, 7, 9])
+        #expect(states(of: results, in: 5)?.first == [2, 3, 4, 5, 7, 9])
+        #expect(states(of: results, in: 3)?.first == [9])
+    }
+
     @Test(arguments: [DataflowDirection.forward, .backward])
     func `the last crossing of each block starts from the state it settles on, in either direction`(
         direction: DataflowDirection,

@@ -89,6 +89,7 @@ Each benchmark runs `rayoc` to one stop point over one program, and is named `st
 - `if-sum-T` is a `main` of one statement that sums T `if` expressions, so the temporary of each `+` is in use across the blocks of every `if`: 5 lines.
 - `if-nest-D` is a `main` that binds the value of D `if`s, each the value of the first branch of the `if` around it: 5 lines.
 - `loop-nest-D` is a `main` of D loops, each in the body of the loop around it, and each testing a `let`: 5 lines.
+- `array-loop-nest-D` is a `main` of D arrays and D loops, each in the body of the loop around it, and each changing the elements of an array of its own: D + 3 lines. Every loop's array is in use throughout the nest.
 - `loop-call-nest-D` is a `main` of D loops, each in the body of the loop around it, the innermost printing the result of D calls, each an argument of the call around it: 7 lines.
 - `if-chain-M` is a `main` of M `if`s in a row, each testing a `var` and storing in it, so each adds the same few blocks: M + 4 lines.
 - `borrow-chain-M` is a `main` that binds a `ref let` to a chain of M `if`s, each in the `else` of the one before it, and each branch borrowing the same `let`: 5 lines.
@@ -97,7 +98,7 @@ Each benchmark runs `rayoc` to one stop point over one program, and is named `st
 - `small-functions-30-files-M` splits the source of `small-functions-M` across 30 files at function boundaries. One invocation checks all files together. This workload runs for sizes of at least 30.
 - `failed-parameters-P` is a function whose P parameters each fail to parse, so the parser recovers P times in one list: 1 line. Only `parse` measures it, since that recovery is what it is for.
 
-The default sizes are 200, 400, 800 and 1600. Each size sets M and D. Straight lines and nested structs use N = 5M, sums use T = 2M and failed parameters use P = 25M. Use `--sizes` to change them and `--stops` to select operations.
+The default sizes are 200, 400, 800 and 1600. Each size sets M and D. Straight lines and nested structs use N = 5M, sums use T = 2M, failed parameters use P = 25M and loops nested over arrays use D = M / 8, for sizes of at least 8. Use `--sizes` to change them and `--stops` to select operations.
 
 The system counter takes the median of three runs. On macOS it reads process instruction counts. On Linux it uses a hardware counter inherited by the compiler thread.
 

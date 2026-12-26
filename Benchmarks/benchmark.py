@@ -59,6 +59,8 @@ PROGRAM_DESCRIPTIONS = [
     'of every if: 5 lines',
     'if-nest-D: a main that binds the value of D ifs, each the value of the first branch of the if around it: 5 lines',
     'loop-nest-D: a main of D loops, each in the body of the loop around it, and each testing a let: 5 lines',
+    'array-loop-nest-D: a main of D arrays and D loops, each in the body of the loop around it, and each changing '
+    'the elements of an array of its own: D + 3 lines',
     'loop-call-nest-D: a main of D loops, each in the body of the loop around it, the innermost printing the result '
     'of D calls, each an argument of the call around it: 7 lines',
     'if-chain-M: a main of M ifs in a row, each testing a var and storing in it: M + 4 lines',
@@ -161,6 +163,14 @@ def loop_nest(depth):
     return f'func main() {{\n    let seed = 3\n    let go = seed > 0\n    {nest}\n}}\n'
 
 
+def array_loop_nest(depth):
+    """A `main` of `depth` arrays and `depth` loops, each in the body of the loop around it and each changing the
+    elements of an array of its own, so every loop's array is in use throughout the nest."""
+    arrays = ''.join(f'    var a{n} = [1, 2]\n' for n in range(depth))
+    nest = '; '.join(f'for e{n} in mutable a{n} {{ e{n} += 1' for n in range(depth)) + ' }' * depth
+    return f'func main() {{\n{arrays}    {nest}\n}}\n'
+
+
 def loop_call_nest(depth):
     """A `main` of `depth` loops, each in the body of the loop around it and each testing a `let`, the innermost
     printing the result of `depth` calls, each an argument of the call around it, so the temporaries of all the calls
@@ -224,13 +234,16 @@ def programs(sizes):
     """Each program a benchmark compiles at each of `sizes`, in order of size within each kind. A straight line has
     five turns for each copy of a loop, and a chain of structs five structs, since a turn and a struct are far smaller
     than a copy. A sum of `if`s has two terms for each copy, which keeps it within how deep an expression may nest at
-    the default sizes. A list has 25 failed parameters for each copy, since recovering from one costs so little."""
+    the default sizes. A list has 25 failed parameters for each copy, since recovering from one costs so little. A nest
+    over arrays has a loop for every eight copies, since checking it takes time and memory that grow with the square of
+    its depth."""
     made = [(f'loops-{size}', loops(size)) for size in sizes]
     made += [(f'ref-let-loops-{size}', ref_let_loops(size)) for size in sizes]
     made += [(f'straight-line-{5 * size}', straight_line(5 * size)) for size in sizes]
     made += [(f'if-sum-{2 * size}', if_sum(2 * size)) for size in sizes]
     made += [(f'if-nest-{size}', if_nest(size)) for size in sizes]
     made += [(f'loop-nest-{size}', loop_nest(size)) for size in sizes]
+    made += [(f'array-loop-nest-{size // 8}', array_loop_nest(size // 8)) for size in sizes if size >= 8]
     made += [(f'loop-call-nest-{size}', loop_call_nest(size)) for size in sizes]
     made += [(f'if-chain-{size}', if_chain(size)) for size in sizes]
     made += [(f'borrow-chain-{size}', borrow_chain(size)) for size in sizes]
