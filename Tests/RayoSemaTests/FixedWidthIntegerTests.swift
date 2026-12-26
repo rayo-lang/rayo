@@ -20,9 +20,9 @@ struct FixedWidthIntegerTests {
         #expect(covered == [belowMinimum, aboveMaximum])
     }
 
-    @Test func `a literal past UInt64's maximum doesn't fit in 64 bits, and a negative one doesn't fit in a UInt64`() {
+    @Test func `a literal past UInt64's maximum, and a negative one, don't fit in a UInt64`() {
         let (codes, covered) = codesAndCoverage(inMain: "let a: UInt64 = -1\nlet b: UInt64 = 18446744073709551616")
-        #expect(codes == [.literalDoesntFit(type: "UInt64"), .literalExceeds64Bits])
+        #expect(codes == [.literalDoesntFit(type: "UInt64"), .literalDoesntFit(type: "UInt64")])
         #expect(covered == ["-1", "18446744073709551616"])
     }
 

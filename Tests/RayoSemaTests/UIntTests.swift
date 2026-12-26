@@ -111,8 +111,8 @@ struct UIntTests {
         #expect(ErrorCode.literalDoesntFit(type: "UInt").message == "the literal doesn't fit in a UInt")
     }
 
-    @Test func `a literal above UInt.max doesn't fit in 64 bits`() {
-        #expect(errors(mainSource("let u: UInt = 18446744073709551616")) == [.literalExceeds64Bits])
+    @Test func `a literal above UInt.max doesn't fit in a UInt`() {
+        #expect(errors(mainSource("let u: UInt = 18446744073709551616")) == [.literalDoesntFit(type: "UInt")])
     }
 
     @Test(arguments: ["+", "-", "*", "/", "%", "<", "<=", ">", ">=", "==", "!="])

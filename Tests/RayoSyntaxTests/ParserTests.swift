@@ -440,6 +440,7 @@ struct ParserErrorTests {
     @Test(arguments: [
         ("func f(_ a: [of Int]) {}", ErrorCode.missingArrayCount(found: .token("of"))),
         ("func f(_ a: [-1 of Int]) {}", .missingArrayCount(found: .token("-"))),
+        ("func f(_ a: [18446744073709551616 of Int]) {}", .literalExceeds64Bits),
         ("func f(_ a: [2 Int]) {}", .missingArrayOf(found: .token("Int"))),
         ("func f(_ a: [2 of]) {}", .missingType(found: .token("]"))),
         ("func f(_ a: [2 of Int) {}", .unclosedArrayType(found: .token(")"))),

@@ -73,7 +73,7 @@ private extension ExprKind {
 /// The syntax of an expression, including any operands or nested expressions.
 public indirect enum ExprKind: Sendable {
     /// The magnitude of the digits before the checker applies any unary minus.
-    case intLiteral(UInt64)
+    case intLiteral(IntegerMagnitude)
     /// The digits before the checker applies any unary minus, as the token holds them.
     case floatLiteral(String)
     /// A literal `true` or `false`.

@@ -878,8 +878,11 @@ struct ExpressionChecker {
     ) -> TypedPlace {
         // An integer literal is known as the program is checked, so one past the array's end is an error here; any
         // other index is checked as the program runs. The element still has a meaning, the trap that index would
-        // reach as the program runs, so the error leaves the body's meaning whole.
-        if case .integerLiteral(let value, _) = index.kind, value >= count {
+        // reach as the program runs, so the error leaves the body's meaning whole. A literal that a UInt can't hold was
+        // reported.
+        if case .integerLiteral(let value, let type) = index.kind,
+           type.literalRange?.contains(value) == true,
+           value >= count {
             let array = typeName(of: .array(count: copy count, element: copy element))
             errors.reportKeepingMeaning(.indexOutOfRange(index: UInt64(value), type: array), at: index.range)
         }
