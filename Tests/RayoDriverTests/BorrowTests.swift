@@ -48,6 +48,45 @@ struct BorrowTests {
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "9\n2\n", errors: ""))
     }
 
+    // Each array fills its own slot, and `last` could take over one that no longer lived. The calls recurse so that
+    // they stay calls in release.
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `a 'ref let' of an 'if' reads the place of the branch that ran after later locals are made`(mode: [String]) {
+        let source = """
+            func main() {
+                print(picked(true, 3))
+                print(picked(false, 3))
+            }
+            func picked(_ first: Bool, _ depth: Int) -> Int {
+                if depth > 5 { return picked(first, depth - 1) + 1 }
+                let a = filled(1, depth)
+                let b = filled(2, depth)
+                ref let either = if first { &a } else { &b }
+                let last = filled(100, depth)
+                let sum = total(last, depth)
+                return total(either, depth) * 1000 + sum
+            }
+            func filled(_ n: Int, _ depth: Int) -> Numbers {
+                if depth > 0 {
+                    let numbers = filled(n, depth - 1)
+                    if numbers.all[0] == 77 { print(1) }
+                    return consume numbers
+                }
+                return Numbers(all: .init(repeating: n))
+            }
+            func total(_ numbers: &Numbers, _ depth: Int) -> Int {
+                if depth > 0 {
+                    let sum = total(numbers, depth - 1)
+                    if sum == 77 { print(2) }
+                    return sum
+                }
+                return numbers.all[3] + numbers.all[7]
+            }
+            struct Numbers(let all: [64 of Int])
+            """
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "2200\n4200\n", errors: ""))
+    }
+
     // The callee's frame is gone once `main` reads through the address, so only the caller's own place holds the 9.
     @Test(arguments: [["--debug"], ["--release"]], [
         """

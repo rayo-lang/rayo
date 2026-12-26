@@ -55,7 +55,9 @@ struct EffectTests {
         #expect(active.capacity == 8)
         #expect(active[AccessID(index: 3)] == nil)
         #expect(active.addressedLocals == [local])
-        #expect(active.local(usedBy: .end(AccessID(index: 7))) == local)
+        var used: [LocalID] = []
+        active.forEachLocal(usedBy: .end(AccessID(index: 7))) { used.append($0) }
+        #expect(used == [local])
         #expect(empty.addressedLocals.isEmpty)
     }
 

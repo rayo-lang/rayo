@@ -29,7 +29,7 @@ struct LocalUseState: DataflowState {
         locals.ids(notIn: other.locals)
     }
 
-    /// Takes the state across `effect`, where `uses` says which local each effect in the function uses.
+    /// Takes the state across `effect`, where `uses` says which locals each effect in the function uses.
     mutating func apply(_ effect: consuming Effect, in uses: borrowing BodyAccesses) {
         switch effect {
         // A declaration starts its local's life, and a retirement ends it, so no code before either uses the life
@@ -48,10 +48,7 @@ struct LocalUseState: DataflowState {
             .depend,
             .exit,
             .otherTargetRead:
-            guard let local = uses.local(usedBy: effect) else {
-                return
-            }
-            locals.insert(local)
+            uses.forEachLocal(usedBy: effect) { locals.insert($0) }
         }
     }
 }

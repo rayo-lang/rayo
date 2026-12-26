@@ -234,6 +234,65 @@ struct LocalRetirementTests {
             """)
     }
 
+    @Test func `each local that a branch lends a 'ref let' retires once the 'ref let' is last used`() throws {
+        // `r` names `a` or `b`, so both live until `r` is read, though `z` is made in between.
+        let source = """
+            func main() { f(true) }
+            func f(_ c: Bool) {
+                let a = 1
+                let b = 2
+                ref let r = if c { &a } else { &b }
+                let z = 3
+                g(r, z)
+            }
+            """
+        #expect(try ended("f(_: Bool)", in: source) == """
+            func "main.f(_: Bool)"(_: Bool) -> Void {
+              param %0 c: Bool
+              let %1 a: Int
+              let %2 b: Int
+              ref %3 r: Int
+              let %4 z: Int
+            bb0:
+              declare %1
+              %1 = operand 1
+              declare %2
+              %2 = operand 2
+              declare %3
+              branch read %0, bb1, bb2
+            bb1:
+              begin a0 read %1
+              %3 = call builtin ptr(to: &Int)(a0)
+              depend %3 on a0
+              goto bb4
+            bb2:
+              begin a1 read %2
+              %3 = call builtin ptr(to: &Int)(a1)
+              depend %3 on a1
+              goto bb5
+            bb3:
+              declare %4
+              %4 = operand 3
+              begin a2 read *%3
+              retire %3
+              begin a3 read %4
+              _ = call "main.g(_: &Int, _: &Int)"(a2, a3)
+              end a3
+              retire %4
+              end a2
+              retire %1
+              retire %2
+              return
+            bb4:
+              end a0
+              goto bb3
+            bb5:
+              end a1
+              goto bb3
+            }
+            """)
+    }
+
     @Test func `a local that no declaration starts never retires`() throws {
         // A parameter holds its argument from the start, so only the access that lends it ends.
         let source = """
