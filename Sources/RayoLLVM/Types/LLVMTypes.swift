@@ -49,13 +49,21 @@ struct LLVMTypes {
             void
         case .named(.structure(let id)):
             llvmStruct(id).anyType
-        // An LLVM array's elements lie end to end, as each element type's size apart, which is its layout's size.
         case .array(let count, let element):
-            maker.arrayType(of: llvmType(element), count: count)
+            llvmArray(of: count, element)
         // A pointer is one address, whatever it points to.
         case .pointer:
             maker.pointerType
         }
+    }
+
+    /// The LLVM type that holds an array of `count` values of `element`. Its elements lie end to end, as each element
+    /// type's size apart, which is its layout's size.
+    private func llvmArray(of count: borrowing Int, _ element: borrowing RayoType) -> AnyType {
+        // LLVM walks each element of a value it loads whole, so elements that take no memory are left out. An
+        // element's address comes from its own type and index, and needs none of them.
+        let takesMemory = table.layout(of: element).size > 0
+        return maker.arrayType(of: llvmType(copy element), count: takesMemory ? copy count : 0)
     }
 
     /// The LLVM type that holds a value of the struct or enum `id`. The first ask makes it.
