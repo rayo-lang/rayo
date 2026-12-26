@@ -16,14 +16,16 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(4, error: "expected digits after '{prefix}'")
     case missingDigits(prefix: String)
 
-    /// The literal is an array's count. Any other one takes a type, and the error names that.
-    @Code(5, error: "the integer literal doesn't fit in 64 bits")
-    case literalExceeds64Bits
+    // 5 is a parsing error's.
 
     @Code(6, error: "a '_' goes only between two digits")
     case misplacedDigitSeparator
 
     // MARK: Parsing
+
+    /// The literal is an array's count. Any other one takes a type, and the error names that.
+    @Code(5, error: "the integer literal doesn't fit in 64 bits")
+    case literalExceeds64Bits
 
     @Code(101, error: "unexpected character '{character}'")
     case unexpectedCharacter(character: String)
