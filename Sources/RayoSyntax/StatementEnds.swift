@@ -28,8 +28,8 @@ enum StatementEnds {
                 if let previous = result.last, continuesLine(previous) {
                     continue
                 }
-                // A line that starts with `.`, `->`, `{`, `else`, or a binary operator other than `-` joins the line
-                // above; a `-` there starts a negation.
+                // A line that starts with `.`, `->`, `{`, `else`, `where`, or a binary operator other than `-` joins
+                // the line above; a `-` there starts a negation.
                 if index + 1 < raw.count, joinsLine(raw[index + 1]) {
                     continue
                 }
@@ -73,8 +73,9 @@ enum StatementEnds {
         case .punct(let punct):
             punct.binaryOperator != nil || punct.rangeOperator != nil || [.dot, .arrow, .lbrace].contains(punct)
 
-        // An `else` goes on from the `if` above it.
-        case .keyword(.else):
+        // An `else` goes on from the `if` above it, and a `where` from the subject or the pattern above it.
+        case .keyword(.else),
+            .keyword(.where):
             true
 
         // Any other token begins a statement.
