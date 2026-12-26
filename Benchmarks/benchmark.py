@@ -83,7 +83,8 @@ class Program(typing.NamedTuple):
 
     @property
     def stops(self):
-        """The points rayoc reaches with the program. Where it doesn't parse, no stage after parsing has work to do."""
+        """The points the program is measured at. One that doesn't parse is there to measure how the parser recovers, so
+        only `parse` measures it."""
         return [stop for stop, _ in STOP_POINTS] if self.parses else ['parse']
 
     @property

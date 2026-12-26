@@ -95,7 +95,7 @@ Each benchmark runs `rayoc` to one stop point over one program, and is named `st
 - `small-functions-M` is a `main` that prints the result of a call to each of M functions, each summing in a loop, so each adds the same small body: 11 M + 2 lines.
 - `nested-structs-N` is an empty `main` and a chain of N structs, each but the first holding the one before it: N + 2 lines.
 - `small-functions-30-files-M` splits the source of `small-functions-M` across 30 files at function boundaries. One invocation checks all files together. This workload runs for sizes of at least 30.
-- `failed-parameters-P` is a function whose P parameters each fail to parse, so the parser recovers P times in one list: 1 line. Only `parse` measures it, since no later stage has work to do.
+- `failed-parameters-P` is a function whose P parameters each fail to parse, so the parser recovers P times in one list: 1 line. Only `parse` measures it, since that recovery is what it is for.
 
 The default sizes are 200, 400, 800 and 1600. Each size sets M and D. Straight lines and nested structs use N = 5M, sums use T = 2M and failed parameters use P = 25M. Use `--sizes` to change them and `--stops` to select operations.
 

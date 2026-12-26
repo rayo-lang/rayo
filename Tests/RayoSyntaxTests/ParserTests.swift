@@ -76,6 +76,12 @@ struct ParserErrorTests {
             .missingParameterType(found: .token("{")), .missingParameterType(found: .token(")")),
             .missingCopiedName(found: .newline),
         ]),
+        ("func f(x: Int = ((1 +)) {\n    copy\n}", [
+            .missingExpression(found: .token(")")), .missingCopiedName(found: .newline),
+        ]),
+        ("enum E {\n    case a([2 of [Int]), c\n}\nfunc f() { copy }", [
+            .missingArrayCount(found: .token("Int")), .missingCopiedName(found: .token("}")),
+        ]),
         ("func f(x: Int y: Int = if true { 1 } else { 2 }) {\n    copy\n}", [
             .unclosedParameters(found: .token("y")), .missingCopiedName(found: .newline),
         ]),
