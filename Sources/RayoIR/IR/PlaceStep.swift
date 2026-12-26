@@ -10,7 +10,7 @@ public enum PlaceStep: Hashable, Comparable, Sendable {
     /// A position within one case, after the match has selected it.
     case payload(EnumCaseID, Int)
     /// Steps into an array's element at an index the IR writes, which lies below the array's count.
-    case element(Int)
+    case element(UInt64)
     /// Steps into an array's element at the index a UInt local holds, which lies below the array's count: an `index`
     /// operation that stored it checked it, or a loop counts up to the count with it.
     case elementAt(LocalID)

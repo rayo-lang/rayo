@@ -11,10 +11,13 @@ public struct Layout: Hashable, Sendable {
 
     /// The layout of an array of `count` values laid out as this one, or nil where its size doesn't fit in an Int.
     /// The values lie end to end, each at its index times this size, which is a multiple of the alignment, so each
-    /// value is aligned.
-    func array(of count: Int) -> Layout? {
-        let (size, overflowed) = count.multipliedReportingOverflow(by: size)
-        return overflowed ? nil : Layout(size: size, alignment: alignment)
+    /// value is aligned. Values that take no memory fit whatever their count.
+    func array(of count: borrowing UInt64) -> Layout? {
+        let (bytes, overflowed) = count.multipliedReportingOverflow(by: UInt64(size))
+        guard !overflowed, let size = Int(exactly: bytes) else {
+            return nil
+        }
+        return Layout(size: size, alignment: alignment)
     }
 
     /// The first multiple of `alignment` at or after `offset`, or nil where an Int can't hold it.

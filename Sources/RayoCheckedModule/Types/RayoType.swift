@@ -6,7 +6,7 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
     /// A type the program declares by name, such as a struct.
     case named(TypeID)
     /// `[count of element]`: `count` values of the element's type, which lie end to end.
-    case array(count: Int, element: RayoType)
+    case array(count: UInt64, element: RayoType)
     /// `*pointee`: the address of a value of the pointee's type, which the compiler doesn't track.
     case pointer(RayoType)
 

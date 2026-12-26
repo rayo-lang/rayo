@@ -64,6 +64,7 @@ private let signatures = """
         move(&p, to: mutable buffer)
         swap(mutable p, mutable q)
         g([1, 2], [3, 4], unsafe ptr(to: ints))
+        e(.init(repeating: []))
         make()
         Pair.make()
         Pair.make(a: 1)
@@ -112,6 +113,7 @@ private let signatures = """
     func h(_ x: Double) {}
     func swap(_ x: mutable &Pair, _ y: mutable &Pair) {}
     func g(_ x: [2 of Int], _ y: [2 of Int], _ z: *[2 of Int]) {}
+    func e(_ x: [18446744073709551615 of [0 of Int]]) {}
     """
 
 @Suite("The symbol each Rayo function is emitted under")
@@ -219,6 +221,11 @@ struct MangledSymbolTests {
         (
             "main.g(_: [2 of Int], _: [2 of Int], _: *[2 of Int])",
             ".Y4mainF1g0N3std5ArrayINB9_3IntEK2_EE0B8_0NB9_7PointerIB8_EEE",
+        ),
+        // An array whose elements take no memory may have as many as a UInt counts.
+        (
+            "main.e(_: [18446744073709551615 of [0 of Int]])",
+            ".Y4mainF1e0N3std5ArrayINB9_5ArrayINB9_3IntEK0_EEK18446744073709551615_EEE",
         ),
         // A static function is spelled after its struct, which a parameter of its type refers back to.
         ("main.Pair.make(a: Int)", ".YN4main4PairES4make1aN3std3IntEE"),

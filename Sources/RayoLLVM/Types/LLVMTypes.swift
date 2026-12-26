@@ -59,7 +59,7 @@ struct LLVMTypes {
 
     /// The LLVM type that holds an array of `count` values of `element`. Its elements lie end to end, as each element
     /// type's size apart, which is its layout's size.
-    private func llvmArray(of count: borrowing Int, _ element: borrowing RayoType) -> AnyType {
+    private func llvmArray(of count: borrowing UInt64, _ element: borrowing RayoType) -> AnyType {
         // LLVM walks each element of a value it loads whole, so elements that take no memory are left out. An
         // element's address comes from its own type and index, and needs none of them.
         let takesMemory = table.layout(of: element).size > 0
@@ -149,7 +149,7 @@ struct LLVMTypes {
 
     /// The scalars of an array of `count` values of `element`, each element's in turn and lying inside its element, or
     /// nil where they are more than a small value's.
-    private func smallValueScalars(ofArrayOf count: borrowing Int, _ element: consuming RayoType) -> [Scalar]? {
+    private func smallValueScalars(ofArrayOf count: borrowing UInt64, _ element: consuming RayoType) -> [Scalar]? {
         // An array of no elements holds nothing, however large its element is.
         guard count > 0 else {
             return []
@@ -166,7 +166,7 @@ struct LLVMTypes {
         }
 
         // List each element's scalars only where they all fit, since the count may be in the billions.
-        guard count <= Self.smallValueScalarLimit / elementScalars.count else {
+        guard count <= UInt64(Self.smallValueScalarLimit / elementScalars.count) else {
             return nil
         }
         return (0..<count).flatMap { index in
@@ -255,7 +255,7 @@ struct LLVMTypes {
 
         // The bytes that pad the end, if there are any, hold nothing.
         if layout.endPadding > 0 {
-            elements.append(maker.arrayType(of: int8, count: layout.endPadding))
+            elements.append(maker.arrayType(of: int8, count: UInt64(layout.endPadding)))
         }
         return elements
     }
@@ -264,7 +264,7 @@ struct LLVMTypes {
     private func byteRuns(from starts: borrowing [Int], upTo end: consuming Int) -> [any TypeHandle] {
         // Each run ends where the next one starts.
         let bounds = copy starts + [end]
-        return zip(bounds, bounds.dropFirst()).map { maker.arrayType(of: int8, count: $1 - $0) }
+        return zip(bounds, bounds.dropFirst()).map { maker.arrayType(of: int8, count: UInt64($1 - $0)) }
     }
 }
 

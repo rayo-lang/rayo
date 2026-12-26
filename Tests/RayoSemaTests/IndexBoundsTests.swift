@@ -1,8 +1,10 @@
 import Testing
 
-/// A struct that holds an array, and functions that give an index and borrow an Int, which the bodies below use.
+/// A struct that holds an array, one that holds nothing, and functions that give an index and take an Int, which the
+/// bodies below use.
 private let declarations = """
     struct Enemy(var slots: [2 of Int])
+    struct Mark
     func five() -> UInt { 5 }
     func take(_ n: Int) {}
     """
@@ -34,6 +36,10 @@ struct IndexBoundsTests {
             "var grid = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]\ngrid[3][0] -= 1\ntake(grid[0][0])",
             "3:6: error[E0274]: index 3 is out of range for a [3 of [3 of Int]]",
         ),
+        (
+            "var a: [18446744073709551615 of Mark] = .init(repeating: Mark())\na[18446744073709551615] = Mark()",
+            "3:3: error[E0274]: index 18446744073709551615 is out of range for a [18446744073709551615 of Mark]",
+        ),
     ])
     func `an integer literal index outside the array is an error, read or assigned, at any depth`(
         body: String, expected: String,
@@ -46,6 +52,7 @@ struct IndexBoundsTests {
         "var grid = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]\ngrid[2][2] = 0\ntake(grid[0][0] + grid[2][2])",
         "let a = [1, 2, 3]\nlet i: UInt = 5\ntake(a[i])",
         "let a = [1, 2, 3]\ntake(a[five()])\ntake(a[2 + 3])",
+        "var a: [18446744073709551615 of Mark] = .init(repeating: Mark())\na[18446744073709551614] = Mark()",
     ])
     func `an index in range, or one not written as a literal, compiles`(body: String) {
         #expect(errorLines(body) == [])

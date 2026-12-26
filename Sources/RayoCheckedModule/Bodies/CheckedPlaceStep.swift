@@ -10,5 +10,5 @@ public enum CheckedPlaceStep: Sendable {
     /// Steps into an array's element, at the index a UInt value gives, which must lie below the array's count. A UInt
     /// literal index always does, since checking reports one that doesn't. The source names the place the step leads
     /// to at `range`, from the root through the `]`.
-    case element(index: CheckedExpr, count: Int, range: SourceLocation)
+    case element(index: CheckedExpr, count: UInt64, range: SourceLocation)
 }
