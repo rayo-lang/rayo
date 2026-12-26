@@ -64,11 +64,17 @@ struct MoveTests {
                 }
                 var u = wide()
                 print(u.finish(grow(mutable u)))
+                var x = wide()
+                let turned = (unsafe {
+                    print(x.count)
+                    consume x
+                }).turned(grow(mutable x), x.count)
+                print(turned.hit.damage * 10 + turned.count)
             }
             """
         // Each `show` prints a count, a damage, then the four others.
         let shown = [[5, 1, 6, 2, 3, 4], [1, 1, 5, 7, 8, 9]].joined()
-        let output = (shown + [2, 22, 22]).map { "\($0)\n" }.joined()
+        let output = (shown + [2, 22, 22, 1, 22]).map { "\($0)\n" }.joined()
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: output, errors: ""))
     }
 }

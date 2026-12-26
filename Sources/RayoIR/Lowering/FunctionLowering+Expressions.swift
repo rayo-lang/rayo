@@ -123,8 +123,8 @@ extension FunctionLowering {
             shortCircuit(left, right, decidedWhenLeftIs: true, range: expr.range)
         // Any other value, an `if`, a match, a copy or a consume included, is computed into a temporary, from where it
         // is read. So a copy is made, and a move made, where the source writes it: a later operand that changes the
-        // copied place leaves the copy as it was, and one that uses the consumed place finds it moved. A place that a
-        // branch lends is read where it lies.
+        // copied place leaves the copy as it was, and one that uses the consumed place finds it moved. Only an argument
+        // that a call takes is moved later, as the call begins. A place that a branch lends is read where it lies.
         case .copy,
             .consume,
             .discriminant,
@@ -347,15 +347,21 @@ extension FunctionLowering {
     }
 
     /// Evaluates `value`, which a call takes, to the operand that gives it to the call. Where `value` consumes a place,
-    /// the call itself moves the value out, so the arguments after it still find it there.
+    /// or is a block that ends in doing so, the call itself moves the value out, so the arguments after it still find
+    /// it there. An `if` or a match has the branch that runs move its value into a temporary at once.
     private mutating func taken(
         _ value: borrowing CheckedExpr,
         readBeforeChanges changesFollow: consuming Bool,
     ) -> Operand {
-        guard case .consume(let place) = value.kind else {
+        switch value.kind {
+        case .consume(let place):
+            return .move(self.place(of: place), at: value.range)
+        case .block(let statements, let result?):
+            lower(statements)
+            return taken(result, readBeforeChanges: changesFollow)
+        default:
             return taking(operand(of: value, readBeforeChanges: changesFollow))
         }
-        return .move(self.place(of: place), at: value.range)
     }
 
     /// Lowers `expr`, an `if` or a match, computing the value of the branch that runs into `destination` as
@@ -531,6 +537,18 @@ private extension CheckedExpr {
             false
         }
     }
+
+    /// Whether the expression consumes a place, or is a block that ends in doing so.
+    var endsInConsume: Bool {
+        switch kind {
+        case .consume:
+            true
+        case .block(_, let value):
+            value?.endsInConsume == true
+        default:
+            false
+        }
+    }
 }
 
 /// A call's argument once it is evaluated, before the call's accesses begin: what the call passes for it.
@@ -557,14 +575,11 @@ private extension CheckedArgument {
     var changesPlaceAsCallBegins: Bool {
         switch self {
         case .mutable:
-            return true
+            true
         case .owned(let value):
-            guard case .consume = value.kind else {
-                return false
-            }
-            return true
+            value.endsInConsume
         case .borrowed:
-            return false
+            false
         }
     }
 }

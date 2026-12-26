@@ -57,6 +57,16 @@ struct TakenArgumentTests {
         #expect(try errors(inMain: call) == [])
     }
 
+    // An `unsafe` block hands its position to its last expression, so the call takes what the block ends in.
+    @Test(arguments: [
+        "_ = take(unsafe {\n        let n = 1\n        show(n)\n        consume p\n    }, p.count)",
+        "_ = (unsafe {\n        let n = 1\n        show(n)\n        consume p\n    }).finish(grow(mutable p))",
+        "_ = take(unsafe {\n        let q = make(2)\n        consume q\n    }, p.count)",
+    ])
+    func `a call takes the place that an 'unsafe' block ends in consuming as it begins`(call: String) throws {
+        #expect(try errors(inMain: call) == [])
+    }
+
     @Test func `a value that a later argument gives the place is the one that the call takes`() throws {
         let body = "_ = take(consume p, unsafe {\n        p.count = 2\n        1\n    })\n    _ = p.count"
         #expect(try errors(inMain: body) == ["7:9: error[E0302]: 'p' was moved", "3:14: note: moved here"])
