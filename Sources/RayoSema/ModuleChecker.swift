@@ -788,7 +788,7 @@ final class ModuleChecker {
             let statements = body.receiverUse + body.statements(returning: returned)
             return BodyCheck(
                 result: bodyResult(of: signature, returning: returned),
-                body: CheckedBody(locals: body.locals, statements: statements)
+                body: finished(body, of: statements)
             )
         }
 
@@ -797,8 +797,18 @@ final class ModuleChecker {
         reportMissingReturn(from: block, as: signature, following: body.reachability)
         return BodyCheck(
             result: signature.result.type,
-            body: CheckedBody(locals: body.locals, statements: statements)
+            body: finished(body, of: statements)
         )
+    }
+
+    /// The body of `statements`, which `checker` checked. Reports the places that its blocks lend past their ends.
+    private func finished(_ checker: borrowing BodyChecker, of statements: consuming [CheckedStmt]) -> CheckedBody {
+        // A body with an error may lack the statement that a place's block or its use would come from.
+        let body = CheckedBody(locals: checker.locals, statements: statements)
+        if !errors.bodies.isCheckingTaintedBody {
+            EndedPlaceChecker.check(body, in: self)
+        }
+        return body
     }
 
     /// `returned`, the single expression the body of the function that `signature` declares returns, or nil where

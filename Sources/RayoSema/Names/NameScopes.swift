@@ -15,9 +15,6 @@ final class NameScopes {
     private(set) var selfParameter: LocalID?
     /// The body's locals, indexed by `LocalID`.
     private(set) var locals: [CheckedLocal] = []
-    /// Whether the block that declares each local, or the parameters' scope for a parameter, hasn't ended yet,
-    /// indexed by `LocalID`.
-    private var localsInScope: [Bool] = []
     /// What a statement lends with `&` to each local that names a part of it.
     private var sharedSubjects: [LocalID: SharedSubject] = [:]
     /// What each name in scope stands for in the innermost block that declares it.
@@ -63,17 +60,8 @@ final class NameScopes {
     /// stood for before the block.
     func leaveBlock() {
         for declaration in blocks.removeLast().reversed() {
-            if case .local(let local) = declaration.declared {
-                localsInScope[local.index] = false
-            }
             entries[declaration.name] = declaration.hidden
         }
-    }
-
-    /// Whether `local` is in scope here: the block that declares it, the parameters' scope for a parameter, hasn't
-    /// ended yet.
-    func isInScope(_ local: LocalID) -> Bool {
-        localsInScope[local.index]
     }
 
     /// Looks `name`, written at `range`, up in the scopes the body sees, the nearest first, as `use` uses it. A name
@@ -313,7 +301,6 @@ final class NameScopes {
         // Add the local to the body's, under its name in the innermost block.
         let local = LocalID(index: locals.count)
         locals.append(CheckedLocal(name: name, type: type, kind: kind, range: range))
-        localsInScope.append(true)
         declareInInnermostBlock(name, as: .local(local))
         return local
     }

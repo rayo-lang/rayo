@@ -76,9 +76,9 @@ struct BindingChecker {
             return nil
         }
 
-        // Report what this kind of binding can't hold of its value.
-        if let value = declared.value {
-            checkHolding(value, in: binding, declaredWith: kind)
+        // A `ref var` with a value is reported as unsupported.
+        if kind == .refVar, declared.value != nil {
+            errors.report(.unsupportedReferenceVar, at: binding.identifier.location)
         }
 
         // Declare the local, and give it its value.
@@ -106,37 +106,6 @@ struct BindingChecker {
             kind: kind,
             at: binding.identifier.location,
         )
-    }
-
-    /// Reports what `binding`, declared with `kind`, can't hold of `value`, the value it is given, beyond what the
-    /// value's position reported.
-    private func checkHolding(
-        _ value: CheckedExpr,
-        in binding: Binding,
-        declaredWith kind: LocalBindingKind,
-    ) {
-        switch kind {
-        // A `let` or `var` owns its value, which its position took as it can.
-        case .let, .var:
-            break
-
-        // A `ref let` refers to a place, which each branch of its value gives, as its position reported, and one that
-        // lasts as long as the `ref let` does.
-        case .refLet:
-            reportEndedPlaces(of: value, referredToBy: binding.name)
-
-        case .refVar:
-            errors.report(.unsupportedReferenceVar, at: binding.identifier.location)
-        }
-    }
-
-    /// Reports each place that `value` hands the `ref let` called `binding` in a local out of scope here: one that a
-    /// branch of an `if` declares, which ends with the branch while the `ref let` lives on.
-    private func reportEndedPlaces(of value: CheckedExpr, referredToBy binding: String) {
-        for handed in value.handedPlaces where !names.isInScope(handed.local) {
-            let place = expressions.module.diagnosticText(at: handed.place.range)
-            errors.report(.referenceOutlivesPlace(binding: binding, place: place), at: handed.place.range)
-        }
     }
 
     /// Checks `binding`'s type annotation and value, which a declaration of `kind` gives the local it declares, and
@@ -262,46 +231,6 @@ private extension LocalBindingKind {
             .referenceDeclaration
         case .refVar:
             .mutableReferenceDeclaration
-        }
-    }
-}
-
-/// A place rooted in a local that a value hands its position to, and that local. The local is the one the place's
-/// root names, kept apart so that the code that uses it needn't find it in a root that could be a temporary.
-private struct HandedPlace {
-    var local: LocalID
-    var place: CheckedPlace
-}
-
-private extension CheckedExpr {
-    /// The places rooted in a local that the value hands its position to, in source order: the value itself, where it
-    /// is such a place, and otherwise those of the value a block or each branch of an `if` or a match ends in, since
-    /// each hands its position to that value. A place in a temporary's own storage is left out, since the temporary
-    /// dies with its statement, and so whatever receives the value owns it.
-    var handedPlaces: [HandedPlace] {
-        switch kind {
-        case .place(let place, _):
-            place.local.map { [HandedPlace(local: $0, place: place)] } ?? []
-        case .if(_, let then, let otherwise):
-            [then, otherwise].flatMap { $0.value?.handedPlaces ?? [] }
-        case .match(let match):
-            match.arms.flatMap { $0.body.value?.handedPlaces ?? [] }
-        case .block(_, let value):
-            value?.handedPlaces ?? []
-        case .integerLiteral,
-            .floatLiteral,
-            .boolLiteral,
-            .copy,
-            .consume,
-            .arrayCount,
-            .discriminant,
-            .unary,
-            .binary,
-            .shortCircuit,
-            .call,
-            .arrayLiteral,
-            .filledArray:
-            []
         }
     }
 }
