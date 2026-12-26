@@ -173,7 +173,7 @@ private let statementEffects = [
             static if target.platform == .macOS && target.platform == .linux { _ = x } else { _ = x }
             """,
         fromEnd: 1,
-        effects: ["other_target_read %0"],
+        effects: ["keep_in_use %0"],
     ),
     // A loop's first pass is block 1, and the code after the loop block 3.
     StatementEffects(
@@ -250,8 +250,8 @@ private func effectText(_ effect: consuming Effect) -> String {
         "retire %\(local.index)"
     case .exit:
         "exit"
-    case .otherTargetRead(let local):
-        "other_target_read %\(local.index)"
+    case .keepInUse(let local):
+        "keep_in_use %\(local.index)"
     }
 }
 

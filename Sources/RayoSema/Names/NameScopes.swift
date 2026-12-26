@@ -299,10 +299,25 @@ final class NameScopes {
         }
 
         // Add the local to the body's, under its name in the innermost block.
-        let local = LocalID(index: locals.count)
-        locals.append(CheckedLocal(name: name, type: type, kind: kind, range: range))
+        let local = add(CheckedLocal(name: name, type: type, kind: kind, range: range))
         declareInInnermostBlock(name, as: .local(local))
         return local
+    }
+
+    /// Adds a hidden local of `type` and `kind` to the body, which holds the subject that the source writes at `range`.
+    /// It has no name, so no lookup finds it and no error can name it.
+    func addHidden(
+        _ type: consuming RayoType,
+        kind: consuming LocalKind,
+        at range: consuming SourceLocation,
+    ) -> LocalID {
+        add(CheckedLocal(name: nil, type: type, kind: kind, range: range))
+    }
+
+    /// Adds `local` to the body's locals, and returns its number.
+    private func add(_ local: consuming CheckedLocal) -> LocalID {
+        locals.append(local)
+        return LocalID(index: locals.count - 1)
     }
 
     /// Declares `name` in the innermost block as a new local of `kind` for a value of `type`, which the source gives

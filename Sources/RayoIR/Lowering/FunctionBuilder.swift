@@ -40,13 +40,20 @@ struct FunctionBuilder: ~Copyable {
 
     /// Whether `local` is a reference that lowering added, to lead to a place that a branch lends.
     func isTemporaryReference(_ local: borrowing LocalID) -> Bool {
-        let made = locals[local.index]
-        return made.isReference && made.name == nil
+        if case .temporaryReference = locals[local.index] {
+            true
+        } else {
+            false
+        }
     }
 
-    /// Whether lowering made `local`, which no source names, to hold a value.
+    /// Whether `local`, which the source doesn't name, holds a value.
     func isTemporary(_ local: borrowing LocalID) -> Bool {
-        locals[local.index].name == nil
+        if case .temporary = locals[local.index] {
+            true
+        } else {
+            false
+        }
     }
 
     mutating func newBlock() -> BlockID {

@@ -75,6 +75,21 @@ struct ArrayLoopLoweringTests {
         try expectLowering(of: source, toMatch: "for-returned-values", seeing: standInPrelude)
     }
 
+    @Test func `a loop that never ends keeps in use the subject of each loop around it`() throws {
+        let source = """
+            func main() {
+                var grid = [[1, 2], [3, 4]]
+                grid[0][0] = 5
+                for row in &grid {
+                    for _ in copy row {
+                        while true {}
+                    }
+                }
+            }
+            """
+        try expectLowering(of: source, toMatch: "for-around-endless-loop", seeing: standInPrelude)
+    }
+
     @Test(arguments: ["&a", "mutable a", "consume a", "copy a", "[4, 5]"])
     func `a loop over an array checks no index`(subject: String) throws {
         let source = "func main() {\nvar a = [1, 2]\na[0] = 3\nfor n in \(subject) { print(n) }\n}"

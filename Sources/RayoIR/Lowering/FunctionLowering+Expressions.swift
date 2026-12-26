@@ -439,7 +439,7 @@ extension FunctionLowering {
         return .operand(taking(operand))
     }
 
-    /// Whether `operand` is the whole value of a temporary that lowering made.
+    /// Whether `operand` is the whole value of a temporary, or of a hidden local that owns a subject.
     func readsTemporary(_ operand: borrowing Operand) -> Bool {
         guard let place = operand.place, place.steps.isEmpty, let local = place.local else {
             return false

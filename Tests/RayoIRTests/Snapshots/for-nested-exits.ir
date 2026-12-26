@@ -20,9 +20,9 @@ bb0:
 
 func "main.f(_: [2 of [2 of Int]])"(_: [2 of [2 of Int]]) -> Int {
   param %0 grid: [2 of [2 of Int]] @2:10-2:14
-  ref %1 $subject1: [2 of [2 of Int]] @3:16-3:21
+  ref %1: [2 of [2 of Int]] @3:16-3:21
   ref %2 row: [2 of Int] @3:9-3:12
-  ref %3 $subject3: [2 of Int] @4:18-4:22
+  ref %3: [2 of Int] @4:18-4:22
   ref %4 n: Int @4:13-4:14
   temp %5: UInt
   temp %6: Bool

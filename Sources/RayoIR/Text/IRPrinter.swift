@@ -40,7 +40,8 @@ import RayoSource
 ///
 /// Each local, access and block is numbered by its ID, and a source range is written `line:column-line:column` after
 /// an `@`, and after `#` and its file's index where it lies in a file other than the compiled one. A local the source
-/// declares ends in where it declares its name. A statement's own range comes last on its line, after its
+/// declares ends in where it declares its name, and one that refers to a statement's subject, which has no name, in
+/// where the source writes the subject. A statement's own range comes last on its line, after its
 /// destination's and its operands'.
 public enum IRPrinter {
     /// `program` as text.
@@ -84,7 +85,7 @@ public enum IRPrinter {
         case .source(let name, let kind, let type, let range):
             "\(kind.keyword) %\(id) \(name): \(kind.spelling(of: type)) \(range.dumpText)"
         case .reference(let name, let referent, let lend, let range):
-            "\(lend == .shared ? "ref" : "ref var") %\(id) \(name): \(referent) \(range.dumpText)"
+            "\(lend == .shared ? "ref" : "ref var") %\(id)\(name.map { " \($0)" } ?? ""): \(referent) \(range.dumpText)"
         case .temporary(let type):
             "temp %\(id): \(type)"
         case .temporaryReference(let referent):
@@ -106,8 +107,8 @@ public enum IRPrinter {
             "end \(text(of: id))"
         case .depend(let place, let id):
             "depend \(text(of: place)) on \(text(of: id))"
-        case .otherTargetRead(let local):
-            "other_target_read %\(local.index)"
+        case .keepInUse(let local):
+            "keep_in_use %\(local.index)"
         case .drop(let elements, let range):
             "drop \(text(of: elements)) \(range.dumpText)"
         }

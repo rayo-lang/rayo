@@ -21,9 +21,51 @@ struct ArrayLoopTests {
         #expect(try errors(aroundShots: "for _ in \(subject) {}\nshots = makeShots()\nshow(shots[0])") == [])
     }
 
-    @Test(arguments: ["consume shots", "copy shots", "makeShots()"])
-    func `an array that a loop owns counts as read where a pass never ends`(subject: String) throws {
+    @Test(arguments: ["&shots", "mutable shots", "consume shots", "copy shots", "makeShots()"])
+    func `an array that a loop goes over counts as read where a pass never ends`(subject: String) throws {
         #expect(try errors(aroundShots: "show(shots[0])\nfor _ in \(subject) { while true {} }") == [])
+    }
+
+    @Test(arguments: ["_", "e"], [
+        "while true { shots[0].range += 1 }",
+        "shots[0].range += 1\nwhile true {}",
+        "while true { while true { shots[0].range += 1 } }",
+        "for _ in 0..<2 { while true { shots[0].range += 1 } }",
+        "for _ in [1, 2] { while true { shots[0].range += 1 } }",
+        "while true { if shots[0].range > 9 { while true { shots[0].range += 1 } } else { break } }",
+    ])
+    func `an array that a loop reads can't change in a pass that never ends`(name: String, body: String) throws {
+        // Read the element before the pass stops ending, so that only the loop still borrows the array.
+        let read = name == "e" ? "show(e)" : ""
+        let reported = try errors(aroundShots: "for \(name) in &shots {\n\(read)\n\(body)\n}")
+        #expect(reported.count == 2)
+        #expect(reported.first?.hasSuffix(
+            "error[E0313]: 'shots[0].range' can't change while 'shots' is borrowed",
+        ) == true)
+        #expect(reported.last == "4:10: note: borrowed here")
+    }
+
+    @Test(arguments: ["_", "e"])
+    func `an array that a loop changes can't be used in a pass that never ends`(name: String) throws {
+        let change = name == "e" ? "e.range = 1" : ""
+        let body = "for \(name) in mutable shots {\n\(change)\nwhile true { show(shots[0]) }\n}"
+        #expect(try errors(aroundShots: body) == [
+            "6:19: error[E0312]: 'shots[0]' can't be used while 'shots' is mutably borrowed",
+            "4:10: note: mutably borrowed here",
+        ])
+    }
+
+    @Test(arguments: ["&", "mutable "])
+    func `the elements that nested loops lend may be used in a pass that never ends`(mark: String) throws {
+        let use = mark == "&" ? "show(n)" : "n += 1; show(n)"
+        let body = """
+            var grid = [[1, 2], [3, 4]]
+            grid[0][0] = 5
+            for row in \(mark)grid {
+                for n in \(mark)row { while true { \(use) } }
+            }
+            """
+        #expect(try errors(aroundShots: "show(shots[0])\n\(body)") == [])
     }
 
     @Test(arguments: [
@@ -99,7 +141,7 @@ struct ArrayLoopTests {
             """
         #expect(try ended(in: source) == """
             func "main.main()"() -> Void {
-              let %0 $subject0: [2 of Int]
+              temp %0: [2 of Int]
               part %1 n: Int
               temp %2: UInt
               temp %3: Bool

@@ -2,13 +2,13 @@ main "main.main()"
 
 func "main.main()"() -> Void {
   var %0 a: [2 of Int] @2:9-2:10
-  ref var %1 $subject1: [2 of Int] @3:14-3:23
+  ref var %1: [2 of Int] @3:14-3:23
   ref var %2 n: Int @3:9-3:10
-  ref %3 $subject3: [2 of Int] @4:14-4:16
+  ref %3: [2 of Int] @4:14-4:16
   ref %4 n: Int @4:9-4:10
-  let %5 $subject5: [2 of Int] @5:14-5:23
+  let %5: [2 of Int] @5:14-5:23
   part %6 n: Int @5:9-5:10
-  let %7 $subject7: [2 of Int] @6:14-6:20
+  let %7: [2 of Int] @6:14-6:20
   bind %0 @2:9-2:10
     array: [2 of Int] @2:13-2:19
       integer 1: Int @2:14-2:15

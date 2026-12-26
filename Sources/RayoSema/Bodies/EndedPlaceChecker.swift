@@ -101,7 +101,9 @@ private extension EndedPlaceChecker {
         }
 
         // One that refers to a place ends when the place does.
-        let name = locals[local.index].name
+        guard let name = locals[local.index].name else {
+            preconditionFailure("a declaration names each reference that it makes")
+        }
         endDepths[local.index] = take(value, heldAt: depth) { checker, place in
             .referenceOutlivesPlace(binding: name, marks: checker.marks(of: place))
         }

@@ -40,7 +40,7 @@ struct LentValueTests {
             """
         #expect(try ended(in: source) == """
             func "main.main()"() -> Void {
-              ref %0 $subject0: State
+              ref %0: State
               ref %1 h: Hit
               temp %2: Scene
               temp %3: UInt8

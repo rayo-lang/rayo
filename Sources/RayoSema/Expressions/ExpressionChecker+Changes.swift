@@ -50,8 +50,13 @@ extension ExpressionChecker {
         to place: borrowing CheckedPlace,
         in local: consuming LocalID,
     ) -> ErrorCode? {
-        // A store may give a whole local its value, and the initialization check says which stores do.
+        // Only code that names a local changes it, so a hidden one never comes here.
         let declared = names[local]
+        guard let name = declared.name else {
+            preconditionFailure("no code changes a hidden local")
+        }
+
+        // A store may give a whole local its value, and the initialization check says which stores do.
         let isWhole = place.steps.isEmpty
         let isStore = change == .store
         let givesValue = isStore && isWhole
@@ -59,8 +64,8 @@ extension ExpressionChecker {
         // A part of what a `&` lends changes only where `mutable` lends it instead.
         if let subject = names.sharedSubject(lentTo: local) {
             return subject.canLendForChange
-                ? .changeThroughSharedSubject(name: declared.name, place: subject.text)
-                : .changeOfSharedPart(name: declared.name, place: subject.text)
+                ? .changeThroughSharedSubject(name: name, place: subject.text)
+                : .changeOfSharedPart(name: name, place: subject.text)
         }
 
         // Judge any other change by how the local is declared.
@@ -75,18 +80,18 @@ extension ExpressionChecker {
         case .parameter(.borrowed) where local == names.selfParameter:
             .changeOfSelfInPlainMethod
         case .parameter(.borrowed):
-            .changeOfBorrowedParameter(name: declared.name, type: typeName(of: declared.type))
+            .changeOfBorrowedParameter(name: name, type: typeName(of: declared.type))
         // A name that owns its part may change it in place, but no other value may replace it.
         case .ownedPart:
-            givesValue ? .reassignedPart(name: declared.name) : nil
+            givesValue ? .reassignedPart(name: name) : nil
         case .let where givesValue,
             .refLet where givesValue:
             nil
         // An assignment into a `let` names its parts, and any other change the `let` itself.
         case .let:
-            isStore ? .changeOfPartOfLet(name: declared.name) : .mutableOfLet(name: declared.name)
+            isStore ? .changeOfPartOfLet(name: name) : .mutableOfLet(name: name)
         case .refLet:
-            isWhole ? .mutableOfReferenceLet(name: declared.name) : .changeOfPartOfLet(name: declared.name)
+            isWhole ? .mutableOfReferenceLet(name: name) : .changeOfPartOfLet(name: name)
         }
     }
 
