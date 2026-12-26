@@ -311,13 +311,14 @@ extension FunctionLowering {
         _ arguments: borrowing [CheckedArgument],
         keepingAddresses keepsAddresses: consuming Bool,
     ) -> [CallArgument] {
-        // Save values before a later argument can mutate their storage.
-        let lendsForChange = arguments.contains(where: \.lendsForChange)
+        // Evaluate the arguments from left to right, saving each value whose place a later argument, or the call as it
+        // begins, may change.
+        let callChangesPlaces = arguments.contains(where: \.changesPlaceAsCallBegins)
         let changes = arguments.map(\.mayChangePlaces)
         let changesFollow = anyFollows(changes.span)
-        let evaluated = zip(arguments, changesFollow).map { evaluate($0, readBeforeChanges: $1 || lendsForChange) }
+        let evaluated = zip(arguments, changesFollow).map { evaluate($0, readBeforeChanges: $1 || callChangesPlaces) }
 
-        // Begin accesses only after evaluating all arguments from left to right.
+        // Begin the call's accesses, which are live as the call moves out the values it takes.
         return evaluated.map { argument in
             switch argument {
             case .value(let operand):
@@ -328,8 +329,9 @@ extension FunctionLowering {
         }
     }
 
-    /// Evaluates `argument`, and returns what the call passes for it, before the call's accesses begin. An owned
-    /// value is read at once where a later argument may change places; a lent place is the call's to reach.
+    /// Evaluates `argument`, and returns what the call passes for it, before the call begins. An owned value is read
+    /// at once where `changesFollow` before the call uses it. A place that is lent or consumed is only found here, and
+    /// is the call's to reach.
     private mutating func evaluate(
         _ argument: consuming CheckedArgument,
         readBeforeChanges changesFollow: consuming Bool,
@@ -338,10 +340,22 @@ extension FunctionLowering {
         case .borrowed(let value):
             .borrowing(operand(of: value))
         case .owned(let value):
-            .value(taking(operand(of: value, readBeforeChanges: changesFollow)))
+            .value(taken(value, readBeforeChanges: changesFollow))
         case .mutable(let place):
             .place(self.place(of: place), at: place.range, .modify)
         }
+    }
+
+    /// Evaluates `value`, which a call takes, to the operand that gives it to the call. Where `value` consumes a place,
+    /// the call itself moves the value out, so the arguments after it still find it there.
+    private mutating func taken(
+        _ value: borrowing CheckedExpr,
+        readBeforeChanges changesFollow: consuming Bool,
+    ) -> Operand {
+        guard case .consume(let place) = value.kind else {
+            return taking(operand(of: value, readBeforeChanges: changesFollow))
+        }
+        return .move(self.place(of: place), at: value.range)
     }
 
     /// Lowers `expr`, an `if` or a match, computing the value of the branch that runs into `destination` as
@@ -538,12 +552,19 @@ private enum EvaluatedArgument {
 }
 
 private extension CheckedArgument {
-    /// Whether the call lends a place for change for the argument, through an access that begins with the call.
-    var lendsForChange: Bool {
-        if case .mutable = self {
-            true
-        } else {
-            false
+    /// Whether the call changes a place for the argument as it begins: one it lends for change, or one that it moves
+    /// the argument's value out of.
+    var changesPlaceAsCallBegins: Bool {
+        switch self {
+        case .mutable:
+            return true
+        case .owned(let value):
+            guard case .consume = value.kind else {
+                return false
+            }
+            return true
+        case .borrowed:
+            return false
         }
     }
 }
