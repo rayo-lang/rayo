@@ -43,15 +43,25 @@ struct DefaultTypeOverloadTests {
         ("f(u)", "UInt"), ("p(u, u)", "UInt"),
         // A literal that only one overload takes picks it, though it isn't the literal's default type.
         ("h(5)", "UInt"),
-        // A remainder, which only an integer type has, wherever it stands in the value.
-        ("s(5 % 2)", "Int8"), ("s(-(5 % 2))", "Int8"), ("s(1 + 5 % 2)", "Int8"), ("s(5 % 2 * 3)", "Int8"),
-        // A negation of arithmetic, which only a signed type has, wherever it stands in the value.
-        ("t(-(1 + 2))", "Float"), ("t(1 + -(1 + 2))", "Float"),
     ])
     func `an untyped argument that several overloads fit calls the one that gives it its default type`(
         call: String, resultType: String,
     ) {
         let body = "let c = true\nlet u: UInt = 1\nlet result: \(resultType) = \(call)\n_ = c\n_ = u\n_ = result"
+        #expect(errors(mainSource(body) + "\n" + overloads) == [])
+    }
+
+    @Test(arguments: [
+        // A remainder, which only an integer type has, wherever it stands in the value.
+        ("s(5 % 2)", "Int8"), ("s(-(5 % 2))", "Int8"), ("s(1 + 5 % 2)", "Int8"), ("s(5 % 2 * 3)", "Int8"),
+        // A negation of arithmetic, which only a signed type has, wherever it stands in the value.
+        ("t(-(1 + 2))", "Float"), ("t(1 + -(1 + 2))", "Float"),
+    ])
+    func `an untyped argument calls the one overload whose type has every operator in it`(
+        call: String,
+        resultType: String,
+    ) {
+        let body = "let result: \(resultType) = \(call)\n_ = result"
         #expect(errors(mainSource(body) + "\n" + overloads) == [])
     }
 
