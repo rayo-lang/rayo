@@ -38,6 +38,11 @@ struct NewlineTests {
             ["if", "ready", "{", "start", "(", ")", "}", "else", "{", "wait", "(", ")", "}"])
     }
 
+    @Test func `a line that starts with 'where' joins the one above`() {
+        #expect(tokens("for e in xs\n    where e { f }") == ["for", "e", "in", "xs", "where", "e", "{", "f", "}"])
+        #expect(tokens("when e { .a\nwhere b {} }") == ["when", "e", "{", ".", "a", "where", "b", "{", "}", "}"])
+    }
+
     @Test func `a line that starts with '.' joins the one above`() {
         #expect(tokens("let hp = e\n    .hp") == ["let", "hp", "=", "e", ".", "hp"])
     }
