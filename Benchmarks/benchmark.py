@@ -66,7 +66,10 @@ PROGRAM_DESCRIPTIONS = [
     'branch borrowing the same let: 5 lines',
     'small-functions-M: a main that prints the result of a call to each of M functions, each summing in a loop: '
     '11 M + 2 lines',
-    'small-functions-30-files-M: the same source split across 30 files at function boundaries, for M >= 30',
+    'nested-structs-N: an empty main and a chain of N structs, each but the first holding the one before it: '
+    'N + 2 lines',
+    'small-functions-30-files-M: the source of small-functions-M split across 30 files at function boundaries, for '
+    'M >= 30',
 ]
 
 
@@ -186,10 +189,17 @@ func sum{n}(_ count: Int) -> Int {{
     return parts
 
 
+def nested_structs(count):
+    """An empty `main` and a chain of `count` structs, each but the first holding the one before it."""
+    chain = ''.join(f'struct S{n}(var held: S{n - 1})\n' for n in range(1, count))
+    return f'func main() {{}}\n\nstruct S0(var value: Int)\n{chain}'
+
+
 def programs(sizes):
     """Each program a benchmark compiles at each of `sizes`, by name, in order of size within each kind. A straight
-    line has five turns for each copy of a loop, since a turn is far smaller than a copy, and a sum of `if`s two terms
-    for each copy, which keeps it within how deep an expression may nest at the default sizes."""
+    line has five turns for each copy of a loop, and a chain of structs five structs, since a turn and a struct are far
+    smaller than a copy. A sum of `if`s has two terms for each copy, which keeps it within how deep an expression may
+    nest at the default sizes."""
     made = [(f'loops-{size}', loops(size)) for size in sizes]
     made += [(f'ref-let-loops-{size}', ref_let_loops(size)) for size in sizes]
     made += [(f'straight-line-{5 * size}', straight_line(5 * size)) for size in sizes]
@@ -200,6 +210,7 @@ def programs(sizes):
     made += [(f'if-chain-{size}', if_chain(size)) for size in sizes]
     made += [(f'borrow-chain-{size}', borrow_chain(size)) for size in sizes]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
+    made += [(f'nested-structs-{5 * size}', nested_structs(5 * size)) for size in sizes]
     modules = [(name, [source]) for name, source in made]
     modules += [(f'small-functions-30-files-{size}', small_function_files(size, 30))
                 for size in sizes if size >= 30]

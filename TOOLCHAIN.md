@@ -93,9 +93,10 @@ Each benchmark runs `rayoc` to one stop point over one program, and is named `st
 - `if-chain-M` is a `main` of M `if`s in a row, each testing a `var` and storing in it, so each adds the same few blocks: M + 4 lines.
 - `borrow-chain-M` is a `main` that binds a `ref let` to a chain of M `if`s, each in the `else` of the one before it, and each branch borrowing the same `let`: 5 lines.
 - `small-functions-M` is a `main` that prints the result of a call to each of M functions, each summing in a loop, so each adds the same small body: 11 M + 2 lines.
-- `small-functions-30-files-M` splits the same source across 30 files at function boundaries. One invocation checks all files together. This workload runs for sizes of at least 30.
+- `nested-structs-N` is an empty `main` and a chain of N structs, each but the first holding the one before it: N + 2 lines.
+- `small-functions-30-files-M` splits the source of `small-functions-M` across 30 files at function boundaries. One invocation checks all files together. This workload runs for sizes of at least 30.
 
-The default sizes are 200, 400, 800 and 1600. Each size sets M and D. Straight lines use N = 5M and sums use T = 2M. Use `--sizes` to change them and `--stops` to select operations.
+The default sizes are 200, 400, 800 and 1600. Each size sets M and D. Straight lines and nested structs use N = 5M and sums use T = 2M. Use `--sizes` to change them and `--stops` to select operations.
 
 The system counter takes the median of three runs. On macOS it reads process instruction counts. On Linux it uses a hardware counter inherited by the compiler thread.
 

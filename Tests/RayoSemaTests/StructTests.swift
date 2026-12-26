@@ -171,6 +171,16 @@ struct StructDeclarationTests {
         ("struct C(var next: C)", ["C"]),
         ("struct A(var b: B)\nstruct B(var a: A)", ["A", "B"]),
         ("struct A(var b: B)\nstruct B(var c: C)\nstruct C(var b: B)", ["B", "C"]),
+        ("struct A(var b: B)\nstruct B(var c: C)\nstruct C(var a: A)", ["A", "B", "C"]),
+        // Two cycles share A.
+        ("struct A(var b: B, var c: C)\nstruct B(var a: A)\nstruct C(var a: A)", ["A", "B", "C"]),
+        // C's only way back to A is through B, which A holds first.
+        ("struct A(var b: B, var c: C)\nstruct B(var a: A)\nstruct C(var b: B)", ["A", "B", "C"]),
+        // C lies between two cycles, and on neither.
+        (
+            "struct D(var e: E)\nstruct E(var d: D)\nstruct C(var d: D)\nstruct A(var a: A, var c: C)",
+            ["D", "E", "A"],
+        ),
     ])
     func `a struct can't contain itself, through its fields at any depth, and each struct in the cycle is an error`(
         declarations: String, names: [String],
@@ -181,6 +191,16 @@ struct StructDeclarationTests {
         let reported = diagnostics(source)
         #expect(reported.map(\.code) == names.map { .containsItself(name: $0) })
         #expect(coveredText(reported, in: source) == names)
+    }
+
+    @Test func `a struct may hold another more than once, directly and through its other fields`() {
+        let declarations = """
+            struct A(var b: B, var c: C, var d: D, var e: D)
+            struct B(var d: D)
+            struct C(var d: D)
+            struct D(var x: Int)
+            """
+        #expect(errors("func main() {}\n" + declarations) == [])
     }
 }
 
