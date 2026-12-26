@@ -185,11 +185,11 @@ extension FunctionLowering {
     /// Lowers the step into the element at `index` of an array of `count` elements: one the IR writes where `index`
     /// is a UInt literal inside the array, and otherwise one at a new temporary that holds the index, which is
     /// computed once and checked against `count` where the source writes it.
-    private mutating func elementStep(at index: consuming CheckedExpr, below count: consuming Int) -> PlaceStep {
+    private mutating func elementStep(at index: consuming CheckedExpr, below count: consuming UInt64) -> PlaceStep {
         // A literal index inside the array needs no check. It names an element apart from those at other literals.
         // A literal outside the array was reported, and is checked as any other index is, as the trap it would reach.
         if case .integerLiteral(let value, _) = index.kind, (0..<Int128(copy count)).contains(value) {
-            return .element(Int(value))
+            return .element(UInt64(value))
         }
 
         let checked = builder.newTemporary(.uint)
@@ -205,7 +205,7 @@ extension FunctionLowering {
     /// gives its root or an index it checks.
     private mutating func arrayCount(
         of place: consuming CheckedPlace,
-        fixedAt count: consuming Int,
+        fixedAt count: consuming UInt64,
         at range: consuming SourceLocation
     ) -> Operand {
         let array = self.place(of: place)
@@ -295,7 +295,7 @@ extension FunctionLowering {
     }
 
     /// The count and element type of the array that `expr` makes.
-    private func arrayShape(of expr: borrowing CheckedExpr) -> (count: Int, element: RayoType) {
+    private func arrayShape(of expr: borrowing CheckedExpr) -> (count: UInt64, element: RayoType) {
         // Checking gives an array literal or a filled array an array type.
         guard case .array(let count, let element) = expr.type else {
             preconditionFailure("an array literal or a filled array makes an array")

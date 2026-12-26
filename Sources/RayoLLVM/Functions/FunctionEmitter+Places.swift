@@ -240,7 +240,7 @@ extension FunctionEmitter {
     /// Emits the instruction that points at the element at `index` of the array at `address`, and returns the
     /// element's address.
     func elementAddress(
-        of index: consuming Int,
+        of index: consuming UInt64,
         in address: borrowing Address,
         with builder: borrowing Builder
     ) -> Address {

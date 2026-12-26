@@ -151,9 +151,9 @@ struct TypeResolver<Types: TypeLookup> {
             return nil
         }
 
-        // An Int counts the elements, even ones that take no memory, and the module's types may admit fewer.
-        let array = Int(exactly: copy count).map { RayoType.array(count: $0, element: elementType) }
-        guard let array, types.admits(array) else {
+        // The array's size in bytes limits its count, so elements that take no memory may have any count.
+        let array = RayoType.array(count: copy count, element: elementType)
+        guard types.admits(array) else {
             errors.report(.arrayTooLarge, at: copy range)
             return nil
         }

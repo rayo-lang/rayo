@@ -6,7 +6,7 @@ struct SpelledType: Hashable {
     /// A generic argument: a type, or a value, such as an array's count.
     enum Argument: Hashable {
         case type(SpelledType)
-        case value(Int)
+        case value(UInt64)
     }
 
     var module: ModuleName

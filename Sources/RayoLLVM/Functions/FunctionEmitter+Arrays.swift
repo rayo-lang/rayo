@@ -11,7 +11,7 @@ extension FunctionEmitter {
     func fill(
         _ destination: consuming Place?,
         withCopiesOf filling: consuming Operand,
-        count: consuming Int,
+        count: consuming UInt64,
         in program: borrowing ModuleEmitter,
     ) {
         let source = value(of: filling, with: program.builder)
@@ -59,7 +59,7 @@ extension FunctionEmitter {
     /// builder in a new block.
     func checkIndex(
         _ value: consuming AnyValue,
-        below count: consuming Int,
+        below count: consuming UInt64,
         at range: borrowing SourceLocation,
         in program: borrowing ModuleEmitter,
     ) {
@@ -94,7 +94,7 @@ extension FunctionEmitter {
         let overlaps = elements.contains { $0.place.map { bodyAccesses.mayOverlap($0, destination) } ?? false }
         withAggregateDestination(destination, overlapping: overlaps, with: builder) { target in
             for (index, value) in values.enumerated() {
-                let element = elementAddress(of: index, in: target, with: builder)
+                let element = elementAddress(of: UInt64(index), in: target, with: builder)
                 copy(value, to: element, with: builder)
             }
         }

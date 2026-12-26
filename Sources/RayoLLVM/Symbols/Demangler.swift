@@ -232,7 +232,7 @@ struct Demangler {
     /// Reads an identifier: its length, then its text, which starts with a letter or an underscore and goes on with
     /// letters, digits and underscores. A length of 0 reads as an empty one.
     private mutating func identifier() -> String? {
-        guard let length = number(), length <= end - position else {
+        guard let length = number().flatMap({ Int(exactly: $0) }), length <= end - position else {
             return nil
         }
         let text = bytes[position..<(position + length)]
@@ -247,7 +247,7 @@ struct Demangler {
     }
 
     /// Reads a number in decimal, which has no leading zero unless it is 0.
-    private mutating func number() -> Int? {
+    private mutating func number() -> UInt64? {
         let start = position
         while position < end, Self.isDigit(bytes[position]) {
             position += 1
@@ -258,7 +258,7 @@ struct Demangler {
         guard let first = digits.first, first != UInt8(ascii: "0") || digits.count == 1 else {
             return nil
         }
-        return Int(String(decoding: digits, as: UTF8.self))
+        return UInt64(String(decoding: digits, as: UTF8.self))
     }
 
     /// Moves past `text` where the symbol goes on with it, and returns whether it did.

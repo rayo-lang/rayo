@@ -13,7 +13,7 @@ struct ForLoopChecker {
     /// What a loop goes over, before its name is declared.
     private enum Subject {
         case range(CheckedRange)
-        case array(HeldSubject, count: Int, element: RayoType)
+        case array(HeldSubject, count: UInt64, element: RayoType)
     }
 
     /// Checks `loop`, whose name only its condition and its body see. Returns nil where a part of it failed.

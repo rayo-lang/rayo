@@ -49,6 +49,16 @@ struct ArrayTypeTests {
         #expect(coveredText(reported, in: source) == [covered])
     }
 
+    @Test(arguments: [
+        "func f(_ a: &[18446744073709551615 of S]) {}\nstruct S",
+        "func f(_ a: &[18446744073709551615 of [0 of Int]]) {}",
+        "func f(_ a: &[2 of [9223372036854775808 of S]]) {}\nstruct S",
+        "struct T(var a: [18446744073709551615 of S])\nstruct S",
+    ])
+    func `an array whose elements take no memory has any count that a UInt holds`(declaration: String) {
+        #expect(errors("func main() {}\n" + declaration) == [])
+    }
+
     @Test func `a struct whose fields fit in memory, but not together, is too large, and so is one that holds it`() {
         // `S` takes two fields of 2^62 bytes each, which no Int can count together. `T` holds `S`, and fails with it.
         let source = """

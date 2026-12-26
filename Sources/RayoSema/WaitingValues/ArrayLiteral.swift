@@ -25,7 +25,7 @@ struct ArrayLiteral {
 
     /// The array of as many elements as the literal of `element`, or nil where `element` is.
     private func array(of element: RayoType?) -> RayoType? {
-        element.map { .array(count: elements.count, element: $0) }
+        element.map { .array(count: UInt64(elements.count), element: $0) }
     }
 }
 
@@ -111,7 +111,7 @@ private struct ArrayLiteralChecker {
             return nil
         }
         let mismatch = Expectation.Mismatch.always(ErrorCode.elementTypesDiffer)
-        return settled(literal, toArrayOf: literal.elements.count, element, mismatch: mismatch)
+        return settled(literal, toArrayOf: UInt64(literal.elements.count), element, mismatch: mismatch)
     }
 
     /// Settles `literal` to an array of `count` values of `element`. Reports a literal of another count, and each
@@ -119,7 +119,7 @@ private struct ArrayLiteralChecker {
     /// is nil.
     private func settled(
         _ literal: ArrayLiteral,
-        toArrayOf count: Int,
+        toArrayOf count: UInt64,
         _ element: RayoType,
         mismatch: Expectation.Mismatch?,
     ) -> CheckedExpr? {

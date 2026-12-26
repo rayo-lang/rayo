@@ -163,4 +163,29 @@ struct EmptyElementTests {
         let printed = "3\n9223372036854775807\n9223372036854775807\n5\n2\n"
         #expect(try run(source, in: build) == .init(printed: printed))
     }
+
+    @Test(.timeLimit(.minutes(1)), arguments: Build.allCases)
+    func `an array of as many empty values as a UInt counts is filled at once, and its elements lie at every index`(
+        build: Build,
+    ) throws {
+        // Filling the array one element at a time would never end. The last element's index is above Int.max.
+        let source = """
+            func main() {
+                var a: [18446744073709551615 of Empty] = .init(repeating: Empty())
+                a[18446744073709551614] = Empty()
+                print(length(of: a))
+                var last = a.count - 1
+                a[last] = Empty()
+                print(last)
+                last = last + 1
+                a[last] = Empty()
+                _ = consume a
+            }
+            func length(of a: &[18446744073709551615 of Empty]) -> UInt { a.count }
+            struct Empty
+            """
+        let printed = "18446744073709551615\n18446744073709551614\n"
+        let panic = "main.rayo:9:7: panic: index out of range\n"
+        #expect(try run(source, in: build) == .init(printed: printed, panic: panic))
+    }
 }

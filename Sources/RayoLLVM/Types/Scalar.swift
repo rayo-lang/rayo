@@ -10,7 +10,7 @@ struct Scalar: Equatable {
         /// Into the tag of an enum, which holds nothing else where the enum is small.
         case tag
         /// Into an array's element, by its index.
-        case element(Int)
+        case element(UInt64)
     }
 
     /// The steps from the value to the scalar, outermost first; none where the scalar is the whole value.

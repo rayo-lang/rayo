@@ -872,7 +872,7 @@ struct ExpressionChecker {
     private func arrayElement(
         at index: consuming CheckedExpr,
         of array: consuming CheckedPlace,
-        count: borrowing Int,
+        count: borrowing UInt64,
         _ element: borrowing RayoType,
         in range: borrowing SourceLocation,
     ) -> TypedPlace {

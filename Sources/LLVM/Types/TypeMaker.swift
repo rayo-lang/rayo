@@ -29,8 +29,8 @@ public struct TypeMaker {
         FloatType(LLVMDoubleTypeInContext(context.ref))
     }
 
-    public func arrayType(of element: some TypeHandle, count: Int) -> AnyType {
-        AnyType(LLVMArrayType2(element.anyType.ref, UInt64(count)))
+    public func arrayType(of element: some TypeHandle, count: UInt64) -> AnyType {
+        AnyType(LLVMArrayType2(element.anyType.ref, count))
     }
 
     /// The type of every pointer, whatever it points to.

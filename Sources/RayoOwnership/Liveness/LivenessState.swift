@@ -308,7 +308,7 @@ private extension PlaceRoot {
 /// `skippedElements`, whose values stores replace before the read.
 private struct LiveRead: Equatable {
     let place: Place
-    private(set) var skippedElements: Set<Int> = []
+    private(set) var skippedElements: Set<UInt64> = []
 
     init(place: consuming Place) {
         self.place = place
@@ -331,7 +331,7 @@ private struct LiveRead: Equatable {
     }
 
     /// The same read, skipping the element at `index` too.
-    func skipping(_ index: consuming Int) -> LiveRead {
+    func skipping(_ index: consuming UInt64) -> LiveRead {
         var narrowed = self
         narrowed.skippedElements.insert(index)
         return narrowed

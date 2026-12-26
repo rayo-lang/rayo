@@ -73,7 +73,7 @@ public struct HeldArray: Sendable {
     public let local: LocalID
     /// What gives the local its value, once, before the first pass.
     public let value: CheckedExpr
-    public let count: Int
+    public let count: UInt64
     public let element: RayoType
     /// How each pass takes its element from the array, whether or not the loop names it.
     public let elementUse: PartUse
@@ -81,7 +81,7 @@ public struct HeldArray: Sendable {
     public init(
         local: consuming LocalID,
         value: consuming CheckedExpr,
-        count: consuming Int,
+        count: consuming UInt64,
         element: consuming RayoType,
         elementUse: consuming PartUse,
     ) {

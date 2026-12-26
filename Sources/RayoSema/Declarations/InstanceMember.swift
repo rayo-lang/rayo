@@ -6,7 +6,7 @@ enum InstanceMember {
     /// `index` in the struct's declaration.
     case field(index: Int, Field)
     /// An array's count, a value property: a UInt that the array's type fixes, which names no place.
-    case count(Int)
+    case count(UInt64)
     /// A pointer's `pointee`, a place property: the place the pointer points to, which holds a value of the type.
     case pointee(RayoType)
     /// The methods of a struct or an enum, among which a call through a value chooses.

@@ -43,10 +43,10 @@ public enum Rvalue: Equatable, Sendable {
     /// An array of the operands' values, in order, each of the element type, which the array takes as its own.
     case array([Operand], of: RayoType)
     /// An array of `count` copies of the operand's value, each an element, which the operand keeps.
-    case filledArray(Operand, count: Int)
+    case filledArray(Operand, count: UInt64)
     /// The operand's value, a UInt, as an index into an array of `count` elements, which panics with `index out of
     /// range` where the value is `count` or more.
-    case index(Operand, below: Int)
+    case index(Operand, below: UInt64)
     /// The first of the elements that a loop has left in the array it owns, moved out of the array. It adds 1 to the
     /// loop's counter, which must be below the array's count, so that the elements left start after this one.
     case nextElement(RemainingElements)

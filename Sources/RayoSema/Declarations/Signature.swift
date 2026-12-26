@@ -202,7 +202,7 @@ extension Signature {
 
     /// The signature of `init(repeating:)` of the array of `count` values of `element`, which makes the array with
     /// each element a copy of its one argument, which its parameter owns.
-    init(fillingArrayOf count: Int, _ element: RayoType) {
+    init(fillingArrayOf count: UInt64, _ element: RayoType) {
         let parameter = Parameter(
             FunctionParameter(label: "repeating", convention: .owned, type: element),
             of: .repeatedElement,
