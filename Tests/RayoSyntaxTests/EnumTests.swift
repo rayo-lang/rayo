@@ -41,6 +41,9 @@ struct EnumTests {
         ("case a, 1, c", ["a", "c"], [nil]),
         ("case a, b(Int, d; case c", ["a", "c"], ["b"]),
         ("case b(x: ), d(y: )", [], ["b", "d"]),
+        ("case a,\n    b(x: ),\n    c", ["a", "c"], ["b"]),
+        ("case a,", ["a"], [nil]),
+        ("case a,\n    case b", ["a", "b"], [nil]),
     ] as [(String, [String], [String?])])
     func `a case that fails to parse is kept by its name, beside the other cases of its line`(
         line: String,
@@ -105,6 +108,11 @@ struct EnumTests {
         let (_, diagnostics) = parseSource("func f() { \(body) }")
         let code = consume expected
         #expect(diagnostics.first?.code == code)
+    }
+
+    @Test(arguments: ["Self.a,\nSelf.b {}", "M.a,\nM.b {}", ".a,\n.b {}", "true,\nfalse {}"])
+    func `an arm's patterns may span lines, whatever each starts with`(arm: String) {
+        #expect(parseSource("func f() { when m {\n\(arm)\n.c {} } }").diagnostics.isEmpty)
     }
 
     @Test func `when accepts grouped patterns, nested cases, guards and a fallback`() {

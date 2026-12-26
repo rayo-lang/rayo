@@ -28,6 +28,11 @@ enum StatementEnds {
                 if let previous = result.last, continuesLine(previous) {
                     continue
                 }
+                // A line that ends in `,` runs on into the next item of its list. A keyword such as `let` starts no
+                // item, so a newline before one stays, and the parser reports the missing item there.
+                if result.last?.isPunct(.comma) == true, index + 1 < raw.count, !raw[index + 1].startsNoItem {
+                    continue
+                }
                 // A line that starts with `.`, `->`, `{`, `else`, `where`, or an operator that is always binary
                 // joins the line above.
                 if index + 1 < raw.count, joinsLine(raw[index + 1]) {

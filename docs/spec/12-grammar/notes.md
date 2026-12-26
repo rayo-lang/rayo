@@ -168,3 +168,11 @@ let name: (static &Text)? = nil           // an optional static reference to tex
 ## Trailing commas
 
 **Every comma-separated list closed by `)`, `]` or `>` allows a trailing comma**, as the productions show. With one, a parenthesized single expression or type, outside a call's arguments and a function type's parameters, is a one-element tuple, as `(x,)` and `(Int,)` are ([above](#parentheses-in-types)).
+
+**A list that no bracket closes allows none**, such as a `let`'s names or a `case`'s. A line that ends in `,` runs on into the next ([12](../12-grammar.md#where-statements-end)), so the list goes on there, and a comma with no item after it is a compile error:
+
+```rayo
+let width = 4,
+    height = 3          // the same 'let'
+let depth = 2,          // error: a name is missing after the ','
+```
