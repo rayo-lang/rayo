@@ -199,7 +199,9 @@ struct MutableParameterTests {
     func `an 'if' given to a 'mutable &T' parameter reports the 'mutable' of each branch as unsupported`(
         statement: String, columns: [Int],
     ) {
-        #expect(messages(of: statement) == columns.map { "\($0): error[E0289]: 'mutable' isn't supported" })
+        #expect(messages(of: statement) == columns.map {
+            "\($0): error[E0289]: \(ErrorCode.unsupportedMutableReference.message)"
+        })
     }
 
     @Test func `functions whose parameters differ only in '&T' and 'mutable &T' are declared once each`() {

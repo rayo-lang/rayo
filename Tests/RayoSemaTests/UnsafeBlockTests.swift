@@ -67,7 +67,9 @@ struct UnsafeBlockTests {
     @Test func `a parameter that borrows its argument for change takes no 'unsafe' block that runs statements`() {
         let body = "var a = 1\ngrow(unsafe {\nprint(a)\nmutable a\n})\nprint(a)"
         let source = mainSource(body) + "\nfunc grow(_ x: mutable &Int) {}"
-        #expect(diagnostics(source).map(\.description) == ["5:1: error[E0289]: 'mutable' isn't supported"])
+        #expect(diagnostics(source).map(\.description) == [
+            "5:1: error[E0289]: \(ErrorCode.unsupportedMutableReference.message)",
+        ])
     }
 
     @Test(arguments: ["grow(unsafe mutable a)", "grow(unsafe { mutable a })", "show(unsafe &a)", "show(unsafe a)"])

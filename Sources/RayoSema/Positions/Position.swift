@@ -105,7 +105,7 @@ enum Position: Sendable {
         case .argument(let parameter):
             parameter.taking(place)
         case .ownerDeclaration(let keyword):
-            place.owned { .ownerBorrowsPlace(keyword: keyword, place: $0.place) }
+            place.owned { .ownerBorrowsPlace(keyword: keyword, marks: $0) }
         case .referenceDeclaration:
             place.referenced
         // A `ref var` is reported as unsupported, so the place it refers to reports nothing more.

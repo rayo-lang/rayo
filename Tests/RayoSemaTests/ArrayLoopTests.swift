@@ -61,6 +61,27 @@ struct ArrayLoopTests {
         #expect(found == [.bareArraySubject(marks: PlaceMarks("e", mayMove: false, mayLend: false))])
     }
 
+    @Test(arguments: [("&", ErrorCode.unsupportedReference), ("mutable ", .unsupportedMutableReference)])
+    func `a branch of a subject lends no place`(mark: String, expected: ErrorCode) {
+        let found = errors(
+            ofLoop: "for x in if flag { \(mark)e } else { \(mark)e } { show(&x) }",
+            taking: "_ e: mutable &[3 of Enemy], _ flag: Bool",
+        )
+        #expect(found == [expected, expected])
+    }
+
+    @Test(arguments: [("&", ErrorCode.unsupportedReference), ("mutable ", .unsupportedMutableReference)])
+    func `a branch of the subject of a 'when' lends no place either`(mark: String, expected: ErrorCode) {
+        let source = """
+            func main() {}
+            func f(_ s: mutable &Slot, _ flag: Bool) {
+                when if flag { \(mark)s } else { \(mark)s } { .full {} .empty {} }
+            }
+            enum Slot { case full, empty }
+            """
+        #expect(errors(source) == [expected, expected])
+    }
+
     @Test(arguments: [
         ("let e = makeEnemies()", "", ErrorCode.mutableOfLet(name: "e")),
         ("", "_ e: &[3 of Enemy]", .changeOfBorrowedParameter(name: "e", type: "[3 of Enemy]")),

@@ -201,9 +201,19 @@ private enum PositionCase: CaseIterable {
 
     @Test(arguments: ["let", "var"])
     func `given to a 'let' or a 'var' is reported`(_ keyword: String) {
-        let taking = PlaceTaking(use: .move, error: PlaceError(.ownerBorrowsPlace(keyword: keyword, place: "boss")))
-        #expect(Position.ownerDeclaration(keyword: keyword).taking(boss(enemy)) == taking)
-        #expect(Position.ownerDeclaration(keyword: keyword).taking(boss(pair)) == taking)
+        let position = Position.ownerDeclaration(keyword: keyword)
+        let movable = PlaceMarks("boss", mayMove: true, mayLend: false)
+        let taking = PlaceTaking(use: .move, error: PlaceError(.ownerBorrowsPlace(keyword: keyword, marks: movable)))
+        #expect(position.taking(boss(enemy)) == taking)
+        #expect(position.taking(boss(pair)) == taking)
+    }
+
+    @Test(arguments: ["let", "var"])
+    func `given to a 'let' or a 'var' names 'copy' alone where code can't move out of it`(_ keyword: String) {
+        let marks = PlaceMarks("boss", mayMove: false, mayLend: false)
+        let taking = PlaceTaking(use: .move, error: PlaceError(.ownerBorrowsPlace(keyword: keyword, marks: marks)))
+        #expect(Position.ownerDeclaration(keyword: keyword).taking(boss(enemy, in: .local(.refLet))) == taking)
+        #expect(Position.ownerDeclaration(keyword: keyword).taking(boss(enemy, liesInElement: true)) == taking)
     }
 
     @Test(arguments: [enemy, pair])

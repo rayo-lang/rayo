@@ -26,22 +26,62 @@ private func messages(of statement: String) -> [String] {
     }
 }
 
-/// The fix that the error for a place given to a `let` or `var` ends with.
-private let declarationFix = "write 'copy' or 'consume' before it, or '&' and declare 'ref let'"
-
 struct BorrowedPlaceTests {
     // A `let` or `var` owns its value, and the place's value has an owner already, so the declaration writes how it
     // takes the value, or says that it refers to the place.
     @Test(arguments: [
-        ("var x = e", "var", "e"), ("var x = e.stats", "var", "e.stats"),
-        ("let x = e.slots", "let", "e.slots"), ("let x = g[i]", "let", "g[i]"),
-        ("var x = g[i + 1]", "var", "g[i + 1]"), ("var x = g[i /* next */ +\n 1]", "var", "g[i + 1]"),
+        ("var x = e", "var", "e", "'consume e' or 'copy e'"),
+        ("var x = e.stats", "var", "e.stats", "'consume e.stats' or 'copy e.stats'"),
+        ("let x = e.slots", "let", "e.slots", "'consume e.slots' or 'copy e.slots'"),
+        ("let x = g[i]", "let", "g[i]", "'copy g[i]'"),
+        ("var x = g[i + 1]", "var", "g[i + 1]", "'copy g[i + 1]'"),
+        ("var x = g[i /* next */ +\n 1]", "var", "g[i + 1]", "'copy g[i + 1]'"),
     ])
-    func `a 'let' or 'var' given a place names the place, and says to write 'copy', 'consume' or '&'`(
-        statement: String, keyword: String, place: String,
+    func `a 'let' or 'var' given a place names the place, and says to write the marks that fit it, or '&'`(
+        statement: String,
+        keyword: String,
+        place: String,
+        marks: String,
     ) {
         #expect(messages(of: statement) == [
-            "13: error[E0277]: a '\(keyword)' can't borrow '\(place)'; \(declarationFix)",
+            "13: error[E0277]: a '\(keyword)' can't borrow '\(place)'; "
+                + "write \(marks), or '&\(place)' and declare 'ref let'",
+        ])
+    }
+
+    // A name that refers to another owner's value can't be moved from, so `consume` before it would be an error too.
+    @Test(arguments: [
+        "ref let r = &e\nlet x = r",
+        "for r in &row { let x = r }",
+        "for r in mutable row { let x = r }",
+        "when &v { .one(r) { let x = r } .none {} }",
+        "when mutable v { .one(r) { let x = r } .none {} }",
+    ])
+    func `a 'let' given a name that refers to a place says to write 'copy' or '&', and not 'consume'`(body: String) {
+        let source = """
+            func main() {}
+            func f(_ e: &Enemy, _ row: mutable &[2 of Enemy], _ v: mutable &Slot) {
+            \(body)
+            }
+            enum Slot { case one(Enemy), none }
+            \(declarations)
+            """
+        let marks = PlaceMarks("r", mayMove: false, mayLend: false)
+        #expect(errors(source) == [.ownerBorrowsPlace(keyword: "let", marks: marks)])
+    }
+
+    @Test func `a 'let' given a borrowed parameter says to write 'copy' or '&', and not 'consume'`() {
+        let reported = diagnostics("func main() {}\nfunc f(_ p: &Enemy) {\n    let x = p\n}\n\(declarations)")
+        #expect(reported.map(\.description) == [
+            "3:13: error[E0277]: a 'let' can't borrow 'p'; write 'copy p', or '&p' and declare 'ref let'",
+        ])
+    }
+
+    @Test func `a 'let' given an element that a loop owns may also take it with 'consume'`() {
+        let function = "func f(_ row: [2 of Enemy]) { for r in consume row { let x = r } }"
+        let marks = PlaceMarks("r", mayMove: true, mayLend: false)
+        #expect(errors("func main() {}\n\(function)\n\(declarations)") == [
+            .ownerBorrowsPlace(keyword: "let", marks: marks),
         ])
     }
 
@@ -147,7 +187,9 @@ struct BorrowedPlaceTests {
     // A `mutable` lends its place for change, which only a `ref var` takes, and rayoc builds no `ref var`.
     @Test(arguments: [("ref let x = mutable a", 17), ("ref let x = if c { &a } else { mutable b }", 36)])
     func `a 'ref let' given 'mutable' reports the 'mutable' as unsupported`(statement: String, column: Int) {
-        #expect(messages(of: statement) == ["\(column): error[E0289]: 'mutable' isn't supported"])
+        #expect(messages(of: statement) == [
+            "\(column): error[E0289]: \(ErrorCode.unsupportedMutableReference.message)",
+        ])
     }
 
     // Each branch of an `if` stands in the `ref let`'s position, so branches of two types are reported as an `if`'s.
