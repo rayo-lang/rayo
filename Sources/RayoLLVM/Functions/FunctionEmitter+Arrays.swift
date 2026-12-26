@@ -6,7 +6,8 @@ import RayoSource
 /// Arrays, which an array operation builds in its destination one element at a time.
 extension FunctionEmitter {
     /// Emits the loop that copies the value of `filling` into each of the `count` elements of the array in
-    /// `destination`. The loop is the same few instructions for an array of any count.
+    /// `destination`. The loop is the same few instructions for an array of any count. An array that takes no
+    /// memory needs none.
     func fill(
         _ destination: consuming Place?,
         withCopiesOf filling: consuming Operand,
@@ -21,6 +22,11 @@ extension FunctionEmitter {
             return
         }
         let array = address(of: destination, with: program.builder)
+
+        // An array that takes no memory has nothing to fill, and a loop over each of its elements might never end.
+        guard types.layout(of: array.type).size > 0 else {
+            return
+        }
 
         // The loop counts the elements it has filled in a slot of its own, a UInt, as an index is, from 0.
         let format = types.indexFormat

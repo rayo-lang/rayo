@@ -144,6 +144,27 @@ struct ValueTypeTests {
         }
     }
 
+    @Test func `an array that takes no memory is held in an LLVM array of no elements, whatever its count`() throws {
+        // Make a struct that takes no memory, and one that holds an Int beside a very long array of them.
+        let emptyType = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Empty")))
+        let empties = RayoType.array(count: .max, element: emptyType)
+        let holder = StructType(
+            name: "Holder",
+            fields: [
+                Field(name: "count", kind: .var, type: .int),
+                Field(name: "empties", kind: .var, type: empties),
+            ],
+        )
+
+        // Check the array, an array of it, and the struct.
+        try withTypes(of: [StructType(name: "Empty", fields: []), holder]) { types in
+            let holderType = RayoType.named(.structure(StructID(module: .main, index: 1, name: "Holder")))
+            #expect(types.llvmType(empties).text == "[0 x %Empty]")
+            #expect(types.llvmType(.array(count: 3, element: empties)).text == "[0 x [0 x %Empty]]")
+            #expect(types.llvmType(holderType).text == "%Holder = type <{ i64, [0 x %Empty] }>")
+        }
+    }
+
     @Test func `a value is aligned as its type is, a struct as its most-aligned field`() throws {
         // Make a struct that holds an Int, and one of Bools alone.
         let pair = StructType(

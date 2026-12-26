@@ -120,3 +120,47 @@ struct FilledArrayTests {
         #expect(try run(source) == .init(printed: "1\n"))
     }
 }
+
+@Suite("Running arrays of values that take no memory")
+struct EmptyElementTests {
+    @Test(.timeLimit(.minutes(1)), arguments: Build.allCases)
+    func `a very long array of empty values is filled, copied, passed and held at once, like any other value`(
+        build: Build,
+    ) throws {
+        // A loop that filled each element would never end, nor would LLVM's walk of each element of a value it loads
+        // whole.
+        let source = """
+            func main() {
+                let a: [9223372036854775807 of Empty] = .init(repeating: Empty())
+                let h = Holder(n: 3, items: passed(copy a))
+                let g = copy h
+                print(g.n)
+                print(g.items.count)
+                let b = Box.full(copy h.items, 5)
+                when consume b {
+                    .full(items, n) {
+                        print(items.count)
+                        print(n)
+                    }
+                    .none { print(0) }
+                }
+                var passes = 0
+                for e in consume a {
+                    _ = consume e
+                    passes += 1
+                    if passes == 2 { break }
+                }
+                print(passes)
+            }
+            func passed(_ a: [9223372036854775807 of Empty]) -> [9223372036854775807 of Empty] { consume a }
+            struct Empty
+            struct Holder(var n: Int, var items: [9223372036854775807 of Empty])
+            enum Box {
+                case full([9223372036854775807 of Empty], Int)
+                case none
+            }
+            """
+        let printed = "3\n9223372036854775807\n9223372036854775807\n5\n2\n"
+        #expect(try run(source, in: build) == .init(printed: printed))
+    }
+}
