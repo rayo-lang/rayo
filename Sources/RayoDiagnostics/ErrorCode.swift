@@ -19,6 +19,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(5, error: "the integer literal doesn't fit in 64 bits")
     case literalExceeds64Bits
 
+    @Code(6, error: "a '_' goes only between two digits")
+    case misplacedDigitSeparator
+
     // MARK: Parsing
 
     @Code(101, error: "unexpected character '{character}'")
