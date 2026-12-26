@@ -28,8 +28,8 @@ enum StatementEnds {
                 if let previous = result.last, continuesLine(previous) {
                     continue
                 }
-                // A line that starts with `.`, `->`, `{`, `else`, `where`, or a binary operator other than `-` joins
-                // the line above; a `-` there starts a negation.
+                // A line that starts with `.`, `->`, `{`, `else`, `where`, or an operator that is always binary
+                // joins the line above.
                 if index + 1 < raw.count, joinsLine(raw[index + 1]) {
                     continue
                 }
@@ -63,15 +63,16 @@ enum StatementEnds {
     /// Whether a line that starts with `token` joins the line above.
     private static func joinsLine(_ token: borrowing Token) -> Bool {
         switch token.kind {
-        // A `-` starts a negation, which can begin a statement of its own.
-        case .punct(.minus):
+        // A `-` can start a negation, and a range operator a range with no lower bound, so each begins a statement.
+        case .punct(.minus),
+            .punct(.halfOpenRange),
+            .punct(.closedRange):
             false
 
-        // A `.`, a binary operator, `->` or `{` can't begin a statement, so it joins the line above, where a `.` takes
-        // a member of that line's value and a `{` opens its block; other punctuation, such as `(` or `!`, can begin
-        // one.
+        // A `.`, any other binary operator, `->` or `{` can't begin a statement, so it joins the line above. Other
+        // punctuation, such as `(` or `!`, can begin one.
         case .punct(let punct):
-            punct.binaryOperator != nil || punct.rangeOperator != nil || [.dot, .arrow, .lbrace].contains(punct)
+            punct.binaryOperator != nil || [.dot, .arrow, .lbrace].contains(punct)
 
         // An `else` goes on from the `if` above it, and a `where` from the subject or the pattern above it.
         case .keyword(.else),

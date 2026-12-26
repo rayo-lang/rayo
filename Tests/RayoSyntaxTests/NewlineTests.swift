@@ -61,7 +61,13 @@ struct NewlineTests {
     func binaryOperatorJoins() {
         #expect(tokens("let a = b\n* c") == ["let", "a", "=", "b", "*", "c"])
         #expect(tokens("let a = b\n>= c") == ["let", "a", "=", "b", ">=", "c"])
-        #expect(tokens("for i in a\n... c") == ["for", "i", "in", "a", "...", "c"])
+    }
+
+    // Each could begin a range that has no lower bound.
+    @Test(arguments: ["..<", "..."])
+    func `a line that starts with a range operator starts a new statement, but not inside parentheses`(op: String) {
+        #expect(tokens("let r = a\n\(op) c") == ["let", "r", "=", "a", "⏎", op, "c"])
+        #expect(tokens("let r = (a\n\(op) c)") == ["let", "r", "=", "(", "a", op, "c", ")"])
     }
 
     @Test("a line continues after '=', '->' and '{', and before '->' and '{'")
