@@ -185,6 +185,32 @@ struct TakenArgumentTests {
         #expect(try errors(in: "\(source)\n\(declarations)") == [expected])
     }
 
+    // The call reads a branch's place only where that branch ran, and only what the later arguments leave there.
+    @Test(arguments: [
+        (
+            "_ = take(if p.count > 0 { consume p } else {\n        p = make(2)\n        make(3)\n    }, 1)",
+            ["4:9: error[E0308]: the value assigned to 'p' is never read"]
+        ),
+        (
+            "let q = make(2)\n    _ = take(if p.count > 0 { consume p } else {\n        p = make(2)\n        consume q"
+                + "\n    }, 1)",
+            ["5:9: error[E0308]: the value assigned to 'p' is never read"]
+        ),
+        (
+            "let q: Builder\n    _ = take(if p.count > 0 {\n        q = make(2)\n        consume q\n    } else {"
+                + "\n        q = make(4)\n        make(3)\n    }, 1)",
+            ["8:9: error[E0308]: the value assigned to 'q' is never read"]
+        ),
+        (
+            "let c = p.count > 0\n    p = make(2)\n    _ = take(if c { consume p } else { make(3) },"
+                + " unsafe {\n        p = make(4)\n        1\n    })",
+            ["4:5: error[E0308]: the value assigned to 'p' is never read"]
+        ),
+    ])
+    func `a value that no branch's path gives the call is reported`(statements: String, expected: [String]) throws {
+        #expect(try errors(inMain: statements) == expected)
+    }
+
     @Test func `a move through the reference that the branches give their places to takes the value of each`() throws {
         let source = """
             func main() {

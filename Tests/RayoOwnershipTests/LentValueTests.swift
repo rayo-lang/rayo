@@ -298,6 +298,26 @@ struct LentValueTests {
         #expect(try errors(inMain: "    let b = enemy(2)\n    \(statements)") == expected)
     }
 
+    // The last program reads the place through two branches, one inside the other.
+    @Test(arguments: [
+        ("look(if c { &a.hit } else {\n        a = enemy(4)\n        &b.hit\n    }, 1)", "6:9"),
+        (
+            "_ = (if c { if c { a } else { b } } else {\n        a = enemy(4)\n        b\n    }).hit.damage",
+            "6:9"
+        ),
+        (
+            "_ = (if c { (if c { a } else {\n        a = enemy(4)\n        b\n    }).hit } else { b.hit }).damage",
+            "6:9"
+        ),
+    ])
+    func `a value that is assigned to a place on a path that lends another is never read`(
+        statement: String,
+        position: String,
+    ) throws {
+        let body = "    let b = enemy(2)\n    \(statement)\n    a = enemy(5)"
+        #expect(try errors(inMain: body) == ["\(position): error[E0308]: the value assigned to 'a' is never read"])
+    }
+
     // The payload's name borrows its subject, and stays used until the call that takes the payload's place returns.
     @Test func `a payload's name that a 'when' lends keeps its subject borrowed`() throws {
         let body = "    var s = scene().state\n"
