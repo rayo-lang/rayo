@@ -298,11 +298,14 @@ private struct Lexer: ~Copyable {
         return Token(.intLiteral(magnitude), location(from: start))
     }
 
-    /// The digits in `radix` that lie between `start` and the current byte, without `_`. Decimal digits stay as they
-    /// are, and any others are written in hexadecimal after a `0x`.
+    /// The digits in `radix` that lie between `start` and the current byte, without `_` or leading zeros. Decimal
+    /// digits stay as they are, and any others are written in hexadecimal after a `0x`.
     private func wideDigits(from start: borrowing Int, radix: borrowing Int) -> String {
+        // Zeros in front add nothing to the value, but Swift reads no number from a text that is too long.
+        let written = source.bytes[copy start..<index].filter { $0 != UInt8(ascii: "_") }
+        let digits = written.drop { $0 == UInt8(ascii: "0") }
+
         // The digits of a decimal literal are already as a float reads them.
-        let digits = source.bytes[copy start..<index].filter { $0 != UInt8(ascii: "_") }
         guard radix != 10 else {
             return String(decoding: digits, as: UTF8.self)
         }

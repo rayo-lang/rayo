@@ -76,7 +76,11 @@ indirect enum UntypedValue {
 
     /// The value of the integer literal of `magnitude`, negated where `isNegative`, or nil where `type` isn't an
     /// integer type that holds it.
-    private static func value(_ magnitude: IntegerMagnitude, isNegative: Bool, in type: ScalarType) -> Int128? {
+    private static func value(
+        _ magnitude: consuming IntegerMagnitude,
+        isNegative: consuming Bool,
+        in type: borrowing ScalarType,
+    ) -> Int128? {
         // No integer type is wider than 64 bits.
         guard case .narrow(let bits) = magnitude, let values = type.literalRange else {
             return nil
@@ -151,14 +155,15 @@ indirect enum UntypedValue {
         guard case .scalar(let scalar) = type, let values = scalar.literalRange else {
             preconditionFailure("an integer literal settles only to an integer type")
         }
-        let literalValue = value(magnitude, isNegative: isNegative, in: scalar)
+        let literalValue = value(magnitude, isNegative: copy isNegative, in: scalar)
 
-        // A literal the type can't hold is reported. The first value past the type's own on its side stands for it, so
-        // lowering and the ownership checks still pass over the body. That value is never emitted, since the error ends
-        // the compile before emitting.
+        // Report a literal the type can't hold.
         if literalValue == nil {
             errors.reportKeepingMeaning(.literalDoesntFit(type: typeName), at: copy range)
         }
+
+        // The first value past the type's own then stands for it, so the ownership checks still pass over the body. The
+        // error ends the compile before that value is emitted.
         let past = isNegative ? values.lowerBound - 1 : values.upperBound + 1
         return CheckedExpr(kind: .integerLiteral(literalValue ?? past, scalar), type: type, range: range)
     }

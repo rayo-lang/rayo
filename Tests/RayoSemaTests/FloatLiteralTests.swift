@@ -244,6 +244,16 @@ struct FloatLiteralTests {
         }
     }
 
+    // Swift reads no number from a text this long, so the zeros have to go before it reads the digits.
+    @Test(arguments: ["18446744073709551616", "0x10000000000000000"])
+    func `zeros in front of an integer literal past 64 bits add nothing to it, however many there are`(
+        literal: String,
+    ) throws {
+        let prefix = literal.hasPrefix("0x") ? "0x" : ""
+        let padded = prefix + String(repeating: "0", count: 20_000) + literal.dropFirst(prefix.count)
+        #expect(try checkedFloats(inMain: "let x: Double = \(padded)") == [doublesFrom2To64[0]])
+    }
+
     @Test func `an integer literal past 64 bits becomes a Double beside a float literal`() throws {
         let expected = ["1.5", "1e+20"]
         #expect(try checkedFloats(inMain: "let x = 1.5 * 100000000000000000000") == expected)
