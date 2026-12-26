@@ -9,6 +9,14 @@ extension SourceFile {
     }
 }
 
+extension Identifier {
+    /// Whether the lexer reads the whole of `text` as one identifier, and so not as a keyword.
+    public static func isSpelled(by text: borrowing String) -> Bool {
+        let (file, _) = SourceFile(bytes: Array(text.utf8)).tokenize()
+        return file?.tokens.first?.kind == .identifier(copy text)
+    }
+}
+
 /// Turns UTF-8 source into tokens, keeping only the newlines that end statements.
 private struct Lexer: ~Copyable {
     private let source: SourceFile

@@ -58,6 +58,28 @@ struct RayocTests {
         }
     }
 
+    @Test(arguments: ["for", "Self", "std", "été", "x²", "2d", "a b", "a//b", "a.b"])
+    func `a module name that isn't an identifier, or is std's, is a usage error`(name: String) throws {
+        try withTemporaryDirectory { directory in
+            // The module compiles under another name, so that only this one can stop it.
+            _ = try save("func main() {}", as: "a.rayo", in: directory)
+            let arguments = ["--check", "--module-name", name, "a.rayo"]
+            let result = rayo(arguments, in: directory, running: builtProduct("rayoc"))
+            #expect(result.exitCode == 2)
+            #expect(result.errors.hasPrefix("Error: '\(name)' can't name a module."), "\(result.errors)")
+        }
+    }
+
+    @Test(arguments: ["games", "_games2", "of", "Std"])
+    func `a module takes any identifier for its name, a contextual keyword among them`(name: String) throws {
+        try withTemporaryDirectory { directory in
+            _ = try save("func main() {}", as: "a.rayo", in: directory)
+            let arguments = ["--check", "--module-name", name, "a.rayo"]
+            let result = rayo(arguments, in: directory, running: builtProduct("rayoc"))
+            #expect(result == CommandResult(exitCode: 0, output: "", errors: ""))
+        }
+    }
+
     @Test(arguments: ["-h", "--help"])
     func `both commands show their help for each of its names`(name: String) throws {
         try withTemporaryDirectory { directory in

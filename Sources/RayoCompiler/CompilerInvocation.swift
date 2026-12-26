@@ -1,6 +1,7 @@
 import RayoCheckedModule
 import RayoLLVM
 import RayoSema
+import RayoSyntax
 
 /// The files in one module and the operation requested from `rayoc`.
 public struct CompilerInvocation: ~Copyable {
@@ -40,5 +41,11 @@ public struct CompilerInvocation: ~Copyable {
         self.moduleName = consume moduleName
         self.product = consume product
         self.output = consume output
+    }
+
+    /// Whether a module can take `name`: any identifier but the name of std's module. A module's name qualifies the
+    /// names it declares.
+    public static func canNameModule(_ name: borrowing String) -> Bool {
+        Identifier.isSpelled(by: name) && name != ModuleName.std.description
     }
 }
