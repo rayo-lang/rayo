@@ -41,7 +41,9 @@ struct EvaluationOrderTests {
             func add(_ a: Int, _ b: Int) -> Int { a + b }
             """
         #expect(run(source, options: mode) == CommandResult(
-            exitCode: 0, output: "2\n5\n2\n5\n1\n2\n2\n5\n1\n2\n", errors: "",
+            exitCode: 0,
+            output: "2\n5\n2\n5\n1\n2\n2\n5\n1\n2\n",
+            errors: "",
         ))
     }
 
@@ -128,7 +130,9 @@ struct EvaluationOrderTests {
             }
             """
         #expect(run(source, options: mode) == CommandResult(
-            exitCode: 0, output: "12\n23\n12\n23\n12\n13\n12\n", errors: "",
+            exitCode: 0,
+            output: "12\n23\n12\n23\n12\n13\n12\n",
+            errors: "",
         ))
     }
 
