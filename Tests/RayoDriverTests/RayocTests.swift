@@ -145,4 +145,72 @@ struct RayocTests {
             #expect(!bytes.isEmpty)
         }
     }
+
+    @Test(arguments: ["score.rayo", "./score.rayo", "folder/../score.rayo"])
+    func `an output path that leads to a source file is an error, however it is spelled`(output: String) throws {
+        try withTemporaryDirectory { directory in
+            let folder = directory.appendingPathComponent("folder")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            try expectRefusal(ofOutput: output, in: directory)
+        }
+    }
+
+    @Test func `an absolute output path that leads to a source file is an error`() throws {
+        try withTemporaryDirectory { directory in
+            try expectRefusal(ofOutput: directory.appendingPathComponent("score.rayo").path, in: directory)
+        }
+    }
+
+    @Test func `an output that is a hard link to a source file is an error`() throws {
+        try withTemporaryDirectory { directory in
+            try expectRefusal(ofOutput: "score.o", in: directory) { source in
+                try FileManager.default.linkItem(at: source, to: directory.appendingPathComponent("score.o"))
+            }
+        }
+    }
+
+    #if !os(Windows)
+    // Windows makes symbolic links only for administrators and in developer mode.
+    @Test func `an output that is a symbolic link to a source file is an error`() throws {
+        try withTemporaryDirectory { directory in
+            try expectRefusal(ofOutput: "score.o", in: directory) { source in
+                let link = directory.appendingPathComponent("score.o")
+                try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+            }
+        }
+    }
+    #endif
+
+    @Test func `an object file from an earlier build is replaced`() throws {
+        try withTemporaryDirectory { directory in
+            _ = try save("func main() {}", as: "a.rayo", in: directory)
+            let earlier = "from an earlier build"
+            _ = try save(earlier, as: "a.o", in: directory)
+
+            let built = rayo(["-o", "a.o", "a.rayo"], in: directory, running: builtProduct("rayoc"))
+            #expect(built == CommandResult(exitCode: 0, output: "", errors: ""))
+            #expect(try Data(contentsOf: directory.appendingPathComponent("a.o")) != Data(earlier.utf8))
+        }
+    }
+}
+
+/// Expects `rayoc` to refuse to write object code to `output`, which leads to the second of two source files in
+/// `directory`, `score.rayo`, and to leave that file as it was. `link` may first link another path to it.
+private func expectRefusal(
+    ofOutput output: borrowing String,
+    in directory: borrowing URL,
+    linking link: borrowing (URL) throws -> Void = { _ in },
+) throws {
+    // Save a module that compiles, so that only the output path can stop it.
+    let source = "func score() -> Int { 42 }"
+    _ = try save("func main() { print(score()) }", as: "main.rayo", in: directory)
+    let file = URL(fileURLWithPath: try save(source, as: "score.rayo", in: directory))
+    try link(file)
+
+    // The error names the output and the source as the command line spells them.
+    let arguments = ["-o", copy output, "main.rayo", "score.rayo"]
+    let result = rayo(arguments, in: copy directory, running: builtProduct("rayoc"))
+    let message = "rayoc: can't write '\(copy output)' over the source file 'score.rayo'\n"
+    #expect(result == CommandResult(exitCode: 1, output: "", errors: message))
+    #expect(try String(contentsOf: file, encoding: .utf8) == source)
 }

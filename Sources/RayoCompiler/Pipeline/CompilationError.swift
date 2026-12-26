@@ -7,4 +7,6 @@ enum CompilationError: Error, Equatable {
     case cannotStartCompilation
     case cannotRead(String)
     case cannotWrite(String)
+    /// The output path leads to one of the source files, which writing it would destroy.
+    case outputIsSource(output: String, source: String)
 }

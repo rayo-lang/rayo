@@ -43,6 +43,8 @@ public struct CompilerResult: Equatable, Sendable {
             message = "can't read '\(path)'"
         case .cannotWrite(let file):
             message = "can't write '\(file)'"
+        case .outputIsSource(let output, let source):
+            message = "can't write '\(output)' over the source file '\(source)'"
         }
 
         // Show earlier warnings before the failure message.

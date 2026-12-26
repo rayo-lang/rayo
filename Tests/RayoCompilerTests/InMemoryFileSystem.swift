@@ -24,4 +24,9 @@ struct InMemoryFileSystem: FileSystem, ~Copyable {
         written[copy path] = copy bytes
         return true
     }
+
+    /// Each path is a file of its own here, since nothing links one to another.
+    func isSameFile(_ path: borrowing String, as other: borrowing String) -> Bool {
+        copy path == copy other
+    }
 }

@@ -501,4 +501,12 @@ struct CompilerTests {
         let compiled = compile(.objectFile(path: "a.o", build: .release), "func main() {}", writable: false)
         #expect(compiled.result == CompilerResult(exitCode: 1, errors: "rayoc: can't write 'a.o'\n"))
     }
+
+    @Test func `an object file that would replace a source is refused before the module is checked`() {
+        // The module has an error of its own, which goes unreported.
+        let compiled = compile(.objectFile(path: "a.rayo", build: .release), "func main() { print(missing) }")
+        let message = "rayoc: can't write 'a.rayo' over the source file 'a.rayo'\n"
+        #expect(compiled.result == CompilerResult(exitCode: 1, errors: message))
+        #expect(compiled.written.isEmpty)
+    }
 }
