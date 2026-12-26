@@ -123,12 +123,12 @@ struct ReferenceParameterTests {
     @Test(arguments: [
         (
             ErrorCode.unsupportedReference,
-            "'&' is only supported in a call's arguments, in a 'ref let', "
-                + "and on the whole subject of a 'when' or a 'for'"
+            "'&' is only supported as a call's argument, a 'ref let' value, "
+                + "or the whole subject of a 'when' or a 'for'"
         ),
         (
             .unsupportedMutableReference,
-            "'mutable' is only supported on a call's whole argument, and on the whole subject of a 'when' or a 'for'"
+            "'mutable' is only supported on a call's whole argument, or the whole subject of a 'when' or a 'for'"
         ),
     ])
     func `the error for a mark that a position doesn't take says which ones do`(code: ErrorCode, message: String) {

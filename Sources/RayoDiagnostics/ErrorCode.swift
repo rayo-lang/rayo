@@ -424,7 +424,7 @@ public enum ErrorCode: Sendable, Hashable {
     case referenceToOwnedParameter(name: String, type: TypeName)
 
     @Code(285, error:
-        "'&' is only supported in a call's arguments, in a 'ref let', and on the whole subject of a 'when' or a 'for'")
+        "'&' is only supported as a call's argument, a 'ref let' value, or the whole subject of a 'when' or a 'for'")
     case unsupportedReference
 
     @Code(286, error: "lending a value that no local holds isn't supported; put it in a 'let' and lend that")
@@ -437,7 +437,7 @@ public enum ErrorCode: Sendable, Hashable {
     case unsupportedHeldReference(keyword: String)
 
     @Code(289, error:
-        "'mutable' is only supported on a call's whole argument, and on the whole subject of a 'when' or a 'for'")
+        "'mutable' is only supported on a call's whole argument, or the whole subject of a 'when' or a 'for'")
     case unsupportedMutableReference
 
     @Code(290, error: "'mutable' takes a place, not a reference; write 'mutable {place}'")
