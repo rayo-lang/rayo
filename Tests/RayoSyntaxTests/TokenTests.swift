@@ -119,7 +119,7 @@ struct TokenTests {
         ("let x = 1ex", .missingDigits(prefix: "1e"), "1ex"),
         ("let x = 1.5ab", .invalidDigit(digit: "a", base: "decimal"), "1.5ab"),
         ("let x = 1_a", .invalidDigit(digit: "a", base: "decimal"), "1_a"),
-        ("let x = 1e3a",.invalidDigit(digit: "a", base: "decimal"), "1e3a"),
+        ("let x = 1e3a", .invalidDigit(digit: "a", base: "decimal"), "1e3a"),
     ])
     func errors(source: String, expected: ErrorCode, literal: String) {
         #expect(lexErrors(source) == [expected])
