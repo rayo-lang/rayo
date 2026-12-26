@@ -414,8 +414,12 @@ public enum ErrorCode: Sendable, Hashable {
     case assignmentBorrowsPlace(marks: PlaceMarks)
 
     @Code(279, error:
-        "'{place}' ends with its block before '{binding}' does; declare 'let' and write 'copy' or 'consume' before it")
-    case referenceOutlivesPlace(binding: String, place: String)
+        "'{marks.place}' ends with its block before '{binding}' does; declare 'let' and write {marks}")
+    case referenceOutlivesPlace(binding: String, marks: PlaceMarks)
+
+    @Code(329, error:
+        "'{place}' ends with its block before its value is used; hold the value in a local declared outside the block")
+    case lentPastBlock(place: String)
 
     @Code(280, error: "a 'ref let' refers to a place, not a value; declare 'let' or 'var' to own the value")
     case referenceToValue

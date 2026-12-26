@@ -254,7 +254,7 @@ struct BorrowedPlaceTests {
     ) {
         #expect(messages(of: statement) == [
             "10: error[E0279]: '\(place)' ends with its block before '\(binding)' does; declare 'let' and write "
-                + "'copy' or 'consume' before it",
+                + "'consume \(place)' or 'copy \(place)'",
         ])
     }
 

@@ -53,8 +53,8 @@ struct UnsafeBlockTests {
 
     @Test func `a 'ref let' of a local that an 'unsafe' block declares says the local ends with the block`() {
         #expect(errorLines(inMain: "ref let x = unsafe {\nlet t = 1\n&t\n}\nprint(x)") == [
-            "4:2: error[E0279]: 't' ends with its block before 'x' does; declare 'let' and write 'copy' or 'consume' "
-                + "before it",
+            "4:2: error[E0279]: 't' ends with its block before 'x' does; declare 'let' and write 'consume t' "
+                + "or 'copy t'",
         ])
     }
 
