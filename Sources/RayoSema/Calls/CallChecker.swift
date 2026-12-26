@@ -566,6 +566,12 @@ struct CallChecker {
         in range: borrowing SourceLocation,
         receiver: consuming TypedPlace? = nil,
     ) -> CheckedExpr? {
+        // A call might have meant any of the candidates, so one whose declaration failed, which was reported there,
+        // taints the body.
+        if candidates.contains(where: \.hasFailed) {
+            errors.bodies.taint()
+        }
+
         // A call whose arguments fit no candidate was reported.
         guard let match = match(arguments, among: candidates, named: name, in: range) else {
             return nil

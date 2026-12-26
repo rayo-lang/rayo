@@ -50,6 +50,48 @@ struct ErrorContainmentTests {
     }
 
     @Test(arguments: [
+        // A member whose result type names no type, called for its value and for nothing.
+        ("s.f()", "func f() -> Nope { 1 }"),
+        ("_ = s.f()", "func f() -> Nope { 1 }"),
+        ("s.f()", "mutating func f() -> Nope { 1 }"),
+        ("_ = s.f()", "mutating func f() -> Nope { 1 }"),
+        ("s.f()", "consuming func f() -> Nope { 1 }"),
+        ("_ = s.f()", "consuming func f() -> Nope { 1 }"),
+        ("S.f()", "static func f() -> Nope { 1 }"),
+        ("_ = S.f()", "static func f() -> Nope { 1 }"),
+        // A member whose parameter's type names no type, alone and beside another of its name.
+        ("s.f(1)", "func f(_ n: Nope) {}"),
+        ("S.f(1)", "static func f(_ n: Nope) {}"),
+        ("s.f(1)", "func f(_ n: Nope) {}\n    func f() {}"),
+        ("S.f(1)", "static func f(_ n: Nope) {}\n    static func f() {}"),
+    ])
+    func `a call to a member whose declaration failed reports nothing more, and taints its caller`(
+        call: String,
+        member: String,
+    ) {
+        // Call the member on a place that can change, as a 'mutating' method needs.
+        let source = "func main() {\n    var s = S(a: 1)\n    \(call)\n}\nstruct S(var a: Int) {\n    \(member)\n}"
+        let reported = diagnostics(source)
+
+        // The one error is at the type's name.
+        #expect(reported.map(\.code) == [.notAType(name: "Nope")])
+        #expect(coveredText(reported, in: source) == ["Nope"])
+        #expect(checked(source).mainHasBody == false)
+    }
+
+    @Test func `a call to a method whose result is too large for the stack fails, and taints its caller`() {
+        let source = """
+            func main() { _ = S(a: 1).f() }
+            struct S(var a: Int) {
+                func f() -> [9223372036854775807 of UInt8] { self.f() }
+            }
+            """
+        let reported = checked(source)
+        #expect(reported.errors == [.tooLargeForStack(type: "[9223372036854775807 of UInt8]")])
+        #expect(reported.mainHasBody == false)
+    }
+
+    @Test(arguments: [
         // A struct that failed to parse, with its name.
         ("struct Broken(var x Int)", [ErrorCode.unclosedFields(found: .token("Int"))]),
         // A struct whose field's type names no type.

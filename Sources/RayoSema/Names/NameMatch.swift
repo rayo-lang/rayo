@@ -23,17 +23,16 @@ enum NameMatch {
 
     /// Whether the name reaches a declaration that failed, which taints the body that uses it: a local or a
     /// parameter, or a function or a type of the module. A parameter whose type failed was reported with its
-    /// function's signature, outside the body, so nothing but its use taints the body.
+    /// function's signature, outside the body, so nothing but its use taints the body. Functions that parsed are left
+    /// to the call that chooses among them, which taints the body where one of them failed.
     var reachesFailedDeclaration: Bool {
         switch self {
         case .failed,
             .inScope(.failed):
             true
-        // A call might have meant any of the functions, so one that failed is reached among them.
-        case .functions(let candidates):
-            candidates.functions.contains(where: \.hasFailed)
         case .inScope(.local),
             .instanceField,
+            .functions,
             .method,
             .type,
             .addressBuiltin:
