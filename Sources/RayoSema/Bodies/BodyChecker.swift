@@ -96,8 +96,8 @@ struct BodyChecker {
         expressions.check(expr, expecting: jumps.result, at: .returned)
     }
 
-    /// Checks `statement`, giving a checked statement, or nil where one fails, for each binding of a declaration
-    /// and for any other statement.
+    /// Checks `statement`, giving a checked statement for each binding of a declaration, those `checkStaticIf` gives
+    /// for a `static if`, and one for any other statement. Each is nil where it fails.
     private func check(_ statement: borrowing Stmt) -> [CheckedStmt?] {
         switch statement.kind {
         case .declaration(let kind, let bindings):
@@ -175,7 +175,8 @@ struct BodyChecker {
 
     /// Checks the branch of `staticIf` that the target takes, whose statements run where it stands, in a scope of their
     /// own. The other branches aren't checked, so they may name what only another target declares, but what they do
-    /// with the locals in scope counts where the `static if` stands.
+    /// with the locals in scope counts where the `static if` stands. Gives the mark of those uses and the scope of the
+    /// branch taken, each only where there is one.
     private func checkStaticIf(_ staticIf: borrowing StaticIf<Block>) -> [CheckedStmt?] {
         // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
         guard let branches = expressions.module.target.branches(of: staticIf, reporting: errors) else {
