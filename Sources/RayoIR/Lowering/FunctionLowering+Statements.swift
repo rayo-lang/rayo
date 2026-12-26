@@ -93,18 +93,18 @@ extension FunctionLowering {
         compute(value, into: Destination(Place(root: .local(local)), at: range))
     }
 
-    /// Leaves the function with `value`, and all the code that holds a place with it.
+    /// Leaves the function with `value`, and all the code that holds a subject with it.
     private mutating func lowerReturn(_ value: consuming CheckedExpr?) {
-        // Take the result out of a held place before the place is used again, which ends the borrows of its parts. A
-        // temporary has the result already.
+        // Take the result out of a held subject before the subject is used again, which ends the borrows of its parts.
+        // A temporary has the result already.
         let type = value?.type
         var result = value.flatMap { returnedOperand(of: $0) }
-        if let operand = result, let type, let range = value?.range, !heldPlaces.isEmpty, !readsTemporary(operand) {
+        if let operand = result, let type, let range = value?.range, !heldSubjects.isEmpty, !readsTemporary(operand) {
             result = readNow(operand, of: type, at: range)
         }
 
-        // Leave what holds each place, and return.
-        keepHeldPlaces(downTo: 0)
+        // Leave what holds each subject, and return.
+        leaveHeldSubjects(downTo: 0)
         leave(with: .return(result))
     }
 
@@ -122,17 +122,22 @@ extension FunctionLowering {
         builder.emit(.operand(.read(consume place, at: range)), into: nil, range: range)
     }
 
-    /// Goes to `target`, and leaves the code that holds a place which `target` doesn't.
+    /// Goes to `target`, and leaves the code that holds a subject which `target` doesn't.
     private mutating func jump(to target: consuming JumpTarget) {
-        keepHeldPlaces(downTo: target.heldCount)
+        leaveHeldSubjects(downTo: target.heldCount)
         leave(with: .goto(target.block))
     }
 
-    /// Uses each held place but the first `count`, the innermost first, so that each is borrowed until a jump leaves
-    /// the code that holds it, and the borrows of its parts have ended by then.
-    private mutating func keepHeldPlaces(downTo count: consuming Int) {
-        for held in heldPlaces.dropFirst(count).reversed() {
-            keepAlive(held.place, at: held.range)
+    /// Uses each held subject but the first `count`, the innermost first, where a jump leaves the code that holds it.
+    private mutating func leaveHeldSubjects(downTo count: consuming Int) {
+        for held in heldSubjects.dropFirst(count).reversed() {
+            switch held {
+            // A place is borrowed until here, and the borrows of its parts have ended by then.
+            case .place(let place, let range):
+                keepAlive(place, at: range)
+            case .remaining(let elements, let range):
+                builder.emit(.drop(elements, at: range))
+            }
         }
     }
 
@@ -175,7 +180,7 @@ extension FunctionLowering {
         builder.end(with: test, continuingIn: bodyBlock)
 
         // Lower the body with this loop innermost, so its `break` goes to `exit` and its `continue` to `header`.
-        let heldCount = heldPlaces.count
+        let heldCount = heldSubjects.count
         loops.append(Loop(
             next: JumpTarget(block: header, heldCount: heldCount),
             exit: JumpTarget(block: exit, heldCount: heldCount),

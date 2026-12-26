@@ -9,7 +9,9 @@ struct StatementEffects: CustomTestStringConvertible, Sendable {
     let testDescription: String
     /// What `main` runs, after `program(running:)` declares what it may call. Its first line is line 6.
     let main: String
-    /// How many statements of `main`'s first block follow the one the test reads.
+    /// The block of `main` that holds the statement the test reads.
+    var block = 0
+    /// How many statements of the block follow that one.
     var fromEnd = 0
     let effects: [String]
 }
@@ -59,7 +61,7 @@ struct EffectTests {
 
     @Test(arguments: statementEffects)
     func `a statement's effects are what it does, in the order it does them`(statement: StatementEffects) throws {
-        let statements = try mainBody(running: statement.main).blocks[0].statements
+        let statements = try mainBody(running: statement.main).blocks[statement.block].statements
         let read = try #require(statements.dropLast(statement.fromEnd).last)
         #expect(read.effects.map(effectText) == statement.effects)
     }
@@ -171,6 +173,26 @@ private let statementEffects = [
         fromEnd: 1,
         effects: ["other_target_read %0"],
     ),
+    // A loop's first pass is block 1, and the code after the loop block 3.
+    StatementEffects(
+        testDescription: "a loop's next element moves out at the counter, which passes it before the name is stored",
+        main: "for n in [1, 2] { _ = n }",
+        block: 1,
+        fromEnd: 1,
+        effects: ["read %2 @6:9-6:10", "move_next %0[%2] @6:9-6:10", "store %2 @6:9-6:10", "store %1 @6:9-6:10"],
+    ),
+    StatementEffects(
+        testDescription: "a loop's next element moves out where no name takes it",
+        main: "for _ in [1, 2] {}",
+        block: 1,
+        effects: ["read %1 @6:14-6:20", "move_next %0[%1] @6:14-6:20", "store %1 @6:14-6:20"],
+    ),
+    StatementEffects(
+        testDescription: "a drop reads the index of the first element left, then takes what the array still holds",
+        main: "for _ in [1, 2] {}",
+        block: 3,
+        effects: ["read %1 @6:14-6:20", "move %0 @6:14-6:20"],
+    ),
 ]
 
 private let terminatorEffects = [
@@ -208,6 +230,8 @@ private func effectText(_ effect: consuming Effect) -> String {
         "read \(placeText(place)) \(range.dumpText)"
     case .move(let place, let range):
         "move \(placeText(place)) \(range.dumpText)"
+    case .moveNext(let place, let range):
+        "move_next \(placeText(place)) \(range.dumpText)"
     case .store(let destination):
         "store \(placeText(destination.place)) \(destination.range.dumpText)"
     case .begin(let id, let access):

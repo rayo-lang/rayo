@@ -171,7 +171,7 @@ extension FunctionEmitter {
     }
 
     /// Emits the load of the index that `local`, a UInt local, holds, and returns it.
-    private func index(in local: borrowing LocalID, with builder: borrowing Builder) -> IntValue {
+    func index(in local: borrowing LocalID, with builder: borrowing Builder) -> IntValue {
         let value = whole(.place(Address(pointer: places[local.index], type: .uint)), with: builder)
         // Lowering indexes only by a UInt local.
         return types.indexFormat.value(value)

@@ -21,6 +21,11 @@ struct ArrayLoopTests {
         #expect(try errors(aroundShots: "for _ in \(subject) {}\nshots = makeShots()\nshow(shots[0])") == [])
     }
 
+    @Test(arguments: ["consume shots", "copy shots", "makeShots()"])
+    func `an array that a loop owns counts as read where a pass never ends`(subject: String) throws {
+        #expect(try errors(aroundShots: "show(shots[0])\nfor _ in \(subject) { while true {} }") == [])
+    }
+
     @Test(arguments: [
         "show(e)\nshots[0].range = 1",
         "show(e)\nshots[0].range = 1; break",
@@ -81,6 +86,80 @@ struct ArrayLoopTests {
             "5:6: error[E0302]: 'shots' was moved",
             "4:10: note: moved here",
         ])
+    }
+
+    @Test func `an owned array and its counter live until the path out of the loop drops the elements left`() throws {
+        let source = """
+            func main() {
+                for n in [1, 2] {
+                    if n == 1 { return }
+                    show(n)
+                }
+            }
+            """
+        #expect(try ended(in: source) == """
+            func "main.main()"() -> Void {
+              let %0 $subject0: [2 of Int]
+              part %1 n: Int
+              temp %2: UInt
+              temp %3: Bool
+              temp %4: Bool
+              temp %5: Bool
+            bb0:
+              declare %0
+              %0 = array of Int(1, 2)
+              declare %2
+              %2 = operand UInt 0
+              declare %3
+              %3 = less read %2, UInt 2
+              branch read %3, bb8, bb9
+            bb1:
+              declare %1
+              %1 = move_next %0[%2...]
+              declare %4
+              %4 = equal read %1, 1
+              branch read %4, bb4, bb5
+            bb2:
+              declare %5
+              %5 = less read %2, UInt 2
+              branch read %5, bb10, bb11
+            bb3:
+              drop %0[%2...]
+              retire %0
+              retire %2
+              return
+            bb4:
+              retire %1
+              retire %4
+              drop %0[%2...]
+              retire %0
+              retire %2
+              return
+            bb5:
+              retire %4
+              goto bb6
+            bb6:
+              begin a0 read %1
+              _ = call "main.show(_: &Int)"(a0)
+              end a0
+              retire %1
+              goto bb2
+            bb7:
+              goto bb6
+            bb8:
+              retire %3
+              goto bb1
+            bb9:
+              retire %3
+              goto bb3
+            bb10:
+              retire %5
+              goto bb1
+            bb11:
+              retire %5
+              goto bb3
+            }
+            """)
     }
 
     @Test(arguments: ["&shots", "mutable shots"])

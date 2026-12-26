@@ -73,7 +73,8 @@ struct LivenessState: DataflowState {
         switch effect {
         // A read and a move both read the value the place holds.
         case .read(let place, _),
-            .move(let place, _):
+            .move(let place, _),
+            .moveNext(let place, _):
             add(LiveRead(place: place))
 
         // Code on another target may read any part of the local, or of the place it names.

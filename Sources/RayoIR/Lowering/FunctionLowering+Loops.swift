@@ -22,9 +22,7 @@ extension FunctionLowering {
             end: .read(end, at: range.range),
             type: range.type,
             range: range.range,
-            value: counter,
-            valueType: .scalar(range.type),
-            subject: nil,
+            value: .counter,
         )
 
         // Go through the integers up to the upper bound.
@@ -41,24 +39,51 @@ extension FunctionLowering {
         // Hold the array until the loop ends.
         let range = array.value.range
         lowerDeclaration(of: array.local, at: range, givenBy: array.value)
-        let held = Place(root: builder.isReference(array.local) ? .referent(of: array.local) : .local(array.local))
 
         // Start at the first element.
         let index = builder.newTemporary(.uint)
-        let counter = Place(root: .local(index))
-        builder.emit(.operand(.constant(.integer(0, .uint))), into: Destination(counter, at: range), range: range)
+        let counter = Destination(Place(root: .local(index)), at: range)
+        builder.emit(.operand(.constant(.integer(0, .uint))), into: counter, range: range)
 
-        // Go through the elements up to the last.
-        let passes = Passes(
-            counter: counter,
-            end: .constant(.integer(Int128(array.count), .uint)),
-            type: .uint,
-            range: range,
-            value: held.appending(.elementAt(index)),
-            valueType: array.element,
-            subject: HeldPlace(place: held, range: range),
-        )
-        lowerHalfOpen(loop, in: passes)
+        // Go through the elements up to the last, each taken as the array gives it.
+        switch array.elementUse {
+        case .move:
+            lower(loop, taking: RemainingElements(in: array.local, from: index), of: array)
+        case .borrow:
+            lower(loop, lending: array, by: .read, at: index)
+        case .lendForChange:
+            lower(loop, lending: array, by: .modify, at: index)
+        }
+    }
+
+    /// Lowers `loop`, each pass of which takes the first of `elements`, those left in `array`. Every way out of the
+    /// loop drops the rest.
+    private mutating func lower(
+        _ loop: borrowing CheckedForLoop,
+        taking elements: consuming RemainingElements,
+        of array: borrowing HeldArray,
+    ) {
+        // A `return` leaves the loop from inside a pass, and drops the elements there.
+        let range = array.value.range
+        heldSubjects.append(.remaining(copy elements, at: range))
+        lowerHalfOpen(loop, in: Passes(over: array, countedBy: elements.counter, value: .next(copy elements)))
+        heldSubjects.removeLast()
+
+        // The loop's end and a `break` meet after the passes.
+        builder.emit(.drop(elements, at: range))
+    }
+
+    /// Lowers `loop`, each pass of which refers to the element of `array` at the index that `counter` holds, by an
+    /// access of `kind`. The array keeps every element.
+    private mutating func lower(
+        _ loop: borrowing CheckedForLoop,
+        lending array: borrowing HeldArray,
+        by kind: consuming AccessKind,
+        at counter: consuming LocalID,
+    ) {
+        let held = Place(root: builder.isReference(array.local) ? .referent(of: array.local) : .local(array.local))
+        let element = LentElement(array: held, counter: copy counter, type: array.element, kind: kind)
+        lowerHalfOpen(loop, in: Passes(over: array, countedBy: counter, value: .lent(element)))
     }
 
     /// Lowers `loop`, whose counter stops below its end. A pass runs only where the counter is there, so adding 1
@@ -74,7 +99,9 @@ extension FunctionLowering {
 
         // Run the pass and count it, and leave once the counter is at its end.
         lowerPass(of: loop, in: passes, goingOnTo: next, exitingTo: exit)
-        increaseCounter(of: passes)
+        if !passes.value.countsItself {
+            increaseCounter(of: passes)
+        }
         let holdsMore = compareCounter(of: passes, .less)
         builder.end(with: .branch(holdsMore, then: pass, otherwise: exit), continuingIn: exit)
     }
@@ -109,17 +136,15 @@ extension FunctionLowering {
         goingOnTo next: borrowing BlockID,
         exitingTo exit: borrowing BlockID,
     ) {
-        // Give the name its value.
-        if let name = loop.name {
-            declare(name, for: passes.value, of: passes.valueType)
-        }
+        // Give the pass its value.
+        startPass(of: passes, naming: loop.name)
 
-        // Hold the array that the loop goes over until the pass ends. Only a jump out of the loop leaves it.
-        let exitTarget = JumpTarget(block: copy exit, heldCount: heldPlaces.count)
-        if let subject = passes.subject {
-            heldPlaces.append(subject)
+        // Hold an array that the loop borrows until the pass ends. Only a jump out of the loop leaves it.
+        let exitTarget = JumpTarget(block: copy exit, heldCount: heldSubjects.count)
+        if case .lent(let element) = passes.value {
+            heldSubjects.append(.place(element.array, at: passes.range))
         }
-        loops.append(Loop(next: JumpTarget(block: copy next, heldCount: heldPlaces.count), exit: exitTarget))
+        loops.append(Loop(next: JumpTarget(block: copy next, heldCount: heldSubjects.count), exit: exitTarget))
 
         // Skip the body where the condition fails. A jump in either belongs to this loop.
         if let condition = loop.condition {
@@ -130,36 +155,37 @@ extension FunctionLowering {
         lower(loop.body)
         loops.removeLast()
 
-        // Go on to the next pass. The array stays borrowed until then, whatever the body used of it.
+        // Go on to the next pass. A borrowed array stays so until then, whatever the body used of it.
         builder.end(with: .goto(copy next), continuingIn: copy next)
-        if let subject = passes.subject {
-            keepAlive(subject.place, at: subject.range)
-            heldPlaces.removeLast()
+        if case .lent(let element) = passes.value {
+            keepAlive(element.array, at: passes.range)
+            heldSubjects.removeLast()
         }
     }
 
-    /// Declares `name` for the value of `type` in `value`: as a reference to it, or as an owner of a copy, whose parts
-    /// the body may change.
-    private mutating func declare(
-        _ name: borrowing LoopName,
-        for value: borrowing Place,
-        of type: borrowing RayoType,
-    ) {
+    /// Starts a pass of `passes` by giving its value to `name`: a reference to an element that the loop lends, or a
+    /// value whose parts the body may change. A pass with no name still takes the element that it would give.
+    private mutating func startPass(of passes: borrowing Passes, naming name: borrowing LoopName?) {
         // Start the life of the name's local.
-        builder.emit(.declare(name.local))
-        let destination = Destination(Place(root: .local(name.local)), at: name.range)
+        let name = copy name
+        let destination = name.map { Destination(Place(root: .local($0.local)), at: $0.range) }
+        if let name {
+            builder.emit(.declare(name.local))
+        }
 
-        // Have it refer to the value, or hold a copy.
-        switch name.use {
-        case .borrow:
-            refer(destination, to: copy value, of: copy type, lent: .read, at: name.range)
-        case .lendForChange:
-            refer(destination, to: copy value, of: copy type, lent: .modify, at: name.range)
-        case .copy:
-            builder.emit(.operand(.read(copy value, at: name.range)), into: destination, range: name.range)
-        case .lend,
-            .move:
-            preconditionFailure("a loop's name refers to its value or holds a copy of it")
+        // Have it refer to the value or hold it.
+        let range = name?.range ?? passes.range
+        switch passes.value {
+        case .counter:
+            if let destination {
+                builder.emit(.operand(.read(passes.counter, at: range)), into: destination, range: range)
+            }
+        case .lent(let element):
+            if let destination {
+                refer(destination, to: element.place, of: element.type, lent: element.kind, at: range)
+            }
+        case .next(let elements):
+            builder.emit(.nextElement(elements), into: destination, range: range)
         }
     }
 
@@ -195,9 +221,53 @@ private struct Passes {
     /// Where the source writes the loop's subject.
     let range: SourceLocation
 
-    /// Where the loop's name finds its value, and the value's type.
-    let value: Place
-    let valueType: RayoType
-    /// The array that the loop goes over, or nil where it goes over a range.
-    let subject: FunctionLowering.HeldPlace?
+    let value: PassValue
+}
+
+private extension Passes {
+    /// The passes of a loop over `array`, one for each index that `counter` holds below the count, each given `value`.
+    init(over array: borrowing HeldArray, countedBy counter: consuming LocalID, value: consuming PassValue) {
+        self.init(
+            counter: Place(root: .local(counter)),
+            end: .constant(.integer(Int128(array.count), .uint)),
+            type: .uint,
+            range: array.value.range,
+            value: value,
+        )
+    }
+}
+
+/// What each pass of a loop is given.
+private enum PassValue {
+    /// The integer that the counter has come to.
+    case counter
+    /// The element at the counter, which its array keeps.
+    case lent(LentElement)
+    /// The first element left in an array that the loop owns, which the pass takes.
+    case next(RemainingElements)
+
+    /// Whether giving a pass the value moves the counter past it.
+    var countsItself: Bool {
+        switch self {
+        case .counter,
+            .lent:
+            false
+        case .next:
+            true
+        }
+    }
+}
+
+/// The element of an array at a loop's counter, which the loop lends its name.
+private struct LentElement {
+    let array: Place
+    /// Holds the element's index.
+    let counter: LocalID
+    let type: RayoType
+    /// What the name may do with the element.
+    let kind: AccessKind
+
+    var place: Place {
+        array.appending(.elementAt(counter))
+    }
 }

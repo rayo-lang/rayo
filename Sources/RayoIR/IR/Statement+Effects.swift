@@ -1,3 +1,5 @@
+import RayoSource
+
 extension Statement {
     /// What the statement does to places, accesses and locals' lives, in the order it does them.
     public var effects: [Effect] {
@@ -15,8 +17,8 @@ extension Statement {
     /// Lends `visit` each of the statement's effects in turn.
     public func forEachEffect(_ visit: borrowing (Effect) -> Void) {
         switch self {
-        case .compute(let destination, let value, _):
-            Self.forEachEffect(computing: value, storingIn: destination, visit)
+        case .compute(let destination, let value, let range):
+            Self.forEachEffect(computing: value, at: range, storingIn: destination, visit)
         // An access finds its place where it begins.
         case .begin(let id, let access):
             access.place.forEachFindingRead(at: access.range, visit)
@@ -31,20 +33,28 @@ extension Statement {
             visit(.retire(local))
         case .otherTargetRead(let local):
             visit(.otherTargetRead(local))
+        // A drop finds the elements left, and takes what the array still holds.
+        case .drop(let elements, let range):
+            elements.next.forEachFindingRead(at: range, visit)
+            visit(.move(elements.holder, at: range))
         }
     }
 
-    /// Lends `visit` what a computation of `value` does, storing it in `destination` where it has one: it finds its
-    /// operands' values and runs, holding the accesses a call passes, before it finds its destination and stores the
-    /// value there.
+    /// Lends `visit` what a computation of `value`, which the source writes at `range`, does, storing it in
+    /// `destination` where it has one: it finds its operands' values and runs, holding the accesses a call passes,
+    /// before it finds its destination and stores the value there.
     private static func forEachEffect(
         computing value: borrowing Rvalue,
+        at range: borrowing SourceLocation,
         storingIn destination: consuming Destination?,
         _ visit: borrowing (Effect) -> Void,
     ) {
+        // Find the operands' values, and run.
         value.forEachOperand { operand in operand.forEachEffect(visit) }
         value.forEachAccess { access in visit(.use(access)) }
+        value.forEachTakingEffect(at: range, visit)
 
+        // Store the value where a place takes it.
         guard let destination else {
             return
         }

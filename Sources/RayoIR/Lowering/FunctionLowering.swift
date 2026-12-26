@@ -14,15 +14,17 @@ struct FunctionLowering: ~Copyable {
     /// A block that a jump goes to.
     struct JumpTarget {
         let block: BlockID
-        /// How many of the held places are still held in the block. The jump leaves the code that holds the rest.
+        /// How many of the held subjects are still held in the block. The jump leaves the code that holds the rest.
         let heldCount: Int
     }
 
-    /// A place that nothing may change or move while the code that holds it runs.
-    struct HeldPlace {
-        let place: Place
-        /// Where the source writes what holds it.
-        let range: SourceLocation
+    /// The subject of a match or a loop, which the source writes at the range. A path that leaves the code holding it
+    /// uses it once more.
+    enum HeldSubject {
+        /// A place that nothing may change or move until then.
+        case place(Place, at: SourceLocation)
+        /// What a loop has left in the array it owns, which it drops then.
+        case remaining(RemainingElements, at: SourceLocation)
     }
 
     var builder: FunctionBuilder
@@ -30,7 +32,7 @@ struct FunctionLowering: ~Copyable {
     var loops: [Loop] = []
     /// The subjects that the code being lowered holds, innermost last: that of each match whose guard it is in, and
     /// that of each loop over an array around it.
-    var heldPlaces: [HeldPlace] = []
+    var heldSubjects: [HeldSubject] = []
 
     init(builder: consuming FunctionBuilder) {
         self.builder = builder

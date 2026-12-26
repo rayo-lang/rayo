@@ -74,6 +74,7 @@ struct DependencyState: DataflowState {
 
         case .read,
             .move,
+            .moveNext,
             .store,
             .use,
             .end,

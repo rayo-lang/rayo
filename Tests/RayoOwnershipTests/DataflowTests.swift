@@ -257,7 +257,8 @@ private struct EvaluatedOperands: DataflowState {
         // Only a read or a move evaluates an operand.
         switch effect {
         case .read(_, let range),
-            .move(_, let range):
+            .move(_, let range),
+            .moveNext(_, let range):
             lines.insert(range.start.line)
         case .store,
             .begin,

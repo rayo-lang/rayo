@@ -43,7 +43,8 @@ struct AccessConflicts {
         switch effect {
         case .read(let place, let range):
             check(.read, of: place, at: range, against: live)
-        case .move(let place, let range):
+        case .move(let place, let range),
+            .moveNext(let place, let range):
             check(.move, of: place, at: range, against: live)
         case .store(let destination):
             check(.change, of: destination.place, at: destination.range, against: live)

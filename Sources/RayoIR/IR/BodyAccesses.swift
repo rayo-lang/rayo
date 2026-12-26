@@ -127,6 +127,7 @@ public struct BodyAccesses {
         // which must be alive to hold it.
         case .read,
             .move,
+            .moveNext,
             .store,
             .begin,
             .depend:

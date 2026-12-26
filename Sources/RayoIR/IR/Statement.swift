@@ -23,6 +23,9 @@ public enum Statement: Equatable, Sendable {
     /// Marks the local as one whose value here another target may read, where code only it compiles runs in place of
     /// this target's, so the value counts as read. It does nothing when it runs.
     case otherTargetRead(LocalID)
+    /// Drops the elements left in a loop's array, which the source writes at the range, where a path leaves the loop.
+    /// It does nothing when it runs, since no type has code to run as a value of it is dropped.
+    case drop(RemainingElements, at: SourceLocation)
 }
 
 /// The operation a statement makes its value with, from its operands.
@@ -43,9 +46,12 @@ public enum Rvalue: Equatable, Sendable {
     /// The operand's value, a UInt, as an index into an array of `count` elements, which panics with `index out of
     /// range` where the value is `count` or more.
     case index(Operand, below: Int)
+    /// The first of the elements that a loop has left in the array it owns, moved out of the array. It adds 1 to the
+    /// loop's counter, which must be below the array's count, so that the elements left start after this one.
+    case nextElement(RemainingElements)
 
     /// Lends `visit` each operand in turn, in the order the operation evaluates them. A call argument that passes an
-    /// access, rather than a value, isn't an operand.
+    /// access, rather than a value, isn't an operand, and nor is an element that the operation itself takes.
     func forEachOperand(_ visit: borrowing (Operand) -> Void) {
         switch self {
         case .operand(let operand),
@@ -64,6 +70,8 @@ public enum Rvalue: Equatable, Sendable {
             for element in elements {
                 visit(element)
             }
+        case .nextElement:
+            break
         }
     }
 
@@ -75,5 +83,16 @@ public enum Rvalue: Equatable, Sendable {
         for case .access(let access) in arguments {
             visit(access)
         }
+    }
+
+    /// Lends `visit` what taking a loop's next element does, which the source writes at `range`; nothing for any other
+    /// operation. It finds the element, moves it out, and stores the index after it in the loop's counter.
+    func forEachTakingEffect(at range: borrowing SourceLocation, _ visit: borrowing (Effect) -> Void) {
+        guard case .nextElement(let elements) = self else {
+            return
+        }
+        elements.next.forEachFindingRead(at: copy range, visit)
+        visit(.moveNext(elements.next, at: copy range))
+        visit(.store(Destination(Place(root: .local(elements.counter)), at: copy range)))
     }
 }

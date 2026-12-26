@@ -34,6 +34,7 @@ struct LiveAccesses: DataflowState {
 
         case .read,
             .move,
+            .moveNext,
             .store,
             .end,
             .declare,

@@ -132,7 +132,9 @@ public struct CheckedPrinter: ~Copyable {
             write(range.lower, depth: depth + 1)
             write(range.upper, depth: depth + 1)
         case .array(let array):
-            line("in array %\(array.local.index): \(array.value.type) \(array.value.range.dumpText)", depth)
+            let use = participle(of: array.elementUse.placeUse)
+            let held = "%\(array.local.index), each element \(use): \(array.value.type)"
+            line("in array \(held) \(array.value.range.dumpText)", depth)
             write(array.value, depth: depth + 1)
         }
 

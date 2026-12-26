@@ -1,4 +1,5 @@
 import LLVM
+import RayoCheckedModule
 import RayoIR
 import RayoSource
 
@@ -63,6 +64,13 @@ extension FunctionEmitter {
             format.constant(Int128(count))
         )
         panics.panic(if: isPastEnd, .indexOutOfRange, at: range, in: program)
+    }
+
+    /// Emits the instructions that add 1 to the index in `counter`, a UInt local, which lies below an array's count, so
+    /// the sum never overflows.
+    func advance(_ counter: consuming LocalID, with builder: borrowing Builder) {
+        let next = builder.add(index(in: counter, with: builder), types.indexFormat.constant(1))
+        store(next.anyValue, at: address(of: Place(root: .local(counter)), with: builder), with: builder)
     }
 
     /// Emits the instructions that build an array of the values of `elements`, in order, in `destination`.

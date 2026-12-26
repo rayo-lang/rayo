@@ -20,16 +20,15 @@ bb0:
   branch read %4 @4:10-4:19, bb1, bb3
 bb1:
   declare %2
-  %2 @4:5-4:6 = operand read %1[%3] @4:5-4:6 @4:5-4:6
+  %2 @4:5-4:6 = move_next %1[%3...] @4:5-4:6
   _ = call "std.print(_: Int)"(read %2 @4:28-4:29) @4:22-4:30
   goto bb2
 bb2:
-  _ = operand read %1 @4:10-4:19 @4:10-4:19
-  %3 @4:10-4:19 = add read %3 @4:10-4:19, UInt 1 @4:10-4:19
   declare %5
   %5 @4:10-4:19 = less read %3 @4:10-4:19, UInt 3 @4:10-4:19
   branch read %5 @4:10-4:19, bb1, bb3
 bb3:
+  drop %1[%3...] @4:10-4:19
   return
 }
 

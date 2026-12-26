@@ -48,6 +48,11 @@ struct InitializationState: DataflowState {
             }
             locals[local.index].move(place, at: range)
 
+        // A loop's next element leaves an array whose value is the elements from the counter on, and the counter passes
+        // the element. So the array still holds a whole value, which the next pass takes from or the loop's end drops.
+        case .moveNext(let place, let range):
+            visitUse(of: place, at: range, use: use)
+
         case .store(let destination):
             assign(destination, use: use, store: store)
 

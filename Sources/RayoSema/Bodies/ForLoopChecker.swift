@@ -90,22 +90,7 @@ struct ForLoopChecker {
         guard let local else {
             return (nil, false)
         }
-        return (LoopName(local: local, use: use(by: names[local].kind), range: range), true)
-    }
-
-    /// How a name of `kind` takes each value from where it lies.
-    private func use(by kind: borrowing LocalKind) -> PlaceUse {
-        switch copy kind {
-        case .refLet:
-            .borrow
-        case .refVar:
-            .lendForChange
-        case .let,
-            .var,
-            .ownedPart,
-            .parameter:
-            .copy
-        }
+        return (LoopName(local: local, range: range), true)
     }
 
     /// `subject` as the checked loop holds it.
@@ -114,7 +99,13 @@ struct ForLoopChecker {
         case .range(let range):
             .range(range)
         case .array(let array, let count, let element):
-            .array(HeldArray(local: array.local, value: array.value, count: count, element: element))
+            .array(HeldArray(
+                local: array.local,
+                value: array.value,
+                count: count,
+                element: element,
+                elementUse: array.partUse,
+            ))
         }
     }
 }
