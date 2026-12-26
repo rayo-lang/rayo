@@ -8,8 +8,8 @@ The lexical grammar determines which tokens the parser receives. It covers names
 identifier   = (letter | '_') (letter | digit | '_')* | '`' any-keyword '`'
              | '$' digits                                     (* implicit closure parameters: $0, $1 *)
              | '\(' expression ')' ;                          (* computed name, from a const string (09) *)
-int-literal  = digits | '0x' hexdigits | '0b' bindigits | '0o' octdigits ;   (* '_' allowed between digits *)
-float-literal= digits '.' digits exponent? | digits exponent ;      (* '_' allowed between digits *)
+int-literal  = digits | '0x' hexdigits | '0b' bindigits | '0o' octdigits ;
+float-literal= digits '.' digits exponent? | digits exponent ;
 exponent     = ('e' | 'E') ('+' | '-')? digits ;
 string-lit   = '"' (char | escape | '\(' expression ')')* '"'
              | '"""' newline (char | newline | escape | '\(' expression ')')* newline (' ' | '\t')* '"""' ;
@@ -21,6 +21,8 @@ comment      = '//' to-end-of-line | '/*' nested-comment '*/' ;
 **A source file is UTF-8, and one that isn't is a compile error.**
 
 **A `\u{…}` escape stands for the UTF-8 encoding of the Unicode scalar value it names**, since a string is UTF-8 bytes ([04](../04-types/collections.md#strings)). It holds one to eight hex digits, naming a value from 0 to D7FF or from E000 to 10FFFF. Any other value is a compile error.
+
+**One or more `_` may stand between two digits of a number literal**, and add nothing to its value, so `1_000` is `1000`. A `_` anywhere else in a literal, as in `1_`, `1_.5`, `1e_3` or `0x_1`, is a compile error.
 
 **A `-` is always an operator.** 04 says when a prefix one is checked with its literal as one value, so that `-128` fits an `Int8` ([04](../04-types/collections.md#literals)).
 

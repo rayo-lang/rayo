@@ -31,6 +31,21 @@ struct TokenTests {
         #expect(floats("18446744073709551616.0") == ["18446744073709551616.0"])
     }
 
+    @Test func `one or more '_' may stand between any two digits of a number literal`() {
+        #expect(tokens("1__0 0xFF_FF 0b1_0 0o1_7") == ["10", "65535", "2", "15"])
+        #expect(floats("1_0.2_5e1_0 1e-1_0") == ["10.25e10", "1e-10"])
+    }
+
+    @Test(arguments: [
+        "1_", "1__", "1_.5", "1.5_", "1.5_e3", "1_e3", "1e3_", "1e_3", "1e-_3", "0x_1", "0xF_", "0b_1", "0o7_",
+    ])
+    func `a '_' that has no digit on one side is reported, and the error covers the literal`(literal: String) {
+        let source = "let x = \(literal)"
+        #expect(lexErrors(source) == [.misplacedDigitSeparator])
+        #expect(lexCoveredText(source) == [literal])
+        #expect(tokenize(source).tokens.dropLast().last?.kind == .invalid)
+    }
+
     @Test func `a number before a range operator, or after the '.' of a member, is an integer`() {
         #expect(tokens("0..<3 0...3") == ["0", "..<", "3", "0", "...", "3"])
         #expect(tokens("t.0.1") == ["t", ".", "0", ".", "1"])
@@ -100,9 +115,10 @@ struct TokenTests {
         ("let x = 18446744073709551616", .literalExceeds64Bits, "18446744073709551616"),
         ("let x = 1e", .missingDigits(prefix: "1e"), "1e"),
         ("let x = 1.5e+", .missingDigits(prefix: "1.5e+"), "1.5e+"),
-        ("let x = 1e_3", .missingDigits(prefix: "1e"), "1e_3"),
+        ("let x = 1e_", .missingDigits(prefix: "1e"), "1e_"),
         ("let x = 1ex", .missingDigits(prefix: "1e"), "1ex"),
         ("let x = 1.5ab", .invalidDigit(digit: "a", base: "decimal"), "1.5ab"),
+        ("let x = 1_a", .invalidDigit(digit: "a", base: "decimal"), "1_a"),
         ("let x = 1e3a", .invalidDigit(digit: "a", base: "decimal"), "1e3a"),
     ])
     func errors(source: String, expected: ErrorCode, literal: String) {
@@ -117,6 +133,7 @@ struct TokenTests {
         ("0xfg", "'g' isn't a digit in hexadecimal"),
         ("0x", "expected digits after '0x'"),
         ("0b_", "expected digits after '0b'"),
+        ("1_", "a '_' goes only between two digits"),
         ("18446744073709551616", "the integer literal doesn't fit in 64 bits"),
         ("a /* x /* y */", "the block comment has no closing '*/'"),
     ])

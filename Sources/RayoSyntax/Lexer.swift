@@ -268,6 +268,9 @@ private struct Lexer: ~Copyable {
             } else if digits.count == 0 {
                 // A prefix with no digits after it.
                 .missingDigits(prefix: String(decoding: source.bytes[start.offset..<prefixEnd], as: UTF8.self))
+            } else if hasMisplacedSeparator(from: prefixEnd, radix: radix) {
+                // A `_` at an end of a run of digits, as in `1_.5` or `0x_1`.
+                .misplacedDigitSeparator
             } else if float == .none, digits.overflowed {
                 // A value too big for 64 bits.
                 .literalExceeds64Bits
@@ -318,12 +321,31 @@ private struct Lexer: ~Copyable {
             advance()
         }
 
-        // Its digits come next.
-        guard let first = peek(), isDigit(first) else {
+        // Its digits come next. A `_` before the first one is misplaced, but the exponent has digits all the same.
+        var separators = 0
+        while peek(separators) == UInt8(ascii: "_") {
+            separators += 1
+        }
+        guard let first = peek(separators), isDigit(first) else {
             return .missingExponentDigits
         }
         _ = readDigits(radix: 10)
         return .complete
+    }
+
+    /// Whether a `_` between `start` and the current byte, the part of a literal after its radix prefix, stands
+    /// anywhere other than between two digits in `radix`.
+    private func hasMisplacedSeparator(from start: borrowing Int, radix: borrowing Int) -> Bool {
+        for position in copy start..<index where source.bytes[position] == UInt8(ascii: "_") {
+            // Each `_` of a run has a digit or another `_` on both sides, so the run has a digit at both ends.
+            guard position > start,
+                  isDigitOrSeparator(source.bytes[position - 1], radix: radix),
+                  position + 1 < index,
+                  isDigitOrSeparator(source.bytes[position + 1], radix: radix) else {
+                return true
+            }
+        }
+        return false
     }
 
     /// The error for a literal, from `start`, that ends in an exponent without digits, once the rest of the word is
@@ -401,6 +423,15 @@ private struct Lexer: ~Copyable {
 }
 
 private func isDigit(_ byte: borrowing UInt8) -> Bool { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) }
+
+/// Whether `byte` is a digit in `radix`, or the `_` that separates two.
+private func isDigitOrSeparator(_ byte: borrowing UInt8, radix: borrowing Int) -> Bool {
+    if let digit = digitValue(byte) {
+        digit < radix
+    } else {
+        byte == UInt8(ascii: "_")
+    }
+}
 
 /// The name of the base an integer literal in `radix` is written in, as an error names it, such as `binary`.
 private func baseName(of radix: borrowing Int) -> String {
