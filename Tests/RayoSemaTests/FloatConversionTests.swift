@@ -115,6 +115,18 @@ struct FloatConversionTests {
         #expect(errors(withLocals: body, beside: declarations) == Array(repeating: error, count: 8))
     }
 
+    // Either type could be the one that was meant, so neither error says which conversion to write.
+    @Test(arguments: [
+        ("let a = [f, d]", ErrorCode.elementTypesDiffer(settled: "Float", other: "Double")),
+        ("let x = when Shape.dot { .dot { f } .line { d } }", .armTypesDiffer(first: "Float", second: "Double")),
+    ])
+    func `elements or arms of two number types, where nothing expects one, name both types`(
+        statement: String,
+        expected: ErrorCode,
+    ) {
+        #expect(errors(withLocals: statement, beside: "enum Shape { case dot, line }") == [expected])
+    }
+
     @Test func `a field given a value that no conversion makes a number names the field and both types`() {
         #expect(errors(withLocals: "_ = Body(speed: true)", beside: "struct Body(var speed: Float)") == [
             .fieldTypeMismatch(field: "speed", expected: "Float", found: "Bool"),
