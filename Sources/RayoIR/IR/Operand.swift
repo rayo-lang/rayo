@@ -4,10 +4,12 @@ import RayoSource
 /// An input to an operation: a constant, or the value at a place, either read or moved out.
 public enum Operand: Equatable, Sendable {
     case constant(Constant)
-    /// Reads the value at the place, which keeps it. The range is where the source names the place.
+    /// Reads the value at the place, which keeps it. The range is where the source names the place. An operation that
+    /// takes the value as its own reads only a value that it copies.
     case read(Place, at: SourceLocation)
     /// Moves the value out of the place, a local or a field of one, which then holds no value until it is assigned
-    /// again. The range is where the source names the place.
+    /// again. The range is where the source names the place. An operation that takes a temporary's value moves it out,
+    /// so a temporary whose life ends holds a value only where nothing took it.
     case move(Place, at: SourceLocation)
 
     /// The place the operand reads or moves, or nil for a constant.

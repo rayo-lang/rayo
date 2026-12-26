@@ -18,7 +18,7 @@ bb0:
   _ = call "main.E.alive(self: &E)"(a1) @4:9-4:18
   declare %1
   %1 @5:9-5:10 = operand move %0 @5:9-5:10 @5:9-5:10
-  _ = call "main.E.loot(self: E)"(read %1 @5:9-5:10) @5:9-5:17
+  _ = call "main.E.loot(self: E)"(move %1 @5:9-5:10) @5:9-5:17
   return
 }
 
@@ -28,7 +28,7 @@ func "main.E.alive(self: &E)"(self: &E) -> Bool {
 bb0:
   declare %1
   %1 @8:28-8:34 = greater read %0.0 @8:28-8:30, 0 @8:28-8:34
-  return read %1 @8:28-8:34
+  return move %1 @8:28-8:34
 bb1:
   unreachable
 }

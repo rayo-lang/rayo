@@ -13,7 +13,7 @@ bb0:
   %2 @4:13-4:18 = add read %0 @4:13-4:14, 1 @4:13-4:18
   begin a0 read %0 @4:9-4:11
   begin a1 read %1 @4:20-4:22
-  _ = call "main.add(_: &Int, _: Int, _: &Int)"(a0, read %2 @4:13-4:18, a1) @4:5-4:23
+  _ = call "main.add(_: &Int, _: Int, _: &Int)"(a0, move %2 @4:13-4:18, a1) @4:5-4:23
   return
 }
 

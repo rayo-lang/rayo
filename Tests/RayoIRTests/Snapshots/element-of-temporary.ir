@@ -31,8 +31,8 @@ bb0:
   %1 @4:37-4:43 = array of Int(1, 2) @4:37-4:43
   declare %2
   %2 @4:45-4:51 = array of Int(3, 4) @4:45-4:51
-  %0 @4:36-4:52 = array of [2 of Int](read %1 @4:37-4:43, read %2 @4:45-4:51) @4:36-4:52
-  return read %0 @4:36-4:52
+  %0 @4:36-4:52 = array of [2 of Int](move %1 @4:37-4:43, move %2 @4:45-4:51) @4:36-4:52
+  return move %0 @4:36-4:52
 bb1:
   unreachable
 }

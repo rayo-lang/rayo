@@ -19,11 +19,11 @@ func "main.main()"() -> Void {
 bb0:
   declare %1
   %1 @2:15-2:27 = call "main.Stats(hp: Int)"(1) @2:15-2:27
-  _ = call "main.given(_: Stats)"(read %1 @2:15-2:27) @2:9-2:28
+  _ = call "main.given(_: Stats)"(move %1 @2:15-2:27) @2:9-2:28
   declare %0
   declare %2
   %2 @3:26-3:38 = call "main.Stats(hp: Int)"(2) @3:26-3:38
-  %0 @3:9-3:10 = call "main.Enemy(stats: Stats)"(read %2 @3:26-3:38) @3:13-3:39
+  %0 @3:9-3:10 = call "main.Enemy(stats: Stats)"(move %2 @3:26-3:38) @3:13-3:39
   begin a0 read %0 @4:15-4:17
   _ = call "main.stats(_: &Enemy)"(a0) @4:9-4:18
   return
@@ -35,7 +35,7 @@ func "main.given(_: Stats)"(_: Stats) -> Stats {
 bb0:
   declare %1
   %1 @6:35-6:44 = operand move %0 @6:35-6:44 @6:35-6:44
-  return read %1 @6:35-6:44
+  return move %1 @6:35-6:44
 bb1:
   unreachable
 }
@@ -49,7 +49,7 @@ bb0:
   %1 @8:9-8:10 = operand read %0 @8:13-8:19 @8:13-8:19
   declare %2
   %2 @9:12-9:27 = operand move %1.0 @9:12-9:27 @9:12-9:27
-  return read %2 @9:12-9:27
+  return move %2 @9:12-9:27
 bb1:
   unreachable
 }

@@ -20,7 +20,7 @@ func "main.Enemy.grunt()"() -> Enemy {
 bb0:
   declare %0
   %0 @6:35-6:48 = call "main.Enemy(hp: Int)"(10) @6:35-6:48
-  return read %0 @6:35-6:48
+  return move %0 @6:35-6:48
 bb1:
   unreachable
 }

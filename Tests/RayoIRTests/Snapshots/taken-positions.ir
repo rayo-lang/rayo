@@ -36,7 +36,7 @@ bb2:
   %6 @8:13-8:55 = call "main.Hit(damage: Int)"(4) @8:39-8:53
   goto bb3
 bb3:
-  %4 @8:9-8:10 = operand read %6 @8:13-8:55 @8:13-8:55
+  %4 @8:9-8:10 = operand move %6 @8:13-8:55 @8:13-8:55
   declare %5
   %5 @9:9-9:10 = call "main.Hit(damage: Int)"(5) @9:13-9:27
   declare %7

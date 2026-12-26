@@ -66,7 +66,7 @@ bb11:
   %8 @6:22-6:43 = operand 8 @6:40-6:41
   goto bb12
 bb12:
-  %3 @6:9-6:10 = call "main.Point(x: Int)"(read %8 @6:22-6:43) @6:13-6:44
+  %3 @6:9-6:10 = call "main.Point(x: Int)"(move %8 @6:22-6:43) @6:13-6:44
   declare %4
   declare %9
   branch read %0 @7:16-7:17, bb13, bb14
@@ -78,15 +78,15 @@ bb14:
   %9 @7:13-10:6 = operand 11 @9:9-9:11
   goto bb15
 bb15:
-  %4 @7:9-7:10 = operand read %9 @7:13-10:6 @7:13-10:6
+  %4 @7:9-7:10 = operand move %9 @7:13-10:6 @7:13-10:6
   declare %11
   declare %12
   %12 @11:11-11:16 = add read %2 @11:11-11:12, read %4 @11:15-11:16 @11:11-11:16
   %11 @11:11-11:22 = add read %12 @11:11-11:16, read %3.0 @11:19-11:22 @11:11-11:22
-  _ = call "std.print(_: Int)"(read %11 @11:11-11:22) @11:5-11:23
+  _ = call "std.print(_: Int)"(move %11 @11:11-11:22) @11:5-11:23
   declare %13
   %13 @12:11-12:18 = call "main.sign(_: Int)"(read %2 @12:16-12:17) @12:11-12:18
-  _ = call "std.print(_: Int)"(read %13 @12:11-12:18) @12:5-12:19
+  _ = call "std.print(_: Int)"(move %13 @12:11-12:18) @12:5-12:19
   return
 bb16:
   %10 @7:20-7:42 = operand 9 @7:27-7:28
@@ -95,7 +95,7 @@ bb17:
   %10 @7:20-7:42 = operand 10 @7:38-7:40
   goto bb18
 bb18:
-  %9 @7:13-10:6 = operand read %10 @7:20-7:42 @7:20-7:42
+  %9 @7:13-10:6 = operand move %10 @7:20-7:42 @7:20-7:42
   goto bb15
 }
 
@@ -115,7 +115,7 @@ bb2:
   %1 @14:37-14:63 = operand 1 @14:60-14:61
   goto bb3
 bb3:
-  return read %1 @14:37-14:63
+  return move %1 @14:37-14:63
 bb4:
   unreachable
 }

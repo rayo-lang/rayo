@@ -20,7 +20,7 @@ bb0:
   declare %5
   %5 @4:7-4:12 = add read %0 @4:7-4:8, read %1 @4:11-4:12 @4:7-4:12
   %4 @4:7-4:16 = add read %5 @4:7-4:12, read %2 @4:15-4:16 @4:7-4:16
-  _ = call "std.print(_: Int)"(read %4 @4:7-4:16) @4:1-4:17
+  _ = call "std.print(_: Int)"(move %4 @4:7-4:16) @4:1-4:17
   return
 }
 

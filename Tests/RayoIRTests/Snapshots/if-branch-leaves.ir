@@ -33,7 +33,7 @@ bb3:
   declare %9
   %9 @9:21-9:31 = call "main.pick(_: Bool)"(true) @9:21-9:31
   %7 @9:11-9:31 = add read %8 @9:11-9:18, read %9 @9:21-9:31 @9:11-9:31
-  _ = call "std.print(_: Int)"(read %7 @9:11-9:31) @9:5-9:32
+  _ = call "std.print(_: Int)"(move %7 @9:11-9:31) @9:5-9:32
   return
 bb4:
   goto bb1
@@ -41,7 +41,7 @@ bb5:
   %3 @5:19-5:61 = operand read %0 @5:53-5:59 @5:53-5:59
   goto bb6
 bb6:
-  %1 @5:13-5:16 = operand read %3 @5:19-5:61 @5:19-5:61
+  %1 @5:13-5:16 = operand move %3 @5:19-5:61 @5:19-5:61
   declare %2
   declare %6
   %6 @6:27-6:34 = greater read %1 @6:27-6:30, 7 @6:27-6:34
@@ -83,10 +83,10 @@ bb1:
 bb2:
   return -1
 bb3:
-  %1 @12:9-12:13 = operand read %2 @12:16-12:59 @12:16-12:59
+  %1 @12:9-12:13 = operand move %2 @12:16-12:59 @12:16-12:59
   declare %5
   %5 @13:12-13:20 = divide read %1 @13:12-13:16, 2 @13:12-13:20
-  return read %5 @13:12-13:20
+  return move %5 @13:12-13:20
 bb4:
   goto bb3
 bb5:
@@ -105,7 +105,7 @@ bb1:
 bb2:
   return 2
 bb3:
-  _ = call "main.show(_: Int)"(read %1 @17:10-17:45) @17:5-17:46
+  _ = call "main.show(_: Int)"(move %1 @17:10-17:45) @17:5-17:46
   unreachable
 bb4:
   goto bb3

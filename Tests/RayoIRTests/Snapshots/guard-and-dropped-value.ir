@@ -1,0 +1,112 @@
+struct Hit {
+  var damage: Int
+}
+
+struct Enemy {
+  var hit: Hit
+  var hits: [2 of Hit]
+}
+
+enum State [tag UInt8] {
+  case 0 idle
+  case 1 struck(Hit)
+}
+
+main "main.main()"
+
+init "main.Hit(damage: Int)"(damage: Int) -> Hit
+
+case "main.State.struck(_: Hit)"(_: Hit) -> State
+
+func "main.main()"() -> Void {
+  let %0 c: Bool @2:9-2:10
+  let %1 $subject1: State @4:10-4:17
+  ref %2 h: Hit @4:28-4:29
+  part %3 h: Hit @4:28-4:29
+  temp %4: Bool
+  temp %5: UInt8
+  temp %6: Bool
+  temp %7: Bool
+  temp %8: Bool
+  temp %9: Bool
+bb0:
+  declare %0
+  %0 @2:9-2:10 = operand true @2:13-2:17
+  declare %4
+  %4 @3:9-3:15 = operand read %0 @3:9-3:10 @3:9-3:15
+  branch read %4 @3:9-3:15, bb1, bb2
+bb1:
+  %4 @3:9-3:15 = operand read %0 @3:14-3:15 @3:9-3:15
+  goto bb2
+bb2:
+  _ = operand read %4 @3:9-3:15 @3:9-3:15
+  declare %1
+  %1 @4:10-4:17 = call "main.state()"() @4:10-4:17
+  declare %5
+  %5 @4:20-4:30 = operand read %1.discriminant @4:20-4:30 @4:20-4:30
+  declare %6
+  %6 @4:20-4:30 = equal read %5 @4:20-4:30, UInt8 1 @4:20-4:30
+  branch read %6 @4:20-4:30, bb6, bb5
+bb3:
+  return
+bb4:
+  declare %2
+  begin a0 read %1.struck[0] @4:28-4:29
+  %2 @4:28-4:29 = call builtin ptr(to: &Hit)(a0) @4:28-4:29
+  depend %2 on a0
+  declare %7
+  %7 @4:37-4:54 = operand read %0 @4:37-4:38 @4:37-4:54
+  branch read %7 @4:37-4:54, bb8, bb7
+bb5:
+  goto bb10
+bb6:
+  goto bb4
+bb7:
+  declare %8
+  %8 @4:42-4:54 = greater read *%2.0 @4:42-4:50, 3 @4:42-4:54
+  %7 @4:37-4:54 = operand move %8 @4:42-4:54 @4:37-4:54
+  goto bb8
+bb8:
+  declare %9
+  %9 @4:37-4:54 = operand move %7 @4:37-4:54 @4:37-4:54
+  _ = operand read %1 @4:10-4:17 @4:10-4:17
+  branch read %9 @4:37-4:54, bb9, bb5
+bb9:
+  declare %3
+  %3 @4:28-4:29 = operand move %1.struck[0] @4:28-4:29 @4:28-4:29
+  begin a1 read %3 @4:62-4:63
+  _ = call "main.show(_: &Hit)"(a1) @4:57-4:64
+  goto bb3
+bb10:
+  goto bb3
+}
+
+func "main.hit(_: Int)"(_: Int) -> Hit {
+  param %0 n: Int @11:12-11:13
+  temp %1: Hit
+bb0:
+  declare %1
+  %1 @11:29-11:43 = call "main.Hit(damage: Int)"(read %0 @11:41-11:42) @11:29-11:43
+  return move %1 @11:29-11:43
+bb1:
+  unreachable
+}
+
+func "main.state()"() -> State {
+  temp %0: State
+  temp %1: Hit
+bb0:
+  declare %0
+  declare %1
+  %1 @13:33-13:39 = call "main.hit(_: Int)"(4) @13:33-13:39
+  %0 @13:25-13:40 = call "main.State.struck(_: Hit)"(move %1 @13:33-13:39) @13:25-13:40
+  return move %0 @13:25-13:40
+bb1:
+  unreachable
+}
+
+func "main.show(_: &Hit)"(_: &Hit) -> Void {
+  param %0 h: &Hit @15:13-15:14
+bb0:
+  return
+}
