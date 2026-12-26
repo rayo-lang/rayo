@@ -24,7 +24,7 @@ when { … }                        // '{' right after 'when' begins the body: n
 when ({ … }) { … }                // a closure literal as the subject, in parentheses
 ```
 
-**A block's last expression can't start with `.` or `{` on a line that follows another statement**, since that line joins the one above ([where statements end](../12-grammar.md#where-statements-end)). An implicit member or a closure literal there is written in parentheses:
+**A block's last expression can't start with `.` or `{` on a line that follows another statement**, since that line joins the one above ([where statements end](../12-grammar.md#where-statements-end)). An implicit member there is written in parentheses. A closure literal that is a block's value always is, since it is never a statement, and without them here it would be a trailing closure of the call above:
 
 ```rayo
 let shown: DoorState = if open {
