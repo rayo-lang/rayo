@@ -20,9 +20,9 @@ public enum Statement: Equatable, Sendable {
     /// Makes the value at the place depend on the access, so that the access stays live while the value is used, as
     /// a reference does on the access to the place it names.
     case depend(Place, on: AccessID)
-    /// Keeps the local in use, and the place it names where it is a reference, though nothing reads either here:
-    /// another target's code may, or a loop that never ends has a match or a loop around it hold them. It does nothing
-    /// when it runs.
+    /// Keeps the local in use, and the place it names where it is a reference, though nothing reads either here.
+    /// Another target's code may read them, or a match or a loop around a loop that never ends still holds them. It
+    /// does nothing when it runs.
     case keepInUse(LocalID)
     /// Drops the elements left in a loop's array, which the source writes at the range, where a path leaves the loop.
     /// It does nothing when it runs, since no type has code to run as a value of it is dropped.
