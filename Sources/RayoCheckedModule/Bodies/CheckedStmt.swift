@@ -12,6 +12,9 @@ public enum CheckedStmt: Sendable {
     /// testing it, so only a `break` leaves the loop.
     case whileStmt(condition: CheckedExpr, alwaysHolds: Bool, body: [CheckedStmt])
     case forStmt(CheckedForLoop)
+    /// Runs the statements in a scope of their own, which ends after the last of them: those of an `unsafe` block, or
+    /// of the branch that a `static if` takes. The locals they declare belong to that scope.
+    case scope([CheckedStmt])
     /// Marks the locals whose values here another target may read, where code only it compiles runs in place of this
     /// target's, so those values count as read. It does nothing when it runs.
     case otherTargetReads([LocalID])

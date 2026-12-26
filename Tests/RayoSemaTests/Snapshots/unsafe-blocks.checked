@@ -1,0 +1,29 @@
+main "main.main()"
+
+func "main.main()"() -> Void {
+  let %0 a: Int @3:13-3:14
+  let %1 b: Int @5:17-5:18
+  scope
+    bind %0 @3:13-3:14
+      integer 1: Int @3:17-3:18
+    scope
+      bind %1 @5:17-5:18
+        integer 2: Int @5:21-5:22
+      expression
+        call "std.print(_: Int)": Void @6:13-6:21
+          value copied: Int @6:19-6:20
+            place %1 @6:19-6:20
+    expression
+      call "std.print(_: Int)": Void @8:9-8:17
+        value copied: Int @8:15-8:16
+          place %0 @8:15-8:16
+  while always-holds
+    bool true: Bool @10:11-10:15
+  do
+    scope
+      break
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}

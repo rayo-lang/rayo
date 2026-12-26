@@ -50,6 +50,8 @@ private extension CheckedStmt {
             loop.subject.addCalledFunctions(to: &called)
             loop.condition?.addCalledFunctions(to: &called)
             loop.body.forEach { $0.addCalledFunctions(to: &called) }
+        case .scope(let statements):
+            statements.forEach { $0.addCalledFunctions(to: &called) }
         case .returnStmt(nil),
             .binding(_, _, nil),
             .otherTargetReads,

@@ -105,6 +105,9 @@ public struct CheckedPrinter: ~Copyable {
             write(body, depth: depth + 1)
         case .forStmt(let loop):
             write(loop, depth: depth)
+        case .scope(let statements):
+            line("scope", depth)
+            write(statements, depth: depth + 1)
         case .otherTargetReads(let locals):
             line((["other-target-reads"] + locals.map { "%\($0.index)" }).joined(separator: " "), depth)
         case .breakStmt:

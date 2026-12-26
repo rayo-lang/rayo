@@ -103,7 +103,7 @@ struct BodyChecker {
         case .declaration(let kind, let bindings):
             return bindings.map { bindingChecker.check($0, declaredWith: kind) }
         case .expression(let expr):
-            return checkExpressionStatement(expr)
+            return [checkExpressionStatement(expr)]
         case .drop(let value):
             return [checkDropped(value).map { .expression($0) }]
         case .assign(let target, let op, let value):
@@ -133,27 +133,27 @@ struct BodyChecker {
         }
     }
 
-    /// Checks `expr` as a statement, giving the checked statements it stands for, or nil in place of one that fails.
-    private func checkExpressionStatement(_ expr: borrowing Expr) -> [CheckedStmt?] {
+    /// Checks `expr` as a statement, giving the checked statement, or nil where it fails.
+    private func checkExpressionStatement(_ expr: borrowing Expr) -> CheckedStmt? {
         // An `if` runs one of its branches.
         if case .if(let ifExpr) = expr.kind {
-            return [checkIf(ifExpr, in: expr.location)]
+            return checkIf(ifExpr, in: expr.location)
         }
 
-        // An `unsafe` block runs its statements where it stands.
+        // An `unsafe` block runs its statements where it stands, in a scope of their own.
         if case .unsafeBlock(let unsafeBlock) = expr.kind {
             let body = BodyChecker(expressions: expressions.insideUnsafe)
-            return body.check(unsafeBlock.block).map(Optional.some)
+            return .scope(body.check(unsafeBlock.block))
         }
 
         // A `when` runs the statements of the arm it chooses.
         if case .when(let match) = expr.unparenthesized.kind {
             let checker = WhenChecker(expressions: expressions, range: expr.location)
-            return checker.statement(match)?.map(Optional.some) ?? [nil]
+            return checker.statement(match)
         }
 
         // Any other expression gives a value that no code uses.
-        return [checkUnused(copy expr).map { .expression($0) }]
+        return checkUnused(copy expr).map { .expression($0) }
     }
 
     /// Checks `ifExpr`, the `if` that `range` covers, as a statement, whose branches give no value.
@@ -188,8 +188,9 @@ struct BodyChecker {
             .union(namesKeptElsewhere(assignedBy: branches.taken, in: staticIf))
 
         // Count those uses first, then run the branch taken.
-        let taken = branches.taken.map { check($0) } ?? []
-        return (otherTargetReads(of: names).map { [$0] } ?? []) + taken.map(Optional.some)
+        let reads = otherTargetReads(of: names)
+        let taken = branches.taken.map { CheckedStmt.scope(check($0)) }
+        return [reads, taken].filter { $0 != nil }
     }
 
     /// The names that `untaken`, the branches the target doesn't take, may read.

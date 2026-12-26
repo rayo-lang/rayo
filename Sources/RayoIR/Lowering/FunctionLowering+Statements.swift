@@ -35,6 +35,10 @@ extension FunctionLowering {
         case .forStmt(let loop):
             lowerFor(loop)
 
+        // A scope's statements run where it stands.
+        case .scope(let statements):
+            lower(statements)
+
         // Another target's reads mark each local apart, and do nothing when they run.
         case .otherTargetReads(let locals):
             for local in locals {

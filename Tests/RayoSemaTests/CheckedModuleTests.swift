@@ -293,18 +293,40 @@ struct CheckedModuleTests {
             """, toMatch: "counts", seeing: standInPrelude)
     }
 
-    @Test func `a 'static if' gives the statements of the taken branch, after marking what the others read`() throws {
+    @Test func `a 'static if' gives the taken branch as a scope, after marking what the others read`() throws {
         // No target meets the condition, so the snapshot is the same on every host.
-        try expectChecking(of: """
+        let source = """
             func main() {
                 let x = 1
                 static if target.platform == .macOS && target.platform == .linux {
                     print(x)
                 } else {
-                    print(2)
+                    let y = 2
+                    print(y)
+                }
+                print(3)
+            }
+            """
+        try expectChecking(of: source, toMatch: "static-if", seeing: standInPrelude)
+    }
+
+    @Test func `an 'unsafe' block that is a statement is a scope, which ends before the statements after it`() throws {
+        let source = """
+            func main() {
+                unsafe {
+                    let a = 1
+                    unsafe {
+                        let b = 2
+                        print(b)
+                    }
+                    print(a)
+                }
+                while true {
+                    unsafe { break }
                 }
             }
-            """, toMatch: "static-if", seeing: standInPrelude)
+            """
+        try expectChecking(of: source, toMatch: "unsafe-blocks", seeing: standInPrelude)
     }
 
     @Test func `a loop over a range holds its bounds, its name, its condition and its body`() throws {
