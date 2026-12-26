@@ -56,6 +56,8 @@ struct ErrorContainmentTests {
         ("struct Broken(var x: Nope)", [.notAType(name: "Nope")]),
         // A struct that contains itself, and one that contains it.
         ("struct Broken(var inner: Loop)\nstruct Loop(var next: Loop)", [.containsItself(name: "Loop")]),
+        // A struct that contains, through a sound one, a struct whose field's type names no type.
+        ("struct Broken(var a: A)\nstruct A(var b: B)\nstruct B(var x: Nope)", [.notAType(name: "Nope")]),
     ])
     func `a use of a struct whose declaration failed reports nothing more, and taints the body`(
         declaration: String, expected: [ErrorCode],

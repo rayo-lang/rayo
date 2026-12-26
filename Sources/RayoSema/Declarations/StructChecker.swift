@@ -309,45 +309,43 @@ struct StructChecker {
     /// holds at any depth, which is reported, and each that contains one of those.
     private func failedTypes(among types: borrowing [DeclaredType]) -> Set<StructID> {
         // A field or a case that failed was reported where it is written.
-        let withFailedParts = (copy types).filter { type in
+        var hasFailed = types.map { type in
             !type.hasValidNames || type.body.held.contains { $0.type == nil }
         }
 
-        // A type that contains itself is reported at its name.
-        let containingItself = (copy types).filter { contained(in: $0, among: types).contains($0.id.index) }
-        for type in containingItself {
-            errors.report(.containsItself(name: type.id.name), at: type.nameRange)
-        }
+        // A type fails where it contains itself, or holds one that failed.
+        var containsItself = Array(repeating: false, count: types.count)
+        let held = types.map(heldTypes)
+        for group in ContainmentSearch.groups(of: held) {
+            // Types that share a group contain one another, and a type alone in its group contains itself only where
+            // it holds itself.
+            let isCycle = group.count > 1 || group.contains { held[$0].contains($0) }
 
-        // A type that contains one that failed fails with it, and reports nothing more.
-        let failed = Set((withFailedParts + containingItself).map(\.id.index))
-        let containingFailed = (copy types).filter { !contained(in: $0, among: types).isDisjoint(with: failed) }
-        return Set((withFailedParts + containingItself + containingFailed).map(\.id))
-    }
-
-    /// The indices of the structs and enums that `type` holds, at any depth, among `types`, which are indexed by
-    /// `StructID`. It holds one as a value, or as the elements of an array, which lie inside it.
-    private func contained(
-        in type: borrowing DeclaredType,
-        among types: borrowing [DeclaredType],
-    ) -> Set<Int> {
-        // Search from the type on, until no type found holds a value left to search.
-        var found: Set<Int> = []
-        var unvisited = [copy type]
-        while let next = unvisited.popLast() {
-            for value in next.body.held {
-                // Only a struct or an enum leads on.
-                guard let type = value.type, case .named(.structure(let id)) = innermostElement(of: type) else {
-                    continue
-                }
-
-                // A type found for the first time has what it holds searched in turn.
-                if found.insert(id.index).inserted {
-                    unvisited.append(types[id.index])
-                }
+            // Each type of another group that one of these holds was judged with its own group, which came before.
+            for type in group {
+                containsItself[type] = isCycle
+                hasFailed[type] = hasFailed[type] || isCycle || held[type].contains { hasFailed[$0] }
             }
         }
-        return found
+
+        // Report each type that contains itself at its name, in declaration order. One that holds a type that failed
+        // reports nothing more.
+        for type in copy types where containsItself[type.id.index] {
+            errors.report(.containsItself(name: type.id.name), at: type.nameRange)
+        }
+        return Set((copy types).map(\.id).filter { hasFailed[$0.index] })
+    }
+
+    /// The index of each struct and enum that `type` holds, as a value or as the elements of an array, which lie
+    /// inside it.
+    private func heldTypes(of type: borrowing DeclaredType) -> [Int] {
+        type.body.held.compactMap { value in
+            // Only a struct or an enum holds others.
+            guard let type = value.type, case .named(.structure(let id)) = innermostElement(of: type) else {
+                return nil
+            }
+            return id.index
+        }
     }
 
     /// The IDs of the types among `types`, which are indexed by `StructID`, whose sizes in bytes don't fit in an Int,
