@@ -23,4 +23,16 @@ struct DefaultTypeOverloadTests {
             exitCode: 0, output: "7\n3\n-1\n9223372036854775807\n2\n", errors: "",
         ))
     }
+
+    @Test func `a remainder of literals runs the overload of integers beside one of floats`() {
+        let source = """
+            func one(_ x: Double) -> Int { _ = x; return 1 }
+            func one(_ x: Int8) -> Int { _ = x; return 2 }
+            func main() {
+                print(one(5 % 2))
+                print(one(-(5 % 2)))
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "2\n2\n", errors: ""))
+    }
 }

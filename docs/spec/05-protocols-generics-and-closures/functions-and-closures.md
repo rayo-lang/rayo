@@ -29,7 +29,7 @@ func f(_ x: Int) { … }      // wins for an Int argument: it declares no type p
 func f<T>(_ x: T) { … }     // needs no conversion either, but declares T
 ```
 
-**A literal's value counts in step 3, so it can pick the overload.** A `-` on a literal is part of the literal, so `-1` fits no unsigned type ([04](../04-types/collections.md#literals)). Any other untyped value, such as `100 + 200`, fits by its type alone, since these steps work out no arithmetic. A `-` on such a value fits only a signed type, the only kind that has `-` ([04](../04-types/numbers-and-math.md#integer-overflow-division-and-shifts)).
+**A literal's value counts in step 3, so it can pick the overload.** A `-` on a literal is part of the literal, so `-1` fits no unsigned type ([04](../04-types/collections.md#literals)). Any other untyped value, such as `100 + 200`, fits by its type alone, since these steps work out no arithmetic. That type must have every operator in the value: a `-` on anything but a literal fits only a signed type ([04](../04-types/numbers-and-math.md#integer-overflow-division-and-shifts)), and a `%` only an integer type ([04](../04-types/numbers-and-math.md#floating-point)).
 
 **Where an untyped value fits several overloads, step 5 picks the one that takes its default type**, the type it has where nothing else decides, as in `let x = 5`. So overloads that differ only in their number types take a literal as a `let` does, without a conversion written.
 
@@ -38,6 +38,8 @@ func g(_ x: UInt) { … }
 func g(_ x: Int) { … }
 func h(_ x: UInt) { … }
 func h(_ x: Bool) { … }
+func k(_ x: Double) { … }
+func k(_ x: Int8) { … }
 
 g(-1)           // calls g(_: Int): a UInt doesn't hold -1
 g(-(1 + 2))     // calls g(_: Int): only a signed type has '-'
@@ -45,6 +47,7 @@ g(5)            // calls g(_: Int): both types hold 5, and Int is the literal's 
 g(100 + 200)    // calls g(_: Int): arithmetic fits every integer type, and its default type is Int
 h(5)            // calls h(_: UInt), the only 'h' that 5 fits
 h(-1)           // error: no 'h' takes the arguments
+k(5 % 2)        // calls k(_: Int8): a float type has no '%'
 ```
 
 **A type that takes a literal by conforming to `ExpressibleByIntegerLiteral` fits by its conformance alone.** Its initializer checks the literal's value at compile time ([04](../04-types/collections.md#literals)). A value that fails that check is the literal's own error, reported once the call has picked its overload, and plays no part in picking it.

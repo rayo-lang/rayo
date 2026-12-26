@@ -15,6 +15,10 @@ private let overloads = """
     func r(_ a: [2 of UInt]) -> UInt { 0 }
     func h(_ u: UInt) -> UInt { 0 }
     func h(_ b: Bool) -> Bool { true }
+    func s(_ d: Double) -> Double { 0.0 }
+    func s(_ i: Int8) -> Int8 { 0 }
+    func t(_ u: UInt8) -> UInt8 { 0 }
+    func t(_ f: Float) -> Float { 0.0 }
     """
 
 struct DefaultTypeOverloadTests {
@@ -39,6 +43,10 @@ struct DefaultTypeOverloadTests {
         ("f(u)", "UInt"), ("p(u, u)", "UInt"),
         // A literal that only one overload takes picks it, though it isn't the literal's default type.
         ("h(5)", "UInt"),
+        // A remainder, which only an integer type has, wherever it stands in the value.
+        ("s(5 % 2)", "Int8"), ("s(-(5 % 2))", "Int8"), ("s(1 + 5 % 2)", "Int8"), ("s(5 % 2 * 3)", "Int8"),
+        // A negation of arithmetic, which only a signed type has, wherever it stands in the value.
+        ("t(-(1 + 2))", "Float"), ("t(1 + -(1 + 2))", "Float"),
     ])
     func `an untyped argument that several overloads fit calls the one that gives it its default type`(
         call: String, resultType: String,
@@ -62,6 +70,17 @@ struct DefaultTypeOverloadTests {
         let name = String(call.prefix(1))
         #expect(errors(mainSource(call) + "\n" + declarations) == [.ambiguousCall(name: name)])
         #expect(ErrorCode.ambiguousCall(name: name).message == "the call fits more than one '\(name)'")
+    }
+
+    @Test func `a call reaches no overload where none has every operator of an untyped argument`() {
+        #expect(errors(mainSource("t(-(5 % 2))") + "\n" + overloads) == [
+            .noMatchingFunction(name: "t", arguments: "Int"),
+        ])
+
+        // A remainder that holds a float literal has no type at all, so the error is the operator's own.
+        #expect(errors(mainSource("s(5.5 % 2)") + "\n" + overloads) == [
+            .integerOperands(op: "%", left: "Double", right: "Double"),
+        ])
     }
 
     // The overload whose parameter's type failed might have been the one of the default type, so the call reaches
