@@ -82,15 +82,11 @@ struct SubjectHolder {
         return local
     }
 
-    /// The subject that borrows what `borrow` lends. A temporary has no place of its own to stay in, so the local
-    /// holds it, and still lends its parts to the names.
+    /// The subject that borrows what `borrow` lends. A temporary that holds the place lives for as long as the subject
+    /// refers to it.
     private func subject(borrowing borrow: borrowing LentPlace) -> HeldSubject? {
-        // Refer to a place that lasts as long as the statement, or hold a temporary and lend its parts as that place's
-        // are lent.
-        let isTemporary = borrow.place.liesInTemporary
-        let use = isTemporary ? PlaceUse.lend : .borrow
-        var subject = held(borrow.placeExpression(as: use), kind: isTemporary ? .let : .refLet)
-        subject?.partUse = .borrow
+        // Refer to the place.
+        var subject = held(borrow.placeExpression(as: .borrow), kind: .refLet)
 
         // Say what the names refer to parts of.
         subject?.shared = SharedSubject(

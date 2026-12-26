@@ -7,12 +7,16 @@ public struct CheckedExpr: Sendable {
     /// Whether evaluating the value may change a place that code around it reads: it runs statements, lends a place
     /// for change or moves a value out of one. Each expression works it out from its parts, once, so asking is cheap.
     public let mayChangePlaces: Bool
+    /// Whether the value is a place that its position lends, on some path at least, so the place keeps it. Each
+    /// expression works this out once too.
+    public let lendsPlace: Bool
 
     public init(kind: CheckedExprKind, type: RayoType, range: SourceLocation) {
         self.kind = kind
         self.type = type
         self.range = range
         mayChangePlaces = kind.mayChangePlaces
+        lendsPlace = kind.lendsPlace
     }
 }
 

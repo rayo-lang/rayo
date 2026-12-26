@@ -78,15 +78,17 @@ public enum IRPrinter {
         return "\(header) {\n\(locals)\(blocks.joined())}\n"
     }
 
-    /// A local's declaration, such as `param %0 x: &Int @1:8-1:9` or `temp %1: Bool`.
+    /// A local's declaration, such as `param %0 x: &Int @1:8-1:9`, `temp %1: Bool` or `temp ref %2: Enemy`.
     private static func text(of local: consuming IRLocal, id: borrowing Int) -> String {
         switch local {
         case .source(let name, let kind, let type, let range):
             "\(kind.keyword) %\(id) \(name): \(kind.spelling(of: type)) \(range.dumpText)"
-        case .reference(let name, let referent, let kind, let range):
-            "\(kind == .read ? "ref" : "ref var") %\(id) \(name): \(referent) \(range.dumpText)"
+        case .reference(let name, let referent, let lend, let range):
+            "\(lend == .shared ? "ref" : "ref var") %\(id) \(name): \(referent) \(range.dumpText)"
         case .temporary(let type):
             "temp %\(id): \(type)"
+        case .temporaryReference(let referent):
+            "temp ref %\(id): \(referent)"
         }
     }
 

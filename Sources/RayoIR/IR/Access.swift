@@ -30,4 +30,7 @@ public enum AccessKind: String, Hashable, Sendable {
     case read
     /// May change the place, as a `mutable` argument does. No other access may overlap it.
     case modify
+    /// Finds the place, whose address a temporary keeps for a later access, and neither reads nor changes it. So it
+    /// conflicts with no other access, and the place needs a value only where the later access reaches it.
+    case locate
 }

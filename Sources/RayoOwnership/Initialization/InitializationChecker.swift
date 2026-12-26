@@ -7,8 +7,8 @@ import RayoSource
 /// `let` at most once on each path.
 enum InitializationChecker {
     /// Reports the uses of places that may hold no value, and the assignments to `let`s that may already have been
-    /// assigned, in `places.body`.
-    static func errors(in places: consuming PlaceTypes) -> [Diagnostic] {
+    /// assigned, in `places.body`, whose accesses `accesses` holds.
+    static func errors(in places: consuming PlaceTypes, accesses: consuming BodyAccesses) -> [Diagnostic] {
         // Each crossing of a block replaces what an earlier one found there. The last starts from the state the block
         // settles on, so what it finds is what the settled states give, with no second walk of the blocks. A block
         // that no path reaches is never crossed, and nothing in it is checked.
@@ -19,9 +19,9 @@ enum InitializationChecker {
             from: start,
             through: places.body,
             effects: effects,
-            knowing: ()
+            knowing: copy accesses
         ) { block, state, crossed in
-            findings[block.index] = crossing(crossed, with: &state)
+            findings[block.index] = crossing(crossed, with: &state, in: accesses)
         }
 
         // The findings go to the errors block by block, as a walk of the blocks in order hands them on.
@@ -32,15 +32,18 @@ enum InitializationChecker {
         return errors.diagnostics
     }
 
-    /// Takes `state` forward across `effects`, a block's, and gives what its uses and stores may find, in order.
+    /// Takes `state` forward across `effects`, a block's of the body that `accesses` come from, and gives what its uses
+    /// and stores may find, in order.
     private static func crossing(
         _ effects: borrowing BlockEffects,
-        with state: inout InitializationState
+        with state: inout InitializationState,
+        in accesses: borrowing BodyAccesses,
     ) -> [Finding] {
         var findings: [Finding] = []
         for effect in effects.all {
             state.apply(
                 effect,
+                in: accesses,
                 use: { findings.append(.use($0, at: $1, missing: $2)) },
                 store: { destination, held in
                     // Most stores are to a local that holds no value yet, which no error reports, so they are left out.

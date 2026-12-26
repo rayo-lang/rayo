@@ -42,7 +42,10 @@ public enum OwnershipChecker {
 
         // Check initialization on the rewritten body, where the paths that meet at a join agree on each local no later
         // code uses. So a join costs only the locals still in use, however deep a nest is.
-        let missing = InitializationChecker.errors(in: PlaceTypes(body: retired, types: places.types))
+        let missing = InitializationChecker.errors(
+            in: PlaceTypes(body: retired, types: places.types),
+            accesses: accesses,
+        )
         guard missing.isEmpty else {
             throw OwnershipErrors(missing)
         }

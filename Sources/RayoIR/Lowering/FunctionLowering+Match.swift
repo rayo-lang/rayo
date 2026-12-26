@@ -4,14 +4,8 @@ import RayoSource
 /// Lowers a match, as steps that each try some of its arms on the subject. Consecutive arms whose patterns only name
 /// cases make one step, a switch on the subject's tag. Any other arm is a step of its own, which tests each pattern.
 extension FunctionLowering {
-    /// Lowers `match`, computing the value of the arm that runs into `destination`, or dropping it where `destination`
-    /// is nil. Where the arms borrow places, each computes its value straight into the reference that `destination`
-    /// names.
-    mutating func lowerMatch(
-        _ match: borrowing CheckedMatch,
-        into destination: consuming Destination?,
-        borrowsPlaces: consuming Bool,
-    ) {
+    /// Lowers `match`, computing the value of the arm that runs into `destination` as `compute(_:into:)` does.
+    mutating func lowerMatch(_ match: borrowing CheckedMatch, into destination: consuming Destination?) {
         // Hold the subject while the arms are tried.
         let arms = match.arms.map { MatchArm($0) }
         let range = match.value.range
@@ -19,7 +13,7 @@ extension FunctionLowering {
         let subject = subject(heldBy: match.subject, at: range, testedBy: arms)
 
         // Try the arms in order, each step where those before it take no value.
-        let exit = MatchExit(destination: destination, borrowsPlaces: borrowsPlaces, join: builder.newBlock())
+        let exit = MatchExit(destination: destination, join: builder.newBlock())
         var remaining = arms[...]
         while !remaining.isEmpty {
             let step = remaining.prefix(armsOfNextStep(of: remaining))
@@ -111,7 +105,7 @@ extension FunctionLowering {
         // Run each arm from its rows' blocks.
         for ((arm, entries), choice) in zip(zip(copy arms, entries), choices) {
             enter(arm, from: entries, noting: choice, otherwise: failed, on: subject)
-            lower(arm.body, into: exit.destination, borrowsPlaces: exit.borrowsPlaces)
+            lower(arm.body, into: exit.destination)
             builder.end(with: .goto(exit.join))
         }
 
@@ -336,8 +330,6 @@ extension FunctionLowering {
 private struct MatchExit {
     /// Where the arm computes its value, or nil where the value is dropped.
     let destination: Destination?
-    /// Whether the value borrows a place, straight into the reference that the destination names.
-    let borrowsPlaces: Bool
     /// The block after the match.
     let join: BlockID
 }

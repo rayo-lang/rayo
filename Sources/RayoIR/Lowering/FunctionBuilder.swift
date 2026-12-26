@@ -14,6 +14,8 @@ struct FunctionBuilder: ~Copyable {
     private var current = BlockID(index: 0)
     /// How many accesses the body begins so far, which numbers the next.
     private var accessCount = 0
+    /// The block that starts the life of each reference declared so far.
+    private var referenceBlocks: [LocalID: BlockID] = [:]
 
     init(locals: consuming [IRLocal]) {
         self.locals = locals
@@ -34,6 +36,12 @@ struct FunctionBuilder: ~Copyable {
     /// Whether `local` names a place, whose address it holds.
     func isReference(_ local: borrowing LocalID) -> Bool {
         locals[local.index].isReference
+    }
+
+    /// Whether `local` is a reference that lowering added, to lead to a place that a branch lends.
+    func isTemporaryReference(_ local: borrowing LocalID) -> Bool {
+        let made = locals[local.index]
+        return made.isReference && made.name == nil
     }
 
     /// Whether lowering made `local`, which no source names, to hold a value.
@@ -84,11 +92,47 @@ struct FunctionBuilder: ~Copyable {
         return id
     }
 
-    /// Adds a temporary of `type` to the function, starts its life in the current block, and returns it.
-    mutating func newTemporary(_ type: consuming RayoType) -> LocalID {
-        let temporary = LocalID(index: locals.count)
-        locals.append(.temporary(type))
-        emit(.declare(temporary))
-        return temporary
+    /// Starts the life of `local` in the current block.
+    mutating func declare(_ local: borrowing LocalID) {
+        if isReference(local) {
+            referenceBlocks[copy local] = current
+        }
+        emit(.declare(copy local))
+    }
+
+    /// Adds a temporary of `type` to the function, starts its life, and returns it. Its life starts in the current
+    /// block, or, where `reference` will name the temporary or a part of it, in the block where the reference's life
+    /// started, so that every path to a use of the reference has started both.
+    mutating func newTemporary(_ type: consuming RayoType, namedBy reference: consuming LocalID? = nil) -> LocalID {
+        add(.temporary(type), namedBy: reference)
+    }
+
+    /// Adds a temporary that refers to a place of `type`, which lowering lends, and starts its life as
+    /// `newTemporary(_:namedBy:)` does.
+    mutating func newReference(to type: consuming RayoType, namedBy reference: consuming LocalID?) -> LocalID {
+        add(.temporaryReference(to: type), namedBy: reference)
+    }
+
+    /// Adds `local` to the function, and starts its life in the current block or in that of `reference`.
+    private mutating func add(_ local: consuming IRLocal, namedBy reference: consuming LocalID?) -> LocalID {
+        // Number it.
+        let id = LocalID(index: locals.count)
+        locals.append(local)
+
+        // Start its life here where no reference outside this block needs it.
+        guard let reference else {
+            declare(copy id)
+            return id
+        }
+
+        // Otherwise start it where the reference's started, whose block may have ended.
+        guard let block = referenceBlocks[reference] else {
+            preconditionFailure("a reference's life starts before it is given a place")
+        }
+        blocks[block.index].statements.append(.declare(copy id))
+        if isReference(id) {
+            referenceBlocks[copy id] = block
+        }
+        return id
     }
 }

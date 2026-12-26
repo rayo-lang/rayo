@@ -641,9 +641,9 @@ struct CallChecker {
             return .mutable(place)
 
         // A `consuming` method takes the value: a temporary's whole, or one moved out of the place, which the
-        // ownership checks refuse where the place can't be moved from.
+        // ownership checks refuse where the place can't be moved from, as one that a branch lends can't.
         case .owned:
-            if place.steps.isEmpty, case .temporary(let value) = place.root {
+            if place.steps.isEmpty, case .temporary(let value) = place.root, !value.lendsPlace {
                 return .owned(value)
             }
             return .owned(CheckedExpr(kind: .consume(place), type: type, range: place.range))

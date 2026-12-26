@@ -170,7 +170,7 @@ extension FunctionLowering {
         let name = copy name
         let destination = name.map { Destination(Place(root: .local($0.local)), at: $0.range) }
         if let name {
-            builder.emit(.declare(name.local))
+            builder.declare(name.local)
         }
 
         // Have it refer to the value or hold it.

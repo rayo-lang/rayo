@@ -84,7 +84,7 @@ extension FunctionLowering {
         givenBy value: consuming CheckedExpr?,
     ) {
         // Declare the local.
-        builder.emit(.declare(local))
+        builder.declare(local)
 
         // A local declared without a value holds none until it is assigned.
         guard let value else {

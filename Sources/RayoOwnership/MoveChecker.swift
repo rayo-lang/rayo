@@ -44,6 +44,11 @@ enum MoveChecker {
             return Diagnostic(.moveFromElement(part: part), at: range)
         }
 
+        // A place that a branch lends has no name here, since the source names it only in the branch.
+        if case .temporaryReference = root {
+            return Diagnostic(.moveFromLentPlace, at: range)
+        }
+
         // Any other place that can't give its value up lies in a local of the source that doesn't own its value.
         guard let local = root.name, let kind = root.kind, let name = places.sourceName(of: place) else {
             preconditionFailure("a temporary owns its value, and a local of the source names each place inside it")
@@ -102,10 +107,14 @@ enum MoveChecker {
 }
 
 private extension IRLocal {
-    /// What the local holds a place as: a local of the kind the source declares it with, or a temporary that lowering
-    /// adds.
+    /// What the local holds a place as: a local of the kind the source declares it with, or a temporary or a reference
+    /// that lowering adds.
     var holder: MoveSource.Holder {
-        kind.map(MoveSource.Holder.local) ?? .temporary
+        if case .temporaryReference = self {
+            .local(.refLet)
+        } else {
+            kind.map(MoveSource.Holder.local) ?? .temporary
+        }
     }
 }
 
