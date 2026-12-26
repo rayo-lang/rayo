@@ -45,6 +45,21 @@ struct InitializationCheckerTests {
         ])
     }
 
+    @Test func `a compound assignment reads its local after its value, which may assign the local or move it`() throws {
+        let source = """
+            func main() {
+                var x: Int
+                x += unsafe {
+                    x = 5
+                    1
+                }
+                x += consume x
+                show(x)
+            }
+            """
+        #expect(try errors(in: source) == ["7:5: error[E0302]: 'x' was moved", "7:10: note: moved here"])
+    }
+
     @Test func `an assignment gives a moved local a value again`() throws {
         let source = """
             func main() {

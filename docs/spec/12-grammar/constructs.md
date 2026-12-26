@@ -57,7 +57,7 @@ statement     = declaration | ref-decl | expression | assignment | guard-stmt
 
 assignment    = expression assign-op expression ;                (* an optional chain on the left ends in '.member' or '[index]': 'x? = v' is an error (04) *)
 assign-op     = '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=' | '&+=' | '&-=' | '&*=' | '+|=' | '-|=' | '*|=' | '&<<=' | '&>>=' ;
-                                                                   (* a ⊕= b is a = a ⊕ b, with a's place worked out once (05) *)
+                                                                   (* a ⊕= b is a = a ⊕ b, with a's place worked out once, and read after b (05) *)
 
 if-expr       = 'if' condition (',' condition)* block ('else' (if-expr | block))? ;   (* has a value only with 'else' (04) *)
 guard-stmt    = 'guard' condition (',' condition)* 'else' block ;

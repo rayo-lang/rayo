@@ -60,25 +60,21 @@ extension FunctionLowering {
     }
 
     /// Lowers `target op= value` as `target = target op value`, with the target's place, each index in it included,
-    /// worked out once, before the value is evaluated.
+    /// worked out once, before the value is evaluated, and read only after, so the operator applies to whatever the
+    /// value's evaluation leaves there.
     private mutating func lowerCompoundAssign(
         _ target: borrowing CheckedPlace,
         _ op: consuming ArithmeticOperator,
         _ value: borrowing CheckedExpr,
     ) {
-        // Read the target's value before the value is evaluated, at once where the value may change places. The
-        // operator keeps its operands' type, so the value's type is the target's.
+        // Work out the target's place, then evaluate the value.
         let place = place(of: target)
-        let current = Operand.read(place, at: target.range)
-        let left = value.mayChangePlaces ? readNow(current, of: value.type, at: target.range) : current
+        let right = operand(of: value)
 
-        // Evaluate the value.
-        let operand = operand(of: value)
-
-        // Apply the operator to the two, and store its result in the target's place.
-        let destination = Destination(place, at: target.range)
-        let value = Rvalue.binary(.arithmetic(op), left, operand)
-        builder.emit(value, into: destination, range: target.range)
+        // Read the target's value as the operator applies, and store the result in its place.
+        let left = Operand.read(place, at: target.range)
+        let result = Rvalue.binary(.arithmetic(op), left, right)
+        builder.emit(result, into: Destination(place, at: target.range), range: target.range)
     }
 
     /// Starts the life of `local`, which the source declares at `range`, and stores `value` in it when there is one.

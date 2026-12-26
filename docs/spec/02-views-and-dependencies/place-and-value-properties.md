@@ -215,7 +215,7 @@ struct Flags(var bits: UInt32) {
 
 **A `get` returns a value, and a `set` takes one.** A `set` receives the assigned value as a parameter named `newValue`, which owns it. A `let` or `var` of what a `get` returns owns it. A `ref let` of `&a.p` is a compile error, since `&` lends a temporary that dies with the statement ([01](../01-values-and-ownership/bindings.md#what-a-ref-let-sees)). A `ref var` of `mutable a.p` refers to the copy a change lends, as the next paragraphs say. Of the four accessors, only a `get` can fail, when the property's type is a `Result` ([10](../10-errors-and-safety/typed-errors.md#propagating-errors-with-try)).
 
-**Assignment calls `set`.** So does a compound assignment, since `a ⊕= b` is `a = a ⊕ b` ([05](../05-protocols-generics-and-closures/operators.md#operators)).
+**Assignment calls `set`.** So does a compound assignment, which writes its result back to the place ([05](../05-protocols-generics-and-closures/operators.md#operators)).
 
 **Any other change calls `get`, lends the copy it returns, and calls `set` with that copy once the access ends.** Such changes include binding `mutable a.p` to a `ref var`, passing it as a `mutable` argument, and calling a `mutating` method on the property. Until then, the copy lives in a hidden local of the caller.
 
