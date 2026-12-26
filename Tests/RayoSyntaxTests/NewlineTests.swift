@@ -70,6 +70,11 @@ struct NewlineTests {
         #expect(tokens("let r = (a\n\(op) c)") == ["let", "r", "=", "(", "a", op, "c", ")"])
     }
 
+    @Test func `a line that ends in ',' runs on into the next, where the list goes on`() {
+        #expect(tokens("let a = 1,\n    b = 2") == ["let", "a", "=", "1", ",", "b", "=", "2"])
+        #expect(tokens("case a,\n\n    // The last one.\n    b\nx") == ["case", "a", ",", "b", "⏎", "x"])
+    }
+
     @Test("a line continues after '=', '->' and '{', and before '->' and '{'")
     func otherContinuations() {
         #expect(tokens("x =\n1") == ["x", "=", "1"])

@@ -213,6 +213,15 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     public func isPunct(_ punct: borrowing Punct) -> Bool { kind == .punct(copy punct) }
     public func isKeyword(_ keyword: borrowing Keyword) -> Bool { kind == .keyword(copy keyword) }
 
+    /// Whether the token is a keyword, whichever one.
+    var isKeyword: Bool {
+        if case .keyword = kind {
+            true
+        } else {
+            false
+        }
+    }
+
     /// Whether the token is a name a place starts from: an identifier, or `self`.
     var startsPlaceName: Bool {
         switch kind {

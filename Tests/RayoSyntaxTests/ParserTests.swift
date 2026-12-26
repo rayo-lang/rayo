@@ -235,6 +235,9 @@ struct ParserErrorTests {
         ("func f() { let x, }", ErrorCode.missingBindingName(found: .token("}"))),
         ("func f() { var x = 1, = 2 }", .missingBindingName(found: .token("="))),
         ("func f() { let x = }", .missingExpression(found: .token("}"))),
+        ("func f() { let x = 1,\n}", .missingBindingName(found: .token("}"))),
+        ("func f() { let x = 1,\nlet y = 2 }", .missingBindingName(found: .newline)),
+        ("func f() { let x = 1,\nprint(x) }", .unendedStatement(found: .token("("))),
     ])
     func malformedBindings(source: String, expected: ErrorCode) {
         #expect(errors(source) == [expected])

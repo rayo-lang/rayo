@@ -41,6 +41,9 @@ struct EnumTests {
         ("case a, 1, c", ["a", "c"], [nil]),
         ("case a, b(Int, d; case c", ["a", "c"], ["b"]),
         ("case b(x: ), d(y: )", [], ["b", "d"]),
+        ("case a,\n    b(x: ),\n    c", ["a", "c"], ["b"]),
+        ("case a,", ["a"], [nil]),
+        ("case a,\n    case b", ["a", "b"], [nil]),
     ] as [(String, [String], [String?])])
     func `a case that fails to parse is kept by its name, beside the other cases of its line`(
         line: String,
