@@ -32,7 +32,7 @@ struct Mangler {
             spelled += "F"
         case .staticFunction(let owner),
             .method(let owner):
-            spell(SpelledType(.named(.structure(owner)), in: function.module))
+            spell(SpelledType(.named(.structure(owner))))
             let tag = if case .method = function.owner {
                 "M"
             } else {
@@ -43,7 +43,7 @@ struct Mangler {
         spelled += Self.word(function.ownName)
         for parameter in function.parameters {
             spelled += Self.word(parameter.label ?? "") + parameter.convention.mangledCode
-            spell(SpelledType(parameter.type, in: function.module))
+            spell(SpelledType(parameter.type))
         }
         spelled += "E"
     }

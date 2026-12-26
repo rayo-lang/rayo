@@ -77,6 +77,9 @@ struct StructChecker {
     /// Finds the types that fields and payloads name, among the module's names alone, since none is laid out yet.
     let resolver: TypeResolver<TypeNames>
 
+    /// The types of the prelude, laid out, which come before the module's in the program's table.
+    private var preludeTable: TypeTable { resolver.prelude.table }
+
     /// Checks what each struct and enum among `topLevel`, the module's top-level declarations, declares, and returns
     /// the types they make, laid out. `ids` gives the ID of the type each of them declares, nil for one whose name
     /// couldn't be declared.
@@ -131,8 +134,8 @@ struct StructChecker {
                 continue
             }
 
-            // IDs number the types that have them in order, so each type lies at its ID's index.
-            precondition(id.index == declared.count, "a declared type lies at its ID's index")
+            // IDs number the types that have them in order, so each type lies where its ID says.
+            precondition(place(of: id) == declared.count, "a declared type lies where its ID says")
             declared.append(DeclaredType(
                 id: id,
                 nameRange: identifier.location,
@@ -304,9 +307,14 @@ struct StructChecker {
         return type
     }
 
-    /// The IDs of the types among `types`, which are indexed by `StructID`, that can't be laid out: each that holds a
-    /// value whose type isn't known or that gives a part no name of its own, each that contains itself through what it
-    /// holds at any depth, which is reported, and each that contains one of those.
+    /// The place of the type `id` among the module's types, which is negative for one of the prelude's.
+    private func place(of id: borrowing StructID) -> Int {
+        id.index - preludeTable.nextIndex
+    }
+
+    /// The IDs of the types among `types`, the module's in the order of their IDs, that can't be laid out: each that
+    /// holds a value whose type isn't known or that gives a part no name of its own, each that contains itself through
+    /// what it holds at any depth, which is reported, and each that contains one of those.
     private func failedTypes(among types: borrowing [DeclaredType]) -> Set<StructID> {
         // A field or a case that failed was reported where it is written.
         var hasFailed = types.map { type in
@@ -330,26 +338,27 @@ struct StructChecker {
 
         // Report each type that contains itself at its name, in declaration order. One that holds a type that failed
         // reports nothing more.
-        for type in copy types where containsItself[type.id.index] {
+        for type in copy types where containsItself[place(of: type.id)] {
             errors.report(.containsItself(name: type.id.name), at: type.nameRange)
         }
-        return Set((copy types).map(\.id).filter { hasFailed[$0.index] })
+        return Set((copy types).map(\.id).filter { hasFailed[place(of: $0)] })
     }
 
-    /// The index of each struct and enum that `type` holds, as a value or as the elements of an array, which lie
-    /// inside it.
+    /// The place of each struct and enum of the module that `type` holds, as a value or as the elements of an array,
+    /// which lie inside it. A type of the prelude is left out, since it is laid out, and holds none of the module's.
     private func heldTypes(of type: borrowing DeclaredType) -> [Int] {
         type.body.held.compactMap { value in
             // Only a struct or an enum holds others.
             guard let type = value.type, case .named(.structure(let id)) = innermostElement(of: type) else {
                 return nil
             }
-            return id.index
+            let place = place(of: id)
+            return place >= 0 ? place : nil
         }
     }
 
-    /// The IDs of the types among `types`, which are indexed by `StructID`, whose sizes in bytes don't fit in an Int,
-    /// leaving out those of `failed`, which can't be laid out at all.
+    /// The IDs of the types among `types`, the module's in the order of their IDs, whose sizes in bytes don't fit in an
+    /// Int, leaving out those of `failed`, which can't be laid out at all.
     private func tooLargeTypes(
         among types: borrowing [DeclaredType],
         besides failed: borrowing Set<StructID>,
@@ -410,12 +419,13 @@ struct StructChecker {
         }
     }
 
-    /// The table of the types that `types`, which are indexed by `StructID`, make, with none for those of `failed`.
+    /// The table of the prelude's types and of those that `types`, the module's in the order of their IDs, make, with
+    /// none for those of `failed`.
     private func table(
         of types: borrowing [DeclaredType],
         besides failed: borrowing Set<StructID>,
     ) -> TypeTable {
-        TypeTable(entries: types.map { failed.contains($0.id) ? nil : namedType(of: $0) })
+        preludeTable.adding(types.map { failed.contains($0.id) ? nil : namedType(of: $0) })
     }
 
     /// The type that `type` makes, which holds no value whose type isn't known, since one that does fails.

@@ -23,9 +23,6 @@ public enum Checker {
             local.requireMain()
         }
 
-        // Structure IDs are still local to each module, so only the source module may define structures.
-        precondition(dependency.types.declared.isEmpty, "std's prelude declares no struct")
-
         // Later stages take a module with no `main` as a library, even where an executable was asked for.
         let product: Product = if let main = local.main {
             .executable(main: main)

@@ -1,7 +1,7 @@
 internal import Synchronization
 
-/// A program's structs and enums, and how a value of each of its types lies in memory. A struct or an enum whose
-/// declaration failed keeps its ID, with no type under it, and no body of the program reaches it.
+/// The structs and enums of a program's modules, and how a value of each of its types lies in memory. A struct or an
+/// enum whose declaration failed keeps its ID, with no type under it, and no body of the program reaches it.
 ///
 /// A type's layout is worked out the first time it's asked for, and kept for every later ask, so the stages from
 /// checking on lay out only the types they use.
@@ -19,6 +19,17 @@ public struct TypeTable: Equatable, Sendable {
     /// The table of `entries`, indexed by `StructID`, nil for each struct or enum whose declaration failed.
     public init(entries: consuming [NamedType?]) {
         self.entries = entries
+    }
+
+    /// The table of these types with `entries` after them, which the next IDs index, nil for each struct or enum whose
+    /// declaration failed. The types of `entries` may hold these, so the new table lays out both.
+    public func adding(_ entries: borrowing [NamedType?]) -> TypeTable {
+        TypeTable(entries: self.entries + entries)
+    }
+
+    /// The index of the next struct or enum added to the table, which counts those whose declarations failed.
+    public var nextIndex: Int {
+        entries.count
     }
 
     /// The structs and enums whose declarations checked, in the order of their IDs.

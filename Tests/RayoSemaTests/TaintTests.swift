@@ -121,7 +121,7 @@ struct UntaintedFailureTests {
                 return
             }
 
-            let checker = ModuleChecker(.init([file]), for: .host)
+            let checker = ModuleChecker(declaring: DeclaredTypes(of: .init([file]), for: .host))
             let body = BodyChecker(module: checker, function: main, declaredAs: signature(returning: .void))
             _ = body.check(block)
         }
@@ -137,7 +137,7 @@ struct UntaintedFailureTests {
                 return
             }
 
-            let checker = ModuleChecker(.init([file]), for: .host)
+            let checker = ModuleChecker(declaring: DeclaredTypes(of: .init([file]), for: .host))
             let body = BodyChecker(module: checker, function: function, declaredAs: signature(returning: .int))
             _ = body.statements(returning: nil)
         }

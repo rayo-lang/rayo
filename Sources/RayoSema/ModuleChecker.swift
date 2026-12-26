@@ -5,7 +5,7 @@ import RayoSyntax
 
 /// Resolves declarations across all files in a module before checking their function bodies.
 final class ModuleChecker {
-    let errors = ErrorList()
+    let errors: ErrorList
     private(set) var declarations: Declarations
     private let module: ParsedModule
     private let allowsEntryPoint: Bool
@@ -35,19 +35,23 @@ final class ModuleChecker {
         var declaration: FuncDecl
     }
 
-    /// Check the prelude in isolation, then make its functions available to the input module.
+    /// Check the prelude in isolation, then make its types and functions available to the input module.
     static func checkedModule(
         _ module: consuming ParsedModule,
         beside prelude: consuming ParsedModule,
         for target: borrowing Target,
         as kind: consuming ProductKind? = nil,
     ) -> (module: ModuleChecker, prelude: ModuleChecker) {
+        // Lay out the prelude's types first, since the module's fields and signatures may name them.
+        let preludeTypes = DeclaredTypes(of: prelude, for: copy target)
+        let moduleTypes = DeclaredTypes(of: module, beside: preludeTypes.types, for: copy target)
+
         // Reserve local function IDs before numbering dependencies.
-        let program = ModuleChecker(module, for: copy target, as: kind)
+        let program = ModuleChecker(declaring: moduleTypes, as: kind)
 
         // Make the prelude visible only after resolving its own declarations in isolation.
-        let std = checkedPrelude(prelude, numberingFunctionsFrom: program.functions.count, for: target)
-        program.declarePrelude(std.calledSignatures)
+        let std = checkedPrelude(declaring: preludeTypes, numberingFunctionsFrom: program.functions.count)
+        program.declarePrelude(std.exported)
         program.checkCFunctions(beside: std.cFunctions)
 
         // Check the bodies, which may call the prelude's functions.
@@ -55,42 +59,32 @@ final class ModuleChecker {
         return (program, std)
     }
 
-    /// The checker of `module`, std's prelude, compiled for `target`, once it has checked every body, numbering its
-    /// functions from `firstFunction` on. The prelude sees its own declarations and the built-ins alone.
+    /// The checker of std's prelude, whose types are `types`, once it has checked every body, numbering its functions
+    /// from `firstFunction` on. The prelude sees its own declarations and the built-ins alone.
     private static func checkedPrelude(
-        _ module: consuming ParsedModule,
+        declaring types: consuming DeclaredTypes,
         numberingFunctionsFrom firstFunction: consuming Int,
-        for target: borrowing Target,
     ) -> ModuleChecker {
-        let prelude = ModuleChecker(module, numberingFunctionsFrom: firstFunction, for: copy target, as: .library)
+        let prelude = ModuleChecker(declaring: types, numberingFunctionsFrom: firstFunction, as: .library)
         prelude.checkBodies()
         return prelude
     }
 
-    /// Declares every type and function of `module`. Every type's name is declared before any type is laid out, since
-    /// a field's type may name a type declared further down the module, and every type is laid out before any function
-    /// is declared, since a signature's types must be.
+    /// Declares every function of the module whose types are `types`, which are laid out before any function is
+    /// declared, since a signature's types must be.
     init(
-        _ module: consuming ParsedModule,
+        declaring types: consuming DeclaredTypes,
         numberingFunctionsFrom firstFunction: consuming Int = 0,
-        for target: consuming Target,
         as kind: borrowing ProductKind? = nil,
     ) {
-        // Collect declarations from all source files in a single namespace.
-        topLevel = TopLevelDeclarations(of: module.files.flatMap(\.items), for: copy target, reporting: errors)
-        self.module = module
+        // Go on from the module's types.
+        errors = types.errors
+        module = types.module
+        target = types.target
+        topLevel = types.topLevel
+        declarations = Declarations(resolver: types.resolver)
         allowsEntryPoint = copy kind != .library
         self.firstFunction = firstFunction
-        self.target = target
-
-        // Kept declarations come first, so they give a name its kind before a declaration in a failed `static if` does.
-        let names = TopLevelNames(of: topLevel.kept + topLevel.unresolved)
-
-        // Declare the types' names, then lay the types out.
-        let (typeNames, typeIDs) = TypeNameChecker(errors: errors, names: names).declare(topLevel)
-        let written = TypeResolver(names: names, for: self.target, among: typeNames)
-        let types = StructChecker(errors: errors, resolver: written).layOut(topLevel.kept, withIDs: typeIDs)
-        declarations = Declarations(resolver: written.finding(among: types))
 
         // A function that failed is declared before any other, so every use of its name finds it: one that failed to
         // parse, and any function of a `static if` that failed. A type that failed is declared with the other types'
@@ -108,19 +102,19 @@ final class ModuleChecker {
         }
 
         // Declare the functions, the initializers and cases of the types first.
-        declarePrimaryInitializers(of: typeIDs, in: types.table)
-        main = declareFunctions(withTypeIDs: typeIDs)
+        declarePrimaryInitializers(of: types.ids, in: types.types.table)
+        main = declareFunctions(withTypeIDs: types.ids)
     }
 
-    /// The module's structs and enums.
+    /// The structs and enums of the prelude and the module, in that order.
     var types: TypeTable {
         declarations.types.table
     }
 
-    /// Declares the prelude's functions, which `signatures` gives, where the module's own types and functions leave
-    /// them free.
-    private func declarePrelude(_ signatures: [Signature]) {
-        declarations.declarePrelude(signatures)
+    /// Declares the prelude's functions, which `prelude` gives, where the module's own types and functions leave them
+    /// free, and the members of its types.
+    private func declarePrelude(_ prelude: borrowing ExportedDeclarations) {
+        declarations.declarePrelude(prelude)
     }
 
     /// Reports each C function of the module whose name the prelude declares, among `preludeCFunctions`, as a C
@@ -156,17 +150,29 @@ final class ModuleChecker {
         }
     }
 
-    /// The signature of each function the module declares that a call reaches by its name, with its result type known.
-    /// A function whose declaration failed is left out, since no call can use it.
-    private var calledSignatures: [Signature] {
-        calledByName.compactMap { id in
-            var signature = function(id).signature
-            guard !signature.hasFailed, let result = body(of: id).result else {
-                return nil
-            }
-            signature.result = .type(result)
-            return signature
+    /// What the module gives another that sees it, whose calls can't ask this checker for a result type that a body
+    /// gives.
+    private var exported: ExportedDeclarations {
+        ExportedDeclarations(
+            functions: calledByName.compactMap { resolved(function($0).signature) },
+            members: declarations.members.mapValues { $0.resolved(by: resolved) },
+            primaryInitializers: declarations.primaryInitializers,
+        )
+    }
+
+    /// `signature`, of a function the module declares, with its result type known, or nil where the function's
+    /// declaration failed.
+    private func resolved(_ signature: Signature) -> Signature? {
+        // A function that failed has no result type a call could use.
+        guard !signature.hasFailed, case .callee(.function(let id)) = signature.target,
+              let result = body(of: id).result else {
+            return nil
         }
+
+        // Give the type its body gives where none is written.
+        var resolved = signature
+        resolved.result = .type(result)
+        return resolved
     }
 
     /// Each function of the module, in the order of its ID: its declaration, nil where it failed, and its body, nil

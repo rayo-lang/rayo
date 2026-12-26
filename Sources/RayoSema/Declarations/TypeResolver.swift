@@ -11,18 +11,27 @@ struct TypeResolver<Types: TypeLookup> {
     private let names: TopLevelNames
     /// The machine the module is compiled for, which decides the types C's integer aliases name.
     private let target: Target
+    /// The types that the prelude's source declares.
+    let prelude: NamedTypes
     let types: Types
 
-    /// Finds the types of a module compiled for `target` whose top-level names are `names`, its own among `types`.
-    init(names: consuming TopLevelNames, for target: consuming Target, among types: consuming Types) {
+    /// Finds the types of a module compiled for `target` whose top-level names are `names`, its own among `types`, and
+    /// those that the prelude's source declares among `prelude`.
+    init(
+        names: consuming TopLevelNames,
+        for target: consuming Target,
+        among types: consuming Types,
+        beside prelude: consuming NamedTypes,
+    ) {
         self.names = names
         self.target = target
+        self.prelude = prelude
         self.types = types
     }
 
     /// Finds the same names among `types`, the module's own types once more is known of them.
     func finding<Known: TypeLookup>(among types: consuming Known) -> TypeResolver<Known> {
-        TypeResolver<Known>(names: names, for: target, among: types)
+        TypeResolver<Known>(names: names, for: target, among: types, beside: prelude)
     }
 
     /// The kind of the module's declarations that `name` belongs to, nil when no type or function of the module has it.
@@ -38,9 +47,17 @@ struct TypeResolver<Types: TypeLookup> {
             return nil
         }
 
-        // An alias names the target's type.
+        // The compiler gives the prelude's scalar types and Void, and an alias names one of the target's.
         let name = copy name
-        return RayoType.prelude(named: name) ?? CIntegerAlias(rawValue: name).map { .scalar($0.type(on: target)) }
+        if let type = RayoType.prelude(named: name) {
+            return type
+        }
+        if let alias = CIntegerAlias(rawValue: name) {
+            return .scalar(alias.type(on: target))
+        }
+
+        // A type of the prelude's source that failed was reported there, and names nothing here.
+        return prelude.hasFailed(named: name) ? nil : prelude.type(named: name)
     }
 
     /// The name an error gives `type`, which tells a prelude type apart from the module's declaration of its name.
@@ -53,11 +70,13 @@ struct TypeResolver<Types: TypeLookup> {
         // Any other type is named by its kind.
         let name = type.description
         return switch type {
-        // A named type is the module's own, so its name alone tells it apart.
-        case .named:
+        // A type of the module's own is the one its name finds, whatever else has the name.
+        case .named where types.type(named: name) == copy type:
             .named(name)
         // A prelude type is shadowed where a type or a function of the module has its name.
-        case .scalar, .void:
+        case .scalar,
+            .void,
+            .named:
             kind(of: name) == nil ? .named(name) : .shadowedPrelude(name)
         // An array is named by its count and its element's name.
         case .array(let count, let element):

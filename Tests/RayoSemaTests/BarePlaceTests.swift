@@ -7,7 +7,7 @@ import Testing
 private let types = TypeTable(structs: [StructType(name: "Enemy", fields: [])])
 
 /// A struct's type, which isn't implicitly copyable.
-private let enemy = RayoType.named(.structure(StructID(index: 0, name: "Enemy")))
+private let enemy = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Enemy")))
 
 /// An array's type, which isn't implicitly copyable either.
 private let pair = RayoType.array(count: 2, element: .int)

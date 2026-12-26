@@ -15,7 +15,7 @@ struct ValueTypeTests {
         throws {
         // Make an enum whose one case holds an Int.
         let maybe = EnumType(name: "Maybe", cases: [EnumCase(name: "some", payload: [PayloadValue(type: .int)])])
-        let type = RayoType.named(.structure(StructID(index: 0, name: "Maybe")))
+        let type = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Maybe")))
 
         // An array of one Maybe holds it, and one of none holds nothing.
         try withTypes(in: TypeTable(entries: [.enumeration(maybe)])) { types in
@@ -28,7 +28,7 @@ struct ValueTypeTests {
     @Test func `an enum without payloads splits into its tag alone`() throws {
         // Make an enum of two cases that hold nothing.
         let mode = EnumType(name: "Mode", cases: [EnumCase(name: "on"), EnumCase(name: "off")])
-        let type = RayoType.named(.structure(StructID(index: 0, name: "Mode")))
+        let type = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Mode")))
 
         // Its one scalar is the tag, which a byte holds.
         try withTypes(in: TypeTable(entries: [.enumeration(mode)])) { types in
@@ -45,7 +45,7 @@ struct ValueTypeTests {
                 EnumCase(name: "single", payload: [PayloadValue(type: .int)]),
             ],
         )
-        let id = StructID(index: 0, name: "State")
+        let id = StructID(module: .main, index: 0, name: "State")
 
         // Both Ints start after the tag, and the Bool after them.
         try withTypes(in: TypeTable(entries: [.enumeration(state)])) { types in
@@ -95,24 +95,20 @@ struct ValueTypeTests {
 
         // Check the element each lies in.
         try withTypes(of: [pair]) { types in
-            let llvmType = types.llvmType(.named(.structure(StructID(index: 0, name: "Pair"))))
+            let llvmType = types.llvmType(.named(.structure(StructID(module: .main, index: 0, name: "Pair"))))
             #expect(llvmType.text == "%Pair = type <{ i64, i1, i1, [6 x i8] }>")
         }
     }
 
     @Test func `a struct may hold a struct declared after it`() throws {
         // Make a struct whose field is of the second.
-        let outer = StructType(
-            name: "Outer",
-            fields: [
-                Field(name: "inner", kind: .var, type: .named(.structure(StructID(index: 1, name: "Inner")))),
-            ],
-        )
+        let innerType = RayoType.named(.structure(StructID(module: .main, index: 1, name: "Inner")))
+        let outer = StructType(name: "Outer", fields: [Field(name: "inner", kind: .var, type: innerType)])
         let inner = StructType(name: "Inner", fields: [Field(name: "count", kind: .var, type: .int)])
 
         // Its LLVM type holds the second's.
         try withTypes(of: [outer, inner]) { types in
-            let llvmType = types.llvmType(.named(.structure(StructID(index: 0, name: "Outer"))))
+            let llvmType = types.llvmType(.named(.structure(StructID(module: .main, index: 0, name: "Outer"))))
             #expect(llvmType.text == "%Outer = type <{ %Inner }>")
         }
     }
@@ -123,7 +119,7 @@ struct ValueTypeTests {
 
         // Ask for its LLVM type twice.
         try withTypes(of: [pair]) { types in
-            let pairType = RayoType.named(.structure(StructID(index: 0, name: "Pair")))
+            let pairType = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Pair")))
             #expect(types.llvmType(pairType) == types.llvmType(pairType))
         }
     }
@@ -141,7 +137,7 @@ struct ValueTypeTests {
 
         // Check an array of the struct, and the struct.
         try withTypes(of: [grid]) { types in
-            let gridType = RayoType.named(.structure(StructID(index: 0, name: "Grid")))
+            let gridType = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Grid")))
             #expect(types.llvmType(.array(count: 2, element: .array(count: 3, element: gridType))).text ==
                 "[2 x [3 x %Grid]]")
             #expect(types.llvmType(gridType).text == "%Grid = type <{ [2 x i64], [3 x i1], [5 x i8] }>")
@@ -169,8 +165,8 @@ struct ValueTypeTests {
         try withTypes(of: [pair, flags]) { types in
             #expect(types.alignment(of: .int) == 8)
             #expect(types.alignment(of: .bool) == 1)
-            #expect(types.alignment(of: .named(.structure(StructID(index: 0, name: "Pair")))) == 8)
-            #expect(types.alignment(of: .named(.structure(StructID(index: 1, name: "Flags")))) == 1)
+            #expect(types.alignment(of: .named(.structure(StructID(module: .main, index: 0, name: "Pair")))) == 8)
+            #expect(types.alignment(of: .named(.structure(StructID(module: .main, index: 1, name: "Flags")))) == 1)
         }
     }
 
