@@ -51,7 +51,7 @@ struct Rayoc: ParsableCommand {
         try products.requireAtMostOne("products")
         try moduleNames.requireAtMostOne("module names")
 
-        // The module's name becomes a part of the names it declares.
+        // Refuse a name that no module can take.
         guard CompilerInvocation.canNameModule(moduleName) else {
             throw ValidationError(
                 "'\(moduleName)' can't name a module. Choose an identifier that isn't a keyword or 'std'.",

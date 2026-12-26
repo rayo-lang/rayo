@@ -43,8 +43,8 @@ public struct CompilerInvocation: ~Copyable {
         self.output = consume output
     }
 
-    /// Whether a module can take `name`: an identifier, since it qualifies the names the module declares, other than
-    /// the name of std's module.
+    /// Whether a module can take `name`: any identifier but the name of std's module. A module's name qualifies the
+    /// names it declares.
     public static func canNameModule(_ name: borrowing String) -> Bool {
         Identifier.isSpelled(by: name) && name != ModuleName.std.description
     }
