@@ -93,52 +93,32 @@ extension Parser {
     /// Skips a malformed parameter or field up to the next comma or closing parenthesis.
     /// If the closing parenthesis is missing, the opening brace can start the declaration's body.
     private mutating func skipFailedItem(openedSince start: borrowing Int) {
+        // The item's outermost open bracket, or the current token where it left none open, is in the list itself.
         let open = bracketsLeftOpen(since: start)
-        let listClosesAhead = closingParenthesisAhead(insideBrackets: open) != nil
+        let listClosesAhead = closingParentheses[open.first ?? position] != nil
+
+        // Skip to the end of the item.
         let stops: [Punct] = listClosesAhead ? [.comma, .rparen] : [.comma, .rparen, .lbrace]
-        recover(upTo: stops, insideBrackets: open)
+        recover(upTo: stops, insideBrackets: open.count)
     }
 
     /// Skips the rest of a declaration's header that failed, up to the `{` of a body. Where a `)` at this level comes
     /// first, the skip goes past it, so a `{` inside the header's list isn't taken for the body.
     mutating func skipHeader() {
-        if let ahead = closingParenthesisAhead() {
-            for _ in 0...ahead {
+        // Go past the `)`.
+        if let closing = closingParentheses[position] {
+            while position <= closing {
                 advance()
             }
         }
+
+        // Go on to the body.
         recover(upTo: [.lbrace])
     }
 
     mutating func skipSeparators() {
         while current.kind == .newline || current.isPunct(.semicolon) {
             advance()
-        }
-    }
-
-    /// How many tokens past the current one the `)` at its level comes, or nil where the declaration ends first. `open`
-    /// counts the brackets the current token is inside, which close before that level.
-    func closingParenthesisAhead(insideBrackets open: consuming Int = 0) -> Int? {
-        var depth = open
-        var ahead = 0
-        while true {
-            // The file may end before any `)`.
-            let token = peek(ahead)
-            if token.kind == .eof {
-                return nil
-            }
-
-            // At the parser's level, a `)` closes the bracket it is in, unless the declaration ends first.
-            if depth == 0, token.isPunct(.rparen) {
-                return ahead
-            }
-            if depth == 0, token.endsStatement {
-                return nil
-            }
-
-            // Every other token is passed over.
-            depth = token.bracketDepth(from: depth)
-            ahead += 1
         }
     }
 

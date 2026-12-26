@@ -119,14 +119,15 @@ extension Parser {
     private mutating func skipFailedCase(openedSince start: borrowing Int) {
         // Outside a payload, the next comma starts another case.
         let open = bracketsLeftOpen(since: start)
-        guard open > 0 else {
+        guard !open.isEmpty else {
             recover(upTo: [.comma])
             return
         }
 
-        // Inside one, only a comma past its closing parenthesis does.
-        if closingParenthesisAhead(insideBrackets: open - 1) != nil {
-            recover(upTo: [.comma], insideBrackets: open)
+        // Inside one, only a comma past its closing parenthesis does. The outermost bracket left open after the
+        // payload's `(`, or the current token where there is none, is in the payload itself.
+        if closingParentheses[open.dropFirst().first ?? position] != nil {
+            recover(upTo: [.comma], insideBrackets: open.count)
         } else {
             recover()
         }
