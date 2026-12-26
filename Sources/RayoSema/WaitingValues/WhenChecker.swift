@@ -36,7 +36,7 @@ struct WhenChecker: ~Copyable {
         var parts: [PatternCoverage] = []
     }
 
-    func statement(_ match: borrowing WhenExpr) -> [CheckedStmt]? {
+    func statement(_ match: borrowing WhenExpr) -> CheckedStmt? {
         // Check the arms, whose values a statement leaves unused.
         guard let value = check(match, asStatement: true) else {
             return nil
@@ -44,7 +44,7 @@ struct WhenChecker: ~Copyable {
 
         // Run the arm that takes the subject.
         let result = expressions.settled(.waiting(value), expecting: Expectation(.void, at: .statement))
-        return result.map { [.expression($0)] }
+        return result.map { .expression($0) }
     }
 
     func value(of match: borrowing WhenExpr) -> CheckedValue? {

@@ -96,14 +96,14 @@ struct BodyChecker {
         expressions.check(expr, expecting: jumps.result, at: .returned)
     }
 
-    /// Checks `statement`, giving a checked statement, or nil where one fails, for each binding of a declaration
-    /// and for any other statement.
+    /// Checks `statement`, giving a checked statement for each binding of a declaration, those `checkStaticIf` gives
+    /// for a `static if`, and one for any other statement. Each is nil where it fails.
     private func check(_ statement: borrowing Stmt) -> [CheckedStmt?] {
         switch statement.kind {
         case .declaration(let kind, let bindings):
             return bindings.map { bindingChecker.check($0, declaredWith: kind) }
         case .expression(let expr):
-            return checkExpressionStatement(expr)
+            return [checkExpressionStatement(expr)]
         case .drop(let value):
             return [checkDropped(value).map { .expression($0) }]
         case .assign(let target, let op, let value):
@@ -133,27 +133,27 @@ struct BodyChecker {
         }
     }
 
-    /// Checks `expr` as a statement, giving the checked statements it stands for, or nil in place of one that fails.
-    private func checkExpressionStatement(_ expr: borrowing Expr) -> [CheckedStmt?] {
+    /// Checks `expr` as a statement, giving the checked statement, or nil where it fails.
+    private func checkExpressionStatement(_ expr: borrowing Expr) -> CheckedStmt? {
         // An `if` runs one of its branches.
         if case .if(let ifExpr) = expr.kind {
-            return [checkIf(ifExpr, in: expr.location)]
+            return checkIf(ifExpr, in: expr.location)
         }
 
-        // An `unsafe` block runs its statements where it stands.
+        // An `unsafe` block runs its statements where it stands, in a scope of their own.
         if case .unsafeBlock(let unsafeBlock) = expr.kind {
             let body = BodyChecker(expressions: expressions.insideUnsafe)
-            return body.check(unsafeBlock.block).map(Optional.some)
+            return .scope(body.check(unsafeBlock.block))
         }
 
         // A `when` runs the statements of the arm it chooses.
         if case .when(let match) = expr.unparenthesized.kind {
             let checker = WhenChecker(expressions: expressions, range: expr.location)
-            return checker.statement(match)?.map(Optional.some) ?? [nil]
+            return checker.statement(match)
         }
 
         // Any other expression gives a value that no code uses.
-        return [checkUnused(copy expr).map { .expression($0) }]
+        return checkUnused(copy expr).map { .expression($0) }
     }
 
     /// Checks `ifExpr`, the `if` that `range` covers, as a statement, whose branches give no value.
@@ -175,7 +175,8 @@ struct BodyChecker {
 
     /// Checks the branch of `staticIf` that the target takes, whose statements run where it stands, in a scope of their
     /// own. The other branches aren't checked, so they may name what only another target declares, but what they do
-    /// with the locals in scope counts where the `static if` stands.
+    /// with the locals in scope counts where the `static if` stands. Gives the mark of those uses and the scope of the
+    /// branch taken, each only where there is one.
     private func checkStaticIf(_ staticIf: borrowing StaticIf<Block>) -> [CheckedStmt?] {
         // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
         guard let branches = expressions.module.target.branches(of: staticIf, reporting: errors) else {
@@ -188,8 +189,9 @@ struct BodyChecker {
             .union(namesKeptElsewhere(assignedBy: branches.taken, in: staticIf))
 
         // Count those uses first, then run the branch taken.
-        let taken = branches.taken.map { check($0) } ?? []
-        return (otherTargetReads(of: names).map { [$0] } ?? []) + taken.map(Optional.some)
+        let reads = otherTargetReads(of: names)
+        let taken = branches.taken.map { CheckedStmt.scope(check($0)) }
+        return [reads, taken].filter { $0 != nil }
     }
 
     /// The names that `untaken`, the branches the target doesn't take, may read.
