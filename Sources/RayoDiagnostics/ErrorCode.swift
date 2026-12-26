@@ -491,8 +491,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(322, error: "write {marks} as the subject of 'when'")
     case bareEnumSubject(marks: PlaceMarks)
 
-    @Code(323, error: "the pattern doesn't match a case of '{name}'")
-    case invalidPattern(name: String)
+    @Code(323, error: "the pattern doesn't match a case of {type}")
+    case invalidPattern(type: TypeName)
 
     @Code(324, error: "patterns of one arm must bind the same names with the same types")
     case differentBindings

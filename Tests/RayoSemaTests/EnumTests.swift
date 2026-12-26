@@ -6,6 +6,30 @@ import RayoSyntax
 import RayoSyntaxTestSupport
 import Testing
 
+/// Patterns that fail in a match over an `E` of the cases `off`, `on(n: Int)`, `flag(Bool)` and `pair(Int, Int)`, each
+/// with the errors it reports. The type written here spares the compiler from inferring it from every row.
+private let failedPatterns: [(pattern: String, expected: [ErrorCode])] = [
+    (".zz(x)", [.invalidPattern(type: "E")]),
+    (".on(wrong: x)", [.invalidPattern(type: "E")]),
+    (".pair(.zz, x)", [.invalidPattern(type: "Int")]),
+    (".pair(x, .zz)", [.invalidPattern(type: "Int")]),
+    (".pair(.zz(x), .yy)", [.invalidPattern(type: "Int"), .invalidPattern(type: "Int")]),
+    (".pair(x, x)", [.alreadyDeclared(name: "x")]),
+    (".on(x), .zz", [.invalidPattern(type: "E")]),
+    (".zz, .yy(x)", [.invalidPattern(type: "E"), .invalidPattern(type: "E")]),
+    (".on(x), .flag(x)", [.differentBindings]),
+    (".on(x), .on(y)", [.differentBindings]),
+    (".on(&x)", [.invalidPattern(type: "Int")]),
+    (".on(mutable x)", [.invalidPattern(type: "Int")]),
+    (".on(consume x)", [.invalidPattern(type: "Int")]),
+    (".on(copy x)", [.invalidPattern(type: "Int")]),
+    (".on(-x)", [.invalidPattern(type: "Int")]),
+    (".on([x])", [.invalidPattern(type: "Int")]),
+    ("on(x)", [.invalidPattern(type: "E")]),
+    (".pair(on(x), _)", [.invalidPattern(type: "Int")]),
+    ("x", [.invalidPattern(type: "E")]),
+]
+
 struct EnumTests {
     @Test func `a duplicate payload label highlights the second label`() {
         let source = "enum E { case pair(x: Int, x: Bool) }"
@@ -174,7 +198,7 @@ struct EnumTests {
             """
         let issues = diagnostics(source)
         #expect(issues.map(\.code) == [
-            .invalidPattern(name: "E"), .notDeclared(name: "nope3"), .notDeclared(name: "nope4"),
+            .invalidPattern(type: "E"), .notDeclared(name: "nope3"), .notDeclared(name: "nope4"),
         ])
         #expect(coveredText(issues, in: source) == [".zz", "nope3", "nope4"])
     }
@@ -199,27 +223,7 @@ struct EnumTests {
         #expect(errors(source) == [copy expected] + (1...4).map { .notDeclared(name: "nope\($0)") })
     }
 
-    @Test(arguments: [
-        (".zz(x)", [ErrorCode.invalidPattern(name: "E")]),
-        (".on(wrong: x)", [.invalidPattern(name: "E")]),
-        (".pair(.zz, x)", [.invalidPattern(name: "Int")]),
-        (".pair(x, .zz)", [.invalidPattern(name: "Int")]),
-        (".pair(.zz(x), .yy)", [.invalidPattern(name: "Int"), .invalidPattern(name: "Int")]),
-        (".pair(x, x)", [.alreadyDeclared(name: "x")]),
-        (".on(x), .zz", [.invalidPattern(name: "E")]),
-        (".zz, .yy(x)", [.invalidPattern(name: "E"), .invalidPattern(name: "E")]),
-        (".on(x), .flag(x)", [.differentBindings]),
-        (".on(x), .on(y)", [.differentBindings]),
-        (".on(&x)", [.invalidPattern(name: "Int")]),
-        (".on(mutable x)", [.invalidPattern(name: "Int")]),
-        (".on(consume x)", [.invalidPattern(name: "Int")]),
-        (".on(copy x)", [.invalidPattern(name: "Int")]),
-        (".on(-x)", [.invalidPattern(name: "Int")]),
-        (".on([x])", [.invalidPattern(name: "Int")]),
-        ("on(x)", [.invalidPattern(name: "E")]),
-        (".pair(on(x), _)", [.invalidPattern(name: "Int")]),
-        ("x", [.invalidPattern(name: "E")]),
-    ])
+    @Test(arguments: failedPatterns)
     func `a name that a failed pattern binds is reported by no use of it`(
         pattern: borrowing String,
         expected: borrowing [ErrorCode],
@@ -267,9 +271,9 @@ struct EnumTests {
     }
 
     @Test(arguments: [
-        ("&e", ".pair(.zz, n)", [ErrorCode.invalidPattern(name: "Int")]),
-        ("&e", ".zz(n)", [.invalidPattern(name: "E")]),
-        ("&e", ".on(n), .zz(n)", [.invalidPattern(name: "E")]),
+        ("&e", ".pair(.zz, n)", [ErrorCode.invalidPattern(type: "Int")]),
+        ("&e", ".zz(n)", [.invalidPattern(type: "E")]),
+        ("&e", ".on(n), .zz(n)", [.invalidPattern(type: "E")]),
         ("nope", ".on(n)", [.notDeclared(name: "nope")]),
     ])
     func `a payload name that a local already has is reported once, whatever else of the match fails`(
@@ -309,7 +313,7 @@ struct EnumTests {
             enum E { case on(Int), blue }
             func f(_ e: &E) { when &e { \(pattern) { let red = 5; _ = red } .blue {} } }
             """
-        #expect(errors(source) == [.invalidPattern(name: "E")])
+        #expect(errors(source) == [.invalidPattern(type: "E")])
     }
 
     @Test(arguments: [
@@ -330,7 +334,7 @@ struct EnumTests {
 
     @Test(arguments: [
         ("&e", ".on(n) where nope", ErrorCode.notDeclared(name: "nope")),
-        ("&e", ".zz(n)", .invalidPattern(name: "E")),
+        ("&e", ".zz(n)", .invalidPattern(type: "E")),
         ("nope", ".on(n)", .notDeclared(name: "nope")),
     ])
     func `an arm that fails before its body hides no error in the value the body ends in`(
@@ -361,7 +365,7 @@ struct EnumTests {
             }
             """
         #expect(errors(source) == [
-            .invalidPattern(name: "E"), .typeMismatch(expected: "Bool", found: "Int"),
+            .invalidPattern(type: "E"), .typeMismatch(expected: "Bool", found: "Int"),
         ])
     }
 
@@ -373,7 +377,7 @@ struct EnumTests {
             }
             """
         #expect(errors(source) == [
-            .invalidPattern(name: "E"), .typeMismatch(expected: "Bool", found: "Int"),
+            .invalidPattern(type: "E"), .typeMismatch(expected: "Bool", found: "Int"),
         ])
     }
 
@@ -385,7 +389,7 @@ struct EnumTests {
             }
             """
         #expect(errors(source) == [
-            .invalidPattern(name: "E"), .instanceMemberInStaticBody(name: "n", type: .named("S")),
+            .invalidPattern(type: "E"), .instanceMemberInStaticBody(name: "n", type: .named("S")),
         ])
     }
 
@@ -411,7 +415,7 @@ struct EnumTests {
             enum E { case a, b }
             func f(_ e: &E) { when &e { .a {} .bb {} } }
             """
-        #expect(errors(source) == [.invalidPattern(name: "E")])
+        #expect(errors(source) == [.invalidPattern(type: "E")])
     }
 
     @Test func `an expected enum result resolves implicit cases in each arm`() {
@@ -734,14 +738,14 @@ struct EnumTests {
     }
 
     @Test(arguments: [
-        (".unknown", ErrorCode.invalidPattern(name: "E")),
-        ("Other.off", .invalidPattern(name: "E")),
-        (".on(wrong: _)", .invalidPattern(name: "E")),
-        (".on(_, _)", .invalidPattern(name: "E")),
-        (".off(_)", .invalidPattern(name: "E")),
-        (".on(.off)", .invalidPattern(name: "Int")),
-        (".on(-x)", .invalidPattern(name: "Int")),
-        (".on(-(1 + 2))", .invalidPattern(name: "Int")),
+        (".unknown", ErrorCode.invalidPattern(type: "E")),
+        ("Other.off", .invalidPattern(type: "E")),
+        (".on(wrong: _)", .invalidPattern(type: "E")),
+        (".on(_, _)", .invalidPattern(type: "E")),
+        (".off(_)", .invalidPattern(type: "E")),
+        (".on(.off)", .invalidPattern(type: "Int")),
+        (".on(-x)", .invalidPattern(type: "Int")),
+        (".on(-(1 + 2))", .invalidPattern(type: "Int")),
         (".pair(x, x)", .alreadyDeclared(name: "x")),
         (".on(x), .flag(x)", .differentBindings),
         (".on(x), .on(y)", .differentBindings),

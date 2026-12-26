@@ -79,6 +79,27 @@ struct PreludeTypeTests {
         ])
     }
 
+    @Test func `a pattern that matches no case of a shadowed prelude enum names the prelude's enum`() {
+        // The program's `Kind` has the very cases and values that the patterns name.
+        let body = """
+            let token = makeToken()
+            when &token.kind {
+                .nope {}
+                .word(on: _) {}
+                .number(true) {}
+                .number(wrong: _) {}
+                else {}
+            }
+            """
+        let messages = linesReported(inMain: body, beside: "enum Kind { case nope, word(on: Bool), number(Bool) }")
+        #expect(messages == [
+            "4:5: error[E0323]: the pattern doesn't match a case of the prelude's Kind",
+            "5:5: error[E0323]: the pattern doesn't match a case of the prelude's Kind",
+            "6:13: error[E0213]: expected Int, found Bool",
+            "7:13: error[E0323]: the pattern doesn't match a case of the prelude's Kind",
+        ])
+    }
+
     @Test func `a function of the program shadows the prelude's type of its name`() {
         #expect(linesReported("func f(_ token: Token) {}\nfunc Token() {}") == [
             "1:17: error[E0205]: 'Token' isn't a type",

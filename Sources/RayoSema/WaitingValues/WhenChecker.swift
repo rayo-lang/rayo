@@ -383,7 +383,7 @@ struct WhenChecker: ~Copyable {
         for (position, (argument, value)) in zip(arguments ?? [], payload).enumerated() {
             // A label the pattern writes must be the one the case declares there.
             if let label = argument.label, label != value.label {
-                errors.report(.invalidPattern(name: type.description), at: argument.location)
+                errors.report(.invalidPattern(type: declarations.typeName(of: type)), at: argument.location)
                 hasFailed = true
                 continue
             }
@@ -412,7 +412,7 @@ struct WhenChecker: ~Copyable {
         if let name = copy name, case .failed? = declarations.typeMember(named: name, of: copy type) {
             errors.bodies.taint()
         } else {
-            errors.report(.invalidPattern(name: type.description), at: copy range)
+            errors.report(.invalidPattern(type: declarations.typeName(of: type)), at: copy range)
         }
     }
 
@@ -481,7 +481,7 @@ struct WhenChecker: ~Copyable {
             pattern.parts.append(.choice(value, of: 1 << width, parts: []))
             return .integer(value, scalar, range: part.location)
         default:
-            errors.report(.invalidPattern(name: type.description), at: part.location)
+            errors.report(.invalidPattern(type: declarations.typeName(of: type)), at: part.location)
             return nil
         }
     }
