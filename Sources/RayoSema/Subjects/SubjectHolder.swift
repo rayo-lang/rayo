@@ -22,7 +22,7 @@ struct SubjectHolder {
     /// Returns nil after reporting a subject that can't be held.
     func subject(giving value: borrowing CheckedValue) -> HeldSubject? {
         // Find what the subject gives.
-        guard let given = given(by: value) else {
+        guard let given = given(by: value, after: EndedLocals(names: names)) else {
             return nil
         }
 
@@ -86,23 +86,22 @@ struct SubjectHolder {
         return local
     }
 
-    /// What `value`, a subject checked on its own, gives, or nil after reporting one that can't be held. `statements`
-    /// are those of the `unsafe` blocks that end in it, whose locals end before the statement uses the subject.
-    private func given(by value: borrowing CheckedValue, after statements: borrowing [CheckedStmt] = []) -> Given? {
+    /// What `value`, a subject checked on its own, gives, or nil after reporting one that can't be held. `ended`
+    /// tells which locals end with the `unsafe` blocks that end in it, before the statement uses the subject.
+    private func given(by value: borrowing CheckedValue, after ended: borrowing EndedLocals) -> Given? {
         switch copy value {
         case .typed(let owned):
             return Given(value: owned, kind: .let)
         case .waiting(let mutable as MutablyLentPlace):
             return Given(value: mutable.placeExpression, kind: .refVar)
         case .waiting(let borrow as LentPlace):
-            return given(borrowing: borrow)
+            return given(borrowing: borrow, after: ended)
         case .waiting(let bare as BarePlace):
-            let borrow = isOwned(bare.place, by: statements) ? .none : borrowAllowed(for: bare.place)
-            let owned = expressions.given(bare, to: position(borrow))
+            let owned = expressions.given(bare, to: position(borrowAllowed(for: bare.place, after: ended)))
             return owned.map { Given(value: $0, kind: .let) }
         // An `unsafe` block gives what it ends in, after its statements.
         case .waiting(let block as BlockValue):
-            return given(by: block.value, after: statements + block.statements).map {
+            return given(by: block.value, after: ended.endingBlock(after: block.statements)).map {
                 Given(value: block.block(giving: $0.value), kind: $0.kind, shared: $0.shared)
             }
         default:
@@ -113,33 +112,25 @@ struct SubjectHolder {
 
     /// What a subject that lends `borrow` gives. A temporary that holds the place lives for as long as the statement's
     /// reference to it.
-    private func given(borrowing borrow: borrowing LentPlace) -> Given {
+    private func given(borrowing borrow: borrowing LentPlace, after ended: borrowing EndedLocals) -> Given {
         let shared = SharedSubject(
             text: expressions.module.diagnosticText(at: borrow.place.range),
-            canLendForChange: borrowAllowed(for: borrow.place) == .mutable,
+            canLendForChange: borrowAllowed(for: borrow.place, after: ended) == .mutable,
         )
         return Given(value: borrow.placeExpression(as: .borrow), kind: .refLet, shared: shared)
     }
 
-    /// Whether one of `statements` declares a local that owns the value in `place`.
-    private func isOwned(_ place: borrowing CheckedPlace, by statements: borrowing [CheckedStmt]) -> Bool {
-        // A name for another place, such as a `ref let`, owns nothing.
-        guard case .local(let root, _) = place.root, !names[root].kind.holdsSharedReference else {
-            return false
+    /// The strongest borrow of `place` that a subject may take, once the blocks that `ended` tells of have ended.
+    private func borrowAllowed(
+        for place: borrowing CheckedPlace,
+        after ended: borrowing EndedLocals,
+    ) -> Position.SubjectBorrow {
+        // No borrow outlives the place.
+        if ended.contains(place) {
+            return .none
         }
 
-        // Look for the local's declaration.
-        return statements.contains { statement in
-            if case .binding(root, _, _) = statement {
-                true
-            } else {
-                false
-            }
-        }
-    }
-
-    /// The strongest borrow of `place` that a subject may take.
-    private func borrowAllowed(for place: borrowing CheckedPlace) -> Position.SubjectBorrow {
-        expressions.refusal(of: .lend, to: place) == nil ? .mutable : .shared
+        // A place that can't change is lent only shared.
+        return expressions.refusal(of: .lend, to: place) == nil ? .mutable : .shared
     }
 }

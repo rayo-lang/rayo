@@ -5,13 +5,15 @@ import Testing
 private let declarations = """
     struct Enemy(var hp: Int)
     enum State { case idle, struck(Enemy) }
+    enum Row { case none, full([2 of Enemy]) }
     func heal(_ e: mutable &Enemy) { e.hp += 1 }
     func show(_ e: &Enemy) {}
     """
 
-/// The errors in the body of a function given two pointers and a borrowed array, whose one statement is `statement`.
+/// The errors in the body of a function whose one statement is `statement`, given two pointers, a Bool, and an array
+/// and an enum that it borrows.
 private func errors(of statement: String) -> [ErrorCode] {
-    let parameters = "_ p: *[2 of Enemy], _ q: *State, _ a: &[2 of Enemy]"
+    let parameters = "_ p: *[2 of Enemy], _ q: *State, _ c: Bool, _ a: &[2 of Enemy], _ w: &Row"
     return errors("func main() {}\nfunc f(\(parameters)) {\n\(statement)\n}\n\(declarations)")
 }
 
@@ -52,6 +54,15 @@ struct UnsafeSubjectTests {
         ("unsafe { a }", PlaceMarks("a", mayMove: false, mayLend: true)),
         ("unsafe { unsafe { a } }", PlaceMarks("a", mayMove: false, mayLend: true)),
         ("unsafe {\nref let r = &a\nr\n}", PlaceMarks("r", mayMove: false, mayLend: true)),
+        ("unsafe {\nref let r = &p.pointee\nr\n}", PlaceMarks("r", mayMove: false, mayLend: true)),
+        (
+            "unsafe {\nref let r = if c { &a } else { &p.pointee }\nr\n}",
+            PlaceMarks("r", mayMove: false, mayLend: true),
+        ),
+        (
+            "unsafe {\nref let r = when &w { .full(x) { &x } .none { &a } }\nr\n}",
+            PlaceMarks("r", mayMove: false, mayLend: true),
+        ),
     ])
     func `a bare place inside 'unsafe' is reported with the marks that it allows`(subject: String, marks: PlaceMarks) {
         #expect(errors(of: "for e in \(subject) { show(&e) }") == [.bareArraySubject(marks: marks)])
@@ -63,9 +74,32 @@ struct UnsafeSubjectTests {
         #expect(errors(of: match) == [.bareEnumSubject(marks: marks)])
     }
 
-    @Test(arguments: ["unsafe {\nlet t = copy a\nt\n}", "unsafe {\nlet t = copy a\nunsafe { t }\n}"])
-    func `a bare local that ends with its block is reported with no mark that would lend it`(subject: String) {
-        let marks = PlaceMarks("t", mayMove: true, mayLend: false)
+    @Test(arguments: [
+        ("unsafe {\nlet t = copy a\nt\n}", "t", true),
+        ("unsafe {\nlet t = copy a\nunsafe { t }\n}", "t", true),
+        ("unsafe {\nlet t = copy a\nref let r = &t\nr\n}", "r", false),
+        ("unsafe {\nlet t = copy a\nunsafe {\nref let r = &t\nr\n}\n}", "r", false),
+        ("unsafe {\nlet t = copy a\nref let r = if c { &a } else { &t }\nr\n}", "r", false),
+        ("unsafe {\nlet t = copy a\nref let r = unsafe {\nref let s = &t\n&s\n}\nr\n}", "r", false),
+        ("unsafe {\nlet t = Row.full(copy a)\nref let r = when &t { .full(x) { &x } .none { &a } }\nr\n}", "r", false),
+    ])
+    func `a bare name for what ends with its block is reported with no mark that would lend it`(
+        subject: String,
+        name: String,
+        mayMove: Bool,
+    ) {
+        let marks = PlaceMarks(name, mayMove: mayMove, mayLend: false)
         #expect(errors(of: "for e in \(subject) { show(&e) }") == [.bareArraySubject(marks: marks)])
+    }
+
+    @Test func `a bare enum that ends with its block is reported with no mark that would lend it`() {
+        let match = "when unsafe {\nlet t = State.idle\nref let r = &t\nr\n} { .struck(e) { show(&e) } .idle {} }"
+        let marks = PlaceMarks("r", mayMove: false, mayLend: false)
+        #expect(errors(of: match) == [.bareEnumSubject(marks: marks)])
+    }
+
+    @Test func `a change through a name that a block lends of its own local doesn't say to write 'mutable'`() {
+        let loop = "for e in unsafe {\nvar t = [Enemy(hp: 1)]\nheal(mutable t[0])\n&t\n} { e.hp = 0 }"
+        #expect(errors(of: loop) == [.changeOfSharedPart(name: "e", place: "t")])
     }
 }
