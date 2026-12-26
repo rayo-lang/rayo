@@ -5,4 +5,7 @@ public protocol FileSystem: ~Copyable {
 
     /// Creates or replaces the file. Returns `false` if writing or closing it fails.
     mutating func write(_ bytes: borrowing [UInt8], to path: borrowing String) -> Bool
+
+    /// Whether both paths lead to one existing file, however each is spelled and through any links.
+    mutating func isSameFile(_ path: borrowing String, as other: borrowing String) -> Bool
 }

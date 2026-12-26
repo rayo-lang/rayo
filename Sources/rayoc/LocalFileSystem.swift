@@ -42,6 +42,15 @@ struct LocalFileSystem: FileSystem, ~Copyable {
         return fclose(handle) == 0 && written == bytes.count
     }
 
+    func isSameFile(_ path: borrowing String, as other: borrowing String) -> Bool {
+        guard let identity = FileIdentity(ofFileAt: path),
+              let otherIdentity = FileIdentity(ofFileAt: other)
+        else {
+            return false
+        }
+        return identity == otherIdentity
+    }
+
     /// Opens the file at `path` as `fopen` does with `mode`, or returns nil where it can't.
     private func openFile(_ path: borrowing String, mode: borrowing String) -> UnsafeMutablePointer<FILE>? {
         #if os(Windows)

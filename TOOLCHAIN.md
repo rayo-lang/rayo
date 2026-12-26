@@ -134,7 +134,7 @@ Use `rayoc --library --module-name games -o games.o player.rayo score.rayo` to p
 | `rayoc --check [--] <file> ...` | Checks the module and writes no file |
 | `rayoc --emit=checked [--] <file> ...` | Checks the module and prints its resolved declarations and bodies as text |
 | `rayoc --emit=ir [--] <file> ...` | Checks the module and prints its Rayo IR as text, for a person to read |
-| `rayoc [--debug \| --release] -o <object file> [--] <file> ...` | Writes a host object file. The defaults are executable output and release mode. Executable output requires `main` |
+| `rayoc [--debug \| --release] -o <object file> [--] <file> ...` | Writes a host object file. The defaults are executable output and release mode. Executable output requires `main`. An object file that is also one of the source files, however its path is spelled, is an error |
 
 `--` ends the options, so the file after it may be named like one; `rayo` always passes it. A program with only warnings compiles.
 

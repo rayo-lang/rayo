@@ -25,6 +25,11 @@ public enum Compiler {
                 sources.append(bytes)
             }
 
+            // Refuse an output that would replace a source, whatever the module holds.
+            if let error = overwriteError(for: invocation, files: &files) {
+                return .failure(error, in: paths)
+            }
+
             // Deliver output only after checking the diagnostics.
             return compile(consume sources, paths: paths, for: invocation)
                 .finish(paths: paths, files: &files)
@@ -32,6 +37,23 @@ public enum Compiler {
 
         // Report startup failure through the same result as compilation failures.
         return compiled ?? .failure(.cannotStartCompilation, in: paths)
+    }
+
+    /// Returns the error for an object file whose path leads to one of the sources, or nil where none does.
+    private static func overwriteError(
+        for invocation: borrowing CompilerInvocation,
+        files: inout some FileSystem & ~Copyable,
+    ) -> CompilationError? {
+        // Only object code is written to a file.
+        guard case .objectFile(let output, _) = invocation.output else {
+            return nil
+        }
+
+        // Compare the files themselves, since one file can have many paths.
+        for source in invocation.paths where files.isSameFile(output, as: source) {
+            return .outputIsSource(output: output, source: source)
+        }
+        return nil
     }
 
     private static func compile(
