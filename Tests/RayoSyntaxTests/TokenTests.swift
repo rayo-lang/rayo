@@ -19,11 +19,11 @@ struct TokenTests {
         #expect(tokens("0 42 1_000 0xFF 0b1010 0o17") == ["0", "42", "1000", "255", "10", "15"])
     }
 
-    @Test("an integer literal holds 64 bits of magnitude, so -9223372036854775808 lexes")
-    func integerMagnitude() {
+    @Test func `an integer literal holds any magnitude, and one past 64 bits keeps its digits`() {
         #expect(tokens("-9223372036854775808") == ["-", "9223372036854775808"])
         #expect(tokens("18446744073709551615") == ["18446744073709551615"])
-        #expect(lexErrors("18446744073709551616") == [.literalExceeds64Bits])
+        #expect(tokens("18_446_744_073_709_551_616") == ["18446744073709551616"])
+        #expect(tokens("0x1_0000_0000_0000_00aF") == ["0x100000000000000af"])
     }
 
     @Test func `a float literal is digits with a fraction, an exponent or both, and keeps them without separators`() {
@@ -112,7 +112,6 @@ struct TokenTests {
     @Test("a malformed number literal is reported, and the error covers the literal", arguments: [
         ("let x = 12ab", ErrorCode.invalidDigit(digit: "a", base: "decimal"), "12ab"),
         ("let x = 0x", .missingDigits(prefix: "0x"), "0x"),
-        ("let x = 18446744073709551616", .literalExceeds64Bits, "18446744073709551616"),
         ("let x = 1e", .missingDigits(prefix: "1e"), "1e"),
         ("let x = 1.5e+", .missingDigits(prefix: "1.5e+"), "1.5e+"),
         ("let x = 1e_", .missingDigits(prefix: "1e"), "1e_"),
@@ -134,7 +133,6 @@ struct TokenTests {
         ("0x", "expected digits after '0x'"),
         ("0b_", "expected digits after '0b'"),
         ("1_", "a '_' goes only between two digits"),
-        ("18446744073709551616", "the integer literal doesn't fit in 64 bits"),
         ("a /* x /* y */", "the block comment has no closing '*/'"),
     ])
     func `a lexing error's message names what is wrong with the text`(source: String, message: String) {

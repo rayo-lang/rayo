@@ -50,9 +50,12 @@ extension Parser {
         // The `[` is there, since it brought the parser here.
         advance()
 
-        // The count is an integer literal.
-        guard case .intLiteral(let count) = current.kind else {
+        // The count is an integer literal that 64 bits hold.
+        guard case .intLiteral(let magnitude) = current.kind else {
             throw fail(ErrorCode.missingArrayCount)
+        }
+        guard case .narrow(let count) = magnitude else {
+            throw fail { _ in .literalExceeds64Bits }
         }
         advance()
 

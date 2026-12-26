@@ -45,7 +45,7 @@ struct ForLoopTests {
             return
         }
         #expect(op == expected)
-        guard case .intLiteral(0) = lower.kind else {
+        guard case .intLiteral(.narrow(0)) = lower.kind else {
             Issue.record("expected the lower bound to be 0, found \(lower.kind)")
             return
         }

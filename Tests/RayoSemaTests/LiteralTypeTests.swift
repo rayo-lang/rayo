@@ -67,6 +67,29 @@ struct LiteralTypeTests {
     }
 
     @Test(arguments: [
+        ("let n = 18446744073709551616", "Int"),
+        ("let n = -0x1_0000_0000_0000_0000", "Int"),
+        ("let n: Int8 = 0b1\(String(repeating: "0", count: 64))", "Int8"),
+        ("let n: UInt8 = 0o2000000000000000000000", "UInt8"),
+        ("let n = 1 + 18446744073709551616", "Int"),
+        ("let n: Bool = 18446744073709551616", "Int"),
+        ("let a = [1, 2]\nprint(a[18446744073709551616])", "UInt"),
+    ])
+    func `an integer literal past 64 bits fits no integer type, and is one error that names the type`(
+        body: String,
+        type: String,
+    ) {
+        #expect(errors(mainSource(body)) == [.literalDoesntFit(type: .named(type))])
+    }
+
+    @Test func `two patterns past 64 bits are one error each`() {
+        let patterns = ".hit(18446744073709551616) {} .hit(18446744073709551617) {} else {}"
+        let source = "\(mainSource("when Hit.hit(1) { \(patterns) }"))\nenum Hit { case hit(Int), none }"
+        let error = ErrorCode.literalDoesntFit(type: "Int")
+        #expect(errors(source) == [error, error])
+    }
+
+    @Test(arguments: [
         ("print(9223372036854775808 + nope)", [ErrorCode.literalDoesntFit(type: "Int"), .notDeclared(name: "nope")]),
         ("print(nope + 9223372036854775808)", [.notDeclared(name: "nope"), .literalDoesntFit(type: "Int")]),
         ("f(9223372036854775808, nope)", [.literalDoesntFit(type: "Int"), .notDeclared(name: "nope")]),

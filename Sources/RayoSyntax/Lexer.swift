@@ -271,9 +271,6 @@ private struct Lexer: ~Copyable {
             } else if hasMisplacedSeparator(from: prefixEnd, radix: radix) {
                 // A `_` at an end of a run of digits, as in `1_.5` or `0x_1`.
                 .misplacedDigitSeparator
-            } else if float == .none, digits.overflowed {
-                // A value too big for 64 bits.
-                .literalExceeds64Bits
             } else {
                 // A well-formed literal.
                 nil
@@ -290,7 +287,49 @@ private struct Lexer: ~Copyable {
             let text = String(decoding: source.bytes[start.offset..<index], as: UTF8.self)
             return Token(.floatLiteral(text.filter { $0 != "_" }), location(from: start))
         }
-        return Token(.intLiteral(digits.value), location(from: start))
+
+        // An integer that 64 bits can't hold keeps its digits too, since it may become a float.
+        let magnitude: IntegerMagnitude =
+            if digits.overflowed {
+                .wide(digits: wideDigits(from: prefixEnd, radix: radix))
+            } else {
+                .narrow(digits.value)
+            }
+        return Token(.intLiteral(magnitude), location(from: start))
+    }
+
+    /// The digits in `radix` that lie between `start` and the current byte, without `_` or leading zeros. Decimal
+    /// digits stay as they are, and any others are written in hexadecimal after a `0x`.
+    private func wideDigits(from start: borrowing Int, radix: borrowing Int) -> String {
+        // Zeros in front add nothing to the value, but Swift reads no number from a text that is too long.
+        let written = source.bytes[copy start..<index].filter { $0 != UInt8(ascii: "_") }
+        let digits = written.drop { $0 == UInt8(ascii: "0") }
+
+        // The digits of a decimal literal are already as a float reads them.
+        guard radix != 10 else {
+            return String(decoding: digits, as: UTF8.self)
+        }
+
+        // A digit in any other radix is a whole number of bits. Regroup them in fours, from the lowest digit up.
+        let bitsPerDigit = radix.trailingZeroBitCount
+        var hexDigits: [String] = []
+        var pending = 0
+        var pendingBits = 0
+        for digit in digits.reversed().compactMap(digitValue) {
+            pending |= digit << pendingBits
+            pendingBits += bitsPerDigit
+            while pendingBits >= 4 {
+                hexDigits.append(String(pending & 0xF, radix: 16))
+                pending >>= 4
+                pendingBits -= 4
+            }
+        }
+
+        // The highest bits may be fewer than four.
+        if pendingBits > 0 {
+            hexDigits.append(String(pending, radix: 16))
+        }
+        return "0x" + hexDigits.reversed().joined()
     }
 
     /// What follows the decimal digits of a number literal.

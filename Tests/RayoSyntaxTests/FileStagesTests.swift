@@ -16,11 +16,11 @@ struct FileStagesTests {
     }
 
     @Test func `a recovered tree includes lexer and parser errors in source order`() throws {
-        let text = "}\nfunc f() { 18446744073709551616 }\nfunc g() {}"
+        let text = "}\nfunc f() { 0x }\nfunc g() {}"
         let source = SourceFile(bytes: Array(text.utf8))
 
         let (file, diagnostics) = source.parse()
-        #expect(diagnostics.map(\.code) == [.unmatchedBrace, .literalExceeds64Bits])
+        #expect(diagnostics.map(\.code) == [.unmatchedBrace, .missingDigits(prefix: "0x")])
         let parsed = try #require(file)
         #expect(parsed.declarations.last?.identifier?.text == "g")
     }
@@ -33,7 +33,7 @@ struct FileStagesTests {
         let (file, lexerErrors) = source.tokenize()
         #expect(lexerErrors.isEmpty)
         let tokenized = try #require(file)
-        let number = try #require(tokenized.tokens.first { $0.kind == .intLiteral(255) })
+        let number = try #require(tokenized.tokens.first { $0.kind == .intLiteral(.narrow(255)) })
         #expect(number.location.file == id)
         #expect(tokenized.source.text(at: number.location) == "0xFF")
 

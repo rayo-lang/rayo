@@ -111,6 +111,8 @@ struct ErrorContainmentTests {
         ("let n: Int = 9223372036854775808\n    _ = n", .literalDoesntFit(type: "Int")),
         ("let u: UInt = -1\n    _ = u", .literalDoesntFit(type: "UInt")),
         ("let n = 9223372036854775808\n    _ = n", .literalDoesntFit(type: "Int")),
+        ("let n = -18446744073709551616\n    _ = n", .literalDoesntFit(type: "Int")),
+        ("let a = [1, 2, 3]\n    _ = copy a[18446744073709551616]", .literalDoesntFit(type: "UInt")),
         ("let a = [1, 2, 3]\n    _ = copy a[-1]", .literalDoesntFit(type: "UInt")),
         ("var a = [1, 2, 3]\n    a[-1] = 4\n    _ = consume a", .literalDoesntFit(type: "UInt")),
         // An unused local is read where it stands, never moved, so a later use of it reports nothing more.

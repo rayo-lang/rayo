@@ -26,7 +26,7 @@ private func grouped(_ expression: Expr) -> String {
     case .parenthesized(let inner):
         grouped(inner)
     case .intLiteral(let magnitude):
-        String(magnitude)
+        magnitude.description
     case .boolLiteral(let value):
         "\(value)"
     case .name(.unqualified, let identifier):

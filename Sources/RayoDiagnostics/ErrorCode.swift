@@ -16,6 +16,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(4, error: "expected digits after '{prefix}'")
     case missingDigits(prefix: String)
 
+    /// The literal is an array's count. Any other one takes a type, and the error names that.
     @Code(5, error: "the integer literal doesn't fit in 64 bits")
     case literalExceeds64Bits
 

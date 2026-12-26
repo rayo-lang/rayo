@@ -7,7 +7,7 @@ import RayoSyntax
 /// values.
 indirect enum UntypedValue {
     /// An integer's magnitude and sign before the checker chooses its type.
-    case integer(magnitude: UInt64, isNegative: Bool, range: SourceLocation)
+    case integer(magnitude: IntegerMagnitude, isNegative: Bool, range: SourceLocation)
     /// A float literal's digits, as the source writes them, and its sign. They round once, to the type that the literal
     /// settles to.
     case float(digits: String, isNegative: Bool, range: SourceLocation)
@@ -61,8 +61,10 @@ indirect enum UntypedValue {
     /// Whether `type` holds the value of each literal in the value.
     private func literalsFit(in type: ScalarType) -> Bool {
         switch self {
+        case .integer(let magnitude, _, _) where type.isFloatingPoint:
+            Self.rounded(magnitude.description, isNegative: false, to: type) != nil
         case .integer(let magnitude, let isNegative, _):
-            Self.value(magnitude, isNegative: isNegative, fits: type)
+            Self.value(magnitude, isNegative: isNegative, in: type) != nil
         case .float(let digits, _, _):
             Self.rounded(digits, isNegative: false, to: type) != nil
         case .negation(let operand, _):
@@ -72,15 +74,21 @@ indirect enum UntypedValue {
         }
     }
 
-    /// Whether `type` takes the integer literal of `magnitude`, negated where `isNegative`: an integer type that holds
-    /// its value, or a floating-point type, which rounds it.
-    private static func value(_ magnitude: UInt64, isNegative: Bool, fits type: ScalarType) -> Bool {
-        type.isFloatingPoint || type.literalRange?.contains(value(magnitude, isNegative: isNegative)) == true
-    }
+    /// The value of the integer literal of `magnitude`, negated where `isNegative`, or nil where `type` isn't an
+    /// integer type that holds it.
+    private static func value(
+        _ magnitude: consuming IntegerMagnitude,
+        isNegative: consuming Bool,
+        in type: borrowing ScalarType,
+    ) -> Int128? {
+        // No integer type is wider than 64 bits.
+        guard case .narrow(let bits) = magnitude, let values = type.literalRange else {
+            return nil
+        }
 
-    /// The value of the integer literal of `magnitude`, negated where `isNegative`.
-    private static func value(_ magnitude: UInt64, isNegative: Bool) -> Int128 {
-        isNegative ? -Int128(magnitude) : Int128(magnitude)
+        // The sign counts, so `-128` fits in an `Int8`.
+        let value = isNegative ? -Int128(bits) : Int128(bits)
+        return values.contains(value) ? value : nil
     }
 
     /// The value that `digits` write, negated where `isNegative` and rounded once to `type`, a floating-point type, or
@@ -109,7 +117,7 @@ indirect enum UntypedValue {
         // An integer literal is a float too, rounded as one written with a fraction is.
         case .integer(let magnitude, let isNegative, let range) where type.isFloatingPoint:
             Self.float(
-                "\(magnitude)",
+                magnitude.description,
                 isNegative: isNegative,
                 as: type,
                 named: typeName,
@@ -136,8 +144,8 @@ indirect enum UntypedValue {
     /// Settles the integer literal of `magnitude`, negated where `isNegative`, which the source gives at `range`, to
     /// `type`, reporting it where `type` can't hold its value.
     private static func literal(
-        _ magnitude: borrowing UInt64,
-        isNegative: borrowing Bool,
+        _ magnitude: consuming IntegerMagnitude,
+        isNegative: consuming Bool,
         as type: consuming RayoType,
         named typeName: consuming TypeName,
         at range: consuming SourceLocation,
@@ -147,14 +155,17 @@ indirect enum UntypedValue {
         guard case .scalar(let scalar) = type, let values = scalar.literalRange else {
             preconditionFailure("an integer literal settles only to an integer type")
         }
-        let literalValue = value(magnitude, isNegative: isNegative)
+        let literalValue = value(magnitude, isNegative: copy isNegative, in: scalar)
 
-        // A literal the type can't hold is reported. It keeps the value it writes, so lowering and the ownership checks
-        // still pass over the body. The value is never emitted, since the error ends the compile before emitting.
-        if !values.contains(literalValue) {
+        // Report a literal the type can't hold.
+        if literalValue == nil {
             errors.reportKeepingMeaning(.literalDoesntFit(type: typeName), at: copy range)
         }
-        return CheckedExpr(kind: .integerLiteral(literalValue, scalar), type: type, range: range)
+
+        // The first value past the type's own then stands for it, so the ownership checks still pass over the body. The
+        // error ends the compile before that value is emitted.
+        let past = isNegative ? values.lowerBound - 1 : values.upperBound + 1
+        return CheckedExpr(kind: .integerLiteral(literalValue ?? past, scalar), type: type, range: range)
     }
 
     /// Settles the literal that `digits` write, negated where `isNegative`, which the source gives at `range`, to
