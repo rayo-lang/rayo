@@ -1,7 +1,8 @@
 import RayoIR
 
-/// The effects of every statement and terminator of a function's body, built once into one array that the dataflow
-/// analyses of the body share. Each block's effects are a view into that array, so reading them copies none.
+/// The effects of every statement and terminator of a function's body, and the orders to go through its blocks in,
+/// built once for all the dataflow analyses of the body. The effects lie in one array, and each block's are a view into
+/// it, so reading them copies none.
 struct BodyEffects {
     /// The effects of each block's statements and then its terminator, block after block.
     private let effects: [Effect]
@@ -11,8 +12,10 @@ struct BodyEffects {
     /// Where each block's statements and terminator begin in `crossingStarts`, indexed by `BlockID`, and then where
     /// the last block's end.
     private let blockStarts: [Int]
+    /// The orders in which an analysis goes through the body's blocks.
+    let orders: BlockOrders
 
-    /// The effects of `body`.
+    /// The effects of `body`, and the orders of its blocks.
     init(_ body: borrowing IRBody) {
         var effects: [Effect] = []
         var crossingStarts: [Int] = []
@@ -34,6 +37,7 @@ struct BodyEffects {
         self.effects = effects
         self.crossingStarts = crossingStarts
         self.blockStarts = blockStarts
+        orders = BlockOrders(body)
     }
 
     /// The effects of `block`'s statements and terminator.
