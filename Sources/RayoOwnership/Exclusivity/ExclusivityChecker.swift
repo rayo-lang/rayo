@@ -41,10 +41,9 @@ struct ExclusivityChecker: ~Copyable {
             return nil
         }
 
-        // Find what is live at each point of each block and after each of its effects.
+        // Find what is live between the effects of each block.
         let extents = AccessExtents(copy body, effects: effects, uses: uses, accessCount: accessCount)
-        let live = body.blocks.indices.map { extents.live(in: BlockID(index: $0)) }
-        return (extents, live)
+        return (extents, extents.live())
     }
 
     /// The conflicts between the body's accesses.
@@ -56,13 +55,16 @@ struct ExclusivityChecker: ~Copyable {
 
         // Check each block that a path reaches; one that none reaches runs no access.
         var conflicts = AccessConflicts(places: places, accesses: accesses)
-        for (index, blockLive) in trace.live.enumerated() {
-            guard let blockLive else {
-                continue
+        var errors = Array(repeating: [] as [Diagnostic], count: trace.live.count)
+        for block in trace.extents.blocks {
+            guard let live = trace.live[block.index] else {
+                preconditionFailure("a path that reaches a block reaches it in every analysis")
             }
-            conflicts.check(effects[BlockID(index: index)].all, liveAfter: blockLive.afterEffects)
+            errors[block.index] = conflicts.errors(at: effects[block].all, live: live)
         }
-        return conflicts.errors
+
+        // Report them in the order of the blocks.
+        return errors.flatMap(\.self)
     }
 
     /// The body with the end of each access written in after the last point on each path where it is held.

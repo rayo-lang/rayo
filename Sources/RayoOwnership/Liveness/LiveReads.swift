@@ -12,7 +12,7 @@ struct LiveReads: Equatable {
     /// reads that a place left out has.
     private var referents: PersistentArray<RootReads?>
     /// The references whose own values some code reads later. Only a reference's value depends on an access.
-    private(set) var readReferences: Set<LocalID> = []
+    private(set) var readReferences: LocalSet
     /// Whether each local is a reference, indexed by `LocalID`.
     private let isReference: [Bool]
     /// Whether some path from the point leaves the function, which ends every reference still in use. The place that a
@@ -23,6 +23,7 @@ struct LiveReads: Equatable {
     init(in body: borrowing IRBody) {
         locals = PersistentArray(Array(repeating: .none, count: body.locals.count))
         referents = PersistentArray(Array(repeating: nil, count: body.locals.count))
+        readReferences = LocalSet(count: body.locals.count)
         isReference = body.locals.map(\.isReference)
     }
 
@@ -30,7 +31,7 @@ struct LiveReads: Equatable {
         // What one side reads of a local joins what the other does.
         var merged = self
         merged.leavesFunction = leavesFunction || other.leavesFunction
-        merged.readReferences.formUnion(other.readReferences)
+        merged.readReferences = readReferences.union(other.readReferences)
         merged.locals = locals.merged(with: other.locals) { $0.merged(with: $1) }
 
         // Either side may leave out a place that a reference names and still read it.

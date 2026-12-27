@@ -22,6 +22,11 @@ struct NeededAccesses: DataflowState {
         ids.insert(access)
     }
 
+    /// Adds `accesses`, which are live here.
+    mutating func formUnion(_ accesses: borrowing AccessSet) {
+        ids = ids.union(accesses)
+    }
+
     /// Only the start of an access changes what is needed. What is live at each point comes from outside the effects.
     mutating func apply(_ effect: consuming Effect, in function: borrowing Void) {
         if case .begin(let id, _) = effect {

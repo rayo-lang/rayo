@@ -14,11 +14,20 @@ struct HeldAccesses {
 /// An access stays live through the last use of any value that depends on it.
 /// Where paths join, an access is live if it is live on any incoming path.
 struct AccessExtents {
-    /// Statement boundaries guide end insertion. Individual effects determine conflicts.
+    /// Which accesses are live between the effects of one block, as those live where it begins and what each effect
+    /// changes. So the accesses that stay live through the block are held once.
     struct BlockLiveness {
-        /// Point `i` precedes statement `i`. The final two points surround the block's terminator.
-        let atPoints: [Set<AccessID>]
-        let afterEffects: [Set<AccessID>]
+        /// An access that is live on only one side of an effect.
+        struct Change {
+            /// The position of the effect among those of the block's statements and terminator.
+            let effect: Int
+            let access: AccessID
+        }
+
+        /// Those live before the block's first effect.
+        let atEntry: AccessSet
+        /// The accesses that each effect starts or stops being live, in the order of the effects.
+        let changes: [Change]
     }
 
     private let body: IRBody
@@ -31,9 +40,6 @@ struct AccessExtents {
     private let dependencies: DataflowResults<DependencyState>
     /// The accesses that every path to each point has begun, carried forward.
     private let begun: DataflowResults<BegunAccessState>
-    /// Whether some statement makes a value in each local depend on an access, indexed by `LocalID`. A read of any
-    /// other local keeps no access live.
-    private let holdsDependentValue: [Bool]
 
     /// Combine later uses with the dependencies and access starts that reach each point.
     init(
@@ -47,7 +53,6 @@ struct AccessExtents {
         self.effects = effects
         self.accessCount = accessCount
         self.uses = uses
-        holdsDependentValue = Self.localsHoldingDependentValues(in: body)
 
         // Trace which accesses each value depends on and which accesses have begun.
         let dependencyEntry = DependencyState(entering: body, accessCount: accessCount)
@@ -61,56 +66,72 @@ struct AccessExtents {
         begun = DataflowSolver.solve(from: begunEntry, through: body, effects: effects, knowing: ())
     }
 
-    /// Whether some statement of `body` makes a value in each of its locals depend on an access, indexed by `LocalID`.
-    private static func localsHoldingDependentValues(in body: borrowing IRBody) -> [Bool] {
-        var holds = Array(repeating: false, count: body.locals.count)
-        for block in body.blocks {
-            for case .depend(let place, _) in block.statements {
-                if let local = place.local {
-                    holds[local.index] = true
-                }
-            }
+    /// The blocks that some path reaches, in an order where few accesses start or stop being live between one block and
+    /// the next.
+    var blocks: [BlockID] { dependencies.blocks }
+
+    /// The accesses live in each block, indexed by `BlockID`. Nil for a block that no path reaches.
+    func live() -> [BlockLiveness?] {
+        // One tracker goes through all the blocks, so each block costs only what differs from the end of the last one.
+        var tracker = LiveAccessTracker(body, accessCount: accessCount)
+        var live = Array(repeating: nil as BlockLiveness?, count: body.blocks.count)
+        for block in blocks {
+            live[block.index] = self.live(in: block, tracking: &tracker)
         }
-        return holds
+        return live
     }
 
-    /// The accesses live at each point of `block`, and just after each of its effects. Nil where no path reaches the
-    /// block.
-    func live(in block: borrowing BlockID) -> BlockLiveness? {
-        let crossings = effects[block]
-        let states = crossings.all.count + 1
-
-        // Walk back through what later code uses, keeping the accesses it uses and the references it reads, before the
-        // block's first effect and after each of its effects.
-        var used = Array(repeating: LaterUses(accesses: [], readReferences: []), count: states)
-        let reached = uses.walkBetweenEffects(of: block) { effectsBefore, state in
-            used[effectsBefore] = LaterUses(accesses: state.accesses.ids, readReferences: state.values.readReferences)
-        }
-        guard reached else {
-            return nil
-        }
+    /// The accesses live in `block`, which some path reaches, found by moving `tracker` through it.
+    private func live(in block: borrowing BlockID, tracking tracker: inout LiveAccessTracker) -> BlockLiveness {
+        // Find where the uses of later code change in the block.
+        var laterUses = laterUses(in: block)
 
         // Walk forward through what values depend on, which carries the uses to the accesses behind them.
-        var live: [Set<AccessID>] = []
-        var previous: DependencyState?
+        var atEntry: AccessSet?
+        var changes: [BlockLiveness.Change] = []
+        var changed: [AccessID] = []
         dependencies.walkBetweenEffects(of: block) { effectsBefore, state in
-            // Most effects change neither the uses nor the dependencies, and so leave the same accesses live.
-            if let last = live.last, used[effectsBefore] == used[effectsBefore - 1], state == previous {
-                live.append(last)
-            } else {
-                live.append(self.live(using: used[effectsBefore], dependingOn: state))
+            // Come to the block from the point the tracker was left at.
+            guard effectsBefore > 0 else {
+                let entering = tracker.uses.difference(from: laterUses.atEntry)
+                tracker.move(whereUsesDiffer: entering, dependingOn: state, noting: &changed)
+                atEntry = tracker.accesses
+                return
             }
-            previous = state
+
+            // Cross the effect before the point.
+            let effect = effectsBefore - 1
+            changed.removeAll(keepingCapacity: true)
+            tracker.move(whereUsesDiffer: laterUses.takeChange(at: effect), dependingOn: state, noting: &changed)
+            for access in changed {
+                changes.append(BlockLiveness.Change(effect: effect, access: access))
+            }
+        }
+        guard let atEntry else {
+            preconditionFailure("a path that reaches a block reaches it in every analysis")
+        }
+        return BlockLiveness(atEntry: atEntry, changes: changes)
+    }
+
+    /// What later code uses in `block`, which some path reaches: before its first effect, and what changes at each
+    /// effect.
+    private func laterUses(in block: borrowing BlockID) -> BlockUses {
+        // Walk back from the end of the block, comparing the uses on the two sides of each effect.
+        var changes: [BlockUses.Change] = []
+        var after: LaterUses?
+        uses.walkBetweenEffects(of: block) { effectsBefore, state in
+            let before = LaterUses(state)
+            if let after, after != before {
+                changes.append(BlockUses.Change(effect: effectsBefore, difference: before.difference(from: after)))
+            }
+            after = before
         }
 
-        // A point comes after every effect of the statements before it, and the last point after the terminator's.
-        var atPoints = [live[0]]
-        var effectsBefore = 0
-        for crossing in crossings {
-            effectsBefore += crossing.count
-            atPoints.append(live[effectsBefore])
+        // The last point the walk comes to is the start of the block.
+        guard let atEntry = after else {
+            preconditionFailure("a path that reaches a block reaches it in every analysis")
         }
-        return BlockLiveness(atPoints: atPoints, afterEffects: Array(live.dropFirst()))
+        return BlockUses(atEntry: atEntry, changesFromLast: changes)
     }
 
     /// Where each block holds the accesses, given those `live` at its points, or nil for a block that no path reaches.
@@ -132,24 +153,25 @@ struct AccessExtents {
             guard let liveness = live[block.index], let begun = begun.boundaryState(of: block) else {
                 preconditionFailure("a path that reaches a block reaches it in every analysis")
             }
-            held[block.index] = holding(crossed, liveAt: liveness.atPoints, enteringWith: begun, needing: &needed)
+            held[block.index] = holding(crossed, live: liveness, enteringWith: begun, needing: &needed)
         }
         return held
     }
 
     /// Takes `needed` back across a block whose effects are `crossed`, and says where the block holds accesses, where
-    /// `live` holds those live at each of its points, and `begunAtEntry` those that every path into it has begun.
+    /// `live` says which are live in it, and `begunAtEntry` holds those that every path into it has begun.
     private func holding(
         _ crossed: borrowing BlockEffects,
-        liveAt live: borrowing [Set<AccessID>],
+        live: borrowing BlockLiveness,
         enteringWith begunAtEntry: borrowing BegunAccessState,
         needing needed: inout NeededAccesses,
     ) -> HeldAccesses {
         // The terminator begins no access, so the point before it holds what its two points need.
         let statementCount = crossed.count - 1
-        for access in live[statementCount + 1].union(live[statementCount]) {
-            needed.insert(access)
-        }
+        var point = LivePoint(endOf: live)
+        needed.formUnion(point.accesses)
+        _ = point.moveBack(before: crossed.effectCount(before: statementCount))
+        needed.formUnion(point.accesses)
         var begun = copy begunAtEntry
         begun.apply(crossed.all, in: ())
         let beforeTerminator = needed.ids.intersection(begun.accesses)
@@ -157,7 +179,8 @@ struct AccessExtents {
         // Walking back, an access ends after the statement that first needs it, or that begins it for nothing.
         var ending = Array(repeating: [] as [AccessID], count: statementCount)
         for index in ending.indices.reversed() {
-            for case .begin(let access, _) in crossed[index] where !needed.ids.contains(access) {
+            let begunHere = crossed[index].compactMap(\.begunAccess)
+            for access in begunHere where !needed.ids.contains(access) {
                 ending[index].append(access)
             }
 
@@ -165,11 +188,10 @@ struct AccessExtents {
             needed.apply(crossed[index], in: ())
             begun.undo(crossed[index])
 
-            // A statement that begins no access, and leaves live what was, needs no more than the point after it.
-            guard live[index] != live[index + 1] || crossed[index].contains(where: \.beginsAccess) else {
-                continue
-            }
-            for access in live[index] where !needed.ids.contains(access) {
+            // Of the accesses live before the statement, only one that isn't live after it, or that it begins, can be
+            // needed no longer than here.
+            let changed = point.moveBack(before: crossed.effectCount(before: index))
+            for access in changed + begunHere where point.accesses.contains(access) && !needed.ids.contains(access) {
                 needed.insert(access)
                 if begun.accesses.contains(access) {
                     ending[index].append(access)
@@ -185,38 +207,72 @@ struct AccessExtents {
             beforeTerminator: beforeTerminator
         )
     }
+}
 
-    /// The accesses live at a point where later code does what `uses` holds, and values depend on what `dependencies`
-    /// holds: those the code uses, those they depend on, and those that the values it reads depend on.
-    private func live(
-        using uses: borrowing LaterUses,
-        dependingOn dependencies: borrowing DependencyState
-    ) -> Set<AccessID> {
-        var live = uses.accesses
-        for access in uses.accesses {
-            live.formUnion(dependencies.dependencies(of: access))
+/// The accesses live at a point of a block, which moves back from the block's end.
+private struct LivePoint {
+    private(set) var accesses: AccessSet
+    /// What the effects before the point change.
+    private var changesBefore: ArraySlice<AccessExtents.BlockLiveness.Change>
+
+    /// The point after the last effect of the block that `live` describes.
+    init(endOf live: borrowing AccessExtents.BlockLiveness) {
+        accesses = live.atEntry
+        changesBefore = live.changes[...]
+        for change in live.changes {
+            accesses.toggle(change.access)
         }
-        for local in uses.readReferences where holdsDependentValue[local.index] {
-            live.formUnion(dependencies.dependencies(of: local))
+    }
+
+    /// Moves back to just before the effect at `effect`, and returns the accesses that some effect on the way starts
+    /// or stops being live.
+    mutating func moveBack(before effect: borrowing Int) -> [AccessID] {
+        var changed: [AccessID] = []
+        while let change = changesBefore.last, change.effect >= effect {
+            changesBefore.removeLast()
+            accesses.toggle(change.access)
+            changed.append(change.access)
         }
-        return live
+        return changed
+    }
+}
+
+/// What later code uses at the points of one block.
+private struct BlockUses {
+    /// An effect that later code uses other things before than after.
+    struct Change {
+        /// The position of the effect among those of the block's statements and terminator.
+        let effect: Int
+        let difference: LaterUses.Difference
+    }
+
+    /// The uses before the block's first effect.
+    let atEntry: LaterUses
+    /// The changes not taken yet, from the last effect to the first.
+    private var changes: [Change]
+
+    init(atEntry: consuming LaterUses, changesFromLast changes: consuming [Change]) {
+        self.atEntry = atEntry
+        self.changes = changes
+    }
+
+    /// Takes what changes at the effect at `effect`, where each earlier change is taken already.
+    mutating func takeChange(at effect: borrowing Int) -> LaterUses.Difference {
+        guard let next = changes.last, next.effect == effect else {
+            return LaterUses.Difference()
+        }
+        changes.removeLast()
+        return next.difference
     }
 }
 
 private extension Effect {
-    /// Whether the effect is the start of an access.
-    var beginsAccess: Bool {
-        if case .begin = self {
-            true
+    /// The access that the effect begins, or nil where it begins none.
+    var begunAccess: AccessID? {
+        if case .begin(let id, _) = self {
+            id
         } else {
-            false
+            nil
         }
     }
-}
-
-/// What the code after a point uses: the accesses it uses, and the references it reads, whose values alone depend on
-/// accesses.
-private struct LaterUses: Equatable {
-    var accesses: Set<AccessID>
-    var readReferences: Set<LocalID>
 }

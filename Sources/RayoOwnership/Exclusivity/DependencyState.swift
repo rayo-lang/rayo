@@ -40,6 +40,14 @@ struct DependencyState: DataflowState {
         accessDependencies[access.index]
     }
 
+    /// The locals whose values, and the accesses that, depend on other accesses here than in `other`, a state in the
+    /// same function.
+    func dependents(differingFrom other: borrowing DependencyState) -> (locals: [LocalID], accesses: [AccessID]) {
+        let locals = localDependencies.indices(differingFrom: other.localDependencies)
+        let accesses = accessDependencies.indices(differingFrom: other.accessDependencies)
+        return (locals.map(LocalID.init(index:)), accesses.map(AccessID.init(index:)))
+    }
+
     mutating func apply(_ effect: consuming Effect, in function: borrowing Void) {
         switch effect {
         // The value at the place now depends on the access too, and on what the access depends on.

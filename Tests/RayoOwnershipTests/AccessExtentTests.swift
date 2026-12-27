@@ -90,6 +90,35 @@ struct AccessExtentTests {
         #expect(try errors(in: source) == [copy error, "3:17: note: borrowed here"])
     }
 
+    @Test(arguments: ["", "if x > 0 { show(y) }", "while y > 0 { show(y) }"])
+    func `a change conflicts with each borrow still live, in the order they began, whatever code comes between`(
+        between: borrowing String,
+    ) throws {
+        // The first borrow of `x` ends at its last use, and the borrow of `y` lies apart from the change.
+        let source = """
+            func main() {
+                var x = 1
+                let y = 2
+                ref let a = &x
+                ref let b = &x
+                ref let other = &y
+                ref let c = &x
+                ref let d = &x
+                show(a)
+                \(between)
+                x = 3
+                g(b, c)
+                g(d, other)
+            }
+            """
+        #expect(try errors(in: source) == [
+            "11:5: error[E0313]: 'x' can't change while 'x' is borrowed",
+            "5:17: note: borrowed here",
+            "7:17: note: borrowed here",
+            "8:17: note: borrowed here",
+        ])
+    }
+
     @Test(arguments: [
         // The access to `r.damage` that the call passes keeps the borrow of `h` live at the call's move.
         ("pair(r.damage, consume h.damage)", 20),

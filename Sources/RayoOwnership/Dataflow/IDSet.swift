@@ -64,6 +64,18 @@ struct IDSet<ID: IndexedID>: Equatable {
         setWord(word & ~Self.bit(of: id), at: index)
     }
 
+    /// Removes `id` where the set holds it, and otherwise inserts it. Returns whether the set holds it now.
+    @discardableResult
+    mutating func toggle(_ id: borrowing ID) -> Bool {
+        let (index, bit) = (Self.word(of: id), Self.bit(of: id))
+        guard !fewWords.isEmpty else {
+            manyWords[index] ^= bit
+            return manyWords[index] & bit != 0
+        }
+        fewWords[index] ^= bit
+        return fewWords[index] & bit != 0
+    }
+
     /// The IDs that this set or `other`, a set of the same function's IDs, holds.
     func union(_ other: borrowing IDSet) -> IDSet {
         var union = self
@@ -96,15 +108,29 @@ struct IDSet<ID: IndexedID>: Equatable {
 
     /// The IDs that this set holds and `other`, a set of the same function's IDs, leaves out, in increasing order.
     func ids(notIn other: borrowing IDSet) -> [ID] {
+        ids(comparedWith: other) { $0 & ~$1 }
+    }
+
+    /// The IDs that only one of this set and `other`, a set of the same function's IDs, holds, in increasing order.
+    func ids(differingFrom other: borrowing IDSet) -> [ID] {
+        ids(comparedWith: other, ^)
+    }
+
+    /// The IDs, in increasing order, whose bits `compare` gives for a word of this set and the word of `other`, a set
+    /// of the same function's IDs, at the same index. It gives none for two equal words.
+    private func ids(
+        comparedWith other: borrowing IDSet,
+        _ compare: borrowing (UInt64, UInt64) -> UInt64,
+    ) -> [ID] {
         var ids: [ID] = []
         // Of a set of many, only the words that differ from the other set's are looked at.
         if fewWords.isEmpty {
             for index in manyWords.indices(differingFrom: other.manyWords) {
-                Self.addIDs(of: word(at: index) & ~other.word(at: index), at: index, to: &ids)
+                Self.addIDs(of: compare(word(at: index), other.word(at: index)), at: index, to: &ids)
             }
         } else {
             for index in fewWords.indices {
-                Self.addIDs(of: word(at: index) & ~other.word(at: index), at: index, to: &ids)
+                Self.addIDs(of: compare(word(at: index), other.word(at: index)), at: index, to: &ids)
             }
         }
         return ids

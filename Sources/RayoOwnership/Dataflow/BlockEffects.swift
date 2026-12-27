@@ -20,6 +20,12 @@ struct BlockEffects: RandomAccessCollection {
 
     var endIndex: Int { starts.count - 1 }
 
+    /// How many of the block's effects come before those of the statement at `position`, or of the terminator at the
+    /// position after the last statement.
+    func effectCount(before position: borrowing Int) -> Int {
+        starts[starts.startIndex + position] - all.startIndex
+    }
+
     /// The effects of the statement at `position`, or of the terminator at the position after the last statement.
     subscript(position: Int) -> ArraySlice<Effect> {
         let start = starts.startIndex + position
