@@ -63,6 +63,28 @@ struct EnumTests {
         #expect(errors(source) == [.matchLeavesEveryArm])
     }
 
+    // Each program holds matches where a run gets past some and not others, one inside or beside the other.
+    @Test(arguments: [
+        ("let x = when e { .a { when e { .a { return } .b { return } } } .b { 1 } }", []),
+        ("let x = when e { .a { when e { .a { return } .b { 2 } } } .b { 1 } }", []),
+        ("let x = if when e { .a { true } .b { return } } { 1 } else { return }", []),
+        (
+            "let x = when e { .a { when e { .a { return } .b { return } } } .b { return } }",
+            [ErrorCode.matchLeavesEveryArm],
+        ),
+        (
+            "let x = when when e { .a { return } .b { return } } { .a { 1 } .b { 2 } }",
+            [.matchLeavesEveryArm],
+        ),
+    ])
+    func `an arm that a nested match leaves gives no value, and only that one`(
+        statement: String,
+        expected: [ErrorCode],
+    ) {
+        let source = "enum E { case a, b }\nfunc f(_ e: E) {\n\(statement)\n_ = copy x\n}"
+        #expect(errors(source) == expected)
+    }
+
     @Test(arguments: [
         "print(when &e { .a { return } .b { return } })",
         "pick(when &e { .a { return } .b { return } })",

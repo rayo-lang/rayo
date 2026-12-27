@@ -529,12 +529,8 @@ struct WhenChecker: ~Copyable {
         _ statement: borrowing Bool,
         guardReads: borrowing Set<String>,
     ) -> (names: [[CheckedStmt]], branch: BranchedValue.Branch)? {
-        // Leave out the names that only the guard reads, which it bound in its own scope.
-        let uses = BranchUses(of: arm.body)
-        let onlyInGuard = (copy guardReads).subtracting(uses.read).subtracting(uses.assigned)
-        let used = Set(patterns[0].bindings.map(\.name)).subtracting(onlyInGuard)
-
         // Declare the names in one scope with the body.
+        let used = namesTaken(byBodyOf: arm, from: patterns[0], guardReads: guardReads)
         names.enterBlock()
         defer {
             names.leaveBlock()
@@ -554,6 +550,25 @@ struct WhenChecker: ~Copyable {
         }
         branch.statements = taken.shared + branch.statements
         return (taken.names, branch)
+    }
+
+    /// The names that `pattern` gives to the body of `arm`: each but those that only the guard uses, which it bound in
+    /// its own scope. `guardReads` holds the names that the guard reads.
+    private func namesTaken(
+        byBodyOf arm: borrowing WhenExpr.Arm,
+        from pattern: borrowing Pattern,
+        guardReads: borrowing Set<String>,
+    ) -> Set<String> {
+        // Every name is the body's where the guard reads none, which leaves the body unread here.
+        let bound = Set(pattern.bindings.map(\.name))
+        let inGuard = bound.intersection(copy guardReads)
+        guard !inGuard.isEmpty else {
+            return bound
+        }
+
+        // Leave out what the guard reads and the body doesn't use.
+        let uses = BranchUses(of: arm.body)
+        return bound.subtracting(inGuard.subtracting(uses.read).subtracting(uses.assigned))
     }
 
     /// The statements that take what an arm uses of `subject` into `locals`, each part as the subject gives it: those

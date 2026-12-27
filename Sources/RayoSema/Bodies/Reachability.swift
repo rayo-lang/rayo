@@ -3,13 +3,15 @@ import RayoSyntax
 
 /// Where a run of a function body can go, worked out from its syntax and its target alone, so a statement that fails to
 /// check still counts for what it does. Only the forms that change where a run goes are told apart; every other form
-/// completes, and leaves a loop, as its parts do. It keeps whether a run gets past each `if` it has worked out.
+/// completes, and leaves a loop, as its parts do. It keeps whether a run gets past each `if` and each `when` it has
+/// worked out.
 final class Reachability {
     /// The machine the body is compiled for, which decides the branch each `static if` takes.
     private let target: Target
-    /// Whether a run can go on past each `if` worked out so far, by its condition's range, which no two `if`s share.
-    /// Each `if` whose branch is checked for its value asks about the `if`s nested in it, so each is worked out once.
-    private var completesPastIf: [SourceLocation: Bool] = [:]
+    /// Whether a run can go on past each `if` and each `when` worked out so far, by the range of its condition or its
+    /// subject, which no two of them share. Each one whose branch is checked for its value asks about those nested in
+    /// it, so each is worked out once.
+    private var completesPast: [SourceLocation: Bool] = [:]
 
     init(target: Target) {
         self.target = target
@@ -65,38 +67,37 @@ final class Reachability {
         }
     }
 
-    /// Whether a run can go on past `ifExpr`.
-    private func canComplete(_ ifExpr: IfExpr) -> Bool {
-        if let completes = completesPastIf[ifExpr.condition.location] {
+    /// Whether a run can go on past an `if` or a `when` that picks a branch by `choice`, its condition or its subject,
+    /// where `completesAfterChoice` works out from its branches whether a run that gets past `choice` can.
+    private func canComplete(
+        choosingBy choice: borrowing Expr,
+        then completesAfterChoice: () -> Bool,
+    ) -> Bool {
+        // Give the answer worked out before.
+        if let completes = completesPast[choice.location] {
             return completes
         }
-        let completes = canCompleteFromParts(ifExpr)
-        completesPastIf[ifExpr.condition.location] = completes
-        return completes
-    }
 
-    /// Whether a run can go on past `ifExpr`, worked out from its parts.
-    private func canCompleteFromParts(_ ifExpr: IfExpr) -> Bool {
-        // A condition that can't complete leaves before either branch runs.
-        guard canComplete(ifExpr.condition) else {
-            return false
-        }
-        // Without an `else`, a run goes on where the condition fails.
-        guard let otherwise = ifExpr.otherwise else {
-            return true
-        }
-        return canComplete(ifExpr.then) || canComplete(otherwise)
+        // A condition or a subject that can't complete leaves before any branch runs.
+        let completes = canComplete(choice) && completesAfterChoice()
+        completesPast[choice.location] = completes
+        return completes
     }
 
     /// Whether a run can go on past `expr`, which it can't where an `if` it evaluates can't.
     func canComplete(_ expression: borrowing Expr) -> Bool {
         let expr = expression.unparenthesized
         return switch expr.kind {
-        // An `if` completes when a run gets through it.
+        // An `if` completes where a run gets through a branch, or goes on without one where there is no `else`.
         case .if(let ifExpr):
-            canComplete(ifExpr)
+            canComplete(choosingBy: ifExpr.condition) {
+                canComplete(ifExpr.then) || ifExpr.otherwise.map(canComplete) ?? true
+            }
+        // A `when` completes where a run gets through an arm.
         case .when(let match):
-            canComplete(match.subject) && match.arms.contains { canComplete($0.body) }
+            canComplete(choosingBy: match.subject) {
+                match.arms.contains { canComplete($0.body) }
+            }
         // `&&` and `||` evaluate their right operand on some runs only, so their left operand decides.
         case .binary(.and, let left, _),
             .binary(.or, let left, _):
