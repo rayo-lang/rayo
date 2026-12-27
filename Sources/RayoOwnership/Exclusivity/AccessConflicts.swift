@@ -117,7 +117,8 @@ struct AccessConflicts {
 
     /// Reports each access in `live` that conflicts with a use that `reach`es `used`: each that overlaps its place,
     /// where it or the use may change its place. Accesses that the use conflicts with in the same way, such as the
-    /// borrows of one place on two paths, are one error, with a note for each.
+    /// borrows of one place on two paths, are one error, with a note for each. The errors and their notes follow the
+    /// order of `live`, so it is sorted by the accesses' numbers.
     ///
     /// Only accesses from the same root conflict. The access that a reference depends on guards the place it names
     /// against every other name for it, and the compiler doesn't track what a pointer leads to.

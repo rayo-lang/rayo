@@ -55,11 +55,6 @@ struct LivenessState: DataflowState {
     /// The references whose own values some code reads later, whatever path led to it.
     var readReferences: Set<LocalID> { reads.readReferences }
 
-    /// Whether some code reads later, through `reference`, a value that `local` holds, in whole or in part.
-    func reads(_ local: consuming LocalID, through reference: borrowing LocalID) -> Bool {
-        readsThroughBranches[reference.index].values.contains { [local] in $0.reads(local) }
-    }
-
     var direction: DataflowDirection { .backward }
 
     /// Takes the state across `effect`, an effect in `function`.

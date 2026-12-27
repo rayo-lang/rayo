@@ -141,11 +141,6 @@ struct BranchReads: Equatable {
         byRoot[place.root]?.reach(place) ?? false
     }
 
-    /// Whether some read is of a value that `local` holds, in whole or in part.
-    func reads(_ local: consuming LocalID) -> Bool {
-        byRoot[.local(local)]?.isEmpty == false
-    }
-
     /// Adds a read of the value at `place`, every part of it included. The state tracks no value at a pointer's
     /// address.
     mutating func addRead(of place: consuming Place) {
