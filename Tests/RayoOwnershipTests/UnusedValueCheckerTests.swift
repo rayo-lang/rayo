@@ -619,6 +619,24 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == copy expected)
     }
 
+    @Test func `a value stored in an element is read by a branch, though a later store replaces it there`() throws {
+        // The last call reads the array but for the element stored just before it, and the 'if' reads the element too.
+        let source = """
+            func main() {
+                let c = true
+                var a = Box(items: [1, 2])
+                let b = [3, 4]
+                a.items[0] = 7
+                _ = total(if c { &a.items } else { &b })
+                a.items[0] = 9
+                _ = total(a.items) + total(b)
+            }
+            func total(_ items: &[2 of Int]) -> Int { items[0] + items[1] }
+            struct Box(var items: [2 of Int])
+            """
+        #expect(try errors(in: source) == [])
+    }
+
     @Test func `stores to a different element on each of many paths are checked without following each path`() throws {
         // The paths store to 2^64 different sets of elements, and the borrow reads each of them. A check that followed
         // each path would never end.
