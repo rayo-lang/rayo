@@ -136,18 +136,18 @@ enum CheckedValue {
         guard let first = defaults.first else {
             return nil
         }
-        return defaults.dropFirst().reduce(first) { sharedDefault(of: $0, $1) }
+        return defaults.dropFirst().reduce(first) { mergedDefault(of: $0, $1) }
     }
 
     /// The type that two values settle to together, where they default to `left` and to `right`: `left`, but with a
     /// Double in place of each Int where `right` has one. Arrays of two counts, which no type settles, still share
     /// their elements' type, so their count is the only error.
-    private static func sharedDefault(of left: RayoType, _ right: RayoType) -> RayoType {
+    private static func mergedDefault(of left: RayoType, _ right: RayoType) -> RayoType {
         switch (left, right) {
         case (.scalar(.int), .scalar(.double)):
             right
         case (.array(let count, let element), .array(_, let other)):
-            .array(count: count, element: sharedDefault(of: element, other))
+            .array(count: count, element: mergedDefault(of: element, other))
         default:
             left
         }

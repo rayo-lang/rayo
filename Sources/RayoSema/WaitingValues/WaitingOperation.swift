@@ -110,7 +110,7 @@ private struct WaitingOperationChecker {
             return settled(to: expected)
         }
 
-        // A float literal is no integer, so the first operand that holds one reports it, as the only error.
+        // A float literal is no integer, and only the first operand that holds one reports it.
         if expected.isInteger, operation.defaultType?.isFloatingPoint == true,
            let float = operation.op.operands.first(where: { $0.typeOrDefault?.isFloatingPoint == true }) {
             return expressions.settled(float, expecting: Expectation(expected, at: .operand))

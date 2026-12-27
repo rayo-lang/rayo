@@ -108,6 +108,57 @@ struct WaitingOperatorTests {
         #expect(errorLines(of: body) == [expected])
     }
 
+    @Test(arguments: [
+        // The values fit both overloads, and neither takes an Int for every one of them.
+        ("_ = pair((if c { 1 } else { 2 }) + 3, 5)", ["3:5: error[E0260]: the call fits more than one 'pair'"]),
+        // The same call with a typed operand picks the one overload that takes it.
+        ("let n = 1\n_ = pair((if c { copy n } else { 2 }) + 3, 5)", []),
+    ])
+    func `an operator whose operands wait for a type fits every overload that takes a number`(
+        call: String,
+        expected: [String],
+    ) {
+        let overloads = """
+            func pair(_ n: Int, _ m: Int8) -> Int { copy n + Int(m) }
+            func pair(_ n: Int8, _ m: Int8) -> Int8 { copy n + copy m }
+            """
+        #expect(errorLines(inMain: "let c = true\n\(call)", beside: overloads) == expected)
+    }
+
+    @Test func `an operator whose operands wait for a type picks a type's own function over one outside`() {
+        // Each function gives a type of its own, so the types of the 'let's say which one each call reaches.
+        let source = """
+            func pair(_ n: Int, _ m: Int8) -> Int { copy n + Int(m) }
+            struct Holder(var n: Int) {
+                static func pair(_ n: Int8, _ m: Int8) -> Int8 { copy n + copy m }
+                static func call(_ c: Bool) {
+                    let own: Int8 = pair((if c { 1 } else { 2 }) + 3, 5)
+                    let n = 1
+                    let outer: Int = pair((if c { copy n } else { 2 }) + 3, 5)
+                    _ = own
+                    _ = outer
+                }
+            }
+            """
+        #expect(errorLines(inMain: "Holder.call(true)", beside: source) == [])
+    }
+
+    @Test(arguments: [
+        // The arrays share the type [1 of Double], which '==' doesn't take.
+        ("_ = [1] == [1.5]", "4:5: error[E0216]: '==' can't compare [1 of Double] values"),
+        // Two counts share no type, so each array keeps its own.
+        (
+            "_ = [1] == [1.5, 2]",
+            "4:5: error[E0214]: '==' needs operands of the same type, found [1 of Int] and [2 of Double]",
+        ),
+    ])
+    func `a comparison of two untyped arrays settles both to one default type where one takes them`(
+        body: String,
+        expected: String,
+    ) {
+        #expect(errorLines(of: body) == [expected])
+    }
+
     @Test func `an operator in a call that fails reports its operands' own errors and no missing type`() {
         #expect(errorLines(of: "nothing((if c { 1 } else { 9223372036854775808 }) + 3)") == [
             "4:1: error[E0206]: 'nothing' isn't declared",
