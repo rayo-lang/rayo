@@ -372,9 +372,9 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual([program.name for program in programs([200, 400])], [
             'loops-200', 'loops-400', 'ref-let-loops-200', 'ref-let-loops-400', 'straight-line-1000',
             'straight-line-2000', 'if-sum-100', 'if-sum-200', 'if-nest-100', 'if-nest-200', 'when-nest-50',
-            'when-nest-100', 'loop-nest-100', 'loop-nest-200', 'array-loop-nest-25', 'array-loop-nest-50', 'loop-call-nest-50',
-            'loop-call-nest-100', 'if-chain-200', 'if-chain-400', 'borrow-chain-100', 'borrow-chain-200',
-            'if-arguments-200', 'if-arguments-400', 'small-functions-200', 'small-functions-400',
+            'when-nest-100', 'loop-nest-100', 'loop-nest-200', 'array-loop-nest-25', 'array-loop-nest-50',
+            'loop-call-nest-50', 'loop-call-nest-100', 'if-chain-200', 'if-chain-400', 'borrow-chain-100',
+            'borrow-chain-200', 'if-arguments-200', 'if-arguments-400', 'small-functions-200', 'small-functions-400',
             'nested-structs-1000', 'nested-structs-2000', 'small-functions-30-files-200',
             'small-functions-30-files-400', 'failed-parameters-5000', 'failed-parameters-10000',
         ])

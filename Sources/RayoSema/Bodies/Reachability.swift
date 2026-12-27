@@ -84,7 +84,7 @@ final class Reachability {
         return completes
     }
 
-    /// Whether a run can go on past `expr`, which it can't where an `if` it evaluates can't.
+    /// Whether a run can go on past `expression`, which it can't where an `if` or a `when` it evaluates can't.
     func canComplete(_ expression: borrowing Expr) -> Bool {
         let expr = expression.unparenthesized
         return switch expr.kind {
