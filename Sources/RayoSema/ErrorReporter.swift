@@ -10,14 +10,14 @@ protocol ErrorReporter {
 extension ErrorReporter {
     /// Whether `name`, which a declaration writes at `range`, names what it declares, reporting it when it is `_`,
     /// which names nothing.
-    func isNaming(_ name: String, at range: SourceLocation) -> Bool {
+    func isNaming(_ name: borrowing String, at range: borrowing SourceLocation) -> Bool {
         // Any name but `_` names what it declares.
         guard name == "_" else {
             return true
         }
 
         // Report `_`.
-        report(.underscoreDeclared, at: range)
+        report(.underscoreDeclared, at: copy range)
         return false
     }
 }

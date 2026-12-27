@@ -14,17 +14,17 @@ struct BodyChecker {
         functions: consuming FunctionChecker,
         function: consuming FuncDecl,
         declaredAs signature: consuming Signature,
-        reporting errors: BodyErrors,
+        reporting errors: borrowing BodyErrors,
     ) {
         // Give the body names and a reachability of its own, which every checker it builds shares.
         let names = NameScopes(
             module: functions.module,
-            errors: errors,
+            errors: copy errors,
             insideBodyOf: signature.namespace.owningStruct,
         )
         let expressions = ExpressionChecker(
             functions: functions,
-            errors: errors,
+            errors: copy errors,
             names: names,
             reachability: Reachability(target: functions.module.target),
             jumps: JumpTargets(result: signature.result.type),
