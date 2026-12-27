@@ -79,6 +79,7 @@ struct StructDeclarationTests {
         ("struct S(var a: ())", .voidField(name: "a", type: "Void"), "()"),
         ("struct S(var a)", .missingFieldType(name: "a"), "a"),
         ("struct S(var a: Int, let a: Bool)", .alreadyDeclared(name: "a"), "a"),
+        ("struct S(\((0..<12).map { "var a\($0): Int, " }.joined())let a0: Bool)", .alreadyDeclared(name: "a0"), "a0"),
         ("struct S(var _: Int)", .underscoreDeclared, "_"),
         ("struct S(var a: Int = 1)", .fieldDefault, "1"),
         ("struct S(var a = 1 + 2)", .fieldDefault, "1 + 2"),
