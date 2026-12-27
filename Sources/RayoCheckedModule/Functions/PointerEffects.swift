@@ -42,7 +42,8 @@ public struct PointerEffects: Equatable, Sendable {
     }
 
     /// Whether evaluating `expression` may change a place that code around it reads: it runs statements, lends a place
-    /// for change, moves a value out of one, or calls a function that may change one through a pointer.
+    /// for change, moves a value out of one, or calls a function that may change one through a pointer. An expression
+    /// keeps the answer it first gets, so only the effects of the program that holds it may be asked.
     public func mayChangePlaces(evaluating expression: borrowing CheckedExpr) -> Bool {
         switch expression.placeChanges {
         case .never:

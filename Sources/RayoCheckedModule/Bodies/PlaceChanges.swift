@@ -4,7 +4,7 @@ internal import Synchronization
 enum PlaceChanges: Sendable {
     /// It changes none, whatever it calls.
     case never
-    /// Only a function that it calls may change one, through a pointer. The answer is kept once it is worked out.
+    /// Only a call in it may change one, through a pointer. The answer is kept once it is worked out.
     case throughCalls(CallChanges)
     /// It runs statements, lends a place for change or moves a value out of one.
     case always
@@ -59,7 +59,7 @@ extension CheckedExprKind {
     var placeChanges: PlaceChanges {
         if mayChangePlaces(whereParts: \.placeChanges.isCertain, orCalls: { _ in false }) {
             .always
-        } else if mayChangePlaces(whereParts: \.placeChanges.isPossible, orCalls: \.isFunction) {
+        } else if mayChangePlaces(whereParts: \.placeChanges.isPossible, orCalls: \.mayChangePointees) {
             .throughCalls(CallChanges())
         } else {
             .never
@@ -150,11 +150,12 @@ private extension CheckedPlace {
 }
 
 private extension Callee {
-    /// Whether the call reaches a function, whose body decides what it may change. No built-in changes a place.
-    var isFunction: Bool {
+    /// Whether the call may change a place through a pointer, as far as the callee alone says. What a function does
+    /// depends on its body, so any function may.
+    var mayChangePointees: Bool {
         switch self {
-        case .builtin:
-            false
+        case .builtin(let builtin):
+            builtin.pointers.mayChangePointees
         case .function:
             true
         }
