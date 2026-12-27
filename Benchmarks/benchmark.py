@@ -58,6 +58,8 @@ PROGRAM_DESCRIPTIONS = [
     'if-sum-T: a main of one statement that sums T if expressions, the temporary of each + in use across the blocks '
     'of every if: 5 lines',
     'if-nest-D: a main that binds the value of D ifs, each the value of the first branch of the if around it: 5 lines',
+    'when-nest-D: a main that binds the value of D whens, each the value of the first arm of the when around it: '
+    '7 lines',
     'loop-nest-D: a main of D loops, each in the body of the loop around it, and each testing a let: 5 lines',
     'array-loop-nest-D: a main of D arrays and D loops, each in the body of the loop around it, and each changing '
     'the elements of an array of its own: D + 3 lines',
@@ -158,6 +160,13 @@ def if_nest(depth):
     return f'func main() {{\n    let seed = 3\n    let value = {nest}\n    print(value)\n}}\n'
 
 
+def when_nest(depth):
+    """A `main` that binds the value of `depth` `when`s, each the value of the first arm of the `when` around it."""
+    nest = 'when turn { .left { ' * depth + '0' + ' } .right { 1 } }' * depth
+    return (f'enum Turn {{ case left, right }}\n\n'
+            f'func main() {{\n    let turn = Turn.left\n    let value = {nest}\n    print(value)\n}}\n')
+
+
 def loop_nest(depth):
     """A `main` of `depth` loops, each in the body of the loop around it and each testing a `let`, the innermost
     printing."""
@@ -251,13 +260,15 @@ def programs(sizes):
     five turns for each copy of a loop, and chains of structs five structs, since a turn and a struct are far smaller
     than a copy. A list has 25 failed parameters for each copy, since recovering from one costs so little. A sum, a nest
     and a chain of borrows have a level for every two copies, which keeps them within how deep the compiler lets code
-    nest at the default sizes, so a nest of loops and calls has a loop and a call for every four. A nest over arrays has
-    a loop for every eight copies, since checking it takes time and memory that grow with the square of its depth."""
+    nest at the default sizes, so a nest of loops and calls has a loop and a call for every four, and a nest of `when`s,
+    each with an arm in it, has a `when`. A nest over arrays has a loop for every eight copies, since checking it takes
+    time and memory that grow with the square of its depth."""
     made = [(f'loops-{size}', loops(size)) for size in sizes]
     made += [(f'ref-let-loops-{size}', ref_let_loops(size)) for size in sizes]
     made += [(f'straight-line-{5 * size}', straight_line(5 * size)) for size in sizes]
     made += [(f'if-sum-{size // 2}', if_sum(size // 2)) for size in sizes if size >= 2]
     made += [(f'if-nest-{size // 2}', if_nest(size // 2)) for size in sizes if size >= 2]
+    made += [(f'when-nest-{size // 4}', when_nest(size // 4)) for size in sizes if size >= 4]
     made += [(f'loop-nest-{size // 2}', loop_nest(size // 2)) for size in sizes if size >= 2]
     made += [(f'array-loop-nest-{size // 8}', array_loop_nest(size // 8)) for size in sizes if size >= 8]
     made += [(f'loop-call-nest-{size // 4}', loop_call_nest(size // 4)) for size in sizes if size >= 4]
