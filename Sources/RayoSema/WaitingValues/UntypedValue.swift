@@ -251,7 +251,7 @@ indirect enum UntypedValue {
     }
 }
 
-extension UntypedValue: TypeWaitingValue {
+extension UntypedValue: TypeWaitingForm {
     /// None: the value has no type until its position gives one.
     var type: RayoType? { nil }
 
@@ -259,7 +259,7 @@ extension UntypedValue: TypeWaitingValue {
 
     /// Whether `type` is a number type that takes the value as written, with no arithmetic worked out.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
-        guard canSettle(to: type, in: declarations), case .scalar(let scalar) = type else {
+        guard canSettle(to: type), case .scalar(let scalar) = type else {
             return false
         }
         return switch self {
@@ -276,7 +276,7 @@ extension UntypedValue: TypeWaitingValue {
 
     /// Whether `type` is a kind of number that the value settles to: a floating-point type, or an integer type where
     /// no float literal is part of the value.
-    func canSettle(to type: RayoType, in _: Declarations) -> Bool {
+    func canSettle(to type: borrowing RayoType) -> Bool {
         type.isFloatingPoint || type.isInteger && firstFloatLiteral == nil
     }
 
@@ -298,7 +298,7 @@ extension UntypedValue: TypeWaitingValue {
 
         // A position that expects a number type settles the value to it, and one that gives no type settles it to
         // the default. A literal that type can't hold is reported, and keeps its value, since the value has that type.
-        guard let expected = copy type, !canSettle(to: expected, in: expressions.module.declarations) else {
+        guard let expected = copy type, !canSettle(to: expected) else {
             let settledType = copy type ?? defaultType
             return settled(to: settledType, named: expressions.typeName(of: settledType), reporting: errors)
         }
@@ -312,5 +312,10 @@ extension UntypedValue: TypeWaitingValue {
             return nil
         }
         return defaulted
+    }
+
+    /// Reports the literals that the value's default type can't hold.
+    func reportErrors(by expressions: borrowing ExpressionChecker) {
+        _ = settled(toward: nil, by: expressions)
     }
 }

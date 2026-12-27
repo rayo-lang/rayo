@@ -23,7 +23,7 @@ struct BarePlace {
     }
 }
 
-extension BarePlace: WaitingValue {
+extension BarePlace: WaitingForm {
     /// The type of the place's value, whatever the position.
     var type: RayoType? { placeType }
 

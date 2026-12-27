@@ -27,30 +27,14 @@ struct BlockValue {
     }
 }
 
-extension BlockValue: WaitingValue {
+extension BlockValue: WaitingForm {
     var type: RayoType? { value.type }
 
     var defaultType: RayoType? { value.typeOrDefault }
 
-    var typeLevels: Int { value.typeLevels }
-
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
         value.fits(type, in: declarations)
     }
-
-    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
-        value.namesFailedMember(in: type, among: declarations)
-    }
-
-    func canSettle(to type: RayoType, in declarations: Declarations) -> Bool {
-        value.canSettle(to: type, in: declarations)
-    }
-
-    var lendsPlace: Bool { value.lendsPlace }
-
-    var mayLendPlace: Bool { value.mayLendPlace }
-
-    var lendsForChange: Bool { value.lendsForChange }
 
     func settled(toward type: RayoType?, at position: Position, by expressions: ExpressionChecker) -> CheckedExpr? {
         given(to: position, by: expressions) { expressions.settled(value, toward: type, at: $0) }

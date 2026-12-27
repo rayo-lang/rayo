@@ -487,12 +487,12 @@ struct CallChecker {
         }
 
         // The member's position settles the call.
-        return .waiting(ImplicitMember(
+        return .waiting(.implicitMember(ImplicitMember(
             name: copy name,
             nameRange: copy nameRange,
             arguments: checked,
             range: copy range,
-        ))
+        )))
     }
 
     /// Checks `ptr(to: place)`, a call of the prelude's `ptr(to:)`. Its forms take a place lent shared and one lent
@@ -938,14 +938,24 @@ struct CallChecker {
 
     /// Whether `value` is a local that holds a shared reference, or an `if` or a block that ends in them.
     private func holdsSharedReference(_ value: borrowing CheckedValue) -> Bool {
-        switch copy value {
-        case .waiting(let bare as BarePlace):
+        // A typed value is no local.
+        guard case .waiting(let waiting) = copy value else {
+            return false
+        }
+
+        // Look at the local itself, or at what the value ends in.
+        return switch waiting {
+        case .barePlace(let bare):
             namesSharedReference(bare.place)
-        case .waiting(let branched as BranchedValue):
+        case .branched(let branched):
             endsInSharedReferences(branched)
-        case .waiting(let block as BlockValue):
+        case .block(let block):
             holdsSharedReference(block.value)
-        case .typed, .waiting:
+        case .untyped,
+            .arrayLiteral,
+            .implicitMember,
+            .lentPlace,
+            .mutablyLentPlace:
             false
         }
     }

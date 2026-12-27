@@ -27,6 +27,8 @@ struct UnsafeBlockChecker {
         expressions.names.enterBlock()
         defer { expressions.names.leaveBlock() }
         let statements = bodyChecker.check(block.statements.dropLast())
-        return check(expressions, last).map { .waiting(BlockValue(statements: statements, value: $0, range: range)) }
+        return check(expressions, last).map {
+            .waiting(.block(BlockValue(statements: statements, value: $0, range: range)))
+        }
     }
 }

@@ -106,9 +106,9 @@ struct ExpressionChecker {
 
         // The surrounding expression determines which number type must hold the literal.
         case .intLiteral(let magnitude):
-            .waiting(UntypedValue.integer(magnitude: magnitude, isNegative: false, range: expr.location))
+            .waiting(.untyped(.integer(magnitude: magnitude, isNegative: false, range: expr.location)))
         case .floatLiteral(let digits):
-            .waiting(UntypedValue.float(digits: digits, isNegative: false, range: expr.location))
+            .waiting(.untyped(.float(digits: digits, isNegative: false, range: expr.location)))
 
         // `-` is untyped where its operand is, and `!` is a Bool.
         case .unary(let op, let operand):
@@ -158,7 +158,7 @@ struct ExpressionChecker {
         // A `&` lends the place it names, and waits for its position to say whether it takes the place lent.
         case .reference(let lent):
             place(lent, as: .value).map {
-                .waiting(LentPlace(place: $0.place, placeType: $0.type, range: expr.location))
+                .waiting(.lentPlace(LentPlace(place: $0.place, placeType: $0.type, range: expr.location)))
             }
 
         // So does a `mutable`, which lends the place for change.
@@ -168,7 +168,7 @@ struct ExpressionChecker {
         // An `if` read for its value gives the value of the branch that runs, so its branches' values wait for its
         // position as the `if` does.
         case .if(let ifExpr):
-            BranchChecker(expressions: self).value(of: ifExpr, in: expr.location).map { .waiting($0) }
+            BranchChecker(expressions: self).value(of: ifExpr, in: expr.location).map { .waiting(.branched($0)) }
         case .when(let match):
             WhenChecker(expressions: self, range: expr.location).value(of: match)
 
@@ -193,7 +193,7 @@ struct ExpressionChecker {
         // The value covers the whole expression, parentheses included. A place that failed was reported.
         let location = expression.location
         return place(consume expression, as: .value).map {
-            .waiting(BarePlace(place: $0.place, placeType: $0.type, range: location))
+            .waiting(.barePlace(BarePlace(place: $0.place, placeType: $0.type, range: location)))
         }
     }
 
@@ -202,7 +202,7 @@ struct ExpressionChecker {
         in location: consuming SourceLocation
     ) -> CheckedValue {
         let reference = ImplicitMember(name: identifier.text, nameRange: location, arguments: nil, range: location)
-        return .waiting(consume reference)
+        return .waiting(.implicitMember(consume reference))
     }
 
     /// A qualified name can select an enum case or access a property on a value.
@@ -227,9 +227,9 @@ struct ExpressionChecker {
             named: identifier.text,
             at: identifier.location,
             of: consume base,
-            in: consume location,
+            in: copy location,
             as: .value,
-        )
+        )?.value(in: location)
     }
 
     /// Checks `expr` on its own as the argument of `ptr(to:)`, as `value(of:)` does any other, but for a `mutable` of a
@@ -258,7 +258,7 @@ struct ExpressionChecker {
         in range: SourceLocation,
         checking check: (ExpressionChecker, Expr) -> CheckedValue?,
     ) -> CheckedValue? {
-        check(insideUnsafe, operand).map { .waiting(BlockValue(statements: [], value: $0, range: range)) }
+        check(insideUnsafe, operand).map { .waiting(.block(BlockValue(statements: [], value: $0, range: range))) }
     }
 
     /// `mutable lent`, written at `range`, waiting for its position. A `&` as `lent` is reported, since the reference
@@ -274,7 +274,7 @@ struct ExpressionChecker {
             mutableOfReference(operand, referenceRange: lent.location, in: range)
         default:
             changedPlace(lent, by: change).map {
-                .waiting(MutablyLentPlace(place: $0.place, placeType: $0.type, range: range))
+                .waiting(.mutablyLentPlace(MutablyLentPlace(place: $0.place, placeType: $0.type, range: range)))
             }
         }
     }
@@ -400,7 +400,7 @@ struct ExpressionChecker {
             reportSettlingErrors(of: values)
             return nil
         }
-        return capped(ArrayLiteral(elements: checked, range: range)).map(CheckedValue.waiting)
+        return capped(ArrayLiteral(elements: checked, range: range)).map { .waiting(.arrayLiteral($0)) }
     }
 
     /// `literal`, where no type it settles to nests past the limit. One past the limit is reported, with its elements'
@@ -431,15 +431,14 @@ struct ExpressionChecker {
             return nil
         }
 
-        return switch operand {
-        case .waiting(let untyped as UntypedValue):
-            .waiting(untyped.negated(at: range))
-        case .typed(let typed):
-            negation(of: typed, in: range)
-        case .waiting:
-            settled(operand, toward: nil, at: .operand).flatMap {
-                negation(of: $0, in: range)
-            }
+        // A number literal's sign is part of its value.
+        if let untyped = operand.untyped {
+            return .waiting(.untyped(untyped.negated(at: range)))
+        }
+
+        // Any other operand settles to a type first. One that failed was reported.
+        return settled(operand, toward: nil, at: .operand).flatMap {
+            negation(of: $0, in: range)
         }
     }
 
@@ -482,10 +481,10 @@ struct ExpressionChecker {
 
         // Arithmetic on two untyped operands gives a value of their type, so it is untyped too.
         let operation = BinaryOperation(copy op)
-        if case .waiting(let untypedLeft as UntypedValue) = left,
-           case .waiting(let untypedRight as UntypedValue) = right,
-           case .computed(.arithmetic(let arithmetic)) = operation {
-            return .waiting(UntypedValue.arithmetic(arithmetic, untypedLeft, untypedRight, range: range))
+        if case .computed(.arithmetic(let arithmetic)) = operation,
+           let untypedLeft = left.untyped,
+           let untypedRight = right.untyped {
+            return .waiting(.untyped(.arithmetic(arithmetic, untypedLeft, untypedRight, range: range)))
         }
 
         // Any other operator takes operands of settled types. Two untyped ones that it computes on share a float type
@@ -769,20 +768,20 @@ struct ExpressionChecker {
         as role: borrowing PlaceRole,
     ) -> TypedPlace? {
         switch member(named: name, at: nameRange, of: base, in: copy range, as: role) {
-        case .waiting(let field as BarePlace)?:
-            (field.place, field.placeType)
-        case .typed(let property)?:
+        case .place(let place)?:
+            place
+        case .computed(let property)?:
             (CheckedPlace(root: .temporary(property)), property.type)
-        // A member that failed was reported, and no other value is a member.
-        case .waiting?,
-            nil:
+
+        // A member that failed was reported.
+        case nil:
             nil
         }
     }
 
     /// Checks `base.name`, which the source writes at `range`: the property called `name` of the value its base names,
-    /// as the value it gives. A field gives the part of the base's place that holds it, which waits for its position,
-    /// and a value property, such as an array's count, the value it computes. Reports a name that names no property of
+    /// as what it gives. A field gives the part of the base's place that holds it, and a value property, such as an
+    /// array's count, the value it computes. Reports a name that names no property of
     /// the base's type, and one that names no place in the words for a position that names one as `role`.
     private func member(
         named name: borrowing String,
@@ -790,7 +789,7 @@ struct ExpressionChecker {
         of base: borrowing Expr,
         in range: consuming SourceLocation,
         as role: borrowing PlaceRole,
-    ) -> CheckedValue? {
+    ) -> InstanceProperty? {
         // A base that failed was reported.
         guard let holder = place(base, as: role) else {
             return nil
@@ -799,24 +798,22 @@ struct ExpressionChecker {
         switch module.declarations.instanceMember(named: name, of: holder.type, for: .ordinary) {
         // A field is the part of its base's place that holds it.
         case .field(let index, let field)?:
-            let (place, type) = fieldPlace(index, field, of: holder.place, at: copy nameRange, in: copy range)
-            return .waiting(BarePlace(place: place, placeType: type, range: range))
+            return .place(fieldPlace(index, field, of: holder.place, at: copy nameRange, in: range))
 
         // An array's count is a UInt that the array's type fixes.
         case .count(let count)?:
             let kind = CheckedExprKind.arrayCount(holder.place, count: count, nameRange: copy nameRange)
-            return .typed(CheckedExpr(kind: kind, type: .uint, range: range))
+            return .computed(CheckedExpr(kind: kind, type: .uint, range: range))
 
-        // A pointer's `pointee` is the place at the address the pointer holds, which waits for its position as a
-        // field does. The compiler can't check that the address holds a value, so only `unsafe` code reaches it, and
-        // only where the pointee takes memory.
+        // A pointer's `pointee` is the place at the address the pointer holds. The compiler can't check that the
+        // address holds a value, so only `unsafe` code reaches it, and only where the pointee takes memory.
         case .pointee(let pointee)?:
             requireUnsafe(for: name, at: nameRange)
             guard takesMemory(pointee, for: name, at: nameRange) else {
                 return nil
             }
             return pointeePlace(at: holder, in: copy range).map {
-                .waiting(BarePlace(place: $0, placeType: pointee, range: range))
+                .place(($0, pointee))
             }
 
         // A method is called, never named as a value or a place.
