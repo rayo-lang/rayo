@@ -56,6 +56,7 @@ private func takingValue(by position: Position) -> ValueTaking {
 private let everyPosition: [Position] = ParameterKind.allCases.flatMap { kind in
     ParameterConvention.allCases.map { argument($0, of: kind) }
 } + [
+    .consumedReceiver,
     .ownerDeclaration(keyword: "let"),
     .ownerDeclaration(keyword: "var"),
     .referenceDeclaration,
@@ -79,6 +80,7 @@ private let everyPosition: [Position] = ParameterKind.allCases.flatMap { kind in
 /// compile here until it is named, and a test then checks that `everyPosition` lists it.
 private enum PositionCase: CaseIterable {
     case argument
+    case consumedReceiver
     case ownerDeclaration
     case referenceDeclaration
     case mutableReferenceDeclaration
@@ -96,6 +98,8 @@ private enum PositionCase: CaseIterable {
         self = switch position {
         case .argument:
             .argument
+        case .consumedReceiver:
+            .consumedReceiver
         case .ownerDeclaration:
             .ownerDeclaration
         case .referenceDeclaration:
@@ -132,7 +136,7 @@ private enum PositionCase: CaseIterable {
 
 @Suite struct `A place of an implicitly copyable type` {
     @Test(arguments: [
-        argument(.owned), argument(.owned, of: .repeatedElement),
+        argument(.owned), argument(.owned, of: .repeatedElement), .consumedReceiver,
         .ownerDeclaration(keyword: "let"), .ownerDeclaration(keyword: "var"), .unnamedDeclaration, .assignment, .drop,
         .returned, .arrayElement, .statement, .operand, .matchSubject(.shared),
     ] as [Position])
@@ -276,10 +280,15 @@ private enum PositionCase: CaseIterable {
         #expect(Position.unnamedDeclaration.taking(boss(type)) == PlaceTaking(use: .lend))
     }
 
+    @Test(arguments: [enemy, pair])
+    func `is moved into the 'consuming' method called on it, with no mark`(_ type: RayoType) {
+        #expect(Position.consumedReceiver.taking(boss(type)) == PlaceTaking(use: .move))
+    }
+
     @Test(arguments: everyPosition)
-    func `is never moved without a mark`(_ position: Position) {
+    func `is moved without a mark into a 'consuming' method alone`(_ position: Position) {
         let taking = position.taking(boss(enemy))
-        #expect(taking.use != .move || taking.error != nil)
+        #expect(taking.use != .move || taking.error != nil || PositionCase(position) == .consumedReceiver)
     }
 }
 

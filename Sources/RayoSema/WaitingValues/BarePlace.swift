@@ -11,9 +11,15 @@ struct BarePlace {
     /// Where the source writes the place.
     var range: SourceLocation
 
-    /// The place as the value of a position that makes `use` of it.
+    /// The place as the value of a position that makes `use` of it. A position that moves the value out of the place
+    /// does what a `consume` written before it would.
     func expression(as use: PlaceUse) -> CheckedExpr {
-        CheckedExpr(kind: .place(place, use), type: placeType, range: range)
+        let kind: CheckedExprKind = if use == .move {
+            .consume(place)
+        } else {
+            .place(place, use)
+        }
+        return CheckedExpr(kind: kind, type: placeType, range: range)
     }
 }
 
