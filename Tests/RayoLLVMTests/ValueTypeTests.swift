@@ -161,7 +161,23 @@ struct ValueTypeTests {
             let holderType = RayoType.named(.structure(StructID(module: .main, index: 1, name: "Holder")))
             #expect(types.llvmType(empties).text == "[0 x %Empty]")
             #expect(types.llvmType(.array(count: 3, element: empties)).text == "[0 x [0 x %Empty]]")
-            #expect(types.llvmType(holderType).text == "%Holder = type <{ i64, [0 x %Empty] }>")
+            #expect(types.llvmType(holderType).text == "%Holder = type <{ i64, [0 x i8] }>")
+        }
+    }
+
+    @Test func `a field that takes no memory is an element of no bytes, whatever its type holds`() throws {
+        // Make a struct that takes no memory, one of two of it, and one that holds an Int beside the second.
+        func field(_ name: String, _ type: RayoType) -> Field { Field(name: name, kind: .var, type: type) }
+        let emptyType = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Empty")))
+        let pairType = RayoType.named(.structure(StructID(module: .main, index: 1, name: "Pair")))
+        let pair = StructType(name: "Pair", fields: [field("a", emptyType), field("b", emptyType)])
+        let holder = StructType(name: "Holder", fields: [field("count", .int), field("pair", pairType)])
+
+        // Neither struct's LLVM type leads to what its empty fields hold.
+        try withTypes(of: [StructType(name: "Empty", fields: []), pair, holder]) { types in
+            let holderType = RayoType.named(.structure(StructID(module: .main, index: 2, name: "Holder")))
+            #expect(types.llvmType(pairType).text == "%Pair = type <{ [0 x i8], [0 x i8] }>")
+            #expect(types.llvmType(holderType).text == "%Holder = type <{ i64, [0 x i8] }>")
         }
     }
 

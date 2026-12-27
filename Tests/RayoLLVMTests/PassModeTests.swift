@@ -281,18 +281,26 @@ struct PassModeTests {
         #expect(try !compile(program, for: build).isEmpty)
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: ["[0 of Int]", "[1 of Int]"], Build.allCases)
+    // A part that takes memory leaves room on the stack for 2^26 of it, and one that takes none, for any number.
+    @Test(arguments: [(part: "[0 of Int]", levels: 60), (part: "[1 of Int]", levels: 26)], Build.allCases)
     func `structs that each hold two of the one before compile without walking every part of the last`(
-        part: String,
+        structs: (part: String, levels: Int),
         build: Build,
     ) throws {
-        // S26 holds 67 million S0s, so walking each of them for every parameter, result and copy takes minutes.
-        let doubled = (1...26).map { "struct S\($0)(var a: S\($0 - 1), var b: S\($0 - 1))" }.joined(separator: "\n")
+        // The last struct holds 2^levels S0s. A walk of 2^60 of them for a parameter, result or copy would never end.
+        let last = "S\(structs.levels)"
+        let doubled = (1...structs.levels)
+            .map { "struct S\($0)(var a: S\($0 - 1), var b: S\($0 - 1))" }
+            .joined(separator: "\n")
         let program = try ownedProgram("""
-            func relay(_ value: &S26) -> S26 {
+            func relay(_ value: &\(last)) -> \(last) {
                 copy value
             }
-            struct S0(var part: \(part))
+            func relay(_ value: &Counted) -> Counted {
+                copy value
+            }
+            struct Counted(var count: Int, var last: \(last))
+            struct S0(var part: \(structs.part))
             \(doubled)
             """)
 
