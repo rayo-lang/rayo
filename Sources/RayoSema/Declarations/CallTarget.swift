@@ -15,10 +15,15 @@ enum CallTarget {
     /// The checked call that passes `arguments`, each settled to its parameter's type, to the target, whose
     /// parameters are `parameters` and whose result is a value of `result`, among the module's `types`.
     func call(
-        passing arguments: [CheckedExpr], to parameters: [Parameter], returning result: RayoType,
-        among types: NamedTypes,
+        passing arguments: borrowing [CheckedExpr],
+        to parameters: borrowing [Parameter],
+        returning result: borrowing RayoType,
+        among types: borrowing NamedTypes,
     ) -> CheckedExprKind {
-        let passed = zip(arguments, parameters).map { CheckedArgument(passing: $0, as: $1.convention) }
+        // Pass each argument as its parameter takes it.
+        let passed = zip(copy arguments, copy parameters).map { CheckedArgument(passing: $0, as: $1.convention) }
+
+        // Make the call of what the target is.
         switch self {
         // A parameter with no type was reported, and holds no pointer.
         case .callee(let callee):

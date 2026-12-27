@@ -15,14 +15,19 @@ enum TypeFit {
     }
 
     /// `value` as it stands where a position expects `expected`, or nil where it can't stand there.
-    static func fitted(_ value: CheckedExpr, to expected: RayoType) -> CheckedExpr? {
-        if value.type == expected { return value }
+    static func fitted(_ value: borrowing CheckedExpr, to expected: borrowing RayoType) -> CheckedExpr? {
+        // A value of the type itself stands there as it is.
+        if value.type == copy expected {
+            return copy value
+        }
 
         // A widening is the conversion to the wider type, which never fails, since that type holds the value.
-        guard case .scalar(let source) = value.type, case .scalar(let target) = expected,
-              source.widens(to: target) else { return nil }
+        guard case .scalar(let source) = value.type, case .scalar(let target) = copy expected,
+              source.widens(to: target) else {
+            return nil
+        }
         let conversion = Callee.builtin(.conversion(from: source, to: target))
-        let call = CheckedExprKind.call(conversion, arguments: [.owned(value)], pointers: .none)
-        return CheckedExpr(kind: call, type: expected, range: value.range)
+        let call = CheckedExprKind.call(conversion, arguments: [.owned(copy value)], pointers: .none)
+        return CheckedExpr(kind: call, type: copy expected, range: value.range)
     }
 }
