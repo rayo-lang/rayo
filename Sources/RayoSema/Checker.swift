@@ -12,33 +12,48 @@ public enum Checker {
         for target: borrowing Target,
         as kind: borrowing ProductKind? = nil,
     ) -> (module: CheckedModule, diagnostics: [Diagnostic]) {
-        // Check the module against the prelude and enforce the requested entry point policy.
-        let (local, dependency) = ModuleChecker.checkedModule(
-            copy source,
-            beside: copy prelude,
-            for: target,
-            as: copy kind,
+        // Lay out the prelude's types first, since the module's fields and signatures may name them.
+        let preludeTypes = DeclaredTypes(of: copy prelude, for: copy target)
+        let moduleTypes = DeclaredTypes(of: copy source, beside: preludeTypes.types, for: copy target)
+
+        // Declare the module before the prelude, whose functions take their IDs after the module's own.
+        let declared = DeclaredModule(declaring: moduleTypes, as: kind)
+        let declaredPrelude = DeclaredModule(
+            declaring: preludeTypes,
+            numberingFunctionsFrom: declared.nextFunctionIndex,
+            as: .library,
         )
+
+        // Check the prelude's bodies, which see its own declarations and the built-ins alone.
+        let dependency = FunctionChecker(of: declaredPrelude, beside: .none, reporting: preludeTypes.errors)
+        let dependencyFunctions = dependency.checkedFunctions()
+
+        // Check the module's bodies, which may call the prelude's functions, and look for the entry point.
+        let local = FunctionChecker(
+            of: declared,
+            beside: dependency.exportedDeclarations(),
+            reporting: moduleTypes.errors,
+        )
+        let localFunctions = local.checkedFunctions()
         if kind == .executable {
-            local.requireMain()
+            declared.requireMain(reporting: moduleTypes.errors)
         }
 
         // Later stages take a module with no `main` as a library, even where an executable was asked for.
-        let product: Product = if let main = local.main {
+        let product: Product = if let main = declared.main {
             .executable(main: main)
         } else {
             .library
         }
 
         // Keep the dependency's function IDs after the local IDs so calls resolve across modules.
-        let functions = local.checkedFunctions + dependency.checkedFunctions
         let module = checkedModule(
             named: source.name,
-            functions: functions,
-            types: local.types,
+            functions: localFunctions + dependencyFunctions,
+            types: moduleTypes.types.table,
             product: product,
         )
-        return (module, (local.errors.list + dependency.errors.list).inSourceOrder)
+        return (module, (moduleTypes.errors.list + preludeTypes.errors.list).inSourceOrder)
     }
 
     private static func checkedModule(

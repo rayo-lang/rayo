@@ -6,7 +6,7 @@ import RayoSyntax
 struct ForLoopChecker {
     let expressions: ExpressionChecker
     private var names: NameScopes { expressions.names }
-    private var errors: ErrorList { expressions.module.errors }
+    private var errors: ErrorList { expressions.errors }
 
     private var holder: SubjectHolder { SubjectHolder(expressions: expressions, position: Position.loopSubject) }
 

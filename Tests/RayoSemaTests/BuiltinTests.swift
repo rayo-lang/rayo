@@ -55,10 +55,10 @@ struct BuiltinTests {
     }
 }
 
-/// What the module whose one file is `source` declares, beside a prelude with no functions of its own.
+/// What the names of the module whose one file is `source` stand for, where it sees no prelude function.
 private func declarations(of source: borrowing String) -> Declarations {
     let module = ParsedModule([parseSource(copy source).file])
-    return ModuleChecker.checkedModule(module, beside: .init([], named: .std), for: .host).module.declarations
+    return DeclaredModule(declaring: DeclaredTypes(of: module, for: .host)).declarations
 }
 
 /// The initializers that `declarations` gives the prelude type `type` as its members, none where it has none.

@@ -50,11 +50,11 @@ extension ExpressionChecker {
         switch position.takingValue(heldBy: { [temporary = copy temporary] in module.diagnosticText(at: temporary) }) {
         case .takes(let error):
             if let error {
-                module.errors.report(error, at: copy range)
+                errors.report(error, at: copy range)
             }
             return true
         case .refused(let error):
-            module.errors.report(error, at: copy temporary)
+            errors.report(error, at: copy temporary)
             return false
         }
     }
@@ -99,9 +99,9 @@ extension ExpressionChecker {
     /// Reports `error` at `range`, keeping the body's meaning where the error says it does.
     private func report(_ error: consuming PlaceError, at range: consuming SourceLocation) {
         if error.keepsMeaning {
-            module.errors.reportKeepingMeaning(error.code, at: range)
+            errors.reportKeepingMeaning(error.code, at: range)
         } else {
-            module.errors.report(error.code, at: range)
+            errors.report(error.code, at: range)
         }
     }
 
@@ -232,7 +232,7 @@ extension ExpressionChecker {
     /// Reports `code` at `range`, where a position refuses the value the source writes there, and returns nil in its
     /// place.
     private func refused(_ code: consuming ErrorCode, at range: consuming SourceLocation) -> CheckedExpr? {
-        module.errors.report(code, at: range)
+        errors.report(code, at: range)
         return nil
     }
 }
