@@ -249,15 +249,26 @@ struct LLVMTypes {
         of structure: borrowing LaidOutStruct,
         laidOutAs layout: borrowing StructLayout,
     ) -> [any TypeHandle] {
-        // Each field is an element of its type.
+        // Each field is an element, which holds no bytes where the field takes no memory.
         let fields = structure.fields
-        var elements: [any TypeHandle] = layout.layoutOrder.map { llvmType(fields[$0].type) }
+        var elements: [any TypeHandle] = layout.layoutOrder.map { element(holding: fields[$0].type) }
 
         // The bytes that pad the end, if there are any, hold nothing.
         if layout.endPadding > 0 {
             elements.append(maker.arrayType(of: int8, count: UInt64(layout.endPadding)))
         }
         return elements
+    }
+
+    /// The element of a struct's LLVM type that holds a field of `type`: the field's own LLVM type, or no bytes where
+    /// the field takes no memory.
+    private func element(holding type: borrowing RayoType) -> any TypeHandle {
+        // LLVM walks each part of a value it loads whole, and a field that takes no memory may have any number of
+        // parts. What lies in the field is reached through the field's own type, so the element needs none of them.
+        guard table.layout(of: type).size > 0 else {
+            return maker.arrayType(of: int8, count: 0)
+        }
+        return llvmType(copy type)
     }
 
     /// An array of bytes for each of `starts`, which reaches to the next one, or to `end` from the last.
