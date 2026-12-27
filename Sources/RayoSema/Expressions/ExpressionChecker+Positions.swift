@@ -142,7 +142,8 @@ extension ExpressionChecker {
             refused(.unsupportedHeldReference(keyword: keyword), at: lent.range)
 
         // No other position takes a reference.
-        case .assignment,
+        case .consumedReceiver,
+            .assignment,
             .drop,
             .returned,
             .arrayElement,
@@ -199,7 +200,8 @@ extension ExpressionChecker {
                 at: lent.range,
             )
         // No other position takes a mutable reference.
-        case .ownerDeclaration,
+        case .consumedReceiver,
+            .ownerDeclaration,
             .referenceDeclaration,
             .assignment,
             .drop,

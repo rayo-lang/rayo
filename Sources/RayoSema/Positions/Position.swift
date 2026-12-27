@@ -5,6 +5,8 @@ import RayoDiagnostics
 enum Position: Sendable {
     /// A call's argument, given to the parameter.
     case argument(ArgumentParameter)
+    /// The value a `consuming` method is called on, which its `self` owns.
+    case consumedReceiver
     /// The value of a `let` or a `var`, which owns it. The keyword is the one that starts the declaration.
     case ownerDeclaration(keyword: String)
     /// The value of a `ref let`, which refers to a place.
@@ -62,7 +64,8 @@ enum Position: Sendable {
         case .referenceDeclaration:
             .takes(reporting: .referenceToValue)
         // Any other position takes the value as it stands.
-        case .ownerDeclaration,
+        case .consumedReceiver,
+            .ownerDeclaration,
             .mutableReferenceDeclaration,
             .unnamedDeclaration,
             .assignment,
@@ -104,6 +107,9 @@ enum Position: Sendable {
         switch self {
         case .argument(let parameter):
             parameter.taking(place)
+        // A receiver takes no mark, since the method's `consuming` says that the call takes its value.
+        case .consumedReceiver:
+            place.copiedOrMoved
         case .ownerDeclaration(let keyword):
             place.owned { .ownerBorrowsPlace(keyword: keyword, marks: $0) }
         case .referenceDeclaration:
@@ -222,21 +228,29 @@ private extension GivenPlace {
         PlaceTaking(use: isImplicitlyCopyable ? .copy : .lend)
     }
 
-    /// The place as a position takes it that owns what it takes: a copy of its value where its type is implicitly
-    /// copyable, and otherwise the error `code` gives for the marks that fit, since nothing written says whether to
-    /// copy the value or move it. A position that also accepts borrows names the ones that fit.
+    /// The place's value as a position takes it that owns what it takes: a copy where its type is implicitly copyable,
+    /// and the value itself, moved out of the place, where it isn't.
+    var copiedOrMoved: PlaceTaking {
+        PlaceTaking(use: isImplicitlyCopyable ? .copy : .move)
+    }
+
+    /// The place as a position takes it that owns what it takes, and whose source must say how: the error `code` gives
+    /// for the marks that fit, unless the value is copied without one, since nothing written says whether to copy the
+    /// value or move it. A position that also accepts borrows names the ones that fit.
     func owned(
         lendable: consuming Bool = false,
         mutable: consuming Bool = false,
         as code: borrowing (PlaceMarks) -> ErrorCode,
     ) -> PlaceTaking {
         // An implicitly copyable value is copied without a mark.
-        guard !isImplicitlyCopyable else {
-            return PlaceTaking(use: .copy)
+        var taking = copiedOrMoved
+        guard taking.use == .move else {
+            return taking
         }
 
         // Any other needs one of the marks that fit.
         let marks = PlaceMarks(spelling(), mayMove: source.allowsMove, mayLend: lendable, mayLendForChange: mutable)
-        return PlaceTaking(use: .move, error: PlaceError(code(marks)))
+        taking.error = PlaceError(code(marks))
+        return taking
     }
 }

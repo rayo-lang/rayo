@@ -28,6 +28,21 @@ private let modes = [["--debug"], ["--release"]]
 
 struct MethodTests {
     @Test(arguments: modes)
+    func `a 'consuming' method runs on a copy of an implicitly copyable receiver`(mode: [String]) {
+        let declarations = """
+            enum State {
+                case idle
+                case chase
+                consuming func next() -> State { if self == .idle { .chase } else { .idle } }
+                consuming func number() -> Int { if self == .idle { 0 } else { 1 } }
+            }
+            func after(_ s: &State) -> Int { s.next().number() * 10 + s.number() }
+            """
+        let body = "let s = State.chase\nprint(s.next().number())\nprint(s.number())\nprint(after(s))"
+        #expect(output(of: body, beside: declarations, mode: mode) == printing("0", "1", "1"))
+    }
+
+    @Test(arguments: modes)
     func `a struct's plain, 'mutating' and 'consuming' methods, declared in any order, call later ones and themselves`(
         mode: [String],
     ) {

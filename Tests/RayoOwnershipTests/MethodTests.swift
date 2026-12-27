@@ -63,6 +63,27 @@ struct MethodTests {
         #expect(try errors(inMain: body) == [copy error])
     }
 
+    @Test(arguments: [
+        "let s = State.idle\n_ = s.next()\n_ = s.next()",
+        "let s = [State.idle]\n_ = s[0].next()\n_ = s[0].next()",
+        "let s = State.idle\nref let r = &s\n_ = r.next()\n_ = r.next()",
+        "var s = State.idle\nlet p = unsafe ptr(to: mutable s)\n_ = unsafe p.pointee.next()",
+        "let s = State.idle\n_ = twice(s)",
+        "let c = true\nlet s = State.idle\n_ = (if c { s } else { s }).next()\n_ = s.next()",
+    ])
+    func `a 'consuming' call copies a receiver that is implicitly copyable`(body: borrowing String) throws {
+        let declarations = """
+            enum State {
+                case idle
+                case chase
+                consuming func next() -> Int { 1 }
+                func ahead() -> Int { next() + next() }
+            }
+            func twice(_ s: &State) -> Int { s.next() + s.next() }
+            """
+        #expect(try errors(inMain: body, beside: declarations) == [])
+    }
+
     @Test(arguments: [("&Enemy", "e", "16:36"), ("mutable &Enemy", "mutable e", "16:44")])
     func `a 'consuming' call on a borrowing parameter is reported as a move out of it`(
         type: borrowing String,
