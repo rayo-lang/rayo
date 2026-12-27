@@ -47,7 +47,7 @@ struct BindingChecker {
     let expressions: ExpressionChecker
 
     private var names: NameScopes { expressions.names }
-    private var errors: ErrorList { expressions.module.errors }
+    private var errors: ErrorList { expressions.errors }
     private var declarations: Declarations { expressions.module.declarations }
 
     /// Declares `parameters`, which `signature` declares, as the function's first locals, in order.

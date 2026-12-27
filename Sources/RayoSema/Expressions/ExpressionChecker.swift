@@ -5,7 +5,8 @@ import RayoSyntax
 
 /// Checks expressions: the names they use, their operators' operands, and the types they give.
 struct ExpressionChecker {
-    let module: ModuleChecker
+    /// Checks the bodies of the module's functions, where a call needs the result type that one gives.
+    let functions: FunctionChecker
     let names: NameScopes
     /// Where a run of the body being checked can go.
     let reachability: Reachability
@@ -14,12 +15,20 @@ struct ExpressionChecker {
     /// Whether the code being checked lies inside `unsafe`, which an operation the compiler can't check needs.
     let isInsideUnsafe: Bool
 
-    private var errors: ErrorList { module.errors }
+    /// The module that declares the function whose body is being checked.
+    var module: DeclaredModule {
+        borrow { functions.module }
+    }
+
+    /// Where the check reports what it finds.
+    var errors: ErrorList {
+        borrow { functions.errors }
+    }
 
     /// A checker of the expressions in the body of a loop that the code being checked holds.
     var insideLoop: ExpressionChecker {
         ExpressionChecker(
-            module: module,
+            functions: functions,
             names: names,
             reachability: reachability,
             jumps: jumps.insideLoop,
@@ -29,7 +38,13 @@ struct ExpressionChecker {
 
     /// A checker of the expressions inside an `unsafe` block, or after `unsafe`, that the code being checked holds.
     var insideUnsafe: ExpressionChecker {
-        ExpressionChecker(module: module, names: names, reachability: reachability, jumps: jumps, isInsideUnsafe: true)
+        ExpressionChecker(
+            functions: functions,
+            names: names,
+            reachability: reachability,
+            jumps: jumps,
+            isInsideUnsafe: true,
+        )
     }
 
     /// Reports `operation`, which the source writes at `range`, where it lies outside `unsafe`. The code keeps its
@@ -279,13 +294,13 @@ struct ExpressionChecker {
 
         // A reference to a temporary isn't supported at all.
         guard !lentPlace.place.liesInTemporary else {
-            module.errors.report(.unsupportedLentValue, at: copy referenceRange)
+            errors.report(.unsupportedLentValue, at: copy referenceRange)
             return nil
         }
 
         // Any other says to lend the place itself.
         let placeName = module.diagnosticText(at: lentPlace.place.range)
-        module.errors.report(.mutableOfReference(place: placeName), at: copy range)
+        errors.report(.mutableOfReference(place: placeName), at: copy range)
         return nil
     }
 

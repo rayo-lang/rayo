@@ -14,7 +14,7 @@ struct CallChecker {
 
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.module.errors }
+    private var errors: ErrorList { expressions.errors }
     private var declarations: Declarations { expressions.module.declarations }
 
     /// Checks `callee(arguments)`. Every argument is checked, whether or not the call reaches a function or a type.
@@ -592,7 +592,7 @@ struct CallChecker {
 
         // A result type that isn't known was reported in the function that gives it, or here as a cycle, and a
         // receiver the method can't take as it takes `self` was reported.
-        guard let result = expressions.module.result(of: match.signature, calledAt: range),
+        guard let result = expressions.functions.result(of: match.signature, calledAt: range),
               let target = target(of: match.signature, on: receiver) else {
             return nil
         }

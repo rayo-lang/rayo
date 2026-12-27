@@ -115,7 +115,7 @@ extension ImplicitMember: TypeWaitingValue {
 private struct ImplicitMemberChecker {
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.module.errors }
+    private var errors: ErrorList { expressions.errors }
 
     /// Settles `member` to the member of `type` it names, reporting it where `type` is nil or has no such member.
     func settled(_ member: borrowing ImplicitMember, toward type: borrowing RayoType?) -> CheckedExpr? {

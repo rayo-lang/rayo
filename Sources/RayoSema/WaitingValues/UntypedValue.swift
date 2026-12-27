@@ -286,7 +286,7 @@ extension UntypedValue: TypeWaitingValue {
         by expressions: borrowing ExpressionChecker,
     ) -> CheckedExpr? {
         // Find the default type, which a value settles to where no other type fits.
-        let errors = expressions.module.errors
+        let errors = expressions.errors
         let settledDefault = settledDefault
         let defaultType = RayoType.scalar(settledDefault)
 

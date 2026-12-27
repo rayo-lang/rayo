@@ -8,14 +8,23 @@ struct BodyChecker {
     private let expressions: ExpressionChecker
 
     /// A checker of the body of `function`, which `signature` declares, with a method's `self` and the parameters as
-    /// its first locals, reporting what in them can't be declared.
-    init(module: ModuleChecker, function: FuncDecl, declaredAs signature: Signature) {
+    /// its first locals, reporting what in them can't be declared. `functions` checks the bodies of the module's
+    /// functions, for the calls in this one.
+    init(
+        functions: consuming FunctionChecker,
+        function: consuming FuncDecl,
+        declaredAs signature: consuming Signature,
+    ) {
         // Give the body names and a reachability of its own, which every checker it builds shares.
-        let names = NameScopes(module: module, insideBodyOf: signature.namespace.owningStruct)
+        let names = NameScopes(
+            module: functions.module,
+            errors: functions.errors,
+            insideBodyOf: signature.namespace.owningStruct,
+        )
         let expressions = ExpressionChecker(
-            module: module,
+            functions: functions,
             names: names,
-            reachability: Reachability(target: module.target),
+            reachability: Reachability(target: functions.module.target),
             jumps: JumpTargets(result: signature.result.type),
             isInsideUnsafe: false
         )
@@ -52,7 +61,7 @@ struct BodyChecker {
     /// Follows the body's runs, and keeps what it works out for every checker of the body.
     var reachability: Reachability { expressions.reachability }
 
-    private var errors: ErrorList { expressions.module.errors }
+    private var errors: ErrorList { expressions.errors }
     private var declarations: Declarations { expressions.module.declarations }
     private var jumps: JumpTargets { expressions.jumps }
     private var bindingChecker: BindingChecker { BindingChecker(expressions: expressions) }

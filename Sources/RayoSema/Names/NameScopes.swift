@@ -7,7 +7,8 @@ import RayoSyntax
 /// members of the struct whose body declares it, the module's functions and types, and the prelude's that the module
 /// leaves free.
 final class NameScopes {
-    private let module: ModuleChecker
+    private let module: DeclaredModule
+    private let errors: ErrorList
     /// The struct whose body declares the function, which `Self` names, or nil for a module's function.
     let owner: StructID?
     /// The parameter that holds the body's `self`, whose fields the body names by their bare names, or nil where the
@@ -32,8 +33,9 @@ final class NameScopes {
         let hidden: ScopeEntry?
     }
 
-    init(module: ModuleChecker, insideBodyOf owner: StructID?) {
+    init(module: consuming DeclaredModule, errors: consuming ErrorList, insideBodyOf owner: consuming StructID?) {
         self.module = module
+        self.errors = errors
         self.owner = owner
     }
 
@@ -96,13 +98,13 @@ final class NameScopes {
         // Where nothing else has the name, it may be an instance member that the use can't have.
         let unusable = found == nil ? unusableMember(named: name, for: use) : nil
         if let error = unusable?.error {
-            module.errors.report(error, at: copy range)
+            errors.report(error, at: copy range)
         }
 
         // Taint the body where the name reaches a declaration that failed.
         let match = found ?? unusable?.match
         if match?.reachesFailedDeclaration == true {
-            module.errors.bodies.taint()
+            errors.bodies.taint()
         }
         return match
     }
@@ -140,7 +142,7 @@ final class NameScopes {
     /// type's body, it is reported, and names a type that failed.
     private func selfType(at range: SourceLocation) -> NameMatch {
         guard let owner else {
-            module.errors.report(.selfOutsideType, at: range)
+            errors.report(.selfOutsideType, at: range)
             return .failed
         }
         return .type(.named(.structure(owner)))
@@ -148,7 +150,7 @@ final class NameScopes {
 
     /// Reports `self`, written at `range` outside every type's body, and gives a failed match.
     private func selfOutsideMethod(at range: SourceLocation) -> NameMatch {
-        module.errors.report(.selfOutsideMethod, at: range)
+        errors.report(.selfOutsideMethod, at: range)
         return .failed
     }
 
@@ -330,7 +332,7 @@ final class NameScopes {
         at range: consuming SourceLocation,
     ) -> LocalID? {
         // Check the type before the name, so its error comes first where both are wrong.
-        let fits = module.declarations.fitsOnStack(copy type, at: copy typeRange, reporting: module.errors)
+        let fits = module.declarations.fitsOnStack(copy type, at: copy typeRange, reporting: errors)
 
         // Declare the name as failed where the type doesn't fit, so its uses report nothing more.
         return declare(copy name, type: fits ? type : nil, kind: kind, at: range)
@@ -410,7 +412,7 @@ final class NameScopes {
         }
 
         // Any other name is taken.
-        module.errors.report(.alreadyDeclared(name: name), at: range)
+        errors.report(.alreadyDeclared(name: name), at: range)
         return true
     }
 }

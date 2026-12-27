@@ -9,7 +9,7 @@ struct WhenChecker: ~Copyable {
     let range: SourceLocation
     private var names: NameScopes { expressions.names }
     private var declarations: Declarations { expressions.module.declarations }
-    private var errors: ErrorList { expressions.module.errors }
+    private var errors: ErrorList { expressions.errors }
     private var holder: SubjectHolder { SubjectHolder(expressions: expressions, position: Position.matchSubject) }
 
     /// What the match inspects, held while its arms are tested, and how a selected arm takes its parts.

@@ -19,7 +19,7 @@ struct UnsafeBlockChecker {
         guard let last = block.lastExpression else {
             _ = bodyChecker.check(block)
             if case .error? = block.statements.last?.kind { return nil }
-            expressions.module.errors.report(.valuelessUnsafeBlock, at: range)
+            expressions.errors.report(.valuelessUnsafeBlock, at: range)
             return nil
         }
 

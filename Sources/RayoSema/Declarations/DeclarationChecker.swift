@@ -3,94 +3,61 @@ import RayoDiagnostics
 import RayoSource
 import RayoSyntax
 
-/// Resolves declarations across all files in a module before checking their function bodies.
-final class ModuleChecker {
-    let errors: ErrorList
-    private(set) var declarations: Declarations
-    private let module: ParsedModule
-    private let allowsEntryPoint: Bool
-    /// The machine the module is compiled for, which decides the branch each `static if` takes.
-    let target: Target
-    /// The module's declarations that the target keeps, and those of each `static if` that failed.
+/// Declares the functions of a module whose types are laid out: its own, the C functions it names, and the
+/// initializers, cases and members of its types. Reports each declaration that can't stand.
+struct DeclarationChecker: ~Copyable {
+    private let errors: ErrorList
     private let topLevel: TopLevelDeclarations
-    /// The ID of the module's first function. The program numbers its modules' functions in one sequence, so a later
-    /// module's start after an earlier one's.
+    private let allowsEntryPoint: Bool
+    /// The ID of the module's first function.
     private let firstFunction: Int
-    /// The functions the checker declares, in the order of their IDs, from `firstFunction` on.
-    private var functions: [DeclaredFunction] = []
+
+    /// What the module's names stand for, as far as its functions are declared.
+    private(set) var declarations: Declarations
+    /// The functions declared so far, in the order of their IDs, from `firstFunction` on.
+    private(set) var functions: [DeclaredFunction] = []
     /// The functions a call reaches by their names, in the order the module declares them.
-    private var calledByName: [FunctionID] = []
+    private(set) var calledByName: [FunctionID] = []
     /// The module's first `main`.
     private(set) var main: FunctionID?
     /// The C functions declared so far, by name, each of which is a C symbol.
-    private var cFunctions: [String: CFunction] = [:]
+    private(set) var cFunctions: [String: CFunction] = [:]
     /// The C functions reported for a C symbol that another C function declares, or for the name `_`, which is no
     /// symbol. They fail, so the checked program declares each symbol once.
-    private var rejectedCFunctions: Set<FunctionID> = []
-
-    /// A C function the module declares: its signature, and its declaration as the source writes it.
-    private struct CFunction {
-        var id: FunctionID
-        var signature: Signature
-        var declaration: FuncDecl
-    }
-
-    /// Check the prelude in isolation, then make its types and functions available to the input module.
-    static func checkedModule(
-        _ module: consuming ParsedModule,
-        beside prelude: consuming ParsedModule,
-        for target: borrowing Target,
-        as kind: consuming ProductKind? = nil,
-    ) -> (module: ModuleChecker, prelude: ModuleChecker) {
-        // Lay out the prelude's types first, since the module's fields and signatures may name them.
-        let preludeTypes = DeclaredTypes(of: prelude, for: copy target)
-        let moduleTypes = DeclaredTypes(of: module, beside: preludeTypes.types, for: copy target)
-
-        // Reserve local function IDs before numbering dependencies.
-        let program = ModuleChecker(declaring: moduleTypes, as: kind)
-
-        // Make the prelude visible only after resolving its own declarations in isolation.
-        let std = checkedPrelude(declaring: preludeTypes, numberingFunctionsFrom: program.functions.count)
-        program.declarePrelude(std.exported)
-        program.checkCFunctions(beside: std.cFunctions)
-
-        // Check the bodies, which may call the prelude's functions.
-        program.checkBodies()
-        return (program, std)
-    }
-
-    /// The checker of std's prelude, whose types are `types`, once it has checked every body, numbering its functions
-    /// from `firstFunction` on. The prelude sees its own declarations and the built-ins alone.
-    private static func checkedPrelude(
-        declaring types: consuming DeclaredTypes,
-        numberingFunctionsFrom firstFunction: consuming Int,
-    ) -> ModuleChecker {
-        let prelude = ModuleChecker(declaring: types, numberingFunctionsFrom: firstFunction, as: .library)
-        prelude.checkBodies()
-        return prelude
-    }
+    private(set) var rejectedCFunctions: Set<FunctionID> = []
 
     /// Declares every function of the module whose types are `types`, which are laid out before any function is
-    /// declared, since a signature's types must be.
+    /// declared, since a signature's types must be. Numbers the functions from `firstFunction` on.
     init(
-        declaring types: consuming DeclaredTypes,
-        numberingFunctionsFrom firstFunction: consuming Int = 0,
-        as kind: borrowing ProductKind? = nil,
+        declaring types: borrowing DeclaredTypes,
+        numberingFunctionsFrom firstFunction: consuming Int,
+        as kind: borrowing ProductKind?,
     ) {
         // Go on from the module's types.
         errors = types.errors
-        module = types.module
-        target = types.target
         topLevel = types.topLevel
         declarations = Declarations(resolver: types.resolver)
         allowsEntryPoint = copy kind != .library
         self.firstFunction = firstFunction
 
-        // A function that failed is declared before any other, so every use of its name finds it: one that failed to
-        // parse, and any function of a `static if` that failed. A type that failed is declared with the other types'
-        // names.
+        // A function that failed is declared before any other, so every use of its name finds it.
+        declareFailedFunctions()
+
+        // Declare the functions, the initializers and cases of the types first.
+        declarePrimaryInitializers(of: types.ids, in: types.types.table)
+        declareFunctions(withTypeIDs: types.ids)
+    }
+
+    /// The ID the next function the module declares takes.
+    private var nextID: FunctionID {
+        FunctionID(index: firstFunction + functions.count)
+    }
+
+    /// Declares the name of each function that failed to parse, and of any function of a `static if` that failed. A
+    /// type that failed is declared with the other types' names.
+    private mutating func declareFailedFunctions() {
+        // A function named `_` is reported, and declares no name.
         for declaration in topLevel.kept {
-            // A function named `_` is reported, and declares no name.
             guard case .failed(let failed) = declaration.kind, !declaration.declaresType,
                   let identifier = failed.identifier,
                   errors.isNaming(identifier.text, at: identifier.location) else {
@@ -98,162 +65,18 @@ final class ModuleChecker {
             }
             declarations.declareFailedFunction(named: identifier.text)
         }
+
+        // The error of a `static if` that failed was reported at its condition or where it failed to parse.
         for declaration in topLevel.unresolved where !declaration.declaresType {
             if let name = declaration.name {
                 declarations.declareFailedFunction(named: name)
             }
         }
-
-        // Declare the functions, the initializers and cases of the types first.
-        declarePrimaryInitializers(of: types.ids, in: types.types.table)
-        main = declareFunctions(withTypeIDs: types.ids)
-    }
-
-    /// The structs and enums of the prelude and the module, in that order.
-    var types: TypeTable {
-        declarations.types.table
-    }
-
-    /// Declares the prelude's functions, which `prelude` gives, where the module's own types and functions leave them
-    /// free, and the members of its types.
-    private func declarePrelude(_ prelude: borrowing ExportedDeclarations) {
-        declarations.declarePrelude(prelude)
-    }
-
-    /// Reports each C function of the module whose name the prelude declares, among `preludeCFunctions`, as a C
-    /// function with other types. Both are one C symbol, which takes one set of types, so the module's fails, and the
-    /// calls of its name report nothing more.
-    private func checkCFunctions(beside preludeCFunctions: borrowing [String: CFunction]) {
-        for (name, own) in cFunctions {
-            // Skip a function that the prelude doesn't declare, or declares with the same types.
-            guard let prelude = preludeCFunctions[name],
-                  !own.signature.agreesOnCTypes(with: prelude.signature) else {
-                continue
-            }
-
-            // Report it, and fail the module's declaration.
-            let code = ErrorCode.cSymbolDeclaredByPrelude(name: name, declaration: spelling(of: prelude.declaration))
-            errors.report(code, at: own.declaration.identifier.location)
-            rejectedCFunctions.insert(own.id)
-            declarations.declareFailedFunction(named: name)
-        }
-    }
-
-    /// A C function's declaration as the source writes it, without its parameters' names, such as
-    /// `abs(_: CInt) -> CInt`.
-    private func spelling(of function: borrowing FuncDecl) -> String {
-        // Spell the types as the source does.
-        let parameters = function.parameters.map { (label: $0.label, type: $0.spelledType) }
-        let result = function.result.map { " -> \($0.spelling)" } ?? ""
-
-        // Join them to the name.
-        return FunctionDeclaration.name(function.name, parameters: parameters) + result
-    }
-
-    /// Checks the body of each function the module declares.
-    private func checkBodies() {
-        for index in functions.indices {
-            _ = body(of: id(at: index))
-        }
-    }
-
-    /// What the module gives another that sees it, whose calls can't ask this checker for a result type that a body
-    /// gives.
-    private var exported: ExportedDeclarations {
-        ExportedDeclarations(
-            functions: calledByName.compactMap { resolved(function($0).signature) },
-            members: declarations.members.mapValues { $0.resolved(by: resolved) },
-            primaryInitializers: declarations.primaryInitializers,
-        )
-    }
-
-    /// `signature`, of a function the module declares, with its result type known, or nil where the function's
-    /// declaration failed.
-    private func resolved(_ signature: consuming Signature) -> Signature? {
-        // A function that failed has no result type a call could use.
-        guard !signature.hasFailed, case .callee(.function(let id)) = signature.target,
-              let result = body(of: id).result else {
-            return nil
-        }
-
-        // Give the type its body gives where none is written.
-        var resolved = signature
-        resolved.result = .type(result)
-        return resolved
-    }
-
-    /// Each function of the module, in the order of its ID: its declaration, nil where it failed, and its body, nil
-    /// where it has none or it is tainted. Only once every body is checked is each one's taint known.
-    var checkedFunctions: [(declaration: FunctionDeclaration?, body: CheckedBody?)] {
-        functions.indices.map { index in
-            // Find the function's declaration, nil where it failed.
-            let id = id(at: index)
-            let declaration = declaration(of: id)
-
-            // A function whose declaration failed has no body a later stage could use, and nor has a tainted one.
-            let isUsable = declaration != nil && !errors.bodies.isTainted(id)
-            return (declaration, isUsable ? body(of: id).body : nil)
-        }
-    }
-
-    /// The ID of the function at `index` of the module's own.
-    private func id(at index: borrowing Int) -> FunctionID {
-        FunctionID(index: firstFunction + index)
-    }
-
-    /// The function `id`, which the module declares.
-    private func function(_ id: borrowing FunctionID) -> DeclaredFunction {
-        functions[id.index - firstFunction]
-    }
-
-    /// The ID the next function the module declares takes.
-    private var nextID: FunctionID {
-        id(at: functions.count)
-    }
-
-    /// The result type of a call to a function, or nil when it isn't known. A result type that depends on itself is
-    /// reported at the call.
-    func result(
-        of signature: borrowing Signature,
-        calledAt range: borrowing SourceLocation,
-    ) -> RayoType? {
-        switch signature.result {
-        // A declared result type is the call's.
-        case .type(let type):
-            return type
-
-        // A written result type that failed, naming no type, one `main` can't return or one too large for the
-        // stack, was reported where it is written.
-        case .failed, .tooLargeForStack:
-            return nil
-
-        // A body being checked can't give its result type to a call inside it, directly or through other calls.
-        case .givenByBody(let id) where errors.bodies.isBeingChecked(id):
-            errors.report(.resultDependsOnItself(signature: "\(signature)"), at: copy range)
-            return nil
-
-        // Any other body that gives the result type is checked for it, if it hasn't been yet. Its code nests in the
-        // call's, so the two count toward one limit.
-        case .givenByBody(let id):
-            guard errors.bodies.fits(id, nesting: levels(ofBody: id)) else {
-                let limit = NestingKind.expression.maximumDepth
-                errors.report(.resultTooDeep(signature: "\(signature)", limit: limit), at: copy range)
-                return nil
-            }
-            let result = body(of: id).result
-            errors.bodies.nest(id)
-
-            // A body that gives none failed the function's declaration, which taints the body that calls it.
-            if result == nil {
-                errors.bodies.taint()
-            }
-            return result
-        }
     }
 
     /// Declares the primary initializer of each struct among `ids` that can be laid out, whose fields `types` gives.
     /// A struct that can't be laid out has none, since no call reaches it.
-    private func declarePrimaryInitializers(
+    private mutating func declarePrimaryInitializers(
         of ids: borrowing [TypeID?],
         in types: borrowing TypeTable,
     ) {
@@ -291,7 +114,7 @@ final class ModuleChecker {
     }
 
     /// Declares each of `cases` as a static function of the enum `owner`.
-    private func declareCases(_ cases: borrowing [EnumCase], of owner: borrowing StructID) {
+    private mutating func declareCases(_ cases: borrowing [EnumCase], of owner: borrowing StructID) {
         // Each case is a static member of its enum.
         let id = copy owner
         let namespace = FunctionNamespace.staticMembers(of: id)
@@ -316,10 +139,8 @@ final class ModuleChecker {
     }
 
     /// Declares the module's functions in source order, and the static functions and methods of each struct among them
-    /// that has an ID in `typeIDs`, which follows `topLevel.kept`. Returns the first `main` declared, which is where
-    /// the program starts.
-    private func declareFunctions(withTypeIDs typeIDs: borrowing [TypeID?]) -> FunctionID? {
-        var main: FunctionID?
+    /// that has an ID in `typeIDs`, which follows `topLevel.kept`.
+    private mutating func declareFunctions(withTypeIDs typeIDs: borrowing [TypeID?]) {
         for (declaration, typeID) in zip(topLevel.kept, typeIDs) {
             switch declaration.kind {
             case .function(let function):
@@ -351,12 +172,11 @@ final class ModuleChecker {
                 continue
             }
         }
-        return main
     }
 
     /// Declares the static functions and methods in the body of `declaration`, which declares the struct `id`, and the
     /// names of the functions and cases that failed to parse there.
-    private func declareMembers(of declaration: borrowing Declaration, in id: borrowing StructID) {
+    private mutating func declareMembers(of declaration: borrowing Declaration, in id: borrowing StructID) {
         // Declare each function with a Rayo body.
         let members = declaration.members.lazy.map(\.kind)
         for case .function(let member) in members {
@@ -385,7 +205,7 @@ final class ModuleChecker {
 
     /// Declares `identifier` as the name of a function or a case that failed to parse in the body of the type `id`,
     /// so its uses report nothing more. Reports the name `_`, which declares nothing.
-    private func declareFailedMember(_ identifier: borrowing Identifier, of id: borrowing StructID) {
+    private mutating func declareFailedMember(_ identifier: borrowing Identifier, of id: borrowing StructID) {
         guard errors.isNaming(identifier.text, at: identifier.location) else {
             return
         }
@@ -447,7 +267,7 @@ final class ModuleChecker {
     }
 
     /// Declares `function` in `namespace`, and returns its ID where calls can reach it by its name.
-    private func declareWritten(
+    private mutating func declareWritten(
         _ function: consuming FuncDecl,
         in namespace: consuming FunctionNamespace,
     ) -> FunctionID? {
@@ -462,7 +282,7 @@ final class ModuleChecker {
             result: declaredResult(of: function, id, insideBodyOf: owner),
             namespace: copy namespace,
         )
-        functions.append(DeclaredFunction(signature: signature, kind: .function(function)))
+        functions.append(DeclaredFunction(signature: signature, kind: .function(copy function)))
 
         // A function named `_` is reported, and no call reaches it.
         guard errors.isNaming(function.name, at: function.identifier.location) else {
@@ -483,7 +303,7 @@ final class ModuleChecker {
     /// Declares the method `signature` describes as `name` among the struct `owner`'s, and returns whether calls can
     /// reach it. One that takes the same arguments as an earlier one is reported at `nameRange`, and so is one whose
     /// name a field of the struct has.
-    private func declareMethod(
+    private mutating func declareMethod(
         _ signature: borrowing Signature,
         named name: borrowing String,
         of owner: borrowing StructID,
@@ -529,7 +349,7 @@ final class ModuleChecker {
     /// Declares the static function `signature` describes as `name` among the struct `owner`'s, and returns whether
     /// calls can reach it. One that takes the same arguments as an earlier one is reported at `nameRange`, since no
     /// call could tell the two apart.
-    private func declareStatic(
+    private mutating func declareStatic(
         _ signature: borrowing Signature,
         named name: borrowing String,
         of owner: borrowing StructID,
@@ -548,7 +368,7 @@ final class ModuleChecker {
     /// Declares `function`, a C function that only `unsafe` code calls. Reports the name `_`, a language other than C,
     /// a parameter or a result that C can't pass, and a C function whose name another has, since both would be one C
     /// symbol.
-    private func declareExternal(_ function: borrowing FuncDecl, language: borrowing Identifier) {
+    private mutating func declareExternal(_ function: borrowing FuncDecl, language: borrowing Identifier) {
         // A function named `_` is reported, and declares no name.
         let isNamed = errors.isNaming(function.name, at: function.identifier.location)
 
@@ -565,7 +385,7 @@ final class ModuleChecker {
 
         // Give the function its ID and its signature, and add it to the checker's functions.
         let id = nextID
-        let parameters = function.parameters.map(cParameter(from:))
+        let parameters = function.parameters.map { cParameter(from: $0) }
         let signature = Signature(
             ownName: function.name,
             target: .callee(.function(id)),
@@ -596,7 +416,7 @@ final class ModuleChecker {
     /// Declares the function `signature` describes, whose name the source writes at `nameRange`, and returns whether
     /// calls can reach it by its name. Reports a function whose name belongs to a type, which calls still reach, and
     /// one that takes arguments as a function before it does, which they don't.
-    private func declare(_ signature: borrowing Signature, at nameRange: borrowing SourceLocation) -> Bool {
+    private mutating func declare(_ signature: borrowing Signature, at nameRange: borrowing SourceLocation) -> Bool {
         // Declare the function, and report a name or a signature that is taken.
         let isDeclared = declarations.declare(signature)
         if declarations.kind(of: signature.name) == .type {
@@ -737,226 +557,4 @@ final class ModuleChecker {
         }
         return .type(type)
     }
-
-    /// Formats the selected code for inclusion in a diagnostic message.
-    func diagnosticText(at location: borrowing SourceLocation) -> String {
-        let file = module.tokenizedFile(withID: location.file)
-        return DiagnosticSourceFormatter(file: file).format(location)
-    }
-
-    /// Report a missing entry point unless an earlier error could have hidden its declaration.
-    func requireMain() {
-        guard main == nil, !mainMayHaveFailed else {
-            return
-        }
-        let start = SourceCoordinate(line: 1, column: 1, offset: 0)
-        errors.report(.noMain, at: SourceLocation(start, start))
-    }
-
-    /// A malformed function or an unresolved `static if` can hide the program's entry point.
-    private var mainMayHaveFailed: Bool {
-        // A `main` that the parser skipped, as it skips one after a missing `{`, can't be found.
-        if topLevel.mayLackDeclarations {
-            return true
-        }
-
-        // Otherwise, look for a `main` among the declarations that failed, or whose `static if` did.
-        let failedToParse = topLevel.kept.contains { declaration in
-            guard case .failed = declaration.kind else {
-                return false
-            }
-            return Self.mayDeclareMain(declaration)
-        }
-        return failedToParse || topLevel.unresolved.contains(where: Self.mayDeclareMain)
-    }
-
-    /// Only a Rayo function can provide the executable's entry point.
-    private static func mayDeclareMain(_ declaration: borrowing Declaration) -> Bool {
-        switch declaration.kind {
-        case .function(let function):
-            guard case .body = function.implementation else {
-                return false
-            }
-            return function.name == "main"
-        case .failed(let failed):
-            return failed.kind == .function && (failed.name == nil || failed.name == "main")
-        case .structure,
-            .enumeration:
-            return false
-        }
-    }
-
-    /// The declaration of the function `id`, whose body is checked already; nil when its signature failed, its body
-    /// gives no result type, which fails it, or it is a C function named `_` or of a symbol another declares.
-    private func declaration(of id: borrowing FunctionID) -> FunctionDeclaration? {
-        // A function that failed has no declaration.
-        let function = function(id)
-        guard !function.signature.hasFailed, !rejectedCFunctions.contains(id) else {
-            return nil
-        }
-        guard let result = body(of: id).result else {
-            return nil
-        }
-
-        // Give each parameter the type it resolves to, so a C alias written there becomes the type it stands for.
-        let signature = function.signature
-        let parameters = signature.namespace.receiverParameter + signature.parameters.compactMap(\.declared)
-
-        // Declare it by its own name, its owner and its parameters, which give its shown name.
-        return FunctionDeclaration(
-            ownName: signature.ownName,
-            module: module.name,
-            parameters: parameters,
-            result: result,
-            kind: function.kind.functionKind,
-            owner: signature.namespace.declaredOwner,
-        )
-    }
-
-    /// The body of the function `id`, checked when this first asks for it.
-    private func body(of id: borrowing FunctionID) -> BodyCheck {
-        // The record marks it as being checked while it is, so a call back into it finds the cycle.
-        let id = copy id
-        return errors.bodies.check(of: id, nesting: levels(ofBody: id)) { checkBody(of: id) }
-    }
-
-    /// How many levels deep the code of the function `id`'s body nests, the body itself included, or none where it
-    /// writes no body.
-    private func levels(ofBody id: borrowing FunctionID) -> Int {
-        guard case .function(let declaration) = function(copy id).kind,
-              case .body(let block) = declaration.implementation else {
-            return 0
-        }
-        return block.levels + 1
-    }
-
-    /// Checks the body of the function `id`.
-    private func checkBody(of id: borrowing FunctionID) -> BodyCheck {
-        let function = function(id)
-        return switch function.kind {
-        case .function(let declaration):
-            switch declaration.implementation {
-            case .body(let block):
-                checkBody(block, of: declaration, as: function.signature)
-            case .external:
-                BodyCheck(result: function.signature.result.type, body: nil)
-            }
-        case .primaryInitializer(let id),
-            .enumCase(let id, _):
-            BodyCheck(result: .named(.structure(id)), body: nil)
-        }
-    }
-
-    /// Checks the body that `function` writes, with its parameters as its first locals, as the body of the function
-    /// that `signature` declares.
-    private func checkBody(
-        _ block: borrowing Block,
-        of function: borrowing FuncDecl,
-        as signature: borrowing Signature,
-    ) -> BodyCheck {
-        // Give the body a checker of its own.
-        let body = BodyChecker(module: self, function: copy function, declaredAs: copy signature)
-
-        // Check an implicit return against the function's result type.
-        if signature.result.type != .void, let value = block.implicitReturn(following: body.reachability) {
-            let returned = body.returned(value).flatMap { fittingWhereGivenByBody($0, of: signature) }
-            let statements = body.receiverUse + body.statements(returning: returned)
-            return BodyCheck(
-                result: bodyResult(of: signature, returning: returned),
-                body: finished(body, of: statements)
-            )
-        }
-
-        // Any other body is checked statement by statement, and a missing `return` on a path to its end is reported.
-        let statements = body.receiverUse + body.check(block)
-        reportMissingReturn(from: block, as: signature, following: body.reachability)
-        return BodyCheck(
-            result: signature.result.type,
-            body: finished(body, of: statements)
-        )
-    }
-
-    /// The body of `statements`, which `checker` checked. Reports the places that its blocks lend past their ends.
-    private func finished(_ checker: borrowing BodyChecker, of statements: consuming [CheckedStmt]) -> CheckedBody {
-        // A body with an error may lack the statement that a place's block or its use would come from.
-        let body = CheckedBody(locals: checker.locals, statements: statements)
-        if !errors.bodies.isCheckingTaintedBody {
-            EndedPlaceChecker.check(body, in: self)
-        }
-        return body
-    }
-
-    /// `returned`, the single expression the body of the function that `signature` declares returns, or nil where
-    /// it gives the function's result type and is too large for the stack, which is reported.
-    private func fittingWhereGivenByBody(
-        _ returned: consuming CheckedExpr,
-        of signature: borrowing Signature,
-    ) -> CheckedExpr? {
-        // A written result type was checked where it is written.
-        guard case .givenByBody = signature.result else {
-            return returned
-        }
-        return declarations.fittingOnStack(returned, reporting: errors)
-    }
-
-    /// The result type of the function that `signature` declares, whose body is a single expression that checks to
-    /// `returned`: the declared type, or the expression's when no type is written.
-    private func bodyResult(
-        of signature: borrowing Signature,
-        returning returned: borrowing CheckedExpr?,
-    ) -> RayoType? {
-        // A declared result type is the function's, whatever the expression's type.
-        guard case .givenByBody = signature.result else {
-            return signature.result.type
-        }
-        return (copy returned)?.type
-    }
-
-    /// Reports a missing return when a function that promises a value can reach its closing brace.
-    private func reportMissingReturn(
-        from block: borrowing Block,
-        as signature: borrowing Signature,
-        following reachability: borrowing Reachability,
-    ) {
-        // A function that returns Void, or whose result type failed and was reported, needs no `return`; nor does a
-        // body that can't run to its end.
-        guard let result = signature.result.type, result != .void,
-              reachability.canComplete(block) else {
-            return
-        }
-        errors.report(.missingReturn(signature: "\(signature)"), at: block.closingBrace)
-    }
-}
-
-/// The signature used to check calls and the information needed to check the function itself.
-private struct DeclaredFunction {
-    /// How the checker finds the function body or determines that it needs none.
-    enum Kind {
-        /// A function declared in the source file.
-        case function(FuncDecl)
-        /// The struct's fields supply the initializer's parameters.
-        case primaryInitializer(StructID)
-        /// The case's payload supplies the parameters. Its position in the enum gives it a zero-based tag.
-        case enumCase(StructID, tag: Int)
-
-        /// Keeps the details needed to compile calls after type checking.
-        var functionKind: FunctionKind {
-            switch self {
-            case .function(let declaration):
-                switch declaration.implementation {
-                case .body:
-                    .written
-                case .external:
-                    .external(symbol: declaration.name)
-                }
-            case .primaryInitializer(let id):
-                .primaryInitializer(id)
-            case .enumCase(let id, let tag):
-                .enumCase(id, tag: tag)
-            }
-        }
-    }
-
-    var signature: Signature
-    var kind: Kind
 }

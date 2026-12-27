@@ -46,7 +46,7 @@ extension ExpressionChecker {
         in range: consuming SourceLocation,
     ) -> CheckedValue? {
         reportSettlingErrors(of: [value(of: lower), value(of: upper)])
-        module.errors.report(.unsupportedRange, at: range)
+        errors.report(.unsupportedRange, at: range)
         return nil
     }
 }

@@ -15,7 +15,8 @@ struct EndedPlaceChecker: ~Copyable {
         var endDepth: Int
     }
 
-    private let module: ModuleChecker
+    private let module: DeclaredModule
+    private let errors: ErrorList
     private let locals: [CheckedLocal]
 
     /// How many blocks inside the body's own the code being checked lies in.
@@ -28,15 +29,24 @@ struct EndedPlaceChecker: ~Copyable {
     /// list instead of joining lists of their own.
     private var given: [LentPlace?] = []
 
-    private init(module: consuming ModuleChecker, locals: consuming [CheckedLocal]) {
+    private init(
+        module: consuming DeclaredModule,
+        errors: consuming ErrorList,
+        locals: consuming [CheckedLocal],
+    ) {
         self.module = module
+        self.errors = errors
         endDepths = Array(repeating: 0, count: locals.count)
         self.locals = locals
     }
 
     /// Reports the places that the blocks of `body`, whose every statement checked, lend past their ends.
-    static func check(_ body: borrowing CheckedBody, in module: consuming ModuleChecker) {
-        var checker = EndedPlaceChecker(module: module, locals: body.locals)
+    static func check(
+        _ body: borrowing CheckedBody,
+        in module: consuming DeclaredModule,
+        reporting errors: consuming ErrorList,
+    ) {
+        var checker = EndedPlaceChecker(module: module, errors: errors, locals: body.locals)
         checker.check(body.statements)
     }
 }
@@ -177,7 +187,7 @@ private extension EndedPlaceChecker {
         var end: Int?
         for lent in given[start...] {
             if let lent, lent.endDepth > depth {
-                module.errors.report(error(self, lent.place), at: lent.place.range)
+                errors.report(error(self, lent.place), at: lent.place.range)
             }
             end = max(end ?? 0, min(lent?.endDepth ?? holder, holder))
         }

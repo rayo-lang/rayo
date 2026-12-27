@@ -11,6 +11,23 @@ struct TopLevelDeclarations {
     /// Whether a `static if` the target may keep failed to parse, so it may hold declarations the parser didn't read.
     private(set) var mayLackDeclarations = false
 
+    /// Whether an error may hide a `main`, the program's entry point.
+    var mayHideMain: Bool {
+        // A `main` that the parser skipped, as it skips one after a missing `{`, can't be found.
+        if mayLackDeclarations {
+            return true
+        }
+
+        // Otherwise, look for a `main` among the declarations that failed, or whose `static if` did.
+        let failedToParse = kept.contains { declaration in
+            guard case .failed = declaration.kind else {
+                return false
+            }
+            return Self.mayDeclareMain(declaration)
+        }
+        return failedToParse || unresolved.contains(where: Self.mayDeclareMain)
+    }
+
     /// The declarations among `items` that `target` keeps. Reports each condition that the target tests and that
     /// fails, each of an `else static if` chain included; a condition in a branch the target doesn't take is never
     /// tested.
@@ -58,6 +75,23 @@ struct TopLevelDeclarations {
                 leaveUnresolved(itemsRead)
                 mayLackDeclarations = true
             }
+        }
+    }
+
+    /// Whether `declaration` declares a `main`, or might have if it hadn't failed to parse. Only a Rayo function can
+    /// provide the executable's entry point.
+    private static func mayDeclareMain(_ declaration: borrowing Declaration) -> Bool {
+        switch declaration.kind {
+        case .function(let function):
+            guard case .body = function.implementation else {
+                return false
+            }
+            return function.name == "main"
+        case .failed(let failed):
+            return failed.kind == .function && (failed.name == nil || failed.name == "main")
+        case .structure,
+            .enumeration:
+            return false
         }
     }
 }

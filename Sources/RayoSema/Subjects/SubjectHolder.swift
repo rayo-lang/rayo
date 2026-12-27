@@ -50,8 +50,9 @@ struct SubjectHolder {
 
         // Check that a value the local itself holds fits on the stack. A reference leaves its value in its place,
         // however large it is.
-        let module = expressions.module
-        if partUse == .move, !module.declarations.fitsOnStack(value.type, at: value.range, reporting: module.errors) {
+        let errors = expressions.errors
+        if partUse == .move,
+           !expressions.module.declarations.fitsOnStack(value.type, at: value.range, reporting: errors) {
             return nil
         }
 

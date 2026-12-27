@@ -19,7 +19,7 @@ extension ExpressionChecker {
         guard let refusal = refusal(of: change, to: place) else {
             return true
         }
-        module.errors.report(refusal.error, at: refusal.range)
+        errors.report(refusal.error, at: refusal.range)
         return false
     }
 

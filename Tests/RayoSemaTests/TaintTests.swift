@@ -16,6 +16,12 @@ private func checked(_ source: String) -> (declared: [String], withBodies: [Stri
     })
 }
 
+/// A checker of the bodies in the module whose one file is `file`, which sees no prelude function.
+private func functionChecker(of file: consuming ParsedFile) -> FunctionChecker {
+    let types = DeclaredTypes(of: .init([file]), for: .host)
+    return FunctionChecker(of: DeclaredModule(declaring: types), beside: .none, reporting: types.errors)
+}
+
 /// The IDs of the functions of `program` that the checked source declares, leaving out the prelude's.
 private func ownFunctions(of program: CheckedModule) -> [FunctionID] {
     program.functions.ids.filter { program.functions[$0].module == .main }
@@ -101,7 +107,8 @@ struct TaintTests {
     @Test func `a use of a parameter whose type failed taints the body`() {
         // Check a function that uses such a parameter beside one that is well-formed.
         let file = parseSource("func f(n: Nope) {\n    g(n)\n    g(1)\n}\nfunc g(_ x: Int) {}").file
-        let checker = ModuleChecker.checkedModule(.init([file]), beside: .init([], named: .std), for: .host).module
+        let checker = functionChecker(of: file)
+        _ = checker.checkedFunctions()
 
         // Only the first is tainted.
         #expect([0, 1].map { checker.errors.bodies.isTainted(FunctionID(index: $0)) } == [true, false])
@@ -121,8 +128,11 @@ struct UntaintedFailureTests {
                 return
             }
 
-            let checker = ModuleChecker(declaring: DeclaredTypes(of: .init([file]), for: .host))
-            let body = BodyChecker(module: checker, function: main, declaredAs: signature(returning: .void))
+            let body = BodyChecker(
+                functions: functionChecker(of: file),
+                function: main,
+                declaredAs: signature(returning: .void),
+            )
             _ = body.check(block)
         }
         #expect(try stoppedForUntaintedFailure(exit))
@@ -137,8 +147,11 @@ struct UntaintedFailureTests {
                 return
             }
 
-            let checker = ModuleChecker(declaring: DeclaredTypes(of: .init([file]), for: .host))
-            let body = BodyChecker(module: checker, function: function, declaredAs: signature(returning: .int))
+            let body = BodyChecker(
+                functions: functionChecker(of: file),
+                function: function,
+                declaredAs: signature(returning: .int),
+            )
             _ = body.statements(returning: nil)
         }
         #expect(try stoppedForUntaintedFailure(exit))
