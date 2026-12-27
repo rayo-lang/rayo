@@ -795,6 +795,19 @@ struct EnumTests {
         #expect(errors(source) == wanted)
     }
 
+    @Test func `a case whose payload has far more values than any program's is checked for coverage`() {
+        // The first value takes a pattern of its own, and the last one leaves a value uncovered in the second match.
+        let count = 1_000
+        let types = Array(repeating: "Bool", count: count).joined(separator: ", ")
+        let wildcards = Array(repeating: "_", count: count - 1).joined(separator: ", ")
+        let source = """
+            enum E { case wide(\(types)) }
+            func f(_ e: &E) { when &e { .wide(true, \(wildcards)) {} .wide(false, \(wildcards)) {} } }
+            func g(_ e: &E) { when &e { .wide(\(wildcards), true) {} } }
+            """
+        #expect(errors(source) == [.missingCases(cases: ".wide")])
+    }
+
     @Test(arguments: [
         (1, ScalarType.uint8), (256, .uint8), (257, .uint16), (65536, .uint16), (65537, .uint32),
         (4294967296, .uint32), (4294967297, .uint64),
