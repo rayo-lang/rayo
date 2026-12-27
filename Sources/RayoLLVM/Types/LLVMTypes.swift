@@ -249,7 +249,7 @@ struct LLVMTypes {
         of structure: borrowing LaidOutStruct,
         laidOutAs layout: borrowing StructLayout,
     ) -> [any TypeHandle] {
-        // Each field is an element of its type.
+        // Each field is an element, which holds no bytes where the field takes no memory.
         let fields = structure.fields
         var elements: [any TypeHandle] = layout.layoutOrder.map { element(holding: fields[$0].type) }
 

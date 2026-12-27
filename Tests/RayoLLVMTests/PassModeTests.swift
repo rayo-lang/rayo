@@ -287,7 +287,8 @@ struct PassModeTests {
         structs: (part: String, levels: Int),
         build: Build,
     ) throws {
-        // The last struct holds 2^levels S0s. A walk of 2^60 of them for a parameter, result or copy would never end.
+        // The last struct holds 2^levels S0s. A walk of 2^60 of them for a parameter, result or copy would never end,
+        // and one of 2^26 that take memory would take more of it than most hosts have.
         let last = "S\(structs.levels)"
         let doubled = (1...structs.levels)
             .map { "struct S\($0)(var a: S\($0 - 1), var b: S\($0 - 1))" }
