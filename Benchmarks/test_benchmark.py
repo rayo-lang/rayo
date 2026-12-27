@@ -9,8 +9,8 @@ from unittest import mock
 
 from benchmark import (DEFAULT_SIZES, STOP_POINTS, UNCOUNTED, Program, array_loop_nest, borrow_chain,
                        cachegrind_instructions, cachegrind_run, call_chain, copied_rayoc, failed_parameters,
-                       if_arguments, if_chain, if_nest, if_sum, lent_returns, loop_call_nest, loop_nest, loops,
-                       nested_structs, pipeline_measures, main, measure_all, parse_arguments, programs, read,
+                       field_reads, if_arguments, if_chain, if_nest, if_sum, lent_returns, loop_call_nest, loop_nest,
+                       loops, nested_structs, pipeline_measures, main, measure_all, parse_arguments, programs, read,
                        ref_let_loops, regressions, scratch_directory, small_functions, stage_costs, straight_line,
                        summary, valgrind_measures, when_nest)
 
@@ -358,6 +358,9 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(len(if_arguments(10).splitlines()), 10 + 7)
         self.assertEqual(if_arguments(10).count('if '), 10)
         self.assertEqual(if_arguments(10).count('{ consume item'), 10)
+        self.assertEqual(len(field_reads(10).splitlines()), 10 + 5)
+        self.assertEqual(field_reads(10).count('var field'), 10)
+        self.assertEqual(field_reads(10).count('print(record.field'), 10)
         self.assertEqual(len(small_functions(10).splitlines()), 11 * 10 + 2)
         self.assertEqual(small_functions(10).count('func sum'), 10)
         self.assertEqual(small_functions(10).count('print(sum'), 10)
@@ -381,10 +384,10 @@ class ProgramTests(unittest.TestCase):
             'straight-line-2000', 'if-sum-100', 'if-sum-200', 'if-nest-100', 'if-nest-200', 'when-nest-50',
             'when-nest-100', 'loop-nest-100', 'loop-nest-200', 'array-loop-nest-25', 'array-loop-nest-50',
             'loop-call-nest-50', 'loop-call-nest-100', 'if-chain-200', 'if-chain-400', 'borrow-chain-100',
-            'borrow-chain-200', 'if-arguments-200', 'if-arguments-400', 'small-functions-200', 'small-functions-400',
-            'call-chain-200', 'call-chain-400', 'lent-returns-200', 'lent-returns-400', 'nested-structs-1000',
-            'nested-structs-2000', 'small-functions-30-files-200', 'small-functions-30-files-400',
-            'failed-parameters-5000', 'failed-parameters-10000',
+            'borrow-chain-200', 'if-arguments-200', 'if-arguments-400', 'field-reads-1000', 'field-reads-2000',
+            'small-functions-200', 'small-functions-400', 'call-chain-200', 'call-chain-400', 'lent-returns-200',
+            'lent-returns-400', 'nested-structs-1000', 'nested-structs-2000', 'small-functions-30-files-200',
+            'small-functions-30-files-400', 'failed-parameters-5000', 'failed-parameters-10000',
         ])
 
     def test_a_size_too_small_for_a_nest_leaves_the_nest_out(self):
