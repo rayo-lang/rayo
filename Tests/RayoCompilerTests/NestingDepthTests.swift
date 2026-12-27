@@ -194,7 +194,8 @@ private func functionsGivingResults(count: Int, terms: Int) -> [String] {
 }
 
 struct InferredResultNestingTests {
-    @Test(arguments: [(count: 200, terms: 2), (3, 300)], [false, true])
+    // Each body is a level around its sum and its call, but the last, which calls nothing. `main` adds three.
+    @Test(arguments: [(count: 499, terms: 0), (200, 2), (3, 300)], [false, true])
     private func `bodies that give one another's results count together, and fit within the limit`(
         shape: (count: Int, terms: Int),
         calledFirst: Bool,
@@ -206,20 +207,33 @@ struct InferredResultNestingTests {
         #expect(result.exitCode == 0, "\(result.errors)")
     }
 
-    @Test(arguments: [(count: 300, terms: 2), (4, 300)], [false, true])
-    private func `bodies that together nest past the limit are reported once, at the call that passes it`(
+    @Test(arguments: [(count: 500, terms: 0), (300, 2), (4, 300)], [false, true])
+    private func `bodies that together nest past the limit are an error at the call that passes it`(
         shape: (count: Int, terms: Int),
         calledFirst: Bool,
     ) {
-        // Whatever order the functions come in, the same programs fail.
+        // Whichever order the functions come in, the same programs fail.
         let functions = functionsGivingResults(count: shape.count, terms: shape.terms)
         let source = (calledFirst ? functions.reversed() : functions).joined() + "func main() { print(f0()) }\n"
         let diagnostics = run(.check, on: source).diagnostics
-        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: expressionLimit)])
 
-        // The error is at a call, since no one body nests too deep.
+        // The error names the function whose result type to write, at a call of it.
         let start = diagnostics.first?.range?.start.offset ?? 0
-        #expect(Array(source.utf8).dropFirst(start).first == UInt8(ascii: "f"))
+        let called = Array(source.utf8).dropFirst(start).prefix { $0 != UInt8(ascii: ")") }
+        let signature = String(decoding: called, as: UTF8.self) + ")"
+        #expect(diagnostics.map(\.code) == [.resultTooDeep(signature: signature, limit: expressionLimit)])
+    }
+
+    @Test func `the error says to write the result type`() {
+        let code = ErrorCode.resultTooDeep(signature: "f()", limit: 1_000)
+        let message = "finding the result type of 'f()' nests more than 1000 levels deep; write it after '->'"
+        #expect(code.message == message)
+    }
+
+    @Test func `a function with a written result starts a count of its own`() {
+        let functions = (0..<1_000).map { "func f\($0)() -> Int { f\($0 + 1)() }\n" }.joined()
+        let result = run(.check, on: functions + "func f1000() { 1 }\nfunc main() { print(f0()) }\n")
+        #expect(result.exitCode == 0, "\(result.errors)")
     }
 }
 

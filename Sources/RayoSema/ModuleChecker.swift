@@ -232,8 +232,8 @@ final class ModuleChecker {
         // call's, so the two count toward one limit.
         case .givenByBody(let id):
             guard errors.bodies.fits(id, nesting: levels(ofBody: id)) else {
-                errors.report(.nestingTooDeep(limit: NestingKind.expression.maximumDepth), at: copy range)
-                errors.bodies.taint()
+                let limit = NestingKind.expression.maximumDepth
+                errors.report(.resultTooDeep(signature: "\(copy signature)", limit: limit), at: copy range)
                 return nil
             }
             let result = body(of: id).result

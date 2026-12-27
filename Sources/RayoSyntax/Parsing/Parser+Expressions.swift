@@ -374,13 +374,20 @@ extension Parser {
         }
 
         // The block an `else if` stands for is a level too, so each arm of a chain lies a level deeper than the last.
-        let nested = try parseNested { parser throws(ParseFailure) in try parser.parseStandaloneIf() }
+        return try parseNested { parser throws(ParseFailure) in
+            try parser.measuringDepth { inner throws(ParseFailure) in
+                let nested = try inner.parseStandaloneIf()
 
-        // The nested `if` ends with the `}` of its last block, which ends this one too.
-        let location = nested.location
-        let levels = nested.levels
-        let statement = Stmt(kind: .expression(consume nested), location: location)
-        return Block(statements: [consume statement], closingBrace: previousTokenLocation, levels: levels)
+                // The nested `if` ends with the `}` of its last block, which ends this one too.
+                let location = nested.location
+                let statement = Stmt(kind: .expression(consume nested), location: location)
+                return Block(
+                    statements: [consume statement],
+                    closingBrace: inner.previousTokenLocation,
+                    levels: inner.nesting.levels,
+                )
+            }
+        }
     }
 
     /// After the `(`: an expression in parentheses and the `)`.

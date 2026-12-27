@@ -1,8 +1,9 @@
 import RayoCheckedModule
 import RayoSyntax
 
-/// What is known of the body of each function of a check: whether it is being checked, what checking it gave, and
-/// whether it is tainted, and so has no body in the checked program.
+/// What is known of the body of each function of a check: whether it is being checked, what checking it gave, how deep
+/// it nests with the bodies that calls in it needed, and whether it is tainted, and so has no body in the checked
+/// program.
 ///
 /// A body is tainted when checking it reports an error that leaves it without a meaning, such as a name that names
 /// nothing, holds a statement that failed to parse, or reaches a declaration that failed, whose error was reported
@@ -67,8 +68,8 @@ final class FunctionBodies {
     }
 
     /// Whether the body of the function `id`, whose own code nests `levels` levels deep, fits inside the bodies being
-    /// checked without nesting past the limit. Each body it needs counts too once it is checked, so whichever is
-    /// checked first, the same functions fit.
+    /// checked without nesting past the limit. Each body counts whole, however shallow the call in it is. The bodies it
+    /// needs count too once it is checked, so whichever is checked first, the same functions fit.
     func fits(_ id: borrowing FunctionID, nesting levels: borrowing Int) -> Bool {
         // A body that gave no result was reported, and a call of its function fails without checking it again.
         let record = records[copy id]
