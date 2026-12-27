@@ -17,7 +17,7 @@ struct OperandTypeTests {
             }
             """
         let program = try lowered(source, seeing: standInPrelude)
-        let main = program.body(at: try #require(program.product.main).index)
+        let main = try program.body(of: "main.main()")
 
         // Read the Pair's second field.
         let somewhere = SourceCoordinate(line: 1, column: 1, offset: 0)

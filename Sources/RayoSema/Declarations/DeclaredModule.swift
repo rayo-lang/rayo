@@ -3,8 +3,9 @@ import RayoDiagnostics
 import RayoSource
 import RayoSyntax
 
-/// What a module declares: its laid-out types, its functions' signatures, its C functions and its `main`. It doesn't
-/// change once it is made, so every body checked against it sees the same declarations.
+/// What a module declares and sees: its laid-out types, its functions' signatures, its C functions and its `main`,
+/// beside what the prelude gives it. It doesn't change once it is made, so every body checked against it sees the
+/// same declarations.
 struct DeclaredModule {
     /// The machine the module is compiled for, which decides the branch each `static if` takes.
     let target: Target
@@ -15,7 +16,7 @@ struct DeclaredModule {
     /// The functions a call reaches by their names, in the order the module declares them.
     let calledByName: [FunctionID]
     /// What the module's names stand for, and the prelude's that it sees.
-    private(set) var declarations: Declarations
+    let declarations: Declarations
 
     /// The module's source, whose tokens an error may quote.
     private let source: ParsedModule
@@ -27,15 +28,15 @@ struct DeclaredModule {
     /// The functions the module declares, in the order of their IDs, from `firstFunction` on.
     private let functions: [DeclaredFunction]
 
-    /// Declares every function of the module whose types are `types`, numbering them from `firstFunction` on. A
-    /// library has no `main`.
+    /// Declares every function of the module whose types are `types`, which sees `prelude`, and numbers them after the
+    /// prelude's. A library has no `main`.
     init(
         declaring types: borrowing DeclaredTypes,
-        numberingFunctionsFrom firstFunction: consuming Int = 0,
+        beside prelude: borrowing ExportedDeclarations = .none,
         as kind: borrowing ProductKind? = nil,
     ) {
         // Declare the functions, reporting each that can't be.
-        let checker = DeclarationChecker(declaring: types, numberingFunctionsFrom: copy firstFunction, as: kind)
+        let checker = DeclarationChecker(declaring: types, beside: prelude, as: kind)
         declarations = checker.declarations
         functions = checker.functions
         calledByName = checker.calledByName
@@ -46,7 +47,7 @@ struct DeclaredModule {
         source = types.module
         target = types.target
         topLevel = types.topLevel
-        self.firstFunction = firstFunction
+        firstFunction = prelude.nextFunctionIndex
     }
 
     /// The module's name.
@@ -70,31 +71,6 @@ struct DeclaredModule {
     /// Whether the declaration of the function `id` failed.
     func hasFailed(_ id: borrowing FunctionID) -> Bool {
         declarations.hasFailed(id, declaredAs: self[copy id].signature)
-    }
-
-    /// The module as its bodies see it beside `prelude`: with the prelude's functions, where the module's own types
-    /// and functions leave them free, and the members of its types.
-    ///
-    /// Reports each C function that the prelude declares with other types. Both are one C symbol, which takes one set
-    /// of types, so the module's fails, and the calls of its name report nothing more.
-    func seeing(_ prelude: borrowing ExportedDeclarations, reporting errors: borrowing ErrorList) -> DeclaredModule {
-        // Add what the prelude declares.
-        var module = self
-        module.declarations.declarePrelude(prelude)
-
-        // A C symbol takes one set of types.
-        for (name, own) in cFunctions {
-            // Skip a function that the prelude doesn't declare, or declares with the same types.
-            guard let other = prelude.cFunctions[name], !own.signature.agreesOnCTypes(with: other.signature) else {
-                continue
-            }
-
-            // Report it, and fail the module's declaration.
-            let code = ErrorCode.cSymbolDeclaredByPrelude(name: name, declaration: other.spelling)
-            errors.report(code, at: own.declaration.identifier.location)
-            module.declarations.reject(own.signature)
-        }
-        return module
     }
 
     /// Reports a missing `main`, unless an earlier error could have hidden its declaration.

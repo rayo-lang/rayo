@@ -8,13 +8,14 @@ import RayoSyntax
 struct Declarations {
     /// Finds the types that signatures and bodies write, among the module's laid out types and the prelude's.
     private let resolver: TypeResolver<NamedTypes>
-    private var functions: [String: [Signature]] = [:]
+    /// The functions a call may reach, by name.
+    private var functions: [String: Overloads]
     /// What the body of each struct and enum declares, the prelude's among them.
-    private(set) var members: [StructID: DeclaredMembers] = [:]
+    private(set) var members: [StructID: DeclaredMembers]
     /// The primary initializer of each struct that can be laid out, the prelude's among them.
-    private(set) var primaryInitializers: [StructID: Signature] = [:]
-    /// The names of the functions whose declarations failed, whose uses report nothing more.
-    private var failedFunctions: Set<String> = []
+    private(set) var primaryInitializers: [StructID: Signature]
+    /// The names of the functions whose declarations failed, whose uses report nothing more, the prelude's among them.
+    private(set) var failedFunctions: Set<String>
     /// The functions that fail though each of their types is known, as a second C function of one symbol does.
     private var rejectedFunctions: Set<FunctionID> = []
 
@@ -23,19 +24,25 @@ struct Declarations {
         resolver.types
     }
 
-    /// The declarations of a module whose types `resolver` finds, holding none of its functions yet.
-    init(resolver: consuming TypeResolver<NamedTypes>) {
+    /// The declarations of a module that sees `prelude` and whose types `resolver` finds, holding none of its own
+    /// functions yet.
+    init(resolver: consuming TypeResolver<NamedTypes>, seeing prelude: borrowing ExportedDeclarations) {
+        // A value of a prelude type has its members even where the module shadows the type's name.
+        members = prelude.members
+        primaryInitializers = prelude.primaryInitializers
+
+        // A type of the module shadows every prelude function of its name.
+        let isVisible = { [resolver] (name: String) in resolver.kind(of: name) != .type }
+        let visible = prelude.functions.filter { isVisible($0.name) }
+        functions = Dictionary(grouping: visible, by: \.name).mapValues { Overloads(ofPrelude: $0) }
+        failedFunctions = prelude.failedFunctions.filter(isVisible)
         self.resolver = resolver
     }
 
-    /// Declares `signature`, unless a function with its name, labels and parameter types is declared already, and
-    /// returns whether it did.
+    /// Declares `signature`, a function of the module, unless another of the module's has its name, labels and
+    /// parameter types, and returns whether it did.
     mutating func declare(_ signature: Signature) -> Bool {
-        guard let declared = Self.adding(signature, to: functions[signature.name, default: []]) else {
-            return false
-        }
-        functions[signature.name] = declared
-        return true
+        functions[signature.name, default: Overloads(ofPrelude: [])].declare(signature)
     }
 
     /// Declares `enumCase` as a case of the enum `id`.
@@ -51,12 +58,6 @@ struct Declarations {
         of id: consuming StructID,
     ) -> Bool {
         members[id, default: DeclaredMembers()].declareStatic(signature, named: name)
-    }
-
-    /// `others`, functions of one name, with `signature` added, or nil where one of them takes arguments with the
-    /// labels and parameter types it takes, so no call could tell the two apart.
-    private static func adding(_ signature: Signature, to others: [Signature]) -> [Signature]? {
-        others.contains { $0.takesArguments(like: signature) } ? nil : others + [signature]
     }
 
     /// Declares `signature` as the method `name` of the struct or enum `id`, and returns nil, unless a method declared
@@ -111,27 +112,15 @@ struct Declarations {
         primaryInitializers[id] = initializer
     }
 
-    /// Declares the prelude's functions, except those the module's own declarations shadow, and the members of its
-    /// types, which a value of a type has even where the module shadows the type's name.
-    mutating func declarePrelude(_ prelude: borrowing ExportedDeclarations) {
-        // A type of the module shadows every prelude function of its name. A function of the module shadows only the
-        // one it takes arguments like, which `declare` leaves out, and overloads the rest.
-        for signature in prelude.functions where kind(of: signature.name) != .type {
-            _ = declare(signature)
-        }
-
-        // No type of the module has the ID of one of the prelude's.
-        members.merge(prelude.members) { own, _ in own }
-        primaryInitializers.merge(prelude.primaryInitializers) { own, _ in own }
-    }
-
     /// The kind of the module's declarations that `name` belongs to, nil when no type or function of the module has it.
     func kind(of name: borrowing String) -> TopLevelNames.Kind? {
         resolver.kind(of: copy name)
     }
 
+    /// The functions called `name` that a call may reach, the module's own first. One of them shadows the prelude's
+    /// that it takes arguments like, and overloads the rest.
     func functions(named name: String) -> [Signature] {
-        functions[name, default: []]
+        functions[name]?.reachable ?? []
     }
 
     /// The primary initializer of the struct `id`, which must be laid out.

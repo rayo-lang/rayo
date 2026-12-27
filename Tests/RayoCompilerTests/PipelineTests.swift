@@ -172,12 +172,11 @@ struct PipelineTests {
     // A function of the prelude that the module doesn't call is dropped before the stages after checking, so the
     // program calls `f`.
     @Test(arguments: [
-        // The prelude's `f` fails to declare, so the program's call of it names nothing.
-        ("func f() {", """
-            a.rayo:2:5: error[E0206]: 'f' isn't declared
-            std/prelude.rayo:1:11: error[E0111]: expected '}' to close the block, found the end of the file
-
-            """),
+        // The prelude's `f` fails to declare, so the program's call of it reports nothing more.
+        (
+            "func f() {",
+            "std/prelude.rayo:1:11: error[E0111]: expected '}' to close the block, found the end of the file\n",
+        ),
         ("func f() {\n    let flag: Bool = 1\n}", "std/prelude.rayo:2:22: error[E0213]: expected Bool, found Int\n"),
         ("func f() {\n    var x = 1\n    x = 2\n}", """
             std/prelude.rayo:2:9: error[E0308]: the value assigned to 'x' is never read
@@ -255,7 +254,7 @@ struct PipelineTests {
     // `unused` alone calls `print`, so ownership checking sees `print` and the emitter doesn't.
     @Test(arguments: [
         (ProductKind.executable, ["main.main()", "main.used()"]),
-        (.library, ["main.main()", "main.used()", "main.unused()", "std.print(_: Int)"]),
+        (.library, ["std.print(_: Int)", "main.main()", "main.used()", "main.unused()"]),
     ])
     func `the emitter is handed the functions that the product reaches`(
         kind: ProductKind,

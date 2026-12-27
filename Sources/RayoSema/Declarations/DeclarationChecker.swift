@@ -11,6 +11,8 @@ struct DeclarationChecker: ~Copyable {
     private let allowsEntryPoint: Bool
     /// The ID of the module's first function.
     private let firstFunction: Int
+    /// The C functions that the prelude declares, by name.
+    private let preludeCFunctions: [String: CFunction]
 
     /// What the module's names stand for, as far as its functions are declared.
     private(set) var declarations: Declarations
@@ -24,18 +26,20 @@ struct DeclarationChecker: ~Copyable {
     private(set) var cFunctions: [String: CFunction] = [:]
 
     /// Declares every function of the module whose types are `types`, which are laid out before any function is
-    /// declared, since a signature's types must be. Numbers the functions from `firstFunction` on.
+    /// declared, since a signature's types must be. The module sees `prelude`, whose functions its own are numbered
+    /// after.
     init(
         declaring types: borrowing DeclaredTypes,
-        numberingFunctionsFrom firstFunction: consuming Int,
+        beside prelude: borrowing ExportedDeclarations,
         as kind: borrowing ProductKind?,
     ) {
         // Go on from the module's types.
         errors = types.errors
         topLevel = types.topLevel
-        declarations = Declarations(resolver: types.resolver)
+        declarations = Declarations(resolver: types.resolver, seeing: prelude)
         allowsEntryPoint = copy kind != .library
-        self.firstFunction = firstFunction
+        firstFunction = prelude.nextFunctionIndex
+        preludeCFunctions = prelude.cFunctions
 
         // A function that failed is declared before any other, so every use of its name finds it.
         declareFailedFunctions()
@@ -390,8 +394,8 @@ struct DeclarationChecker: ~Copyable {
     }
 
     /// Declares `function`, a C function that only `unsafe` code calls. Reports the name `_`, a language other than C,
-    /// a parameter or a result that C can't pass, and a C function whose name another has, since both would be one C
-    /// symbol.
+    /// a parameter or a result that C can't pass, a C function whose name another has, since both would be one C
+    /// symbol, and one that the prelude declares with other types, since a C symbol takes one set of them.
     private mutating func declareExternal(_ function: borrowing FuncDecl, language: borrowing Identifier) {
         // A function named `_` is reported, and declares no name.
         let isNamed = errors.isNaming(function.name, at: function.identifier.location)
@@ -436,6 +440,13 @@ struct DeclarationChecker: ~Copyable {
         // Record it by its C symbol, and declare its name for calls.
         cFunctions[function.name] = CFunction(id: id, signature: signature, declaration: copy function)
         _ = declare(signature, at: function.identifier.location)
+
+        // One whose types the prelude's of the symbol doesn't share is reported, and fails.
+        if let other = preludeCFunctions[function.name], !signature.agreesOnCTypes(with: other.signature) {
+            let code = ErrorCode.cSymbolDeclaredByPrelude(name: function.name, declaration: other.spelling)
+            errors.report(code, at: function.identifier.location)
+            declarations.reject(signature)
+        }
     }
 
     /// Declares the function `signature` describes, whose name the source writes at `nameRange`, and returns whether
