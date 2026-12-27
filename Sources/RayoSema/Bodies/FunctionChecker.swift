@@ -5,7 +5,7 @@ import RayoSyntax
 
 /// Checks the bodies of the functions that a module declares, each once, when something first asks what it gives: a
 /// call whose result type it gives, or the check of every function.
-final class FunctionChecker {
+struct FunctionChecker {
     /// The module that declares the functions, as their bodies see it.
     let module: DeclaredModule
     /// What the module's checks report, and what is known of each body so far.

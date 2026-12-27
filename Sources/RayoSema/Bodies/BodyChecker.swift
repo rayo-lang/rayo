@@ -10,7 +10,11 @@ struct BodyChecker {
     /// A checker of the body of `function`, which `signature` declares, with a method's `self` and the parameters as
     /// its first locals, reporting what in them can't be declared. `functions` checks the bodies of the module's
     /// functions, for the calls in this one.
-    init(functions: FunctionChecker, function: FuncDecl, declaredAs signature: Signature) {
+    init(
+        functions: consuming FunctionChecker,
+        function: consuming FuncDecl,
+        declaredAs signature: consuming Signature,
+    ) {
         // Give the body names and a reachability of its own, which every checker it builds shares.
         let names = NameScopes(
             module: functions.module,

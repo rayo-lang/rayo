@@ -21,7 +21,9 @@ struct ExpressionChecker {
     }
 
     /// Where the check reports what it finds.
-    var errors: ErrorList { functions.errors }
+    var errors: ErrorList {
+        borrow { functions.errors }
+    }
 
     /// A checker of the expressions in the body of a loop that the code being checked holds.
     var insideLoop: ExpressionChecker {

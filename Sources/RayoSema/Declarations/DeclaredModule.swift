@@ -54,7 +54,9 @@ struct DeclaredModule {
     }
 
     /// The module's name.
-    var name: ModuleName { source.name }
+    var name: ModuleName {
+        borrow { source.name }
+    }
 
     /// The IDs of the functions the module declares, in order.
     var functionIDs: [FunctionID] {

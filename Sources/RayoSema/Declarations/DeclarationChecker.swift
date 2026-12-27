@@ -282,7 +282,7 @@ struct DeclarationChecker: ~Copyable {
             result: declaredResult(of: function, id, insideBodyOf: owner),
             namespace: copy namespace,
         )
-        functions.append(DeclaredFunction(signature: signature, kind: .function(function)))
+        functions.append(DeclaredFunction(signature: signature, kind: .function(copy function)))
 
         // A function named `_` is reported, and no call reaches it.
         guard errors.isNaming(function.name, at: function.identifier.location) else {
