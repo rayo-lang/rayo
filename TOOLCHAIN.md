@@ -72,7 +72,7 @@ python3 scripts/check_imports.py
 
 ## Benchmark it
 
-The benchmark runner builds a release `rayoc` with counters around `Compiler.run`. Instructions and elapsed time start after argument parsing and end before the CLI prints its output. They include reading the source files, creating the compiler thread and producing the requested result. Peak memory covers the whole process up to that point.
+The benchmark runner builds a release `rayoc` with counters around `Compiler.run`. The count of instructions starts after argument parsing and ends before the CLI prints its output. It includes reading the source files, creating the compiler thread and producing the requested result. Peak memory covers the whole process up to that point.
 
 Run benchmarks on demand from the repository root. CI runs the benchmark script’s unit tests only.
 
@@ -102,7 +102,7 @@ The default sizes are 200, 400, 800 and 1600. Each size sets M. Straight lines a
 
 The system counter takes the median of three runs. On macOS it reads process instruction counts. On Linux it uses a hardware counter inherited by the compiler thread.
 
-On Linux, `--counter valgrind` uses Cachegrind with instrumentation enabled only during compilation. Install Valgrind with its Cachegrind headers. The runner measures elapsed time and peak memory separately outside Valgrind. The example uses smaller workloads because instrumentation takes longer.
+On Linux, `--counter valgrind` uses Cachegrind with instrumentation enabled only during compilation. Install Valgrind with its Cachegrind headers. The runner measures peak memory separately outside Valgrind. The example uses smaller workloads because instrumentation takes longer.
 
 ```sh
 python3 Benchmarks/benchmark.py --counter valgrind --sizes 50,100,200 --stops parse,check,compile-debug

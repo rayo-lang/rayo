@@ -53,14 +53,13 @@ def nesting_levels(source):
     return deepest
 
 
-def measures(instructions, memory, seconds=1.0):
-    return {'instructions': instructions, 'peak_memory_bytes': memory, 'wall_seconds': seconds}
+def measures(instructions, memory):
+    return {'instructions': instructions, 'peak_memory_bytes': memory}
 
 
 class MeasuresTests(unittest.TestCase):
-    def test_only_the_pipeline_supplies_instructions_and_elapsed_time(self):
-        self.assertEqual(pipeline_measures('rayoc-pipeline 132000 1250000 40322368\n'),
-                         measures(132000, 40322368, 0.00125))
+    def test_only_the_pipeline_supplies_instructions_and_peak_memory(self):
+        self.assertEqual(pipeline_measures('rayoc-pipeline 132000 40322368\n'), measures(132000, 40322368))
 
     def test_a_build_without_pipeline_counters_cannot_supply_a_measurement(self):
         with self.assertRaisesRegex(ValueError, 'pipeline'):
@@ -71,14 +70,14 @@ class MeasuresTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'pipeline'):
                 valgrind_measures(['rayoc'], '.')
 
-    def test_valgrind_uses_native_time_and_memory_alongside_pipeline_instructions(self):
-        runs = [measures(None, 5000, 3), measures(None, 1000, 0.002)]
+    def test_valgrind_uses_native_memory_alongside_pipeline_instructions(self):
+        runs = [measures(None, 5000), measures(None, 1000)]
         with mock.patch('benchmark.system_measures', side_effect=runs), \
                 mock.patch('benchmark.read', return_value=CACHEGRIND_OUT):
-            self.assertEqual(valgrind_measures(['rayoc'], '.'), measures(2647118212, 1000, 0.002))
+            self.assertEqual(valgrind_measures(['rayoc'], '.'), measures(2647118212, 1000))
 
     def test_an_unavailable_hardware_counter_is_not_a_zero_cost_compile(self):
-        self.assertEqual(pipeline_measures('rayoc-pipeline 0 500000 3000\n'), measures(None, 3000, 0.0005))
+        self.assertEqual(pipeline_measures('rayoc-pipeline 0 3000\n'), measures(None, 3000))
 
     def test_cachegrind_gives_the_instructions_it_counted_in_its_summary(self):
         self.assertEqual(cachegrind_instructions(CACHEGRIND_OUT), 2647118212)
@@ -128,7 +127,7 @@ class FailedProgramTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             rayoc = os.path.join(directory, 'rayoc')
             with open(rayoc, 'w', encoding='utf-8') as f:
-                f.write(f'#!/bin/sh\necho rayoc-pipeline 1 2 3 >&2\nexit {exit_status}\n')
+                f.write(f'#!/bin/sh\necho rayoc-pipeline 1 2 >&2\nexit {exit_status}\n')
             os.chmod(rayoc, 0o755)
             with contextlib.redirect_stdout(io.StringIO()):
                 return list(measure_all(rayoc, [program], parse_arguments(['--runs', '1'])))
@@ -154,9 +153,9 @@ class RegressionTests(unittest.TestCase):
             'check/loops-200: instructions rose 5.1%, past 5.0%',
         ])
 
-    def test_memory_and_wall_time_fall_within_any_rise_and_instructions_within_a_rise_to_the_threshold(self):
-        baseline = {'check/loops-200': measures(1000, 1000, seconds=1.0)}
-        current = {'check/loops-200': measures(1050, 9000, seconds=9.0)}
+    def test_memory_falls_within_any_rise_and_instructions_within_a_rise_to_the_threshold(self):
+        baseline = {'check/loops-200': measures(1000, 1000)}
+        current = {'check/loops-200': measures(1050, 9000)}
 
         self.assertEqual(regressions(baseline, current, threshold=5.0), [])
 
@@ -196,33 +195,33 @@ def baseline_of(results):
 
 class SummaryTests(unittest.TestCase):
     def test_a_summary_tables_each_benchmark(self):
-        results = {'check/loops-200': measures(2647118212, 40322368, seconds=0.152)}
+        results = {'check/loops-200': measures(2647118212, 40322368)}
 
         self.assertEqual(summary(results, 'rayoc at 1a2b3c4d'), '''\
 ### Benchmarks of rayoc at 1a2b3c4d
 
-Instructions and wall time cover Compiler.run. Peak memory covers the process through that call.
+Instructions cover Compiler.run. Peak memory covers the process through that call.
 
-| Benchmark | Instructions | Peak memory | Wall time |
-| --- | ---: | ---: | ---: |
-| check/loops-200 | 2,647 M | 38.5 MiB | 152 ms |
+| Benchmark | Instructions | Peak memory |
+| --- | ---: | ---: |
+| check/loops-200 | 2,647 M | 38.5 MiB |
 ''')
 
     def test_a_summary_with_a_baseline_gives_each_change_from_it_and_lists_each_measure_that_rose(self):
-        baseline = baseline_of({'check/loops-200': measures(1000, 2000, seconds=0.2)})
-        results = {'check/loops-200': measures(1100, 1990, seconds=0.3), 'check/loops-400': measures(2000, 4000)}
+        baseline = baseline_of({'check/loops-200': measures(1000, 2000)})
+        results = {'check/loops-200': measures(1100, 1990), 'check/loops-400': measures(2000, 4000)}
 
         self.assertEqual(summary(results, 'rayoc at 1a2b3c4d', baseline, ['check/loops-200: rose']), '''\
 ### Benchmarks of rayoc at 1a2b3c4d
 
-Instructions and wall time cover Compiler.run. Peak memory covers the process through that call.
+Instructions cover Compiler.run. Peak memory covers the process through that call.
 
 Compared with the baseline 2042c3c1 (main), measured 2026-11-23T10:00:00+00:00 on Apple M3 Pro.
 
-| Benchmark | Instructions | Change | Peak memory | Change | Wall time | Wall time of the baseline |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| check/loops-200 | 0 M | +10.00% | 0.0 MiB | -0.50% | 300 ms | 200 ms |
-| check/loops-400 | 0 M | - | 0.0 MiB | - | 1,000 ms | - |
+| Benchmark | Instructions | Change | Peak memory | Change |
+| --- | ---: | ---: | ---: | ---: |
+| check/loops-200 | 0 M | +10.00% | 0.0 MiB | -0.50% |
+| check/loops-400 | 0 M | - | 0.0 MiB | - |
 
 These rose past the threshold:
 
@@ -232,8 +231,8 @@ These rose past the threshold:
     def test_a_summary_of_instructions_valgrind_counted_says_so(self):
         results = {'check/loops-200': measures(2647118212, 40322368)}
 
-        self.assertIn("\nCachegrind counts instructions inside Compiler.run. A native run supplies pipeline time "
-                      "and process peak memory.\n",
+        self.assertIn("\nCachegrind counts instructions inside Compiler.run. A native run supplies process peak "
+                      "memory.\n",
                       summary(results, 'rayoc', counter='valgrind'))
 
     def test_a_summary_with_a_baseline_says_where_nothing_rose(self):
