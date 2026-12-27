@@ -26,7 +26,7 @@ enum UnusedValueChecker {
                 effects: copy effects,
                 knowing: copy accesses
             )
-        return unreadParameters(in: places, uses: uses) + body.blocks.indices.flatMap { index in
+        return unreadParameters(in: places, uses: uses, accesses: accesses) + body.blocks.indices.flatMap { index in
             let block = BlockID(index: index)
             let stores = unreadStores(in: block, of: places, effects: effects[block], uses: uses, accesses: accesses)
             guard let addressedAt else {
@@ -38,10 +38,11 @@ enum UnusedValueChecker {
 
     /// The parameters whose values the function's entry stores and no code reads, each reported where the source
     /// declares it, naming the statement that drops it, in the body whose places `places` gives the types of, where
-    /// `uses` says what code reads after each of its points.
+    /// `uses` says what code reads after each of its points, and `accesses` are the body's.
     private static func unreadParameters(
         in places: borrowing PlaceTypes,
         uses: borrowing DataflowResults<AccessUseState>,
+        accesses: borrowing BodyAccesses,
     ) -> [Diagnostic] {
         // What code reads from the entry on, which every path through the function starts at, is the state at the
         // first point of the first block.
@@ -53,9 +54,9 @@ enum UnusedValueChecker {
             }
             unread = body.locals.indices.compactMap { index in
                 // Keep only a parameter whose stored value no code reads.
+                let place = Place(root: .local(LocalID(index: index)))
                 guard case .source(let name, .parameter(let convention), let type, let range) = body.locals[index],
-                      convention.isStoredAtEntry, !state.values.reads(Place(root: .local(LocalID(index: index))))
-                else {
+                      convention.isStoredAtEntry, !state.values.reads(place, in: accesses) else {
                     return nil
                 }
 
@@ -114,7 +115,7 @@ enum UnusedValueChecker {
         }
         // A store that some code reads leaves nothing to report, and nor does one that a pointer may lead to.
         let holders = accesses.holders(of: destination.place)
-        guard !uses.values.reads(destination.place), !holders.includePointee else {
+        guard !uses.values.reads(destination.place, in: accesses), !holders.includePointee else {
             return nil
         }
         // Lowering reads each temporary it writes, and a statement uses its subject whether or not its code reads it.

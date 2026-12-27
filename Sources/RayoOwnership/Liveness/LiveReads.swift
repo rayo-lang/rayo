@@ -1,92 +1,276 @@
 import RayoCheckedModule
 import RayoIR
 
-/// Reads that some code makes later, at a point.
+/// Reads that some code makes later, at a point, whatever path led to it.
+///
+/// The reads lie by the root they start from, so that a store or a declaration changes only the reads of its own root,
+/// and the states of a function's blocks share the rest.
 struct LiveReads: Equatable {
-    /// The places whose values some code reads later, each but the elements that stores replace before every read,
-    /// by the root they start from, so that a store or a declaration changes only the reads of its own root. Each place
-    /// keeps one read, which stands for the reads on every path, so the reads grow with the places a function names
-    /// and not with its paths. A root is left out where its reads are its `defaultReads`.
-    private var live: [PlaceRoot: [Place: LiveRead]] = [:]
-    /// Whether some path from the point leaves the function, which ends every reference still in use.
-    var leavesFunction = false
+    /// The reads of places in each local, indexed by `LocalID`.
+    private var locals: PersistentArray<RootReads>
+    /// The reads of places in what each reference names, indexed by the reference's `LocalID`; nil where they are the
+    /// reads that a place left out has.
+    private var referents: PersistentArray<RootReads?>
+    /// The references whose own values some code reads later. Only a reference's value depends on an access.
+    private(set) var readReferences: Set<LocalID> = []
+    /// Whether each local is a reference, indexed by `LocalID`.
+    private let isReference: [Bool]
+    /// Whether some path from the point leaves the function, which ends every reference still in use. The place that a
+    /// reference names is read whole from there on.
+    private var leavesFunction = false
+
+    /// No reads, in `body`.
+    init(in body: borrowing IRBody) {
+        locals = PersistentArray(Array(repeating: .none, count: body.locals.count))
+        referents = PersistentArray(Array(repeating: nil, count: body.locals.count))
+        isReference = body.locals.map(\.isReference)
+    }
 
     func merged(with other: borrowing LiveReads) -> LiveReads {
+        // What one side reads of a local joins what the other does.
         var merged = self
         merged.leavesFunction = leavesFunction || other.leavesFunction
-
-        // What one side reads of a local joins what the other does.
-        for (root, reads) in other.live where !root.isReferent {
-            for read in reads.values {
-                merged.add(read)
-            }
-        }
+        merged.readReferences.formUnion(other.readReferences)
+        merged.locals = locals.merged(with: other.locals) { $0.merged(with: $1) }
 
         // Either side may leave out a place that a reference names and still read it.
-        let referents = live.keys.filter(\.isReferent) + other.live.keys.filter(\.isReferent)
-        for root in referents {
-            merged.setReads(from: root, to: reads(from: root))
-            for read in other.reads(from: root).values {
-                merged.add(read)
+        let (leaves, otherLeaves) = (leavesFunction, other.leavesFunction)
+        merged.referents = referents.merged(with: other.referents) { reads, otherReads in
+            // A place that one side reads whole is read whole, as one left out is once a side leaves the function.
+            if (reads == nil && leaves) || (otherReads == nil && otherLeaves) {
+                return nil
             }
+            let both = (reads ?? .none).merged(with: otherReads ?? .none)
+            return (leaves || otherLeaves ? both.isWhole : both.isEmpty) ? nil : both
         }
         return merged
     }
 
     /// Whether some read may reach the value that a store to `place`, a place at no pointer's address, leaves there.
     func reach(_ place: borrowing Place) -> Bool {
-        reads(from: place.root).values.contains { $0.mayReach(place) }
+        reads(from: place.root).reach(place)
     }
 
-    /// The locals holding a value, in whole or in part, that some code reads later.
-    var locals: [LocalID] {
-        live.keys.compactMap { root in
-            guard case .local(let local) = root else {
-                return nil
-            }
-            return local
-        }
+    /// Reads the place that each reference still in use names whole, as leaving the function does.
+    mutating func leaveFunction() {
+        leavesFunction = true
     }
 
     /// Adds a read of the value at `place`, every part of it included.
-    mutating func addRead(of place: consuming Place) {
-        add(LiveRead(place: place))
+    mutating func addRead(of place: borrowing Place) {
+        change(place.root) { [place = copy place] in $0.addRead(of: place) }
     }
 
-    /// Forgets the reads from `root`, whose reads become its default ones.
+    /// Adds `reads`, those of the place that one branch gave a reference.
+    mutating func add(_ reads: borrowing BranchReads) {
+        for (root, added) in reads.byRoot {
+            change(root) { $0 = $0.merged(with: added) }
+        }
+    }
+
+    /// Forgets the reads from `root`, whose reads become those of a place left out.
     mutating func forget(_ root: consuming PlaceRoot) {
-        live[root] = nil
+        switch root {
+        case .local(let local):
+            locals[local.index] = .none
+            readReferences.remove(local)
+        case .referent(let reference):
+            referents[reference.index] = nil
+        case .pointee:
+            break
+        }
     }
 
     /// Leaves what `stored` held before a store to it unread by any code after the store.
-    mutating func assign(_ stored: consuming Place, in places: borrowing PlaceTypes) {
-        // A store at a pointer's address leaves every value the state tracks as it is.
-        let root = stored.root
-        if case .pointee = root {
+    mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
+        change(stored.root) { $0.assign(stored, in: places) }
+    }
+
+    /// The later reads from `root`.
+    private func reads(from root: consuming PlaceRoot) -> RootReads {
+        switch root {
+        case .local(let local):
+            locals[local.index]
+        // The place that a reference names is left out where nothing reads it, or where leaving the function does.
+        case .referent(let reference):
+            referents[reference.index] ?? (leavesFunction ? .whole : .none)
+        case .pointee:
+            .none
+        }
+    }
+
+    /// Makes `change` to the later reads from `root`. The state tracks no value at a pointer's address.
+    private mutating func change(_ root: borrowing PlaceRoot, _ change: borrowing (inout RootReads) -> Void) {
+        // Change what is read now.
+        var reads = reads(from: copy root)
+        change(&reads)
+
+        // Keep it, and leave out a place that is read as one left out is.
+        switch copy root {
+        case .local(let local):
+            locals[local.index] = reads
+            guard isReference[local.index] else {
+                break
+            }
+            if reads.isEmpty {
+                readReferences.remove(local)
+            } else {
+                readReferences.insert(local)
+            }
+        case .referent(let reference):
+            referents[reference.index] = (leavesFunction ? reads.isWhole : reads.isEmpty) ? nil : reads
+        case .pointee:
+            break
+        }
+    }
+}
+
+/// Reads that some code makes later of the place that one branch gave a reference. They start from few roots.
+struct BranchReads: Equatable {
+    /// The reads from each root, and none for a root left out.
+    private(set) var byRoot: [PlaceRoot: RootReads] = [:]
+
+    func merged(with other: borrowing BranchReads) -> BranchReads {
+        var merged = self
+        merged.byRoot.merge(other.byRoot) { $0.merged(with: $1) }
+        return merged
+    }
+
+    /// Whether some read may reach the value that a store to `place` leaves there.
+    func reach(_ place: borrowing Place) -> Bool {
+        byRoot[place.root]?.reach(place) ?? false
+    }
+
+    /// Whether some read is of a value that `local` holds, in whole or in part.
+    func reads(_ local: consuming LocalID) -> Bool {
+        byRoot[.local(local)]?.isEmpty == false
+    }
+
+    /// Adds a read of the value at `place`, every part of it included. The state tracks no value at a pointer's
+    /// address.
+    mutating func addRead(of place: consuming Place) {
+        if case .pointee = place.root {
             return
         }
-        // A store to an element at an index a local holds doesn't say which element it replaces, and a loop may store
-        // a new index in that local before the next read through it, so the store leaves every value live.
-        guard stored.indexLocals.isEmpty else {
+        byRoot[place.root, default: .none].addRead(of: place)
+    }
+
+    /// Forgets the reads from `root`.
+    mutating func forget(_ root: borrowing PlaceRoot) {
+        byRoot[copy root] = nil
+    }
+
+    /// Leaves what `stored` held before a store to it unread by any code after the store.
+    mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
+        byRoot[stored.root]?.assign(stored, in: places)
+    }
+}
+
+/// The later reads of the places from one root: those whose values some code reads, each but the elements that stores
+/// replace before every read. Each place keeps one read, which stands for the reads on every path, so the reads grow
+/// with the places a function names and not with its paths.
+struct RootReads: Equatable {
+    /// Whether some read is of all of the root, which covers the reads of its parts. Most locals are read so.
+    private(set) var isWhole = false
+    /// The other reads, by the place each reads; none where the root is read whole.
+    private var parts: [Place: LiveRead] = [:]
+
+    /// No reads.
+    static var none: RootReads { RootReads() }
+    /// A read of all of the root.
+    static var whole: RootReads { RootReads(isWhole: true) }
+
+    /// Whether there are no reads.
+    var isEmpty: Bool { !isWhole && parts.isEmpty }
+
+    func merged(with other: borrowing RootReads) -> RootReads {
+        // A read of all of the root covers the other side's reads.
+        if isWhole || other.isWhole {
+            return .whole
+        }
+
+        // Join the reads of the parts.
+        var merged = self
+        for read in other.parts.values {
+            merged.add(read)
+        }
+        return merged
+    }
+
+    /// Whether some read may reach the value that a store to `place`, a place from the root, leaves there.
+    func reach(_ place: borrowing Place) -> Bool {
+        isWhole || parts.values.contains { $0.mayReach(place) }
+    }
+
+    /// Adds a read of the value at `place`, a place from the root, every part of it included.
+    mutating func addRead(of place: borrowing Place) {
+        add(LiveRead(place: copy place))
+    }
+
+    /// Adds `incoming`, a read from the root.
+    private mutating func add(_ incoming: consuming LiveRead) {
+        // A read of all of the root covers the reads of its parts.
+        let read = consume incoming
+        guard !isWhole else {
+            return
+        }
+        guard !read.place.steps.isEmpty || !read.skippedElements.isEmpty else {
+            self = .whole
             return
         }
 
+        // A read of the same place already there comes to cover both, and skips only the elements that both skip.
+        guard var both = parts[read.place] else {
+            parts[read.place] = read
+            return
+        }
+        both.cover(read)
+        if both.place.steps.isEmpty, both.skippedElements.isEmpty {
+            self = .whole
+        } else {
+            parts[both.place] = both
+        }
+    }
+
+    /// Leaves what `stored` held before a store to it unread by any code after the store.
+    mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
+        // Nothing read leaves nothing to change. A store to an element at an index a local holds doesn't say which
+        // element it replaces, and a loop may store a new index in that local before the next read through it, so the
+        // store leaves every value live.
+        guard !isEmpty, stored.indexLocals.isEmpty else {
+            return
+        }
+
+        // A store to all of the root replaces every value.
+        guard !stored.steps.isEmpty else {
+            self = .none
+            return
+        }
+
+        // A read of all of the root is one that a store to a part narrows.
+        if isWhole {
+            let whole = Place(root: stored.root)
+            isWhole = false
+            parts = [whole: LiveRead(place: whole)]
+        }
+
         // The store replaces the place's value, and the values of the parts inside it.
-        removeReads(from: root) { stored.mustContain($0.place) }
-        narrowHolders(of: stored, of: places)
+        parts = parts.filter { !stored.mustContain($0.value.place) }
+        narrowHolders(of: copy stored, of: places)
     }
 
     /// Narrows each live read of a place that holds `stored` inside it to the parts beside the path down to `stored`,
     /// at each level, since a store to `stored` leaves only their values for that read.
     private mutating func narrowHolders(of stored: consuming Place, of places: borrowing PlaceTypes) {
         // A read that already skips the element `stored` lies in leaves it to a later store, and stays as it is.
-        let isHolder = { (read: LiveRead) in read.place.mustContain(stored) && read.mayReach(stored) }
-        let root = stored.root
-        let holders = reads(from: root).values.filter(isHolder)
+        let isHolder = { [stored = copy stored] (read: LiveRead) in
+            read.place.mustContain(stored) && read.mayReach(stored)
+        }
+        let holders = parts.values.filter(isHolder)
 
         // Every holder leaves before any narrowed read joins the read live at its place, since a holder still live
         // there would cover the elements the narrowed read skips.
-        removeReads(from: root, where: isHolder)
+        parts = parts.filter { !isHolder($0.value) }
 
         for holder in holders {
             // The holder keeps what it reads beside the path, and so does each level below it, read whole until now.
@@ -137,74 +321,6 @@ struct LiveReads: Equatable {
         // No step leads into any other value.
         case .scalar, .void, .pointer:
             preconditionFailure("a store replaces a part of a value that has none")
-        }
-    }
-
-    /// Adds `incoming`, unless it lies at a pointer's address, to the reads from its root.
-    private mutating func add(_ incoming: consuming LiveRead) {
-        let read = consume incoming
-        let root = read.place.root
-        if case .pointee = root {
-            return
-        }
-
-        // A place whose whole counts as read has no part left to add.
-        if live[root] == nil, readsWholeByDefault(root) {
-            return
-        }
-
-        // A read of the same place already there comes to cover both, and skips only the elements that both skip.
-        live[root, default: [:]][read.place, default: read].cover(read)
-
-        // A read of the whole of what a reference names covers the reads of its parts.
-        let whole = Place(root: root)
-        if root.isReferent, let covering = live[root]?[whole], covering == LiveRead(place: whole) {
-            setReads(from: root, to: [whole: covering])
-        }
-    }
-
-    /// Removes the reads from `root` that `isRemoved` picks.
-    private mutating func removeReads(
-        from root: consuming PlaceRoot,
-        where isRemoved: borrowing (LiveRead) -> Bool
-    ) {
-        let kept = reads(from: copy root).filter { !isRemoved($0.value) }
-        setReads(from: root, to: kept)
-    }
-
-    /// The later reads from `root`, by the place each reads.
-    private func reads(from root: consuming PlaceRoot) -> [Place: LiveRead] {
-        live[root] ?? defaultReads(from: root)
-    }
-
-    /// Keeps `reads` as the later reads from `root`, and leaves the root out where they are its default ones.
-    private mutating func setReads(from root: borrowing PlaceRoot, to reads: consuming [Place: LiveRead]) {
-        live[root] = reads == defaultReads(from: root) ? nil : reads
-    }
-
-    /// Whether a root that the state leaves out is read whole, as the place a reference names is once the function
-    /// ends.
-    private func readsWholeByDefault(_ root: consuming PlaceRoot) -> Bool {
-        leavesFunction && root.isReferent
-    }
-
-    /// The later reads from a root that the state leaves out: of all of it, or none.
-    private func defaultReads(from root: borrowing PlaceRoot) -> [Place: LiveRead] {
-        guard readsWholeByDefault(copy root) else {
-            return [:]
-        }
-        let whole = Place(root: root)
-        return [whole: LiveRead(place: whole)]
-    }
-}
-
-private extension PlaceRoot {
-    /// Whether the root is the place that a reference names.
-    var isReferent: Bool {
-        if case .referent = self {
-            true
-        } else {
-            false
         }
     }
 }

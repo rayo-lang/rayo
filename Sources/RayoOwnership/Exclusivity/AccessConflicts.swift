@@ -29,10 +29,22 @@ struct AccessConflicts {
 
     let places: PlaceTypes
     let accesses: BodyAccesses
+    /// The accesses that a use may conflict with, which are all but those that only find a place.
+    private let conflictingAccesses: AccessSet
     /// The errors found so far.
     private(set) var errors: [Diagnostic] = []
 
     init(places: consuming PlaceTypes, accesses: consuming BodyAccesses) {
+        // Leave out the accesses that only find a place.
+        var conflicting = AccessSet(count: accesses.capacity)
+        for id in (0..<accesses.capacity).map(AccessID.init(index:)) {
+            if let access = accesses[id], access.kind != .locate {
+                conflicting.insert(id)
+            }
+        }
+        conflictingAccesses = conflicting
+
+        // Keep what names the places and leads through references.
         self.places = places
         self.accesses = accesses
     }
@@ -93,12 +105,13 @@ struct AccessConflicts {
         at range: consuming SourceLocation,
         against live: borrowing Set<AccessID>,
     ) {
-        // Most points have no access live, and nothing to check.
-        guard !live.isEmpty else {
+        // Most points have no access live that a use may conflict with, and nothing to check.
+        let conflicting = (copy live).filter { conflictingAccesses.contains($0) }.sorted()
+        guard !conflicting.isEmpty else {
             return
         }
         accesses.forEachReached(by: place, at: range) { reached in
-            check(copy reach, ofNamed: reached, against: live)
+            check(copy reach, ofNamed: reached, against: conflicting)
         }
     }
 
@@ -111,7 +124,7 @@ struct AccessConflicts {
     private mutating func check(
         _ reach: consuming Reach,
         ofNamed used: consuming ReachedPlace,
-        against live: borrowing Set<AccessID>,
+        against live: borrowing [AccessID],
     ) {
         // What a pointer leads to isn't tracked, so it conflicts with nothing.
         let place = used.place
@@ -121,7 +134,7 @@ struct AccessConflicts {
 
         // Gather the errors, each with the borrows that cause it.
         var conflicts = ConflictErrors()
-        for id in live.sorted() {
+        for id in copy live {
             // Find the access that is live.
             guard let held = accesses[id] else {
                 preconditionFailure("a\(id.index) is live, but nothing begins it")

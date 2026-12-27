@@ -23,8 +23,7 @@ struct AccessExtents {
 
     private let body: IRBody
     private let effects: BodyEffects
-    /// The body numbers its accesses below this.
-    private let accessCount: Int
+    private let accesses: BodyAccesses
     /// What code after each point uses, carried backward.
     private let uses: DataflowResults<AccessUseState>
     /// What each local's value depends on at each point, carried forward.
@@ -34,24 +33,35 @@ struct AccessExtents {
     /// Whether some statement makes a value in each local depend on an access, indexed by `LocalID`. A read of any
     /// other local keeps no access live.
     private let holdsDependentValue: [Bool]
+    /// The locals that hold such a value and that a reference which lowering adds may lead into, each with that
+    /// reference.
+    private let dependentLocalsInBranches: [(local: LocalID, reference: LocalID)]
 
     /// Combine later uses with the dependencies and access starts that reach each point.
     init(
         _ body: consuming IRBody,
         effects: consuming BodyEffects,
         uses: consuming DataflowResults<AccessUseState>,
-        accessCount: consuming Int
+        accesses: consuming BodyAccesses,
     ) {
         // Keep the inputs needed to compute liveness within each block.
         self.body = body
         self.effects = effects
         self.uses = uses
-        self.accessCount = accessCount
-        holdsDependentValue = Self.localsHoldingDependentValues(in: body)
+        let holdsDependentValue = Self.localsHoldingDependentValues(in: body)
+        dependentLocalsInBranches = body.locals.indices.map(LocalID.init(index:))
+            .filter { holdsDependentValue[$0.index] }
+            .flatMap { [accesses = copy accesses] local in
+                accesses.references(leadingTo: local)
+                    .filter { accesses.holders(of: Place(root: .referent(of: $0))).locals.contains(local) }
+                    .map { (local, $0) }
+            }
+        self.holdsDependentValue = holdsDependentValue
 
         // Trace which accesses each value depends on and which accesses have begun.
-        let dependencyEntry = DependencyState(entering: body, accessCount: accessCount)
-        let begunEntry = BegunAccessState(accessCount: accessCount)
+        let dependencyEntry = DependencyState(entering: body, accessCount: accesses.capacity)
+        let begunEntry = BegunAccessState(accessCount: accesses.capacity)
+        self.accesses = accesses
         dependencies = DataflowSolver.solve(
             from: dependencyEntry,
             through: copy body,
@@ -82,19 +92,25 @@ struct AccessExtents {
 
         // Walk back through what later code uses, keeping the accesses it uses and the locals it reads that may hold
         // a dependent value, before the block's first effect and after each of its effects.
-        var used = Array(repeating: LaterUses(accesses: [], readDependentLocals: []), count: states)
+        var used = Array(repeating: LaterUses(accesses: [], readReferences: []), count: states)
         let reached = uses.walkBetweenEffects(of: block) { effectsBefore, state in
-            let readDependentLocals = state.values.readLocals.filter { holdsDependentValue[$0.index] }
-            used[effectsBefore] = LaterUses(accesses: state.accesses.ids, readDependentLocals: readDependentLocals)
+            used[effectsBefore] = laterUses(in: state)
         }
         guard reached else {
             return nil
         }
 
         // Walk forward through what values depend on, which carries the uses to the accesses behind them.
-        var live = Array(repeating: Set<AccessID>(), count: states)
+        var live: [Set<AccessID>] = []
+        var previous: DependencyState?
         dependencies.walkBetweenEffects(of: block) { effectsBefore, state in
-            live[effectsBefore] = Self.live(using: used[effectsBefore], dependingOn: state)
+            // Most effects change neither the uses nor the dependencies, and so leave the same accesses live.
+            if let last = live.last, used[effectsBefore] == used[effectsBefore - 1], state == previous {
+                live.append(last)
+            } else {
+                live.append(self.live(using: used[effectsBefore], dependingOn: state))
+            }
+            previous = state
         }
 
         // A point comes after every effect of the statements before it, and the last point after the terminator's.
@@ -116,7 +132,7 @@ struct AccessExtents {
     func held(given live: borrowing [BlockLiveness?]) -> [HeldAccesses?] {
         // The last crossing of a block starts from the settled state, so what it leaves here is final.
         var held = Array(repeating: nil as HeldAccesses?, count: body.blocks.count)
-        let nothingNeeded = NeededAccesses(accessCount: accessCount)
+        let nothingNeeded = NeededAccesses(accessCount: accesses.capacity)
         DataflowSolver.solve(
             from: nothingNeeded,
             through: body,
@@ -158,6 +174,11 @@ struct AccessExtents {
             // Before the statement, an access it begins is neither needed nor begun on every path.
             needed.apply(crossed[index], in: ())
             begun.undo(crossed[index])
+
+            // A statement that begins no access, and leaves live what was, needs no more than the point after it.
+            guard live[index] != live[index + 1] || crossed[index].contains(where: \.beginsAccess) else {
+                continue
+            }
             for access in live[index] where !needed.ids.contains(access) {
                 needed.insert(access)
                 if begun.accesses.contains(access) {
@@ -175,9 +196,19 @@ struct AccessExtents {
         )
     }
 
+    /// What the code after a point uses, where `state` is the state there.
+    private func laterUses(in state: borrowing AccessUseState) -> LaterUses {
+        // Code reads most references on every path, and few through another that a branch gives its place.
+        var readReferences = state.values.readReferences
+        for (local, reference) in dependentLocalsInBranches where state.values.reads(local, through: reference) {
+            readReferences.insert(local)
+        }
+        return LaterUses(accesses: state.accesses.ids, readReferences: readReferences)
+    }
+
     /// The accesses live at a point where later code does what `uses` holds, and values depend on what `dependencies`
     /// holds: those the code uses, those they depend on, and those that the values it reads depend on.
-    private static func live(
+    private func live(
         using uses: borrowing LaterUses,
         dependingOn dependencies: borrowing DependencyState
     ) -> Set<AccessID> {
@@ -185,16 +216,27 @@ struct AccessExtents {
         for access in uses.accesses {
             live.formUnion(dependencies.dependencies(of: access))
         }
-        for local in uses.readDependentLocals {
+        for local in uses.readReferences where holdsDependentValue[local.index] {
             live.formUnion(dependencies.dependencies(of: local))
         }
         return live
     }
 }
 
-/// What the code after a point uses: the accesses it uses, and the locals it reads a value inside, of those that may
-/// hold a value that depends on an access.
-private struct LaterUses {
+private extension Effect {
+    /// Whether the effect is the start of an access.
+    var beginsAccess: Bool {
+        if case .begin = self {
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// What the code after a point uses: the accesses it uses, and the references it reads, whose values alone depend on
+/// accesses.
+private struct LaterUses: Equatable {
     var accesses: Set<AccessID>
-    var readDependentLocals: [LocalID]
+    var readReferences: Set<LocalID>
 }

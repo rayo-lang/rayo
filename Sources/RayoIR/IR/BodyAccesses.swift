@@ -41,6 +41,9 @@ public struct BodyAccesses {
     /// The locals of the source that the branches give up a value of, by the taken reference that leads to it.
     private var takenLocals: [LocalID: Set<LocalID>] = [:]
 
+    /// The references which lowering adds that may lead to each local, or to the place that it names.
+    private var leadingReferences: [LocalID: [LocalID]] = [:]
+
     /// Indexes every access begun in the body and records which locals have their addresses taken.
     public init(_ body: borrowing IRBody) {
         // Index the accesses, and set aside the places whose addresses a call may keep.
@@ -103,6 +106,12 @@ public struct BodyAccesses {
         takenLocals[reference] ?? []
     }
 
+    /// The references which lowering adds that may lead to a place in `local`, or in what `local` names. What code does
+    /// with such a place concerns only these, and most locals have none.
+    public func references(leadingTo local: borrowing LocalID) -> [LocalID] {
+        leadingReferences[local] ?? []
+    }
+
     /// Whether `place` and `other` may share memory when the code runs, given what each reference may name.
     public func mayOverlap(_ place: borrowing Place, _ other: borrowing Place) -> Bool {
         // The steps alone tell two places from one root apart.
@@ -157,6 +166,13 @@ public struct BodyAccesses {
                 }
             }
             referentHolders[reference] = holders
+
+            // Set aside the locals that it may lead to, or through.
+            if let located = locatedPlaces[reference] {
+                for local in holders.locals.union(located.map(\.place.root.holder)) {
+                    leadingReferences[local, default: []].append(reference)
+                }
+            }
 
             // Set aside the locals of the source that a move through it may take from.
             if case .temporaryReference(_, isTaken: true) = body.locals[reference.index] {

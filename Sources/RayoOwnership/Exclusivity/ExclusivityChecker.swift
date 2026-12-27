@@ -21,7 +21,7 @@ struct ExclusivityChecker: ~Copyable {
         accesses: consuming BodyAccesses,
     ) {
         // Work out where each access is live.
-        trace = Self.trace(places.body, effects: copy effects, uses: uses, accessCount: accesses.capacity)
+        trace = Self.trace(places.body, effects: copy effects, uses: uses, accesses: copy accesses)
 
         // Keep what the conflicts are checked against.
         self.places = places
@@ -29,20 +29,20 @@ struct ExclusivityChecker: ~Copyable {
         self.accesses = accesses
     }
 
-    /// Where the `accessCount` accesses of `body` are live, and what is live in each block. Nil without any access.
+    /// Where `accesses`, those of `body`, are live, and what is live in each block. Nil without any access.
     private static func trace(
         _ body: borrowing IRBody,
         effects: consuming BodyEffects,
         uses: consuming DataflowResults<AccessUseState>,
-        accessCount: consuming Int,
+        accesses: consuming BodyAccesses,
     ) -> (extents: AccessExtents, live: [AccessExtents.BlockLiveness?])? {
         // A body that begins no access has nothing to trace.
-        guard accessCount > 0 else {
+        guard accesses.capacity > 0 else {
             return nil
         }
 
         // Find what is live at each point of each block and after each of its effects.
-        let extents = AccessExtents(copy body, effects: effects, uses: uses, accessCount: accessCount)
+        let extents = AccessExtents(copy body, effects: effects, uses: uses, accesses: accesses)
         let live = body.blocks.indices.map { extents.live(in: BlockID(index: $0)) }
         return (extents, live)
     }
