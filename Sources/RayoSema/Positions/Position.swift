@@ -234,9 +234,9 @@ private extension GivenPlace {
         PlaceTaking(use: isImplicitlyCopyable ? .copy : .move)
     }
 
-    /// The place as a position takes it that owns what it takes, and whose source must say how: the error `code` gives
-    /// for the marks that fit, unless the value is copied without one, since nothing written says whether to copy the
-    /// value or move it. A position that also accepts borrows names the ones that fit.
+    /// The place as a position takes it that owns what it takes, and whose source must say how. Where the value isn't
+    /// implicitly copyable, nothing written says whether to copy it or move it, which is the error `code` gives for the
+    /// marks that fit. A position that also accepts borrows names the ones that fit.
     func owned(
         lendable: consuming Bool = false,
         mutable: consuming Bool = false,
