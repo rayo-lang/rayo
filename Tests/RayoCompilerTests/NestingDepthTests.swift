@@ -184,6 +184,59 @@ struct NestingDepthTests {
     }
 }
 
+/// `count` functions without a written result, each of whose bodies adds `terms` ones to a call of the next, and the
+/// last's to 1. The body of each is checked for the result of the one before, so its code nests in the other's.
+private func functionsGivingResults(count: Int, terms: Int) -> [String] {
+    (0..<count).map { index in
+        let next = index == count - 1 ? "1" : "f\(index + 1)()"
+        return "func f\(index)() { \(next)" + String(repeating: " + 1", count: terms) + " }\n"
+    }
+}
+
+struct InferredResultNestingTests {
+    // Each body is a level around its sum and its call, but the last, which calls nothing. `main` adds three.
+    @Test(arguments: [(count: 499, terms: 0), (200, 2), (3, 300)], [false, true])
+    private func `bodies that give one another's results count together, and fit within the limit`(
+        shape: (count: Int, terms: Int),
+        calledFirst: Bool,
+    ) {
+        // Declare each function after the one that calls it, or before.
+        let functions = functionsGivingResults(count: shape.count, terms: shape.terms)
+        let source = (calledFirst ? functions.reversed() : functions).joined() + "func main() { print(f0()) }\n"
+        let result = run(.objectFile(path: "main.o", build: .debug), on: source)
+        #expect(result.exitCode == 0, "\(result.errors)")
+    }
+
+    @Test(arguments: [(count: 500, terms: 0), (300, 2), (4, 300)], [false, true])
+    private func `bodies that together nest past the limit are an error at the call that passes it`(
+        shape: (count: Int, terms: Int),
+        calledFirst: Bool,
+    ) {
+        // Whichever order the functions come in, the same programs fail.
+        let functions = functionsGivingResults(count: shape.count, terms: shape.terms)
+        let source = (calledFirst ? functions.reversed() : functions).joined() + "func main() { print(f0()) }\n"
+        let diagnostics = run(.check, on: source).diagnostics
+
+        // The error names the function whose result type to write, at a call of it.
+        let start = diagnostics.first?.range?.start.offset ?? 0
+        let called = Array(source.utf8).dropFirst(start).prefix { $0 != UInt8(ascii: ")") }
+        let signature = String(decoding: called, as: UTF8.self) + ")"
+        #expect(diagnostics.map(\.code) == [.resultTooDeep(signature: signature, limit: expressionLimit)])
+    }
+
+    @Test func `the error says to write the result type`() {
+        let code = ErrorCode.resultTooDeep(signature: "f()", limit: 1_000)
+        let message = "finding the result type of 'f()' nests more than 1000 levels deep; write it after '->'"
+        #expect(code.message == message)
+    }
+
+    @Test func `a function with a written result starts a count of its own`() {
+        let functions = (0..<1_000).map { "func f\($0)() -> Int { f\($0 + 1)() }\n" }.joined()
+        let result = run(.check, on: functions + "func f1000() { 1 }\nfunc main() { print(f0()) }\n")
+        #expect(result.exitCode == 0, "\(result.errors)")
+    }
+}
+
 struct TypeChainTests {
     @Test func `structs that each hold the one before compile in a chain far longer than code may nest`() {
         // Each struct lies a level inside the next, though none is written inside another.

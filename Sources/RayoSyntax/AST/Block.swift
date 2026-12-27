@@ -4,6 +4,8 @@ public import RayoSource
 public struct Block: Sendable {
     public var statements: [Stmt]
     public var closingBrace: SourceLocation
+    /// The nesting depth of the code inside the block.
+    public let levels: Int
 
     /// The expression in a block that contains exactly one expression statement.
     public var singleExpression: Expr? {

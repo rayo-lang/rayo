@@ -3,10 +3,12 @@ internal import RayoDiagnostics
 /// Parses blocks and the statements in them.
 extension Parser {
     mutating func parseBlock() throws(ParseFailure) -> Block {
-        try expect(.lbrace, else: ErrorCode.missingBlock)
-        let statements = parseStatements()
-        let closingBrace = try expect(.rbrace, else: ErrorCode.unclosedBlock).location
-        return Block(statements: statements, closingBrace: closingBrace)
+        try measuringDepth { parser throws(ParseFailure) in
+            try parser.expect(.lbrace, else: ErrorCode.missingBlock)
+            let statements = parser.parseStatements()
+            let closingBrace = try parser.expect(.rbrace, else: ErrorCode.unclosedBlock).location
+            return Block(statements: statements, closingBrace: closingBrace, levels: parser.nesting.levels)
+        }
     }
 
     /// Parses a block's statements, with an error statement in place of each that fails.

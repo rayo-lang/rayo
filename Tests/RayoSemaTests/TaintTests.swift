@@ -161,7 +161,7 @@ struct FunctionBodiesTests {
         // Taint the body halfway through its check.
         let bodies = FunctionBodies()
         var tainted: [Bool] = []
-        _ = bodies.check(of: outer) {
+        _ = bodies.check(of: outer, nesting: 1) {
             tainted.append(bodies.isCheckingTaintedBody)
             bodies.taint()
             tainted.append(bodies.isCheckingTaintedBody)
@@ -178,9 +178,9 @@ struct FunctionBodiesTests {
         // Check a clean body inside a tainted one.
         let bodies = FunctionBodies()
         var tainted: [Bool] = []
-        _ = bodies.check(of: outer) {
+        _ = bodies.check(of: outer, nesting: 1) {
             bodies.taint()
-            _ = bodies.check(of: inner) {
+            _ = bodies.check(of: inner, nesting: 1) {
                 tainted.append(bodies.isCheckingTaintedBody)
                 return BodyCheck()
             }
@@ -198,8 +198,8 @@ struct FunctionBodiesTests {
         // Ask about the outer body from the inner one, and about both at the end.
         let bodies = FunctionBodies()
         var checking: [Bool] = [bodies.isBeingChecked(outer)]
-        _ = bodies.check(of: outer) {
-            _ = bodies.check(of: inner) {
+        _ = bodies.check(of: outer, nesting: 1) {
+            _ = bodies.check(of: inner, nesting: 1) {
                 checking += [bodies.isBeingChecked(outer), bodies.isBeingChecked(inner)]
                 return BodyCheck()
             }
@@ -215,7 +215,7 @@ struct FunctionBodiesTests {
         let bodies = FunctionBodies()
         var checks = 0
         let results = (0..<2).map { _ in
-            bodies.check(of: outer) {
+            bodies.check(of: outer, nesting: 1) {
                 checks += 1
                 return BodyCheck(result: .int)
             }.result

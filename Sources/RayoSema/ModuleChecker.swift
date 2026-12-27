@@ -228,10 +228,18 @@ final class ModuleChecker {
             errors.report(.resultDependsOnItself(signature: "\(copy signature)"), at: copy range)
             return nil
 
-        // Any other body that gives the result type is checked for it, if it hasn't been yet. A body that gives none
-        // failed the function's declaration, which taints the body that calls it.
+        // Any other body that gives the result type is checked for it, if it hasn't been yet. Its code nests in the
+        // call's, so the two count toward one limit.
         case .givenByBody(let id):
+            guard errors.bodies.fits(id, nesting: levels(ofBody: id)) else {
+                let limit = NestingKind.expression.maximumDepth
+                errors.report(.resultTooDeep(signature: "\(copy signature)", limit: limit), at: copy range)
+                return nil
+            }
             let result = body(of: id).result
+            errors.bodies.nest(id)
+
+            // A body that gives none failed the function's declaration, which taints the body that calls it.
             if result == nil {
                 errors.bodies.taint()
             }
@@ -787,7 +795,17 @@ final class ModuleChecker {
     private func body(of id: borrowing FunctionID) -> BodyCheck {
         // The record marks it as being checked while it is, so a call back into it finds the cycle.
         let id = copy id
-        return errors.bodies.check(of: id) { checkBody(of: id) }
+        return errors.bodies.check(of: id, nesting: levels(ofBody: id)) { checkBody(of: id) }
+    }
+
+    /// How many levels deep the code of the function `id`'s body nests, the body itself included, or none where it
+    /// writes no body.
+    private func levels(ofBody id: borrowing FunctionID) -> Int {
+        guard case .function(let declaration) = function(copy id).kind,
+              case .body(let block) = declaration.implementation else {
+            return 0
+        }
+        return block.levels + 1
     }
 
     /// Checks the body of the function `id`.

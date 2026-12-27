@@ -264,6 +264,10 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(227, error: "the result type of '{signature}' depends on itself; write it after '->'")
     case resultDependsOnItself(signature: String)
 
+    @Code(331, error:
+        "finding the result type of '{signature}' nests more than {limit} levels deep; write it after '->'")
+    case resultTooDeep(signature: String, limit: Int)
+
     @Code(228, error: "expected {expected} before the argument, found {found}")
     case argumentLabel(expected: ArgumentLabel, found: ArgumentLabel)
 
