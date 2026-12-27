@@ -115,7 +115,7 @@ extension ImplicitMember: TypeWaitingValue {
 private struct ImplicitMemberChecker {
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.errors }
+    private var errors: BodyErrors { expressions.errors }
 
     /// Settles `member` to the member of `type` it names, reporting it where `type` is nil or has no such member.
     func settled(_ member: borrowing ImplicitMember, toward type: borrowing RayoType?) -> CheckedExpr? {
@@ -128,7 +128,7 @@ private struct ImplicitMemberChecker {
         switch member.found(in: type, among: expressions.module.declarations) {
         // A member that failed was reported there, so its use fails, tainting its body.
         case .failed?:
-            errors.bodies.taint()
+            errors.taint()
             expressions.reportSettlingErrors(of: member.argumentValues)
             return nil
 

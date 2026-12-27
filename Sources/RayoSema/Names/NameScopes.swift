@@ -8,7 +8,7 @@ import RayoSyntax
 /// leaves free.
 final class NameScopes {
     private let module: DeclaredModule
-    private let errors: ErrorList
+    private let errors: BodyErrors
     /// The struct whose body declares the function, which `Self` names, or nil for a module's function.
     let owner: StructID?
     /// The parameter that holds the body's `self`, whose fields the body names by their bare names, or nil where the
@@ -33,7 +33,7 @@ final class NameScopes {
         let hidden: ScopeEntry?
     }
 
-    init(module: consuming DeclaredModule, errors: consuming ErrorList, insideBodyOf owner: consuming StructID?) {
+    init(module: consuming DeclaredModule, errors: consuming BodyErrors, insideBodyOf owner: consuming StructID?) {
         self.module = module
         self.errors = errors
         self.owner = owner
@@ -104,7 +104,7 @@ final class NameScopes {
         // Taint the body where the name reaches a declaration that failed.
         let match = found ?? unusable?.match
         if match?.reachesFailedDeclaration == true {
-            errors.bodies.taint()
+            errors.taint()
         }
         return match
     }

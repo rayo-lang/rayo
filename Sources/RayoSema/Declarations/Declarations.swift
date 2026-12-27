@@ -161,18 +161,19 @@ struct Declarations {
     }
 
     /// The type that `type` names, written in the body of the struct `owner` where there is one, which `Self` names,
-    /// or nil after reporting a name that names no type, or an array or a pointer that can't be.
+    /// or nil where its declaration failed, or after reporting a name that names no type, or an array or a pointer that
+    /// can't be.
     func resolve(
         _ type: borrowing TypeExpr,
         insideBodyOf owner: borrowing StructID?,
-        reporting errors: borrowing ErrorList,
+        reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
         resolver.resolve(type, insideBodyOf: owner, reporting: errors)
     }
 
     /// Whether a value of `type`, which the source gives at `range`, may lie on the stack, reporting it where it is
     /// too large to.
-    func fitsOnStack(_ type: RayoType, at range: SourceLocation, reporting errors: ErrorList) -> Bool {
+    func fitsOnStack(_ type: RayoType, at range: SourceLocation, reporting errors: some ErrorReporter) -> Bool {
         if types.fitsOnStack(type) {
             return true
         }
@@ -182,7 +183,7 @@ struct Declarations {
 
     /// `value`, where a value of its type may lie on the stack, or nil after reporting it, at its own range, where it
     /// is too large to.
-    func fittingOnStack(_ value: CheckedExpr, reporting errors: ErrorList) -> CheckedExpr? {
+    func fittingOnStack(_ value: CheckedExpr, reporting errors: some ErrorReporter) -> CheckedExpr? {
         fitsOnStack(value.type, at: value.range, reporting: errors) ? value : nil
     }
 }

@@ -88,11 +88,12 @@ struct TypeResolver<Types: TypeLookup> {
     }
 
     /// The type that `type` names, written in the body of the struct `owner` where there is one, which `Self` names,
-    /// or nil after reporting a name that names no type, or an array or a pointer that can't be.
+    /// or nil where its declaration failed, or after reporting a name that names no type, or an array or a pointer that
+    /// can't be.
     func resolve(
         _ type: borrowing TypeExpr,
         insideBodyOf owner: borrowing StructID?,
-        reporting errors: borrowing ErrorList,
+        reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
         switch type {
         // `()` is Void.
@@ -118,7 +119,7 @@ struct TypeResolver<Types: TypeLookup> {
     private func resolveSelf(
         insideBodyOf owner: borrowing StructID?,
         at range: borrowing SourceLocation,
-        reporting errors: borrowing ErrorList,
+        reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
         // Only a type's body has a `Self`.
         guard let owner = copy owner else {
@@ -138,7 +139,7 @@ struct TypeResolver<Types: TypeLookup> {
         _ element: borrowing TypeExpr,
         at range: borrowing SourceLocation,
         insideBodyOf owner: borrowing StructID?,
-        reporting errors: borrowing ErrorList,
+        reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
         // An element type that names no type was reported.
         guard let elementType = resolve(element, insideBodyOf: owner, reporting: errors) else {
@@ -165,7 +166,7 @@ struct TypeResolver<Types: TypeLookup> {
     private func resolvePointer(
         to pointee: borrowing TypeExpr,
         insideBodyOf owner: borrowing StructID?,
-        reporting errors: borrowing ErrorList,
+        reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
         // A pointee type that names no type was reported.
         guard let pointeeType = resolve(pointee, insideBodyOf: owner, reporting: errors) else {
@@ -186,31 +187,25 @@ struct TypeResolver<Types: TypeLookup> {
         named name: borrowing String,
         at range: borrowing SourceLocation,
         insideBodyOf owner: borrowing StructID?,
-        reporting errors: borrowing ErrorList,
+        reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
         // The name may mean the type the body declares, whatever else has it.
         if let owner = copy owner, types.isRefused(name, inBodyOf: .structure(owner)) {
-            errors.bodies.taint()
             return nil
         }
         return resolve(named: name, at: range, reporting: errors)
     }
 
-    /// Resolves `name` to one of the module's types or one of the prelude's types that no function shadows, or
-    /// reports that `name`, written at `range`, names neither, and returns nil.
+    /// Resolves `name` to one of the module's types or one of the prelude's types that no function shadows. Returns nil
+    /// where its declaration failed, or after reporting that `name`, written at `range`, names neither.
     private func resolve(
         named name: borrowing String,
         at range: borrowing SourceLocation,
-        reporting errors: borrowing ErrorList,
+        reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
-        // A type of the module shadows the prelude's type of its name. One that failed taints the body that names it,
-        // since no stage after checking can use it, and reports nothing more.
+        // A type of the module shadows the prelude's type of its name. One that failed was reported there.
         if types.isDeclared(name) {
-            guard let type = types.type(named: name), !types.hasFailed(named: name) else {
-                errors.bodies.taint()
-                return nil
-            }
-            return type
+            return types.hasFailed(named: name) ? nil : types.type(named: name)
         }
 
         // A function shadows it too, though it names no type. The module's names are known before any is declared, so

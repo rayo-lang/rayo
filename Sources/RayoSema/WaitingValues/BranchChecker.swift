@@ -8,7 +8,7 @@ import RayoSyntax
 struct BranchChecker {
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.errors }
+    private var errors: BodyErrors { expressions.errors }
     private var bodyChecker: BodyChecker { BodyChecker(expressions: expressions) }
 
     /// Checks `ifExpr`, which the source gives at `range`, on its own: its condition, and each branch's statements,

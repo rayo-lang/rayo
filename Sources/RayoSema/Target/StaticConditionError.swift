@@ -9,7 +9,7 @@ enum StaticConditionError: Error {
     case untestable(ErrorCode, at: SourceLocation)
 
     /// Reports the error to `errors`, unless the parser reported it already.
-    func report(to errors: ErrorList) {
+    func report(to errors: some ErrorReporter) {
         guard case .untestable(let code, let range) = self else { return }
         errors.report(code, at: range)
     }

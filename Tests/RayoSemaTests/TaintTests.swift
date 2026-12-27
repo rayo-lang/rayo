@@ -1,5 +1,6 @@
 import Testing
 import RayoCheckedModule
+import RayoDiagnostics
 @testable import RayoSema
 import RayoSemaTestSupport
 import RayoSyntax
@@ -107,61 +108,73 @@ struct TaintTests {
     @Test func `a use of a parameter whose type failed taints the body`() {
         // Check a function that uses such a parameter beside one that is well-formed.
         let file = parseSource("func f(n: Nope) {\n    g(n)\n    g(1)\n}\nfunc g(_ x: Int) {}").file
-        let checker = functionChecker(of: file)
-        _ = checker.checkedFunctions()
+        let functions = functionChecker(of: file).checkedFunctions()
 
         // Only the first is tainted.
-        #expect([0, 1].map { checker.errors.bodies.isTainted(FunctionID(index: $0)) } == [true, false])
+        #expect(functions.map { $0.body != nil } == [false, true])
     }
 }
 
-/// The checker's promise that a body missing a statement is tainted. Every check that fails taints the body it is
-/// checked in, so these tests check statements outside any function's body, where an error taints none.
 struct UntaintedFailureTests {
-    @Test func `a statement left out where no body is tainted stops the compiler`() async throws {
+    @Test func `a statement left out where the body isn't tainted stops the compiler`() async throws {
         let exit = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-            // A `break` outside a loop fails, and is left out.
-            let file = parseSource("func main() {\n    break\n}").file
-            guard case .declaration(let declaration) = file.items.first,
-                  case .function(let main) = declaration.kind,
-                  case .body(let block) = main.implementation else {
-                return
-            }
-
-            let body = BodyChecker(
-                functions: functionChecker(of: file),
-                function: main,
-                declaredAs: signature(returning: .void),
-            )
-            _ = body.check(block)
-        }
-        #expect(try stoppedForUntaintedFailure(exit))
-    }
-
-    @Test func `a single expression left out where no body is tainted stops the compiler`() async throws {
-        let exit = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
-            // A body whose single expression failed returns nothing.
+            // A body whose single expression failed returns nothing, and must be tainted.
             let file = parseSource("func f() -> Int { 1 }").file
             guard case .declaration(let declaration) = file.items.first,
                   case .function(let function) = declaration.kind else {
                 return
             }
 
+            // Leave the return out with no error reported.
             let body = BodyChecker(
                 functions: functionChecker(of: file),
                 function: function,
                 declaredAs: signature(returning: .int),
+                reporting: BodyErrors(reportingTo: ErrorList()),
             )
             _ = body.statements(returning: nil)
         }
-        #expect(try stoppedForUntaintedFailure(exit))
+
+        // The compiler says which promise the check broke.
+        let message = String(decoding: try #require(exit).standardErrorContent, as: UTF8.self)
+        #expect(message.contains("a statement whose check fails is left out only of a tainted body"))
+    }
+}
+
+struct BodyErrorsTests {
+    @Test func `an error taints the body that reports it, and no other`() throws {
+        // Report an error in one of two bodies.
+        let range = try #require(parseSource("x").diagnostics.first?.range)
+        let list = ErrorList()
+        let broken = BodyErrors(reportingTo: list)
+        let sound = BodyErrors(reportingTo: list)
+        broken.report(.notDeclared(name: "x"), at: range)
+
+        // The module's list holds the error, and only its body is tainted.
+        #expect(list.list.map(\.code) == [.notDeclared(name: "x")])
+        #expect(broken.isTainted)
+        #expect(!sound.isTainted)
     }
 
-    /// Whether `exit` is that of a process the checker stopped, for a statement it left out of a body that isn't
-    /// tainted.
-    private func stoppedForUntaintedFailure(_ exit: ExitTest.Result?) throws -> Bool {
-        let message = String(decoding: try #require(exit).standardErrorContent, as: UTF8.self)
-        return message.contains("a statement whose check fails is left out only of a tainted body")
+    @Test func `an error that keeps the body's meaning is counted, and taints nothing`() throws {
+        // Report one such error.
+        let range = try #require(parseSource("x").diagnostics.first?.range)
+        let list = ErrorList()
+        let errors = BodyErrors(reportingTo: list)
+        errors.reportKeepingMeaning(.literalDoesntFit(type: "Int"), at: range)
+
+        // The module's list holds it, and the body stays sound.
+        #expect(errors.count == 1)
+        #expect(list.list.count == 1)
+        #expect(!errors.isTainted)
+    }
+
+    @Test func `a body can be tainted for what was reported elsewhere`() {
+        let list = ErrorList()
+        let errors = BodyErrors(reportingTo: list)
+        errors.taint()
+        #expect(errors.isTainted)
+        #expect(list.list.isEmpty)
     }
 }
 
@@ -170,57 +183,55 @@ struct FunctionBodiesTests {
     private let outer = FunctionID(index: 0)
     private let inner = FunctionID(index: 1)
 
-    @Test func `the body being checked is tainted once a check taints it, until its check ends`() {
-        // Taint the body halfway through its check.
+    @Test func `a call finds a body being checked only until its check ends, whatever is checked meanwhile`() {
+        // Ask for the outer body from inside it and from the inner one, and once its check ends.
         let bodies = FunctionBodies()
-        var tainted: [Bool] = []
-        _ = bodies.check(of: outer, nesting: 1) {
-            tainted.append(bodies.isCheckingTaintedBody)
-            bodies.taint()
-            tainted.append(bodies.isCheckingTaintedBody)
-            return BodyCheck()
+        var found: [Bool] = []
+        func findsOuterBeingChecked() -> Bool {
+            if case .beingChecked = bodies.checkForCall(of: outer, nesting: 1, by: { BodyCheck() }) {
+                true
+            } else {
+                false
+            }
         }
-
-        // No body is being checked after that, but the one that was stays tainted.
-        #expect(tainted == [false, true])
-        #expect(!bodies.isCheckingTaintedBody)
-        #expect(bodies.isTainted(outer))
+        _ = bodies.check(of: outer, nesting: 1) {
+            found.append(findsOuterBeingChecked())
+            _ = bodies.checkForCall(of: inner, nesting: 1) {
+                found.append(findsOuterBeingChecked())
+                return BodyCheck(result: .int)
+            }
+            found.append(findsOuterBeingChecked())
+            return BodyCheck(result: .int)
+        }
+        found.append(findsOuterBeingChecked())
+        #expect(found == [true, true, true, false])
     }
 
-    @Test func `of a body checked while another is, only the inner one answers whether it is tainted`() {
-        // Check a clean body inside a tainted one.
-        let bodies = FunctionBodies()
-        var tainted: [Bool] = []
-        _ = bodies.check(of: outer, nesting: 1) {
-            bodies.taint()
-            _ = bodies.check(of: inner, nesting: 1) {
-                tainted.append(bodies.isCheckingTaintedBody)
-                return BodyCheck()
-            }
-            tainted.append(bodies.isCheckingTaintedBody)
-            return BodyCheck()
-        }
+    @Test func `a body that a call needs counts toward the nesting limit with the body around the call`() {
+        // Need the inner body from inside one that takes all but one of the levels.
+        let limit = NestingKind.expression.maximumDepth
+        let fitting = calledBody(nesting: 1, insideBodyNesting: limit - 1)
+        let tooDeep = calledBody(nesting: 2, insideBodyNesting: limit - 1)
 
-        // Each keeps its own answer.
-        #expect(tainted == [false, true])
-        #expect(bodies.isTainted(outer))
-        #expect(!bodies.isTainted(inner))
+        // Only the one that fits is checked.
+        guard case .checked? = fitting, case .tooDeep? = tooDeep else {
+            Issue.record("expected one body that fits, and one that nests too deep")
+            return
+        }
     }
 
-    @Test func `a body is being checked only until its check ends, whatever is checked meanwhile`() {
-        // Ask about the outer body from the inner one, and about both at the end.
+    /// What a call finds of a body that nests `levels` levels deep, from inside one that nests `outerLevels` deep.
+    private func calledBody(
+        nesting levels: Int,
+        insideBodyNesting outerLevels: Int,
+    ) -> FunctionBodies.CalledBody? {
         let bodies = FunctionBodies()
-        var checking: [Bool] = [bodies.isBeingChecked(outer)]
-        _ = bodies.check(of: outer, nesting: 1) {
-            _ = bodies.check(of: inner, nesting: 1) {
-                checking += [bodies.isBeingChecked(outer), bodies.isBeingChecked(inner)]
-                return BodyCheck()
-            }
-            checking += [bodies.isBeingChecked(outer), bodies.isBeingChecked(inner)]
-            return BodyCheck()
+        var called: FunctionBodies.CalledBody?
+        _ = bodies.check(of: outer, nesting: outerLevels) {
+            called = bodies.checkForCall(of: inner, nesting: levels) { BodyCheck(result: .int) }
+            return BodyCheck(result: .int)
         }
-        checking += [bodies.isBeingChecked(outer), bodies.isBeingChecked(inner)]
-        #expect(checking == [false, true, true, true, false, false, false])
+        return called
     }
 
     @Test func `a body is checked once, and gives the same each time it is asked for`() {
@@ -237,13 +248,6 @@ struct FunctionBodiesTests {
         // The first ask checks it.
         #expect(checks == 1)
         #expect(results == [.int, .int])
-    }
-
-    @Test func `code outside every body taints none`() {
-        let bodies = FunctionBodies()
-        bodies.taint()
-        #expect(!bodies.isCheckingTaintedBody)
-        #expect(!bodies.isTainted(outer))
     }
 }
 

@@ -14,7 +14,7 @@ struct CallChecker {
 
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.errors }
+    private var errors: BodyErrors { expressions.errors }
     private var declarations: Declarations { expressions.module.declarations }
 
     /// Checks `callee(arguments)`. Every argument is checked, whether or not the call reaches a function or a type.
@@ -172,7 +172,7 @@ struct CallChecker {
         // A member of the name whose declaration failed was reported there, and might have been the one the call
         // means, so the call fails, tainting its body.
         case .failed?:
-            errors.bodies.taint()
+            errors.taint()
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
 
         // A type's name calls its initializers, and the type has no static member of the name.
@@ -298,7 +298,7 @@ struct CallChecker {
         // A member of the name whose declaration failed was reported there, and might have been the one the call
         // means, so the call fails, tainting its body.
         case .failed?:
-            errors.bodies.taint()
+            errors.taint()
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
 
         // A property gives a value, which can't be called. A struct's are its fields.
@@ -448,10 +448,12 @@ struct CallChecker {
             return nil
         }
 
-        // The type is resolved as a pointer type's pointee is, which reports Void there too.
+        // The type is resolved as a pointer type's pointee is, which reports Void there too. One whose declaration
+        // failed was reported there, and taints the body.
         let pointer = TypeExpr.pointer(.named(name, location: nameRange), location: target.location)
         let resolved = declarations.resolve(pointer, insideBodyOf: expressions.names.owner, reporting: errors)
         guard case .pointer(let pointee)? = resolved else {
+            errors.taint()
             return nil
         }
         return pointee
@@ -577,7 +579,7 @@ struct CallChecker {
         // A call might have meant any of the candidates, so one whose declaration failed, which was reported there,
         // taints the body.
         if candidates.contains(where: \.hasFailed) {
-            errors.bodies.taint()
+            errors.taint()
         }
 
         // A call whose arguments fit no candidate was reported.
@@ -592,7 +594,7 @@ struct CallChecker {
 
         // A result type that isn't known was reported in the function that gives it, or here as a cycle, and a
         // receiver the method can't take as it takes `self` was reported.
-        guard let result = expressions.functions.result(of: match.signature, calledAt: range),
+        guard let result = expressions.functions.result(of: match.signature, calledAt: range, reporting: errors),
               let target = target(of: match.signature, on: receiver) else {
             return nil
         }
@@ -789,7 +791,7 @@ struct CallChecker {
         // fit, one of them may do so only for a failure, which was reported where it is, and none is the call's.
         if remaining.count > 1,
            remaining.contains(where: { $0.hasFailed || $0.passesFailedMember(among: values, in: declarations) }) {
-            errors.bodies.taint()
+            errors.taint()
             expressions.reportSettlingErrors(of: values)
             return nil
         }
@@ -989,7 +991,7 @@ struct CallChecker {
         for (value, expected) in zip(values, expectations) {
             _ = expressions.settled(value, expecting: expected)
         }
-        errors.bodies.taint()
+        errors.taint()
     }
 
     /// Reports a call of `name` whose arguments, with `labels` and `values`, fit none of its functions, unless an
@@ -1001,13 +1003,13 @@ struct CallChecker {
         in range: borrowing SourceLocation,
     ) {
         // Each untyped argument takes its default type, which the error names it by.
-        let reportedBefore = errors.list.count
+        let reportedBefore = errors.count
         let types = values.compactMap { spelledType(of: $0) }
 
         // An argument that reports an error as it settles, such as a literal its default type can't hold, is the
         // error in place of the mismatch. The call still fails, so its body is tainted.
-        guard types.count == values.count, errors.list.count == reportedBefore else {
-            errors.bodies.taint()
+        guard types.count == values.count, errors.count == reportedBefore else {
+            errors.taint()
             return
         }
 

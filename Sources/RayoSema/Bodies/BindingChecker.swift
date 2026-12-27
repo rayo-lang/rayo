@@ -47,7 +47,7 @@ struct BindingChecker {
     let expressions: ExpressionChecker
 
     private var names: NameScopes { expressions.names }
-    private var errors: ErrorList { expressions.errors }
+    private var errors: BodyErrors { expressions.errors }
     private var declarations: Declarations { expressions.module.declarations }
 
     /// Declares `parameters`, which `signature` declares, as the function's first locals, in order.
@@ -157,8 +157,10 @@ struct BindingChecker {
         guard let annotation = binding.type else {
             return .absent
         }
-        // A name that names no type was reported.
+
+        // A type that failed was reported, maybe where it is declared, so taint the body.
         guard let type = declarations.resolve(annotation, insideBodyOf: names.owner, reporting: errors) else {
+            errors.taint()
             return .failed
         }
         return .resolved(type, range: annotation.location)

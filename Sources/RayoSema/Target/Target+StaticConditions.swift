@@ -7,7 +7,8 @@ extension Target {
     /// The branch of `staticIf` that the target takes, nil where it takes none, and the branches it doesn't, in source
     /// order; or nil where a condition fails, which is reported to `errors` unless the parser reported it.
     func branches<Branch>(
-        of staticIf: StaticIf<Branch>, reporting errors: ErrorList,
+        of staticIf: StaticIf<Branch>,
+        reporting errors: some ErrorReporter,
     ) -> (taken: Branch?, untaken: [Branch])? {
         do {
             return try branches(of: staticIf)

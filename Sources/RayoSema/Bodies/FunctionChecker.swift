@@ -8,8 +8,10 @@ import RayoSyntax
 struct FunctionChecker {
     /// The module that declares the functions, as their bodies see it.
     let module: DeclaredModule
-    /// What the module's checks report, and what is known of each body so far.
-    let errors: ErrorList
+    /// What the module's checks report, which each body adds its errors to.
+    private let errors: ErrorList
+    /// What is known of each body so far.
+    private let bodies = FunctionBodies()
 
     /// A checker of the bodies of `module`, which see the declarations of `prelude` too, reporting into `errors`.
     init(
@@ -24,17 +26,13 @@ struct FunctionChecker {
     /// Checks every function of the module, and gives each in the order of its ID: its declaration, nil where it
     /// failed, and its body, nil where it has none or it is tainted.
     func checkedFunctions() -> [(declaration: FunctionDeclaration?, body: CheckedBody?)] {
-        // Check every body, also that of a function whose declaration failed, for the errors in it.
-        let ids = module.functionIDs
-        for id in ids {
-            _ = body(of: id)
-        }
+        module.functionIDs.map { id in
+            // Check every body, also that of a function whose declaration failed, for the errors in it.
+            let check = body(of: id)
 
-        // A function whose declaration failed has no body a later stage could use, and nor has a tainted one.
-        return ids.map { id in
+            // No later stage could use the body of a function whose declaration failed.
             let declaration = declaration(of: id)
-            let isUsable = declaration != nil && !errors.bodies.isTainted(id)
-            return (declaration, isUsable ? body(of: id).body : nil)
+            return (declaration, declaration == nil ? nil : check.body)
         }
     }
 
@@ -65,10 +63,11 @@ struct FunctionChecker {
     }
 
     /// The result type of a call to a function, or nil when it isn't known. A result type that depends on itself is
-    /// reported at the call.
+    /// reported at the call, to `errors`, those of the body it lies in.
     func result(
         of signature: borrowing Signature,
         calledAt range: borrowing SourceLocation,
+        reporting errors: borrowing BodyErrors,
     ) -> RayoType? {
         switch signature.result {
         // A declared result type is the call's.
@@ -80,27 +79,24 @@ struct FunctionChecker {
         case .failed, .tooLargeForStack:
             return nil
 
-        // A body being checked can't give its result type to a call inside it, directly or through other calls.
-        case .givenByBody(let id) where errors.bodies.isBeingChecked(id):
-            errors.report(.resultDependsOnItself(signature: "\(signature)"), at: copy range)
-            return nil
-
-        // Any other body that gives the result type is checked for it, if it hasn't been yet. Its code nests in the
-        // call's, so the two count toward one limit.
+        // A body that gives the result type is checked for it, if it hasn't been yet. Its code nests in the call's, so
+        // the two count toward one limit.
         case .givenByBody(let id):
-            guard errors.bodies.fits(id, nesting: levels(ofBody: id)) else {
+            switch bodies.checkForCall(of: id, nesting: levels(ofBody: id), by: { checkBody(of: id) }) {
+            // A body that gives none failed the function's declaration, which taints the body that calls it.
+            case .checked(let body):
+                if body.result == nil {
+                    errors.taint()
+                }
+                return body.result
+            case .beingChecked:
+                errors.report(.resultDependsOnItself(signature: "\(signature)"), at: copy range)
+                return nil
+            case .tooDeep:
                 let limit = NestingKind.expression.maximumDepth
                 errors.report(.resultTooDeep(signature: "\(signature)", limit: limit), at: copy range)
                 return nil
             }
-            let result = body(of: id).result
-            errors.bodies.nest(id)
-
-            // A body that gives none failed the function's declaration, which taints the body that calls it.
-            if result == nil {
-                errors.bodies.taint()
-            }
-            return result
         }
     }
 
@@ -135,7 +131,7 @@ struct FunctionChecker {
     private func body(of id: borrowing FunctionID) -> BodyCheck {
         // The record marks it as being checked while it is, so a call back into it finds the cycle.
         let id = copy id
-        return errors.bodies.check(of: id, nesting: levels(ofBody: id)) { checkBody(of: id) }
+        return bodies.check(of: id, nesting: levels(ofBody: id)) { checkBody(of: id) }
     }
 
     /// How many levels deep the code of the function `id`'s body nests, the body itself included, or none where it
@@ -172,36 +168,52 @@ struct FunctionChecker {
         of function: borrowing FuncDecl,
         as signature: borrowing Signature,
     ) -> BodyCheck {
-        // Give the body a checker of its own.
-        let body = BodyChecker(functions: self, function: copy function, declaredAs: copy signature)
+        // Give the body a checker and errors of its own.
+        let errors = BodyErrors(reportingTo: errors)
+        let body = BodyChecker(
+            functions: self,
+            function: copy function,
+            declaredAs: copy signature,
+            reporting: errors,
+        )
 
         // Check an implicit return against the function's result type.
         if signature.result.type != .void, let value = block.implicitReturn(following: body.reachability) {
-            let returned = body.returned(value).flatMap { fittingWhereGivenByBody($0, of: signature) }
+            let returned = body.returned(value).flatMap {
+                fittingWhereGivenByBody($0, of: signature, reporting: errors)
+            }
             let statements = body.receiverUse + body.statements(returning: returned)
             return BodyCheck(
                 result: bodyResult(of: signature, returning: returned),
-                body: finished(body, of: statements)
+                body: finished(body, of: statements, reporting: errors),
             )
         }
 
         // Any other body is checked statement by statement, and a missing `return` on a path to its end is reported.
         let statements = body.receiverUse + body.check(block)
-        reportMissingReturn(from: block, as: signature, following: body.reachability)
+        reportMissingReturn(from: block, as: signature, following: body.reachability, reporting: errors)
         return BodyCheck(
             result: signature.result.type,
-            body: finished(body, of: statements)
+            body: finished(body, of: statements, reporting: errors),
         )
     }
 
-    /// The body of `statements`, which `checker` checked. Reports the places that its blocks lend past their ends.
-    private func finished(_ checker: borrowing BodyChecker, of statements: consuming [CheckedStmt]) -> CheckedBody {
+    /// The body of `statements`, which `checker` checked, or nil where it is tainted. Reports the places that its
+    /// blocks lend past their ends.
+    private func finished(
+        _ checker: borrowing BodyChecker,
+        of statements: consuming [CheckedStmt],
+        reporting errors: borrowing BodyErrors,
+    ) -> CheckedBody? {
         // A body with an error may lack the statement that a place's block or its use would come from.
-        let body = CheckedBody(locals: checker.locals, statements: statements)
-        if !errors.bodies.isCheckingTaintedBody {
-            EndedPlaceChecker.check(body, in: module, reporting: errors)
+        guard !errors.isTainted else {
+            return nil
         }
-        return body
+
+        // A place that ends too soon taints the body too.
+        let body = CheckedBody(locals: checker.locals, statements: statements)
+        EndedPlaceChecker.check(body, in: module, reporting: copy errors)
+        return errors.isTainted ? nil : body
     }
 
     /// `returned`, the single expression the body of the function that `signature` declares returns, or nil where
@@ -209,6 +221,7 @@ struct FunctionChecker {
     private func fittingWhereGivenByBody(
         _ returned: consuming CheckedExpr,
         of signature: borrowing Signature,
+        reporting errors: borrowing BodyErrors,
     ) -> CheckedExpr? {
         // A written result type was checked where it is written.
         guard case .givenByBody = signature.result else {
@@ -235,6 +248,7 @@ struct FunctionChecker {
         from block: borrowing Block,
         as signature: borrowing Signature,
         following reachability: borrowing Reachability,
+        reporting errors: borrowing BodyErrors,
     ) {
         // A function that returns Void, or whose result type failed and was reported, needs no `return`; nor does a
         // body that can't run to its end.

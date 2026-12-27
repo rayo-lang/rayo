@@ -79,7 +79,7 @@ extension ArrayLiteral: TypeWaitingValue {
 private struct ArrayLiteralChecker {
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.errors }
+    private var errors: BodyErrors { expressions.errors }
 
     /// Settles `literal` to `type` where it is an array type, and otherwise to the array of its elements' one type.
     func settled(_ literal: ArrayLiteral, toward type: RayoType?) -> CheckedExpr? {

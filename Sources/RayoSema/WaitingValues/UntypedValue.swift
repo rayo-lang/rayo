@@ -121,7 +121,7 @@ indirect enum UntypedValue {
 
     /// Settles the value to `type`, a number type that takes its literals, reporting each literal whose value `type`
     /// can't hold. An error names `type` as `typeName`.
-    func settled(to type: RayoType, named typeName: TypeName, reporting errors: ErrorList) -> CheckedExpr? {
+    func settled(to type: RayoType, named typeName: TypeName, reporting errors: BodyErrors) -> CheckedExpr? {
         switch self {
         // An integer literal is a float too, rounded as one written with a fraction is.
         case .integer(let magnitude, let isNegative, let range) where type.isFloatingPoint:
@@ -158,7 +158,7 @@ indirect enum UntypedValue {
         as type: consuming RayoType,
         named typeName: consuming TypeName,
         at range: consuming SourceLocation,
-        reporting errors: borrowing ErrorList,
+        reporting errors: borrowing BodyErrors,
     ) -> CheckedExpr? {
         // Only an integer type takes an integer literal, which fits where its value is among the type's values.
         guard case .scalar(let scalar) = type, let values = scalar.literalRange else {
@@ -185,7 +185,7 @@ indirect enum UntypedValue {
         as type: consuming RayoType,
         named typeName: consuming TypeName,
         at range: consuming SourceLocation,
-        reporting errors: borrowing ErrorList,
+        reporting errors: borrowing BodyErrors,
     ) -> CheckedExpr? {
         // Only a floating-point type takes the literal.
         guard case .scalar(let scalar) = type, scalar.isFloatingPoint else {
@@ -207,7 +207,7 @@ indirect enum UntypedValue {
         as type: consuming RayoType,
         named typeName: consuming TypeName,
         at range: consuming SourceLocation,
-        reporting errors: borrowing ErrorList,
+        reporting errors: borrowing BodyErrors,
     ) -> CheckedExpr? {
         // Negating an unsigned value overflows for every value but 0, so only a signed type has `-`. The operand
         // isn't settled then, since a negation inside it would report the same mistake again.
@@ -231,7 +231,7 @@ indirect enum UntypedValue {
         as type: consuming RayoType,
         named typeName: borrowing TypeName,
         at range: consuming SourceLocation,
-        reporting errors: borrowing ErrorList,
+        reporting errors: borrowing BodyErrors,
     ) -> CheckedExpr? {
         // Both operands settle, so each one's errors are reported.
         let left = left.settled(to: type, named: typeName, reporting: errors)
@@ -308,7 +308,7 @@ extension UntypedValue: TypeWaitingValue {
         // is tainted, since no checked value stands for it.
         let defaulted = settled(to: defaultType, named: expressions.typeName(of: defaultType), reporting: errors)
         guard literalsFit(in: settledDefault) else {
-            errors.bodies.taint()
+            errors.taint()
             return nil
         }
         return defaulted

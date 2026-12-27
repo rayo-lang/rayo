@@ -202,6 +202,19 @@ struct ErrorContainmentTests {
         #expect(reported.mainHasBody == false)
     }
 
+    @Test(arguments: ["let b: Broken", "var c = 1\n    unsafe { _ = ptr(to: mutable c).cast(to: Broken.self) }"])
+    func `a type that only names a struct whose declaration failed taints the body`(use: String) {
+        let reported = checked("func main() {\n    \(use)\n}\nstruct Broken(var x: Nope)")
+        #expect(reported.errors == [.notAType(name: "Nope")])
+        #expect(reported.mainHasBody == false)
+    }
+
+    @Test func `a body with an error in it alone has no body to give the later stages`() {
+        let reported = checked("func main() {\n    for e in unsafe {\n        var t = [1]\n        &t\n    } {}\n}")
+        #expect(reported.errors == [.lentPastBlock(place: "t")])
+        #expect(reported.mainHasBody == false)
+    }
+
     @Test(arguments: [
         "static if true {\n    DECLARATIONS",
         "static if false {\n    DECLARATIONS",
