@@ -741,7 +741,7 @@ struct UnusedValueCheckerTests {
     }
 }
 
-/// A `main` that stores to element `i` of an array of 32 Ints on the path through the `i`th of `branches` `if`s, then
+/// A `main` that stores to element `i` of an array of 64 Ints on the path through the `i`th of `branches` `if`s, then
 /// borrows the whole array.
 private func conditionalStores(_ branches: borrowing Int) -> String {
     let stores = (0..<branches).map { "    if c { a[\($0)] = 0 }" }
