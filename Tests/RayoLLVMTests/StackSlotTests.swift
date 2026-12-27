@@ -39,12 +39,17 @@ struct StackSlotTests {
         #expect(stackBytes <= largeArrayBytes + smallFrameBytes)
     }
 
-    @Test(arguments: ["", " -> Int", " -> [3 of Int]"])
-    func `a slot whose address a call may keep lives until each return, which first reads what it gives`(
+    @Test(arguments: ["", " -> Int", " -> Pair", " -> [3 of Int]"])
+    func `a slot whose address a call may keep ends its life once, just before the one return that every path takes`(
         result: String,
     ) throws {
         // Return early from one path and at the end from the other, each with a part of `held` or nothing.
-        let part = [" -> Int": "held[0][1]", " -> [3 of Int]": "copy held[0]"][result] ?? ""
+        let parts = [
+            " -> Int": "held[0][1]",
+            " -> Pair": "Pair(a: held[0][1], b: held[1][0])",
+            " -> [3 of Int]": "copy held[0]",
+        ]
+        let part = parts[result] ?? ""
         let source = """
             extern(c) func keep(_ p: *Int)
             func f(_ leaves: Bool)\(result) {
@@ -55,18 +60,58 @@ struct StackSlotTests {
                 return \(part)
             }
             func main() {
-                _ = f(true)
+                \(result.isEmpty ? "f(true)" : "_ = f(true)")
             }
-            """.replacing("_ = f", with: result.isEmpty ? "f" : "_ = f")
+            """ + programStructs
         try withEmitted(executable(source), in: .release) { module in
             let f = try function(named: "main.f(_: Bool)", in: module)
             let held = try #require(slots(markedBy: "llvm.lifetime.start", in: f).first)
-            #expect(slots(markedBy: "llvm.lifetime.end", in: f).filter { $0 == held }.count == 2)
 
             // Nothing but the return itself follows the end of the slot's life.
             let lines = f.text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             let ends = lines.indices.filter { lines[$0].contains("llvm.lifetime.end.p0(ptr \(held))") }
-            #expect(ends.allSatisfy { lines[$0 + 1].hasPrefix("ret ") })
+            let returns = lines.indices.filter { lines[$0].hasPrefix("ret ") }
+            #expect(ends.count == 1)
+            #expect(returns == ends.map { $0 + 1 })
+        }
+    }
+
+    @Test(arguments: Build.allCases)
+    func `each return of a function that lends C a slot gives its own result`(build: Build) throws {
+        let source = """
+            extern(c) func rayo_test_look(_ p: *Int)
+            func pick(_ n: Int) -> Pair {
+                var held = Pair(a: n, b: 10)
+                unsafe rayo_test_look(ptr(to: mutable held.a))
+                if n == 1 { return Pair(a: 7, b: held.a) }
+                if n == 2 { return consume held }
+                return Pair(a: held.b, b: n + 1)
+            }
+            func main() {
+                for n in 1..<4 {
+                    let picked = pick(n)
+                    print(picked.a)
+                    print(picked.b)
+                }
+            }
+            """ + programStructs
+        #expect(try run(source, in: build) == InProcessJIT.Run(printed: "7\n1\n2\n10\n10\n4\n", panic: nil))
+    }
+
+    @Test func `a function that never returns may lend C a slot`() throws {
+        let source = """
+            extern(c) func keep(_ p: *Int)
+            func spin() {
+                var held = 1
+                while true { unsafe keep(ptr(to: mutable held)) }
+            }
+            func main() {
+                spin()
+            }
+            """
+        try withEmitted(executable(source), in: .release) { module in
+            let spin = try function(named: "main.spin()", in: module)
+            #expect(!spin.text.contains("ret "))
         }
     }
 

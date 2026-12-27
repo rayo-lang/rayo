@@ -33,6 +33,16 @@ struct FunctionEmitter {
         }
     }
 
+    /// The one place a function returns from where slots that a pointer may reach live until then. Every `return` goes
+    /// on to it, so each slot's life ends once, however many of them the body has.
+    struct SharedReturn {
+        let block: LLVM.BasicBlock
+        /// The slots whose lives end there.
+        let slots: [PointerValue]
+        /// Each LLVM block that goes on to it, with the scalars that the function returns from there.
+        var arrivals: [(scalars: [AnyValue], from: LLVM.BasicBlock)] = []
+    }
+
     /// The bytes of stack slots a function's fixed frame holds so far, and the most it may hold on the target, where
     /// the target limits it. It is a class so that the emitter's methods, which don't change the emitter, can add a
     /// slot.
@@ -87,6 +97,8 @@ struct FunctionEmitter {
     /// The pointer to each local's place, indexed by `LocalID`.
     var places: [PointerValue] = []
     var blocks: [LLVM.BasicBlock] = []
+    /// Where every `return` goes on to, or nil where each returns from the function itself.
+    var sharedReturn: SharedReturn?
     /// Addresses computed at the start of each access, indexed by access ID.
     var accesses: [AccessID: BegunAccess] = [:]
 
@@ -120,12 +132,14 @@ struct FunctionEmitter {
         program.builder.position(atEndOf: entry)
         places = makePlaces(with: program.builder)
         blocks = body.blocks.indices.map { program.context.appendBlock(named: "bb\($0)", to: llvmFunction) }
+        sharedReturn = makeSharedReturn(in: program)
 
         // The start of an access dominates every use, even when its block has a higher ID.
         let reachable = body.reachableBlocksInPreorder()
         for id in reachable {
             emit(body.blocks[id.index], into: blocks[id.index], in: program)
         }
+        emitSharedReturn(with: program.builder)
 
         // Unreachable blocks have no incoming ownership state. Give each an LLVM terminator.
         if reachable.count < blocks.count {
@@ -267,7 +281,7 @@ struct FunctionEmitter {
         store(value, at: address(of: destination, with: builder), with: builder)
     }
 
-    private func emit(_ terminator: consuming Terminator, in program: borrowing ModuleEmitter) {
+    private mutating func emit(_ terminator: consuming Terminator, in program: borrowing ModuleEmitter) {
         switch terminator {
         // A `goto` branches to the LLVM block made for its target.
         case .goto(let target):

@@ -374,6 +374,21 @@ public struct Builder: ~Copyable {
         LLVMBuildCall2(ref, type, declaration, &argument, 1, "")
     }
 
+    // MARK: Merges
+
+    /// Builds `phi`, which gives the value that `incoming` pairs with the block the code came from. There must be at
+    /// least one, all of one type, and one for each branch into the block the builder is at the start of.
+    public func merge(_ incoming: borrowing [(value: AnyValue, from: BasicBlock)]) -> AnyValue {
+        // Build a `phi` of the values' type, which gives nothing until it is told where they come from.
+        let phi = LLVMBuildPhi(ref, incoming[0].value.type.ref, "")!
+
+        // Tell it each value and its block.
+        var values: [LLVMValueRef?] = incoming.map(\.value.ref)
+        var blocks: [LLVMBasicBlockRef?] = incoming.map(\.from.ref)
+        LLVMAddIncoming(phi, &values, &blocks, UInt32(incoming.count))
+        return AnyValue(phi)
+    }
+
     // MARK: Terminators
 
     /// Builds `br`, which goes on to `target`.
