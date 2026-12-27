@@ -70,6 +70,8 @@ PROGRAM_DESCRIPTIONS = [
     'branch borrowing the same let: 5 lines',
     'if-arguments-M: a main that passes one call M arguments, each an if whose first branch consumes a let of its own: '
     'M + 7 lines',
+    'live-borrows-M: a main of M lets, each borrowed by a ref let of its own, that prints every ref let at the end, so '
+    'all the borrows are live at once: 3 M + 2 lines',
     'field-reads-N: a main that prints each of the N fields of one struct once: N + 5 lines',
     'small-functions-M: a main that prints the result of a call to each of M functions, each summing in a loop: '
     '11 M + 2 lines',
@@ -222,6 +224,14 @@ def if_arguments(count):
             f'func take({parameters}) {{ {uses} }}\nstruct Item(var value: Int)\n')
 
 
+def live_borrows(count):
+    """A `main` of `count` `let`s, each borrowed by a `ref let` of its own, that prints every `ref let` at the end. So
+    all the borrows are live at once, over places that lie apart."""
+    lets = ''.join(f'    let item{n} = {n}\n    ref let borrow{n} = &item{n}\n' for n in range(count))
+    reads = ''.join(f'    print(borrow{n})\n' for n in range(count))
+    return f'func main() {{\n{lets}{reads}}}\n'
+
+
 def field_reads(count):
     """A `main` that prints each of the `count` fields of one struct once, so later code reads ever more parts of one
     local the further back it is from the end."""
@@ -327,6 +337,7 @@ def programs(sizes):
     made += [(f'if-chain-{size}', if_chain(size)) for size in sizes]
     made += [(f'borrow-chain-{size // 2}', borrow_chain(size // 2)) for size in sizes if size >= 2]
     made += [(f'if-arguments-{size}', if_arguments(size)) for size in sizes]
+    made += [(f'live-borrows-{size}', live_borrows(size)) for size in sizes]
     made += [(f'field-reads-{5 * size}', field_reads(5 * size)) for size in sizes]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
     made += [(f'call-chain-{size}', call_chain(size)) for size in sizes]
