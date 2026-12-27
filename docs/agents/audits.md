@@ -30,4 +30,4 @@ A path checks whole files or directories. The command reports a file, line, rule
 4. Apply `code-style` and `code-comments`. Read whole functions for cohesion and section boundaries. Read comments against the exact operations below them. Check public payloads, names, diagnostic wording and examples.
 5. Report confirmed defects separately from design concerns and formatting counts. Give a source location, observable consequence, proposed correction and test for each significant finding. Identify untested paths and distinguish measured costs from code inspection.
 
-Use the affected-test runner for changes. Run performance comparisons only in a [controlled environment](../../TOOLCHAIN.md#benchmark-it).
+Use the affected-test runner for changes. Run performance comparisons only in a [controlled environment](../../Benchmarks/README.md#compare-two-revisions).
