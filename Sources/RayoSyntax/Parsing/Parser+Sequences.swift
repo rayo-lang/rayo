@@ -107,9 +107,7 @@ extension Parser {
     mutating func skipHeader() {
         // Go past the `)`.
         if let closing = closingParentheses[position] {
-            while position <= closing {
-                advance()
-            }
+            advance(past: closing)
         }
 
         // Go on to the body.

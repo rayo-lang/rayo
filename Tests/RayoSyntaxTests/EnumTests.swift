@@ -110,6 +110,112 @@ struct EnumTests {
         #expect(diagnostics.first?.code == code)
     }
 
+    @Test(arguments: [
+        // The rest of the arm is skipped, up to the end of its body.
+        (".a = { 1 }\n.b { = }", [ErrorCode.missingBlock(found: .token("=")), .missingExpression(found: .token("="))]),
+        (".a = { 1 }; .b { = }", [.missingBlock(found: .token("=")), .missingExpression(found: .token("="))]),
+        ("else = { 1 }", [.missingBlock(found: .token("="))]),
+        // A payload that is never closed ends with the arm's body, and one that is closed is skipped whole.
+        (".a(x { 1 }\n.b { = }", [
+            .unclosedArguments(found: .token("{")), .missingExpression(found: .token("=")),
+        ]),
+        (".a(x { 1 }, .c(2)) { 1 }\n.b { = }", [
+            .unclosedArguments(found: .token("{")), .missingExpression(found: .token("=")),
+        ]),
+        (".a(.p(x { 1 }) { 2 }\n.b { = }", [
+            .unclosedArguments(found: .token("{")), .missingExpression(found: .token("=")),
+        ]),
+        // A bracket that is never closed ends with the arms.
+        (".b -> g(1", [.missingBlock(found: .token("->"))]),
+        (".b = { g(1 }", [.missingBlock(found: .token("="))]),
+        (".b = [1 { 1 }", [.missingBlock(found: .token("="))]),
+        ("else (= { 1 }", [.missingBlock(found: .token("("))]),
+        // An arm without a body ends with its line, or with the arms.
+        (".a 1\nM.b { = }", [.missingBlock(found: .token("1")), .missingExpression(found: .token("="))]),
+        (".a", [.missingBlock(found: .newline)]),
+        ("", [.missingExpression(found: .token("}"))]),
+        // No arm follows an `else`, so whatever does is reported once and skipped.
+        ("else { 1 }\n.a { = }\n.b { = }", [.unclosedBlock(found: .token("."))]),
+        ("else { 1 } )", [.unclosedBlock(found: .token(")"))]),
+        ("else { 1 } 5", [.unclosedBlock(found: .token("5"))]),
+        ("else { 1 }\nlet x = 1", [.unclosedBlock(found: .token("let"))]),
+    ])
+    func `the parser goes on after an arm that fails, and after its 'when'`(arms: String, expected: [ErrorCode]) {
+        // An error past the `when` shows that its braces were matched.
+        let (file, diagnostics) = parseSource("func f() {\n    when m {\n\(arms)\n}\n    copy\n}\nfunc g() {}")
+        #expect(diagnostics.map(\.code) == expected + [.missingCopiedName(found: .newline)])
+        #expect(file.declarations.count == 2)
+    }
+
+    @Test(arguments: [
+        // The bracket left open takes the arm's brace, and the arm's body takes that of the `when`.
+        (".a { 1 ( }", [ErrorCode.unendedStatement(found: .token("(")), .missingExpression(found: .token("let"))]),
+        (".a { let x 5 + g(1 }", [.unendedStatement(found: .token("5")), .missingExpression(found: .token("let"))]),
+        ("else { 1 ( }", [.unendedStatement(found: .token("(")), .unclosedBlock(found: .token("let"))]),
+    ])
+    func `an arm whose body runs past its 'when' ends the 'when' at the next statement`(
+        arm: String,
+        expected: [ErrorCode],
+    ) {
+        let source = "func f() {\n    when m {\n        \(arm)\n    }\n    let y = 1\n}\nfunc g() {\n    copy\n}"
+        #expect(parseSource(source).diagnostics.map(\.code) == expected + [.missingCopiedName(found: .newline)])
+    }
+
+    @Test func `a declaration's keyword used as a label ends no function`() {
+        let source = """
+            func f() {
+                when m {
+                    .a = {}
+                    .b { = }
+                }
+                g(func: 1, enum: 2)
+            }
+            """
+        #expect(parseSource(source).diagnostics.map(\.code) == [
+            .missingBlock(found: .token("=")), .missingExpression(found: .token("=")),
+        ])
+    }
+
+    @Test(arguments: [".a {", ".a {}", "else {", "else {}"])
+    func `a 'when' cut off by the end of the file is reported once beside its function`(arm: String) {
+        #expect(parseSource("func f() {\n    when m {\n\(arm)").diagnostics.map(\.code) == [
+            .unclosedBlock(found: .endOfFile), .unclosedBlock(found: .endOfFile),
+        ])
+    }
+
+    @Test(arguments: [
+        // A statement after the arms shows that their closing brace is missing.
+        (".a {}\nlet x = 1", ErrorCode.missingExpression(found: .token("let"))),
+        (".a {}\nprint(1)", .missingBlock(found: .newline)),
+        ("else {}\nlet x = 1", .unclosedBlock(found: .token("let"))),
+        ("else {}\nprint(1)", .unclosedBlock(found: .token("print"))),
+    ])
+    func `the declarations after a 'when' that is never closed are still read`(arms: String, expected: ErrorCode) {
+        // The function's own closing brace is taken for the one that is missing, wherever the function stands.
+        let places = [
+            ("", ""),
+            ("struct S(var a: Int) {", "}"),
+            ("extern(c) func h()\nstatic if true {", "}"),
+        ]
+        for (before, after) in places {
+            for statement in ["when m {\n\(arms)", "if c {\nwhen m {\n\(arms)\n}"] {
+                let source = """
+                    \(before)
+                    func f() {
+                    \(statement)
+                    }
+                    \(after)
+                    func g() {
+                        copy
+                    }
+                    """
+                #expect(parseSource(source).diagnostics.map(\.code) == [
+                    expected, .missingCopiedName(found: .newline),
+                ])
+            }
+        }
+    }
+
     @Test(arguments: ["Self.a,\nSelf.b {}", "M.a,\nM.b {}", ".a,\n.b {}", "true,\nfalse {}"])
     func `an arm's patterns may span lines, whatever each starts with`(arm: String) {
         #expect(parseSource("func f() { when m {\n\(arm)\n.c {} } }").diagnostics.isEmpty)
