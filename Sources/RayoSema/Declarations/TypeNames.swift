@@ -1,13 +1,16 @@
 import RayoCheckedModule
 
 /// The names of a module's types, of every kind, which share one namespace: the type each name declares, and the names
-/// whose declarations failed to parse. The types that a struct's fields or an enum's payloads name are looked up here,
-/// before any type is laid out.
+/// whose declarations failed to parse. Beside them are the names of the types declared in a type's body, which can't
+/// hold one. The types that a struct's fields or an enum's payloads name are looked up here, before any type is laid
+/// out.
 struct TypeNames {
     /// The type each name declares.
     private var ids: [String: TypeID] = [:]
     /// The names of the types whose declarations failed to parse, which name no type.
     private var unparsed: Set<String> = []
+    /// The names of the types declared in the body of each struct and enum, which can't hold one.
+    private var refused: [TypeID: Set<String>] = [:]
 
     /// Declares `name` as the name of the type `id`.
     mutating func declare(_ name: consuming String, as id: consuming TypeID) {
@@ -17,6 +20,11 @@ struct TypeNames {
     /// Declares `name` as the name of a type whose declaration failed to parse, which names no type.
     mutating func declareUnparsed(_ name: consuming String) {
         unparsed.insert(name)
+    }
+
+    /// Declares `name` as the name of a type declared in the body of the type `owner`, where it names no type.
+    mutating func declareRefused(_ name: consuming String, inBodyOf owner: consuming TypeID) {
+        refused[owner, default: []].insert(name)
     }
 
     /// The ID of the type called `name`, or nil where no type that parsed has the name.
@@ -36,6 +44,10 @@ extension TypeNames: TypeLookup {
 
     func hasFailed(named name: borrowing String) -> Bool {
         unparsed.contains(copy name)
+    }
+
+    func isRefused(_ name: borrowing String, inBodyOf owner: borrowing TypeID) -> Bool {
+        refused[copy owner]?.contains(copy name) ?? false
     }
 
     /// Admits every array, since a field's array is checked to fit in memory as the type that holds it is laid out.

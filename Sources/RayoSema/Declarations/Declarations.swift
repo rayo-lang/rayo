@@ -70,9 +70,12 @@ struct Declarations {
         members[id, default: DeclaredMembers()].declareMethod(signature, named: name)
     }
 
-    /// Declares `name` as the name of a function whose declaration failed, whose uses report nothing more.
+    /// Declares `name` as the name of a function whose declaration failed, whose uses report nothing more, unless it is
+    /// `_`, which names nothing.
     mutating func declareFailedFunction(named name: String) {
-        failedFunctions.insert(name)
+        if name != "_" {
+            failedFunctions.insert(name)
+        }
     }
 
     /// Declares the function of `signature` as one that fails, which was reported. The checked program holds no
@@ -96,9 +99,11 @@ struct Declarations {
     }
 
     /// Declares `name` as the name of a member whose declaration failed in the body of the struct or enum `id`, whose
-    /// uses report nothing more.
+    /// uses report nothing more, unless it is `_`, which names nothing.
     mutating func declareFailedMember(named name: consuming String, of id: consuming StructID) {
-        members[id, default: DeclaredMembers()].declareFailed(named: name)
+        if name != "_" {
+            members[id, default: DeclaredMembers()].declareFailed(named: name)
+        }
     }
 
     /// Declares the function whose signature is `initializer` as the primary initializer of the struct `id`.

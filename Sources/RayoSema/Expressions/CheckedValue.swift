@@ -48,7 +48,7 @@ enum CheckedValue {
         }
     }
 
-    /// Whether the value names a member of an enum that failed to parse, where it stands for a value of `type`.
+    /// Whether the value names a member whose declaration failed, where it stands for a value of `type`.
     func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
         switch self {
         case .typed:

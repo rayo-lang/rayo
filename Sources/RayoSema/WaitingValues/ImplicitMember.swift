@@ -73,7 +73,7 @@ extension ImplicitMember: TypeWaitingValue {
         // Find the functions that may take the arguments.
         let candidates: [Signature]
         switch found(in: type, among: declarations) {
-        // Nothing says what a member that failed to parse takes.
+        // Nothing says what a member whose declaration failed takes.
         case .failed?:
             return true
 

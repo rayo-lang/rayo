@@ -195,7 +195,7 @@ struct DeclarationChecker: ~Copyable {
                 .enumeration:
                 refuseMember(member, of: id)
 
-            // A member that failed to parse might have been the one a use means.
+            // A member that failed to parse was reported there, and only its name is declared.
             case .failed(let failed):
                 if let id, let identifier = failed.identifier {
                     declareFailedMember(identifier, of: id)
@@ -203,7 +203,7 @@ struct DeclarationChecker: ~Copyable {
             }
         }
 
-        // So might a case.
+        // A case that failed to parse was reported there, and only its name is declared.
         guard let id, case .enumeration(let type) = declaration.kind else {
             return
         }

@@ -138,8 +138,8 @@ struct Signature: CustomStringConvertible {
         }
     }
 
-    /// Whether one of `arguments` names a member that failed to parse, of its parameter's type, so nothing says whether
-    /// the function takes it.
+    /// Whether one of `arguments` names a member of its parameter's type whose declaration failed, so nothing says
+    /// whether the function takes it.
     func passesFailedMember(
         among arguments: borrowing [CheckedValue],
         in declarations: borrowing Declarations,

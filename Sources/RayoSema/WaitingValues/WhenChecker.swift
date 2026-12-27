@@ -409,8 +409,8 @@ struct WhenChecker: ~Copyable {
         return hasFailed ? nil : result
     }
 
-    /// Reports a pattern, written at `range`, that matches no case of `type`, unless it names one that failed to parse,
-    /// which was reported there.
+    /// Reports a pattern, written at `range`, that matches no case of `type`, unless it names a member whose
+    /// declaration failed, which was reported there.
     private func reportInvalidPattern(
         at range: borrowing SourceLocation,
         naming name: borrowing String?,

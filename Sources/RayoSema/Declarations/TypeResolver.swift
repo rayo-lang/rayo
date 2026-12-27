@@ -103,7 +103,7 @@ struct TypeResolver<Types: TypeLookup> {
             resolveSelf(insideBodyOf: owner, at: range, reporting: errors)
         // A name names one of the module's types, or one of the prelude's types that no function shadows.
         case .named(let name, let range):
-            resolve(named: name, at: range, reporting: errors)
+            resolve(named: name, at: range, insideBodyOf: owner, reporting: errors)
         // An array holds values of its element's type.
         case .array(let count, let element, let range):
             resolveArray(of: count, element, at: range, insideBodyOf: owner, reporting: errors)
@@ -178,6 +178,22 @@ struct TypeResolver<Types: TypeLookup> {
             return nil
         }
         return .pointer(pointeeType)
+    }
+
+    /// Resolves `name`, written at `range` in the body of the struct `owner` where there is one, as
+    /// `resolve(named:at:reporting:)` does, unless that body declares a type of the name, which was reported there.
+    private func resolve(
+        named name: borrowing String,
+        at range: borrowing SourceLocation,
+        insideBodyOf owner: borrowing StructID?,
+        reporting errors: borrowing ErrorList,
+    ) -> RayoType? {
+        // The name may mean the type the body declares, whatever else has it.
+        if let owner = copy owner, types.isRefused(name, inBodyOf: .structure(owner)) {
+            errors.bodies.taint()
+            return nil
+        }
+        return resolve(named: name, at: range, reporting: errors)
     }
 
     /// Resolves `name` to one of the module's types or one of the prelude's types that no function shadows, or

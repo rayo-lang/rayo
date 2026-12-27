@@ -169,8 +169,8 @@ struct CallChecker {
                 in: range,
             )
 
-        // A function or a case of the name whose declaration failed was reported there, and might have been the one
-        // the call means, so the call fails, tainting its body.
+        // A member of the name whose declaration failed was reported there, and might have been the one the call
+        // means, so the call fails, tainting its body.
         case .failed?:
             errors.bodies.taint()
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
@@ -295,7 +295,7 @@ struct CallChecker {
         case .methods(let candidates)?:
             return call(among: candidates, named: name, passing: arguments, in: range, receiver: receiver)
 
-        // A function of the name whose declaration failed was reported there, and might have been the one the call
+        // A member of the name whose declaration failed was reported there, and might have been the one the call
         // means, so the call fails, tainting its body.
         case .failed?:
             errors.bodies.taint()

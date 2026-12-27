@@ -12,6 +12,10 @@ protocol TypeLookup {
     /// Whether the declaration of the type called `name` failed, so that its uses report nothing more.
     func hasFailed(named name: borrowing String) -> Bool
 
+    /// Whether the body of the type `owner` declares a type called `name`, which it can't hold, so that the uses of the
+    /// name in that body report nothing more.
+    func isRefused(_ name: borrowing String, inBodyOf owner: borrowing TypeID) -> Bool
+
     /// Whether an array of the type `array` may be written, as one whose size in bytes doesn't fit in an Int may not.
     func admits(_ array: borrowing RayoType) -> Bool
 }
