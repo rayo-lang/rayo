@@ -14,13 +14,17 @@ struct TopLevelDeclarations {
     /// The declarations among `items` that `target` keeps. Reports each condition that the target tests and that
     /// fails, each of an `else static if` chain included; a condition in a branch the target doesn't take is never
     /// tested.
-    init(of items: [FileItem], for target: Target, reporting errors: ErrorList) {
+    init(of items: borrowing [FileItem], for target: borrowing Target, reporting errors: borrowing ErrorList) {
         keep(items, for: target, reporting: errors)
     }
 
     /// Keeps the declarations among `items` that `target` keeps.
-    private mutating func keep(_ items: [FileItem], for target: Target, reporting errors: ErrorList) {
-        for item in items {
+    private mutating func keep(
+        _ items: borrowing [FileItem],
+        for target: borrowing Target,
+        reporting errors: borrowing ErrorList,
+    ) {
+        for item in copy items {
             switch item {
             case .declaration(let declaration):
                 kept.append(declaration)
