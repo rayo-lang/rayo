@@ -12,9 +12,12 @@ struct BlockOrders {
     private let loops: InnermostLoops?
 
     init(_ body: borrowing IRBody) {
-        let walk = BlockOrder(body)
+        // Walk the blocks once, and keep the orders that the analyses share.
+        let walk = DepthFirstWalk(body)
         postorder = walk.postorder
         predecessorGroups = walk.predecessorGroups
+
+        // Search for loops only where the walk met an edge back, since every loop has one.
         loops = walk.hasLoops ? InnermostLoops(walk) : nil
     }
 
@@ -46,7 +49,7 @@ struct BlockOrders {
 /// The blocks of a function that some path from its entry reaches, in the orders a depth-first walk from the entry
 /// reaches and leaves them. It records where the walk reached each block, so whether one block lies below another in
 /// the walk is a lookup.
-private struct BlockOrder {
+private struct DepthFirstWalk {
     /// The reached blocks, each after the blocks it leads to, except along an edge back to a block whose walk is
     /// still under way, such as a loop's header.
     private(set) var postorder: [BlockID] = []
@@ -175,26 +178,28 @@ private struct InnermostLoops {
     /// The blocks that enter a loop past its header, each taken as the source of an edge into the header.
     private var entriesPastHeaders: PastHeaderEntries
 
-    init(_ order: borrowing BlockOrder) {
-        let blockCount = order.blockCount
+    init(_ walk: borrowing DepthFirstWalk) {
+        // Begin with no loop, where each block stands for itself.
+        let blockCount = walk.blockCount
         header = Array(repeating: nil, count: blockCount)
         isHeader = Array(repeating: false, count: blockCount)
         outermost = (0..<blockCount).map { BlockID(index: $0) }
         members = LoopMembers(blockCount: blockCount)
         entriesPastHeaders = PastHeaderEntries(blockCount: blockCount)
 
-        for block in order.preorder.reversed() {
-            takeInLoop(headedBy: block, in: order)
+        // Find the loop that each block heads, the inner loops before the outer.
+        for block in walk.preorder.reversed() {
+            takeInLoop(headedBy: block, in: walk)
         }
     }
 
     /// Takes the blocks of the loop that `candidate` heads into it, where an edge leads back to `candidate`, and marks
     /// `candidate` as a header. Each loop found already joins whole, through its outermost header.
-    private mutating func takeInLoop(headedBy candidate: consuming BlockID, in order: borrowing BlockOrder) {
+    private mutating func takeInLoop(headedBy candidate: consuming BlockID, in walk: borrowing DepthFirstWalk) {
         members.begin(copy candidate)
 
         // The blocks that edges back to the candidate come from begin the loop.
-        for source in order.predecessors(of: candidate) where order.isAncestor(copy candidate, of: source) {
+        for source in walk.predecessors(of: candidate) where walk.isAncestor(copy candidate, of: source) {
             isHeader[candidate.index] = true
             let member = outermostLoop(of: source)
             if member != candidate {
@@ -208,12 +213,12 @@ private struct InnermostLoops {
         while next < members.blocks.count {
             let member = members.blocks[next]
             next += 1
-            for entry in order.predecessors(of: member) where !order.isAncestor(member, of: entry) {
-                takeIn(entry, toLoopOf: copy candidate, in: order)
+            for entry in walk.predecessors(of: member) where !walk.isAncestor(member, of: entry) {
+                takeIn(entry, toLoopOf: copy candidate, in: walk)
             }
             var pastHeader = entriesPastHeaders.first(into: member)
             while let (entry, position) = pastHeader {
-                takeIn(entry, toLoopOf: copy candidate, in: order)
+                takeIn(entry, toLoopOf: copy candidate, in: walk)
                 pastHeader = entriesPastHeaders.next(after: position)
             }
         }
@@ -229,12 +234,12 @@ private struct InnermostLoops {
     private mutating func takeIn(
         _ entry: consuming BlockID,
         toLoopOf candidate: consuming BlockID,
-        in order: borrowing BlockOrder
+        in walk: borrowing DepthFirstWalk
     ) {
         let outside = outermostLoop(of: entry)
         // A block the walk didn't reach from the header enters the loop past it, so the edge is taken as one into the
         // header, and the block stays outside the loop.
-        guard order.isAncestor(copy candidate, of: outside) else {
+        guard walk.isAncestor(copy candidate, of: outside) else {
             entriesPastHeaders.add(outside, into: candidate)
             return
         }
