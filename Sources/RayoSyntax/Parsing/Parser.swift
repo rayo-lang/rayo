@@ -39,6 +39,10 @@ struct Parser: ~Copyable {
     /// when an error first needs one.
     private(set) lazy var closingParentheses = ClosingParentheses.indices(file.tokens.span)
 
+    /// The index of the `}` that closes the block each `{` opens, or nil where its function leaves a block open. Found
+    /// once, when an error first needs one.
+    private(set) lazy var closingBraces = ClosingBraces.indices(file.tokens.span)
+
     fileprivate var diagnostics: [Diagnostic] = []
 
     fileprivate init(_ file: consuming TokenizedFile) {
@@ -87,6 +91,13 @@ struct Parser: ~Copyable {
             position += 1
         }
         return token
+    }
+
+    /// Moves past the tokens up to the one at `last`, and past that one.
+    mutating func advance(past last: borrowing Int) {
+        while position <= last {
+            advance()
+        }
     }
 
     mutating func consume(_ punct: borrowing Punct) -> Bool {

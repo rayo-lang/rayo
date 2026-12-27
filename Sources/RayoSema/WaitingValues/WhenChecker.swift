@@ -59,8 +59,7 @@ struct WhenChecker: ~Copyable {
         defer { names.leaveBlock() }
         let inspected = enumSubject(of: match.subject)
 
-        // An arm that failed to parse was reported there. It leaves the match without a value, and may have taken any
-        // case.
+        // The parser reported an arm that failed. It leaves the match without a value, and may have taken any case.
         var result = Arms()
         if match.hasFailedArm {
             errors.bodies.taint()

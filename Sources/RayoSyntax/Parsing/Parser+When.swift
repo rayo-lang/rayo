@@ -22,20 +22,21 @@ extension Parser {
             // Count the `when` as a level around them.
             return WhenExpr(
                 subject: consume subject,
-                arms: arms,
+                arms: consume arms,
                 hasFailedArm: hasFailedArm,
                 levels: parser.nesting.levels + 1,
             )
         }
     }
 
-    /// `'{' arm+ '}'`: the arms of a `when` that parsed, and whether any failed. An `else` is the last.
+    /// `'{' arm+ '}'`: the arms of a `when` that parsed, and whether anything among them failed. An `else` is the last.
     private mutating func parseWhenArms() throws(ParseFailure) -> (arms: [WhenExpr.Arm], hasFailedArm: Bool) {
         // A brace opens the arms.
+        let opening = position
         try expect(.lbrace, else: ErrorCode.missingBlock)
         skipSeparators()
 
-        // Read each arm up to the closing brace, and go on past one that fails.
+        // Read each arm up to the closing brace or past an `else`.
         var arms: [WhenExpr.Arm] = []
         var hasFailedArm = false
         repeat {
@@ -46,24 +47,32 @@ extension Parser {
                 arms.append(arm)
                 skipSeparators()
 
-                // An `else` takes every value, so an arm after it is reported.
-                if arm.patterns.isEmpty, !current.isPunct(.rbrace) {
-                    _ = fail(ErrorCode.unclosedBlock)
-                    hasFailedArm = true
+                // An `else` is the last.
+                if arm.patterns.isEmpty {
+                    break
                 }
             } catch {
-                // Skip the arm that failed, where more of the file follows.
-                skipFailedArm(openedSince: start)
-                guard !reachedEof else {
+                // Where the function leaves a block open, what failed may be a statement after the `when`.
+                guard closingBraces[opening] != nil else {
                     throw error
                 }
+
+                // Skip the arm that failed.
+                skipFailedArm(openedSince: start)
                 skipSeparators()
                 hasFailedArm = true
             }
         } while !current.isPunct(.rbrace) && !reachedEof
 
-        // The arms end with their closing brace.
-        try expect(.rbrace, else: ErrorCode.unclosedBlock)
+        // The arms end with their closing brace, and anything before it is reported once and skipped.
+        if !consume(.rbrace) {
+            let failure = fail(ErrorCode.unclosedBlock)
+            guard let closing = closingBraces[opening] else {
+                throw failure
+            }
+            advance(past: closing)
+            hasFailedArm = true
+        }
         return (arms, hasFailedArm)
     }
 
@@ -71,11 +80,13 @@ extension Parser {
     /// where no body follows. No newline separates it from an arm that starts with `.`, so only its body tells the two
     /// apart.
     private mutating func skipFailedArm(openedSince start: borrowing Int) {
-        // Inside a payload that is closed, a body belongs to the payload. Where nothing closes it, the next body is
-        // the arm's.
+        // Inside a payload that is closed, a body belongs to the payload. Where nothing closes a payload, the next body
+        // outside the ones it holds is the arm's.
         let open = bracketsLeftOpen(since: start)
-        let isPayloadClosed = closingParentheses[open.dropFirst().first ?? position] != nil
-        var depth = isPayloadClosed ? open.count : 0
+        let closing = closingParentheses
+        let insideEach = open.dropFirst() + [position]
+        let outermostClosed = zip(open.indices, insideEach).first { _, inside in closing[inside] != nil }
+        var depth = outermostClosed.map { open.count - $0.0 } ?? 0
 
         // Skip up to the first body outside the payload, and past it.
         while depth > 0 || !atStatementEnd {
