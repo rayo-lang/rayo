@@ -70,7 +70,7 @@ Only the directories that `scripts/check_imports.py` allows may import LLVM's C 
 python3 scripts/check_imports.py
 ```
 
-Tests cover behavior. How the compiler's costs grow is measured by the [benchmarks](Benchmarks/README.md).
+The [benchmarks](Benchmarks/README.md) measure how the compiler's costs grow.
 
 ## How rayo and rayoc work together
 

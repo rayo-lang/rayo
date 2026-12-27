@@ -22,7 +22,7 @@ Checking costs the difference from `parse`, and what a stop point does past chec
 
 `PROGRAM_DESCRIPTIONS`, in [`benchmark.py`](benchmark.py), describes each program, so a new program is described there. `--stops` picks the stop points, and `--help` lists the other options.
 
-`--sizes` sets how large the programs are, and is 200, 400, 800 and 1600 by default. A program whose code nests takes only a part of each size, to stay within the 1,000 levels that `rayoc` lets code nest. Where a size leaves it no level at all, the script leaves the program out.
+`--sizes` sets how large the programs are, and is 200, 400, 800 and 1600 by default. The number in a program's name is its own size, which may be a multiple or a part of that. Code that is quick to check takes more, and code that nests takes less, to stay within the 1,000 levels that `rayoc` allows. The function `programs` in the script sets each. Where a size leaves a nest no level at all, the script leaves the program out.
 
 ## Counters
 
