@@ -65,12 +65,7 @@ struct InitializerChecker {
         // Give the call of the struct's primary initializer.
         let initializer = expressions.module.declarations.primaryInitializer(of: id)
         let type = RayoType.named(.structure(copy id))
-        let call = initializer.target.call(
-            passing: values,
-            to: initializer.parameters,
-            returning: type,
-            among: expressions.module.declarations.types,
-        )
+        let call = initializer.target.call(passing: values, to: initializer.parameters)
         return CheckedExpr(kind: call, type: type, range: copy range)
     }
 

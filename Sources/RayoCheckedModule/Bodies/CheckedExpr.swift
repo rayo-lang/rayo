@@ -4,16 +4,16 @@ public struct CheckedExpr: Sendable {
     public let kind: CheckedExprKind
     public var type: RayoType
     public var range: SourceLocation
-    /// Whether evaluating the value may change a place that code around it reads: it runs statements, lends a place
-    /// for change or moves a value out of one. Each expression works it out from its parts, once, so asking is cheap.
-    public let mayChangePlaces: Bool
+    /// Whether evaluating the value may change a place that code around it reads. Each expression works it out from
+    /// its parts, once, and `PointerEffects` settles it where the functions that the expression calls decide.
+    let placeChanges: PlaceChanges
     /// Whether the value is a place that its position lends, on some path at least, so the place keeps it. Each
     /// expression works this out once too.
     public let lendsPlace: Bool
 
     public init(kind: consuming CheckedExprKind, type: consuming RayoType, range: consuming SourceLocation) {
         // Work out what the stages ask of the kind.
-        mayChangePlaces = kind.mayChangePlaces
+        placeChanges = kind.placeChanges
         lendsPlace = kind.lendsPlace
 
         // Keep the kind with what every expression has.
@@ -50,8 +50,8 @@ public indirect enum CheckedExprKind: Sendable {
     case binary(CheckedBinaryOperator, CheckedExpr, CheckedExpr)
     /// Evaluates the left operand, a Bool, and the right one only where the left one doesn't decide the value.
     case shortCircuit(ShortCircuitOperator, CheckedExpr, CheckedExpr)
-    /// A call of the callee with the arguments, and what the callee may do through pointers.
-    case call(Callee, arguments: [CheckedArgument], pointers: CallPointers)
+    /// A call of the callee with the arguments.
+    case call(Callee, arguments: [CheckedArgument])
     /// Runs `then` when the Bool `condition` is true, and `otherwise` when it is false, and gives the value of the
     /// branch that runs.
     case `if`(condition: CheckedExpr, then: CheckedBranch, otherwise: CheckedBranch)

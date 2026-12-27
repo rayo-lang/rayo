@@ -13,10 +13,10 @@ bb0:
   declare %2
   begin a1 modify %0 @4:26-4:27 addressed
   %2 @4:9-4:10 = call "main.kept(_: mutable &Int)"(a1) @4:13-4:28
-  begin a2 read %0 @5:10-5:11 addressed
-  _ = call "main.give(_: &Int, _: *Int)"(a2, read %1 @5:13-5:14) @5:5-5:15
+  begin a2 read %0 @5:18-5:19 addressed
+  _ = call "main.stashThrough(_: &Int)"(a2) @5:5-5:20
   begin a3 read %0 @6:10-6:11
-  _ = call "main.show(_: &Int)"(a3) @6:5-6:12
+  _ = call "main.show(_: &Int, _: *Int)"(a3, read %1 @6:13-6:14) @6:5-6:15
   return
 }
 
@@ -32,15 +32,34 @@ bb1:
   unreachable
 }
 
-func "main.give(_: &Int, _: *Int)"(_: &Int, _: *Int) -> Void {
-  param %0 x: &Int @9:13-9:14
-  param %1 p: *Int @9:24-9:25
+func "main.stashThrough(_: &Int)"(_: &Int) -> Void {
+  param %0 x: &Int @9:21-9:22
+bb0:
+  begin a0 read %0 @9:38-9:39 addressed
+  _ = call "main.stash(_: &Int)"(a0) @9:32-9:40
+  return
+bb1:
+  return
+}
+
+func "main.stash(_: &Int)"(_: &Int) -> Void {
+  param %0 x: &Int @10:14-10:15
+  temp %1: *Int
+bb0:
+  declare %1
+  begin a0 read %0 @10:45-10:46 addressed
+  %1 @10:37-10:47 = call builtin ptr(to: &Int)(a0) @10:37-10:47
+  _ = call "main.keep(_: *Int)"(move %1 @10:37-10:47) @10:25-10:48
+  return
+bb1:
+  return
+}
+
+func "main.show(_: &Int, _: *Int)"(_: &Int, _: *Int) -> Void {
+  param %0 x: &Int @11:13-11:14
+  param %1 p: *Int @11:24-11:25
 bb0:
   return
 }
 
-func "main.show(_: &Int)"(_: &Int) -> Void {
-  param %0 x: &Int @10:13-10:14
-bb0:
-  return
-}
+extern(c, "keep") func "main.keep(_: *Int)"(_: *Int) -> Void

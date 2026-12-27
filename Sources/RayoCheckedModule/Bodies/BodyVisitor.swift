@@ -85,7 +85,7 @@ private extension CheckedExpr {
             .shortCircuit(_, let left, let right):
             left.walk(&visitor)
             right.walk(&visitor)
-        case .call(_, let arguments, _):
+        case .call(_, let arguments):
             arguments.forEach { $0.walk(&visitor) }
         case .if(let condition, let then, let otherwise):
             condition.walk(&visitor)

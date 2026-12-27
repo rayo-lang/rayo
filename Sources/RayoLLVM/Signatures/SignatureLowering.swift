@@ -6,19 +6,16 @@ struct SignatureLowering {
     let types: LLVMTypes
 
     /// How a function that takes `parameters` and returns a value of `resultType` passes each parameter and its
-    /// result, and its LLVM type, made in `context`.
+    /// result, and its LLVM type, made in `context`. Where it `keepsAddresses` of the places lent to it, a pointer
+    /// that passes an argument may outlive the call.
     func lower(
         _ parameters: borrowing [FunctionParameter],
         returning resultType: consuming RayoType,
+        keepingAddresses keepsAddresses: consuming Bool,
         in context: borrowing Context,
     ) -> LoweredSignature {
-        // Decide which arguments can leave a pointer with the callee.
-        let pointers = CallPointers(
-            ofFunctionTaking: parameters.map(\.type),
-            returning: copy resultType,
-            among: types.table
-        )
-        let passings = parameters.map { passing(of: $0, keepingAddress: pointers.mayKeepLentAddresses) }
+        // Decide how each argument passes, and how the result comes back.
+        let passings = parameters.map { passing(of: $0, keepingAddress: keepsAddresses) }
         let result = passing(ofResult: copy resultType)
 
         // Construct the LLVM signature from the selected passing modes.

@@ -8,6 +8,8 @@ public struct IRModule: Equatable, Sendable {
     public var functions: FunctionTable
     /// The body of each function that has one, and isn't tainted.
     public var bodies: [FunctionID: IRBody]
+    /// What a call of each function may do through pointers.
+    public let pointers: PointerEffects
     /// What the module is built as, with the function that an executable starts at.
     public let product: Product
 
@@ -16,12 +18,14 @@ public struct IRModule: Equatable, Sendable {
         types: consuming TypeTable,
         functions: consuming FunctionTable,
         bodies: consuming [FunctionID: IRBody],
+        pointers: consuming PointerEffects,
         product: consuming Product,
     ) {
         self.name = consume name
         self.types = consume types
         self.functions = consume functions
         self.bodies = consume bodies
+        self.pointers = consume pointers
         self.product = consume product
     }
 

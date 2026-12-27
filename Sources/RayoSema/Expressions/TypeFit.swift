@@ -29,7 +29,7 @@ enum TypeFit {
 
         // Convert it to the wider type, which never fails, since that type holds the value.
         let conversion = Callee.builtin(.conversion(from: source, to: target))
-        let call = CheckedExprKind.call(conversion, arguments: [.owned(copy value)], pointers: .none)
+        let call = CheckedExprKind.call(conversion, arguments: [.owned(copy value)])
         return CheckedExpr(kind: call, type: copy expected, range: value.range)
     }
 }

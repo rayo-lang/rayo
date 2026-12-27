@@ -18,14 +18,4 @@ public enum Callee: Hashable, Sendable {
     private static func name(of builtin: borrowing Builtin) -> String {
         FunctionDeclaration.name(builtin.name.spelling, parameters: builtin.parameters)
     }
-
-    /// What the function or built-in the call calls may do through pointers, where its parameters are of `parameters`
-    /// and its result is a value of `result`, among `types`.
-    public func pointers(taking parameters: [RayoType], returning result: RayoType, among types: TypeTable)
-        -> CallPointers {
-        switch self {
-        case .builtin(let builtin): builtin.pointers
-        case .function: CallPointers(ofFunctionTaking: parameters, returning: result, among: types)
-        }
-    }
 }

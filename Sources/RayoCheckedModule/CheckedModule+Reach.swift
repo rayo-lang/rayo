@@ -54,7 +54,7 @@ private struct CalledFunctions: BodyVisitor, ~Copyable {
     mutating func visit(_ statement: borrowing CheckedStmt) {}
 
     mutating func visit(_ expression: borrowing CheckedExpr) {
-        if case .call(.function(let id), _, _) = expression.kind {
+        if case .call(.function(let id), _) = expression.kind {
             unvisited.append(id)
         }
     }

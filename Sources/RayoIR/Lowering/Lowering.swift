@@ -4,10 +4,13 @@ import RayoCheckedModule
 /// for, since its body is tainted, has none in the IR either.
 public enum Lowering {
     public static func lower(_ program: borrowing CheckedModule) -> IRModule {
+        // Work out from the bodies what a call of each function may do through pointers.
+        let pointers = PointerEffects(of: program)
+
         // Lower each body, which ends as the result type of its function says.
         var bodies: [FunctionID: IRBody] = [:]
         for (id, body) in program.bodies {
-            bodies[id] = lower(body, returning: program.functions[id].result)
+            bodies[id] = lower(body, returning: program.functions[id].result, calling: pointers)
         }
 
         // Retain module identity and function IDs for symbol emission, and the product for the runtime's entry point.
@@ -16,14 +19,20 @@ public enum Lowering {
             types: program.types,
             functions: program.functions,
             bodies: bodies,
+            pointers: pointers,
             product: program.product
         )
     }
 
-    /// Lowers `body`, the body of a function whose result type is `result`.
-    static func lower(_ body: borrowing CheckedBody, returning result: borrowing RayoType) -> IRBody {
+    /// Lowers `body`, the body of a function whose result type is `result`, where `pointers` says what each call may do
+    /// through pointers.
+    static func lower(
+        _ body: borrowing CheckedBody,
+        returning result: borrowing RayoType,
+        calling pointers: consuming PointerEffects,
+    ) -> IRBody {
         let builder = FunctionBuilder(locals: body.locals.map(IRLocal.init))
-        var lowering = FunctionLowering(builder: builder)
+        var lowering = FunctionLowering(builder: builder, calling: pointers)
         lowering.lower(body.statements)
         return lowering.body(returning: result)
     }

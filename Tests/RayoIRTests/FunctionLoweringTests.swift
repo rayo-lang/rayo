@@ -76,21 +76,43 @@ struct FunctionLoweringTests {
         try expectLowering(of: source, toMatch: "computed-arguments")
     }
 
-    @Test func `an access is addressed where its call may keep the address, through a pointer it takes or gives`()
+    @Test func `an access is addressed where the body of its call, or of one that it makes, may keep the address`()
         throws {
+        // `show` takes a pointer, and keeps no address of `x` in it.
         let source = """
             func main() {
                 var x = 1
                 let p = unsafe ptr(to: mutable x)
                 let q = kept(mutable x)
-                give(x, p)
-                show(x)
+                stashThrough(x)
+                show(x, p)
             }
             func kept(_ x: mutable &Int) -> *Int { unsafe ptr(to: x) }
-            func give(_ x: &Int, _ p: *Int) {}
-            func show(_ x: &Int) {}
+            func stashThrough(_ x: &Int) { stash(x) }
+            func stash(_ x: &Int) { unsafe keep(ptr(to: x)) }
+            func show(_ x: &Int, _ p: *Int) {}
+            extern(c) func keep(_ p: *Int)
             """
         try expectLowering(of: source, toMatch: "addressed-accesses")
+    }
+
+    @Test func `an operand is read first where the body of a later call, or of one that it makes, calls C`() throws {
+        // `same` changes no place, so `x` is read where it is added to its result.
+        let source = """
+            func main() {
+                let x = 1
+                let first = x + tickThrough()
+                let second = pair(x, tick())
+                let third = [x, unsafe cTick()]
+                let last = x + same(unsafe ptr(to: x))
+            }
+            func tickThrough() -> Int { tick() }
+            func tick() -> Int { unsafe cTick() }
+            func pair(_ a: Int, _ b: Int) -> Int { a + b }
+            func same(_ p: *Int) -> Int { unsafe p.pointee }
+            extern(c) func cTick() -> Int
+            """
+        try expectLowering(of: source, toMatch: "read-before-c-changes")
     }
 
     @Test func `a method lowers to a function that takes its receiver first, as its 'self' convention says`() throws {
