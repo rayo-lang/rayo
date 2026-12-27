@@ -13,7 +13,7 @@ enum CheckedValue {
             return nil
         }
 
-        // Every other form waits for something else than a number type.
+        // A block or an `if` is none, though the value it ends in may be.
         return switch waiting {
         case .untyped(let untyped):
             untyped

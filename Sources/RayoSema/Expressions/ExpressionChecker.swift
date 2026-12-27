@@ -781,8 +781,8 @@ struct ExpressionChecker {
 
     /// Checks `base.name`, which the source writes at `range`: the property called `name` of the value its base names,
     /// as what it gives. A field gives the part of the base's place that holds it, and a value property, such as an
-    /// array's count, the value it computes. Reports a name that names no property of
-    /// the base's type, and one that names no place in the words for a position that names one as `role`.
+    /// array's count, the value it computes. Reports a name that names no property of the base's type, and one that
+    /// names no place in the words for a position that names one as `role`.
     private func member(
         named name: borrowing String,
         at nameRange: borrowing SourceLocation,

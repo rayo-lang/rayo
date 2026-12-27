@@ -314,7 +314,7 @@ extension UntypedValue: TypeWaitingForm {
         return defaulted
     }
 
-    /// Reports the literals that the value's default type can't hold.
+    /// Reports the errors that settling the value to its default type gives.
     func reportErrors(by expressions: borrowing ExpressionChecker) {
         _ = settled(toward: nil, by: expressions)
     }

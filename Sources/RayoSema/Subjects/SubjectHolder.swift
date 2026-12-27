@@ -84,17 +84,20 @@ struct SubjectHolder {
     /// What `value`, a subject checked on its own, gives, or nil after reporting one that can't be held. `ended`
     /// tells which locals end with the `unsafe` blocks that end in it, before the statement uses the subject.
     private func given(by value: borrowing CheckedValue, after ended: borrowing EndedLocals) -> Given? {
-        // A typed value is the statement's own.
-        let waiting: WaitingValue
         switch copy value {
+        // A typed value is the statement's own.
         case .typed(let owned):
-            return Given(value: owned, kind: .let)
-        case .waiting(let value):
-            waiting = value
-        }
+            Given(value: owned, kind: .let)
 
         // The form of any other says how the source gives it.
-        switch waiting {
+        case .waiting(let waiting):
+            given(by: waiting, after: ended)
+        }
+    }
+
+    /// What `waiting`, a subject that waits for its position, gives, or nil after reporting one that can't be held.
+    private func given(by waiting: borrowing WaitingValue, after ended: borrowing EndedLocals) -> Given? {
+        switch copy waiting {
         case .mutablyLentPlace(let mutable):
             return Given(value: mutable.placeExpression, kind: .refVar)
         case .lentPlace(let borrow):

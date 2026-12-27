@@ -7,7 +7,7 @@ protocol TypeWaitingForm: WaitingForm {
     /// Settles the value toward `type`: to `type` where it can, and otherwise as it would where its position gives no
     /// type. Reports what keeps it from settling, and returns nil then. An error that still leaves the value a meaning,
     /// such as a literal that `type` can't hold, is reported, and the value settles all the same.
-    func settled(toward type: RayoType?, by expressions: ExpressionChecker) -> CheckedExpr?
+    func settled(toward type: borrowing RayoType?, by expressions: borrowing ExpressionChecker) -> CheckedExpr?
 }
 
 extension TypeWaitingForm {
