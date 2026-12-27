@@ -28,7 +28,10 @@ struct LiveAccessesByRoot {
         live = AccessSet(count: accesses.capacity)
         lists = Array(repeating: [], count: localCount * Self.listsPerLocal)
 
-        // Find the lists of each access once, since it may start and stop being live on many paths.
+        // Find the lists of each access once, since it may start and stop being live on many paths. Most accesses are
+        // in one.
+        listings.reserveCapacity(accesses.capacity)
+        listingStarts.reserveCapacity(accesses.capacity + 1)
         for index in 0..<accesses.capacity {
             if let access = accesses[AccessID(index: index)], access.kind != .locate {
                 addListings(of: access, in: accesses)

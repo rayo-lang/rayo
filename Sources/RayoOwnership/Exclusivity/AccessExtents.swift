@@ -38,6 +38,8 @@ struct AccessExtents {
     private let uses: DataflowResults<AccessUseState>
     /// What each local's value depends on at each point, carried forward.
     private let dependencies: DataflowResults<DependencyState>
+    /// What the values depend on where the body begins: on no access.
+    private let dependenciesAtEntry: DependencyState
     /// The accesses that every path to each point has begun, carried forward.
     private let begun: DataflowResults<BegunAccessState>
 
@@ -55,10 +57,10 @@ struct AccessExtents {
         self.uses = uses
 
         // Trace which accesses each value depends on and which accesses have begun.
-        let dependencyEntry = DependencyState(entering: body, accessCount: accessCount)
+        dependenciesAtEntry = DependencyState(entering: body, accessCount: accessCount)
         let begunEntry = BegunAccessState(accessCount: accessCount)
         dependencies = DataflowSolver.solve(
-            from: dependencyEntry,
+            from: dependenciesAtEntry,
             through: copy body,
             effects: copy effects,
             knowing: ()
@@ -73,7 +75,7 @@ struct AccessExtents {
     /// The accesses live in each block, indexed by `BlockID`. Nil for a block that no path reaches.
     func live() -> [BlockLiveness?] {
         // One tracker goes through all the blocks, so each block costs only what differs from the end of the last one.
-        var tracker = LiveAccessTracker(body, accessCount: accessCount)
+        var tracker = LiveAccessTracker(body, entering: dependenciesAtEntry, accessCount: accessCount)
         var live = Array(repeating: nil as BlockLiveness?, count: body.blocks.count)
         for block in blocks {
             live[block.index] = self.live(in: block, tracking: &tracker)

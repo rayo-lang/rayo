@@ -16,30 +16,13 @@ struct LiveAccessTracker: ~Copyable {
 
     /// How many of the uses keep each access live, indexed by `AccessID`.
     private var useCounts: [Int]
-    /// Whether some statement makes a value in each local depend on an access, indexed by `LocalID`. A read of any
-    /// other local keeps no access live.
-    private let holdsDependentValue: [Bool]
 
-    /// Starts at a point of `body` that no code follows, and where no value depends on an access.
-    init(_ body: borrowing IRBody, accessCount: borrowing Int) {
+    /// Starts at a point of `body` that no code follows, and where values depend on what `entry` holds: on no access.
+    init(_ body: borrowing IRBody, entering entry: consuming DependencyState, accessCount: borrowing Int) {
         accesses = AccessSet(count: accessCount)
         uses = LaterUses(accesses: accesses, readReferences: LocalSet(count: body.locals.count))
-        dependencies = DependencyState(entering: body, accessCount: accessCount)
+        dependencies = entry
         useCounts = Array(repeating: 0, count: accessCount)
-        holdsDependentValue = Self.localsHoldingDependentValues(in: body)
-    }
-
-    /// Whether some statement of `body` makes a value in each of its locals depend on an access, indexed by `LocalID`.
-    private static func localsHoldingDependentValues(in body: borrowing IRBody) -> [Bool] {
-        var holds = Array(repeating: false, count: body.locals.count)
-        for block in body.blocks {
-            for case .depend(let place, _) in block.statements {
-                if let local = place.local {
-                    holds[local.index] = true
-                }
-            }
-        }
-        return holds
     }
 
     /// Moves to a point where later code uses what `usesDiffer` says it doesn't use here, and the other way round, and
@@ -70,7 +53,7 @@ struct LiveAccessTracker: ~Copyable {
             add(dependencies.dependencies(of: access), noting: &changed)
         }
         for local in usesDiffer.readReferences where uses.readReferences.toggle(local) {
-            add(dependencies(ofReference: local), noting: &changed)
+            add(dependencies.dependencies(of: local), noting: &changed)
         }
 
         // Remove those that only the code after this point makes.
@@ -79,13 +62,8 @@ struct LiveAccessTracker: ~Copyable {
             remove(dependencies.dependencies(of: access), noting: &changed)
         }
         for local in usesDiffer.readReferences where !uses.readReferences.contains(local) {
-            remove(dependencies(ofReference: local), noting: &changed)
+            remove(dependencies.dependencies(of: local), noting: &changed)
         }
-    }
-
-    /// The accesses that the value of the reference `local` depends on.
-    private func dependencies(ofReference local: borrowing LocalID) -> Set<AccessID> {
-        holdsDependentValue[local.index] ? dependencies.dependencies(of: local) : []
     }
 
     /// Counts one use more that keeps each of `kept` live, and adds to `changed` those that no other did.
