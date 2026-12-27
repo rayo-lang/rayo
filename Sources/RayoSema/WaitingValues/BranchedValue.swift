@@ -15,8 +15,9 @@ struct BranchedValue {
     let agreedType: RayoType?
     /// Whether a branch fixes a type, whatever position the whole stands in.
     private let fixesType: Bool
-    /// The fewest levels of nested array types that any type the whole settles to has: as many as its deepest branch.
-    let arrayLevels: Int
+    /// The fewest levels of nested arrays and pointers that any type the whole settles to has: as many as its deepest
+    /// branch.
+    let typeLevels: Int
 
     /// The `if` or `when` that the source gives at `range`, which picks one of `branches` by `choice`. The branches
     /// agree on a type only where each can take it, as `declarations` gives the members an implicit member names.
@@ -26,7 +27,7 @@ struct BranchedValue {
         range: consuming SourceLocation,
         in declarations: borrowing Declarations,
     ) {
-        // Work out the types and array levels once, from the branches' own, which one in a branch worked out when it
+        // Work out the types and their levels once, from the branches' own, which one in a branch worked out when it
         // was made, so making each of a nest costs the same at any depth.
         let ends = branches.map(\.end)
         let ruledType = CheckedValue.agreedType(of: ends.map { ($0.type, $0.typeOrDefault) })
@@ -43,7 +44,7 @@ struct BranchedValue {
         self.ruledType = ruledType
         agreedType = areAgreed ? ruledType : nil
         fixesType = ends.contains { $0.type != nil }
-        arrayLevels = ends.map(\.arrayLevels).max() ?? 0
+        typeLevels = ends.map(\.typeLevels).max() ?? 0
     }
 
     /// How each branch ends.
@@ -121,9 +122,10 @@ extension BranchedValue {
             }
         }
 
-        /// The fewest levels of nested array types that the end's value has: none where it gives Void or no value.
-        var arrayLevels: Int {
-            value?.arrayLevels ?? 0
+        /// The fewest levels of nested arrays and pointers that the end's value has: none where it gives Void or no
+        /// value.
+        var typeLevels: Int {
+            value?.typeLevels ?? 0
         }
 
         /// Whether the end fits `type`, as a call asks when it picks among overloads. One that no run reaches fits

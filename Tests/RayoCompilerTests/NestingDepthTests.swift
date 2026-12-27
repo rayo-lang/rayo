@@ -156,7 +156,7 @@ struct NestingDepthTests {
         #expect(diagnostics.map(\.code.message) == ["the code nests more than 1000 levels deep"])
     }
 
-    @Test(arguments: Shape.allCases, [pastTheLimit, 200_000])
+    @Test(arguments: Shape.allCases, [pastTheLimit, 2 * expressionLimit])
     private func `code past the limit fails alone, and the compile goes on after it`(shape: Shape, levels: Int) {
         let source = program(shape.code(levels: levels), then: "func g() { copy }\n")
         let diagnostics = run(.check, on: source).diagnostics
@@ -165,7 +165,7 @@ struct NestingDepthTests {
         ])
     }
 
-    @Test(arguments: [pastTheLimit, 200_000])
+    @Test(arguments: [pastTheLimit, 2 * expressionLimit])
     private func `a file's 'static if's past the limit are reported once, and the compile goes on after them`(
         levels: Int,
     ) {
@@ -237,16 +237,64 @@ struct InferredResultNestingTests {
     }
 }
 
-struct TypeChainTests {
-    @Test func `structs that each hold the one before compile in a chain far longer than code may nest`() {
-        // Each struct lies a level inside the next, though none is written inside another.
-        let count = 30_000
-        let holders = (1..<count).map { "struct S\($0)(var held: S\($0 - 1))\n" }.joined()
-        let source = "struct S0(var value: Int)\n" + holders
-            + "func f(s: S\(count - 1)) -> S\(count - 1) { copy s }\nfunc main() {}\n"
+/// How many levels deep structs and enums may hold one another.
+private let containmentLimit = NestingKind.containment.maximumDepth
 
-        // The last struct's layout takes the layout of every other.
-        let result = run(.objectFile(path: "main.o", build: .debug), on: source)
+/// Declarations of a type that holds a type that holds another, and so on. Each case gives the declaration of a type
+/// that holds the one named before it.
+private enum Holder: CaseIterable {
+    case structs
+    case enums
+    case structsOfArrays
+
+    /// The declarations of `count` types, `T0` to the last, each but the first holding the one before.
+    func declarations(count: Int) -> [String] {
+        (0..<count).map { index in
+            let held = index == 0 ? "Int" : "T\(index - 1)"
+            return switch self {
+            case .structs:
+                "struct T\(index)(var held: \(held))\n"
+            case .enums:
+                "enum T\(index) { case holds(\(held)) }\n"
+            case .structsOfArrays:
+                "struct T\(index)(var held: [1 of \(held)])\n"
+            }
+        }
+    }
+}
+
+struct ContainmentNestingTests {
+    @Test(arguments: Holder.allCases, everyOutput)
+    private func `every stage takes types that hold one another as deep as the limit`(
+        holder: Holder,
+        output: CompilerInvocation.Output,
+    ) {
+        let last = "T\(containmentLimit - 1)"
+        let use = "func f(held: \(last)) -> \(last) { consume held }\nfunc main() {}\n"
+        let result = run(output, on: holder.declarations(count: containmentLimit).joined() + use)
+        #expect(result.exitCode == 0, "\(result.errors)")
+    }
+
+    @Test(arguments: Holder.allCases, [false, true])
+    private func `types that hold one another past the limit are reported once, at the type that passes it`(
+        holder: Holder,
+        heldFirst: Bool,
+    ) {
+        // More types hold the one that passes the limit, and fail with it.
+        let types = holder.declarations(count: containmentLimit + 10)
+        let source = (heldFirst ? types : types.reversed()).joined() + "func main() {}\n"
+        let diagnostics = run(.check, on: source).diagnostics
+        let name = "T\(containmentLimit)"
+        #expect(diagnostics.map(\.code) == [.holdsTooDeep(name: name, limit: containmentLimit)])
+
+        // The error is at the type's own name.
+        let start = diagnostics.first?.range?.start.offset ?? 0
+        #expect(String(decoding: Array(source.utf8).dropFirst(start).prefix(name.utf8.count), as: UTF8.self) == name)
+    }
+
+    @Test func `a pointer to a type adds no level to the type that holds it`() {
+        let types = (0..<2 * containmentLimit).map { "struct T\($0)(var next: *T\($0 + 1))\n" }.joined()
+        let result = run(.check, on: types + "struct T\(2 * containmentLimit)()\nfunc main() {}\n")
         #expect(result.exitCode == 0, "\(result.errors)")
     }
 }
@@ -282,7 +330,7 @@ struct StructBodyNestingTests {
         #expect(diagnostics.last?.code.message == "the code nests more than 64 levels deep")
     }
 
-    @Test(arguments: [typeBodyLimit + 1, 1_000_000])
+    @Test(arguments: [typeBodyLimit + 1, 1_000])
     private func `struct bodies past the limit fail alone, and the compile goes on after them`(levels: Int) {
         let diagnostics = run(.check, on: nestedStructs(levels: levels, then: "func g() { copy }\n")).diagnostics
         #expect(diagnostics.map(\.code) == [
@@ -291,8 +339,8 @@ struct StructBodyNestingTests {
     }
 }
 
-/// How many levels deep array types may nest.
-private let arrayTypeLimit = NestingKind.arrayType.maximumDepth
+/// How many levels deep arrays and pointers may nest in a type.
+private let typeLimit = NestingKind.type.maximumDepth
 
 /// The text that opens an array type of one element.
 private let arrayTypeOpening = "[1 of "
@@ -328,7 +376,7 @@ private let typePlaces = [
 struct ArrayTypeNestingTests {
     @Test(arguments: everyOutput)
     private func `every stage takes an array type as deep as the limit`(output: CompilerInvocation.Output) {
-        let result = run(output, on: nestedArray(levels: arrayTypeLimit))
+        let result = run(output, on: nestedArray(levels: typeLimit))
         #expect(result.exitCode == 0, "\(result.errors)")
     }
 
@@ -336,9 +384,9 @@ struct ArrayTypeNestingTests {
     private func `an array type a level past the limit is reported once, at its bracket, wherever it is written`(
         before: String, after: String,
     ) {
-        let diagnostics = run(.check, on: before + nestedArrayType(levels: arrayTypeLimit + 1) + after).diagnostics
-        let codeBefore = before + String(repeating: arrayTypeOpening, count: arrayTypeLimit)
-        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: arrayTypeLimit)])
+        let diagnostics = run(.check, on: before + nestedArrayType(levels: typeLimit + 1) + after).diagnostics
+        let codeBefore = before + String(repeating: arrayTypeOpening, count: typeLimit)
+        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: typeLimit)])
         #expect(diagnostics.first?.range?.start.offset == codeBefore.utf8.count)
     }
 
@@ -347,29 +395,26 @@ struct ArrayTypeNestingTests {
         #expect(diagnostics.map(\.code.message) == ["the code nests more than 64 levels deep"])
     }
 
-    @Test(arguments: [arrayTypeLimit + 1, 1_000_000])
+    @Test(arguments: [typeLimit + 1, 1_000])
     private func `an array type past the limit fails alone, and the compile goes on after it`(levels: Int) {
         let diagnostics = run(.check, on: nestedArray(levels: levels, then: "func g() { copy }\n")).diagnostics
         #expect(diagnostics.map(\.code) == [
-            .nestingTooDeep(limit: arrayTypeLimit), .missingCopiedName(found: .token("}")),
+            .nestingTooDeep(limit: typeLimit), .missingCopiedName(found: .token("}")),
         ])
     }
 }
 
-/// How many levels deep a written type may nest pointer types.
-private let pointerTypeLimit = NestingKind.pointerType.maximumDepth
-
 /// Types whose pointers nest a level past the limit, each as the text before the `*` that passes it and the text
 /// after that `*`.
 private let pointerTypesPastTheLimit = [
-    (String(repeating: "*", count: pointerTypeLimit), "Int"),
-    ("*[1 of " + String(repeating: "*", count: pointerTypeLimit - 1), "Int]"),
+    (String(repeating: "*", count: typeLimit), "Int"),
+    ("*[1 of " + String(repeating: "*", count: typeLimit - 2), "Int]"),
 ]
 
 struct PointerTypeNestingTests {
     @Test(arguments: everyOutput)
     private func `every stage takes a pointer type as deep as the limit`(output: CompilerInvocation.Output) {
-        let type = String(repeating: "*", count: pointerTypeLimit) + "Int"
+        let type = String(repeating: "*", count: typeLimit) + "Int"
         let result = run(output, on: "func f(p: \(type)) -> \(type) { p }\nfunc main() {}\n")
         #expect(result.exitCode == 0, "\(result.errors)")
     }
@@ -384,7 +429,7 @@ struct PointerTypeNestingTests {
         let diagnostics = run(.check, on: codeBefore + "*" + type.after + place.after).diagnostics
 
         // The error is where the limit is passed.
-        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: pointerTypeLimit)])
+        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: typeLimit)])
         #expect(diagnostics.first?.range?.start.offset == codeBefore.utf8.count)
     }
 
@@ -394,15 +439,49 @@ struct PointerTypeNestingTests {
         #expect(diagnostics.map(\.code.message) == ["the code nests more than 64 levels deep"])
     }
 
-    @Test(arguments: [pointerTypeLimit + 1, 800_000])
+    @Test(arguments: [typeLimit + 1, 1_000])
     private func `a pointer type past the limit fails alone, and the compile goes on after it`(levels: Int) {
         let type = String(repeating: "*", count: levels) + "Int"
         let source = "func f(p: \(type)) {}\nfunc main() {}\nfunc g() { copy }\n"
         let diagnostics = run(.check, on: source).diagnostics
         #expect(diagnostics.map(\.code) == [
-            .nestingTooDeep(limit: pointerTypeLimit),
+            .nestingTooDeep(limit: typeLimit),
             .missingCopiedName(found: .token("}")),
         ])
+    }
+}
+
+/// A program whose `main` takes the address of a local, then of the local that holds that address, and so on, `levels`
+/// times, so the last local's type nests that many pointers.
+private func addressesOfAddresses(levels: Int) -> String {
+    let addresses = (1...levels).map { "    let p\($0) = unsafe ptr(to: p\($0 - 1))\n" }.joined()
+    return "func main() {\n    let p0 = 1\n" + addresses + "    _ = p\(levels)\n}\n"
+}
+
+struct InferredPointerNestingTests {
+    @Test(arguments: everyOutput)
+    private func `every stage takes a pointer as deep as the limit with no type written`(
+        output: CompilerInvocation.Output,
+    ) {
+        let result = run(output, on: addressesOfAddresses(levels: typeLimit))
+        #expect(result.exitCode == 0, "\(result.errors)")
+    }
+
+    @Test func `an address whose type would nest past the limit is reported once, at the call that takes it`() {
+        let source = addressesOfAddresses(levels: typeLimit + 1)
+        let diagnostics = run(.check, on: source).diagnostics
+        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: typeLimit)])
+
+        // The last address is the one that passes the limit.
+        let start = diagnostics.first?.range?.start.offset ?? 0
+        let call = "ptr(to: p\(typeLimit))"
+        #expect(String(decoding: Array(source.utf8).dropFirst(start).prefix(call.utf8.count), as: UTF8.self) == call)
+    }
+
+    @Test func `an address in an array literal counts both the pointer and the array`() {
+        let source = nestedArrayLiteral(levels: typeLimit, around: "unsafe ptr(to: x)")
+        let diagnostics = run(.check, on: "func main() {\n    let x = 1\n    _ = \(source)\n}\n").diagnostics
+        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: typeLimit)])
     }
 }
 
@@ -422,10 +501,10 @@ private func programBinding(_ value: String, after statements: String = "", then
 }
 
 /// A literal as deep as the limit, around an Int.
-private let literalAtTheLimit = nestedArrayLiteral(levels: arrayTypeLimit)
+private let literalAtTheLimit = nestedArrayLiteral(levels: typeLimit)
 
 /// A literal as deep as the limit, around an empty literal.
-private let emptyLiteralAtTheLimit = nestedArrayLiteral(levels: arrayTypeLimit - 1, around: "[]")
+private let emptyLiteralAtTheLimit = nestedArrayLiteral(levels: typeLimit - 1, around: "[]")
 
 /// Values of `xs` whose outermost literal would take an array type a level past the limit, each after the statements
 /// `main` runs before it. The literal holds a literal, around an Int or an empty one; a local whose type is as deep as
@@ -447,7 +526,7 @@ struct ArrayLiteralNestingTests {
 
     @Test(arguments: everyOutput)
     private func `a literal takes a parameter's type as deep as the limit`(output: CompilerInvocation.Output) {
-        let function = "func f(xs: \(nestedArrayType(levels: arrayTypeLimit))) { _ = consume xs }\n"
+        let function = "func f(xs: \(nestedArrayType(levels: typeLimit))) { _ = consume xs }\n"
         let source = function + "func main() {\n    f(xs: \(literalAtTheLimit))\n}\n"
         let result = run(output, on: source)
         #expect(result.exitCode == 0, "\(result.errors)")
@@ -457,8 +536,8 @@ struct ArrayLiteralNestingTests {
     private func `a literal no element gives a type takes an annotation's type as deep as the limit`(
         output: CompilerInvocation.Output,
     ) {
-        let type = String(repeating: arrayTypeOpening, count: arrayTypeLimit - 1) + "[0 of Int]"
-            + String(repeating: "]", count: arrayTypeLimit - 1)
+        let type = String(repeating: arrayTypeOpening, count: typeLimit - 1) + "[0 of Int]"
+            + String(repeating: "]", count: typeLimit - 1)
         let source = programUpToArrayType + type + " = " + emptyLiteralAtTheLimit + "\n    _ = consume xs\n}\n"
         let result = run(output, on: source)
         #expect(result.exitCode == 0, "\(result.errors)")
@@ -469,28 +548,28 @@ struct ArrayLiteralNestingTests {
         statements: String, value: String,
     ) {
         let diagnostics = run(.check, on: programBinding(value, after: statements)).diagnostics
-        let tooDeep = diagnostics.filter { $0.code == .nestingTooDeep(limit: arrayTypeLimit) }
+        let tooDeep = diagnostics.filter { $0.code == .nestingTooDeep(limit: typeLimit) }
         #expect(tooDeep.count == 1)
         #expect(tooDeep.first?.range?.start.offset == (programUpToMainBody + statements + untypedBinding).utf8.count)
     }
 
     @Test func `a literal past the limit still reports its elements' own errors`() {
-        let value = nestedArrayLiteral(levels: arrayTypeLimit + 1, around: "9223372036854775808")
+        let value = nestedArrayLiteral(levels: typeLimit + 1, around: "9223372036854775808")
         let diagnostics = run(.check, on: programBinding(value)).diagnostics
-        let codeBeforeInt = programUpToMainBody + untypedBinding + String(repeating: "[", count: arrayTypeLimit + 1)
+        let codeBeforeInt = programUpToMainBody + untypedBinding + String(repeating: "[", count: typeLimit + 1)
         #expect(diagnostics.map(\.code) == [
-            .nestingTooDeep(limit: arrayTypeLimit), .literalDoesntFit(type: "Int"),
+            .nestingTooDeep(limit: typeLimit), .literalDoesntFit(type: "Int"),
         ])
         #expect(diagnostics.last?.range?.start.offset == codeBeforeInt.utf8.count)
     }
 
-    @Test(arguments: [arrayTypeLimit + 1, expressionLimit])
+    @Test(arguments: [typeLimit + 1, expressionLimit])
     private func `a literal past the limit fails alone, and the compile goes on after it`(levels: Int) {
         let source = programBinding(nestedArrayLiteral(levels: levels), then: "func g() { _ = [] }\n")
         let diagnostics = run(.check, on: source).diagnostics
         let codeBefore = programUpToMainBody + untypedBinding
-            + String(repeating: "[", count: levels - arrayTypeLimit - 1)
-        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: arrayTypeLimit), .emptyArrayLiteral])
+            + String(repeating: "[", count: levels - typeLimit - 1)
+        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: typeLimit), .emptyArrayLiteral])
         #expect(diagnostics.first?.range?.start.offset == codeBefore.utf8.count)
     }
 }

@@ -32,7 +32,7 @@ extension BlockValue: WaitingValue {
 
     var defaultType: RayoType? { value.typeOrDefault }
 
-    var arrayLevels: Int { value.arrayLevels }
+    var typeLevels: Int { value.typeLevels }
 
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
         value.fits(type, in: declarations)

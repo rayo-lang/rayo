@@ -389,11 +389,11 @@ struct ExpressionChecker {
         return capped(ArrayLiteral(elements: checked, range: range)).map(CheckedValue.waiting)
     }
 
-    /// `literal`, where no type it settles to nests array types past their cap. One past the cap is reported, with its
-    /// elements' own errors, and fails, so the literals around it fail unreported.
+    /// `literal`, where no type it settles to nests past the limit. One past the limit is reported, with its elements'
+    /// own errors, and fails, so the literals around it fail unreported.
     private func capped(_ literal: ArrayLiteral) -> ArrayLiteral? {
-        let limit = NestingKind.arrayType.maximumDepth
-        guard literal.arrayLevels <= limit else {
+        let limit = NestingKind.type.maximumDepth
+        guard literal.typeLevels <= limit else {
             errors.report(.nestingTooDeep(limit: limit), at: literal.range)
             reportSettlingErrors(of: literal.elements)
             return nil
