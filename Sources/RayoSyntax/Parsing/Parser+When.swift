@@ -52,8 +52,8 @@ extension Parser {
                     break
                 }
             } catch {
-                // Where the function leaves a block open, what failed may be a statement after the `when`.
-                guard let closing = closingBraces[opening] else {
+                // Where the arms' closing brace isn't ahead, what failed may be a statement after the `when`.
+                guard let closing = closingBraceAhead(of: opening) else {
                     throw error
                 }
 
@@ -67,13 +67,22 @@ extension Parser {
         // The arms end with their closing brace, and anything before it is reported once and skipped.
         if !consume(.rbrace) {
             let failure = fail(ErrorCode.unclosedBlock)
-            guard let closing = closingBraces[opening] else {
+            guard let closing = closingBraceAhead(of: opening) else {
                 throw failure
             }
             advance(past: closing)
             hasFailedArm = true
         }
         return (arms, hasFailedArm)
+    }
+
+    /// The index of the `}` that closes the block opened at `opening`, or nil where the function leaves a block open,
+    /// or where the parser went past that `}` already, as it does where a bracket left open inside the block takes it.
+    private mutating func closingBraceAhead(of opening: borrowing Int) -> Int? {
+        guard let closing = closingBraces[copy opening], position <= closing else {
+            return nil
+        }
+        return closing
     }
 
     /// Skips the rest of an arm that failed, whose first token is at `start`, up to the end of its body, or of its line
