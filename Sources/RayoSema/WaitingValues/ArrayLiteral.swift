@@ -6,16 +6,16 @@ import RayoSource
 struct ArrayLiteral {
     let elements: [CheckedValue]
     let range: SourceLocation
-    /// The fewest levels of nested array types that any type the literal settles to has: one more than its deepest
-    /// element has, whether or not an element gives the literal a type.
-    let arrayLevels: Int
+    /// The fewest levels of nested arrays and pointers that any type the literal settles to has: one more than its
+    /// deepest element has, whether or not an element gives the literal a type.
+    let typeLevels: Int
 
     init(elements: [CheckedValue], range: SourceLocation) {
         self.elements = elements
         self.range = range
         // The elements worked out their own levels when they were made, so making each literal of a nest costs the
         // same at any depth.
-        arrayLevels = 1 + (elements.map(\.arrayLevels).max() ?? 0)
+        typeLevels = 1 + (elements.map(\.typeLevels).max() ?? 0)
     }
 
     /// The type the elements settle to where the literal's position gives none: the one type they agree on.

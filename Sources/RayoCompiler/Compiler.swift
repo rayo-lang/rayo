@@ -1,10 +1,12 @@
 import RayoSource
+import RayoSyntax
 
 /// Compiles a set of source files as one module.
 public enum Compiler {
-    // Code at the nesting limit needs under 40 MiB. Structs that hold one another have no limit and take the rest,
-    // since computing the layout of one recurses into the types it holds.
-    private static let stackSize = 640 << 20
+    // Every stage recurses only through code and types that nest, which have limits. The largest level of code found
+    // takes 52 KiB: an element at a pointer, in a debug build on macOS. The rest leaves room for types and for other
+    // platforms, and costs nothing, since the stack is reserved and not committed.
+    private static let stackSize = NestingKind.expression.maximumDepth * (128 << 10)
 
     /// Reads the inputs and writes any requested object code through the same file system.
     public static func run(

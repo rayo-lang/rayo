@@ -382,6 +382,12 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(266, error: "the size of '{name}' in bytes doesn't fit in an Int")
     case structTooLarge(name: String)
 
+    @Code(332, error: "'{name}' and what it holds nest more than {limit} structs and enums deep")
+    case holdsTooDeep(name: String, limit: Int)
+
+    @Code(333, error: "the type of the address nests pointers and arrays more than {limit} levels deep")
+    case addressTooDeep(limit: Int)
+
     @Code(267, error: "the implicit member '.{name}' needs a type")
     case implicitMemberWithoutType(name: String)
 

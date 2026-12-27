@@ -9,7 +9,7 @@ extension Parser {
 
         // `*` makes a pointer to the type after it.
         if current.isPunct(.star) {
-            return try parseNested(.pointerType) { parser throws(ParseFailure) in
+            return try parseNested(.type) { parser throws(ParseFailure) in
                 try parser.parsePointerType(from: start)
             }
         }
@@ -22,7 +22,7 @@ extension Parser {
 
         // `[` starts an array type.
         if current.isPunct(.lbracket) {
-            return try parseNested(.arrayType) { parser throws(ParseFailure) in
+            return try parseNested(.type) { parser throws(ParseFailure) in
                 try parser.parseArrayType(from: start)
             }
         }

@@ -27,13 +27,13 @@ enum CheckedValue {
         }
     }
 
-    /// The fewest levels of nested array types that any type the value settles to has.
-    var arrayLevels: Int {
+    /// The fewest levels of nested arrays and pointers that any type the value settles to has.
+    var typeLevels: Int {
         switch self {
         case .typed(let value):
-            value.type.arrayLevels
+            value.type.typeLevels
         case .waiting(let value):
-            value.arrayLevels
+            value.typeLevels
         }
     }
 

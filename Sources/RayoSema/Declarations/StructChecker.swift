@@ -314,15 +314,19 @@ struct StructChecker {
 
     /// The IDs of the types among `types`, the module's in the order of their IDs, that can't be laid out: each that
     /// holds a value whose type isn't known or that gives a part no name of its own, each that contains itself through
-    /// what it holds at any depth, which is reported, and each that contains one of those.
+    /// what it holds at any depth or holds other types too deep, which is reported, and each that contains one of
+    /// those.
     private func failedTypes(among types: borrowing [DeclaredType]) -> Set<StructID> {
         // A field or a case that failed was reported where it is written.
         var hasFailed = types.map { type in
             !type.hasValidNames || type.body.held.contains { $0.type == nil }
         }
 
-        // A type fails where it contains itself, or holds one that failed.
+        // A type fails where it contains itself, holds others past the limit, or holds one that failed.
+        let limit = NestingKind.containmentLimit
+        var levels = Array(repeating: 1, count: types.count)
         var containsItself = Array(repeating: false, count: types.count)
+        var holdsTooDeep = Array(repeating: false, count: types.count)
         let held = types.map(heldTypes)
         for group in ContainmentSearch.groups(of: held) {
             // Types that share a group contain one another, and a type alone in its group contains itself only where
@@ -333,13 +337,25 @@ struct StructChecker {
             for type in group {
                 containsItself[type] = isCycle
                 hasFailed[type] = hasFailed[type] || isCycle || held[type].contains { hasFailed[$0] }
+
+                // A type that holds one that failed isn't measured, so only the first past the limit is reported.
+                if !hasFailed[type] {
+                    levels[type] += held[type].map { levels[$0] }.max() ?? 0
+                    holdsTooDeep[type] = levels[type] > limit
+                    hasFailed[type] = holdsTooDeep[type]
+                }
             }
         }
 
-        // Report each type that contains itself at its name, in declaration order. One that holds a type that failed
-        // reports nothing more.
-        for type in copy types where containsItself[place(of: type.id)] {
-            errors.report(.containsItself(name: type.id.name), at: type.nameRange)
+        // Report each type that contains itself or holds others too deep at its name, in declaration order. One that
+        // holds a type that failed reports nothing more.
+        for type in copy types {
+            let place = place(of: type.id)
+            if containsItself[place] {
+                errors.report(.containsItself(name: type.id.name), at: type.nameRange)
+            } else if holdsTooDeep[place] {
+                errors.report(.holdsTooDeep(name: type.id.name, limit: limit), at: type.nameRange)
+            }
         }
         return Set((copy types).map(\.id).filter { hasFailed[place(of: $0)] })
     }

@@ -68,8 +68,8 @@ PROGRAM_DESCRIPTIONS = [
     'branch borrowing the same let: 5 lines',
     'small-functions-M: a main that prints the result of a call to each of M functions, each summing in a loop: '
     '11 M + 2 lines',
-    'nested-structs-N: an empty main and a chain of N structs, each but the first holding the one before it: '
-    'N + 2 lines',
+    'nested-structs-N: an empty main and N structs in chains of 50, each but the first of a chain holding the one '
+    'before it: N + 2 lines',
     'small-functions-30-files-M: the source of small-functions-M split across 30 files at function boundaries, for '
     'M >= 30',
     'failed-parameters-P: a function whose P parameters each fail to parse, which only the parse stop point measures: '
@@ -220,9 +220,11 @@ func sum{n}(_ count: Int) -> Int {{
 
 
 def nested_structs(count):
-    """An empty `main` and a chain of `count` structs, each but the first holding the one before it."""
-    chain = ''.join(f'struct S{n}(var held: S{n - 1})\n' for n in range(1, count))
-    return f'func main() {{}}\n\nstruct S0(var value: Int)\n{chain}'
+    """An empty `main` and `count` structs in chains of 50, each but the first of a chain holding the one before it, so
+    the chains stay within how deep the compiler lets structs hold one another."""
+    structs = ''.join(f'struct S{n}(var held: S{n - 1})\n' if n % 50 else f'struct S{n}(var value: Int)\n'
+                      for n in range(count))
+    return f'func main() {{}}\n\n{structs}'
 
 
 def failed_parameters(count):
@@ -232,7 +234,7 @@ def failed_parameters(count):
 
 def programs(sizes):
     """Each program a benchmark compiles at each of `sizes`, in order of size within each kind. A straight line has
-    five turns for each copy of a loop, and a chain of structs five structs, since a turn and a struct are far smaller
+    five turns for each copy of a loop, and chains of structs five structs, since a turn and a struct are far smaller
     than a copy. A list has 25 failed parameters for each copy, since recovering from one costs so little. A sum, a nest
     and a chain of borrows have a level for every two copies, which keeps them within how deep the compiler lets code
     nest at the default sizes, so a nest of loops and calls has a loop and a call for every four. A nest over arrays has

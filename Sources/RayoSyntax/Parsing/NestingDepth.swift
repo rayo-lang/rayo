@@ -1,20 +1,23 @@
-/// The parser tracks a separate depth for each kind of nesting.
+/// What a program can nest as it is written. Each kind has a depth of its own and a limit that no real program comes
+/// near, so every stage can recurse through nested code and types.
 public enum NestingKind {
-    /// Expressions and blocks share a counter.
+    /// Expressions and blocks share a counter. It goes on into the body that gives a called function its result type.
     case expression
     /// Struct and enum bodies share a counter.
     case typeBody
-    /// Each array nested inside another array adds one level, including arrays inferred from literals.
-    case arrayType
-    /// Each `*` of a written type adds one level, wherever in the type it is.
-    case pointerType
+    /// Each array and each pointer in a type adds one level, whether the type is written or inferred.
+    case type
 
-    /// Bounds recursion in the parser and type checker and the work of computing nested array layouts.
+    /// The most structs and enums that may nest, each holding a value of the next, in an array or not. A type counts
+    /// itself. Only the checker knows what types hold, so the parser counts no such kind.
+    public static let containmentLimit = 64
+
+    /// The most levels that may nest.
     public var maximumDepth: Int {
         switch self {
         case .expression:
             1_000
-        case .typeBody, .arrayType, .pointerType:
+        case .typeBody, .type:
             64
         }
     }
@@ -26,8 +29,7 @@ struct NestingDepth: ~Copyable {
     private var deepestLevel = 0
 
     private var typeBodyDepth = 0
-    private var arrayTypeDepth = 0
-    private var pointerTypeDepth = 0
+    private var typeDepth = 0
 
     /// Counts the levels below the root of the expression being measured.
     var levels: Int {
@@ -46,10 +48,8 @@ struct NestingDepth: ~Copyable {
             enterExpression()
         case .typeBody:
             Self.enter(&typeBodyDepth, upTo: kind.maximumDepth)
-        case .arrayType:
-            Self.enter(&arrayTypeDepth, upTo: kind.maximumDepth)
-        case .pointerType:
-            Self.enter(&pointerTypeDepth, upTo: kind.maximumDepth)
+        case .type:
+            Self.enter(&typeDepth, upTo: kind.maximumDepth)
         }
     }
 
@@ -77,10 +77,8 @@ struct NestingDepth: ~Copyable {
             expressionDepth -= 1
         case .typeBody:
             typeBodyDepth -= 1
-        case .arrayType:
-            arrayTypeDepth -= 1
-        case .pointerType:
-            pointerTypeDepth -= 1
+        case .type:
+            typeDepth -= 1
         }
     }
 

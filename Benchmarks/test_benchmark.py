@@ -29,6 +29,11 @@ NESTING_LIMITS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 
                               'NestingDepth.swift')
 
 
+def nesting_limit(declaration):
+    """The most levels that the compiler lets nest, read after the `declaration` that sets them."""
+    return int(re.search(rf'{re.escape(declaration)}\s+([\d_]+)', read(NESTING_LIMITS)).group(1))
+
+
 def nesting_levels(source):
     """At least as many levels as `source` nests for the compiler, which counts each bracket that is open, each `+` of
     a sum and each `else if` of a chain."""
@@ -355,6 +360,7 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(len(nested_structs(10).splitlines()), 10 + 2)
         self.assertEqual(nested_structs(10).count('struct S'), 10)
         self.assertEqual(nested_structs(10).count('(var held: S'), 9)
+        self.assertEqual(nested_structs(100).count('(var held: S'), 98)
         self.assertEqual(len(failed_parameters(10).splitlines()), 1)
         self.assertEqual(failed_parameters(10).count('1'), 10)
 
@@ -374,15 +380,20 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual([name for name in names if name.endswith('-0')], [])
 
     def test_every_program_at_the_default_sizes_nests_within_the_compilers_limit(self):
-        # Read the limit where the parser sets it.
-        limits = re.search(r'case \.expression:\s+([\d_]+)', read(NESTING_LIMITS))
-        limit = int(limits.group(1))
+        limit = nesting_limit('case .expression:')
 
         # Compare it with the deepest line of each program.
         sizes = [int(size) for size in DEFAULT_SIZES.split(',')]
         too_deep = [program.name for program in programs(sizes)
                     if max(nesting_levels(file) for file in program.files) > limit]
         self.assertEqual(too_deep, [])
+
+    def test_no_chain_of_structs_is_longer_than_the_compilers_limit(self):
+        # Count the structs of each chain, which one that holds no other starts.
+        source = nested_structs(1_000)
+        chains = source.split('(var value: Int)')[1:]
+        longest = max(chain.count('(var held: S') + 1 for chain in chains)
+        self.assertLessEqual(longest, nesting_limit('containmentLimit ='))
 
 
 if __name__ == '__main__':

@@ -520,6 +520,14 @@ struct CallChecker {
             return nil
         }
 
+        // The address's type nests the place's in a pointer. One past the limit fails the call.
+        let limit = NestingKind.type.maximumDepth
+        guard pointee.typeLevels < limit else {
+            errors.report(.addressTooDeep(limit: limit), at: copy range)
+            reportErrors(of: checked)
+            return nil
+        }
+
         // Call the form that takes the place as the argument lends it.
         let forms = AddressLend.allCases.map { Signature(of: .address(of: pointee, lent: $0)) }
         return call(among: forms, named: Builtin.addressName, passing: checked, in: range)
