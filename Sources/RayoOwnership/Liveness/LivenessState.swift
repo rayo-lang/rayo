@@ -155,11 +155,20 @@ struct LivenessState: DataflowState {
         through root: borrowing PlaceRoot,
         foundBy id: consuming AccessID?,
     ) {
+        // A place that no access finds is read on every path.
         guard let id else {
             reads.addRead(of: place)
             return
         }
-        readsThroughBranches[root.holder.index][id, default: BranchReads()].addRead(of: place)
+
+        // A read that later code makes already leaves the state sharing all it shares.
+        let reference = root.holder
+        guard readsThroughBranches[reference.index][id]?.cover(place) != true else {
+            return
+        }
+        readsThroughBranches.change(at: reference.index) { [place] in
+            $0[id, default: BranchReads()].addRead(of: place)
+        }
     }
 
     /// Keeps, of the reads through `reference`, those of the place that `access`, whose ID is `id`, finds for it, since

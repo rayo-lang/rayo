@@ -70,6 +70,7 @@ PROGRAM_DESCRIPTIONS = [
     'branch borrowing the same let: 5 lines',
     'if-arguments-M: a main that passes one call M arguments, each an if whose first branch consumes a let of its own: '
     'M + 7 lines',
+    'field-reads-N: a main that prints each of the N fields of one struct once: N + 5 lines',
     'small-functions-M: a main that prints the result of a call to each of M functions, each summing in a loop: '
     '11 M + 2 lines',
     'call-chain-M: a main that lends a var to the first of M functions, each changing it and lending it on to the '
@@ -221,6 +222,15 @@ def if_arguments(count):
             f'func take({parameters}) {{ {uses} }}\nstruct Item(var value: Int)\n')
 
 
+def field_reads(count):
+    """A `main` that prints each of the `count` fields of one struct once, so later code reads ever more parts of one
+    local the further back it is from the end."""
+    values = ', '.join(f'field{n}: {n}' for n in range(count))
+    reads = ''.join(f'    print(record.field{n})\n' for n in range(count))
+    fields = ', '.join(f'var field{n}: Int' for n in range(count))
+    return f'func main() {{\n    let record = Record({values})\n{reads}}}\n\nstruct Record({fields})\n'
+
+
 def small_functions(count):
     """A `main` that prints the result of a call to each of `count` functions, each of which sums in a loop, so each
     function adds the same small body."""
@@ -298,13 +308,13 @@ def failed_parameters(count):
 
 
 def programs(sizes):
-    """Each program a benchmark compiles at each of `sizes`, in order of size within each kind. A straight line has
-    five turns for each copy of a loop, and chains of structs five structs, since a turn and a struct are far smaller
-    than a copy. A list has 25 failed parameters for each copy, since recovering from one costs so little. A sum, a nest
-    and a chain of borrows have a level for every two copies, which keeps them within how deep the compiler lets code
-    nest at the default sizes, so a nest of loops and calls has a loop and a call for every four, and a nest of `when`s,
-    each with an arm in it, has a `when`. A nest over arrays has a loop for every eight copies, since checking it takes
-    time and memory that grow with the square of its depth."""
+    """Each program a benchmark compiles at each of `sizes`, in order of size within each kind. A straight line has five
+    turns for each copy of a loop, chains of structs five structs, and a struct whose fields are read five fields, since
+    a turn, a struct and a field are far smaller than a copy. A list has 25 failed parameters for each copy, since
+    recovering from one costs so little. A sum, a nest and a chain of borrows have a level for every two copies, which
+    keeps them within how deep the compiler lets code nest at the default sizes, so a nest of loops and calls has a loop
+    and a call for every four, and a nest of `when`s, each with an arm in it, has a `when`. A nest over arrays has a
+    loop for every eight copies, since checking it takes time and memory that grow with the square of its depth."""
     made = [(f'loops-{size}', loops(size)) for size in sizes]
     made += [(f'ref-let-loops-{size}', ref_let_loops(size)) for size in sizes]
     made += [(f'straight-line-{5 * size}', straight_line(5 * size)) for size in sizes]
@@ -317,6 +327,7 @@ def programs(sizes):
     made += [(f'if-chain-{size}', if_chain(size)) for size in sizes]
     made += [(f'borrow-chain-{size // 2}', borrow_chain(size // 2)) for size in sizes if size >= 2]
     made += [(f'if-arguments-{size}', if_arguments(size)) for size in sizes]
+    made += [(f'field-reads-{5 * size}', field_reads(5 * size)) for size in sizes]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
     made += [(f'call-chain-{size}', call_chain(size)) for size in sizes]
     made += [(f'lent-returns-{size}', lent_returns(size)) for size in sizes]
