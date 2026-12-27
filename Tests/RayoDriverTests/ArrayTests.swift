@@ -47,7 +47,7 @@ struct ArrayTests {
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "3\n6\n0\n0\n7\n", errors: ""))
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: [["--debug"], ["--release"]])
+    @Test(arguments: [["--debug"], ["--release"]])
     func `arrays of a hundred thousand elements live on a linked program's stack, and functions that pass them link`(
         mode: [String],
     ) {

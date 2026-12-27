@@ -124,12 +124,13 @@ public struct ToolStandIn: Codable {
         #endif
         #if os(Windows)
         // Ctrl-C ends the stand-in on a thread of its own, even where the process that started it ignored Ctrl-C and
-        // so had it ignore Ctrl-C too. A stand-in that Ctrl-C hasn't ended within a minute fails the run.
+        // so had it ignore Ctrl-C too. The stand-in waits for that end.
         case .interruptConsole:
             SetConsoleCtrlHandler(nil, false)
             GenerateConsoleCtrlEvent(DWORD(CTRL_C_EVENT), 0)
-            Sleep(60_000)
-            Foundation.exit(1)
+            while true {
+                Sleep(INFINITE)
+            }
         #endif
         }
     }

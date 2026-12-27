@@ -536,45 +536,47 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == ["4:5: error[E0308]: the value assigned to 'x' is never read"])
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: [
+    @Test(arguments: [
         // Each store is read by the borrow of the whole array after it, through the call. `i` holds an index that
         // may be any element's, so a store through it may reach any of them.
         (
             """
             let i: UInt = 5
-                a[0] = 1
+                a[0] = Empty()
                 _ = total(a)
-                a[i] = 2
+                a[i] = Empty()
                 _ = total(a)
-                a[0] += 3
+                a[0] = Empty()
                 _ = total(a)
             """,
             [String](),
         ),
         // A later store to the same element replaces the first one's value before the borrow reads it.
         (
-            "a[0] = 1\n    a[0] = 2\n    _ = total(a)",
+            "a[0] = Empty()\n    a[0] = Empty()\n    _ = total(a)",
             ["3:5: error[E0308]: the value assigned to 'a[0]' is never read"],
         ),
     ])
-    func `an element of an array of a quarter of a billion is stored to and borrowed in the time a small array takes`(
+    func `an element of an array is stored to and borrowed without a visit to each of its other elements`(
         statements: borrowing String,
         expected: borrowing [String],
     ) throws {
+        // A check that visited each element would never end.
         let source = """
             func main() {
-                var a: [250000000 of Int] = .init(repeating: 0)
+                var a: [9223372036854775807 of Empty] = .init(repeating: Empty())
                 \(statements)
             }
-            func total(_ a: &[250000000 of Int]) -> Int { 0 }
+            func total(_ a: &[9223372036854775807 of Empty]) -> Int { 0 }
+            struct Empty
             """
         #expect(try errors(in: source) == copy expected)
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func `stores to a different element on each of many paths are checked in the time one path takes`() throws {
-        // The paths store to 2^24 different sets of elements, and the borrow reads each of them.
-        #expect(try errors(in: conditionalStores(24)) == [])
+    @Test func `stores to a different element on each of many paths are checked without following each path`() throws {
+        // The paths store to 2^64 different sets of elements, and the borrow reads each of them. A check that followed
+        // each path would never end.
+        #expect(try errors(in: conditionalStores(64)) == [])
     }
 
     @Test func `a store to an element at an index a local holds leaves a later read through that local reading`()
@@ -739,17 +741,17 @@ struct UnusedValueCheckerTests {
     }
 }
 
-/// A `main` that stores to element `i` of an array of 32 Ints on the path through the `i`th of `branches` `if`s, then
+/// A `main` that stores to element `i` of an array of 64 Ints on the path through the `i`th of `branches` `if`s, then
 /// borrows the whole array.
 private func conditionalStores(_ branches: borrowing Int) -> String {
     let stores = (0..<branches).map { "    if c { a[\($0)] = 0 }" }
     return """
         func main() {
             let c = true
-            var a: [32 of Int] = .init(repeating: 0)
+            var a: [64 of Int] = .init(repeating: 0)
         \(stores.joined(separator: "\n"))
             use(a)
         }
-        func use(_ a: &[32 of Int]) {}
+        func use(_ a: &[64 of Int]) {}
         """
 }

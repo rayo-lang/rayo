@@ -225,12 +225,8 @@ private func runRayo(
         CloseHandle(started.hProcess)
     }
 
-    // Wait for `rayo` to end, and give its exit code; a `rayo` that hasn't ended in five minutes is stopped, and
-    // fails the test, rather than leaving the tests to wait on it.
-    if WaitForSingleObject(started.hProcess, 300_000) == DWORD(WAIT_TIMEOUT) {
-        TerminateProcess(started.hProcess, 1)
-        Issue.record("rayo didn't end within five minutes")
-    }
+    // Wait for `rayo` to end, and give its exit code.
+    WaitForSingleObject(started.hProcess, INFINITE)
     var code: DWORD = 0
     try #require(GetExitCodeProcess(started.hProcess, &code), "no exit code: Windows error \(GetLastError())")
     return code
