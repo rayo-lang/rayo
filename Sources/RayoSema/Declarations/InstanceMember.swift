@@ -13,7 +13,7 @@ enum InstanceMember {
     case methods([Signature])
     /// A method of a pointer to a value of the type, which a call through the pointer reaches.
     case pointerMethod(PointerMethod, pointee: RayoType)
-    /// A function or a case whose declaration failed, which was reported there. It might have been the one the use
-    /// means, so the use reports nothing more.
+    /// A member whose declaration failed, which was reported there. It might have been the one the use means, so
+    /// the use reports nothing more.
     case failed
 }

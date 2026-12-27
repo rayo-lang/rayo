@@ -8,7 +8,7 @@ struct DeclaredMembers {
     private var staticFunctions: [String: [Signature]] = [:]
     /// The methods, which a call reaches through a value of the type.
     private var methods: [String: [Signature]] = [:]
-    /// The names of the functions and cases whose declarations failed.
+    /// The names of the members whose declarations failed.
     private var failed: Set<String> = []
 
     /// Declares `enumCase`, whose name no other case has.
@@ -46,7 +46,7 @@ struct DeclaredMembers {
         return nil
     }
 
-    /// Declares `name` as the name of a function or a case whose declaration failed.
+    /// Declares `name` as the name of a member whose declaration failed.
     mutating func declareFailed(named name: consuming String) {
         failed.insert(name)
     }

@@ -79,6 +79,99 @@ struct ErrorContainmentTests {
         #expect(checked(source).mainHasBody == false)
     }
 
+    @Test(arguments: [
+        // A member of a kind that a type's body can't hold yet.
+        ("s.f()", "extern(c) func f()", ErrorCode.unsupportedMember),
+        ("S.f()", "extern(c) func f()", .unsupportedMember),
+        ("_ = S.T(a: 1)", "struct T(var a: Int)", .unsupportedMember),
+        ("_ = S.T.a", "enum T { case a }", .unsupportedMember),
+        // One of such a kind that failed to parse too.
+        ("s.f(1)", "extern(c) func f(a: )", .missingType(found: .token(")"))),
+        ("_ = S.T(a: 1)", "struct T(var a: )", .missingType(found: .token(")"))),
+    ])
+    func `a use of a member that a type's body can't hold reports nothing more, and taints the body`(
+        use: String,
+        member: String,
+        expected: ErrorCode,
+    ) {
+        // Declare the member in a struct and in an enum.
+        let body = "func f(_ s: &S) {}\nfunc main() {\n    let s = make()\n    \(use)\n}\n"
+        let inStruct = checked(body + "func make() -> S { S() }\nstruct S {\n    \(member)\n}")
+        let inEnum = checked(body + "func make() -> S { .only }\nenum S {\n    case only\n    \(member)\n}")
+
+        // Only the member itself is reported.
+        #expect(inStruct.errors == [expected])
+        #expect(inStruct.mainHasBody == false)
+        #expect(inEnum.errors == [expected])
+        #expect(inEnum.mainHasBody == false)
+    }
+
+    @Test(arguments: [
+        // A signature, a body, and the parts of a type.
+        "struct S {\n    TYPE\n    func g(_ t: T) {}\n}",
+        "struct S {\n    TYPE\n    static func g(_ t: T) -> T { t }\n}",
+        "struct S {\n    TYPE\n    func g() { let t: T = 1 }\n}",
+        "struct S {\n    TYPE\n    func g(_ a: *T, _ b: [2 of T]) {}\n}",
+        "struct S(var a: T) {\n    TYPE\n}",
+        "enum S {\n    case a(T)\n    TYPE\n}",
+        // The name may mean the type inside rather than the module's.
+        "struct T(var c: Int)\nstruct S {\n    TYPE\n    func g() { let t: T = 1 }\n}",
+    ])
+    func `a type refused in another's body is reported once, wherever that body names it`(declarations: String) {
+        // Refuse a type for its place, and one that failed to parse too.
+        for (type, expected) in [
+            ("struct T(var b: Int)", ErrorCode.unsupportedMember),
+            ("enum T { case b }", .unsupportedMember),
+            ("struct T(var b: )", .missingType(found: .token(")"))),
+        ] {
+            let source = declarations.replacing("TYPE", with: type)
+            #expect(errors(source + "\nfunc main() {}") == [expected], "\(source)")
+        }
+    }
+
+    @Test func `a type refused in another's body has no name outside it`() {
+        #expect(errors("struct S { struct T(var b: Int) }\nfunc f(_ t: T) {}\nfunc main() {}") == [
+            .unsupportedMember, .notAType(name: "T"),
+        ])
+    }
+
+    @Test(arguments: ["extern(c) func _()", "extern(pascal) func _()", "func _() {}"])
+    func `a function named '_' declares no name, whatever its kind`(declaration: String) {
+        let reported = errors("\(declaration)\nfunc main() { unsafe _() }")
+        #expect(reported.contains(.underscoreDeclared))
+        #expect(reported.last == .notDeclared(name: "_"))
+    }
+
+    @Test(arguments: ["extern(c) func _()", "struct _(var a: Int)"])
+    func `a member named '_' that a type's body can't hold declares no name`(member: String) {
+        #expect(errors("struct S { \(member) }\nfunc main() { S._() }") == [
+            .unsupportedMember, .noSuchMember(type: "S", name: "_"),
+        ])
+        #expect(errors("struct S {\n    \(member)\n    func g(_ a: _) {}\n}\nfunc main() {}") == [
+            .unsupportedMember, .notAType(name: "_"),
+        ])
+    }
+
+    @Test(arguments: [
+        // A second type of a name, and one that contains itself.
+        ("struct S(var a: Int)\nstruct S(var b: Int) { extern(c) func f() }", ErrorCode.alreadyDeclared(name: "S")),
+        ("struct S(var a: S) { extern(c) func f() }", .containsItself(name: "S")),
+    ])
+    func `a member that a type's body can't hold is reported in a type that failed`(
+        source: String,
+        expected: ErrorCode,
+    ) {
+        #expect(errors(source + "\nfunc main() {}") == [expected, .unsupportedMember])
+    }
+
+    @Test(arguments: ["unsafe broken(1)", "unsafe broken()", "unsafe broken(true)", "_ = unsafe broken(1) + 1"])
+    func `a call of a C function declared twice reports nothing more, and taints its caller`(call: String) {
+        let declarations = "extern(c) func broken()\nextern(c) func broken(_ n: Int) -> Int"
+        let reported = checked("func main() {\n    \(call)\n}\n" + declarations)
+        #expect(reported.errors == [.cSymbolDeclaredTwice(name: "broken")])
+        #expect(reported.mainHasBody == false)
+    }
+
     @Test func `a call to a method whose result is too large for the stack fails, and taints its caller`() {
         let source = """
             func main() { _ = S(a: 1).f() }

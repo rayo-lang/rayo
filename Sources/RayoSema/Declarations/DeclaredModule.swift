@@ -26,9 +26,6 @@ struct DeclaredModule {
     private let firstFunction: Int
     /// The functions the module declares, in the order of their IDs, from `firstFunction` on.
     private let functions: [DeclaredFunction]
-    /// The C functions that fail, since another C function declares their C symbol, or their name is `_`, which is no
-    /// symbol. So the checked program declares each symbol once.
-    private var rejectedCFunctions: Set<FunctionID>
 
     /// Declares every function of the module whose types are `types`, numbering them from `firstFunction` on. A
     /// library has no `main`.
@@ -44,7 +41,6 @@ struct DeclaredModule {
         calledByName = checker.calledByName
         main = checker.main
         cFunctions = checker.cFunctions
-        rejectedCFunctions = checker.rejectedCFunctions
 
         // Keep what checking the bodies reads.
         source = types.module
@@ -71,11 +67,9 @@ struct DeclaredModule {
         functions[id.index - firstFunction]
     }
 
-    /// Whether the declaration of the function `id` failed: its signature did, or it is a C function that takes no C
-    /// symbol of its own.
+    /// Whether the declaration of the function `id` failed.
     func hasFailed(_ id: borrowing FunctionID) -> Bool {
-        let id = copy id
-        return self[id].signature.hasFailed || rejectedCFunctions.contains(id)
+        declarations.hasFailed(id, declaredAs: self[copy id].signature)
     }
 
     /// The module as its bodies see it beside `prelude`: with the prelude's functions, where the module's own types
@@ -98,8 +92,7 @@ struct DeclaredModule {
             // Report it, and fail the module's declaration.
             let code = ErrorCode.cSymbolDeclaredByPrelude(name: name, declaration: other.spelling)
             errors.report(code, at: own.declaration.identifier.location)
-            module.rejectedCFunctions.insert(own.id)
-            module.declarations.declareFailedFunction(named: name)
+            module.declarations.reject(own.signature)
         }
         return module
     }

@@ -91,6 +91,10 @@ extension NamedTypes: TypeLookup {
         }
     }
 
+    func isRefused(_ name: borrowing String, inBodyOf owner: borrowing TypeID) -> Bool {
+        names.isRefused(name, inBodyOf: owner)
+    }
+
     /// Admits an array whose size in bytes fits in an Int.
     func admits(_ array: borrowing RayoType) -> Bool {
         table.fitsInMemory(array)

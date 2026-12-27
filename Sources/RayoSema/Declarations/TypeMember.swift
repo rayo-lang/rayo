@@ -18,8 +18,8 @@ enum TypeMember {
     case initializers(Initializers)
     /// An enum's case, the static functions of a struct or an enum, or both, since they may share a name.
     case statics(StaticMembers)
-    /// A function or a case whose declaration failed, which was reported there. It might have been the one the use
-    /// means, so the use reports nothing more.
+    /// A member whose declaration failed, which was reported there. It might have been the one the use means, so
+    /// the use reports nothing more.
     case failed
 }
 

@@ -20,8 +20,8 @@ protocol WaitingValue {
     /// floating-point type doesn't round it to infinity. `declarations` gives the members an implicit member names.
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool
 
-    /// Whether the value names a member of an enum that failed to parse, where it stands for a value of `type`, so
-    /// nothing says whether it fits. The value fits then, so its use reports nothing more.
+    /// Whether the value names a member whose declaration failed, where it stands for a value of `type`, so nothing
+    /// says whether it fits. The value fits then, so its use reports nothing more.
     func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool
 
     /// Whether settling the value to `type` gives a value of that type. A literal in it that `type` can't hold is
