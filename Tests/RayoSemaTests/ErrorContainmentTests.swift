@@ -147,6 +147,9 @@ struct ErrorContainmentTests {
         #expect(errors("struct S { \(member) }\nfunc main() { S._() }") == [
             .unsupportedMember, .noSuchMember(type: "S", name: "_"),
         ])
+        #expect(errors("struct S {\n    \(member)\n    func g(_ a: _) {}\n}\nfunc main() {}") == [
+            .unsupportedMember, .notAType(name: "_"),
+        ])
     }
 
     @Test(arguments: [

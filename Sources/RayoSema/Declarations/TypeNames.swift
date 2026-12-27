@@ -22,9 +22,12 @@ struct TypeNames {
         unparsed.insert(name)
     }
 
-    /// Declares `name` as the name of a type declared in the body of the type `owner`, where it names no type.
+    /// Declares `name` as the name of a type declared in the body of the type `owner`, where it names no type, unless
+    /// it is `_`, which names nothing.
     mutating func declareRefused(_ name: consuming String, inBodyOf owner: consuming TypeID) {
-        refused[owner, default: []].insert(name)
+        if name != "_" {
+            refused[owner, default: []].insert(name)
+        }
     }
 
     /// The ID of the type called `name`, or nil where no type that parsed has the name.
