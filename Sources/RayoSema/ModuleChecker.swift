@@ -125,12 +125,13 @@ final class ModuleChecker {
     /// calls of its name report nothing more.
     private func checkCFunctions(beside preludeCFunctions: borrowing [String: CFunction]) {
         for (name, own) in cFunctions {
-            guard let prelude = preludeCFunctions[name] else {
+            // Skip a function that the prelude doesn't declare, or declares with the same types.
+            guard let prelude = preludeCFunctions[name],
+                  !own.signature.agreesOnCTypes(with: prelude.signature) else {
                 continue
             }
-            if own.signature.agreesOnCTypes(with: prelude.signature) {
-                continue
-            }
+
+            // Report it, and fail the module's declaration.
             let code = ErrorCode.cSymbolDeclaredByPrelude(name: name, declaration: spelling(of: prelude.declaration))
             errors.report(code, at: own.declaration.identifier.location)
             rejectedCFunctions.insert(own.id)
@@ -141,8 +142,11 @@ final class ModuleChecker {
     /// A C function's declaration as the source writes it, without its parameters' names, such as
     /// `abs(_: CInt) -> CInt`.
     private func spelling(of function: borrowing FuncDecl) -> String {
+        // Spell the types as the source does.
         let parameters = function.parameters.map { (label: $0.label, type: $0.spelledType) }
         let result = function.result.map { " -> \($0.spelling)" } ?? ""
+
+        // Join them to the name.
         return FunctionDeclaration.name(function.name, parameters: parameters) + result
     }
 
@@ -225,7 +229,7 @@ final class ModuleChecker {
 
         // A body being checked can't give its result type to a call inside it, directly or through other calls.
         case .givenByBody(let id) where errors.bodies.isBeingChecked(id):
-            errors.report(.resultDependsOnItself(signature: "\(copy signature)"), at: copy range)
+            errors.report(.resultDependsOnItself(signature: "\(signature)"), at: copy range)
             return nil
 
         // Any other body that gives the result type is checked for it, if it hasn't been yet. Its code nests in the
@@ -233,7 +237,7 @@ final class ModuleChecker {
         case .givenByBody(let id):
             guard errors.bodies.fits(id, nesting: levels(ofBody: id)) else {
                 let limit = NestingKind.expression.maximumDepth
-                errors.report(.resultTooDeep(signature: "\(copy signature)", limit: limit), at: copy range)
+                errors.report(.resultTooDeep(signature: "\(signature)", limit: limit), at: copy range)
                 return nil
             }
             let result = body(of: id).result
@@ -408,9 +412,13 @@ final class ModuleChecker {
     /// and otherwise its methods, taking `self` as `mutating` or `consuming` says, and borrowed where neither is
     /// written. Reports a modifier that can't join one before it, which is left out.
     private func namespace(of member: borrowing FuncDecl, in id: borrowing StructID) -> FunctionNamespace {
-        // A function without a modifier is a method that borrows `self`.
+        // Each namespace keeps the ID, so take a copy of the borrowed one.
         let id = copy id
+
+        // A function without a modifier is a method that borrows `self`.
         var namespace = FunctionNamespace.methods(of: id, receiver: .borrowed)
+
+        // The first modifier says which namespace it is, and any after it is reported.
         var first: FuncModifier?
         for modifier in member.modifiers {
             // Report a modifier after the first, which it can't join.
@@ -440,8 +448,8 @@ final class ModuleChecker {
 
     /// Declares `function` in `namespace`, and returns its ID where calls can reach it by its name.
     private func declareWritten(
-        _ function: borrowing FuncDecl,
-        in namespace: borrowing FunctionNamespace,
+        _ function: consuming FuncDecl,
+        in namespace: consuming FunctionNamespace,
     ) -> FunctionID? {
         // Give the function its ID and its signature, and add it to the checker's functions.
         let id = nextID
@@ -454,7 +462,7 @@ final class ModuleChecker {
             result: declaredResult(of: function, id, insideBodyOf: owner),
             namespace: copy namespace,
         )
-        functions.append(DeclaredFunction(signature: signature, kind: .function(copy function)))
+        functions.append(DeclaredFunction(signature: signature, kind: .function(function)))
 
         // A function named `_` is reported, and no call reaches it.
         guard errors.isNaming(function.name, at: function.identifier.location) else {
@@ -462,7 +470,7 @@ final class ModuleChecker {
         }
 
         // Declare its name where calls look for it.
-        return switch copy namespace {
+        return switch namespace {
         case .module:
             declare(signature, at: function.identifier.location) ? id : nil
         case .staticMembers(let owner):
@@ -493,7 +501,7 @@ final class ModuleChecker {
             return true
         }
         let code: ErrorCode = if clash.namespace == signature.namespace {
-            .functionDeclaredTwice(signature: "\(copy signature)")
+            .functionDeclaredTwice(signature: "\(signature)")
         } else {
             .methodsDifferOnlyInSelf(first: Self.spelling(ofMethod: clash), second: Self.spelling(ofMethod: signature))
         }
@@ -503,6 +511,7 @@ final class ModuleChecker {
 
     /// The method `signature` declares, as its declaration writes it, such as `mutating takeHit(_: Int)`.
     private static func spelling(ofMethod signature: borrowing Signature) -> String {
+        // Find the word that says how the method takes `self`, if it needs one.
         let modifier = switch signature.namespace.receiver {
         case .mutable?:
             "mutating "
@@ -512,7 +521,9 @@ final class ModuleChecker {
             nil:
             ""
         }
-        return modifier + "\(copy signature)"
+
+        // Write it before the signature.
+        return modifier + "\(signature)"
     }
 
     /// Declares the static function `signature` describes as `name` among the struct `owner`'s, and returns whether
@@ -524,9 +535,12 @@ final class ModuleChecker {
         of owner: borrowing StructID,
         at nameRange: borrowing SourceLocation,
     ) -> Bool {
+        // Add it to the struct's static functions, unless one there takes the same arguments.
         let isDeclared = declarations.declareStatic(copy signature, named: name, of: copy owner)
+
+        // Report one that isn't added.
         if !isDeclared {
-            errors.report(.functionDeclaredTwice(signature: "\(copy signature)"), at: copy nameRange)
+            errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: copy nameRange)
         }
         return isDeclared
     }
@@ -592,7 +606,7 @@ final class ModuleChecker {
         } else if !isDeclared {
             // A function with the name, labels and parameter types of one before it is reported, since no call
             // could reach it.
-            errors.report(.functionDeclaredTwice(signature: "\(copy signature)"), at: copy nameRange)
+            errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: copy nameRange)
         }
 
         // Record a function written in the source that calls reach by its name.
