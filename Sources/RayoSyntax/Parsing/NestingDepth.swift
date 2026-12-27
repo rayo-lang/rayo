@@ -13,7 +13,7 @@ public enum NestingKind {
     public var maximumDepth: Int {
         switch self {
         case .expression:
-            10_000
+            1_000
         case .typeBody, .arrayType, .pointerType:
             64
         }
