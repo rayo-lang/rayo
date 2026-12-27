@@ -15,6 +15,8 @@ private enum Shape: CaseIterable {
     case calls
     /// `xs[xs[…[0]…]]`, an element whose index is an element.
     case elements
+    /// `unsafe p[p[…p[0]…]]`, an element at a pointer whose index is an element at it, which takes the most stack.
+    case pointerElements
     /// `f(x: …if b { f(x: …1…) } else { 0 }…)`: calls around an `if`, and calls in the block whose value it gives,
     /// each about half the levels.
     case callsInIf
@@ -39,6 +41,10 @@ private enum Shape: CaseIterable {
         switch self {
         case .sum, .parentheses, .negations, .calls, .elements, .callsInIf, .ifValues, .unsafeOperands, .unsafeValues:
             valueBinding + expression(levels: levels) + "\n    print(value)"
+        case .pointerElements:
+            "let n: UInt = 0\n    let p = unsafe ptr(to: n)\n    let value = unsafe "
+                + String(repeating: "p[", count: levels - 1) + "0" + String(repeating: "]", count: levels - 1)
+                + "\n    print(value)"
         case .elseIfChain: "if b {}" + String(repeating: " else if b {}", count: levels - 1) + " else {}"
         case .ifStatements: String(repeating: "if b { ", count: levels) + String(repeating: "}", count: levels)
         case .loops: String(repeating: "while b { ", count: levels) + String(repeating: "}", count: levels)
@@ -71,7 +77,12 @@ private enum Shape: CaseIterable {
         // The outermost `unsafe` is a level, and each block another.
         case .unsafeValues:
             String(repeating: "unsafe { ", count: levels - 1) + "0" + String(repeating: " }", count: levels - 1)
-        case .elseIfChain, .ifStatements, .loops, .callsInLoops, .unsafeStatements:
+        case .pointerElements,
+            .elseIfChain,
+            .ifStatements,
+            .loops,
+            .callsInLoops,
+            .unsafeStatements:
             preconditionFailure("the shape nests as statements")
         }
     }
@@ -238,13 +249,14 @@ struct InferredResultNestingTests {
 }
 
 /// How many levels deep structs and enums may hold one another.
-private let containmentLimit = NestingKind.containment.maximumDepth
+private let containmentLimit = NestingKind.containmentLimit
 
 /// Declarations of a type that holds a type that holds another, and so on. Each case gives the declaration of a type
 /// that holds the one named before it.
 private enum Holder: CaseIterable {
     case structs
     case enums
+    /// Each struct holds the one before in arrays as deep as arrays may nest.
     case structsOfArrays
 
     /// The declarations of `count` types, `T0` to the last, each but the first holding the one before.
@@ -257,7 +269,7 @@ private enum Holder: CaseIterable {
             case .enums:
                 "enum T\(index) { case holds(\(held)) }\n"
             case .structsOfArrays:
-                "struct T\(index)(var held: [1 of \(held)])\n"
+                "struct T\(index)(var held: \(nestedArrayType(levels: typeLimit, around: held)))\n"
             }
         }
     }
@@ -345,9 +357,9 @@ private let typeLimit = NestingKind.type.maximumDepth
 /// The text that opens an array type of one element.
 private let arrayTypeOpening = "[1 of "
 
-/// `[1 of [1 of … Int …]]`, array types nested `levels` levels deep around `Int`.
-private func nestedArrayType(levels: Int) -> String {
-    String(repeating: arrayTypeOpening, count: levels) + "Int" + String(repeating: "]", count: levels)
+/// `[1 of [1 of … Int …]]`, array types nested `levels` levels deep around `element`.
+private func nestedArrayType(levels: Int, around element: String = "Int") -> String {
+    String(repeating: arrayTypeOpening, count: levels) + element + String(repeating: "]", count: levels)
 }
 
 /// The file up to the type of `main`'s local.
@@ -470,7 +482,7 @@ struct InferredPointerNestingTests {
     @Test func `an address whose type would nest past the limit is reported once, at the call that takes it`() {
         let source = addressesOfAddresses(levels: typeLimit + 1)
         let diagnostics = run(.check, on: source).diagnostics
-        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: typeLimit)])
+        #expect(diagnostics.map(\.code) == [.addressTooDeep(limit: typeLimit)])
 
         // The last address is the one that passes the limit.
         let start = diagnostics.first?.range?.start.offset ?? 0

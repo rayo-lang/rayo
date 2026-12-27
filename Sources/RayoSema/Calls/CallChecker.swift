@@ -523,7 +523,7 @@ struct CallChecker {
         // The address's type nests the place's in a pointer. One past the limit fails the call.
         let limit = NestingKind.type.maximumDepth
         guard pointee.typeLevels < limit else {
-            errors.report(.nestingTooDeep(limit: limit), at: copy range)
+            errors.report(.addressTooDeep(limit: limit), at: copy range)
             reportErrors(of: checked)
             return nil
         }

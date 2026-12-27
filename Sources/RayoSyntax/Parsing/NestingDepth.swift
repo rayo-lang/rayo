@@ -1,5 +1,5 @@
-/// What a program can nest. Each kind has a depth of its own and a limit that no real program comes near, so every
-/// stage can recurse through nested code and types.
+/// What a program can nest as it is written. Each kind has a depth of its own and a limit that no real program comes
+/// near, so every stage can recurse through nested code and types.
 public enum NestingKind {
     /// Expressions and blocks share a counter. It goes on into the body that gives a called function its result type.
     case expression
@@ -7,15 +7,17 @@ public enum NestingKind {
     case typeBody
     /// Each array and each pointer in a type adds one level, whether the type is written or inferred.
     case type
-    /// Each struct or enum adds one level to those whose values it holds, in arrays or not. The checker counts these.
-    case containment
+
+    /// The most structs and enums that may nest, each holding a value of the next, in an array or not. A type counts
+    /// itself. Only the checker knows what types hold, so the parser counts no such kind.
+    public static let containmentLimit = 64
 
     /// The most levels that may nest.
     public var maximumDepth: Int {
         switch self {
         case .expression:
             1_000
-        case .typeBody, .type, .containment:
+        case .typeBody, .type:
             64
         }
     }
@@ -48,8 +50,6 @@ struct NestingDepth: ~Copyable {
             Self.enter(&typeBodyDepth, upTo: kind.maximumDepth)
         case .type:
             Self.enter(&typeDepth, upTo: kind.maximumDepth)
-        case .containment:
-            preconditionFailure("the parser doesn't know what a type holds")
         }
     }
 
@@ -79,8 +79,6 @@ struct NestingDepth: ~Copyable {
             typeBodyDepth -= 1
         case .type:
             typeDepth -= 1
-        case .containment:
-            preconditionFailure("the parser doesn't know what a type holds")
         }
     }
 

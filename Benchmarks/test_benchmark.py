@@ -29,10 +29,9 @@ NESTING_LIMITS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 
                               'NestingDepth.swift')
 
 
-def nesting_limit(kind):
-    """The most levels of `kind` that the compiler lets nest, read where it sets them."""
-    cases = re.search(rf'case [^:]*\.{kind}\b[^:]*:\s+([\d_]+)', read(NESTING_LIMITS))
-    return int(cases.group(1))
+def nesting_limit(declaration):
+    """The most levels that the compiler lets nest, read after the `declaration` that sets them."""
+    return int(re.search(rf'{re.escape(declaration)}\s+([\d_]+)', read(NESTING_LIMITS)).group(1))
 
 
 def nesting_levels(source):
@@ -381,7 +380,7 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual([name for name in names if name.endswith('-0')], [])
 
     def test_every_program_at_the_default_sizes_nests_within_the_compilers_limit(self):
-        limit = nesting_limit('expression')
+        limit = nesting_limit('case .expression:')
 
         # Compare it with the deepest line of each program.
         sizes = [int(size) for size in DEFAULT_SIZES.split(',')]
@@ -394,7 +393,7 @@ class ProgramTests(unittest.TestCase):
         source = nested_structs(1_000)
         chains = source.split('(var value: Int)')[1:]
         longest = max(chain.count('(var held: S') + 1 for chain in chains)
-        self.assertLessEqual(longest, nesting_limit('containment'))
+        self.assertLessEqual(longest, nesting_limit('containmentLimit ='))
 
 
 if __name__ == '__main__':

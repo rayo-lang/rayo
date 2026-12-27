@@ -323,7 +323,7 @@ struct StructChecker {
         }
 
         // A type fails where it contains itself, holds others past the limit, or holds one that failed.
-        let limit = NestingKind.containment.maximumDepth
+        let limit = NestingKind.containmentLimit
         var levels = Array(repeating: 1, count: types.count)
         var containsItself = Array(repeating: false, count: types.count)
         var holdsTooDeep = Array(repeating: false, count: types.count)
