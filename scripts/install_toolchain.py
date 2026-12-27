@@ -64,8 +64,7 @@ def install(home, build_root):
     `home`. Returns the version it installed and the system it installed it for."""
     with open(os.path.join(REPOSITORY, 'llvm-release.json'), encoding='utf-8') as f:
         pin = json.load(f)
-    with open(os.path.join(REPOSITORY, 'VERSION'), encoding='utf-8') as f:
-        version = f.read().strip()
+    version = toolchain_version()
 
     triple = host_triple()
     system = host_of(triple).partition('-')[0]
@@ -73,6 +72,12 @@ def install(home, build_root):
     products = build_products(llvm, system, os.path.join(build_root, 'install'))
     install_toolchain(llvm, products, home, version, system, clang_config(system))
     return version, system
+
+
+def toolchain_version():
+    """The version that the clone builds `rayo` and `rayoc` as, which both print for `--version`."""
+    with open(os.path.join(REPOSITORY, 'Sources', 'RayoCLI', 'VERSION'), encoding='utf-8') as f:
+        return f.read().strip()
 
 
 def host_triple():

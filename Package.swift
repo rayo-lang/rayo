@@ -191,9 +191,11 @@ let package = Package(
             name: "RayoLLVM",
             dependencies: ["LLVM", "RayoCheckedModule", "RayoIR", "RayoOwnership", "RayoRuntime", "RayoSource"],
         ),
-        .target(name: "RayoCLI", dependencies: [
-            .product(name: "ArgumentParser", package: "swift-argument-parser"),
-        ]),
+        .target(
+            name: "RayoCLI",
+            dependencies: [.product(name: "ArgumentParser", package: "swift-argument-parser")],
+            resources: [.embedInCode("VERSION")],
+        ),
         .target(name: "RayoCompiler", dependencies: [
             "RayoDiagnostics", "RayoSyntax", "RayoSema", "RayoCheckedModule", "RayoIR", "RayoOwnership", "RayoLLVM",
             "RayoSource", "RayoStd",

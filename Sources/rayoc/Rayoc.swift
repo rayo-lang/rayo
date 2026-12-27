@@ -9,6 +9,7 @@ struct Rayoc: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Compile a module of Rayo source files. Choose one operation.",
         usage: "rayoc [<options>] [--] <file> ...",
+        version: ToolchainVersion.description(of: "rayoc"),
         helpNames: HelpRequest.names,
     )
 

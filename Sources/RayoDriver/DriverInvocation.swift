@@ -47,14 +47,12 @@ struct DriverInvocation {
         linker = options.linkers.first ?? BuildOptions.defaultLinker
     }
 
-    /// Writes the help that `error` asks for, or what is wrong with the arguments, to `streams`, and returns the code
-    /// that `rayo` exits with.
+    /// Writes the help or the version that `error` asks for, or what is wrong with the arguments, to `streams`, and
+    /// returns the code that `rayo` exits with.
     static func report(_ error: borrowing any Error, on streams: borrowing StandardStreams) -> Int32 {
-        // End the message on its own line, including the top-level help screen.
-        let text = Rayo.fullMessage(for: copy error)
-        let message = text.hasSuffix("\n") ? text : text + "\n"
+        let message = Rayo.fullMessage(for: copy error).endingItsLastLine
 
-        // Send help to standard output and invalid arguments to standard error.
+        // Send help and the version to standard output, and invalid arguments to standard error.
         guard Rayo.exitCode(for: copy error) == .success else {
             streams.writeError(message)
             return 2
@@ -66,6 +64,7 @@ struct DriverInvocation {
     private struct Rayo: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Check, build, or run a Rayo program.",
+            version: ToolchainVersion.description(of: "rayo"),
             subcommands: [Check.self, Build.self, Run.self],
             helpNames: HelpRequest.names,
         )

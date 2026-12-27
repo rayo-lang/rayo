@@ -56,7 +56,7 @@ class SelectionTests(unittest.TestCase):
     def test_a_change_that_no_test_reads_selects_nothing_more(self):
         paths = [
             'README.md', 'docs/spec/types.md', 'scripts/select_tests.py', '.github/workflows/other.yml',
-            'examples/README.md', 'Package.swift.orig', 'SourcesExtra/A.swift', 'VERSION', 'docs/llvm-release.json',
+            'examples/README.md', 'Package.swift.orig', 'SourcesExtra/A.swift', 'docs/llvm-release.json',
         ]
         for path in paths:
             with self.subTest(path=path):
