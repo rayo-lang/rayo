@@ -72,6 +72,8 @@ PROGRAM_DESCRIPTIONS = [
     'M + 7 lines',
     'small-functions-M: a main that prints the result of a call to each of M functions, each summing in a loop: '
     '11 M + 2 lines',
+    'call-chain-M: a main that lends a var to the first of M functions, each changing it and lending it on to the '
+    'next, and the last changing it through a pointer: 4 M + 5 lines',
     'nested-structs-N: an empty main and N structs in chains of 50, each but the first of a chain holding the one '
     'before it: N + 2 lines',
     'small-functions-30-files-M: the source of small-functions-M split across 30 files at function boundaries, for '
@@ -242,6 +244,26 @@ func sum{n}(_ count: Int) -> Int {{
     return parts
 
 
+def call_chain(count):
+    """A `main` that lends a `var` to the first of `count` functions. Each changes it and lends it on to the next, and
+    the last changes it through a pointer to it, so what the last one does bears on every call."""
+    links = ''.join(f'''
+func link{n}(_ place: mutable &Int) {{
+    place += 1
+    link{n + 1}(mutable place)
+}}''' for n in range(count - 1))
+    return f'''func main() {{
+    var place = 3
+    link0(mutable place)
+    print(place)
+}}{links}
+func link{count - 1}(_ place: mutable &Int) {{
+    let pointer = unsafe ptr(to: mutable place)
+    unsafe {{ pointer.pointee += 1 }}
+}}
+'''
+
+
 def nested_structs(count):
     """An empty `main` and `count` structs in chains of 50, each but the first of a chain holding the one before it, so
     the chains stay within how deep the compiler lets structs hold one another."""
@@ -276,6 +298,7 @@ def programs(sizes):
     made += [(f'borrow-chain-{size // 2}', borrow_chain(size // 2)) for size in sizes if size >= 2]
     made += [(f'if-arguments-{size}', if_arguments(size)) for size in sizes]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
+    made += [(f'call-chain-{size}', call_chain(size)) for size in sizes]
     made += [(f'nested-structs-{5 * size}', nested_structs(5 * size)) for size in sizes]
     modules = [Program(name, [source]) for name, source in made]
     modules += [Program(f'small-functions-30-files-{size}', small_function_files(size, 30))
