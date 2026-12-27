@@ -10,15 +10,21 @@ struct DataflowResults<State: DataflowState> {
     /// The settled state at each block's boundary, indexed by `BlockID`: at its entry going forward, and at its exit
     /// going backward. It is nil for a block that no path from the entry reaches.
     private let boundaryStates: [State?]
+    /// The blocks that some path from the entry reaches. Each comes after those whose states flow into it, but for the
+    /// edges back to a loop's header, and each loop's blocks come together. So blocks near each other have states that
+    /// differ little.
+    let blocks: [BlockID]
 
     init(
         effects: consuming BodyEffects,
         function: consuming State.Function,
-        boundaryStates: consuming [State?]
+        boundaryStates: consuming [State?],
+        blocks: consuming [BlockID],
     ) {
         self.effects = effects
         self.function = function
         self.boundaryStates = boundaryStates
+        self.blocks = blocks
     }
 
     /// The settled state at `block`'s boundary: at its entry going forward, and at its exit going backward; nil where

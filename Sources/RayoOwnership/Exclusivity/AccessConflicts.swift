@@ -12,63 +12,55 @@ struct AccessConflicts {
         case read
         case change
         case move
-
-        /// Whether the use can't overlap an access of `kind`: one that may change the place, and, where the use changes
-        /// it, one that reads it.
-        func conflicts(with kind: borrowing AccessKind) -> Bool {
-            switch copy kind {
-            case .read:
-                self != .read
-            case .modify:
-                true
-            case .locate:
-                false
-            }
-        }
     }
 
     let places: PlaceTypes
     let accesses: BodyAccesses
-    /// The accesses that a use may conflict with, which are all but those that only find a place.
-    private let conflictingAccesses: AccessSet
-    /// The errors found so far.
-    private(set) var errors: [Diagnostic] = []
+    /// The accesses live at the point that the check has come to.
+    private var live: LiveAccessesByRoot
+    /// The errors found so far in the block being checked.
+    private var errors: [Diagnostic] = []
 
     init(places: consuming PlaceTypes, accesses: consuming BodyAccesses) {
-        // Leave out the accesses that only find a place.
-        var conflicting = AccessSet(count: accesses.capacity)
-        for id in (0..<accesses.capacity).map(AccessID.init(index:)) {
-            if let access = accesses[id], access.kind != .locate {
-                conflicting.insert(id)
-            }
-        }
-        conflictingAccesses = conflicting
-
-        // Keep what names the places and leads through references.
+        live = LiveAccessesByRoot(localCount: places.body.locals.count, accesses: accesses)
         self.places = places
         self.accesses = accesses
     }
 
-    /// Finds the conflicts at each of `effects`, a block's in their order, where `liveAfter` holds the accesses live
-    /// just after each, as `AccessExtents` gives them. So a call's operands meet the accesses it passes, and its
-    /// store meets only those that outlive it.
-    mutating func check(_ effects: borrowing some Sequence<Effect>, liveAfter: borrowing [Set<AccessID>]) {
-        for (effect, live) in zip(effects, liveAfter) {
-            check(effect, against: live)
+    /// The conflicts at each of `effects`, a block's in their order, where `blockLive` says which accesses are live
+    /// between them. Each effect meets those live just after it. So a call's operands meet the accesses it passes, and
+    /// its store meets only those that outlive it.
+    mutating func errors(
+        at effects: borrowing ArraySlice<Effect>,
+        live blockLive: borrowing AccessExtents.BlockLiveness,
+    ) -> [Diagnostic] {
+        // Come to the start of the block, with none of its errors found.
+        live.move(to: blockLive.atEntry)
+        errors.removeAll()
+
+        // Take in what each effect changes before checking it.
+        var changes = blockLive.changes[...]
+        for (index, effect) in (copy effects).enumerated() {
+            while let change = changes.first, change.effect == index {
+                live.toggle(change.access)
+                changes.removeFirst()
+            }
+            check(effect)
         }
+        return errors
     }
 
-    /// Finds the conflicts of `effect` with the accesses in `live`: a read conflicts with a live modify access, and a
-    /// move or a store, which changes its place, with any live access.
-    private mutating func check(_ effect: consuming Effect, against live: consuming Set<AccessID>) {
+    /// Finds the conflicts of `effect` with the live accesses: a read conflicts with a live modify access, and a move
+    /// or a store, which changes its place, with any live access.
+    private mutating func check(_ effect: consuming Effect) {
         switch effect {
         case .read(let place, let range):
-            check(.read, of: place, at: range, against: live)
+            check(.read, of: place, at: range)
         case .move(let place, let range),
             .moveNext(let place, let range):
-            check(.move, of: place, at: range, against: live)
+            check(.move, of: place, at: range)
         case .store(let destination):
-            check(.change, of: destination.place, at: destination.range, against: live)
+            check(.change, of: destination.place, at: destination.range)
 
         // An access conflicts with each other access that is live once it has begun.
         case .begin(let id, let access):
@@ -82,7 +74,7 @@ struct AccessConflicts {
             case .locate:
                 return
             }
-            check(reach, of: access.place, at: access.range, against: live.subtracting([id]))
+            check(reach, of: access.place, at: access.range, begunAs: id)
 
         // Using or ending an access, making a value depend on one, starting or ending a local's life, and leaving the
         // function reach no place anew.
@@ -97,53 +89,42 @@ struct AccessConflicts {
         }
     }
 
-    /// Reports each access in `live` that conflicts with a use that `reach`es `place`, which the source names at
-    /// `range`, or, where the use comes to it through a branch, with a use of the place that each branch names.
+    /// Reports each live access that conflicts with a use that `reach`es `place`, which the source names at `range`,
+    /// or, where the use comes to it through a branch, with a use of the place that each branch names. Where the use
+    /// is an access itself, `own` is its ID, and it doesn't conflict with itself.
     private mutating func check(
         _ reach: consuming Reach,
         of place: consuming Place,
         at range: consuming SourceLocation,
-        against live: borrowing Set<AccessID>,
+        begunAs own: consuming AccessID? = nil,
     ) {
-        // Most points have no access live that a use may conflict with, and nothing to check.
-        let conflicting = (copy live).filter { conflictingAccesses.contains($0) }.sorted()
-        guard !conflicting.isEmpty else {
-            return
-        }
         accesses.forEachReached(by: place, at: range) { reached in
-            check(copy reach, ofNamed: reached, against: conflicting)
+            check(copy reach, ofNamed: reached, begunAs: own)
         }
     }
 
-    /// Reports each access in `live` that conflicts with a use that `reach`es `used`: each that overlaps its place,
-    /// where it or the use may change its place. Accesses that the use conflicts with in the same way, such as the
-    /// borrows of one place on two paths, are one error, with a note for each. The errors and their notes follow the
-    /// order of `live`, so it is sorted by the accesses' numbers.
+    /// Reports each live access but `own` that conflicts with a use that `reach`es `used`: each that overlaps its
+    /// place, where it or the use may change its place. Accesses that the use conflicts with in the same way, such as
+    /// the borrows of one place on two paths, are one error, with a note for each. The errors and their notes follow
+    /// the order of the accesses' numbers.
     ///
     /// Only accesses from the same root conflict. The access that a reference depends on guards the place it names
     /// against every other name for it, and the compiler doesn't track what a pointer leads to.
     private mutating func check(
         _ reach: consuming Reach,
         ofNamed used: consuming ReachedPlace,
-        against live: borrowing [AccessID],
+        begunAs own: borrowing AccessID?,
     ) {
-        // What a pointer leads to isn't tracked, so it conflicts with nothing.
+        // A read only conflicts with an access that may change its place.
         let place = used.place
-        if case .pointee = place.root {
-            return
-        }
+        let others = reach == .read ? live.modifying(from: place.root) : live.all(from: place.root)
 
         // Gather the errors, each with the borrows that cause it.
         var conflicts = ConflictErrors()
-        for id in copy live {
+        for id in others where id != copy own {
             // Find the access that is live.
             guard let held = accesses[id] else {
                 preconditionFailure("a\(id.index) is live, but nothing begins it")
-            }
-
-            // Skip an access that can't conflict with the use, whatever its place.
-            guard reach.conflicts(with: held.kind) else {
-                continue
             }
 
             // Note each place it holds that overlaps the use's.

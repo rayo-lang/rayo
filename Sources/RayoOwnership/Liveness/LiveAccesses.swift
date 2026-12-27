@@ -2,17 +2,17 @@ import RayoIR
 
 /// The accesses live at a point: those that some code after it uses, before any statement begins them again.
 struct LiveAccesses: DataflowState {
-    private(set) var ids: Set<AccessID>
+    private(set) var ids: AccessSet
 
     var direction: DataflowDirection { .backward }
 
-    /// The state at the end of a function, after which no code uses an access.
-    init() {
-        ids = []
+    /// The state at the end of a function that numbers its accesses below `accessCount`, after which no code uses one.
+    init(accessCount: borrowing Int) {
+        ids = AccessSet(count: accessCount)
     }
 
     /// The accesses live where `ids` are.
-    private init(_ ids: consuming Set<AccessID>) {
+    private init(_ ids: consuming AccessSet) {
         self.ids = ids
     }
 

@@ -62,6 +62,35 @@ struct IDSetTests {
     }
 
     @Test(arguments: functions)
+    func `the locals that only one of two sets holds come in the order of their IDs`(
+        localCount: Int,
+        spread: [LocalID],
+    ) {
+        let held = set(of: spread, among: localCount)
+        let others = set(of: [spread[1], LocalID(index: 2)], among: localCount)
+        let differing = [spread[0], LocalID(index: 2), spread[2], spread[3], spread[4]]
+
+        #expect(held.ids(differingFrom: others) == differing)
+        #expect(others.ids(differingFrom: held) == differing)
+        #expect(held.ids(differingFrom: held).isEmpty)
+    }
+
+    @Test(arguments: functions)
+    func `switching the locals that differ between two sets turns one into the other`(
+        localCount: Int,
+        spread: [LocalID],
+    ) {
+        let others = set(of: [spread[1], LocalID(index: 2)], among: localCount)
+        var switched = set(of: spread, among: localCount)
+        for local in switched.ids(differingFrom: others) {
+            let isHeld = switched.toggle(local)
+            #expect(isHeld == others.contains(local))
+        }
+
+        #expect(switched == others)
+    }
+
+    @Test(arguments: functions)
     func `an intersection holds the locals of both sets`(
         localCount: Int,
         spread: [LocalID],

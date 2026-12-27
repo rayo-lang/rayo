@@ -8,6 +8,8 @@ struct DataflowSolver<State: DataflowState> {
     /// What the state needs to know of the function.
     private let function: State.Function
     private let direction: DataflowDirection
+    /// The blocks that some path from the entry reaches, in the order the solver carries their states through them.
+    private let order: [BlockID]
     /// The state at each block's boundary so far, indexed by `BlockID`; nil for a block that no state has reached yet,
     /// or that no path from the entry reaches.
     private var boundaryStates: [State?]
@@ -39,7 +41,12 @@ struct DataflowSolver<State: DataflowState> {
     ) -> DataflowResults<State> {
         var solver = DataflowSolver(from: start, through: body, effects: copy effects, knowing: copy function)
         solver.settle { _, state, effects in state.apply(effects.all, in: function) }
-        return DataflowResults(effects: effects, function: function, boundaryStates: solver.boundaryStates)
+        return DataflowResults(
+            effects: effects,
+            function: function,
+            boundaryStates: solver.boundaryStates,
+            blocks: solver.order
+        )
     }
 
     /// Carries the state through `body` as `solve(from:through:effects:knowing:)` does, but has `cross` take it across
@@ -72,7 +79,7 @@ struct DataflowSolver<State: DataflowState> {
 
         // Take the order to visit a block in once its state changes.
         let orders = effects.orders
-        let order = orders.blocks(going: direction)
+        order = orders.blocks(going: direction)
 
         // The walk begins at the function's entry going forward, and at the exit of each reached block going
         // backward, so that a loop that no path leaves has a state too.

@@ -53,7 +53,7 @@ struct LivenessState: DataflowState {
     }
 
     /// The references whose own values some code reads later, whatever path led to it.
-    var readReferences: Set<LocalID> { reads.readReferences }
+    var readReferences: LocalSet { reads.readReferences }
 
     var direction: DataflowDirection { .backward }
 
