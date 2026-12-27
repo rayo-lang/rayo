@@ -5,15 +5,17 @@ public enum Callee: Hashable, Sendable {
 
     /// The name of what the call calls, and its parameters, such as `Int(_: UInt8)`, where `functions` declares the
     /// program's functions.
-    public func name(in functions: FunctionTable) -> String {
+    public func name(in functions: borrowing FunctionTable) -> String {
         switch self {
-        case .builtin(let builtin): Self.name(of: builtin)
-        case .function(let id): functions[id].name
+        case .builtin(let builtin):
+            Self.name(of: builtin)
+        case .function(let id):
+            functions[id].name
         }
     }
 
     /// The name of `builtin` and its parameters, as a function the program declares with them is named.
-    private static func name(of builtin: Builtin) -> String {
+    private static func name(of builtin: borrowing Builtin) -> String {
         FunctionDeclaration.name(builtin.name.spelling, parameters: builtin.parameters)
     }
 

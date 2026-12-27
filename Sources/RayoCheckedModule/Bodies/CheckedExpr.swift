@@ -11,12 +11,15 @@ public struct CheckedExpr: Sendable {
     /// expression works this out once too.
     public let lendsPlace: Bool
 
-    public init(kind: CheckedExprKind, type: RayoType, range: SourceLocation) {
+    public init(kind: consuming CheckedExprKind, type: consuming RayoType, range: consuming SourceLocation) {
+        // Work out what the stages ask of the kind.
+        mayChangePlaces = kind.mayChangePlaces
+        lendsPlace = kind.lendsPlace
+
+        // Keep the kind with what every expression has.
         self.kind = kind
         self.type = type
         self.range = range
-        mayChangePlaces = kind.mayChangePlaces
-        lendsPlace = kind.lendsPlace
     }
 }
 
@@ -73,7 +76,7 @@ public struct CheckedBranch: Sendable {
     /// - in a branch no run reaches the end of
     public var value: CheckedExpr?
 
-    public init(statements: [CheckedStmt], value: CheckedExpr?) {
+    public init(statements: consuming [CheckedStmt], value: consuming CheckedExpr?) {
         self.statements = statements
         self.value = value
     }

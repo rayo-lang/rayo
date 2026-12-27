@@ -15,25 +15,48 @@ enum CallTarget {
     /// The checked call that passes `arguments`, each settled to its parameter's type, to the target, whose
     /// parameters are `parameters` and whose result is a value of `result`, among the module's `types`.
     func call(
-        passing arguments: [CheckedExpr], to parameters: [Parameter], returning result: RayoType,
-        among types: NamedTypes,
+        passing arguments: consuming [CheckedExpr],
+        to parameters: borrowing [Parameter],
+        returning result: borrowing RayoType,
+        among types: borrowing NamedTypes,
     ) -> CheckedExprKind {
-        let passed = zip(arguments, parameters).map { CheckedArgument(passing: $0, as: $1.convention) }
-        switch self {
-        // A parameter with no type was reported, and holds no pointer.
+        // Pass each argument as its parameter takes it. A parameter with no type was reported, and holds no pointer.
+        let passed = zip(arguments, copy parameters).map { CheckedArgument(passing: $0, as: $1.convention) }
+        let taken = parameters.compactMap(\.type)
+
+        // Make the call that the target stands for.
+        return switch self {
         case .callee(let callee):
-            let pointers = types.pointers(of: callee, taking: parameters.compactMap(\.type), returning: result)
-            return .call(callee, arguments: passed, pointers: pointers)
+            Self.call(callee, passing: passed, of: taken, returning: result, among: types)
         case .method(let method, let receiver):
-            let passedReceiver = CheckedArgument(passing: receiver, as: method.parameters[0].convention)
-            return .call(.builtin(method), arguments: [passedReceiver] + passed, pointers: method.pointers)
+            .call(
+                .builtin(method),
+                arguments: [CheckedArgument(passing: receiver, as: method.parameters[0].convention)] + passed,
+                pointers: method.pointers,
+            )
         case .structMethod(let id, let receiver, let receiverType):
-            let callee = Callee.function(id)
-            let taken = [receiverType] + parameters.compactMap(\.type)
-            let pointers = types.pointers(of: callee, taking: taken, returning: result)
-            return .call(callee, arguments: [receiver] + passed, pointers: pointers)
+            Self.call(
+                .function(id),
+                passing: [receiver] + passed,
+                of: [receiverType] + taken,
+                returning: result,
+                among: types,
+            )
         case .filledArray:
-            return .filledArray(arguments[0])
+            .filledArray(arguments[0])
         }
+    }
+
+    /// The call of `callee` that passes `arguments`, whose types are `argumentTypes`, and gives a value of `result`,
+    /// with what it may do through pointers.
+    private static func call(
+        _ callee: borrowing Callee,
+        passing arguments: consuming [CheckedArgument],
+        of argumentTypes: borrowing [RayoType],
+        returning result: borrowing RayoType,
+        among types: borrowing NamedTypes,
+    ) -> CheckedExprKind {
+        let pointers = types.pointers(of: callee, taking: argumentTypes, returning: result)
+        return .call(copy callee, arguments: arguments, pointers: pointers)
     }
 }
