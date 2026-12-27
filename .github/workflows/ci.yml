@@ -88,7 +88,7 @@ jobs:
           # alone.
           install_paths='^(Sources|examples/v[0-9.]+)/|^Package\.(swift|resolved)$'
           install_paths+='|^scripts/(test_)?install_toolchain\.py$'
-          install_paths+='|^(llvm-release\.json|VERSION|\.gitattributes)$'
+          install_paths+='|^(llvm-release\.json|\.gitattributes)$'
           install_paths+='|^\.github/(workflows/ci\.yml$|actions/)'
           if grep -q -E "$install_paths" <<< "$changed"; then install=true; else install=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"

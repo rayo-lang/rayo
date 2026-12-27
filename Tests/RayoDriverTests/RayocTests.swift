@@ -94,6 +94,22 @@ struct RayocTests {
         }
     }
 
+    @Test func `both commands print the version that the toolchain is built as`() throws {
+        // The version is the one the source tree names.
+        let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let versionFile = tests.appendingPathComponent("../../Sources/RayoCLI/VERSION")
+        let version = try String(contentsOf: versionFile, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Neither command needs a file or another option to say it.
+        try withTemporaryDirectory { directory in
+            let compiler = rayo(["--version"], in: directory, running: builtProduct("rayoc"))
+            #expect(compiler == CommandResult(exitCode: 0, output: "rayoc \(version)\n", errors: ""))
+            let driver = rayo(["--version"], in: directory)
+            #expect(driver == CommandResult(exitCode: 0, output: "rayo \(version)\n", errors: ""))
+        }
+    }
+
     @Test(arguments: ["-foo.rayo", "-hello.rayo", "--check"])
     func `both commands take a source name that starts with a dash only after '--'`(name: String) throws {
         try withTemporaryDirectory { directory in

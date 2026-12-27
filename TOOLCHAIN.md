@@ -25,7 +25,7 @@ python scripts/install_toolchain.py
 $env:Path = "$env:USERPROFILE\.rayo\bin;$env:Path"
 ```
 
-The script fetches the LLVM that `llvm-release.json` pins, checks each download against its pinned SHA-256, and builds against it. It installs into `toolchains/<version>` of its home, `~/.rayo`, where `<version>` is what `VERSION` says. `$RAYO_HOME` moves the home, and `--prefix <dir>` moves it to `<dir>`, ahead of `$RAYO_HOME`. Installing a version again replaces its folder. The script unpacks LLVM and builds in the clone's `.build`, and `--build-folder <dir>` moves both to `<dir>`.
+The script fetches the LLVM that `llvm-release.json` pins, checks each download against its pinned SHA-256, and builds against it. It installs into `toolchains/<version>` of its home, `~/.rayo`, where `<version>` is the one that `Sources/RayoCLI/VERSION` names, which `rayo --version` and `rayoc --version` print. `$RAYO_HOME` moves the home, and `--prefix <dir>` moves it to `<dir>`, ahead of `$RAYO_HOME`. Installing a version again replaces its folder. The script unpacks LLVM and builds in the clone's `.build`, and `--build-folder <dir>` moves both to `<dir>`.
 
 - **The toolchain's `bin`** holds `rayo`, `rayoc`, LLVM's `clang` and the host's LLD. On macOS it also holds a `clang.cfg` that names the SDK `xcrun --show-sdk-path` names, since LLVM's clang links against an SDK only when it's told one.
 - **LLVM's library** is in the `lib` beside that `bin`, with its other names and the libraries it needs. On Windows, `LLVM-C.dll` is in the `bin`.
@@ -71,6 +71,14 @@ python3 scripts/check_imports.py
 ```
 
 The [benchmarks](Benchmarks/README.md) measure how the compiler's costs grow.
+
+## Release it
+
+A finished version is a tagged commit of `main` ([Roadmap](ROADMAP.md#what-a-version-is)). `Sources/RayoCLI/VERSION` names the version that a commit builds, and both tools and the install script read it there, so each release has a folder and a name of its own:
+
+1. A pull request sets it to the release's version, such as `0.8.0`.
+2. That pull request's commit on `main` is tagged `v0.8.0`. CI's release workflow runs on the tag, and fails where the file names another version.
+3. The next pull request sets it to the version that comes after, as `0.9.0-dev`, before anything else merges. So what a later commit builds never passes for the release, and installs beside it.
 
 ## How rayo and rayoc work together
 
@@ -211,7 +219,7 @@ Each row says what a module or test target holds, and changes only when one is a
 | `Sources/RayoCompiler/Pipeline` | How each command combines stages, carries diagnostics and accepts or rejects the result |
 | `Sources/RayoCompiler/Stages` | Parsing, semantic checking, lowering, ownership checking and object code generation |
 | `Sources/RayoCompiler/CompilerOutput.swift` | How accepted results become printed dumps or files |
-| `Sources/RayoCLI` | The build modes, help requests and argument checks that `rayo` and `rayoc` share |
+| `Sources/RayoCLI` | The version, build modes, help requests and argument checks that `rayo` and `rayoc` share |
 | `Sources/rayoc` | The compiler's executable |
 | `Sources/CLLVMInstall` | The LLVM install that `Package.swift` found, as C constants |
 | `Sources/RayoLLVMInstall` | That install, as Swift, whose clang and LLD link programs where none are beside `rayo` |

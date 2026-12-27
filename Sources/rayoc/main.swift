@@ -80,14 +80,14 @@ do {
     writeAll(result.errors, to: standardError)
     exit(result.exitCode)
 } catch {
-    // A request for help exits successfully without compiling.
-    let message = Rayoc.fullMessage(for: error)
+    // A request for help or for the version exits successfully without compiling.
+    let message = Rayoc.fullMessage(for: error).endingItsLastLine
     if Rayoc.exitCode(for: error) == .success {
         writeAll(message, to: standardOutput)
         exit(0)
     }
 
     // Invalid arguments have a distinct exit code from compilation errors.
-    writeAll(message + "\n", to: standardError)
+    writeAll(message, to: standardError)
     exit(2)
 }
