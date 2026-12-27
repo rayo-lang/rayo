@@ -18,7 +18,11 @@ class TagTests(unittest.TestCase):
                 self.assertIn(f"'{version}'", error)
 
     def test_no_tag_releases_a_development_version(self):
-        self.assertIn('development', tag_error('v0.8.0-dev', '0.8.0-dev'))
+        for tag in ['v0.8.0', 'v0.8.0-dev']:
+            with self.subTest(tag=tag):
+                error = tag_error(tag, '0.8.0-dev')
+                self.assertIn('development', error)
+                self.assertNotIn("whose tag is", error)
 
     def test_the_exit_code_says_whether_the_tag_matches(self):
         for arguments, code in [(['v0.8.0'], 0), (['v0.9.0'], 1), ([], 2)]:

@@ -10,10 +10,11 @@ from install_toolchain import toolchain_version
 
 def tag_error(tag, version):
     """Why `tag` can't mark a commit that builds `version` as a release, or None where it can."""
+    if version.endswith('-dev'):
+        return (f"the tag '{tag}' marks a commit that builds '{version}', a development version, which no tag releases; "
+                'set Sources/RayoCLI/VERSION to the release first')
     if tag != f'v{version}':
         return f"the tag '{tag}' doesn't match the version '{version}', whose tag is 'v{version}'"
-    if version.endswith('-dev'):
-        return f"'{version}' is a development version, which no tag releases"
     return None
 
 

@@ -77,7 +77,7 @@ The [benchmarks](Benchmarks/README.md) measure how the compiler's costs grow.
 A finished version is a tagged commit of `main` ([Roadmap](ROADMAP.md#what-a-version-is)). `Sources/RayoCLI/VERSION` names the version that a commit builds, and both tools and the install script read it there, so each release has a folder and a name of its own:
 
 1. A pull request sets it to the release's version, such as `0.8.0`.
-2. That pull request's commit on `main` is tagged `v0.8.0`. CI's release workflow runs on the tag, and fails where the file names another version.
+2. That pull request's commit on `main` is tagged `v0.8.0`, once `python3 scripts/check_version.py v0.8.0` passes on it. CI's release workflow runs the same check on the tag.
 3. The next pull request sets it to the version that comes after, as `0.9.0-dev`, before anything else merges. So what a later commit builds never passes for the release, and installs beside it.
 
 ## How rayo and rayoc work together
