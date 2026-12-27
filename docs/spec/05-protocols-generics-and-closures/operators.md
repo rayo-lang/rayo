@@ -41,6 +41,14 @@ static func + (lhs: Inventory, rhs: Inventory) -> Inventory   // error: an Inven
 
 **When both operands are untyped, the expression is untyped**, typed by its context the same way, or else by the literal defaults: `Double` if either is a floating-point literal, and `Int` if not ([04](../04-types/collections.md#literals)).
 
+**An `if`, a `when` or an `unsafe` is untyped where the values it ends in are.** Each hands its position to the expression whose value it gives ([01](../01-values-and-ownership/bindings.md#if-and-when-as-values)), so it has no type of its own to add. An `if` or a `when` is untyped when every arm that has a value ends in an untyped one. Where some arm is typed, the others take its type ([04](../04-types/enums.md#matching-with-when-and-choosing-with-if)), and the whole is typed. An `unsafe` is untyped when its last expression is. So an operator on such operands is untyped too, and every literal in them takes the type its context gives:
+
+```rayo
+let bonus: UInt8 = (if isBoss { 10 } else { 1 }) + 5   // every literal is a UInt8
+let drift: Int8 = -(if isBoss { 2 } else { 1 })        // and here an Int8
+let scale = (if isBoss { 2 } else { 1 }) * 0.5         // no context: every literal is a Double
+```
+
 **Operators apply one at a time**, each step typed from the one before:
 
 ```rayo

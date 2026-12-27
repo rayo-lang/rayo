@@ -29,7 +29,11 @@ func f(_ x: Int) { … }      // wins for an Int argument: it declares no type p
 func f<T>(_ x: T) { … }     // needs no conversion either, but declares T
 ```
 
-**A literal's value counts in step 3, so it can pick the overload.** A `-` on a literal is part of the literal, so `-1` fits no unsigned type ([04](../04-types/collections.md#literals)). Any other untyped value, such as `100 + 200`, fits by its type alone, since these steps work out no arithmetic. That type must have every operator in the value: a `-` on anything but a literal fits only a signed type ([04](../04-types/numbers-and-math.md#integer-overflow-division-and-shifts)), and a `%` only an integer type ([04](../04-types/numbers-and-math.md#floating-point)).
+**A literal's value counts in step 3, so it can pick the overload.** The other untyped values follow from that:
+
+- **Negated literals.** A `-` on a literal is part of the literal, so `-1` fits no unsigned type ([04](../04-types/collections.md#literals)).
+- **Untyped arithmetic.** A value such as `100 + 200` fits by its type alone, since these steps work out no arithmetic. That type must have every operator in the value. A `-` on anything but a literal fits only a signed type ([04](../04-types/numbers-and-math.md#integer-overflow-division-and-shifts)), and a `%` only an integer type ([04](../04-types/numbers-and-math.md#floating-point)).
+- **An `if`, a `when` or an `unsafe`.** An untyped one fits where each value it ends in fits, so `if isBoss { 1 } else { 200 }` doesn't fit an `Int8`. As an operand of arithmetic, it fits by its type alone, as a literal there does.
 
 **Where an untyped value fits several overloads, step 5 picks the one that takes its default type**, the type it has where nothing else decides, as in `let x = 5`. So overloads that differ only in their number types take a literal as a `let` does, without a conversion written.
 

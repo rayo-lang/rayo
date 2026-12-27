@@ -951,7 +951,8 @@ struct CallChecker {
             endsInSharedReferences(branched)
         case .block(let block):
             holdsSharedReference(block.value)
-        case .untyped,
+        case .numberLiteral,
+            .operation,
             .arrayLiteral,
             .implicitMember,
             .lentPlace,

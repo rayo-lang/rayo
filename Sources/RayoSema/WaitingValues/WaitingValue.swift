@@ -3,8 +3,10 @@ import RayoCheckedModule
 /// A value checked on its own that waits for the position it stands in. The set of forms is closed: a `switch` over one
 /// names each, with no `default`, so a new form doesn't compile until every caller says what it does with it.
 indirect enum WaitingValue {
-    /// A number literal, or arithmetic on number literals, whose type the position settles.
-    case untyped(UntypedValue)
+    /// A number literal, whose type the position settles.
+    case numberLiteral(NumberLiteral)
+    /// An operator on operands that wait for a type themselves, which settle to the position's.
+    case operation(WaitingOperation)
     /// An array literal, whose position may give its elements their type.
     case arrayLiteral(ArrayLiteral)
     /// An implicit member, whose position gives the type it is a member of.
@@ -29,8 +31,10 @@ extension WaitingValue {
     /// The form's own answers.
     private var form: any WaitingForm {
         switch self {
-        case .untyped(let untyped):
-            untyped
+        case .numberLiteral(let literal):
+            literal
+        case .operation(let operation):
+            operation
         case .arrayLiteral(let literal):
             literal
         case .implicitMember(let member):
@@ -94,7 +98,7 @@ extension WaitingValue {
     var typeLevels: Int {
         switch self {
         // No number is nested, and a member says nothing of its type.
-        case .untyped, .implicitMember:
+        case .numberLiteral, .operation, .implicitMember:
             0
         case .arrayLiteral(let literal):
             literal.typeLevels
@@ -120,8 +124,10 @@ extension WaitingValue {
     func canSettle(to type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
         switch self {
         // A literal's value doesn't count.
-        case .untyped(let untyped):
-            untyped.canSettle(to: type)
+        case .numberLiteral(let literal):
+            literal.canSettle(to: type)
+        case .operation(let operation):
+            operation.canSettle(to: type)
         case .arrayLiteral(let literal):
             literal.canSettle(to: copy type, in: copy declarations)
 
@@ -140,6 +146,30 @@ extension WaitingValue {
         }
     }
 
+    /// Whether the value fits `type` as an operand of arithmetic, where the value of a number literal in it doesn't
+    /// count, since no arithmetic is worked out.
+    func fitsApartFromLiterals(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
+        switch self {
+        case .numberLiteral(let literal):
+            literal.canSettle(to: type)
+
+        // The values that a block and an `if` end in may be literals.
+        case .block(let block):
+            block.value.fitsApartFromLiterals(type, in: declarations)
+        case .branched(let branched):
+            branched.fitsApartFromLiterals(type, in: declarations)
+
+        // An operator already leaves its literals' values out, and any other form is no number literal.
+        case .operation,
+            .arrayLiteral,
+            .implicitMember,
+            .barePlace,
+            .lentPlace,
+            .mutablyLentPlace:
+            fits(type, in: declarations)
+        }
+    }
+
     /// Whether the value names a member whose declaration failed, where it stands for a value of `type`, so nothing
     /// says whether it fits. The value fits then, so its use reports nothing more.
     func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
@@ -148,6 +178,8 @@ extension WaitingValue {
             member.namesFailedMember(in: type, among: declarations)
 
         // Look in the values that the others hold.
+        case .operation(let operation):
+            operation.namesFailedMember(in: type, among: declarations)
         case .arrayLiteral(let literal):
             literal.namesFailedMember(in: type, among: declarations)
         case .block(let block):
@@ -156,7 +188,7 @@ extension WaitingValue {
             branched.namesFailedMember(in: type, among: declarations)
 
         // A number and a place name no member without its type.
-        case .untyped,
+        case .numberLiteral,
             .barePlace,
             .lentPlace,
             .mutablyLentPlace:
@@ -173,7 +205,8 @@ extension WaitingValue {
             block.value.lendsPlace
         case .branched(let branched):
             branched.lendsPlace
-        case .untyped,
+        case .numberLiteral,
+            .operation,
             .arrayLiteral,
             .implicitMember,
             .barePlace,
@@ -191,7 +224,8 @@ extension WaitingValue {
             block.value.mayLendPlace
         case .branched(let branched):
             branched.mayLendPlace
-        case .untyped,
+        case .numberLiteral,
+            .operation,
             .arrayLiteral,
             .implicitMember,
             .barePlace,
@@ -209,7 +243,8 @@ extension WaitingValue {
             block.value.lendsForChange
         case .branched(let branched):
             branched.lendsForChange
-        case .untyped,
+        case .numberLiteral,
+            .operation,
             .arrayLiteral,
             .implicitMember,
             .barePlace,

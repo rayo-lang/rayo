@@ -80,7 +80,10 @@ struct AssignmentChecker {
     /// Whether `value` waits for its target to give it a type, as a case written by shorthand or an array literal does.
     private func waitsForType(_ value: borrowing WaitingValue) -> Bool {
         switch copy value {
-        case .untyped, .arrayLiteral, .implicitMember:
+        case .numberLiteral,
+            .operation,
+            .arrayLiteral,
+            .implicitMember:
             true
         case .barePlace, .lentPlace, .mutablyLentPlace:
             false

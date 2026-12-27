@@ -113,7 +113,8 @@ struct SubjectHolder {
             }
 
         // The rest make a value of their own.
-        case .untyped,
+        case .numberLiteral,
+            .operation,
             .arrayLiteral,
             .implicitMember,
             .branched:

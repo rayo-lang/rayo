@@ -6,28 +6,6 @@ enum CheckedValue {
     case typed(CheckedExpr)
     case waiting(WaitingValue)
 
-    /// The value, where it is a number literal or arithmetic on number literals, and nil otherwise.
-    var untyped: UntypedValue? {
-        // A typed value has settled.
-        guard case .waiting(let waiting) = self else {
-            return nil
-        }
-
-        // A block or an `if` is none, though the value it ends in may be.
-        return switch waiting {
-        case .untyped(let untyped):
-            untyped
-        case .arrayLiteral,
-            .implicitMember,
-            .barePlace,
-            .lentPlace,
-            .mutablyLentPlace,
-            .block,
-            .branched:
-            nil
-        }
-    }
-
     /// The value's type, where it has one or a part of it fixes one; nil where its position settles it.
     var type: RayoType? {
         switch self {
@@ -67,6 +45,16 @@ enum CheckedValue {
             TypeFit.fits(value.type, type)
         case .waiting(let value):
             value.fits(type, in: declarations)
+        }
+    }
+
+    /// Whether the value fits `type` as an operand of arithmetic, where a number literal's value doesn't count.
+    func fitsApartFromLiterals(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
+        switch self {
+        case .typed(let value):
+            TypeFit.fits(value.type, copy type)
+        case .waiting(let value):
+            value.fitsApartFromLiterals(type, in: declarations)
         }
     }
 
@@ -118,6 +106,19 @@ enum CheckedValue {
         case .waiting(let value):
             value.lendsForChange
         }
+    }
+
+    /// The one type that `operands`, those of one operator, settle to together where nothing else gives them one, or
+    /// nil where there is none that each can settle to.
+    static func sharedDefault(
+        of operands: borrowing [CheckedValue],
+        in declarations: borrowing Declarations,
+    ) -> RayoType? {
+        guard let agreed = agreedType(of: operands.map { ($0.type, $0.typeOrDefault) }),
+              operands.allSatisfy({ $0.canSettle(to: agreed, in: declarations) }) else {
+            return nil
+        }
+        return agreed
     }
 
     /// The one type that values standing side by side, such as an array literal's elements or an `if`'s branches,

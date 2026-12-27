@@ -141,6 +141,11 @@ extension BranchedValue {
             }
         }
 
+        /// Whether the end fits `type` as an operand of arithmetic, where a number literal's value doesn't count.
+        func fitsApartFromLiterals(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
+            value?.fitsApartFromLiterals(type, in: declarations) ?? fits(type, in: declarations)
+        }
+
         /// Whether the end can stand where a position expects `type`, though a literal in it may be one `type`
         /// can't hold. One that no run reaches can stand anywhere.
         func canSettle(to type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
@@ -172,6 +177,13 @@ extension BranchedValue: WaitingForm {
     func fits(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
         let reached = reachedEnds
         return !reached.isEmpty && reached.allSatisfy { $0.fits(type, in: declarations) }
+    }
+
+    /// Whether every branch that runs to its end fits `type` as an operand of arithmetic, where a number literal's
+    /// value doesn't count.
+    func fitsApartFromLiterals(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
+        let reached = reachedEnds
+        return !reached.isEmpty && reached.allSatisfy { $0.fitsApartFromLiterals(type, in: declarations) }
     }
 
     /// Reports the branches' errors, and that they don't agree on a type. Where no branch gives a type, as where each

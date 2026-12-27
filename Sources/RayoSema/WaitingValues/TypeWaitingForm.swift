@@ -1,8 +1,8 @@
 import RayoCheckedModule
 
-/// A value that waits for its position only to give it a type: an untyped value, an array literal or an implicit
-/// member. It settles to a type on its own, and its position then takes the value it settles to as it takes any typed
-/// value.
+/// A value that waits for its position only to give it a type: a number literal, an operator on operands that wait
+/// for one, an array literal or an implicit member. It settles to a type on its own, and its position then takes the
+/// value it settles to as it takes any typed value.
 protocol TypeWaitingForm: WaitingForm {
     /// Settles the value toward `type`: to `type` where it can, and otherwise as it would where its position gives no
     /// type. Reports what keeps it from settling, and returns nil then. An error that still leaves the value a meaning,

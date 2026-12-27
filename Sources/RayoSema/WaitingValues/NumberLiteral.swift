@@ -3,63 +3,36 @@ import RayoDiagnostics
 import RayoSource
 import RayoSyntax
 
-/// A value with no type of its own until one settles it: a number literal, or a negation or arithmetic on untyped
-/// values.
-indirect enum UntypedValue {
+/// A number literal, which has no type of its own until one settles it.
+enum NumberLiteral {
     /// An integer's magnitude and sign before the checker chooses its type.
     case integer(magnitude: IntegerMagnitude, isNegative: Bool, range: SourceLocation)
     /// A float literal's digits, as the source writes them, and its sign. They round once, to the type that the literal
     /// settles to.
     case float(digits: String, isNegative: Bool, range: SourceLocation)
-    /// `-operand`.
-    case negation(UntypedValue, range: SourceLocation)
-    /// `left op right`.
-    case arithmetic(ArithmeticOperator, UntypedValue, UntypedValue, range: SourceLocation)
-
-    var range: SourceLocation {
-        switch self {
-        case .integer(_, _, let range),
-            .float(_, _, let range),
-            .negation(_, let range),
-            .arithmetic(_, _, _, let range):
-            range
-        }
-    }
 
     /// Applies the sign before checking the type's limits so values such as `-128` fit in `Int8`.
-    func negated(at range: SourceLocation) -> UntypedValue {
+    func negated(at range: consuming SourceLocation) -> NumberLiteral {
         switch self {
         case .integer(let magnitude, let isNegative, _):
             .integer(magnitude: magnitude, isNegative: !isNegative, range: range)
         case .float(let digits, let isNegative, _):
             .float(digits: digits, isNegative: !isNegative, range: range)
-        case .negation,
-            .arithmetic:
-            .negation(self, range: range)
         }
     }
 
-    /// The first float literal in the value, which keeps it from being an integer, or nil where it holds none.
-    private var firstFloatLiteral: SourceLocation? {
+    /// The type the literal settles to where nothing else gives it one.
+    private var settledDefault: ScalarType {
         switch self {
         case .integer:
-            nil
-        case .float(_, _, let range):
-            range
-        case .negation(let operand, _):
-            operand.firstFloatLiteral
-        case .arithmetic(_, let left, let right, _):
-            left.firstFloatLiteral ?? right.firstFloatLiteral
+            .int
+        case .float:
+            .double
         }
     }
 
-    /// The type the value settles to where nothing else gives it one: `Double` where a float literal is part of it.
-    private var settledDefault: ScalarType {
-        firstFloatLiteral == nil ? .int : .double
-    }
-
-    /// Whether `type` holds the value of each literal in the value.
-    private func literalsFit(in type: ScalarType) -> Bool {
+    /// Whether `type` holds the literal's value.
+    private func holdsValue(in type: borrowing ScalarType) -> Bool {
         switch self {
         case .integer(let magnitude, _, _) where type.isFloatingPoint:
             Self.rounded(magnitude.description, isNegative: false, to: type) != nil
@@ -67,24 +40,6 @@ indirect enum UntypedValue {
             Self.value(magnitude, isNegative: isNegative, in: type) != nil
         case .float(let digits, _, _):
             Self.rounded(digits, isNegative: false, to: type) != nil
-        case .negation(let operand, _):
-            operand.literalsFit(in: type)
-        case .arithmetic(_, let left, let right, _):
-            left.literalsFit(in: type) && right.literalsFit(in: type)
-        }
-    }
-
-    /// Whether every operator in the value takes operands of `type`.
-    private func operatorsTake(_ type: borrowing RayoType) -> Bool {
-        switch self {
-        case .integer,
-            .float:
-            true
-        // Only a signed type has `-`.
-        case .negation(let operand, _):
-            type.isSigned && operand.operatorsTake(type)
-        case .arithmetic(let op, let left, let right, _):
-            op.operands.includes(type) && left.operatorsTake(type) && right.operatorsTake(type)
         }
     }
 
@@ -119,8 +74,8 @@ indirect enum UntypedValue {
         return isNegative ? -magnitude : magnitude
     }
 
-    /// Settles the value to `type`, a number type that takes its literals, reporting each literal whose value `type`
-    /// can't hold. An error names `type` as `typeName`.
+    /// Settles the literal to `type`, a number type that takes it, reporting one whose value `type` can't hold. An
+    /// error names `type` as `typeName`.
     func settled(to type: RayoType, named typeName: TypeName, reporting errors: BodyErrors) -> CheckedExpr? {
         switch self {
         // An integer literal is a float too, rounded as one written with a fraction is.
@@ -139,14 +94,6 @@ indirect enum UntypedValue {
             Self.literal(magnitude, isNegative: isNegative, as: type, named: typeName, at: range, reporting: errors)
         case .float(let digits, let isNegative, let range):
             Self.float(digits, isNegative: isNegative, as: type, named: typeName, at: range, reporting: errors)
-
-        // A negation's operand settles to the negation's type, which must be signed.
-        case .negation(let operand, let range):
-            Self.negation(operand, as: type, named: typeName, at: range, reporting: errors)
-
-        // Both operands settle to the operator's type.
-        case .arithmetic(let op, let left, let right, let range):
-            Self.arithmetic(op, left, right, as: type, named: typeName, at: range, reporting: errors)
         }
     }
 
@@ -200,121 +147,61 @@ indirect enum UntypedValue {
         }
         return CheckedExpr(kind: .floatLiteral(value ?? .infinity, scalar), type: type, range: range)
     }
-
-    /// Settles `-operand`, which the source gives at `range`, to `type`, reporting it where `type` has no sign.
-    private static func negation(
-        _ operand: borrowing UntypedValue,
-        as type: consuming RayoType,
-        named typeName: consuming TypeName,
-        at range: consuming SourceLocation,
-        reporting errors: borrowing BodyErrors,
-    ) -> CheckedExpr? {
-        // Negating an unsigned value overflows for every value but 0, so only a signed type has `-`. The operand
-        // isn't settled then, since a negation inside it would report the same mistake again.
-        guard type.isSigned else {
-            errors.report(.signedOperand(op: UnaryOperator.negate.rawValue, found: typeName), at: range)
-            return nil
-        }
-
-        // An operand that failed was reported.
-        guard let operand = operand.settled(to: type, named: typeName, reporting: errors) else {
-            return nil
-        }
-        return CheckedExpr(kind: .unary(.negate, operand), type: type, range: range)
-    }
-
-    /// Settles `left op right`, which the source gives at `range`, to `type`, settling both operands to it.
-    private static func arithmetic(
-        _ op: consuming ArithmeticOperator,
-        _ left: borrowing UntypedValue,
-        _ right: borrowing UntypedValue,
-        as type: consuming RayoType,
-        named typeName: borrowing TypeName,
-        at range: consuming SourceLocation,
-        reporting errors: borrowing BodyErrors,
-    ) -> CheckedExpr? {
-        // Both operands settle, so each one's errors are reported.
-        let left = left.settled(to: type, named: typeName, reporting: errors)
-        let right = right.settled(to: type, named: typeName, reporting: errors)
-
-        // The operator gives a value of their type. An operand that failed was reported.
-        guard let left, let right else {
-            return nil
-        }
-
-        // The type is a number type, so an operator that doesn't take it takes integers alone.
-        guard op.operands.includes(type) else {
-            errors.report(.integerOperands(op: op.spelling, left: copy typeName, right: copy typeName), at: range)
-            return nil
-        }
-        return CheckedExpr(kind: .binary(.arithmetic(op), left, right), type: type, range: range)
-    }
 }
 
-extension UntypedValue: TypeWaitingForm {
-    /// None: the value has no type until its position gives one.
+extension NumberLiteral: TypeWaitingForm {
+    /// None: the literal has no type until its position gives one.
     var type: RayoType? { nil }
 
     var defaultType: RayoType? { .scalar(settledDefault) }
 
-    /// Whether `type` is a number type that takes the value as written, with no arithmetic worked out.
-    func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
-        guard canSettle(to: type), case .scalar(let scalar) = type else {
+    /// Whether `type` is a number type that takes the literal and holds its value.
+    func fits(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
+        guard canSettle(to: type), case .scalar(let scalar) = copy type else {
             return false
         }
-        return switch self {
-        // A literal fits where the type holds its value.
-        case .integer,
-            .float:
-            literalsFit(in: scalar)
-        // Any other value fits a type that has its operators, whatever its literals hold.
-        case .negation,
-            .arithmetic:
-            operatorsTake(type)
-        }
+        return holdsValue(in: scalar)
     }
 
-    /// Whether `type` is a kind of number that the value settles to: a floating-point type, or an integer type where
-    /// no float literal is part of the value.
+    /// Whether `type` is a kind of number that the literal settles to: a floating-point type, or, for an integer
+    /// literal, an integer type.
     func canSettle(to type: borrowing RayoType) -> Bool {
-        type.isFloatingPoint || type.isInteger && firstFloatLiteral == nil
+        type.isFloatingPoint || type.isInteger && !settledDefault.isFloatingPoint
     }
 
-    /// Settles the value to `type` where it can settle to it, and to its default type where it can't or `type` is nil.
+    /// Settles the literal to `type` where it can settle to it, and to its default type where it can't or `type` is
+    /// nil.
     func settled(
         toward type: borrowing RayoType?,
         by expressions: borrowing ExpressionChecker,
     ) -> CheckedExpr? {
-        // Find the default type, which a value settles to where no other type fits.
-        let errors = expressions.errors
-        let settledDefault = settledDefault
-        let defaultType = RayoType.scalar(settledDefault)
-
         // A float literal is no integer, whatever its value, so a position that expects one reports the literal.
-        if let expected = copy type, expected.isInteger, let literal = firstFloatLiteral {
-            errors.report(.floatLiteralAsInteger(type: expressions.typeName(of: expected)), at: literal)
+        let errors = expressions.errors
+        if let expected = copy type, expected.isInteger, case .float(_, _, let range) = self {
+            errors.report(.floatLiteralAsInteger(type: expressions.typeName(of: expected)), at: range)
             return nil
         }
 
-        // A position that expects a number type settles the value to it, and one that gives no type settles it to
+        // A position that expects a number type settles the literal to it, and one that gives no type settles it to
         // the default. A literal that type can't hold is reported, and keeps its value, since the value has that type.
+        let defaultType = RayoType.scalar(settledDefault)
         guard let expected = copy type, !canSettle(to: expected) else {
             let settledType = copy type ?? defaultType
             return settled(to: settledType, named: expressions.typeName(of: settledType), reporting: errors)
         }
 
-        // A position whose type takes no number settles the value to the default, and reports it as a mismatch. A
-        // literal the default can't hold is reported instead, as the only error. The value then fails, and the body
-        // is tainted, since no checked value stands for it.
+        // A position whose type takes no number settles the literal to the default, and reports it as a mismatch. One
+        // the default can't hold is reported instead, as the only error. The value then fails, and the body is
+        // tainted, since no checked value stands for it.
         let defaulted = settled(to: defaultType, named: expressions.typeName(of: defaultType), reporting: errors)
-        guard literalsFit(in: settledDefault) else {
+        guard holdsValue(in: settledDefault) else {
             errors.taint()
             return nil
         }
         return defaulted
     }
 
-    /// Reports the errors that settling the value to its default type gives.
+    /// Reports a literal that its default type can't hold.
     func reportErrors(by expressions: borrowing ExpressionChecker) {
         _ = settled(toward: nil, by: expressions)
     }
