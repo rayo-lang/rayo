@@ -110,6 +110,38 @@ struct EnumTests {
         #expect(diagnostics.first?.code == code)
     }
 
+    @Test(arguments: [
+        // The rest of the arm is skipped, up to the end of its body.
+        (".a = { 1 }\n.b { = }", [ErrorCode.missingBlock(found: .token("=")), .missingExpression(found: .token("="))]),
+        (".a = { 1 }; .b { = }", [.missingBlock(found: .token("=")), .missingExpression(found: .token("="))]),
+        ("else = { 1 }", [.missingBlock(found: .token("="))]),
+        // A payload that is never closed ends with the arm's body, and one that is closed is skipped whole.
+        (".a(x { 1 }\n.b { = }", [
+            .unclosedArguments(found: .token("{")), .missingExpression(found: .token("=")),
+        ]),
+        (".a(x { 1 }, .c(2)) { 1 }\n.b { = }", [
+            .unclosedArguments(found: .token("{")), .missingExpression(found: .token("=")),
+        ]),
+        // An arm without a body ends with its line, or with the arms.
+        (".a 1\nM.b { = }", [.missingBlock(found: .token("1")), .missingExpression(found: .token("="))]),
+        (".a", [.missingBlock(found: .newline)]),
+        ("", [.missingExpression(found: .token("}"))]),
+        // No arm follows an `else`, but any written there are still read.
+        ("else { 1 }\n.a { = }", [.unclosedBlock(found: .token(".")), .missingExpression(found: .token("="))]),
+    ])
+    func `the parser goes on after an arm that fails, and after its 'when'`(arms: String, expected: [ErrorCode]) {
+        // An error past the `when` shows that its braces were matched.
+        let (file, diagnostics) = parseSource("func f() {\n    when m {\n\(arms)\n}\n    copy\n}\nfunc g() {}")
+        #expect(diagnostics.map(\.code) == expected + [.missingCopiedName(found: .newline)])
+        #expect(file.declarations.count == 2)
+    }
+
+    @Test func `a 'when' cut off by the end of the file is reported once at each open brace`() {
+        #expect(parseSource("func f() {\n    when m {\n.a {").diagnostics.map(\.code) == [
+            .unclosedBlock(found: .endOfFile), .unclosedBlock(found: .endOfFile),
+        ])
+    }
+
     @Test(arguments: ["Self.a,\nSelf.b {}", "M.a,\nM.b {}", ".a,\n.b {}", "true,\nfalse {}"])
     func `an arm's patterns may span lines, whatever each starts with`(arm: String) {
         #expect(parseSource("func f() { when m {\n\(arm)\n.c {} } }").diagnostics.isEmpty)

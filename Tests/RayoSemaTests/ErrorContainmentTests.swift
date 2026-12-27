@@ -292,6 +292,34 @@ struct ErrorContainmentTests {
         #expect(errors("enum E {\n    \(line)\n}").count == 1)
     }
 
+    @Test(arguments: [
+        // The arm that failed may take the case the others leave, and give the value or return as they do.
+        (".b { 2 }", []),
+        (".b { return 2 }", []),
+        ("", []),
+        // The other arms are still checked.
+        (".b { nope }", [ErrorCode.notDeclared(name: "nope")]),
+        (".c { 2 }", [.invalidPattern(type: "E")]),
+    ])
+    func `an arm that failed to parse reports only its syntax error`(arm: String, expected: [ErrorCode]) {
+        let source = """
+            enum E {
+                case a
+                case b
+            }
+            func f(_ e: &E) -> Int {
+                when e {
+                    .a = { 1 }
+                    \(arm)
+                }
+            }
+            func g() -> Int { true }
+            """
+        #expect(errors(source) == [.missingBlock(found: .token("="))] + expected + [
+            .typeMismatch(expected: "Int", found: "Bool"),
+        ])
+    }
+
     @Test func `no missing 'return' is reported after a statement that failed to parse`() {
         #expect(errors("func main() {}\nfunc f() -> Int {\n    return )\n}") == [
             .missingExpression(found: .token(")")),

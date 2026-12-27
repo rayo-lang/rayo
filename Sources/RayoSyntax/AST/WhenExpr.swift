@@ -11,7 +11,10 @@ public struct WhenExpr: Sendable {
     }
 
     public let subject: Expr
+    /// The arms that parsed.
     public let arms: [Arm]
+    /// Whether an arm failed to parse, which leaves unknown what it would have matched.
+    public let hasFailedArm: Bool
     let levels: Int
 
     /// A syntax walk visits every arm, including those that would be skipped at runtime.

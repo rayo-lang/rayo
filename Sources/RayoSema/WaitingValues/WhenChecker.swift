@@ -59,8 +59,16 @@ struct WhenChecker: ~Copyable {
         defer { names.leaveBlock() }
         let inspected = enumSubject(of: match.subject)
 
-        // Check each arm in source order. What the patterns match is unknown where the subject failed.
+        // An arm that failed to parse was reported there. It leaves the match without a value, and may have taken any
+        // case.
         var result = Arms()
+        if match.hasFailedArm {
+            errors.bodies.taint()
+            result.hasFailedPattern = true
+            result.hasFailed = true
+        }
+
+        // Check each arm in source order. What the patterns match is unknown where the subject failed.
         for arm in match.arms {
             if let (subject, _) = inspected {
                 append(arm, inspecting: subject, asStatement: asStatement, to: &result)
