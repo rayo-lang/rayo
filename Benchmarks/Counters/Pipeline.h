@@ -2,7 +2,6 @@
 
 #include <stdint.h>
 #include <stdio.h>
-#include <time.h>
 #include <unistd.h>
 
 #ifdef __APPLE__
@@ -39,7 +38,6 @@ static inline int pipeline_counter(void) {
 #endif
 
 typedef struct {
-    struct timespec start;
 #ifdef __APPLE__
     uint64_t instructions;
 #else
@@ -54,7 +52,6 @@ static inline PipelineMeasurement pipeline_begin(void) {
 #else
     measurement.counter = pipeline_counter();
 #endif
-    clock_gettime(CLOCK_MONOTONIC, &measurement.start);
 #ifdef CACHEGRIND_START_INSTRUMENTATION
     CACHEGRIND_START_INSTRUMENTATION;
 #endif
@@ -65,8 +62,6 @@ static inline void pipeline_end(PipelineMeasurement measurement) {
 #ifdef CACHEGRIND_STOP_INSTRUMENTATION
     CACHEGRIND_STOP_INSTRUMENTATION;
 #endif
-    struct timespec end;
-    clock_gettime(CLOCK_MONOTONIC, &end);
 
     // Peak memory is a process high-water mark. It cannot be subtracted like instructions.
     uint64_t instructions = 0;
@@ -87,8 +82,5 @@ static inline void pipeline_end(PipelineMeasurement measurement) {
     peak = (uint64_t)usage.ru_maxrss * 1024;
 #endif
 
-    long long nanos = (end.tv_sec - measurement.start.tv_sec) * 1000000000LL
-                    + end.tv_nsec - measurement.start.tv_nsec;
-    fprintf(stderr, "rayoc-pipeline %llu %lld %llu\n",
-            (unsigned long long)instructions, nanos, (unsigned long long)peak);
+    fprintf(stderr, "rayoc-pipeline %llu %llu\n", (unsigned long long)instructions, (unsigned long long)peak);
 }

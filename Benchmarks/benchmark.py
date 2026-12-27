@@ -267,11 +267,11 @@ def counted(instructions):
 
 def pipeline_measures(output):
     """Read the counters reported around Compiler.run, ignoring other diagnostics."""
-    found = re.findall(r'^rayoc-pipeline (\d+) (\d+) (\d+)$', output, re.MULTILINE)
+    found = re.findall(r'^rayoc-pipeline (\d+) (\d+)$', output, re.MULTILINE)
     if len(found) != 1:
         raise ValueError('Expected one pipeline measurement from the benchmark build of rayoc')
-    instructions, nanos, peak = map(int, found[0])
-    return {'instructions': counted(instructions), 'wall_seconds': nanos / 1e9, 'peak_memory_bytes': peak}
+    instructions, peak = map(int, found[0])
+    return {'instructions': counted(instructions), 'peak_memory_bytes': peak}
 
 
 def cachegrind_instructions(output):
@@ -311,8 +311,7 @@ def cachegrind_run(command, counts):
 
 def valgrind_measures(command, directory, exit_status=0):
     """The measures of `command` on Linux, which must exit with `exit_status`: the instructions Cachegrind counts, and
-    the peak memory and wall time of a run outside Valgrind, which slows it many times over and adds memory of its
-    own."""
+    the peak memory of a run outside Valgrind, which adds memory of its own."""
     counts = os.path.join(directory, 'cachegrind.out')
     wrapped, environment = cachegrind_run(command, counts)
     system_measures(wrapped, directory, env=environment, exit_status=exit_status)
@@ -320,7 +319,7 @@ def valgrind_measures(command, directory, exit_status=0):
     if not instructions:
         raise ValueError('No pipeline instructions recorded. Check the Cachegrind version and headers.')
 
-    # Measure time and memory without Valgrind's overhead.
+    # Measure memory without Valgrind's own.
     return {**system_measures(command, directory, exit_status=exit_status), 'instructions': instructions}
 
 
@@ -334,11 +333,11 @@ class InstructionCounter(typing.NamedTuple):
 
 COUNTERS = {
     'system': InstructionCounter(system_measures, runs=3, threshold=5.0,
-                                 method='Instructions and wall time cover Compiler.run. '
+                                 method='Instructions cover Compiler.run. '
                                         'Peak memory covers the process through that call.'),
     'valgrind': InstructionCounter(valgrind_measures, runs=1, threshold=1.0,
                                    method='Cachegrind counts instructions inside Compiler.run. A native run supplies '
-                                          'pipeline time and process peak memory.'),
+                                          'process peak memory.'),
 }
 
 
@@ -347,7 +346,7 @@ def median_measures(runs):
     def median(key):
         values = [run[key] for run in runs]
         return None if None in values else statistics.median(values)
-    return {key: median(key) for key in ('instructions', 'peak_memory_bytes', 'wall_seconds')}
+    return {key: median(key) for key in ('instructions', 'peak_memory_bytes')}
 
 
 def scratch_directory():
@@ -414,7 +413,7 @@ def stage_costs(results, program):
 
 def regressions(baseline, current, threshold):
     """A line for each benchmark in both runs whose instructions rose more than `threshold` percent over the
-    baseline's. Peak memory and wall time vary between runs of one rayoc, so they are never compared."""
+    baseline's. Peak memory varies between runs of one rayoc, so it is never compared."""
     found = []
     for name in sorted(set(baseline) & set(current)):
         if baseline[name].get('workload') != current[name].get('workload'):
@@ -427,15 +426,15 @@ def regressions(baseline, current, threshold):
 
 
 def shown(measures):
-    """`measures` as people read them: instructions in millions, peak memory in mebibytes, wall time in milliseconds."""
+    """`measures` as people read them: instructions in millions, and peak memory in mebibytes."""
     instructions = measures['instructions']
     return ('-' if instructions is None else f'{instructions / 1e6:,.0f} M',
-            f"{measures['peak_memory_bytes'] / 2**20:,.1f} MiB", f"{measures['wall_seconds'] * 1000:,.0f} ms")
+            f"{measures['peak_memory_bytes'] / 2**20:,.1f} MiB")
 
 
 def row(name, measures):
-    instructions, memory, seconds = shown(measures)
-    return f'{name:<36} {instructions:>14} {memory:>12} {seconds:>10}'
+    instructions, memory = shown(measures)
+    return f'{name:<36} {instructions:>14} {memory:>12}'
 
 
 def described(baseline):
@@ -456,22 +455,20 @@ def summary(results, measured, baseline=None, found=(), counter='system'):
     uncounted = all(measures['instructions'] is None for measures in results.values())
     lines = [f'### Benchmarks of {measured}', '', COUNTERS[counter].method, '']
     if baseline is None:
-        lines += ['| Benchmark | Instructions | Peak memory | Wall time |', '| --- | ---: | ---: | ---: |']
+        lines += ['| Benchmark | Instructions | Peak memory |', '| --- | ---: | ---: |']
         lines += [f"| {name} | {' | '.join(shown(measures))} |" for name, measures in results.items()]
     else:
         lines += [f'Compared with {described(baseline)}.', '',
-                  '| Benchmark | Instructions | Change | Peak memory | Change | Wall time | '
-                  'Wall time of the baseline |', '| --- | ---: | ---: | ---: | ---: | ---: | ---: |']
+                  '| Benchmark | Instructions | Change | Peak memory | Change |',
+                  '| --- | ---: | ---: | ---: | ---: |']
         for name, measures in results.items():
             old = baseline['results'].get(name, {})
             if old and old.get('workload') != measures.get('workload'):
                 name += ' (input changed)'
                 old = {}
-            instructions, memory, seconds = shown(measures)
-            before = shown(old)[2] if old else '-'
+            instructions, memory = shown(measures)
             lines.append(f"| {name} | {instructions} | {change(old.get('instructions'), measures['instructions'])} | "
-                         f"{memory} | {change(old.get('peak_memory_bytes'), measures['peak_memory_bytes'])} | "
-                         f'{seconds} | {before} |')
+                         f"{memory} | {change(old.get('peak_memory_bytes'), measures['peak_memory_bytes'])} |")
         if found:
             lines += ['', 'These rose past the threshold:', '', *(f'- {line}' for line in found)]
         elif not uncounted:
@@ -530,7 +527,8 @@ def stop_points(text):
 def arguments_parser():
     parser = argparse.ArgumentParser(prog='benchmark.py')
     parser.add_argument('--package', default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                        help="the checkout of the compiler's package to build and measure; this one unless named")
+                        help="the checkout of the compiler's package to build and measure, whose counters must report "
+                             'what this script reads; this one unless named')
     parser.add_argument('--filter', help='measure only the benchmarks whose names hold this text, such as check/')
     parser.add_argument('--stops', type=stop_points, default=[stop for stop, _ in STOP_POINTS],
                         help='the stop points to measure, separated by commas, such as check,compile-debug; all '
