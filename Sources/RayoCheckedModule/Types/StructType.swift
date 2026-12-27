@@ -1,9 +1,10 @@
 /// A struct the program declares.
 public struct StructType: Equatable, Sendable {
     public var name: String
-    /// The fields, in the order the struct declares them.
+    /// The fields, in the order the struct declares them. No two share a name, since a struct that repeats one makes no
+    /// type.
     public let fields: [Field]
-    /// The index of the first field of each name, in a struct of many fields; empty in a struct of few.
+    /// The index of each field by its name, in a struct of many fields; empty in a struct of few.
     private let indicesByName: [String: Int]
 
     /// The most fields that a struct finds by looking at each, which costs less than a dictionary up to this many.
@@ -19,10 +20,9 @@ public struct StructType: Equatable, Sendable {
         self.fields = fields
     }
 
-    /// The index of the first of `fields` with each name.
+    /// The index of each of `fields` by its name.
     private static func indicesByName(of fields: borrowing [Field]) -> [String: Int] {
-        let named = (copy fields).enumerated().map { ($0.element.name, $0.offset) }
-        return Dictionary(named) { first, _ in first }
+        Dictionary(uniqueKeysWithValues: (copy fields).enumerated().map { ($0.element.name, $0.offset) })
     }
 
     /// The index in `fields` of the field called `name`, or nil where the struct has none.
