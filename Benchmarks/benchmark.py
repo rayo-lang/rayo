@@ -66,6 +66,8 @@ PROGRAM_DESCRIPTIONS = [
     'if-chain-M: a main of M ifs in a row, each testing a var and storing in it: M + 4 lines',
     'borrow-chain-M: a main that binds a ref let to a chain of M ifs, each in the else of the one before it, and each '
     'branch borrowing the same let: 5 lines',
+    'if-arguments-M: a main that passes one call M arguments, each an if whose first branch consumes a let of its own: '
+    'M + 7 lines',
     'small-functions-M: a main that prints the result of a call to each of M functions, each summing in a loop: '
     '11 M + 2 lines',
     'nested-structs-N: an empty main and N structs in chains of 50, each but the first of a chain holding the one '
@@ -194,6 +196,18 @@ def borrow_chain(count):
     return f'func main() {{\n    let seed = 3\n    ref let value = {chain}{{ &seed }}\n    print(value)\n}}\n'
 
 
+def if_arguments(count):
+    """A `main` that passes one call `count` arguments, each an `if` whose first branch consumes a `let` of its own. The
+    call takes each value as it begins, so what every branch chose is in use across the blocks of all the later
+    `if`s."""
+    lets = ''.join(f'    let item{n} = Item(value: {n})\n' for n in range(count))
+    arguments = ', '.join(f'if seed > {n} {{ consume item{n} }} else {{ Item(value: 0) }}' for n in range(count))
+    parameters = ', '.join(f'_ item{n}: Item' for n in range(count))
+    uses = '; '.join(f'_ = consume item{n}' for n in range(count))
+    return (f'func main() {{\n    let seed = 3\n{lets}    take({arguments})\n}}\n\n'
+            f'func take({parameters}) {{ {uses} }}\nstruct Item(var value: Int)\n')
+
+
 def small_functions(count):
     """A `main` that prints the result of a call to each of `count` functions, each of which sums in a loop, so each
     function adds the same small body."""
@@ -249,6 +263,7 @@ def programs(sizes):
     made += [(f'loop-call-nest-{size // 4}', loop_call_nest(size // 4)) for size in sizes if size >= 4]
     made += [(f'if-chain-{size}', if_chain(size)) for size in sizes]
     made += [(f'borrow-chain-{size // 2}', borrow_chain(size // 2)) for size in sizes if size >= 2]
+    made += [(f'if-arguments-{size}', if_arguments(size)) for size in sizes]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
     made += [(f'nested-structs-{5 * size}', nested_structs(5 * size)) for size in sizes]
     modules = [Program(name, [source]) for name, source in made]

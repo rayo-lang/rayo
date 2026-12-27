@@ -15,39 +15,45 @@ struct LivenessState: DataflowState {
     }
 
     /// The reads that some code after the point makes, whatever path led to it.
-    private var reads = LiveReads()
-    /// The reads made through each reference that lowering added, by the reference and the access that finds the place
-    /// they read. Each is made only on the paths on which that access gives the reference its place.
-    private var readsThroughBranches: [LocalID: [AccessID: LiveReads]] = [:]
+    private var reads: LiveReads
+    /// The reads made through each reference that lowering added, indexed by the reference's `LocalID`, by the access
+    /// that finds the place they read. Each is made only on the paths on which that access gives the reference its
+    /// place. Blocks add reads through few references, so their states share the rest.
+    private var readsThroughBranches: PersistentArray<[AccessID: BranchReads]>
 
-    /// The state at the end of a function, after which no code reads any local.
-    init() {}
+    /// The state at the end of `body`, after which no code reads any local.
+    init(endOf body: borrowing IRBody) {
+        reads = LiveReads(in: body)
+        readsThroughBranches = PersistentArray(Array(repeating: [:], count: body.locals.count))
+    }
 
     func merged(with other: borrowing LivenessState) -> LivenessState {
         var merged = self
         merged.reads = reads.merged(with: other.reads)
-        for (reference, reads) in other.readsThroughBranches {
-            merged.addReads(reads, through: reference)
+        merged.readsThroughBranches = readsThroughBranches.merged(with: other.readsThroughBranches) { first, second in
+            first.merging(second) { $0.merged(with: $1) }
         }
         return merged
     }
 
     /// Whether some code reads the value that a store to `place` just before this state leaves there: a later read
     /// of the place, of a part that may lie inside it, or of a value that may hold it. The compiler doesn't track what
-    /// reads the memory at a pointer's address, so any code may read what a store there leaves.
-    func reads(_ place: borrowing Place) -> Bool {
+    /// reads the memory at a pointer's address, so any code may read what a store there leaves. `accesses` are those of
+    /// the body that the state comes from.
+    func reads(_ place: borrowing Place, in accesses: borrowing BodyAccesses) -> Bool {
+        // What a pointer leads to counts as read.
         if case .pointee = place.root {
             return true
         }
-        return reads.reach(place) || readsThroughBranches.values.contains { branches in
-            branches.values.contains { $0.reach(place) }
+
+        // Any other place is read on every path, or through a reference that may lead to it.
+        return reads.reach(place) || accesses.references(leadingTo: place.root.holder).contains { reference in
+            readsThroughBranches[reference.index].values.contains { $0.reach(place) }
         }
     }
 
-    /// The locals holding a value, in whole or in part, that some code reads later.
-    var readLocals: [LocalID] {
-        reads.locals + readsThroughBranches.values.flatMap { $0.values.flatMap(\.locals) }
-    }
+    /// The references whose own values some code reads later, whatever path led to it.
+    var readReferences: Set<LocalID> { reads.readReferences }
 
     var direction: DataflowDirection { .backward }
 
@@ -79,25 +85,25 @@ struct LivenessState: DataflowState {
             }
 
         case .store(let destination):
-            assign(destination.place, in: function.places)
+            assign(destination.place, in: function)
 
         // A declaration starts its local's life, so no code before it reads a value the local holds after it, or a
         // place through the name that a reference gives it after.
         case .declare(let local):
-            forget(.local(local))
-            forget(.referent(of: local))
-            readsThroughBranches[local] = nil
+            forget(.local(local), in: function.accesses)
+            forget(.referent(of: local), in: function.accesses)
+            readsThroughBranches[local.index] = [:]
 
         // A retirement ends its local's life, and leaves the place a reference named to code that reads it whole by
         // another name.
         case .retire(let local):
-            forget(.local(local))
+            forget(.local(local), in: function.accesses)
             if function.places.body.locals[local.index].isReference {
                 reads.addRead(of: Place(root: .referent(of: local)))
             }
 
         case .exit:
-            reads.leavesFunction = true
+            reads.leaveFunction()
             readReturnedParameters(of: function.places.body)
 
         // A branch gives the reference its place here, so of the reads through the reference, this path makes only
@@ -153,12 +159,7 @@ struct LivenessState: DataflowState {
             reads.addRead(of: place)
             return
         }
-        readsThroughBranches[root.holder, default: [:]][id, default: LiveReads()].addRead(of: place)
-    }
-
-    /// Adds `branches`, the reads through `reference` of the place that each access finds for it.
-    private mutating func addReads(_ branches: borrowing [AccessID: LiveReads], through reference: consuming LocalID) {
-        readsThroughBranches[reference, default: [:]].merge(copy branches) { $0.merged(with: $1) }
+        readsThroughBranches[root.holder.index][id, default: BranchReads()].addRead(of: place)
     }
 
     /// Keeps, of the reads through `reference`, those of the place that `access`, whose ID is `id`, finds for it, since
@@ -169,9 +170,11 @@ struct LivenessState: DataflowState {
         id: consuming AccessID,
         in accesses: borrowing BodyAccesses,
     ) {
-        guard let branches = readsThroughBranches.removeValue(forKey: reference) else {
+        let branches = readsThroughBranches[reference.index]
+        guard !branches.isEmpty else {
             return
         }
+        readsThroughBranches[reference.index] = [:]
 
         // A place found through another such reference is the one that some branch gave that reference.
         var others: Set<AccessID> = []
@@ -181,13 +184,14 @@ struct LivenessState: DataflowState {
             }
         }
         guard others.isEmpty else {
-            addReads(branches.filter { others.contains($0.key) }, through: access.place.root.holder)
+            readsThroughBranches[access.place.root.holder.index]
+                .merge(branches.filter { others.contains($0.key) }) { $0.merged(with: $1) }
             return
         }
 
         // Code before here that leads to any other makes its reads on every path.
         if let own = branches[id] {
-            reads = reads.merged(with: own)
+            reads.add(own)
         }
     }
 
@@ -199,24 +203,33 @@ struct LivenessState: DataflowState {
     }
 
     /// Leaves what `stored` held before a store to it unread by any code after the store.
-    private mutating func assign(_ stored: consuming Place, in places: borrowing PlaceTypes) {
-        reads.assign(copy stored, in: places)
-        changeReadsThroughBranches { $0.assign(copy stored, in: places) }
+    private mutating func assign(_ stored: borrowing Place, in function: borrowing Function) {
+        reads.assign(copy stored, in: function.places)
+        changeReadsThroughBranches(leadingTo: stored.root, in: function.accesses) { reads in
+            reads.assign(copy stored, in: function.places)
+        }
     }
 
     /// Forgets the reads from `root`, which starts another life after them.
-    private mutating func forget(_ root: consuming PlaceRoot) {
+    private mutating func forget(_ root: consuming PlaceRoot, in accesses: borrowing BodyAccesses) {
         reads.forget(copy root)
-        changeReadsThroughBranches { $0.forget(copy root) }
+        changeReadsThroughBranches(leadingTo: copy root, in: accesses) { [root] in $0.forget(root) }
     }
 
-    /// Makes `change` to the reads through each reference that lowering added.
-    private mutating func changeReadsThroughBranches(_ change: borrowing (inout LiveReads) -> Void) {
-        for (reference, branches) in readsThroughBranches {
-            for (id, var reads) in branches {
-                change(&reads)
-                readsThroughBranches[reference]?[id] = reads
+    /// Makes `change` to the reads through each reference that may lead to a place from `root`. No read through any
+    /// other is of such a place.
+    private mutating func changeReadsThroughBranches(
+        leadingTo root: borrowing PlaceRoot,
+        in accesses: borrowing BodyAccesses,
+        _ change: borrowing (inout BranchReads) -> Void,
+    ) {
+        for reference in accesses.references(leadingTo: root.holder) {
+            // Change the reads of each branch's place, and write them back at once.
+            var branches = readsThroughBranches[reference.index]
+            for id in branches.keys {
+                change(&branches[id]!)
             }
+            readsThroughBranches[reference.index] = branches
         }
     }
 }

@@ -304,6 +304,34 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == [])
     }
 
+    @Test func `a value that a later argument stores through a payload's name is read where a branch lends the name`()
+        throws {
+        let source = """
+            enum Event { case hit(Hit), none }
+            func main() {
+                let c = true
+                var e = Event.hit(Hit(damage: 1))
+                let other = Hit(damage: 2)
+                when mutable e {
+                    .hit(h) {
+                        lend(if c { h } else { other }, unsafe {
+                            h = Hit(damage: 3)
+                            1
+                        })
+                        h = Hit(damage: 4)
+                    }
+                    .none {}
+                }
+                _ = consume e
+            }
+            func lend(_ h: &Hit, _ n: Int) {
+                show(h)
+                show(n)
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
     @Test func `a value stored in either place a 'ref let' may name may be read through a pointer to it`() throws {
         let source = """
             func main() {

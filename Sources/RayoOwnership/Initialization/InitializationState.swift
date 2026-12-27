@@ -14,19 +14,27 @@ struct InitializationState: DataflowState {
     /// Indexed by `LocalID`. Blocks change few locals, so their states share the rest.
     private var locals: PersistentArray<LocalState>
 
-    /// What the locals that each reference which lowering added may lead to hold, path by path.
-    private var foundLocals: [LocalID: FoundLocals] = [:]
+    /// What the locals that each reference which lowering added may lead to hold, path by path, indexed by the
+    /// reference's `LocalID`; nil for any other local, and for a reference that no path has given a place.
+    private var foundLocals: PersistentArray<FoundLocals?>
 
     /// The state on entry to `body`, where its function's parameters hold their arguments, and its other locals hold
     /// nothing yet.
     init(entering body: borrowing IRBody) {
         locals = PersistentArray(body.locals.map { $0.parameterConvention != nil ? .initialized : .declared })
+        foundLocals = PersistentArray(Array(repeating: nil, count: body.locals.count))
     }
 
     func merged(with other: borrowing InitializationState) -> InitializationState {
         var merged = self
         merged.locals = locals.merged(with: other.locals) { $0.joined(with: $1) }
-        merged.foundLocals.merge(other.foundLocals) { $0.merged(with: $1) }
+        merged.foundLocals = foundLocals.merged(with: other.foundLocals) { first, second in
+            // A reference that only one side has given a place leads where that side says.
+            guard let first, let second else {
+                return first ?? second
+            }
+            return first.merged(with: second)
+        }
         return merged
     }
 
@@ -90,7 +98,7 @@ struct InitializationState: DataflowState {
         case .declare(let local),
             .retire(let local):
             locals[local.index] = .declared
-            foundLocals[local] = nil
+            foundLocals[local.index] = nil
 
         // Reaching a place through an access and ending one use only the value that the access's beginning used, and
         // leaving the function uses none. Nor does keeping a local in use: another target's code may assign the local
@@ -141,8 +149,8 @@ struct InitializationState: DataflowState {
         change(&locals[local.index])
 
         // Change it for each reference that may lead to it.
-        for reference in foundLocals.keys {
-            foundLocals[reference]?.change(copy local, in: accesses, change)
+        for reference in accesses.references(leadingTo: local) {
+            foundLocals[reference.index]?.change(copy local, in: accesses, change)
         }
     }
 
@@ -150,16 +158,17 @@ struct InitializationState: DataflowState {
     /// one. Each place loses its value on the paths that found it, and keeps it on the others.
     private mutating func moveValue(through reference: consuming LocalID, in accesses: borrowing BodyAccesses) {
         // Only a reference that lowering added gives up a value.
-        guard let found = foundLocals.removeValue(forKey: reference) else {
+        guard let found = foundLocals[reference.index] else {
             return
         }
+        foundLocals[reference.index] = nil
 
         // Each local that a branch may give up a value of keeps what the paths leave in it.
         for local in accesses.localsTaken(through: reference) {
             // What another reference knows of the local doesn't tell this one's branches apart, so the local may have
             // kept its value there wherever some branch passes it over.
-            for other in foundLocals.keys {
-                foundLocals[other]?.change(local, in: accesses) { state in
+            for other in accesses.references(leadingTo: local) {
+                foundLocals[other.index]?.change(local, in: accesses) { state in
                     state = found.afterMove(outOf: local, holding: state, in: accesses) ?? state
                 }
             }
@@ -182,16 +191,16 @@ struct InitializationState: DataflowState {
         // The place needs what its local holds from here on.
         case .local(let local):
             let others = accesses.localsTaken(through: reference).subtracting([local])
-            foundLocals[reference] = FoundLocals(
+            foundLocals[reference.index] = FoundLocals(
                 reached: [id: locals[local.index]],
                 passedOver: Dictionary(uniqueKeysWithValues: others.map { ($0, locals[$0.index]) }),
             )
         // A place found through another such reference needs what that one does. Any other reference names a place that
         // holds a value.
         case .referent(let other):
-            foundLocals[reference] = foundLocals[other]
+            foundLocals[reference.index] = foundLocals[other.index]
         case .pointee:
-            foundLocals[reference] = nil
+            foundLocals[reference.index] = nil
         }
     }
 
@@ -213,7 +222,7 @@ struct InitializationState: DataflowState {
 
         // Each branch's place needs its value on the paths that found it.
         case .referent(let reference):
-            guard let found = foundLocals[reference] else {
+            guard let found = foundLocals[reference.index] else {
                 return
             }
             accesses.forEachReached(by: copy place, at: copy range) { reached in

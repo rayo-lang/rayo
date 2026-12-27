@@ -96,7 +96,7 @@ public enum OwnershipChecker {
         accesses: borrowing BodyAccesses,
     ) -> DataflowResults<AccessUseState> {
         DataflowSolver.solve(
-            from: AccessUseState(),
+            from: AccessUseState(endOf: places.body),
             through: places.body,
             effects: copy effects,
             knowing: LivenessState.Function(places: copy places, accesses: copy accesses)

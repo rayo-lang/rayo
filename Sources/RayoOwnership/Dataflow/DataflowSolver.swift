@@ -12,6 +12,9 @@ struct DataflowSolver<State: DataflowState> {
     /// The state at each block's boundary so far, indexed by `BlockID`; nil for a block that no state has reached yet,
     /// or that no path from the entry reaches.
     private var boundaryStates: [State?]
+    /// Whether each block's boundary state is still the start of a backward walk, which adds nothing to a merge,
+    /// indexed by `BlockID`.
+    private var addsNothing: [Bool]
     /// The blocks whose boundary state has changed since the solver last carried it through them.
     private var pending: WorkQueue
 
@@ -67,6 +70,7 @@ struct DataflowSolver<State: DataflowState> {
         direction = start.direction
         order = BlockOrder(body)
         boundaryStates = Array(repeating: nil, count: body.blocks.count)
+        addsNothing = Array(repeating: false, count: body.blocks.count)
 
         // Find the order to visit a block in once its state changes.
         let nestOrder = LoopNestOrder(order, going: direction)
@@ -84,6 +88,7 @@ struct DataflowSolver<State: DataflowState> {
         case .backward:
             for block in order.postorder {
                 boundaryStates[block.index] = copy start
+                addsNothing[block.index] = true
             }
             pending = WorkQueue(nestOrder.blocks, firstVisits: order.postorder, blockCount: body.blocks.count)
         }
@@ -124,8 +129,11 @@ struct DataflowSolver<State: DataflowState> {
 
     /// Merges `state` into the state at `block`'s boundary, and returns whether that changed it.
     private mutating func merge(_ state: consuming State, intoBoundaryOf block: borrowing BlockID) -> Bool {
-        guard let previous = boundaryStates[block.index] else {
+        // The first state to come to a block is kept as it is. A start that adds nothing gives way to it with no look
+        // at either, since the two may share nothing even where they are equal.
+        guard let previous = boundaryStates[block.index], !addsNothing[block.index] else {
             boundaryStates[block.index] = state
+            addsNothing[block.index] = false
             return true
         }
 
