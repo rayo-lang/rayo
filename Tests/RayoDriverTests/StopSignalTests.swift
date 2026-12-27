@@ -348,8 +348,8 @@ private struct RunningRayo {
         try output.close()
         try self.watched.leaveReportsToProcesses()
 
-        // A signal to the group must reach none of the tests' own processes.
-        try #require(getpgid(processID) == processID)
+        // A signal to the group must reach none of the tests' own processes. A run that ended already has no group.
+        try #require(getpgid(processID) != getpgrp())
     }
 
     /// The process ID of `rayo`, which is also its process group's.
