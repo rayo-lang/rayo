@@ -97,6 +97,24 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == [])
     }
 
+    @Test func `a value stored after a call is reported unless the call's body may keep the local's address`() throws {
+        // `stash` hands C the address of the local it is lent, and `look` only a pointer it is given.
+        let source = """
+            func main() {
+                var x = 1
+                stash(x)
+                x = 2
+                var y = 3
+                look(y, unsafe ptr(to: x))
+                y = 4
+            }
+            func stash(_ n: &Int) { unsafe keep(ptr(to: n)) }
+            func look(_ n: &Int, _ p: *Int) { unsafe keep(p) }
+            extern(c) func keep(_ p: *Int)
+            """
+        #expect(try errors(in: source) == ["7:5: error[E0308]: the value assigned to 'y' is never read"])
+    }
+
     @Test func `a value stored in a matched local may be read through a pointer to its payload`() throws {
         let source = """
             enum Outer { case value(Int), none }

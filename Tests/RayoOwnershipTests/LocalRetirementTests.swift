@@ -73,6 +73,25 @@ struct LocalRetirementTests {
             """)
     }
 
+    @Test func `a local retires after a call unless the call's body, or one it reaches, may keep its address`() throws {
+        // `stash` hands C the address of `x`, and `look` hands C a pointer it is given, which isn't one to `y`.
+        let source = """
+            func main() {
+                let x = 1
+                let y = 2
+                stashThrough(x)
+                look(y, unsafe ptr(to: x))
+            }
+            func stashThrough(_ n: &Int) { stash(n) }
+            func stash(_ n: &Int) { unsafe keep(ptr(to: n)) }
+            func look(_ n: &Int, _ p: *Int) { unsafe keep(p) }
+            extern(c) func keep(_ p: *Int)
+            """
+        let text = try ended(in: source)
+        #expect(!text.contains("retire %0\n"))
+        #expect(text.contains("retire %1\n"))
+    }
+
     @Test func `a matched local never retires once a call may keep the address of its payload's payload`() throws {
         // `p` points into `o`, through the names that both matches lend for change.
         let source = """

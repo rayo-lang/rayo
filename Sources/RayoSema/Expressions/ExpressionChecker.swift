@@ -924,19 +924,13 @@ struct ExpressionChecker {
         }
 
         // The index converts to an Int, which panics where it doesn't fit and overflow checks are on.
-        let types = module.declarations.types
         let toInt = Signature(of: .conversion(from: .uint, to: .int))
-        let conversion = toInt.target.call(passing: [index], to: toInt.parameters, returning: .int, among: types)
+        let conversion = toInt.target.call(passing: [index], to: toInt.parameters)
         let offset = CheckedExpr(kind: conversion, type: .int, range: index.range)
 
         // The element lies where the pointer advanced by the index points.
         let advanced = Signature(of: .advanced(of: copy pointee), calledOn: start)
-        let call = advanced.target.call(
-            passing: [offset],
-            to: advanced.parameters,
-            returning: .pointer(copy pointee),
-            among: types,
-        )
+        let call = advanced.target.call(passing: [offset], to: advanced.parameters)
         let address = CheckedExpr(kind: call, type: .pointer(copy pointee), range: copy range)
         return (CheckedPlace(root: .pointee(of: address, range: copy range)), copy pointee)
     }

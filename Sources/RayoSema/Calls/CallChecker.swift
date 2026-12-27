@@ -600,12 +600,7 @@ struct CallChecker {
         }
 
         // Give the value that the call makes.
-        let call = target.call(
-            passing: match.arguments,
-            to: match.signature.parameters,
-            returning: result,
-            among: declarations.types,
-        )
+        let call = target.call(passing: match.arguments, to: match.signature.parameters)
         return CheckedExpr(kind: call, type: result, range: copy range)
     }
 
@@ -622,7 +617,7 @@ struct CallChecker {
 
         // Pass the receiver as the method takes `self`.
         let passed = receiverArgument(passing: receiver, as: convention)
-        return passed.map { .structMethod(id, receiver: $0, receiverType: receiver.type) }
+        return passed.map { .structMethod(id, receiver: $0) }
     }
 
     /// What a method's call passes for `receiver`, the place the call is made on, to a method that takes `self` as

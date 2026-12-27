@@ -12,7 +12,7 @@ struct RuntimeDeclarations {
 
     /// Lowers the signature of `main` with `lowering` and builds the panic's type, both in `context`.
     init(lowering: borrowing SignatureLowering, in context: borrowing Context) {
-        mainSignature = lowering.lower([], returning: .void, in: context)
+        mainSignature = lowering.lower([], returning: .void, keepingAddresses: false, in: context)
         let length = lowering.types.format(of: .int).type
         panicType = context.functionType(returning: context.voidType, taking: [context.pointerType, length])
     }

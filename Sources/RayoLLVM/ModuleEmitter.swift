@@ -163,7 +163,12 @@ struct ModuleEmitter: ~Copyable {
         let signature = if isMain {
             runtimeDeclarations.mainSignature
         } else {
-            lowering.lower(function.parameters, returning: function.result, in: context)
+            lowering.lower(
+                function.parameters,
+                returning: function.result,
+                keepingAddresses: program.pointers[.function(id)].mayKeepLentAddresses,
+                in: context,
+            )
         }
         let llvmFunction = module.addFunction(
             named: Mangler.symbol(of: function),

@@ -31,6 +31,9 @@ struct InProcessJIT: ~Copyable {
         try jit.define("rayo_test_print_bool", at: rayo_test_print_bool_address())
         // A program may call the test's own C functions, as one calls the C library's.
         try jit.define("rayo_test_negated", at: rayo_test_negated_address())
+        try jit.define("rayo_test_stash", at: rayo_test_stash_address())
+        try jit.define("rayo_test_poke", at: rayo_test_poke_address())
+        try jit.define("rayo_test_look", at: rayo_test_look_address())
         try jit.add(module)
         self.jit = jit
     }

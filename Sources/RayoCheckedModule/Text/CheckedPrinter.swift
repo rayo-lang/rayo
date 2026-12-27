@@ -175,7 +175,7 @@ public struct CheckedPrinter: ~Copyable {
             .shortCircuit(_, let left, let right):
             write(left, depth: depth + 1)
             write(right, depth: depth + 1)
-        case .call(_, let arguments, _):
+        case .call(_, let arguments):
             for argument in arguments {
                 write(argument, depth: depth + 1)
             }
@@ -274,7 +274,7 @@ public struct CheckedPrinter: ~Copyable {
             "binary \(op)"
         case .shortCircuit(let op, _, _):
             "binary \(op)"
-        case .call(let callee, _, _):
+        case .call(let callee, _):
             "call \(text(of: callee))"
         case .if:
             "if"

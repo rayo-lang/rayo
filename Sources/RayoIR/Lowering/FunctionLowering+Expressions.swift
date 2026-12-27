@@ -305,10 +305,14 @@ extension FunctionLowering {
             .unary(op, operand(of: value))
         // The left operand is computed before the right one, in the order the source reads.
         case .binary(let op, let left, let right):
-            .binary(op, operand(of: left, readBeforeChanges: right.mayChangePlaces), operand(of: right))
+            .binary(
+                op,
+                operand(of: left, readBeforeChanges: pointers.mayChangePlaces(evaluating: right)),
+                operand(of: right),
+            )
         // So are the arguments of a call, from first to last.
-        case .call(let callee, let arguments, let pointers):
-            .call(callee, arguments: passed(arguments, keepingAddresses: pointers.mayKeepLentAddresses))
+        case .call(let callee, let arguments):
+            .call(callee, arguments: passed(arguments, keepingAddresses: pointers[callee].mayKeepLentAddresses))
         // An array takes its elements, from first to last.
         case .arrayLiteral(let elements):
             .array(operands(of: elements), of: arrayShape(of: expr).element)
@@ -338,7 +342,7 @@ extension FunctionLowering {
         // Evaluate the arguments from left to right, saving each value whose place a later argument, or the call as it
         // begins, may change.
         let callChangesPlaces = arguments.contains(where: \.changesPlaceAsCallBegins)
-        let changes = arguments.map(\.mayChangePlaces)
+        let changes = arguments.map { pointers.mayChangePlaces(passing: $0) }
         let changesFollow = anyFollows(changes.span)
         let evaluated = zip(arguments, changesFollow).map { evaluate($0, readBeforeChanges: $1 || callChangesPlaces) }
 
@@ -447,7 +451,7 @@ extension FunctionLowering {
     /// Lowers `exprs`, evaluated left to right, to the operands that hold their values, for an operation that takes
     /// them.
     private mutating func operands(of exprs: borrowing [CheckedExpr]) -> [Operand] {
-        let changes = exprs.map(\.mayChangePlaces)
+        let changes = exprs.map { pointers.mayChangePlaces(evaluating: $0) }
         let changesFollow = anyFollows(changes.span)
         return zip(exprs, changesFollow).map { taking(operand(of: $0, readBeforeChanges: $1)) }
     }

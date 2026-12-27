@@ -38,14 +38,18 @@ struct FunctionLowering: ~Copyable {
     }
 
     var builder: FunctionBuilder
+    /// What each call may do through pointers.
+    let pointers: PointerEffects
     /// The loops around the code being lowered, innermost last.
     var loops: [Loop] = []
     /// The subjects that the code being lowered holds, innermost last: that of each match whose guard it is in, and
     /// that of each loop over an array around it.
     var heldSubjects: [HeldSubject] = []
 
-    init(builder: consuming FunctionBuilder) {
+    /// Lowers into `builder`, where `pointers` says what each call may do through pointers.
+    init(builder: consuming FunctionBuilder, calling pointers: consuming PointerEffects) {
         self.builder = builder
+        self.pointers = pointers
     }
 
     /// Makes the IR body of the statements lowered so far, which are the body of a function whose result type is

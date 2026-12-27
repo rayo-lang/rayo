@@ -61,16 +61,6 @@ struct NamedTypes {
         }
         return table[id]
     }
-
-    /// What `callee`, whose parameters are of `parameters` and whose result is a value of `result`, may do through
-    /// pointers.
-    func pointers(
-        of callee: borrowing Callee,
-        taking parameters: borrowing [RayoType],
-        returning result: borrowing RayoType,
-    ) -> CallPointers {
-        callee.pointers(taking: parameters, returning: result, among: table)
-    }
 }
 
 extension NamedTypes: TypeLookup {

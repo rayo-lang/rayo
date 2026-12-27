@@ -19,6 +19,11 @@ public struct FunctionTable: Equatable, Sendable {
         return own + ids.filter { self[$0].module != module }
     }
 
+    /// The index of the next function added to the table, which counts those that failed to declare or were dropped.
+    var nextIndex: Int {
+        declarations.count
+    }
+
     /// The declaration of the function `id`, which must have checked.
     public subscript(id: FunctionID) -> FunctionDeclaration {
         // A body that reaches a failed declaration is tainted, and no stage after checking sees it; one that reaches a

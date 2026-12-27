@@ -32,6 +32,89 @@ struct StackSlotTests {
         #expect(stackBytes <= largeArrayBytes + smallFrameBytes)
     }
 
+    @Test func `arrays that calls lend to C share one slot once each call returns, in a release build`() throws {
+        // C may keep an array's address only until the call that holds the array returns, so one lives at a time.
+        let (run, stackBytes) = try runMeasuringStack(lendingArraysToC, in: .release)
+        #expect(run == InProcessJIT.Run(printed: "100001\n100002\n100003\n", panic: nil))
+        #expect(stackBytes <= largeArrayBytes + smallFrameBytes)
+    }
+
+    @Test(arguments: ["", " -> Int", " -> Pair", " -> [3 of Int]"])
+    func `a slot whose address a call may keep ends its life once, just before the one return that every path takes`(
+        result: String,
+    ) throws {
+        // Return early from one path and at the end from the other, each with a part of `held` or nothing.
+        let parts = [
+            " -> Int": "held[0][1]",
+            " -> Pair": "Pair(a: held[0][1], b: held[1][0])",
+            " -> [3 of Int]": "copy held[0]",
+        ]
+        let part = parts[result] ?? ""
+        let source = """
+            extern(c) func keep(_ p: *Int)
+            func f(_ leaves: Bool)\(result) {
+                var held: [2 of [3 of Int]] = [[1, 2, 3], [4, 5, 6]]
+                unsafe keep(ptr(to: mutable held[1][2]))
+                if leaves { return \(part) }
+                unsafe keep(ptr(to: mutable held[0][2]))
+                return \(part)
+            }
+            func main() {
+                \(result.isEmpty ? "f(true)" : "_ = f(true)")
+            }
+            """ + programStructs
+        try withEmitted(executable(source), in: .release) { module in
+            let f = try function(named: "main.f(_: Bool)", in: module)
+            let held = try #require(slots(markedBy: "llvm.lifetime.start", in: f).first)
+
+            // Nothing but the return itself follows the end of the slot's life.
+            let lines = f.text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            let ends = lines.indices.filter { lines[$0].contains("llvm.lifetime.end.p0(ptr \(held))") }
+            let returns = lines.indices.filter { lines[$0].hasPrefix("ret ") }
+            #expect(ends.count == 1)
+            #expect(returns == ends.map { $0 + 1 })
+        }
+    }
+
+    @Test(arguments: Build.allCases)
+    func `each return of a function that lends C a slot gives its own result`(build: Build) throws {
+        let source = """
+            extern(c) func rayo_test_look(_ p: *Int)
+            func pick(_ n: Int) -> Pair {
+                var held = Pair(a: n, b: 10)
+                unsafe rayo_test_look(ptr(to: mutable held.a))
+                if n == 1 { return Pair(a: 7, b: held.a) }
+                if n == 2 { return consume held }
+                return Pair(a: held.b, b: n + 1)
+            }
+            func main() {
+                for n in 1..<4 {
+                    let picked = pick(n)
+                    print(picked.a)
+                    print(picked.b)
+                }
+            }
+            """ + programStructs
+        #expect(try run(source, in: build) == InProcessJIT.Run(printed: "7\n1\n2\n10\n10\n4\n", panic: nil))
+    }
+
+    @Test func `a function that never returns may lend C a slot`() throws {
+        let source = """
+            extern(c) func keep(_ p: *Int)
+            func spin() {
+                var held = 1
+                while true { unsafe keep(ptr(to: mutable held)) }
+            }
+            func main() {
+                spin()
+            }
+            """
+        try withEmitted(executable(source), in: .release) { module in
+            let spin = try function(named: "main.spin()", in: module)
+            #expect(!spin.text.contains("ret "))
+        }
+    }
+
     @Test func `every slot but a parameter's lives only while what it holds is in use, in a release build`() throws {
         try withEmitted(executable(slotsOfEveryKind), in: .release) { module in
             let main = try function(named: RuntimeFunction.main.symbol, in: module)
@@ -118,6 +201,29 @@ private let passingOwnedCopies = """
         print(bumpedSum(copy a, 3))
         print(bumpedSum(copy a, 5))
         print(a[3])
+    }
+    """
+
+/// A program that calls `lend` three times, which has C look at an array of its own, then sums the array. Each sum
+/// reads the whole array, so optimising keeps each array in memory. It prints 100001, 100002 and 100003.
+private let lendingArraysToC = """
+    extern(c) func rayo_test_look(_ p: *Int)
+    func lend(_ x: Int) -> Int {
+        var a: [100000 of Int] = .init(repeating: 1)
+        a[3] += x
+        unsafe rayo_test_look(ptr(to: mutable a[0]))
+        var total = 0
+        var j: UInt = 0
+        while j < 100000 {
+            total += a[j]
+            j += 1
+        }
+        return total
+    }
+    func main() {
+        print(lend(1))
+        print(lend(2))
+        print(lend(3))
     }
     """
 

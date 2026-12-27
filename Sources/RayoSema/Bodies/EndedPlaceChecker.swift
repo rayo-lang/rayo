@@ -278,7 +278,7 @@ private extension EndedPlaceChecker {
             .shortCircuit(_, let left, let right):
             take(left)
             take(right)
-        case .call(_, let arguments, _):
+        case .call(_, let arguments):
             for argument in arguments {
                 visit(argument)
             }

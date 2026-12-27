@@ -308,6 +308,39 @@ struct PassModeTests {
         #expect(try !compile(program, for: build).isEmpty)
     }
 
+    @Test(arguments: [
+        ("register", false), ("registerThrough", false), ("reads", true), ("change", true), ("changeThrough", true),
+    ])
+    func `a function declares that it captures no argument only where no code it reaches may keep an address`(
+        name: String,
+        capturesNone: Bool,
+    ) throws {
+        // `reads` takes a pointer, and `change` has C change what it kept, but neither keeps an address of the Trio.
+        let source = """
+            extern(c) func stash(_ p: *Int)
+            extern(c) func poke()
+            func main() {
+                var t = Trio(a: 1, b: 2, c: true)
+                registerThrough(mutable t)
+                changeThrough(mutable t)
+                reads(mutable t, unsafe ptr(to: t.b))
+            }
+            func registerThrough(_ t: mutable &Trio) { register(mutable t) }
+            func register(_ t: mutable &Trio) { unsafe stash(ptr(to: mutable t.a)) }
+            func reads(_ t: mutable &Trio, _ p: *Int) { t.a = unsafe p.pointee }
+            func changeThrough(_ t: mutable &Trio) { change(mutable t) }
+            func change(_ t: mutable &Trio) {
+                unsafe poke()
+                t.b = 3
+            }
+            """
+        try withEmitted(executable(source + structs)) { module in
+            let parameters = name == "reads" ? "_: mutable &Trio, _: *Int" : "_: mutable &Trio"
+            let text = try function(named: "main.\(name)(\(parameters))", in: module).text
+            #expect(text.contains("captures(none)") == capturesNone)
+        }
+    }
+
     /// The structs the tests pass: a Pair of two scalars, a Trio and a Nested of three, a Holder of a Trio, a Flags
     /// of two Bools, and an Ints of two Ints.
     private let structs = """
@@ -407,39 +440,35 @@ struct SignatureLoweringTests {
         }
     }
 
-    // A pointer that a parameter or the result holds may carry the address of a place lent to the function out of
-    // the call, so no copy of the pointer that passes the place is known to end with the call.
-    @Test func `an argument passed as a pointer may be kept where a parameter or the result holds a pointer`() throws {
-        let holder = RayoType.named(.structure(StructID(module: .main, index: 2, name: "Holder")))
-        let signatures: [(others: [RayoType], result: RayoType, keepsAddress: Bool)] = [
-            (others: [.pointer(.int)], result: .void, keepsAddress: true),
-            (others: [.array(count: 2, element: holder)], result: .int, keepsAddress: true),
-            (others: [], result: .pointer(.int), keepsAddress: true),
-            (others: [], result: holder, keepsAddress: true),
-            (others: [.int, trioType], result: .int, keepsAddress: false),
-            (others: [], result: trioType, keepsAddress: false),
-        ]
+    @Test(arguments: [false, true])
+    func `a pointer that passes an argument outlives the call only where the function may keep lent addresses`(
+        keepsAddresses: Bool,
+    ) throws {
+        // Take each way that an argument passes as a pointer.
         let lent = [(ParameterConvention.mutable, RayoType.int), (.borrowed, trioType), (.owned, trioType)]
-        try withSignatures { signature in
-            for (others, result, keepsAddress) in signatures {
-                let parameters = (lent + others.map { (.owned, $0) }).map { convention, type in
-                    FunctionParameter(label: nil, convention: convention, type: type)
-                }
-                let captures: [Attribute] = keepsAddress ? [] : [.capturesNone]
-                let int: [Attribute] = captures + [.noUndef, .nonNull, .dereferenceable(8), .align(8)]
-                let trio: [Attribute] = captures + [.noUndef, .nonNull, .dereferenceable(24), .align(8)]
-                let expected: [ParameterPassing] = [
-                    .callerPlace([.noAlias] + int), .callerPlace([.noAlias, .readOnly] + trio),
-                    .filledSlot([.noAlias] + trio),
-                ]
-                let passings = Array(signature(parameters, result).parameters.prefix(3))
-                #expect(passings == expected, "a function that also takes \(others) and returns \(result)")
-            }
+        let parameters = lent.map { FunctionParameter(label: nil, convention: $0, type: $1) }
+
+        // A pointer that doesn't outlive the call says so, and says the rest whichever it is.
+        let captures: [Attribute] = keepsAddresses ? [] : [.capturesNone]
+        let int: [Attribute] = captures + [.noUndef, .nonNull, .dereferenceable(8), .align(8)]
+        let trio: [Attribute] = captures + [.noUndef, .nonNull, .dereferenceable(24), .align(8)]
+        try withProgramModule(for: .debug) { programModule in
+            let lowering = SignatureLowering(types: LLVMTypes(table, in: programModule.emitter.context))
+            let signature = lowering.lower(
+                parameters,
+                returning: .void,
+                keepingAddresses: keepsAddresses,
+                in: programModule.emitter.context,
+            )
+            #expect(signature.parameters == [
+                .callerPlace([.noAlias] + int),
+                .callerPlace([.noAlias, .readOnly] + trio),
+                .filledSlot([.noAlias] + trio),
+            ])
         }
     }
 
-    /// A Trio of two Ints and a Bool, which splits into three scalars, an Empty, which splits into none, and a Holder,
-    /// which holds a pointer.
+    /// A Trio of two Ints and a Bool, which splits into three scalars, and an Empty, which splits into none.
     private let table = TypeTable(structs: [
         StructType(name: "Trio", fields: [
             Field(name: "a", kind: .var, type: .int),
@@ -447,33 +476,26 @@ struct SignatureLoweringTests {
             Field(name: "c", kind: .var, type: .bool),
         ]),
         StructType(name: "Empty", fields: []),
-        StructType(name: "Holder", fields: [Field(name: "p", kind: .let, type: .pointer(.int))]),
     ])
 
     private var trioType: RayoType { .named(.structure(StructID(module: .main, index: 0, name: "Trio"))) }
     private var emptyType: RayoType { .named(.structure(StructID(module: .main, index: 1, name: "Empty"))) }
 
     /// Runs `body` with a function that says how a parameter of a convention and a type passes, under Rayo's
-    /// convention, in a function that takes it alone and returns nothing, in a program whose structs are `table`'s.
+    /// convention, in a function that takes it alone, returns nothing and keeps no address, in a program whose structs
+    /// are `table`'s.
     private func withModes(_ body: ((ParameterConvention, RayoType) -> ParameterPassing) throws -> Void) throws {
         try withProgramModule(for: .debug) { programModule in
             let lowering = SignatureLowering(types: LLVMTypes(table, in: programModule.emitter.context))
             try body { convention, type in
                 let parameter = FunctionParameter(label: nil, convention: convention, type: type)
-                return lowering.lower([parameter], returning: .void, in: programModule.emitter.context).parameters[0]
-            }
-        }
-    }
-
-    /// Runs `body` with a function that lowers the signature of a function that takes parameters and returns a value
-    /// of a type, under Rayo's convention, in a program whose structs are `table`'s.
-    private func withSignatures(
-        _ body: (([FunctionParameter], RayoType) -> LoweredSignature) throws -> Void,
-    ) throws {
-        try withProgramModule(for: .debug) { programModule in
-            let lowering = SignatureLowering(types: LLVMTypes(table, in: programModule.emitter.context))
-            try body { parameters, result in
-                lowering.lower(parameters, returning: result, in: programModule.emitter.context)
+                let signature = lowering.lower(
+                    [parameter],
+                    returning: .void,
+                    keepingAddresses: false,
+                    in: programModule.emitter.context,
+                )
+                return signature.parameters[0]
             }
         }
     }
