@@ -70,55 +70,7 @@ Only the directories that `scripts/check_imports.py` allows may import LLVM's C 
 python3 scripts/check_imports.py
 ```
 
-## Benchmark it
-
-The benchmark runner builds a release `rayoc` with counters around `Compiler.run`. The count of instructions starts after argument parsing and ends before the CLI prints its output. It includes reading the source files, creating the compiler thread and producing the requested result. Peak memory covers the whole process up to that point.
-
-Run benchmarks on demand from the repository root. CI runs the benchmark script’s unit tests only.
-
-```sh
-python3 Benchmarks/benchmark.py
-python3 Benchmarks/benchmark.py --filter check/
-```
-
-Each benchmark runs `rayoc` to one stop point over one program, and is named `stop/program-size`, such as `check/loops-800`. `parse` runs `rayoc --parse`, which parses the input files and prints nothing. `check` runs `rayoc --check`, which runs every check and prints nothing. `emit-checked` and `emit-ir` print the checked program or the IR, and `compile-debug` and `compile-release` compile to object code. Checking costs the difference from `parse`, and what a stop point does past checking the difference from `check`, which the script prints as each stage's cost.
-
-- `loops-M` is a `main` of M copies of a block of two loops over an array of eight structs, each copy with names of its own: 16 M + 5 lines.
-- `ref-let-loops-M` is a `main` of M copies of a block that borrows a `var` with a `ref let`, which stays in scope to the end, and loops three times reading it: 7 M + 2 lines.
-- `straight-line-N` is a `main` of one block of N turns, each lending a `var` to a call and storing in it a value worked out from the result through a `let` of its own: 2 N + 6 lines.
-- `if-sum-T` is a `main` of one statement that sums T `if` expressions, so the temporary of each `+` is in use across the blocks of every `if`: 5 lines.
-- `if-nest-D` is a `main` that binds the value of D `if`s, each the value of the first branch of the `if` around it: 5 lines.
-- `loop-nest-D` is a `main` of D loops, each in the body of the loop around it, and each testing a `let`: 5 lines.
-- `array-loop-nest-D` is a `main` of D arrays and D loops, each in the body of the loop around it, and each changing the elements of an array of its own: D + 3 lines. Every loop's array is in use throughout the nest.
-- `loop-call-nest-D` is a `main` of D loops, each in the body of the loop around it, the innermost printing the result of D calls, each an argument of the call around it: 7 lines.
-- `if-chain-M` is a `main` of M `if`s in a row, each testing a `var` and storing in it, so each adds the same few blocks: M + 4 lines.
-- `borrow-chain-M` is a `main` that binds a `ref let` to a chain of M `if`s, each in the `else` of the one before it, and each branch borrowing the same `let`: 5 lines.
-- `if-arguments-M` is a `main` that passes one call M arguments, each an `if` whose first branch consumes a `let` of its own: M + 7 lines. The call takes each value as it begins, so what every branch chose is in use across the blocks of all the later `if`s.
-- `small-functions-M` is a `main` that prints the result of a call to each of M functions, each summing in a loop, so each adds the same small body: 11 M + 2 lines.
-- `nested-structs-N` is an empty `main` and N structs in chains of 50, each but the first of a chain holding the one before it: N + 2 lines.
-- `small-functions-30-files-M` splits the source of `small-functions-M` across 30 files at function boundaries. One invocation checks all files together. This workload runs for sizes of at least 30.
-- `failed-parameters-P` is a function whose P parameters each fail to parse, so the parser recovers P times in one list: 1 line. Only `parse` measures it, since that recovery is what it is for.
-
-The default sizes are 200, 400, 800 and 1600. Each size sets M. Straight lines and nested structs use N = 5M, and failed parameters use P = 25M. What nests is smaller, to stay within the 1,000 levels that `rayoc` lets code nest: sums use T = M / 2, nested `if`s and loops use D = M / 2, and loops nested around calls use D = M / 4. A chain of borrows has half the size's `if`s, and loops nested over arrays use D = M / 8. A size too small to give one of these a level leaves it out. Use `--sizes` to change them and `--stops` to select operations.
-
-The system counter takes the median of three runs. On macOS it reads process instruction counts. On Linux it uses a hardware counter inherited by the compiler thread.
-
-On Linux, `--counter valgrind` uses Cachegrind with instrumentation enabled only during compilation. Install Valgrind with its Cachegrind headers. The runner measures peak memory separately outside Valgrind. The example uses smaller workloads because instrumentation takes longer.
-
-```sh
-python3 Benchmarks/benchmark.py --counter valgrind --sizes 50,100,200 --stops parse,check,compile-debug
-```
-
-To compare two revisions, use the same idle machine, power settings, Swift and LLVM versions, counter, workload sizes and stop points. Run `--save` on the base revision to store a local baseline in `Benchmarks/baselines`. Then switch to the revision under test in the same checkout and replace `COMMIT` with the commit name the first run printed.
-
-```sh
-python3 Benchmarks/benchmark.py --save --code 'first pipeline measurement'
-python3 Benchmarks/benchmark.py --compare COMMIT
-```
-
-The runner rejects older baselines that include startup and argument parsing. It reports a regression when instructions rise by more than 5% with the system counter or 1% with Cachegrind. Use `--threshold` to change that percentage. Peak memory is informational.
-
-The runner compares only workloads with identical source files in the same order and the same compiler arguments.
+Tests cover behavior. How the compiler's costs grow is measured by the [benchmarks](Benchmarks/README.md).
 
 ## How rayo and rayoc work together
 
