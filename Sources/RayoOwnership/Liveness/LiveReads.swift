@@ -58,13 +58,17 @@ struct LiveReads: Equatable {
 
     /// Adds a read of the value at `place`, every part of it included.
     mutating func addRead(of place: borrowing Place) {
+        // A read that later code makes already leaves the state sharing all it shares.
+        guard !reads(from: place.root).cover(place) else {
+            return
+        }
         change(place.root) { [place = copy place] in $0.addRead(of: place) }
     }
 
     /// Adds `reads`, those of the place that one branch gave a reference.
     mutating func add(_ reads: borrowing BranchReads) {
-        for (root, added) in reads.byRoot {
-            change(root) { $0 = $0.merged(with: added) }
+        for (root, added) in reads.byRoot where !self.reads(from: root).cover(added) {
+            change(root) { $0.merge(added) }
         }
     }
 
@@ -83,6 +87,9 @@ struct LiveReads: Equatable {
 
     /// Leaves what `stored` held before a store to it unread by any code after the store.
     mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
+        guard reads(from: stored.root).areNarrowed(by: stored) else {
+            return
+        }
         change(stored.root) { $0.assign(stored, in: places) }
     }
 
@@ -99,26 +106,30 @@ struct LiveReads: Equatable {
         }
     }
 
-    /// Makes `change` to the later reads from `root`. The state tracks no value at a pointer's address.
+    /// Makes `change` to the later reads from `root`, where they lie, since they may be of many parts of one local. The
+    /// state tracks no value at a pointer's address.
     private mutating func change(_ root: borrowing PlaceRoot, _ change: borrowing (inout RootReads) -> Void) {
-        // Change what is read now.
-        var reads = reads(from: copy root)
-        change(&reads)
-
-        // Keep it, and leave out a place that is read as one left out is.
         switch copy root {
+        // Note whether a reference is still read.
         case .local(let local):
-            locals[local.index] = reads
+            locals.change(at: local.index) { change(&$0) }
             guard isReference[local.index] else {
                 break
             }
-            if reads.isEmpty {
+            if locals[local.index].isEmpty {
                 readReferences.remove(local)
             } else {
                 readReferences.insert(local)
             }
+
+        // Leave out a place that is read as one left out is.
         case .referent(let reference):
-            referents[reference.index] = (leavesFunction ? reads.isWhole : reads.isEmpty) ? nil : reads
+            referents.change(at: reference.index) { [leavesFunction] kept in
+                var reads = kept.take() ?? (leavesFunction ? .whole : .none)
+                change(&reads)
+                kept = (leavesFunction ? reads.isWhole : reads.isEmpty) ? nil : reads
+            }
+
         case .pointee:
             break
         }
@@ -141,6 +152,11 @@ struct BranchReads: Equatable {
         byRoot[place.root]?.reach(place) ?? false
     }
 
+    /// Whether adding a read of the value at `place` changes nothing.
+    func cover(_ place: borrowing Place) -> Bool {
+        byRoot[place.root]?.cover(place) ?? false
+    }
+
     /// Adds a read of the value at `place`, every part of it included. The state tracks no value at a pointer's
     /// address.
     mutating func addRead(of place: consuming Place) {
@@ -157,6 +173,9 @@ struct BranchReads: Equatable {
 
     /// Leaves what `stored` held before a store to it unread by any code after the store.
     mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
+        guard byRoot[stored.root]?.areNarrowed(by: stored) == true else {
+            return
+        }
         byRoot[stored.root]?.assign(stored, in: places)
     }
 }
@@ -179,17 +198,35 @@ struct RootReads: Equatable {
     var isEmpty: Bool { !isWhole && parts.isEmpty }
 
     func merged(with other: borrowing RootReads) -> RootReads {
+        var merged = self
+        merged.merge(other)
+        return merged
+    }
+
+    /// Adds the reads that `other` holds.
+    mutating func merge(_ other: borrowing RootReads) {
         // A read of all of the root covers the other side's reads.
         if isWhole || other.isWhole {
-            return .whole
+            self = .whole
+            return
         }
 
         // Join the reads of the parts.
-        var merged = self
         for read in other.parts.values {
-            merged.add(read)
+            add(read)
         }
-        return merged
+    }
+
+    /// Whether adding a read of the value at `place`, a place from the root, changes nothing.
+    func cover(_ place: borrowing Place) -> Bool {
+        isWhole || parts[copy place]?.skippedElements.isEmpty == true
+    }
+
+    /// Whether adding the reads that `other` holds changes nothing.
+    func cover(_ other: borrowing RootReads) -> Bool {
+        isWhole || !other.isWhole && other.parts.allSatisfy { place, read in
+            parts[place]?.skippedElements.isSubset(of: read.skippedElements) == true
+        }
     }
 
     /// Whether some read may reach the value that a store to `place`, a place from the root, leaves there.
@@ -227,15 +264,17 @@ struct RootReads: Equatable {
         }
     }
 
-    /// Leaves what `stored` held before a store to it unread by any code after the store.
-    mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
-        // Nothing read leaves nothing to change. A store to an element at an index a local holds doesn't say which
-        // element it replaces, and a loop may store a new index in that local before the next read through it, so the
-        // store leaves every value live.
-        guard !isEmpty, stored.indexLocals.isEmpty else {
-            return
-        }
+    /// Whether a store to `stored`, a place from the root, may leave some of the values read unread.
+    ///
+    /// A store to an element at an index a local holds doesn't say which element it replaces, and a loop may store a
+    /// new index in that local before the next read through it, so the store leaves every value live.
+    func areNarrowed(by stored: borrowing Place) -> Bool {
+        reach(stored) && stored.indexLocals.isEmpty
+    }
 
+    /// Leaves what `stored`, a place that narrows the reads, held before a store to it unread by any code after the
+    /// store.
+    mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
         // A store to all of the root replaces every value.
         guard !stored.steps.isEmpty else {
             self = .none

@@ -115,8 +115,16 @@ struct PersistentArray<Element: Equatable>: Equatable {
             guard self[index] != newValue else {
                 return
             }
-            Self.replace(at: index, with: newValue, in: &root, shift: rootShift)
+            change(at: index) { $0 = newValue }
         }
+    }
+
+    /// Lends `change` the element at `index` to change where it lies. So an element that keeps its own storage, such as
+    /// a dictionary, copies it only where another copy of the array shares the element. The nodes that lead to the
+    /// element stop being shared even where `change` leaves it as it was.
+    mutating func change(at index: consuming Int, _ change: borrowing (inout Element) -> Void) {
+        precondition(0 <= index && index < count, "index out of range")
+        Self.change(at: index, in: &root, shift: rootShift, change)
     }
 
     /// Combines the elements at each index. Shared parts are kept as they are, so `combine(x, x)` must be `x`.
@@ -142,12 +150,12 @@ struct PersistentArray<Element: Equatable>: Equatable {
         return indices
     }
 
-    /// Sets the element at `index` under `branch`, whose children hold an index shifted right by `shift`.
-    private static func replace(
+    /// Makes `change` to the element at `index` under `branch`, whose children hold an index shifted right by `shift`.
+    private static func change(
         at index: borrowing Int,
-        with element: consuming Element,
         in branch: inout Branch,
-        shift: borrowing Int
+        shift: borrowing Int,
+        _ change: borrowing (inout Element) -> Void,
     ) {
         // A node another copy shares is copied first, so the change reaches this copy alone.
         if !isKnownUniquelyReferenced(&branch) {
@@ -161,10 +169,10 @@ struct PersistentArray<Element: Equatable>: Equatable {
             if !isKnownUniquelyReferenced(&leaf) {
                 leaf = Leaf(copying: leaf)
             }
-            leaf.elements.values[index & Self.indexMask] = element
+            change(&leaf.elements.values[index & Self.indexMask])
             branch.children.values[slot] = .leaf(leaf)
         case .branch(var child):
-            replace(at: index, with: element, in: &child, shift: shift - Self.bitsPerLevel)
+            Self.change(at: index, in: &child, shift: shift - Self.bitsPerLevel, change)
             branch.children.values[slot] = .branch(child)
         }
     }

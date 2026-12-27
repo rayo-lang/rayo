@@ -34,6 +34,18 @@ struct PersistentArrayTests {
         #expect((0..<1000).map { rewritten[$0] } == Array(0..<1000))
     }
 
+    @Test func `a change to an element in place builds on the last one, and leaves an earlier copy as it was`() {
+        var changed = PersistentArray(Array(repeating: [0], count: 1000))
+        changed.change(at: 700) { $0.append(1) }
+        let copy = changed
+        changed.change(at: 700) { $0.append(2) }
+        changed.change(at: 701) { $0.append(3) }
+
+        #expect(changed[700] == [0, 1, 2] && changed[701] == [0, 3])
+        #expect(copy[700] == [0, 1] && copy[701] == [0])
+        #expect(changed.indices(differingFrom: copy) == [700, 701])
+    }
+
     @Test(arguments: [0, 1, 7, 8, 9, 63, 65, 511, 513, 4095, 4097, 40_000])
     func `an array of any count holds the elements it is made of, whatever part of a node it fills`(count: Int) {
         var array = PersistentArray(Array(0..<count))
