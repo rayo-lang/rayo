@@ -53,12 +53,12 @@ extension Parser {
                 }
             } catch {
                 // Where the function leaves a block open, what failed may be a statement after the `when`.
-                guard closingBraces[opening] != nil else {
+                guard let closing = closingBraces[opening] else {
                     throw error
                 }
 
                 // Skip the arm that failed.
-                skipFailedArm(openedSince: start)
+                skipFailedArm(openedSince: start, before: closing)
                 skipSeparators()
                 hasFailedArm = true
             }
@@ -78,21 +78,21 @@ extension Parser {
 
     /// Skips the rest of an arm that failed, whose first token is at `start`, up to the end of its body, or of its line
     /// where no body follows. No newline separates it from an arm that starts with `.`, so only its body tells the two
-    /// apart.
-    private mutating func skipFailedArm(openedSince start: borrowing Int) {
+    /// apart. The arm ends at the latest before the token at `closing`, the `}` of the `when`.
+    private mutating func skipFailedArm(openedSince start: borrowing Int, before closing: borrowing Int) {
         // Inside a payload that is closed, a body belongs to the payload. Where nothing closes a payload, the next body
         // outside the ones it holds is the arm's.
         let open = bracketsLeftOpen(since: start)
-        let closing = closingParentheses
+        let closers = closingParentheses
         let insideEach = open.dropFirst() + [position]
-        let outermostClosed = zip(open.indices, insideEach).first { _, inside in closing[inside] != nil }
+        let outermostClosed = zip(open.indices, insideEach).first { _, inside in closers[inside] != nil }
         var depth = outermostClosed.map { open.count - $0.0 } ?? 0
 
         // Skip up to the first body outside the payload, and past it.
-        while depth > 0 || !atStatementEnd {
+        while position < closing, depth > 0 || !atStatementEnd {
             let token = advance()
             depth = token.bracketDepth(from: depth)
-            guard !reachedEof, depth > 0 || !token.isPunct(.rbrace) else {
+            guard depth > 0 || !token.isPunct(.rbrace) else {
                 return
             }
         }

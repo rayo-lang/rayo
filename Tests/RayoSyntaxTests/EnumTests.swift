@@ -125,6 +125,11 @@ struct EnumTests {
         (".a(.p(x { 1 }) { 2 }\n.b { = }", [
             .unclosedArguments(found: .token("{")), .missingExpression(found: .token("=")),
         ]),
+        // A bracket that is never closed ends with the arms.
+        (".b -> g(1", [.missingBlock(found: .token("->"))]),
+        (".b = { g(1 }", [.missingBlock(found: .token("="))]),
+        (".b = [1 { 1 }", [.missingBlock(found: .token("="))]),
+        ("else (= { 1 }", [.missingBlock(found: .token("("))]),
         // An arm without a body ends with its line, or with the arms.
         (".a 1\nM.b { = }", [.missingBlock(found: .token("1")), .missingExpression(found: .token("="))]),
         (".a", [.missingBlock(found: .newline)]),
@@ -140,6 +145,21 @@ struct EnumTests {
         let (file, diagnostics) = parseSource("func f() {\n    when m {\n\(arms)\n}\n    copy\n}\nfunc g() {}")
         #expect(diagnostics.map(\.code) == expected + [.missingCopiedName(found: .newline)])
         #expect(file.declarations.count == 2)
+    }
+
+    @Test func `a declaration's keyword used as a label ends no function`() {
+        let source = """
+            func f() {
+                when m {
+                    .a = {}
+                    .b { = }
+                }
+                g(func: 1, enum: 2)
+            }
+            """
+        #expect(parseSource(source).diagnostics.map(\.code) == [
+            .missingBlock(found: .token("=")), .missingExpression(found: .token("=")),
+        ])
     }
 
     @Test(arguments: [".a {", ".a {}", "else {", "else {}"])
