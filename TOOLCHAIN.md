@@ -115,7 +115,7 @@ python3 Benchmarks/benchmark.py --save --code 'first pipeline measurement'
 python3 Benchmarks/benchmark.py --compare COMMIT
 ```
 
-The runner rejects older baselines that include startup and argument parsing. It reports a regression when instructions rise by more than 5% with the system counter or 1% with Cachegrind. Use `--threshold` to change that percentage. Time and peak memory are informational.
+The runner rejects older baselines that include startup and argument parsing. It reports a regression when instructions rise by more than 5% with the system counter or 1% with Cachegrind. Use `--threshold` to change that percentage. Peak memory is informational.
 
 The runner compares only workloads with identical source files in the same order and the same compiler arguments.
 

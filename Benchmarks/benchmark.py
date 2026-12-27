@@ -527,7 +527,8 @@ def stop_points(text):
 def arguments_parser():
     parser = argparse.ArgumentParser(prog='benchmark.py')
     parser.add_argument('--package', default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                        help="the checkout of the compiler's package to build and measure; this one unless named")
+                        help="the checkout of the compiler's package to build and measure, whose counters must report "
+                             'what this script reads; this one unless named')
     parser.add_argument('--filter', help='measure only the benchmarks whose names hold this text, such as check/')
     parser.add_argument('--stops', type=stop_points, default=[stop for stop, _ in STOP_POINTS],
                         help='the stop points to measure, separated by commas, such as check,compile-debug; all '
