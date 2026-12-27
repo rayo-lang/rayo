@@ -96,8 +96,8 @@ struct ExpressionChecker {
         return check(expr, expecting: Expectation(type, at: position))
     }
 
-    /// Checks `expr` on its own, leaving it to wait for its position where it is an untyped value, an array literal,
-    /// an implicit member, a place written bare, an `if`, a `&` or a `mutable`.
+    /// Checks `expr` on its own, leaving it to wait for its position where it is a number literal, an operator on
+    /// operands that wait, an array literal, an implicit member, a place written bare, an `if`, a `&` or a `mutable`.
     func value(of expr: borrowing Expr) -> CheckedValue? {
         // Check the inner operation while keeping the entire expression's location for diagnostics.
         switch expr.unparenthesized.kind {
@@ -106,15 +106,15 @@ struct ExpressionChecker {
 
         // The surrounding expression determines which number type must hold the literal.
         case .intLiteral(let magnitude):
-            .waiting(.untyped(.integer(magnitude: magnitude, isNegative: false, range: expr.location)))
+            .waiting(.numberLiteral(.integer(magnitude: magnitude, isNegative: false, range: expr.location)))
         case .floatLiteral(let digits):
-            .waiting(.untyped(.float(digits: digits, isNegative: false, range: expr.location)))
+            .waiting(.numberLiteral(.float(digits: digits, isNegative: false, range: expr.location)))
 
-        // `-` is untyped where its operand is, and `!` is a Bool.
+        // `-` waits for a type where its operand does, and `!` is a Bool.
         case .unary(let op, let operand):
             unary(op, operand, in: expr.location)
 
-        // A binary operator is untyped where it is arithmetic and both its operands are.
+        // A binary operator waits for a type where it is arithmetic and both its operands do.
         case .binary(let op, let left, let right):
             binary(op, left, right, in: expr.location)
 
@@ -415,7 +415,7 @@ struct ExpressionChecker {
         return literal
     }
 
-    /// Checks `op operandExpr`, which is untyped where `op` is `-` and its operand is untyped.
+    /// Checks `op operandExpr`, which waits for a type where `op` is `-` and its operand does.
     private func unary(_ op: UnaryOperator, _ operandExpr: Expr, in range: SourceLocation) -> CheckedValue? {
         switch op {
         case .negate:
@@ -432,28 +432,41 @@ struct ExpressionChecker {
         }
 
         // A number literal's sign is part of its value.
-        if let untyped = operand.untyped {
-            return .waiting(.untyped(untyped.negated(at: range)))
+        if case .waiting(.numberLiteral(let literal)) = operand {
+            return .waiting(.numberLiteral(literal.negated(at: range)))
         }
 
-        // Any other operand settles to a type first. One that failed was reported.
-        return settled(operand, toward: nil, at: .operand).flatMap {
-            negation(of: $0, in: range)
+        // Any other operand that waits for a type leaves the negation to wait for it too.
+        if operand.type == nil {
+            return .waiting(.operation(WaitingOperation(.negate(operand), range: range, in: module.declarations)))
+        }
+
+        // An operand of a type of its own gives the negation that type. One that failed was reported.
+        return settled(operand, toward: nil, at: .operand).flatMap { settled in
+            negation(of: settled, in: range).map { .typed($0) }
         }
     }
 
-    /// A signed operand keeps its type after negation.
-    private func negation(of operand: consuming CheckedExpr, in range: consuming SourceLocation) -> CheckedValue? {
-        // Negating an unsigned value overflows for every value but 0, so only a signed type has `-`.
-        guard operand.type.isSigned else {
-            errors.report(
-                .signedOperand(op: UnaryOperator.negate.rawValue, found: typeName(of: operand.type)),
-                at: range,
-            )
+    /// Negates `operand`, over `range`, which keeps its type, reporting an operand whose type has no sign.
+    func negation(of operand: consuming CheckedExpr, in range: consuming SourceLocation) -> CheckedExpr? {
+        let type = operand.type
+        guard isNegatable(type, in: range) else {
             return nil
         }
-        let type = operand.type
-        return .typed(CheckedExpr(kind: .unary(.negate, consume operand), type: type, range: consume range))
+        return CheckedExpr(kind: .unary(.negate, operand), type: type, range: range)
+    }
+
+    /// Whether `type` has `-`, reporting a negation at `range` where it doesn't.
+    func isNegatable(_ type: borrowing RayoType, in range: borrowing SourceLocation) -> Bool {
+        // Negating an unsigned value overflows for every value but 0, so only a signed type has `-`.
+        guard type.isSigned else {
+            errors.report(
+                .signedOperand(op: UnaryOperator.negate.rawValue, found: typeName(of: copy type)),
+                at: copy range,
+            )
+            return false
+        }
+        return true
     }
 
     /// Checks `!operandExpr`, which takes a Bool, a type no untyped value fits.
@@ -462,7 +475,7 @@ struct ExpressionChecker {
         return operand.map { .typed(CheckedExpr(kind: .unary(.not, $0), type: .bool, range: range)) }
     }
 
-    /// Checks `leftExpr op rightExpr`, which is untyped where it is arithmetic on two untyped operands.
+    /// Checks `leftExpr op rightExpr`, which waits for a type where it is arithmetic on two operands that do.
     private func binary(
         _ op: borrowing BinaryOperator,
         _ leftExpr: borrowing Expr,
@@ -479,18 +492,18 @@ struct ExpressionChecker {
             return nil
         }
 
-        // Arithmetic on two untyped operands gives a value of their type, so it is untyped too.
+        // Arithmetic on two operands that wait for a type gives a value of their type, so it waits for one too.
         let operation = BinaryOperation(copy op)
         if case .computed(.arithmetic(let arithmetic)) = operation,
-           let untypedLeft = left.untyped,
-           let untypedRight = right.untyped {
-            return .waiting(.untyped(.arithmetic(arithmetic, untypedLeft, untypedRight, range: range)))
+           left.type == nil,
+           right.type == nil {
+            let op = WaitingOperation.Operator.arithmetic(arithmetic, left, right)
+            return .waiting(.operation(WaitingOperation(op, range: range, in: module.declarations)))
         }
 
-        // Any other operator takes operands of settled types. Two untyped ones that it computes on share a float type
-        // where either is a float.
+        // Any other operator takes operands of settled types. Two that it computes on share one default type.
         let shared: RayoType? = if case .computed = operation {
-            floatDefault(of: left, right)
+            CheckedValue.sharedDefault(of: [left, right], in: module.declarations)
         } else {
             nil
         }
@@ -520,28 +533,21 @@ struct ExpressionChecker {
         }
     }
 
-    /// Settles `left` and `right`, the operands of one operator, beside each other. An untyped one takes the type of
-    /// the typed one, or its default type where it can't settle to that type. Two untyped ones take `floatType`,
-    /// or each its default type where that is nil. Returns nil where one failed, which was reported.
+    /// Settles `left` and `right`, the operands of one operator, beside each other. One that waits for a type takes
+    /// that of the other, or its default type where it can't settle to that type. Two that wait take `shared`, or each
+    /// its default type where that is nil. Returns nil where one failed, which was reported.
     func settledOperands(
         _ left: borrowing CheckedValue,
         _ right: borrowing CheckedValue,
-        sharing floatType: borrowing RayoType? = nil,
+        sharing shared: borrowing RayoType? = nil,
     ) -> (left: CheckedExpr, right: CheckedExpr)? {
-        let shared = copy floatType
-        let settledLeft = settled(copy left, toward: right.type ?? shared, at: .operand)
-        let settledRight = settled(copy right, toward: left.type ?? shared, at: .operand)
+        // Both settle, so each one's errors are reported.
+        let settledLeft = settled(copy left, toward: right.type ?? copy shared, at: .operand)
+        let settledRight = settled(copy right, toward: left.type ?? copy shared, at: .operand)
         guard let settledLeft, let settledRight else {
             return nil
         }
         return (settledLeft, settledRight)
-    }
-
-    /// The float type that `left` and `right` both default to where either is a float, or nil where neither is.
-    private func floatDefault(of left: borrowing CheckedValue, _ right: borrowing CheckedValue) -> RayoType? {
-        let operands = [(left.type, left.typeOrDefault), (right.type, right.typeOrDefault)]
-        let agreed = CheckedValue.agreedType(of: operands)
-        return agreed?.isFloatingPoint == true ? agreed : nil
     }
 
     /// Checks `left op right`, whose operands the source writes as `leftExpr` and `rightExpr`, and whose operator it

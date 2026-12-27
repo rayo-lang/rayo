@@ -6,28 +6,6 @@ enum CheckedValue {
     case typed(CheckedExpr)
     case waiting(WaitingValue)
 
-    /// The value, where it is a number literal or arithmetic on number literals, and nil otherwise.
-    var untyped: UntypedValue? {
-        // A typed value has settled.
-        guard case .waiting(let waiting) = self else {
-            return nil
-        }
-
-        // A block or an `if` is none, though the value it ends in may be.
-        return switch waiting {
-        case .untyped(let untyped):
-            untyped
-        case .arrayLiteral,
-            .implicitMember,
-            .barePlace,
-            .lentPlace,
-            .mutablyLentPlace,
-            .block,
-            .branched:
-            nil
-        }
-    }
-
     /// The value's type, where it has one or a part of it fixes one; nil where its position settles it.
     var type: RayoType? {
         switch self {
@@ -67,6 +45,16 @@ enum CheckedValue {
             TypeFit.fits(value.type, type)
         case .waiting(let value):
             value.fits(type, in: declarations)
+        }
+    }
+
+    /// Whether the value fits `type` as an operand of arithmetic, where a number literal's value doesn't count.
+    func fitsApartFromLiterals(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
+        switch self {
+        case .typed(let value):
+            TypeFit.fits(value.type, copy type)
+        case .waiting(let value):
+            value.fitsApartFromLiterals(type, in: declarations)
         }
     }
 
@@ -120,6 +108,19 @@ enum CheckedValue {
         }
     }
 
+    /// The one type that `operands`, those of one operator, settle to together where nothing else gives them one, or
+    /// nil where there is none that each can settle to.
+    static func sharedDefault(
+        of operands: borrowing [CheckedValue],
+        in declarations: borrowing Declarations,
+    ) -> RayoType? {
+        guard let agreed = agreedType(of: operands.map { ($0.type, $0.typeOrDefault) }),
+              operands.allSatisfy({ $0.canSettle(to: agreed, in: declarations) }) else {
+            return nil
+        }
+        return agreed
+    }
+
     /// The one type that values standing side by side, such as an array literal's elements or an `if`'s branches,
     /// settle to where their position gives none, from each value's own type and its type or default. The first type
     /// a value fixes wins, so an untyped value takes the typed values' type. Where none fixes one, the first default
@@ -135,18 +136,18 @@ enum CheckedValue {
         guard let first = defaults.first else {
             return nil
         }
-        return defaults.dropFirst().reduce(first) { sharedDefault(of: $0, $1) }
+        return defaults.dropFirst().reduce(first) { mergedDefault(of: $0, $1) }
     }
 
     /// The type that two values settle to together, where they default to `left` and to `right`: `left`, but with a
     /// Double in place of each Int where `right` has one. Arrays of two counts, which no type settles, still share
     /// their elements' type, so their count is the only error.
-    private static func sharedDefault(of left: RayoType, _ right: RayoType) -> RayoType {
+    private static func mergedDefault(of left: RayoType, _ right: RayoType) -> RayoType {
         switch (left, right) {
         case (.scalar(.int), .scalar(.double)):
             right
         case (.array(let count, let element), .array(_, let other)):
-            .array(count: count, element: sharedDefault(of: element, other))
+            .array(count: count, element: mergedDefault(of: element, other))
         default:
             left
         }

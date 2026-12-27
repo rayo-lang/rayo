@@ -35,4 +35,32 @@ struct DefaultTypeOverloadTests {
             """
         #expect(run(source) == CommandResult(exitCode: 0, output: "2\n2\n", errors: ""))
     }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `arithmetic on branches of literals computes in the type its position expects`(mode: [String]) {
+        let source = """
+            func main() {
+                show(true)
+                show(false)
+            }
+            func show(_ c: Bool) {
+                let a: UInt8 = (if c { 100 } else { 200 }) + 50
+                let b: UInt8 = (unsafe 1) + 2
+                let d: Int8 = -(if c { 1 } else { 2 })
+                let e: Double = 1 / (if c { 2 } else { 4 })
+                var f: UInt8 = 3
+                f += (if c { 1 } else { 2 }) * 100
+                print(Int(a))
+                print(Int(b))
+                print(Int(d))
+                print(Int(e * 100.0))
+                print(Int(f))
+            }
+            """
+        #expect(run(source, options: mode) == CommandResult(
+            exitCode: 0,
+            output: "150\n3\n-1\n50\n103\n250\n3\n-2\n25\n203\n",
+            errors: "",
+        ))
+    }
 }
