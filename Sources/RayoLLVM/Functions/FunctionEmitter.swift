@@ -168,7 +168,7 @@ struct FunctionEmitter {
             accesses[id] = BegunAccess(place: access.place, address: address(of: access.place, with: program.builder))
 
         // A declaration starts the life of its local's slot, and a retirement ends it, so that slots whose lives don't
-        // overlap may share memory.
+        // overlap may share memory. A return ends the life of a slot that a pointer may reach until then.
         case .declare(let local) where local != returned:
             startLife(of: places[local.index], with: program.builder)
         case .retire(let local) where local != returned:

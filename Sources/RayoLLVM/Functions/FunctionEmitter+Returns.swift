@@ -9,7 +9,7 @@ extension FunctionEmitter {
     func emitReturn(_ result: consuming Operand?, with builder: borrowing Builder) {
         // A `return` without an operand ends a function that returns nothing in `ret void`.
         guard let result else {
-            return builder.returnVoid()
+            return returnNothing(with: builder)
         }
 
         // Any other return gives the value back as the signature passes it.
@@ -31,8 +31,9 @@ extension FunctionEmitter {
         splitInto scalars: borrowing [Scalar],
         with builder: borrowing Builder
     ) {
-        // Load the scalars from where the value lies.
+        // Load the scalars from where the value lies, which may be in a slot whose life the return ends.
         let loaded = load(scalars, of: value, with: builder)
+        endAddressedLives(with: builder)
 
         // A value of more than one scalar returns them in the signature's struct.
         if let returnedStruct = signature.returnedStruct {
@@ -50,6 +51,26 @@ extension FunctionEmitter {
         builder.returnVoid()
     }
 
+    /// Emits the return of nothing in registers, whether the function has no result or its result is in its slot.
+    private func returnNothing(with builder: borrowing Builder) {
+        endAddressedLives(with: builder)
+        builder.returnVoid()
+    }
+
+    /// Emits the end of the life of each slot that a pointer may still reach, which nothing ended before the return. It
+    /// lets such slots share memory with others once the function is inlined.
+    private func endAddressedLives(with builder: borrowing Builder) {
+        // A parameter's place, and the result's, outlive the function or were given no start.
+        let slots = bodyAccesses.addressedLocals.filter { local in
+            local.index >= declaration.parameters.count && local != returned
+        }
+
+        // End them in one order in every build.
+        for local in slots.sorted() {
+            endLife(of: places[local.index], with: builder)
+        }
+    }
+
     /// Emits the copy of `value` into the slot the caller passes for the result, unless it lies there already, and
     /// the return of nothing.
     private func returnInSlot(_ value: consuming OperandValue, with builder: borrowing Builder) {
@@ -57,12 +78,12 @@ extension FunctionEmitter {
         let slot = Address(pointer: pointerParameter(at: 0), type: declaration.result)
         // A value built in the slot is there already.
         if case .place(let address) = value, address.pointer == slot.pointer {
-            return builder.returnVoid()
+            return returnNothing(with: builder)
         }
 
         // Any other value is copied into the slot.
         copy(value, to: slot, with: builder)
-        builder.returnVoid()
+        returnNothing(with: builder)
     }
 
     /// The local of `body`, the body of `declaration`, that every `return` returns whole, whose place is then the
