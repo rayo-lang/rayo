@@ -69,9 +69,11 @@ jobs:
           # Changes to the test runner or either code checker also trigger the code jobs.
           script_paths='^scripts/((select_tests|run_affected_tests|check_imports|check_style)\.py$|style/)'
 
-          # The docs job checks links and runs unit tests for the scripts and benchmark runner.
+          # The docs job checks links and runs unit tests for the scripts and benchmark runner, one of which reads the
+          # nesting limit from the parser.
           # Any deletion can break a link, so the docs check also runs for deleted files.
           docs_paths='\.md$|^scripts/|^Benchmarks/|^\.github/workflows/ci\.yml$'
+          docs_paths+='|^Sources/RayoSyntax/Parsing/NestingDepth\.swift$'
 
           if [ "$test_paths" != '[]' ] || grep -q -E "$script_paths" <<< "$changed"; then
             code=true

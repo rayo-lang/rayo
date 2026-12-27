@@ -233,20 +233,20 @@ def failed_parameters(count):
 def programs(sizes):
     """Each program a benchmark compiles at each of `sizes`, in order of size within each kind. A straight line has
     five turns for each copy of a loop, and a chain of structs five structs, since a turn and a struct are far smaller
-    than a copy. A sum of `if`s has two terms for each copy, which keeps it within how deep an expression may nest at
-    the default sizes. A list has 25 failed parameters for each copy, since recovering from one costs so little. A nest
-    over arrays has a loop for every eight copies, since checking it takes time and memory that grow with the square of
-    its depth."""
+    than a copy. A list has 25 failed parameters for each copy, since recovering from one costs so little. A sum, a nest
+    and a chain of borrows have a level for every two copies, which keeps them within how deep the compiler lets code
+    nest at the default sizes, so a nest of loops and calls has a loop and a call for every four. A nest over arrays has
+    a loop for every eight copies, since checking it takes time and memory that grow with the square of its depth."""
     made = [(f'loops-{size}', loops(size)) for size in sizes]
     made += [(f'ref-let-loops-{size}', ref_let_loops(size)) for size in sizes]
     made += [(f'straight-line-{5 * size}', straight_line(5 * size)) for size in sizes]
-    made += [(f'if-sum-{2 * size}', if_sum(2 * size)) for size in sizes]
-    made += [(f'if-nest-{size}', if_nest(size)) for size in sizes]
-    made += [(f'loop-nest-{size}', loop_nest(size)) for size in sizes]
+    made += [(f'if-sum-{size // 2}', if_sum(size // 2)) for size in sizes if size >= 2]
+    made += [(f'if-nest-{size // 2}', if_nest(size // 2)) for size in sizes if size >= 2]
+    made += [(f'loop-nest-{size // 2}', loop_nest(size // 2)) for size in sizes if size >= 2]
     made += [(f'array-loop-nest-{size // 8}', array_loop_nest(size // 8)) for size in sizes if size >= 8]
-    made += [(f'loop-call-nest-{size}', loop_call_nest(size)) for size in sizes]
+    made += [(f'loop-call-nest-{size // 4}', loop_call_nest(size // 4)) for size in sizes if size >= 4]
     made += [(f'if-chain-{size}', if_chain(size)) for size in sizes]
-    made += [(f'borrow-chain-{size}', borrow_chain(size)) for size in sizes]
+    made += [(f'borrow-chain-{size // 2}', borrow_chain(size // 2)) for size in sizes if size >= 2]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
     made += [(f'nested-structs-{5 * size}', nested_structs(5 * size)) for size in sizes]
     modules = [Program(name, [source]) for name, source in made]

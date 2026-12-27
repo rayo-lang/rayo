@@ -2,7 +2,7 @@ import RayoSource
 
 /// Compiles a set of source files as one module.
 public enum Compiler {
-    // Code at the nesting limit needs about 40 MiB. Structs that hold one another have no limit and take the rest,
+    // Code at the nesting limit needs under 40 MiB. Structs that hold one another have no limit and take the rest,
     // since computing the layout of one recurses into the types it holds.
     private static let stackSize = 640 << 20
 
