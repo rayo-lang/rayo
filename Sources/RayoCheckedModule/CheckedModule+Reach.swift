@@ -28,7 +28,7 @@ extension CheckedModule {
     private func functions(reachedFrom roots: consuming [FunctionID]) -> Set<FunctionID> {
         // Take each function that waits, and add those its body calls.
         var reached: Set<FunctionID> = []
-        var called = CalledFunctions(unvisited: roots)
+        var called = CalledFunctions(unvisited: consume roots)
         while let id = called.unvisited.popLast() {
             guard reached.insert(id).inserted else {
                 continue
@@ -48,7 +48,7 @@ extension CheckedModule {
 }
 
 /// The functions that the calls in each walked body reach, leaving out built-ins, until their own bodies are walked.
-private struct CalledFunctions: BodyVisitor {
+private struct CalledFunctions: BodyVisitor, ~Copyable {
     var unvisited: [FunctionID]
 
     mutating func visit(_ statement: borrowing CheckedStmt) {}
