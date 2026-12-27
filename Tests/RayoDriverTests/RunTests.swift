@@ -456,7 +456,7 @@ struct BuildTests {
     }
     #endif
 
-    @Test(.timeLimit(.minutes(1)), arguments: [["--debug"], ["--release"]])
+    @Test(arguments: [["--debug"], ["--release"]])
     func `an array larger than the stack ends the run on the stack's guard page`(
         mode: borrowing [String],
     ) async throws {

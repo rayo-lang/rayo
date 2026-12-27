@@ -256,26 +256,26 @@ struct PassModeTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: Build.allCases)
-    func `a function that takes four billion values with no scalars compiles at once, taking them as none`(
+    @Test(arguments: Build.allCases)
+    func `a function that takes an array of values with no scalars takes none, found without a visit to each element`(
         build: Build,
     ) throws {
-        // `main` fills an array of four billion Es, which take no memory, and passes it to `f`, which returns its
-        // count. Walking each element to find the array's scalars would take minutes.
+        // `main` fills an array of 2^63 - 1 Es, which take no memory, and passes it to `f`, which returns its count. A
+        // walk of each element to find the array's scalars would never end.
         let program = try executable("""
             func main() {
                 let e = E()
-                let a: [4000000000 of E] = .init(repeating: consume e)
+                let a: [9223372036854775807 of E] = .init(repeating: consume e)
                 print(f(&a))
             }
-            func f(_ a: &[4000000000 of E]) -> UInt {
+            func f(_ a: &[9223372036854775807 of E]) -> UInt {
                 a.count
             }
             struct E
             """)
 
         try withEmitted(program) { module in
-            let type = try function(named: "main.f(_: &[4000000000 of E])", in: module).type
+            let type = try function(named: "main.f(_: &[9223372036854775807 of E])", in: module).type
             #expect(type.parameters.isEmpty)
         }
         #expect(try !compile(program, for: build).isEmpty)
@@ -380,23 +380,21 @@ struct SignatureLoweringTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func `how an array passes is decided in the same time for any count`() throws {
-        // An array of a billion arrays of Trios splits into nine billion scalars, so deciding takes too long, or runs
-        // out of memory, unless it never lists them.
-        let huge = RayoType.array(count: 1_000_000_000, element: .array(count: 3, element: trioType))
+    @Test func `how an array passes is decided without a list of its scalars`() throws {
+        // An array of 10^17 arrays of three Trios splits into 9 * 10^17 scalars, more than any host's memory holds.
+        let huge = RayoType.array(count: 100_000_000_000_000_000, element: .array(count: 3, element: trioType))
         try withModes { mode in
             #expect(mode(.borrowed, huge) == .callerPlace([
-                .noAlias, .readOnly, .capturesNone, .noUndef, .nonNull, .dereferenceable(72_000_000_000), .align(8),
+                .noAlias, .readOnly, .capturesNone, .noUndef, .nonNull,
+                .dereferenceable(7_200_000_000_000_000_000), .align(8),
             ]))
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func `an array of values with no scalars passes in none, decided in the same time for any count`() throws {
-        // Four billion Empties split into no scalars, so the array is small, and walking each element takes too long.
+    @Test func `an array of values with no scalars passes in none, found without a visit to each element`() throws {
+        // The Empties split into no scalars, so the array is small, and a walk of each of them would never end.
         try withModes { mode in
-            #expect(mode(.borrowed, .array(count: 4_000_000_000, element: emptyType)) == .direct([]))
+            #expect(mode(.borrowed, .array(count: 9_223_372_036_854_775_807, element: emptyType)) == .direct([]))
         }
     }
 

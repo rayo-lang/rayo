@@ -4,7 +4,6 @@ import Testing
 import ToolStandIn
 
 /// How the built `rayo` ends when a signal asks it to stop.
-@Suite(.timeLimit(.minutes(2)))
 struct StopSignalTests {
     @Test(arguments: [SIGTERM, SIGHUP])
     func `a signal to 'rayo run' ends the program, removes the temporary files and ends rayo`(signal: Int32) throws {
@@ -12,13 +11,13 @@ struct StopSignalTests {
             // Start a program that waits for a signal.
             _ = try save(Self.waitingProgram, as: "main.rayo", in: directory)
             let run = try RunningRayo(["run", "main.rayo"], in: directory)
-            let program = try run.processID(in: run.output)
+            _ = try run.waitingProcessID()
             #expect(try run.temporaryFiles() != [])
 
             // Signal `rayo` alone, as `kill` does.
             kill(run.processID, signal)
             #expect(run.end() == .signaled(signal))
-            #expect(hasEnded(program))
+            #expect(try run.watched.releaseToEnd() == "")
             #expect(try run.temporaryFiles() == [])
         }
     }
@@ -26,15 +25,15 @@ struct StopSignalTests {
     @Test func `a program that doesn't end when rayo asks it to is killed`() throws {
         try withTemporaryDirectory { directory in
             // Start a program that holds SIGTERM back.
-            let source = Self.program(holdingBack: SIGTERM, then: "while true { _ = unsafe pause() }")
+            let source = Self.program(holdingBack: SIGTERM, then: Self.waiting)
             _ = try save(source, as: "main.rayo", in: directory)
             let run = try RunningRayo(["run", "main.rayo"], in: directory)
-            let program = try run.processID(in: run.output)
+            _ = try run.waitingProcessID()
 
             // Only a kill ends it.
             kill(run.processID, SIGTERM)
             #expect(run.end() == .signaled(SIGTERM))
-            #expect(hasEnded(program))
+            #expect(try run.watched.releaseToEnd() == "")
             #expect(try run.temporaryFiles() == [])
         }
     }
@@ -54,12 +53,12 @@ struct StopSignalTests {
             let source = Self.program(holdingBack: signal, then: statements)
             _ = try save(source, as: "main.rayo", in: directory)
             let run = try RunningRayo(["run", "main.rayo"], in: directory)
-            let program = try run.processID(in: run.output)
+            _ = try run.waitingProcessID()
 
             // Signal the whole process group, as the terminal does.
             kill(-run.processID, signal)
             #expect(run.end() == .exited(7))
-            #expect(try String(contentsOf: run.output, encoding: .utf8) == "\(program)\n\(signal)\n")
+            #expect(try run.watched.releaseToEnd() == "\(signal)\n")
             #expect(try run.temporaryFiles() == [])
         }
     }
@@ -94,16 +93,16 @@ struct StopSignalTests {
     ) throws {
         try withTemporaryDirectory { directory in
             // Link with a clang that starts a linker that waits, and stays to wait for it.
-            let started = directory.appendingPathComponent("linker-started")
-            let clang = "sh -c '\(Self.script(writingProcessIDTo: started))'; exit 1"
-            let run = try Self.link(with: ToolStandIn([], then: .runScript(clang)), in: directory)
-            let linkerProcess = try run.processID(in: started)
+            let linker = try WatchedProcess(in: directory)
+            let clang = "sh -c '\(linker.script)'; exit 1"
+            let run = try Self.link(with: ToolStandIn([], then: .runScript(clang)), in: directory, watching: linker)
+            _ = try run.waitingProcessID()
             #expect(try run.temporaryFiles() != [])
 
             // Signal `rayo` alone, so that only `rayo` can end the others.
             kill(run.processID, signal)
             #expect(run.end() == .signaled(signal))
-            #expect(hasEnded(linkerProcess))
+            #expect(try linker.releaseToEnd() == "")
             #expect(try run.temporaryFiles() == [])
         }
     }
@@ -111,16 +110,15 @@ struct StopSignalTests {
     @Test func `a linker that outlives clang and holds SIGTERM back is killed before the files are removed`() throws {
         try withTemporaryDirectory { directory in
             // Put a clang beside a `rayo`, which ends as soon as it is asked to, while its linker goes on.
-            let started = directory.appendingPathComponent("linker-started")
-            let linker = "trap \"\" TERM; \(Self.script(writingProcessIDTo: started))"
-            let clang = "sh -c '\(linker)' & trap 'exit 1' TERM; wait"
-            let run = try Self.link(with: ToolStandIn([], then: .runScript(clang)), in: directory)
-            let linkerProcess = try run.processID(in: started)
+            let linker = try WatchedProcess(in: directory)
+            let clang = "trap 'exit 1' TERM; sh -c 'trap \"\" TERM; \(linker.script)' & wait"
+            let run = try Self.link(with: ToolStandIn([], then: .runScript(clang)), in: directory, watching: linker)
+            _ = try run.waitingProcessID()
 
             // Only a kill ends the linker.
             kill(run.processID, SIGTERM)
             #expect(run.end() == .signaled(SIGTERM))
-            #expect(hasEnded(linkerProcess))
+            #expect(try linker.releaseToEnd() == "")
             #expect(try run.temporaryFiles() == [])
         }
     }
@@ -128,17 +126,21 @@ struct StopSignalTests {
     @Test func `an interrupt from the terminal while rayoc runs ends rayo, which writes nothing`() throws {
         try withTemporaryDirectory { directory in
             // Start a `rayoc` that waits.
-            let started = directory.appendingPathComponent("rayoc-started")
-            let waiting = ToolStandIn([], then: .runScript(Self.script(writingProcessIDTo: started)))
-            let compiler = try install(waiting, as: "rayoc", in: directory)
+            let watched = try WatchedProcess(in: directory)
+            let compiler = try install(ToolStandIn([], then: .runScript(watched.script)), as: "rayoc", in: directory)
             _ = try save("func main() {}", as: "main.rayo", in: directory)
-            let run = try RunningRayo(["run", "main.rayo"], in: directory, environment: ["RAYOC": compiler.path])
-            let compilerProcess = try run.processID(in: started)
+            let run = try RunningRayo(
+                ["run", "main.rayo"],
+                in: directory,
+                environment: ["RAYOC": compiler.path],
+                watching: watched,
+            )
+            _ = try run.waitingProcessID()
 
             // Signal the whole process group, as the terminal does.
             kill(-run.processID, SIGINT)
             #expect(run.end() == .signaled(SIGINT))
-            #expect(hasEnded(compilerProcess))
+            #expect(try watched.releaseToEnd() == "")
             #expect(try String(contentsOf: run.errors, encoding: .utf8) == "")
             #expect(try run.temporaryFiles() == [])
         }
@@ -175,7 +177,7 @@ struct StopSignalTests {
                 in: directory,
                 running: URL(fileURLWithPath: "/bin/sh"),
             )
-            let program = try run.processID(in: run.output)
+            let program = try run.waitingProcessID()
 
             // `rayo` still waits for its program, and gives how the program ended.
             kill(run.processID, SIGHUP)
@@ -215,38 +217,47 @@ struct StopSignalTests {
     @Test func `cancelling the task that runs a command ends the process it is running`() async throws {
         try await withTemporaryDirectory { directory in
             // Start a `rayoc` that waits.
-            let started = directory.appendingPathComponent("rayoc-started")
-            let waiting = ToolStandIn([], then: .runScript(Self.script(writingProcessIDTo: started)))
-            let compiler = try install(waiting, as: "rayoc", in: directory)
+            let watched = try WatchedProcess(in: directory)
+            let compiler = try install(ToolStandIn([], then: .runScript(watched.script)), as: "rayoc", in: directory)
             let source = try save("func main() {}", as: "main.rayo", in: directory)
-            let command = Task { await rayoInThisProcess(["run", source], compiler: compiler) }
-            while (try? String(contentsOf: started, encoding: .utf8))?.hasSuffix("\n") != true {
-                try await Task.sleep(for: .milliseconds(10))
+            let command = Task {
+                // A command that ends without a `rayoc` ends the wait for one too.
+                let result = await rayoInThisProcess(["run", source], compiler: compiler)
+                try watched.leaveReportsToProcesses()
+                return result
             }
+            _ = try #require(try await onThreadOfItsOwn { try watched.processID() })
 
             // The command stops, and says why.
             command.cancel()
-            #expect(await command.value ==
+            #expect(try await command.value ==
                 CommandResult(exitCode: 1, output: "", errors: "rayo: the command was cancelled\n"))
-            let compilerProcess = try #require(pid_t(String(contentsOf: started, encoding: .utf8).dropLast()))
-            #expect(hasEnded(compilerProcess))
+            #expect(try await onThreadOfItsOwn { try watched.releaseToEnd() } == "")
         }
     }
 }
 
 extension StopSignalTests {
+    /// Statements that wait until the test lets go of the program, and then tell the test that nothing ended it before.
+    private static let waiting = "_ = unsafe getchar()\nprint(0)"
+
     /// A program that prints its process ID and then waits for a signal to end it.
     private static let waitingProgram = """
         extern(c) func getpid() -> CInt
-        extern(c) func pause() -> CInt
+        extern(c) func getchar() -> CInt
         func main() {
             print(Int(unsafe getpid()))
-            while true { _ = unsafe pause() }
+            \(waiting)
         }
         """
 
-    /// Starts a `rayo run` in `directory` that links with `clang`.
-    private static func link(with clang: borrowing ToolStandIn, in directory: consuming URL) throws -> RunningRayo {
+    /// Starts a `rayo run` in `directory` that links with `clang`, for a test that watches `watched`, or else the
+    /// run's program.
+    private static func link(
+        with clang: borrowing ToolStandIn,
+        in directory: consuming URL,
+        watching watched: consuming WatchedProcess? = nil,
+    ) throws -> RunningRayo {
         // `rayo` takes the clang beside it, so put a copy of it beside the stand-in.
         let bin = directory.appendingPathComponent("toolchain", isDirectory: true)
         let rayo = try copyRayo(into: bin)
@@ -259,13 +270,8 @@ extension StopSignalTests {
             in: directory,
             running: rayo,
             environment: ["RAYOC": builtProduct("rayoc").path],
+            watching: watched,
         )
-    }
-
-    /// A script that writes its process ID to `file`, whose path needs no quotes, and then waits for a signal to end
-    /// it, for a minute at most.
-    private static func script(writingProcessIDTo file: URL) -> String {
-        "echo $$ > \(file.path); exec sleep 60"
     }
 
     /// A program that holds `signal` back, prints its process ID, and then does what `statements` say, which can wait
@@ -274,7 +280,7 @@ extension StopSignalTests {
         // A signal set takes at most 128 bytes on the hosts `rayo` runs on.
         """
         extern(c) func getpid() -> CInt
-        extern(c) func pause() -> CInt
+        extern(c) func getchar() -> CInt
         extern(c) func exit(_ code: CInt)
         extern(c) func sigemptyset(_ set: *UInt64) -> CInt
         extern(c) func sigaddset(_ set: *UInt64, _ signal: CInt) -> CInt
@@ -301,33 +307,46 @@ private enum RunEnd: Equatable {
 
 /// A run of `rayo` that a test signals, in a process group of its own, as a shell runs a command.
 private struct RunningRayo {
-    /// The file that takes the run's standard output.
-    let output: URL
+    /// The process that the run waits for. `rayo` reads and writes the same pipes, so its program can be the process,
+    /// and the wait for the process's ID ends where `rayo` ends without starting it.
+    let watched: WatchedProcess
     /// The file that takes the run's standard error.
     let errors: URL
     private let process = Process()
+    /// The name of each file and directory that was, before the run, where `rayo` makes its temporary directories.
+    private let earlierNames: Set<String>
 
     /// Starts the `rayo` at `executable` with `arguments` in `directory`, with `environment` added to the tests' own.
+    /// The run waits for `watched`, or for a process that uses pipes made in `directory` where none is given.
     init(
         _ arguments: [String],
         in directory: URL,
         running executable: URL = builtProduct("rayo"),
         environment: [String: String] = [:],
+        watching watched: WatchedProcess? = nil,
     ) throws {
-        // Make the files for what the run writes.
-        output = directory.appendingPathComponent("output")
+        // Make the pipes, and the file for the errors.
+        self.watched = try watched ?? WatchedProcess(in: directory)
         errors = directory.appendingPathComponent("errors")
-        try Data().write(to: output)
         try Data().write(to: errors)
 
-        // Start `rayo` on them.
+        // A killed `rayo` leaves its temporary directories behind, and this run may get the process ID it had.
+        earlierNames = try Self.namesInTemporaryDirectory()
+
+        // Start `rayo` on the pipes and the file, and leave the pipes to it.
+        let input = try FileHandle(forReadingFrom: self.watched.hold)
+        let output = try FileHandle(forWritingTo: self.watched.reports)
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = directory
         process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
-        process.standardOutput = try FileHandle(forWritingTo: output)
+        process.standardInput = input
+        process.standardOutput = output
         process.standardError = try FileHandle(forWritingTo: errors)
         try process.run()
+        try input.close()
+        try output.close()
+        try self.watched.leaveReportsToProcesses()
 
         // A signal to the group must reach none of the tests' own processes.
         try #require(getpgid(processID) == processID)
@@ -336,18 +355,12 @@ private struct RunningRayo {
     /// The process ID of `rayo`, which is also its process group's.
     var processID: pid_t { process.processIdentifier }
 
-    /// Waits for the run to write a process ID and a newline to `file`, and returns the ID.
-    func processID(in file: URL) throws -> pid_t {
-        // Look again until the line is whole or `rayo` has ended.
-        var written = ""
-        while !written.hasSuffix("\n") && process.isRunning {
-            Thread.sleep(forTimeInterval: 0.01)
-            written = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
-        }
-
+    /// Waits for the process that the run waits for to start, and returns its ID.
+    func waitingProcessID() throws -> pid_t {
         // A run that ended first says why in its errors.
+        let started = try watched.processID()
         let reported = try String(contentsOf: errors, encoding: .utf8)
-        return try #require(pid_t(written.dropLast()), "\(reported)")
+        return try #require(started, "\(reported)")
     }
 
     /// Waits for `rayo` to end, and returns how it ended.
@@ -359,40 +372,14 @@ private struct RunningRayo {
 
     /// The names of the run's temporary directories that are left, each of which starts with `rayo`'s process ID.
     func temporaryFiles() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)
+        try Self.namesInTemporaryDirectory()
+            .subtracting(earlierNames)
             .filter { $0.hasPrefix("rayo-\(processID)-") }
     }
-}
 
-/// Whether the process `processID` ends within a few seconds. One that doesn't is killed, so that it doesn't outlive
-/// the test.
-private func hasEnded(_ processID: pid_t) -> Bool {
-    // A process whose parent has ended may take a moment to end too.
-    for _ in 0..<500 {
-        if !isRunning(processID) {
-            return true
-        }
-        Thread.sleep(forTimeInterval: 0.01)
+    /// The name of each file and directory that is where `rayo` makes its temporary directories.
+    private static func namesInTemporaryDirectory() throws -> Set<String> {
+        Set(try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path))
     }
-
-    // The process is left over.
-    kill(processID, SIGKILL)
-    return false
-}
-
-/// Whether the process `processID` is there and hasn't ended.
-private func isRunning(_ processID: pid_t) -> Bool {
-    // The system knows no process by the ID of one that ended.
-    guard kill(processID, 0) == 0 || errno != ESRCH else {
-        return false
-    }
-
-    // In a Linux container, a process that ended may stay there as a zombie, the state that Linux writes as Z.
-    #if os(Linux)
-    let status = (try? String(contentsOfFile: "/proc/\(processID)/stat", encoding: .utf8)) ?? ""
-    return !status.contains(") Z ")
-    #else
-    return true
-    #endif
 }
 #endif

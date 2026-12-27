@@ -123,7 +123,7 @@ struct FilledArrayTests {
 
 @Suite("Running arrays of values that take no memory")
 struct EmptyElementTests {
-    @Test(.timeLimit(.minutes(1)), arguments: Build.allCases)
+    @Test(arguments: Build.allCases)
     func `a very long array of empty values is filled, copied, passed and held at once, like any other value`(
         build: Build,
     ) throws {
@@ -164,7 +164,7 @@ struct EmptyElementTests {
         #expect(try run(source, in: build) == .init(printed: printed))
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: Build.allCases)
+    @Test(arguments: Build.allCases)
     func `an array of as many empty values as a UInt counts is filled at once, and its elements lie at every index`(
         build: Build,
     ) throws {

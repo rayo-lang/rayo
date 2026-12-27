@@ -46,40 +46,49 @@ struct ObjectCodeTests {
         #expect(try compile(handingOn("consume x"), for: build) == compile(handingOn("x"), for: build))
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: Build.allCases)
-    func `a program that fills, passes and returns arrays of a hundred thousand elements compiles quickly`(
+    @Test(arguments: Build.allCases)
+    func `the code that fills, passes and returns arrays doesn't grow with their number of elements`(
         build: Build,
     ) throws {
-        // `main` fills an array of Ints, an array of arrays of Trios and an array of arrays of Pairs, and hands each
-        // through a function that returns a copy of what it borrows.
+        // Code for each element would make the second program's ten times the first's. The larger frame and indices may
+        // take a few instructions more.
+        let short = try compile(relayingArrays(ofHundreds: 100), for: build)
+        let long = try compile(relayingArrays(ofHundreds: 1_000), for: build)
+        #expect(long.count < short.count * 2)
+    }
+
+    /// A program whose `main` fills an array of Ints, an array of arrays of Trios and an array of arrays of Pairs, and
+    /// hands each through a function that returns a copy of what it borrows. Each array has `hundreds` times a hundred
+    /// elements in all.
+    private func relayingArrays(ofHundreds hundreds: Int) throws -> OwnershipCheckedModule {
+        let count = hundreds * 100
         let source = """
             func main() {
-                var ints: [100000 of Int] = .init(repeating: 0)
+                var ints: [\(count) of Int] = .init(repeating: 0)
                 ints = relay(&ints)
-                print(ints[99999])
+                print(ints[\(count - 1)])
                 let trio = Trio(a: 2, b: 3, c: true)
                 let row: [100 of Trio] = .init(repeating: consume trio)
-                var trios: [1000 of [100 of Trio]] = .init(repeating: consume row)
+                var trios: [\(hundreds) of [100 of Trio]] = .init(repeating: consume row)
                 trios = relay(&trios)
-                print(trios[999][99].a)
+                print(trios[\(hundreds - 1)][99].a)
                 let pair = Pair(a: 4, b: 5)
                 let couple: [2 of Pair] = .init(repeating: consume pair)
-                var pairs: [100000 of [2 of Pair]] = .init(repeating: consume couple)
+                var pairs: [\(count) of [2 of Pair]] = .init(repeating: consume couple)
                 pairs = relay(&pairs)
-                print(pairs[99999][1].b)
+                print(pairs[\(count - 1)][1].b)
             }
-            func relay(_ a: &[100000 of Int]) -> [100000 of Int] {
+            func relay(_ a: &[\(count) of Int]) -> [\(count) of Int] {
                 copy a
             }
-            func relay(_ a: &[1000 of [100 of Trio]]) -> [1000 of [100 of Trio]] {
+            func relay(_ a: &[\(hundreds) of [100 of Trio]]) -> [\(hundreds) of [100 of Trio]] {
                 copy a
             }
-            func relay(_ a: &[100000 of [2 of Pair]]) -> [100000 of [2 of Pair]] {
+            func relay(_ a: &[\(count) of [2 of Pair]]) -> [\(count) of [2 of Pair]] {
                 copy a
             }
             """
-        let objectCode = try compile(executable(source + programStructs), for: build)
-        #expect(!objectCode.isEmpty)
+        return try executable(source + programStructs)
     }
 
     @Test func `a debug build checks integer arithmetic for overflow, and a release build emits no check`() throws {
