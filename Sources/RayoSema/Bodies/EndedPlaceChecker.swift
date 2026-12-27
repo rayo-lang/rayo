@@ -16,7 +16,7 @@ struct EndedPlaceChecker: ~Copyable {
     }
 
     private let module: DeclaredModule
-    private let errors: ErrorList
+    private let errors: BodyErrors
     private let locals: [CheckedLocal]
 
     /// How many blocks inside the body's own the code being checked lies in.
@@ -31,7 +31,7 @@ struct EndedPlaceChecker: ~Copyable {
 
     private init(
         module: consuming DeclaredModule,
-        errors: consuming ErrorList,
+        errors: consuming BodyErrors,
         locals: consuming [CheckedLocal],
     ) {
         self.module = module
@@ -44,7 +44,7 @@ struct EndedPlaceChecker: ~Copyable {
     static func check(
         _ body: borrowing CheckedBody,
         in module: consuming DeclaredModule,
-        reporting errors: consuming ErrorList,
+        reporting errors: consuming BodyErrors,
     ) {
         var checker = EndedPlaceChecker(module: module, errors: errors, locals: body.locals)
         checker.check(body.statements)

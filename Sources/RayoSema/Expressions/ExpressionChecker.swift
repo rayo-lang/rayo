@@ -7,6 +7,8 @@ import RayoSyntax
 struct ExpressionChecker {
     /// Checks the bodies of the module's functions, where a call needs the result type that one gives.
     let functions: FunctionChecker
+    /// Where the check reports what it finds in the body.
+    let errors: BodyErrors
     let names: NameScopes
     /// Where a run of the body being checked can go.
     let reachability: Reachability
@@ -20,15 +22,11 @@ struct ExpressionChecker {
         borrow { functions.module }
     }
 
-    /// Where the check reports what it finds.
-    var errors: ErrorList {
-        borrow { functions.errors }
-    }
-
     /// A checker of the expressions in the body of a loop that the code being checked holds.
     var insideLoop: ExpressionChecker {
         ExpressionChecker(
             functions: functions,
+            errors: errors,
             names: names,
             reachability: reachability,
             jumps: jumps.insideLoop,
@@ -40,6 +38,7 @@ struct ExpressionChecker {
     var insideUnsafe: ExpressionChecker {
         ExpressionChecker(
             functions: functions,
+            errors: errors,
             names: names,
             reachability: reachability,
             jumps: jumps,
@@ -831,7 +830,7 @@ struct ExpressionChecker {
 
         // A declaration that failed might have been the member's, and was reported there.
         case .failed?:
-            errors.bodies.taint()
+            errors.taint()
             return nil
 
         // The type has no member of the name.

@@ -9,7 +9,7 @@ struct WhenChecker: ~Copyable {
     let range: SourceLocation
     private var names: NameScopes { expressions.names }
     private var declarations: Declarations { expressions.module.declarations }
-    private var errors: ErrorList { expressions.errors }
+    private var errors: BodyErrors { expressions.errors }
     private var holder: SubjectHolder { SubjectHolder(expressions: expressions, position: Position.matchSubject) }
 
     /// What the match inspects, held while its arms are tested, and how a selected arm takes its parts.
@@ -62,7 +62,7 @@ struct WhenChecker: ~Copyable {
         // The parser reported an arm that failed. It leaves the match without a value, and may have taken any case.
         var result = Arms()
         if match.hasFailedArm {
-            errors.bodies.taint()
+            errors.taint()
             result.hasFailedPattern = true
             result.hasFailed = true
         }
@@ -417,7 +417,7 @@ struct WhenChecker: ~Copyable {
         in type: borrowing RayoType,
     ) {
         if let name = copy name, case .failed? = declarations.typeMember(named: name, of: copy type) {
-            errors.bodies.taint()
+            errors.taint()
         } else {
             errors.report(.invalidPattern(type: declarations.typeName(of: type)), at: copy range)
         }

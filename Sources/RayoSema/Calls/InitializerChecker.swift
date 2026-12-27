@@ -39,7 +39,7 @@ struct InitializerChecker {
 
     let expressions: ExpressionChecker
 
-    private var errors: ErrorList { expressions.errors }
+    private var errors: BodyErrors { expressions.errors }
 
     /// Checks a call that makes the struct `id`, which declares `fields`, such as `Enemy(hp: 100, armor: 5)`, and
     /// returns the checked call, or nil when it has a mistake, which is reported. Each argument is matched to the field

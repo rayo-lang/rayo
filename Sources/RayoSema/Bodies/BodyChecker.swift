@@ -8,21 +8,23 @@ struct BodyChecker {
     private let expressions: ExpressionChecker
 
     /// A checker of the body of `function`, which `signature` declares, with a method's `self` and the parameters as
-    /// its first locals, reporting what in them can't be declared. `functions` checks the bodies of the module's
-    /// functions, for the calls in this one.
+    /// its first locals, reporting what in them can't be declared to `errors`, the body's own. `functions` checks the
+    /// bodies of the module's functions, for the calls in this one.
     init(
         functions: consuming FunctionChecker,
         function: consuming FuncDecl,
         declaredAs signature: consuming Signature,
+        reporting errors: BodyErrors,
     ) {
         // Give the body names and a reachability of its own, which every checker it builds shares.
         let names = NameScopes(
             module: functions.module,
-            errors: functions.errors,
+            errors: errors,
             insideBodyOf: signature.namespace.owningStruct,
         )
         let expressions = ExpressionChecker(
             functions: functions,
+            errors: errors,
             names: names,
             reachability: Reachability(target: functions.module.target),
             jumps: JumpTargets(result: signature.result.type),
@@ -61,7 +63,7 @@ struct BodyChecker {
     /// Follows the body's runs, and keeps what it works out for every checker of the body.
     var reachability: Reachability { expressions.reachability }
 
-    private var errors: ErrorList { expressions.errors }
+    private var errors: BodyErrors { expressions.errors }
     private var declarations: Declarations { expressions.module.declarations }
     private var jumps: JumpTargets { expressions.jumps }
     private var bindingChecker: BindingChecker { BindingChecker(expressions: expressions) }
@@ -92,7 +94,7 @@ struct BodyChecker {
         // and compile it as if it were whole.
         let kept = checked.compactMap { $0 }
         precondition(
-            kept.count == checked.count || errors.bodies.isCheckingTaintedBody,
+            kept.count == checked.count || errors.isTainted,
             "a statement whose check fails is left out only of a tainted body",
         )
         return kept
@@ -134,7 +136,7 @@ struct BodyChecker {
         // A statement that failed to parse was reported there, and leaves the body tainted. The names it binds are
         // declared as failed, so their uses report nothing more.
         case .error(let boundNames):
-            errors.bodies.taint()
+            errors.taint()
             for name in boundNames {
                 expressions.names.declareFailed(name)
             }
@@ -189,7 +191,7 @@ struct BodyChecker {
     private func checkStaticIf(_ staticIf: borrowing StaticIf<Block>) -> [CheckedStmt?] {
         // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
         guard let branches = expressions.module.target.branches(of: staticIf, reporting: errors) else {
-            errors.bodies.taint()
+            errors.taint()
             return [nil]
         }
 
