@@ -8,10 +8,8 @@ import RayoSyntax
 struct Declarations {
     /// Finds the types that signatures and bodies write, among the module's laid out types and the prelude's.
     private let resolver: TypeResolver<NamedTypes>
-    /// The module's own functions, by name.
-    private var functions: [String: [Signature]] = [:]
-    /// The prelude's functions, by name, but for those of a name that a type of the module has.
-    private let preludeFunctions: [String: [Signature]]
+    /// The functions a call may reach, by name.
+    private var functions: [String: Overloads]
     /// What the body of each struct and enum declares, the prelude's among them.
     private(set) var members: [StructID: DeclaredMembers]
     /// The primary initializer of each struct that can be laid out, the prelude's among them.
@@ -35,19 +33,16 @@ struct Declarations {
 
         // A type of the module shadows every prelude function of its name.
         let isVisible = { [resolver] (name: String) in resolver.kind(of: name) != .type }
-        preludeFunctions = Dictionary(grouping: prelude.functions.filter { isVisible($0.name) }, by: \.name)
+        let visible = prelude.functions.filter { isVisible($0.name) }
+        functions = Dictionary(grouping: visible, by: \.name).mapValues { Overloads(ofPrelude: $0) }
         failedFunctions = prelude.failedFunctions.filter(isVisible)
         self.resolver = resolver
     }
 
-    /// Declares `signature`, unless a function with its name, labels and parameter types is declared already, and
-    /// returns whether it did.
+    /// Declares `signature`, a function of the module, unless another of the module's has its name, labels and
+    /// parameter types, and returns whether it did.
     mutating func declare(_ signature: Signature) -> Bool {
-        guard let declared = Self.adding(signature, to: functions[signature.name, default: []]) else {
-            return false
-        }
-        functions[signature.name] = declared
-        return true
+        functions[signature.name, default: Overloads(ofPrelude: [])].declare(signature)
     }
 
     /// Declares `enumCase` as a case of the enum `id`.
@@ -63,12 +58,6 @@ struct Declarations {
         of id: consuming StructID,
     ) -> Bool {
         members[id, default: DeclaredMembers()].declareStatic(signature, named: name)
-    }
-
-    /// `others`, functions of one name, with `signature` added, or nil where one of them takes arguments with the
-    /// labels and parameter types it takes, so no call could tell the two apart.
-    private static func adding(_ signature: Signature, to others: [Signature]) -> [Signature]? {
-        others.contains { $0.takesArguments(like: signature) } ? nil : others + [signature]
     }
 
     /// Declares `signature` as the method `name` of the struct or enum `id`, and returns nil, unless a method declared
@@ -131,14 +120,7 @@ struct Declarations {
     /// The functions called `name` that a call may reach, the module's own first. One of them shadows the prelude's
     /// that it takes arguments like, and overloads the rest.
     func functions(named name: String) -> [Signature] {
-        // Most names belong to one module's functions alone.
-        let shared = preludeFunctions[name, default: []]
-        guard let own = functions[name] else {
-            return shared
-        }
-
-        // Leave out what the module's own shadow.
-        return own + shared.filter { other in !own.contains { $0.takesArguments(like: other) } }
+        functions[name]?.reachable ?? []
     }
 
     /// The primary initializer of the struct `id`, which must be laid out.
