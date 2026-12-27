@@ -378,8 +378,9 @@ extension Parser {
 
         // The nested `if` ends with the `}` of its last block, which ends this one too.
         let location = nested.location
+        let levels = nested.levels
         let statement = Stmt(kind: .expression(consume nested), location: location)
-        return Block(statements: [consume statement], closingBrace: previousTokenLocation)
+        return Block(statements: [consume statement], closingBrace: previousTokenLocation, levels: levels)
     }
 
     /// After the `(`: an expression in parentheses and the `)`.

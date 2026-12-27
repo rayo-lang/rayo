@@ -184,6 +184,45 @@ struct NestingDepthTests {
     }
 }
 
+/// `count` functions without a written result, each of whose bodies adds `terms` ones to a call of the next, and the
+/// last's to 1. The body of each is checked for the result of the one before, so its code nests in the other's.
+private func functionsGivingResults(count: Int, terms: Int) -> [String] {
+    (0..<count).map { index in
+        let next = index == count - 1 ? "1" : "f\(index + 1)()"
+        return "func f\(index)() { \(next)" + String(repeating: " + 1", count: terms) + " }\n"
+    }
+}
+
+struct InferredResultNestingTests {
+    @Test(arguments: [(count: 200, terms: 2), (3, 300)], [false, true])
+    private func `bodies that give one another's results count together, and fit within the limit`(
+        shape: (count: Int, terms: Int),
+        calledFirst: Bool,
+    ) {
+        // Declare each function after the one that calls it, or before.
+        let functions = functionsGivingResults(count: shape.count, terms: shape.terms)
+        let source = (calledFirst ? functions.reversed() : functions).joined() + "func main() { print(f0()) }\n"
+        let result = run(.objectFile(path: "main.o", build: .debug), on: source)
+        #expect(result.exitCode == 0, "\(result.errors)")
+    }
+
+    @Test(arguments: [(count: 300, terms: 2), (4, 300)], [false, true])
+    private func `bodies that together nest past the limit are reported once, at the call that passes it`(
+        shape: (count: Int, terms: Int),
+        calledFirst: Bool,
+    ) {
+        // Whatever order the functions come in, the same programs fail.
+        let functions = functionsGivingResults(count: shape.count, terms: shape.terms)
+        let source = (calledFirst ? functions.reversed() : functions).joined() + "func main() { print(f0()) }\n"
+        let diagnostics = run(.check, on: source).diagnostics
+        #expect(diagnostics.map(\.code) == [.nestingTooDeep(limit: expressionLimit)])
+
+        // The error is at a call, since no one body nests too deep.
+        let start = diagnostics.first?.range?.start.offset ?? 0
+        #expect(Array(source.utf8).dropFirst(start).first == UInt8(ascii: "f"))
+    }
+}
+
 struct TypeChainTests {
     @Test func `structs that each hold the one before compile in a chain far longer than code may nest`() {
         // Each struct lies a level inside the next, though none is written inside another.
