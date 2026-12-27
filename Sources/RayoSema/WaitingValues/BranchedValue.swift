@@ -156,7 +156,7 @@ extension BranchedValue {
     }
 }
 
-extension BranchedValue: WaitingValue {
+extension BranchedValue: WaitingForm {
     /// The type the branches agree on, where one of them fixes it, so a branch that waits takes the typed branches'
     /// type. None where a branch can't take it, since the whole then fails wherever it stands.
     var type: RayoType? {

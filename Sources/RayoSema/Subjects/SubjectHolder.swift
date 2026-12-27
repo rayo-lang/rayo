@@ -85,22 +85,39 @@ struct SubjectHolder {
     /// tells which locals end with the `unsafe` blocks that end in it, before the statement uses the subject.
     private func given(by value: borrowing CheckedValue, after ended: borrowing EndedLocals) -> Given? {
         switch copy value {
+        // A typed value is the statement's own.
         case .typed(let owned):
-            return Given(value: owned, kind: .let)
-        case .waiting(let mutable as MutablyLentPlace):
+            Given(value: owned, kind: .let)
+
+        // The form of any other says how the source gives it.
+        case .waiting(let waiting):
+            given(by: waiting, after: ended)
+        }
+    }
+
+    /// What `waiting`, a subject that waits for its position, gives, or nil after reporting one that can't be held.
+    private func given(by waiting: borrowing WaitingValue, after ended: borrowing EndedLocals) -> Given? {
+        switch copy waiting {
+        case .mutablyLentPlace(let mutable):
             return Given(value: mutable.placeExpression, kind: .refVar)
-        case .waiting(let borrow as LentPlace):
+        case .lentPlace(let borrow):
             return given(borrowing: borrow, after: ended)
-        case .waiting(let bare as BarePlace):
+        case .barePlace(let bare):
             let owned = expressions.given(bare, to: position(borrowAllowed(for: bare.place, after: ended)))
             return owned.map { Given(value: $0, kind: .let) }
+
         // An `unsafe` block gives what it ends in, after its statements.
-        case .waiting(let block as BlockValue):
+        case .block(let block):
             return given(by: block.value, after: ended.endingBlock(after: block.statements)).map {
                 Given(value: block.block(giving: $0.value), kind: $0.kind, shared: $0.shared)
             }
-        default:
-            let settled = expressions.settled(copy value, toward: nil, at: position(.none))
+
+        // The rest make a value of their own.
+        case .untyped,
+            .arrayLiteral,
+            .implicitMember,
+            .branched:
+            let settled = waiting.settled(toward: nil, at: position(.none), by: expressions)
             return settled.map { Given(value: $0, kind: .let) }
         }
     }

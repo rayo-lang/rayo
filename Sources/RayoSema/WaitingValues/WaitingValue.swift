@@ -1,81 +1,220 @@
 import RayoCheckedModule
 
-/// A value checked on its own that waits for the position it stands in: an untyped value, an array literal or an
-/// implicit member, whose type the position settles, a place written bare, which the position decides what to do with,
-/// a `&` or a `mutable` of a place, which only some positions take, or an `if` whose branches end in such values.
-protocol WaitingValue {
-    /// The type a part of the value fixes, whatever position it stands in, such as the type of an `if`'s typed
-    /// branch; nil where only its position can give it one.
-    var type: RayoType? { get }
+/// A value checked on its own that waits for the position it stands in. The set of forms is closed: a `switch` over one
+/// names each, with no `default`, so a new form doesn't compile until every caller says what it does with it.
+indirect enum WaitingValue {
+    /// A number literal, or arithmetic on number literals, whose type the position settles.
+    case untyped(UntypedValue)
+    /// An array literal, whose position may give its elements their type.
+    case arrayLiteral(ArrayLiteral)
+    /// An implicit member, whose position gives the type it is a member of.
+    case implicitMember(ImplicitMember)
 
-    /// The type the value settles to where its position gives none, or nil where it can't settle to any then, as
-    /// `[]` can't.
-    var defaultType: RayoType? { get }
+    /// A place written bare, which the position decides what to do with.
+    case barePlace(BarePlace)
+    /// A `&` of a place, which only some positions take.
+    case lentPlace(LentPlace)
+    /// A `mutable` of a place, which only some positions take.
+    case mutablyLentPlace(MutablyLentPlace)
 
+    /// An `unsafe` block, or `unsafe` before an expression, which hands its position to the value it ends in.
+    case block(BlockValue)
+    /// An `if` or a `when`, which hands its position to the value of the branch that runs.
+    case branched(BranchedValue)
+}
+
+// MARK: - What each form answers for itself
+
+extension WaitingValue {
+    /// The form's own answers.
+    private var form: any WaitingForm {
+        switch self {
+        case .untyped(let untyped):
+            untyped
+        case .arrayLiteral(let literal):
+            literal
+        case .implicitMember(let member):
+            member
+        case .barePlace(let bare):
+            bare
+        case .lentPlace(let lent):
+            lent
+        case .mutablyLentPlace(let lent):
+            lent
+        case .block(let block):
+            block
+        case .branched(let branched):
+            branched
+        }
+    }
+
+    /// The type a part of the value fixes, whatever position it stands in; nil where only its position can give it one.
+    var type: RayoType? {
+        form.type
+    }
+
+    /// The type the value settles to where its position gives none, or nil where it can't settle to any then.
+    var defaultType: RayoType? {
+        form.defaultType
+    }
+
+    /// Whether the value fits `type`, as a call asks when it picks among overloads.
+    func fits(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
+        form.fits(copy type, in: copy declarations)
+    }
+
+    /// Settles the value toward `type` where it stands in `position`: to `type` where it can, and otherwise as it
+    /// would where its position gives no type. Returns nil after reporting what keeps it from settling.
+    func settled(
+        toward type: borrowing RayoType?,
+        at position: borrowing Position,
+        by expressions: borrowing ExpressionChecker,
+    ) -> CheckedExpr? {
+        form.settled(toward: copy type, at: copy position, by: copy expressions)
+    }
+
+    /// Settles the value to the type `expected` names, or returns nil after reporting each part that can't take it.
+    func settled(
+        expecting expected: borrowing Expectation,
+        by expressions: borrowing ExpressionChecker,
+    ) -> CheckedExpr? {
+        form.settled(expecting: copy expected, by: copy expressions)
+    }
+
+    /// Reports the errors the value's parts give on their own, where the expression that holds it never settles it.
+    func reportErrors(by expressions: borrowing ExpressionChecker) {
+        form.reportErrors(by: copy expressions)
+    }
+}
+
+// MARK: - What several forms answer alike
+
+extension WaitingValue {
     /// The fewest levels of nested arrays and pointers that any type the value settles to has.
-    var typeLevels: Int { get }
+    var typeLevels: Int {
+        switch self {
+        // No number is nested, and a member says nothing of its type.
+        case .untyped, .implicitMember:
+            0
+        case .arrayLiteral(let literal):
+            literal.typeLevels
 
-    /// Whether the value fits `type`, as a call asks when it picks among overloads: it can settle to `type`, and
-    /// `type` takes the value of a number literal that stands outside arithmetic: an integer type holds it, and a
-    /// floating-point type doesn't round it to infinity. `declarations` gives the members an implicit member names.
-    func fits(_ type: RayoType, in declarations: Declarations) -> Bool
+        // A place has the type of the value it holds.
+        case .barePlace(let bare):
+            bare.placeType.typeLevels
+        case .lentPlace(let lent):
+            lent.placeType.typeLevels
+        case .mutablyLentPlace(let lent):
+            lent.placeType.typeLevels
 
-    /// Whether the value names a member whose declaration failed, where it stands for a value of `type`, so nothing
-    /// says whether it fits. The value fits then, so its use reports nothing more.
-    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool
+        // The values that a block and an `if` end in have the levels.
+        case .block(let block):
+            block.value.typeLevels
+        case .branched(let branched):
+            branched.typeLevels
+        }
+    }
 
     /// Whether settling the value to `type` gives a value of that type. A literal in it that `type` can't hold is
     /// reported as it settles, so the value can settle to a type it doesn't fit.
-    func canSettle(to type: RayoType, in declarations: Declarations) -> Bool
+    func canSettle(to type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
+        switch self {
+        // A literal's value doesn't count.
+        case .untyped(let untyped):
+            untyped.canSettle(to: type)
+        case .arrayLiteral(let literal):
+            literal.canSettle(to: copy type, in: copy declarations)
 
-    /// Whether the source writes the value as a `&` of a place.
-    var lendsPlace: Bool { get }
+        // The values that a block and an `if` end in may be literals.
+        case .block(let block):
+            block.value.canSettle(to: copy type, in: copy declarations)
+        case .branched(let branched):
+            branched.canSettle(to: type, in: declarations)
 
-    /// Whether the value, or any branch of it that runs to its end, is written as a `&` of a place.
-    var mayLendPlace: Bool { get }
-
-    /// Whether the source writes the value as a `mutable` of a place.
-    var lendsForChange: Bool { get }
-
-    /// Settles the value toward `type` where it stands in `position`: to `type` where it can, and otherwise as it
-    /// would where its position gives no type. Reports what keeps it from settling, and what the position can't take
-    /// of it as the source writes it, and returns nil where either fails it. An error that still leaves the value a
-    /// meaning, such as a literal that `type` can't hold, is reported, and the value settles all the same.
-    func settled(toward type: RayoType?, at position: Position, by expressions: ExpressionChecker) -> CheckedExpr?
-
-    /// Settles the value to the type `expected` names, reporting each part of it that can't take that type with the
-    /// error `expected` gives, and what its position can't take of it.
-    func settled(expecting expected: Expectation, by expressions: ExpressionChecker) -> CheckedExpr?
-
-    /// Reports the errors the value's parts give on their own, where the expression that holds it fails for another
-    /// reason and so never settles it.
-    func reportErrors(by expressions: ExpressionChecker)
-}
-
-extension WaitingValue {
-    /// A value has the levels of the type it fixes, or else of the one it settles to where its position gives none,
-    /// unless it says otherwise, as one that holds array literals does.
-    var typeLevels: Int { (type ?? defaultType)?.typeLevels ?? 0 }
-
-    /// A value can settle to just the types it fits, unless it says otherwise, as one a literal's value keeps from
-    /// fitting does.
-    func canSettle(to type: RayoType, in declarations: Declarations) -> Bool {
-        fits(type, in: declarations)
+        // Any other settles to just the types it fits.
+        case .implicitMember,
+            .barePlace,
+            .lentPlace,
+            .mutablyLentPlace:
+            fits(type, in: declarations)
+        }
     }
 
-    /// Only an implicit member, or a value that holds one, names a member without its type.
-    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool { false }
+    /// Whether the value names a member whose declaration failed, where it stands for a value of `type`, so nothing
+    /// says whether it fits. The value fits then, so its use reports nothing more.
+    func namesFailedMember(in type: borrowing RayoType, among declarations: borrowing Declarations) -> Bool {
+        switch self {
+        case .implicitMember(let member):
+            member.namesFailedMember(in: type, among: declarations)
 
-    /// No value but a `&` of a place, or an `if` whose branches end in one, is written as a `&`.
-    var lendsPlace: Bool { false }
+        // Look in the values that the others hold.
+        case .arrayLiteral(let literal):
+            literal.namesFailedMember(in: type, among: declarations)
+        case .block(let block):
+            block.value.namesFailedMember(in: type, among: declarations)
+        case .branched(let branched):
+            branched.namesFailedMember(in: type, among: declarations)
 
-    var mayLendPlace: Bool { lendsPlace }
+        // A number and a place name no member without its type.
+        case .untyped,
+            .barePlace,
+            .lentPlace,
+            .mutablyLentPlace:
+            false
+        }
+    }
 
-    /// No value but a `mutable` of a place, or an `if` whose branches end in one, is written as a `mutable`.
-    var lendsForChange: Bool { false }
+    /// Whether the source writes the value as a `&` of a place.
+    var lendsPlace: Bool {
+        switch self {
+        case .lentPlace:
+            true
+        case .block(let block):
+            block.value.lendsPlace
+        case .branched(let branched):
+            branched.lendsPlace
+        case .untyped,
+            .arrayLiteral,
+            .implicitMember,
+            .barePlace,
+            .mutablyLentPlace:
+            false
+        }
+    }
 
-    /// Reports the errors that settling the value reports where its position gives no type and only reads it.
-    func reportErrors(by expressions: ExpressionChecker) {
-        _ = settled(toward: nil, at: .operand, by: expressions)
+    /// Whether the value, or any branch of it that runs to its end, is written as a `&` of a place.
+    var mayLendPlace: Bool {
+        switch self {
+        case .lentPlace:
+            true
+        case .block(let block):
+            block.value.mayLendPlace
+        case .branched(let branched):
+            branched.mayLendPlace
+        case .untyped,
+            .arrayLiteral,
+            .implicitMember,
+            .barePlace,
+            .mutablyLentPlace:
+            false
+        }
+    }
+
+    /// Whether the source writes the value as a `mutable` of a place.
+    var lendsForChange: Bool {
+        switch self {
+        case .mutablyLentPlace:
+            true
+        case .block(let block):
+            block.value.lendsForChange
+        case .branched(let branched):
+            branched.lendsForChange
+        case .untyped,
+            .arrayLiteral,
+            .implicitMember,
+            .barePlace,
+            .lentPlace:
+            false
+        }
     }
 }

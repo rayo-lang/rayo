@@ -4,7 +4,29 @@ import RayoCheckedModule
 /// to settle its type.
 enum CheckedValue {
     case typed(CheckedExpr)
-    case waiting(any WaitingValue)
+    case waiting(WaitingValue)
+
+    /// The value, where it is a number literal or arithmetic on number literals, and nil otherwise.
+    var untyped: UntypedValue? {
+        // A typed value has settled.
+        guard case .waiting(let waiting) = self else {
+            return nil
+        }
+
+        // A block or an `if` is none, though the value it ends in may be.
+        return switch waiting {
+        case .untyped(let untyped):
+            untyped
+        case .arrayLiteral,
+            .implicitMember,
+            .barePlace,
+            .lentPlace,
+            .mutablyLentPlace,
+            .block,
+            .branched:
+            nil
+        }
+    }
 
     /// The value's type, where it has one or a part of it fixes one; nil where its position settles it.
     var type: RayoType? {

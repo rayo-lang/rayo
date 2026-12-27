@@ -43,12 +43,12 @@ struct WhenChecker: ~Copyable {
         }
 
         // Run the arm that takes the subject.
-        let result = expressions.settled(.waiting(value), expecting: Expectation(.void, at: .statement))
+        let result = expressions.settled(.waiting(.branched(value)), expecting: Expectation(.void, at: .statement))
         return result.map { .expression($0) }
     }
 
     func value(of match: borrowing WhenExpr) -> CheckedValue? {
-        check(match, asStatement: false).map { .waiting($0) }
+        check(match, asStatement: false).map { .waiting(.branched($0)) }
     }
 
     /// Checks the subject of `match` and every one of its arms, and gives the match where none failed, with the value

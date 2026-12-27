@@ -29,7 +29,7 @@ struct ImplicitMember {
     }
 }
 
-extension ImplicitMember: TypeWaitingValue {
+extension ImplicitMember: TypeWaitingForm {
     /// None: the member names a member of no type until its position gives one.
     var type: RayoType? { nil }
 

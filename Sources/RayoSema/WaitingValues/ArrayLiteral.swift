@@ -29,7 +29,7 @@ struct ArrayLiteral {
     }
 }
 
-extension ArrayLiteral: TypeWaitingValue {
+extension ArrayLiteral: TypeWaitingForm {
     /// The array of the type an element fixes, where one does.
     var type: RayoType? {
         array(of: elements.lazy.compactMap(\.type).first)

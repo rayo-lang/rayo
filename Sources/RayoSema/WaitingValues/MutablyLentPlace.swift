@@ -19,7 +19,7 @@ struct MutablyLentPlace {
     }
 }
 
-extension MutablyLentPlace: WaitingValue {
+extension MutablyLentPlace: WaitingForm {
     /// The type of the place's value, whatever the position.
     var type: RayoType? { placeType }
 
@@ -29,8 +29,6 @@ extension MutablyLentPlace: WaitingValue {
     func fits(_ type: RayoType, in declarations: Declarations) -> Bool {
         TypeFit.placeFits(placeType, type)
     }
-
-    var lendsForChange: Bool { true }
 
     /// The place, where `position` takes a mutable reference, as a position that expects the place's type does, since
     /// the place's type is its own wherever it stands.
