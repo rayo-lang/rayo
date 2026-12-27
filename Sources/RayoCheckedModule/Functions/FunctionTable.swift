@@ -12,6 +12,13 @@ public struct FunctionTable: Equatable, Sendable {
         declarations.indices.filter { declarations[$0] != nil }.map { FunctionID(index: $0) }
     }
 
+    /// The same IDs, those of the functions that `module` declares before those of its dependencies, as a program's
+    /// text lists them.
+    public func ids(listingFirst module: ModuleName) -> [FunctionID] {
+        let own = ids.filter { self[$0].module == module }
+        return own + ids.filter { self[$0].module != module }
+    }
+
     /// The declaration of the function `id`, which must have checked.
     public subscript(id: FunctionID) -> FunctionDeclaration {
         // A body that reaches a failed declaration is tainted, and no stage after checking sees it; one that reaches a

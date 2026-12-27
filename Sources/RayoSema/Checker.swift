@@ -12,29 +12,21 @@ public enum Checker {
         for target: borrowing Target,
         as kind: borrowing ProductKind? = nil,
     ) -> (module: CheckedModule, diagnostics: [Diagnostic]) {
-        // Lay out the prelude's types first, since the module's fields and signatures may name them.
+        // Check the prelude whole first, which sees its own declarations and the built-ins alone.
         let preludeTypes = DeclaredTypes(of: copy prelude, for: copy target)
-        let moduleTypes = DeclaredTypes(of: copy source, beside: preludeTypes.types, for: copy target)
-
-        // Declare the module before the prelude, whose functions take their IDs after the module's own.
-        let declared = DeclaredModule(declaring: moduleTypes, as: kind)
-        let declaredPrelude = DeclaredModule(
-            declaring: preludeTypes,
-            numberingFunctionsFrom: declared.nextFunctionIndex,
-            as: .library,
+        let dependency = FunctionChecker(
+            of: DeclaredModule(declaring: preludeTypes, as: .library),
+            reporting: preludeTypes.errors,
         )
-
-        // Check the prelude's bodies, which see its own declarations and the built-ins alone.
-        let dependency = FunctionChecker(of: declaredPrelude, beside: .none, reporting: preludeTypes.errors)
         let dependencyFunctions = dependency.checkedFunctions()
+        let seen = dependency.exportedDeclarations()
+
+        // Declare the module beside it. The module's fields and signatures may name the prelude's types.
+        let moduleTypes = DeclaredTypes(of: copy source, beside: preludeTypes.types, for: copy target)
+        let declared = DeclaredModule(declaring: moduleTypes, beside: seen, as: kind)
 
         // Check the module's bodies, which may call the prelude's functions, and look for the entry point.
-        let local = FunctionChecker(
-            of: declared,
-            beside: dependency.exportedDeclarations(),
-            reporting: moduleTypes.errors,
-        )
-        let localFunctions = local.checkedFunctions()
+        let localFunctions = FunctionChecker(of: declared, reporting: moduleTypes.errors).checkedFunctions()
         if kind == .executable {
             declared.requireMain(reporting: moduleTypes.errors)
         }
@@ -46,10 +38,10 @@ public enum Checker {
             .library
         }
 
-        // Keep the dependency's function IDs after the local IDs so calls resolve across modules.
+        // The dependency's functions come first, as it numbered them.
         let module = checkedModule(
             named: source.name,
-            functions: localFunctions + dependencyFunctions,
+            functions: dependencyFunctions + localFunctions,
             types: moduleTypes.types.table,
             product: product,
         )

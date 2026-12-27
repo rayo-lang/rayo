@@ -47,7 +47,7 @@ struct UnreachedFunctionTests {
             }
             """
         let prelude = "func f() {\n    g()\n}\nfunc g() {}\nfunc h() {\n    g()\n}"
-        let kept = ["main.main()", "main.helper()", "std.f()", "std.g()"]
+        let kept = ["std.f()", "std.g()", "main.main()", "main.helper()"]
         #expect(reached(source, prelude: prelude) == (kept, kept))
     }
 

@@ -51,8 +51,8 @@ public enum IRPrinter {
             sections.append("main \(quoted(program.functions[main].qualifiedName))\n")
         }
 
-        // Each function, in the order of its ID.
-        for id in program.functions.ids {
+        // Each function, the program's own first.
+        for id in program.functions.ids(listingFirst: program.name) {
             sections.append(text(of: program.functions[id], body: program.bodies[id], in: program))
         }
         return sections.joined(separator: "\n")

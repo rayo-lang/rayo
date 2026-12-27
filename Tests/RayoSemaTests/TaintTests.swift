@@ -20,7 +20,7 @@ private func checked(_ source: String) -> (declared: [String], withBodies: [Stri
 /// A checker of the bodies in the module whose one file is `file`, which sees no prelude function.
 private func functionChecker(of file: consuming ParsedFile) -> FunctionChecker {
     let types = DeclaredTypes(of: .init([file]), for: .host)
-    return FunctionChecker(of: DeclaredModule(declaring: types), beside: .none, reporting: types.errors)
+    return FunctionChecker(of: DeclaredModule(declaring: types), reporting: types.errors)
 }
 
 /// The IDs of the functions of `program` that the checked source declares, leaving out the prelude's.
@@ -101,8 +101,10 @@ struct TaintTests {
     @Test func `a function whose declaration fails to check keeps its ID, with no declaration`() {
         let file = parseSource("func a(_ n: Nope) {}\nfunc main() {\n    b()\n}\nfunc b() {}").file
         let program = Checker.check(.init([file]), seeing: .init([standInPrelude], named: .std), for: .host).module
-        #expect(ownFunctions(of: program).map(\.index) == [1, 2])
-        #expect(ownFunctions(of: program).filter { program.bodies[$0] != nil }.map(\.index) == [1, 2])
+
+        // The prelude's three functions come first, then `a`, which has no declaration.
+        #expect(ownFunctions(of: program).map(\.index) == [4, 5])
+        #expect(ownFunctions(of: program).filter { program.bodies[$0] != nil }.map(\.index) == [4, 5])
     }
 
     @Test func `a use of a parameter whose type failed taints the body`() {

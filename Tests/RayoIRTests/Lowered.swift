@@ -26,10 +26,13 @@ func expectLowering(
 }
 
 extension IRModule {
-    /// The body of the function whose ID is at `index`.
+    /// The body of the function at `index` among those that the module declares, leaving out its prelude's.
     func body(at index: Int) -> IRBody {
         // A test asks only for the body of a function its source writes, which has one.
-        guard let body = bodies[FunctionID(index: index)] else { preconditionFailure("function \(index) has no body") }
+        let id = functions.ids(listingFirst: name)[index]
+        guard let body = bodies[id] else {
+            preconditionFailure("function \(index) has no body")
+        }
         return body
     }
 

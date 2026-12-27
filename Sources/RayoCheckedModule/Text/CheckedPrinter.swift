@@ -43,7 +43,7 @@ public struct CheckedPrinter: ~Copyable {
         if let main = program.product.main {
             lines += ["main \(quoted(program.functions[main].qualifiedName))", ""]
         }
-        for id in program.functions.ids {
+        for id in program.functions.ids(listingFirst: program.name) {
             writeFunction(id)
         }
 

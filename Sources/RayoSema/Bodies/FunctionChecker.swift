@@ -13,13 +13,9 @@ struct FunctionChecker {
     /// What is known of each body so far.
     private let bodies = FunctionBodies()
 
-    /// A checker of the bodies of `module`, which see the declarations of `prelude` too, reporting into `errors`.
-    init(
-        of module: borrowing DeclaredModule,
-        beside prelude: borrowing ExportedDeclarations,
-        reporting errors: consuming ErrorList,
-    ) {
-        self.module = module.seeing(prelude, reporting: errors)
+    /// A checker of the bodies of `module`, reporting into `errors`.
+    init(of module: consuming DeclaredModule, reporting errors: consuming ErrorList) {
+        self.module = module
         self.errors = errors
     }
 
@@ -39,11 +35,26 @@ struct FunctionChecker {
     /// What the module gives another that sees it, whose calls can't ask this checker for a result type that a body
     /// gives.
     func exportedDeclarations() -> ExportedDeclarations {
-        ExportedDeclarations(
-            functions: module.calledByName.compactMap { resolved(module[$0].signature) },
+        // Give the functions whose result types are known, and the names of the rest.
+        var failed = module.declarations.failedFunctions
+        var functions: [Signature] = []
+        for id in module.calledByName {
+            let signature = module[id].signature
+            if let known = resolved(signature) {
+                functions.append(known)
+            } else {
+                failed.insert(signature.name)
+            }
+        }
+
+        // Give the members of its types alike, and the ID its last function leaves off at.
+        return ExportedDeclarations(
+            functions: functions,
+            failedFunctions: failed,
             members: module.declarations.members.mapValues { $0.resolved(by: resolved) },
             primaryInitializers: module.declarations.primaryInitializers,
             cFunctions: module.cFunctions,
+            nextFunctionIndex: module.nextFunctionIndex,
         )
     }
 
@@ -51,7 +62,7 @@ struct FunctionChecker {
     /// declaration failed.
     private func resolved(_ signature: consuming Signature) -> Signature? {
         // A function that failed has no result type a call could use.
-        guard !signature.hasFailed, case .callee(.function(let id)) = signature.target,
+        guard case .callee(.function(let id)) = signature.target, !module.hasFailed(id),
               let result = body(of: id).result else {
             return nil
         }
