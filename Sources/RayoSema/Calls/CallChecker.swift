@@ -135,9 +135,9 @@ struct CallChecker {
     ) -> CheckedExpr? {
         switch initializers {
         // A struct's primary initializer is made from its fields' values.
-        case .primary(let id, let fields):
+        case .primary(let id, let structure):
             InitializerChecker(expressions: expressions)
-                .checkCall(making: id, of: fields, passing: arguments, in: range)
+                .checkCall(making: id, declaredAs: structure, passing: arguments, in: range)
 
         // Any other initializers are the call's candidates.
         case .overloads(let candidates):

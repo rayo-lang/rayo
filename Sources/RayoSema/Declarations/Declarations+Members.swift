@@ -34,7 +34,7 @@ extension Declarations {
         // Find the initializers by the kind of the type. An enum has none, and no call makes a pointer.
         switch type {
         case .named(.structure(let id)):
-            return types.structure(type).map { .initializers(.primary(id, fields: $0.fields)) }
+            return types.structure(type).map { .initializers(.primary(id, $0)) }
         case .array(let count, let element):
             return .initializers(.overloads([Signature(fillingArrayOf: count, element)]))
         case .pointer:
@@ -67,15 +67,12 @@ extension Declarations {
     /// The field called `name` of the struct `id`. An enum has none.
     private func field(named name: borrowing String, of id: borrowing StructID) -> InstanceMember? {
         // An enum holds the payloads of its cases, which only a match reaches.
-        guard let fields = types.structure(.named(.structure(copy id)))?.fields else {
+        guard let structure = types.structure(.named(.structure(copy id))) else {
             return nil
         }
 
         // Find the field by the name it declares.
-        for index in fields.indices where fields[index].name == copy name {
-            return .field(index: index, fields[index])
-        }
-        return nil
+        return structure.fieldIndex(named: name).map { .field(index: $0, structure.fields[$0]) }
     }
 
     /// The member called `name` of a pointer to a value of `pointee`: its `pointee` or one of its methods, which a

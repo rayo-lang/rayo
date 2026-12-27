@@ -41,18 +41,19 @@ struct InitializerChecker {
 
     private var errors: BodyErrors { expressions.errors }
 
-    /// Checks a call that makes the struct `id`, which declares `fields`, such as `Enemy(hp: 100, armor: 5)`, and
+    /// Checks a call that makes the struct `id`, declared as `structure`, such as `Enemy(hp: 100, armor: 5)`, and
     /// returns the checked call, or nil when it has a mistake, which is reported. Each argument is matched to the field
     /// it gives a value for, so that an error about it names the field. Every argument is checked, even when the call
     /// as a whole doesn't fit.
     func checkCall(
         making id: borrowing StructID,
-        of fields: borrowing [Field],
+        declaredAs structure: borrowing StructType,
         passing arguments: borrowing [CallArgument],
         in range: borrowing SourceLocation,
     ) -> CheckedExpr? {
         // Match each argument to its field, and check its value against the field's type.
-        let given = fieldsGiven(by: arguments, among: fields, of: id)
+        let fields = structure.fields
+        let given = fieldsGiven(by: arguments, of: id, declaredAs: structure)
         let values = values(of: arguments, givenTo: given, among: fields, of: id)
         let hasEveryField = reportLeftOut(of: fields, given: given, in: range)
         let isInOrder = reportOutOfOrder(given, by: arguments, among: fields)
@@ -74,15 +75,15 @@ struct InitializerChecker {
     /// field, or a field an earlier argument gave already, and an argument whose label isn't its field's name.
     private func fieldsGiven(
         by arguments: borrowing [CallArgument],
-        among fields: borrowing [Field],
         of id: borrowing StructID,
+        declaredAs structure: borrowing StructType,
     ) -> [GivenField] {
         // Give each argument whose label names a field that field, unless an argument before it gave the field.
         var given: [GivenField?] = Array(repeating: nil, count: arguments.count)
         var taken: Set<Int> = []
         for (index, argument) in arguments.enumerated() {
             // An argument without a label, or with one that names no field, is matched below.
-            guard let label = argument.label, let field = fields.firstIndex(where: { $0.name == label }) else {
+            guard let label = argument.label, let field = structure.fieldIndex(named: label) else {
                 continue
             }
 
@@ -101,14 +102,14 @@ struct InitializerChecker {
         // of one, is the mistake.
         for (index, argument) in arguments.enumerated() where given[index] == nil {
             // An argument with no field left at its place gives none, which is reported.
-            guard index < fields.count, taken.insert(index).inserted else {
+            guard index < structure.fields.count, taken.insert(index).inserted else {
                 reportNoField(for: argument, of: id)
                 given[index] = GivenField.noField
                 continue
             }
 
             // Report the label, which isn't the field's.
-            let expected = ArgumentLabel(fields[index].name)
+            let expected = ArgumentLabel(structure.fields[index].name)
             let found = ArgumentLabel(argument.label)
             errors.report(.argumentLabel(expected: expected, found: found), at: argument.location)
             given[index] = .mislabeled(index)

@@ -9,7 +9,7 @@ enum TypeMember {
     enum Initializers {
         /// A struct's primary initializer, which takes the value of each of its fields labeled by the field's name, in
         /// the struct's order.
-        case primary(StructID, fields: [Field])
+        case primary(StructID, StructType)
         /// Initializers among which a call chooses by its arguments' labels and types.
         case overloads([Signature])
     }
