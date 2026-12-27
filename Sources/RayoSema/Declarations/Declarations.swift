@@ -15,6 +15,8 @@ struct Declarations {
     private(set) var primaryInitializers: [StructID: Signature] = [:]
     /// The names of the functions whose declarations failed, whose uses report nothing more.
     private var failedFunctions: Set<String> = []
+    /// The functions that fail though each of their types is known, as a second C function of one symbol does.
+    private var rejectedFunctions: Set<FunctionID> = []
 
     /// The module's types of every kind.
     var types: NamedTypes {
@@ -73,13 +75,28 @@ struct Declarations {
         failedFunctions.insert(name)
     }
 
+    /// Declares the function of `signature` as one that fails, which was reported. The checked program holds no
+    /// declaration of it, and the uses of its name report nothing more.
+    mutating func reject(_ signature: borrowing Signature) {
+        guard case .callee(.function(let id)) = signature.target else {
+            preconditionFailure("a built-in's declaration can't fail")
+        }
+        rejectedFunctions.insert(id)
+        declareFailedFunction(named: signature.name)
+    }
+
+    /// Whether the function `id`, which `signature` declares, failed: a type of its signature did, or it was rejected.
+    func hasFailed(_ id: borrowing FunctionID, declaredAs signature: borrowing Signature) -> Bool {
+        rejectedFunctions.contains(copy id) || signature.hasFailed
+    }
+
     /// Whether the declaration of a function called `name` failed.
     func hasFailedFunction(named name: String) -> Bool {
         failedFunctions.contains(name)
     }
 
-    /// Declares `name` as the name of a function or an enum case whose declaration failed in the body of the struct or
-    /// enum `id`, whose uses report nothing more.
+    /// Declares `name` as the name of a member whose declaration failed in the body of the struct or enum `id`, whose
+    /// uses report nothing more.
     mutating func declareFailedMember(named name: consuming String, of id: consuming StructID) {
         members[id, default: DeclaredMembers()].declareFailed(named: name)
     }

@@ -146,8 +146,8 @@ struct StructChecker {
         return declared
     }
 
-    /// Checks the fields and members of one struct, `id` where it has an ID, and returns what checking its fields
-    /// found, and whether each has a name of its own.
+    /// Checks the fields of one struct, `id` where it has an ID, and returns what checking them found, and whether each
+    /// has a name of its own.
     private func checkStruct(
         _ type: borrowing StructDecl,
         id: borrowing StructID?,
@@ -168,20 +168,16 @@ struct StructChecker {
             let value = HeldValue(writtenType: field.type, type: type)
             fields.append(CheckedField(name: field.name, kind: kind(of: field), value: value))
         }
-
-        // Report the members that rayoc doesn't support.
-        reportMembers(type.members)
         return (.structure(fields), hasValidNames)
     }
 
-    /// Checks the cases and members of one enum, `id` where it has an ID, and returns what checking its cases found,
-    /// and whether each has a name of its own, and each value of a payload a label of its own.
+    /// Checks the cases of one enum, `id` where it has an ID, and returns what checking them found, and whether each
+    /// has a name of its own, and each value of a payload a label of its own.
     private func checkEnum(
         _ type: borrowing EnumDecl,
         id: borrowing StructID?,
     ) -> (CheckedBody, hasValidNames: Bool) {
-        // Report members and an enum without cases, which rayoc doesn't support. A case that failed is still one.
-        reportMembers(type.members)
+        // Report an enum without cases, which rayoc doesn't support. A case that failed is still one.
         if type.cases.isEmpty, type.failedCases.isEmpty {
             errors.report(.unsupportedEmptyEnum, at: type.identifier.location)
         }
@@ -235,24 +231,6 @@ struct StructChecker {
             return nil
         }
         return type
-    }
-
-    /// Reports each of `members` that rayoc doesn't support, which is any but a function with a body.
-    private func reportMembers(_ members: borrowing [Declaration]) {
-        for member in copy members {
-            // A member that failed to parse was reported already.
-            if case .failed = member.kind {
-                continue
-            }
-
-            // Report any member but a function with a body, at its name.
-            if case .function(let function) = member.kind, case .body = function.implementation {
-                continue
-            }
-            if let nameRange = member.identifier?.location {
-                errors.report(.unsupportedMember, at: nameRange)
-            }
-        }
     }
 
     /// Reports `field`'s default value, if it has one, since rayoc doesn't support a field's default.

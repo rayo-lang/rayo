@@ -212,8 +212,8 @@ struct ExpressionChecker {
         of base: consuming Expr,
         in location: consuming SourceLocation,
     ) -> CheckedValue? {
-        // A case of an enum settles toward the enum that the base names.
-        if let type = enumType(ofCase: identifier.text, on: base) {
+        // A case, or a member that failed, settles toward the type that the base names.
+        if let type = type(ofCase: identifier.text, on: base) {
             let reference = ImplicitMember(
                 name: identifier.text,
                 nameRange: identifier.location,
@@ -622,7 +622,7 @@ struct ExpressionChecker {
         switch expr.unparenthesized.kind {
         // A member names a field of the place its base names, or a value property, whose value a temporary holds.
         case .name(.explicit(let base), let identifier):
-            if enumType(ofCase: identifier.text, on: base) != nil {
+            if type(ofCase: identifier.text, on: base) != nil {
                 root(expr)
             } else {
                 memberPlace(
@@ -668,15 +668,16 @@ struct ExpressionChecker {
         return (CheckedPlace(root: .temporary(held)), held.type)
     }
 
-    /// The enum that `base` names, where `name` is one of its cases, or may be one that failed to parse. A qualified
-    /// case such as `State.idle` produces a value even when it starts a longer expression.
-    private func enumType(ofCase name: borrowing String, on base: borrowing Expr) -> RayoType? {
-        // Only an enum has cases.
-        guard let type = names.type(namedBy: base), module.declarations.types.enumeration(type) != nil else {
+    /// The type that `base` names, where `name` is one of its cases, or the name of a member of it that failed, which
+    /// may have been one. A qualified case such as `State.idle` produces a value even when it starts a longer
+    /// expression.
+    private func type(ofCase name: borrowing String, on base: borrowing Expr) -> RayoType? {
+        // Only a type has cases.
+        guard let type = names.type(namedBy: base) else {
             return nil
         }
 
-        // Find what the enum has of the name.
+        // Find what the type has of the name.
         return switch module.declarations.typeMember(named: name, of: type) {
         case .statics(let statics)?:
             statics.enumCase == nil ? nil : type

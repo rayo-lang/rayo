@@ -143,10 +143,8 @@ struct ExternFunctionTests {
         ])
     }
 
-    // The checked program declares the C symbol once, by the C function that wasn't rejected, which `main` reaches. A
-    // call of the rejected function taints the body it lies in. Where the kept function is std's, `main` reaches it
-    // through `magnitude`, and calls the rejected one through `f`, so only `f`'s body is tainted. `f` writes its
-    // result, so `main` still knows the type of its call, and keeps its body.
+    // The checked program declares the C symbol once, by the C function that wasn't rejected. `f` writes its result, so
+    // `main` still knows the type of its call.
     @Test(arguments: [
         (cAbsWithCaller, "extern(c) func abs(_ n: CLongLong) -> CLongLong\nfunc f() -> CInt { unsafe abs(-7) }",
          "print(Int(f()))\nprint(Int(magnitude(-7)))", "std.abs(_: Int32)"),
@@ -160,8 +158,8 @@ struct ExternFunctionTests {
         let source = parseSource(program(declarations, main: main)).file
         let checked = Checker.check(.init([source]), seeing: .init([prelude], named: .std), for: target)
         #expect(checked.diagnostics.count == 1)
-        let executable = checked.module.withoutUnreachedFunctions()
-        let declared = executable.functions.ids.map { executable.functions[$0] }
+        let functions = checked.module.functions
+        let declared = functions.ids.map { functions[$0] }
         let cFunctions = declared.filter { if case .external = $0.kind { true } else { false } }
         #expect(cFunctions.map(\.qualifiedName) == [kept])
     }

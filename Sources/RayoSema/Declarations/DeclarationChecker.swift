@@ -22,9 +22,6 @@ struct DeclarationChecker: ~Copyable {
     private(set) var main: FunctionID?
     /// The C functions declared so far, by name, each of which is a C symbol.
     private(set) var cFunctions: [String: CFunction] = [:]
-    /// The C functions reported for a C symbol that another C function declares, or for the name `_`, which is no
-    /// symbol. They fail, so the checked program declares each symbol once.
-    private(set) var rejectedCFunctions: Set<FunctionID> = []
 
     /// Declares every function of the module whose types are `types`, which are laid out before any function is
     /// declared, since a signature's types must be. Numbers the functions from `firstFunction` on.
@@ -163,8 +160,9 @@ struct DeclarationChecker: ~Copyable {
                 main = main ?? id
             case .structure,
                 .enumeration:
-                // A type that can't be laid out has no value to call a method on.
+                // A type that can't be laid out has no value to call a method on, so it declares no member.
                 guard case .structure(let id)? = typeID, !declarations.types.hasFailed(named: id.name) else {
+                    declareMembers(of: declaration, in: nil)
                     continue
                 }
                 declareMembers(of: declaration, in: id)
@@ -174,28 +172,39 @@ struct DeclarationChecker: ~Copyable {
         }
     }
 
-    /// Declares the static functions and methods in the body of `declaration`, which declares the struct `id`, and the
-    /// names of the functions and cases that failed to parse there.
-    private mutating func declareMembers(of declaration: borrowing Declaration, in id: borrowing StructID) {
-        // Declare each function with a Rayo body.
-        let members = declaration.members.lazy.map(\.kind)
-        for case .function(let member) in members {
-            guard case .body = member.implementation else {
-                continue
-            }
-            _ = declareWritten(member, in: namespace(of: member, in: copy id))
-        }
+    /// Declares the static functions and methods in the body of `declaration`, and the names of the members that fail
+    /// there, as members of the struct or enum `id`. Reports each member of a kind that a type's body can't hold, also
+    /// where the type has no ID to declare members of.
+    private mutating func declareMembers(of declaration: borrowing Declaration, in id: borrowing StructID?) {
+        // Declare each member by its kind.
+        let id = copy id
+        for member in declaration.members {
+            switch member.kind {
+            // A function needs a Rayo body.
+            case .function(let function):
+                guard case .body = function.implementation else {
+                    refuseMember(member, of: id)
+                    continue
+                }
+                if let id {
+                    _ = declareWritten(function, in: namespace(of: function, in: id))
+                }
 
-        // A function of the body that failed to parse might have been the one a call means.
-        for case .failed(let member) in members {
-            guard member.kind == .function, let identifier = member.identifier else {
-                continue
+            // A type can't be declared inside another.
+            case .structure,
+                .enumeration:
+                refuseMember(member, of: id)
+
+            // A member that failed to parse might have been the one a use means.
+            case .failed(let failed):
+                if let id, let identifier = failed.identifier {
+                    declareFailedMember(identifier, of: id)
+                }
             }
-            declareFailedMember(identifier, of: id)
         }
 
         // So might a case.
-        guard case .enumeration(let type) = declaration.kind else {
+        guard let id, case .enumeration(let type) = declaration.kind else {
             return
         }
         for identifier in type.failedCases.compactMap(\.self) {
@@ -203,7 +212,22 @@ struct DeclarationChecker: ~Copyable {
         }
     }
 
-    /// Declares `identifier` as the name of a function or a case that failed to parse in the body of the type `id`,
+    /// Reports `member`, of a kind that a type's body can't hold, at its name, and declares the name as failed in the
+    /// type `id`, where there is one, so its uses report nothing more.
+    private mutating func refuseMember(_ member: borrowing Declaration, of id: borrowing StructID?) {
+        // Report the member at its name.
+        guard let identifier = member.identifier else {
+            return
+        }
+        errors.report(.unsupportedMember, at: identifier.location)
+
+        // Declare its name.
+        if let id = copy id {
+            declarations.declareFailedMember(named: identifier.text, of: id)
+        }
+    }
+
+    /// Declares `identifier` as the name of a member that failed to parse in the body of the type `id`,
     /// so its uses report nothing more. Reports the name `_`, which declares nothing.
     private mutating func declareFailedMember(_ identifier: borrowing Identifier, of id: borrowing StructID) {
         guard errors.isNaming(identifier.text, at: identifier.location) else {
@@ -397,14 +421,15 @@ struct DeclarationChecker: ~Copyable {
 
         // A C function named `_` fails, since it names no C symbol.
         guard isNamed else {
-            rejectedCFunctions.insert(id)
+            declarations.reject(signature)
             return
         }
 
-        // A C function whose name another has already is reported, and fails, so no call reaches it.
+        // A C function whose name another has already is reported, and fails, so the checked program declares each
+        // symbol once.
         guard cFunctions[function.name] == nil else {
             errors.report(.cSymbolDeclaredTwice(name: function.name), at: function.identifier.location)
-            rejectedCFunctions.insert(id)
+            declarations.reject(signature)
             return
         }
 

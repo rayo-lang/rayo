@@ -37,15 +37,15 @@ extension ImplicitMember: TypeWaitingValue {
     var defaultType: RayoType? { nil }
 
     /// What the member's name finds among the members of `type`, or nil where `type` has none of the name, or where a
-    /// member of it can't be written without the type's name.
+    /// member of it can't be written without the type's name. One that failed is found in any type, since its error was
+    /// reported.
     fileprivate func found(in type: borrowing RayoType, among declarations: borrowing Declarations) -> TypeMember? {
-        // Any other type takes no member without its name.
-        guard Self.isSupported(in: type, among: declarations) else {
-            return nil
+        switch declarations.typeMember(named: name, of: copy type) {
+        case .failed?:
+            .failed
+        case let member:
+            Self.isSupported(in: type, among: declarations) ? member : nil
         }
-
-        // Look among the type's own members.
-        return declarations.typeMember(named: name, of: copy type)
     }
 
     /// Whether the member, or one that an argument names, may be one that failed.
@@ -124,15 +124,9 @@ private struct ImplicitMemberChecker {
             return failed(member, reporting: .implicitMemberWithoutType(name: member.name), at: member.nameRange)
         }
 
-        // Only an enum or an array has members that can be written without naming the type.
-        guard ImplicitMember.isSupported(in: type, among: expressions.module.declarations) else {
-            let code = ErrorCode.unsupportedImplicitMember(type: expressions.typeName(of: type))
-            return failed(member, reporting: code, at: member.nameRange)
-        }
-
         // Make a value by what the name finds.
         switch member.found(in: type, among: expressions.module.declarations) {
-        // A member that failed to parse was reported there, so its use fails, tainting its body.
+        // A member that failed was reported there, so its use fails, tainting its body.
         case .failed?:
             errors.bodies.taint()
             expressions.reportSettlingErrors(of: member.argumentValues)
@@ -149,7 +143,7 @@ private struct ImplicitMemberChecker {
             }
             return value(of: enumCase, namedBy: member)
 
-        // The type has no member of the name.
+        // The type has no member of the name, or none that can be written without naming the type.
         case nil:
             return missing(member, in: type)
         }
@@ -173,8 +167,13 @@ private struct ImplicitMemberChecker {
 
     /// Reports that `type` has no member that `member` may name, and returns nil.
     private func missing(_ member: borrowing ImplicitMember, in type: borrowing RayoType) -> CheckedExpr? {
-        // Name the member and the type in the error.
-        let code = ErrorCode.noSuchMember(type: expressions.typeName(of: copy type), name: member.name)
+        // Only an enum or an array has members that can be written without naming the type.
+        let typeName = expressions.typeName(of: copy type)
+        let code: ErrorCode = if ImplicitMember.isSupported(in: type, among: expressions.module.declarations) {
+            .noSuchMember(type: typeName, name: member.name)
+        } else {
+            .unsupportedImplicitMember(type: typeName)
+        }
         return failed(member, reporting: code, at: member.nameRange)
     }
 

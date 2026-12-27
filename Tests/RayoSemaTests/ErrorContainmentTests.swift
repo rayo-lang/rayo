@@ -79,6 +79,41 @@ struct ErrorContainmentTests {
         #expect(checked(source).mainHasBody == false)
     }
 
+    @Test(arguments: [
+        // A member of a kind that a type's body can't hold yet.
+        ("s.f()", "extern(c) func f()", ErrorCode.unsupportedMember),
+        ("S.f()", "extern(c) func f()", .unsupportedMember),
+        ("_ = S.T(a: 1)", "struct T(var a: Int)", .unsupportedMember),
+        ("_ = S.T.a", "enum T { case a }", .unsupportedMember),
+        // One of such a kind that failed to parse too.
+        ("s.f(1)", "extern(c) func f(a: )", .missingType(found: .token(")"))),
+        ("_ = S.T(a: 1)", "struct T(var a: )", .missingType(found: .token(")"))),
+    ])
+    func `a use of a member that a type's body can't hold reports nothing more, and taints the body`(
+        use: String,
+        member: String,
+        expected: ErrorCode,
+    ) {
+        // Declare the member in a struct and in an enum.
+        let body = "func f(_ s: &S) {}\nfunc main() {\n    let s = make()\n    \(use)\n}\n"
+        let inStruct = checked(body + "func make() -> S { S() }\nstruct S {\n    \(member)\n}")
+        let inEnum = checked(body + "func make() -> S { .only }\nenum S {\n    case only\n    \(member)\n}")
+
+        // Only the member itself is reported.
+        #expect(inStruct.errors == [expected])
+        #expect(inStruct.mainHasBody == false)
+        #expect(inEnum.errors == [expected])
+        #expect(inEnum.mainHasBody == false)
+    }
+
+    @Test(arguments: ["unsafe broken(1)", "unsafe broken()", "unsafe broken(true)", "_ = unsafe broken(1) + 1"])
+    func `a call of a C function declared twice reports nothing more, and taints its caller`(call: String) {
+        let declarations = "extern(c) func broken()\nextern(c) func broken(_ n: Int) -> Int"
+        let reported = checked("func main() {\n    \(call)\n}\n" + declarations)
+        #expect(reported.errors == [.cSymbolDeclaredTwice(name: "broken")])
+        #expect(reported.mainHasBody == false)
+    }
+
     @Test func `a call to a method whose result is too large for the stack fails, and taints its caller`() {
         let source = """
             func main() { _ = S(a: 1).f() }
