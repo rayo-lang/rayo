@@ -1,6 +1,9 @@
 import Testing
 import RayoDiagnostics
 
+/// A call that makes a struct of twelve fields, `a0` to `a11`.
+private let manyFieldsCall = "Many(\((0..<12).map { "a\($0): \($0)" }.joined(separator: ", ")))"
+
 struct StructTests {
     @Test(arguments: [
         ("let i: Int = copy s", ErrorCode.typeMismatch(expected: "Int", found: "S")),
@@ -239,6 +242,19 @@ struct StructInitializerTests {
         let reported = diagnostics(source)
         #expect(reported.map(\.code) == expected)
         #expect(coveredText(reported, in: source) == covered)
+    }
+
+    @Test(arguments: [
+        ("let s = \(manyFieldsCall)\nprint(s.a0 + s.a11)", [ErrorCode]()),
+        ("let s = \(manyFieldsCall)\nprint(s.a12)", [.noSuchField(type: "Many", field: "a12")]),
+        ("_ = \(manyFieldsCall.replacing("a11:", with: "a12:"))",
+         [.argumentLabel(expected: .label("a11"), found: .label("a12"))]),
+        ("_ = \(manyFieldsCall.replacing("a11:", with: "a10:"))",
+         [.fieldLeftOut(field: "a11"), .fieldGivenTwice(field: "a10")]),
+    ])
+    func `a name finds a field of a struct of many, or none`(body: String, expected: [ErrorCode]) {
+        let fields = (0..<12).map { "var a\($0): Int" }.joined(separator: ", ")
+        #expect(errors("func main() {\n\(body)\n}\nstruct Many(\(fields))") == expected)
     }
 
     @Test func `a field's error is reported once, and a call that makes its struct reports only its arguments'`() {
