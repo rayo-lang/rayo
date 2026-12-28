@@ -44,7 +44,8 @@ struct SubjectHolder {
         case .let,
             .var,
             .ownedPart,
-            .parameter:
+            .parameter,
+            .deinitSelf:
             .move
         }
 

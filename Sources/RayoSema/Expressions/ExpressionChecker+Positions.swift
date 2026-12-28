@@ -128,7 +128,8 @@ extension ExpressionChecker {
         }
 
         // Any other is reported with the part.
-        let cause = MoveOnlyCause(path: part.path, type: typeName(of: .named(.structure(part.type))))
+        let blamed = typeName(of: .named(.structure(part.type)))
+        let cause = MoveOnlyCause(path: part.path, type: blamed, reason: part.reason)
         errors.report(.copyOfMoveOnly(type: typeName(of: copy type), cause: cause), at: copy range)
         return false
     }

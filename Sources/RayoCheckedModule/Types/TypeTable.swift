@@ -9,16 +9,20 @@ internal import Synchronization
 public struct TypeTable: Equatable, Sendable {
     /// The structs and enums, indexed by `StructID`, nil for one whose declaration failed.
     private let entries: [NamedType?]
+    /// Whether some struct or enum declares a `deinit`. Where none does, no value of the program has anything to
+    /// destroy, and no stage does any work to find out what.
+    public let declareDeinits: Bool
     /// What was worked out for each entry so far, which every copy of the table shares.
     private let known = KnownTypes()
 
     /// The table of `structs` alone, each of which checked, so none contains itself, indexed by `StructID`.
     public init(structs: consuming [StructType]) {
-        entries = structs.map(NamedType.structure)
+        self.init(entries: structs.map(NamedType.structure))
     }
 
     /// The table of `entries`, indexed by `StructID`, nil for each struct or enum whose declaration failed.
     public init(entries: consuming [NamedType?]) {
+        declareDeinits = entries.contains { $0?.declaresDeinit ?? false }
         self.entries = entries
     }
 
@@ -93,7 +97,7 @@ public struct TypeTable: Equatable, Sendable {
     }
 
     /// How code may copy a value of `type`. Scalars, pointers and copyable enums without payloads are copied with
-    /// nothing written. A type that lists `~Copyable`, or holds a value of one that does, is move-only.
+    /// nothing written. A type that lists `~Copyable`, declares a `deinit`, or holds a move-only value is move-only.
     public func copyability(of type: borrowing RayoType) -> Copyability {
         switch type {
         case .scalar, .pointer:
@@ -118,7 +122,7 @@ public struct TypeTable: Equatable, Sendable {
         // Neither kind holds itself by value, so the recursion through what it holds ends. A type whose declaration
         // failed was reported, and keeps nothing that holds it from being copied.
         let copyability: Copyability = switch entries[id.index] {
-        case let type? where type.optsOutOfCopying || type.heldTypes.contains { self.copyability(of: $0) == .moveOnly }:
+        case let type? where type.moveOnlyReason != nil || type.heldTypes.contains { isMoveOnly($0) }:
             .moveOnly
         case .enumeration(let enumeration) where !enumeration.hasPayload:
             .implicit
@@ -133,14 +137,19 @@ public struct TypeTable: Equatable, Sendable {
         return copyability
     }
 
+    /// Whether no value of `type` is ever copied.
+    private func isMoveOnly(_ type: borrowing RayoType) -> Bool {
+        copyability(of: type) == .moveOnly
+    }
+
     /// The first part of a value of `type` that is move-only by its own type's declaration, or nil where `type` is
     /// copyable.
     public func moveOnlyPart(of type: borrowing RayoType) -> MoveOnlyPart? {
-        guard copyability(of: type) == .moveOnly else {
+        guard isMoveOnly(type) else {
             return nil
         }
 
-        // Go into the first move-only value held at each level, down to a type that opts out itself.
+        // Go into the first move-only value held at each level, down to a type that is move-only by itself.
         var path = PartPath()
         var part = copy type
         while true {
@@ -149,8 +158,8 @@ public struct TypeTable: Equatable, Sendable {
                 path.append(.element)
                 part = element
             case .named(.structure(let id)):
-                guard !self[id].optsOutOfCopying else {
-                    return MoveOnlyPart(path: path, type: id)
+                if let reason = self[id].moveOnlyReason {
+                    return MoveOnlyPart(path: path, type: id, reason: reason)
                 }
                 part = enterMoveOnlyPart(of: self[id], along: &path)
             case .scalar, .pointer, .void:
@@ -165,14 +174,14 @@ public struct TypeTable: Equatable, Sendable {
         switch type {
         // A struct names each of its fields.
         case .structure(let structure):
-            for field in structure.fields where copyability(of: field.type) == .moveOnly {
+            for field in structure.fields where isMoveOnly(field.type) {
                 path.append(.named(field.name))
                 return field.type
             }
         // An enum names each of its cases, and labels some of the values that they hold.
         case .enumeration(let enumeration):
             for item in enumeration.cases {
-                for value in item.payload where copyability(of: value.type) == .moveOnly {
+                for value in item.payload where isMoveOnly(value.type) {
                     path.append(.payload(ofCase: item.name))
                     if let label = value.label {
                         path.append(.named(label))
@@ -181,7 +190,73 @@ public struct TypeTable: Equatable, Sendable {
                 }
             }
         }
-        preconditionFailure("'\(type.name)' is move-only, and doesn't opt out itself, so it holds a move-only value")
+        preconditionFailure("'\(type.name)' is move-only, and not by itself, so it holds a move-only value")
+    }
+
+    /// Whether destroying a value of `type` runs a `deinit`: its own type's, or that of a type it holds by value at any
+    /// depth. A pointer owns nothing, so destroying one runs none.
+    public func needsDestroying(_ type: borrowing RayoType) -> Bool {
+        guard declareDeinits else {
+            return false
+        }
+        return switch type {
+        case .scalar,
+            .pointer,
+            .void:
+            false
+        // An array of no elements holds nothing to destroy.
+        case .array(let count, let element):
+            count > 0 && needsDestroying(element)
+        case .named(.structure(let id)):
+            needsDestroying(id)
+        }
+    }
+
+    /// Whether destroying a value of the struct or enum `id` runs a `deinit`. The first ask works it out.
+    private func needsDestroying(_ id: borrowing StructID) -> Bool {
+        // A type asked for already keeps its answer.
+        let id = copy id
+        if let needsDestroying = known.destroying.withLock({ $0[id] }) {
+            return needsDestroying
+        }
+
+        // A type whose declaration failed holds nothing that a checked body reaches.
+        let needsDestroying = if let type = entries[id.index] {
+            type.declaresDeinit || type.heldTypes.contains { self.needsDestroying($0) }
+        } else {
+            false
+        }
+
+        // Two threads that ask for one type at once work out the same answer, so either may keep it.
+        known.destroying.withLock { $0[id] = needsDestroying }
+        return needsDestroying
+    }
+
+    /// The struct or enum that destroying a value of `type` destroys, the element of an array included, or nil where
+    /// that runs no `deinit`.
+    func destroyedType(in type: borrowing RayoType) -> StructID? {
+        guard needsDestroying(type) else {
+            return nil
+        }
+        return switch type {
+        case .array(_, let element):
+            destroyedType(in: element)
+        case .named(.structure(let id)):
+            id
+        case .scalar,
+            .pointer,
+            .void:
+            nil
+        }
+    }
+
+    /// The structs and enums whose values are destroyed with a value of the one at `index`, which holds them itself.
+    /// One whose declaration failed holds none.
+    func typesDestroyed(withValueOf index: borrowing Int) -> [StructID] {
+        guard declareDeinits, let type = entries[copy index] else {
+            return []
+        }
+        return type.heldTypes.compactMap { destroyedType(in: $0) }
     }
 
     /// Whether a value of `type` holds a pointer, whole or in a part, through which code given the value may change
@@ -302,4 +377,6 @@ private final class KnownTypes: Sendable {
     let pointerHolding = Mutex<[StructID: Bool]>([:])
     /// How code may copy a value of each.
     let copyabilities = Mutex<[StructID: Copyability]>([:])
+    /// Whether destroying a value of each runs a `deinit`.
+    let destroying = Mutex<[StructID: Bool]>([:])
 }

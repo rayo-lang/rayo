@@ -70,9 +70,10 @@ public enum IRLocal: Equatable, Sendable {
 
     /// The convention of the parameter the local is, or nil where it is no parameter.
     public var parameterConvention: ParameterConvention? {
-        guard case .source(_, .parameter(let convention), _, _) = self else {
+        // A reference to a place is no parameter.
+        guard case .source(_, let kind, _, _) = self else {
             return nil
         }
-        return convention
+        return kind.parameterConvention
     }
 }

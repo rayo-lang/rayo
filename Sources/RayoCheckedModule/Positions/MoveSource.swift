@@ -36,7 +36,8 @@ public struct MoveSource {
             .local(.let),
             .local(.var),
             .local(.ownedPart),
-            .local(.parameter(.owned)):
+            .local(.parameter(.owned)),
+            .local(.deinitSelf):
             true
         // Borrowing a place for change still leaves the value with its owner.
         case .local(.refLet),

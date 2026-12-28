@@ -109,8 +109,9 @@ enum MoveChecker {
                 ?? .moveFromReference(name: local, remedy: remedy)
         case .let,
             .var,
-            .ownedPart:
-            preconditionFailure("a 'let' or a 'var' owns its value")
+            .ownedPart,
+            .deinitSelf:
+            preconditionFailure("a local that owns its value gives it up")
         }
     }
 

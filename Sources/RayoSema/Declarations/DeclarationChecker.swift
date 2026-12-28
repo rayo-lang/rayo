@@ -178,12 +178,13 @@ struct DeclarationChecker: ~Copyable {
         }
     }
 
-    /// Declares the static functions and methods in the body of `declaration`, and the names of the members that fail
-    /// there, as members of the struct or enum `id`. Reports each member of a kind that a type's body can't hold, also
-    /// where the type has no ID to declare members of.
+    /// Declares the static functions, methods and `deinit` in the body of `declaration`, and the names of the members
+    /// that fail there, as members of the struct or enum `id`. Reports each member of a kind that a type's body can't
+    /// hold, also where the type has no ID to declare members of.
     private mutating func declareMembers(of declaration: borrowing Declaration, in id: borrowing StructID?) {
         // Declare each member by its kind.
         let id = copy id
+        var firstDeinit: DeinitDecl?
         for member in declaration.members {
             switch member.kind {
             // A function needs a Rayo body.
@@ -196,9 +197,14 @@ struct DeclarationChecker: ~Copyable {
                     _ = declareWritten(function, in: namespace(of: function, in: id))
                 }
 
-            // No type can declare a `deinit` yet.
+            // A type has one `deinit` at most, and an enum can't declare one yet.
             case .deinitializer(let deinitializer):
-                errors.report(.unsupportedMember, at: deinitializer.keyword)
+                guard case .structure = declaration.kind else {
+                    errors.report(.unsupportedMember, at: deinitializer.keyword)
+                    continue
+                }
+                declareDeinit(deinitializer, following: firstDeinit, in: id)
+                firstDeinit = firstDeinit ?? deinitializer
 
             // A type can't be declared inside another.
             case .structure,
@@ -220,6 +226,35 @@ struct DeclarationChecker: ~Copyable {
         for identifier in type.failedCases.compactMap(\.self) {
             declareFailedMember(identifier, of: id)
         }
+    }
+
+    /// Declares `deinitializer` as the `deinit` of the struct `id`, where it has an ID. Reports one that follows
+    /// another, `first`, whose body is still checked for its own errors.
+    private mutating func declareDeinit(
+        _ deinitializer: borrowing DeinitDecl,
+        following first: borrowing DeinitDecl?,
+        in id: borrowing StructID?,
+    ) {
+        // A type that can't be laid out has no value to destroy.
+        guard let id = copy id else {
+            return
+        }
+
+        // Point to the first one.
+        if let first = copy first {
+            let note = Diagnostic.Note(.firstDeclaration, at: first.keyword)
+            errors.report(.deinitDeclaredTwice(type: id.name), at: deinitializer.keyword, notes: [note])
+        }
+
+        // Declare it as a function that takes the value being destroyed, which no call reaches.
+        let signature = Signature(
+            ownName: Keyword.deinit.rawValue,
+            target: .callee(.function(nextID)),
+            parameters: [],
+            result: .type(.void),
+            namespace: .deinitializer(of: id),
+        )
+        functions.append(DeclaredFunction(signature: signature, kind: .deinitializer(copy deinitializer)))
     }
 
     /// Reports `member`, of a kind that a type's body can't hold, at its name, and declares the name as failed in the
@@ -331,6 +366,8 @@ struct DeclarationChecker: ~Copyable {
             declareStatic(signature, named: function.name, of: owner, at: function.identifier.location) ? id : nil
         case .methods(let owner, _):
             declareMethod(signature, named: function.name, of: owner, at: function.identifier.location) ? id : nil
+        case .deinitializer:
+            preconditionFailure("a 'deinit' has no name to declare")
         }
     }
 

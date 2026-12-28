@@ -251,14 +251,23 @@ struct MoveOnlyCauseTests {
     }
 
     @Test func `a message about a move-only value names the type to blame and the path to it`() {
-        let whole = MoveOnlyCause(path: path([]), type: "Ticket")
-        let part = MoveOnlyCause(path: path([.named("hand"), .element]), type: "Ticket")
+        let whole = MoveOnlyCause(path: path([]), type: "Ticket", reason: .optsOut)
+        let part = MoveOnlyCause(path: path([.named("hand"), .element]), type: "Ticket", reason: .optsOut)
         #expect(ErrorCode.copyOfMoveOnly(type: "Ticket", cause: whole).message
             == "can't copy a Ticket, since it's declared '~Copyable'")
         #expect(ErrorCode.copyOfMoveOnly(type: "Hero", cause: part).message
             == "can't copy a Hero, since an element of 'hand' holds a Ticket, which is declared '~Copyable'")
         #expect(ErrorCode.listedCopyableIsMoveOnly(type: "Hero", cause: part).message
             == "Hero isn't copyable, since an element of 'hand' holds a Ticket, which is declared '~Copyable'")
+    }
+
+    @Test func `a message about a type with a 'deinit' names the 'deinit' as what makes it move-only`() {
+        let whole = MoveOnlyCause(path: path([]), type: "Torch", reason: .declaresDeinit)
+        let part = MoveOnlyCause(path: path([.named("torch")]), type: "Torch", reason: .declaresDeinit)
+        #expect(ErrorCode.copyOfMoveOnly(type: "Torch", cause: whole).message
+            == "can't copy a Torch, since it declares a 'deinit'")
+        #expect(ErrorCode.copyOfMoveOnly(type: "Hero", cause: part).message
+            == "can't copy a Hero, since 'torch' holds a Torch, which declares a 'deinit'")
     }
 
     /// The path that takes `steps`, the outermost first.

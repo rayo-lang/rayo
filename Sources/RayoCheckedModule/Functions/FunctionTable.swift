@@ -3,6 +3,8 @@
 public struct FunctionTable: Equatable, Sendable {
     /// The declarations, indexed by `FunctionID`, nil for a function whose declaration failed or that was dropped.
     private var declarations: [FunctionDeclaration?] = []
+    /// The `deinit` of each type that declares one.
+    private var deinitializers: [StructID: FunctionID] = [:]
 
     /// A table that declares no function.
     public init() {}
@@ -24,6 +26,12 @@ public struct FunctionTable: Equatable, Sendable {
         declarations.count
     }
 
+    /// The `deinit` that the type `type` declares, or nil where it declares none, or the program dropped it.
+    public func deinitializer(of type: borrowing StructID) -> FunctionID? {
+        let id = deinitializers[copy type]
+        return id.flatMap { declarations[$0.index] == nil ? nil : $0 }
+    }
+
     /// The declaration of the function `id`, which must have checked.
     public subscript(id: FunctionID) -> FunctionDeclaration {
         // A body that reaches a failed declaration is tainted, and no stage after checking sees it; one that reaches a
@@ -36,8 +44,13 @@ public struct FunctionTable: Equatable, Sendable {
 
     /// Adds `declaration` to the table, and returns its ID, which comes after every function declared before it.
     public mutating func declare(_ declaration: FunctionDeclaration) -> FunctionID {
+        // A type's `deinit` is found by its type, since no code names it.
+        let id = FunctionID(index: declarations.count)
         declarations.append(declaration)
-        return FunctionID(index: declarations.count - 1)
+        if case .deinitializer(let type) = declaration.owner {
+            deinitializers[type] = id
+        }
+        return id
     }
 
     /// Adds a function whose declaration failed to the table, and returns its ID, which comes after every function

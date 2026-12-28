@@ -12,15 +12,22 @@ private let types = """
     struct Wallet(var slots: [2 of Ticket])
     struct Pointing(var ticket: *Ticket)
     struct Point(var x: Int)
+    struct Torch(let id: Int) { deinit { print(id) } }
+    struct Pack(var torches: [2 of Torch])
+    enum Loot { case none, lit(Torch) }
     """
 
-/// The cause that blames `type`, which `steps` lead to.
-private func cause(_ steps: PartPath.Step..., blaming type: TypeName = "Ticket") -> MoveOnlyCause {
+/// The cause that blames `type`, which `steps` lead to, for `reason`.
+private func cause(
+    _ steps: PartPath.Step...,
+    blaming type: TypeName = "Ticket",
+    for reason: MoveOnlyCause.Reason = .optsOut,
+) -> MoveOnlyCause {
     var path = PartPath()
     for step in steps {
         path.append(step)
     }
-    return MoveOnlyCause(path: path, type: type)
+    return MoveOnlyCause(path: path, type: type, reason: reason)
 }
 
 /// The errors in the body of a function that takes `parameters`, beside `types`.
@@ -37,6 +44,9 @@ struct `A copy of a move-only value` {
         ("Wallet", cause(.named("slots"), .element)),
         ("[2 of Hand]", cause(.element, .named("ticket"))),
         ("Seal", cause(blaming: "Seal")),
+        ("Torch", cause(blaming: "Torch", for: .declaresDeinit)),
+        ("Pack", cause(.named("torches"), .element, blaming: "Torch", for: .declaresDeinit)),
+        ("Loot", cause(.payload(ofCase: "lit"), blaming: "Torch", for: .declaresDeinit)),
     ])
     func `is an error that names the type to blame and the path to it`(type: String, cause: MoveOnlyCause) {
         let found = errors(taking: "_ x: &\(type)", in: "_ = copy x")
