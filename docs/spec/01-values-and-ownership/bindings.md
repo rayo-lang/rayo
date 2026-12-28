@@ -396,14 +396,14 @@ var d: &any Drawable = sprite               // refers to 'sprite', and may later
 - a `var`;
 - the place a `ref var` names: a `ref var` binding, a `mutable &T` parameter, `self` in a `mutating` method, or a `for` or `when` name whose subject is a mutable reference;
 - a `for` or `when` name that owns its value, which is never assigned as a whole ([above](#for-and-when-names));
-- a parameter that owns its argument, or `self` in a `consuming` method, a `deinit` or an initializer;
+- a parameter that owns its argument, or `self` in a `consuming` method or an initializer;
 - an owned capture of a `mutating` or `consuming` closure;
 - the place a `mutable &T` refers to, reached through a changeable place or a temporary that holds the reference ([References](references.md#forwarding-through-a-reference));
 - the place a place property's `mutate` hands out of a temporary exclusive view, such as a lock guard's `value` ([below](#temporaries-are-read-only));
 - a copy the language writes back once the change ends: the copy a value property's `get` returns where its `set` takes it back ([02](../02-views-and-dependencies/place-and-value-properties.md#value-properties-get-and-set)), or an aligned temporary ([04](../04-types/structs.md#packed-structs-and-under-aligned-places));
 - a `var` field, an element, or a property with a `mutate` or a `set` ([02](../02-views-and-dependencies/place-and-value-properties.md#place-and-value-properties)), of a changeable place.
 
-**Everything else is read-only, and so is whatever is reached through it**: a `let`, a `ref let`, a `&T` parameter, `self` in a plain method, a `let` field, a `const`, a global `let` and a temporary ([below](#temporaries-are-read-only)). So is a `for` or `when` name whose subject is a shared reference, or that holds a copy, and the place any shared reference refers to. So is the place a `let` reaches through a reference it holds ([References](references.md#forwarding-through-a-reference)).
+**Everything else is read-only, and so is whatever is reached through it**: a `let`, a `ref let`, a `&T` parameter, `self` in a plain method or a `deinit`, a `let` field, a `const`, a global `let` and a temporary ([below](#temporaries-are-read-only)). So is a `for` or `when` name whose subject is a shared reference, or that holds a copy, and the place any shared reference refers to. So is the place a `let` reaches through a reference it holds ([References](references.md#forwarding-through-a-reference)).
 
 ```rayo
 let x = makeEnemy()
