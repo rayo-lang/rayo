@@ -158,6 +158,30 @@ struct `Destroying a statement's temporaries` {
         #expect(try printed("for t in &makeAll() { print(t.id * 10) }\nprint(100)", adding: more) == "10 20 2 1 100")
     }
 
+    @Test(arguments: [
+        // The 'deinit' runs on the value with every part that the names refer to.
+        ("when makeRack(5).slot { .one(t) { print(t.id * 10) } else {} }\nprint(100)", "10 5 3 2 1 100"),
+        ("when unsafe { makeRack(5).slot } { .one(t) { print(t.id * 10) } else {} }\nprint(100)", "10 5 3 2 1 100"),
+        ("for t in makeRack(5).row { print(t.id * 10) }\nprint(100)", "20 30 5 3 2 1 100"),
+        ("for t in makeRack(5).row {\nprint(t.id * 10)\nbreak\n}\nprint(100)", "20 5 3 2 1 100"),
+        // An array keeps its elements too.
+        ("when makeSlots()[0] { .one(t) { print(t.id * 10) } else {} }\nprint(100)", "10 2 1 100"),
+    ])
+    func `keeps a temporary whole while a match or a loop names parts that it can't give up`(
+        body: String,
+        expected: String,
+    ) throws {
+        let more = """
+            struct Rack(let id: Int, var slot: Slot, var row: [2 of Torch]) { deinit { print(id) } }
+            func makeRack(_ id: Int) -> Rack {
+                Rack(id: id, slot: .one(makeTorch(1)), row: [makeTorch(2), makeTorch(3)])
+            }
+            func makeSlots() -> [2 of Slot] { [.one(makeTorch(1)), .one(makeTorch(2))] }
+            """
+        let output = try printed(body, adding: more)
+        #expect(output == expected)
+    }
+
     @Test func `reads an operand before a 'deinit' that a later operand runs changes it`() throws {
         let more = "struct Reset(let place: *Int) { deinit { unsafe { place.pointee = 0 } } }"
         let body = """
