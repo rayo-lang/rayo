@@ -51,7 +51,7 @@ The versions after v0.9 lead to a standard library written in Rayo and compiled 
 - **v0.14: runs, text and the iteration protocol.** `[T]` and `Text` behind a reference, string literals, ranges and tuples as values, and a `for` loop over any type that conforms.
 - **v0.15: `const`, globals and the rest of `static if`.** std's constants and its code for each target.
 - **v0.16: allocators and heap storage.** `alloc`, the raw-memory operations, `Box` and `List`.
-- **v0.17: typed errors and strings.** `throw`, `try`, `defer` and `Result`, then `String`, `Formattable` and `print` of any value.
+- **v0.17: typed errors and strings.** `throw`, `try`, `defer` and `Result`, with the unwinding of a panic, which leaves a scope as a `throw` does, then `String`, `Formattable` and `print` of any value.
 - **v0.18: closures and function values**, which `map`, `filter` and `sort(by:)` take.
 - **v0.19: modules and access control.** std is compiled as a library of its own, and a program imports what it uses.
 
