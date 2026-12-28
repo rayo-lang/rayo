@@ -14,11 +14,32 @@ Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` build
 
 **A finished version is tagged**, as `v0.9.0`, and the tag marks it done. Its section leaves this file for its release notes, `docs/releases/v0.N.md`. A version ships no binaries, and is built from source as [TOOLCHAIN.md](TOOLCHAIN.md) says.
 
+## v0.9: `deinit` and move-only types
+
+A type's `deinit` runs each time a value of the type is destroyed, such as at the end of its owner's scope ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#destruction)). A type that declares one, or holds a value of a type that does, is move-only: its values move from owner to owner and are never copied ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#copyable-types)).
+
+v0.9 adds:
+
+- `deinit` in the body of a struct or an enum, which runs before the value's parts are destroyed, last declared first ([04](docs/spec/04-types/structs.md#initializers), [01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#destruction));
+- the destruction of a scope's locals where it ends, last declared first, on every path that leaves it, a `break`, a `continue` and a `return` included, with the parameters that own their arguments and a `consuming` method's `self` after them;
+- the destruction of a statement's temporaries where it ends, last made first, where a condition, a `when` subject and a `where` guard each count as a statement ([02](docs/spec/02-views-and-dependencies/dependency-projection-and-results.md#temporaries));
+- an assignment that stores the new value and then destroys the old one, in a local, a field, an element, a place lent with `mutable` or a pointer's pointee;
+- the destruction of a place that holds a value on only some paths, exactly where it holds one, and of only the fields left in a value that others were moved out of ([01](docs/spec/01-values-and-ownership/moving-values-out.md#places-that-hold-no-value));
+- the destruction of each element that a loop owns as its pass ends, and of those left in the array as the loop ends ([04](docs/spec/04-types/collections.md#iteration));
+- `_ = consume x`, which destroys a value where it stands ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#unused-values));
+- `: ~Copyable` on a struct or an enum, which makes it move-only without a `deinit`, and `: Copyable`, which has the compiler confirm that it is copyable;
+- the compile errors for `copy` and `.init(repeating:)` of a move-only value, and for a `: Copyable` type that isn't copyable, each of which names what makes the type move-only;
+- a field or a payload's part moved out of `self` in its type's own `deinit`, and in a `consuming` method that then writes `discard self`, which ends `self` without its `deinit` ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from));
+- the compile error for a part moved out of a value anywhere else, where a type on the path to it declares a `deinit`;
+- a `when` that owns its subject, and keeps it whole until the arm ends where a type on the path to a part declares a `deinit` ([01](docs/spec/01-values-and-ownership/bindings.md#for-and-when-names));
+- the compile errors for a second `deinit`, for one outside a type's body, for `self` moved whole in its own `deinit`, and for `discard self` outside a `consuming` method.
+
+A panic still ends the program at once, and runs no `deinit`, until unwinding is built.
+
 ## The path to std in Rayo
 
-The versions ahead lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, in a section of its own above this one, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
+The versions after v0.9 lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, as the one above has its own, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
 
-- **v0.9: `deinit` and move-only structs.** A value runs code as it is destroyed, which everything that owns memory needs.
 - **v0.10: properties, subscripts, secondary initializers and extensions.** The rest of a type's members, which most of std's types are made of.
 - **v0.11: references held as values.** `ref var` bindings, a temporary lent to a `&T`, and the dependencies that check every view.
 - **v0.12: protocols, conformances and user-declared operators**, on concrete types, so `==` and `<` work on a struct.
@@ -34,7 +55,7 @@ Concurrency, handles and objects, reflection and generated declarations, SIMD, `
 
 ## Not yet planned
 
-This list maps every feature of the spec that no release builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
+This list maps every feature of the spec that neither a release nor v0.9 builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
 
 Declarations and types:
 
@@ -42,9 +63,9 @@ Declarations and types:
 - `.init(…)` of any type but an inline array, and the other implicit members, such as `.zero` ([05](docs/spec/05-protocols-generics-and-closures/operators.md#operators));
 - static properties, computed properties and subscripts ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members), [02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#place-and-value-properties));
 - default arguments and field defaults ([01](docs/spec/01-values-and-ownership/parameters.md#default-arguments), [04](docs/spec/04-types/structs.md#initializers));
-- `deinit`, `discard self` and move-only structs ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#destruction), [01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from), [01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#copyable-types));
+- a `deinit` or `~Copyable` declared in an extension, and `PlainDeinit` ([04](docs/spec/04-types/structs.md#initializers), [02](docs/spec/02-views-and-dependencies/dependency-lifetimes.md#when-destroying-a-value-counts-as-using-it));
 - layout attributes, `@align` and packed structs, and the data layouts `Pod`, `TrailingArray` and `SoA` ([04](docs/spec/04-types/structs.md#layout-attributes), [04](docs/spec/04-types/data-layout.md#plain-and-specialized-data-layouts));
-- types and functions declared inside a function ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#functions-and-closures));
+- types and functions declared inside a function ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#unused-values));
 - nested types, a program's own `typealias` declarations, and extensions ([04](docs/spec/04-types/structs.md#structs), [12](docs/spec/12-grammar/declarations.md#files-and-declarations));
 - tuples ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays));
 - `.init(each:)` and `[_ of T]` ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays));
@@ -106,9 +127,9 @@ Safety, memory and the platform:
 - `unchecked` blocks and `@checks` ([10](docs/spec/10-errors-and-safety/checks-and-build-modes.md#check-levels));
 - heap storage: allocators, generics, and owning collections such as `List` ([06](docs/spec/06-memory-and-allocators.md#06--memory-and-allocators), [04](docs/spec/04-types/collections.md#collections-and-strings));
 - concurrency ([07](docs/spec/07-concurrency.md#07--concurrency));
-- `*T?`, which needs optionals, and `p.move()`, which needs move-only types ([10](docs/spec/10-errors-and-safety/unsafe-code.md#raw-pointers), [10](docs/spec/10-errors-and-safety/unsafe-code.md#raw-memory));
+- `*T?`, which needs optionals ([10](docs/spec/10-errors-and-safety/unsafe-code.md#raw-pointers));
 - `&p[0..<n]` and a run's `baseAddress`, which need ranges and runs ([10](docs/spec/10-errors-and-safety/unsafe-code.md#raw-pointers), [04](docs/spec/04-types/collections.md#runs-of-elements));
-- the rest of `unsafe` code: `unsafe func`, `*Void`, the conversions between a pointer and an integer, the alignment queries, the other raw-memory operations, raw allocations and hardware access ([10](docs/spec/10-errors-and-safety/unsafe-code.md#unsafe-code));
+- the rest of `unsafe` code: `unsafe func`, `*Void`, the conversions between a pointer and an integer, the alignment queries, the raw-memory operations, such as `p.move()`, raw allocations and hardware access ([10](docs/spec/10-errors-and-safety/unsafe-code.md#raw-memory), [10](docs/spec/10-errors-and-safety/unsafe-code.md#unsafe-code));
 - `@safe` modules ([10](docs/spec/10-errors-and-safety/unsafe-code.md#safe-modules));
 - `import(c)` of C headers ([08](docs/spec/08-c-interop.md#08--c-interop));
 - an `extern(c) func` that takes or returns any type with a C representation but an integer, a `Bool` or a raw pointer, such as a struct or a `Float`, and linking a program's own C code ([08](docs/spec/08-c-interop/imports-and-declarations.md#declaring-c-functions));
