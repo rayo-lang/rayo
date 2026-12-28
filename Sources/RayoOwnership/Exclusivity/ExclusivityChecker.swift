@@ -63,8 +63,8 @@ struct ExclusivityChecker: ~Copyable {
             errors[block.index] = conflicts.errors(at: effects[block].all, live: live)
         }
 
-        // Report them in the order of the blocks.
-        return errors.flatMap(\.self)
+        // Report them in the order of the blocks, one for each use that several blocks make.
+        return errors.joined().joinedByUse()
     }
 
     /// The body with the end of each access written in after the last point on each path where it is held.

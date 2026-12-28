@@ -25,11 +25,7 @@ enum MoveChecker {
         }
 
         // A single consuming match moves its subject on each path that selects an arm.
-        guard errors.count > 1 else {
-            return errors
-        }
-        var reported: Set<Diagnostic> = []
-        return errors.filter { reported.insert($0).inserted }
+        return errors.joinedByUse()
     }
 
     /// Lends `visit` each place that a move out of `place` may take a value from, and where the source names it:
