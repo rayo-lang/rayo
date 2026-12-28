@@ -27,7 +27,7 @@ v0.9 adds:
 - an assignment that stores the new value and then destroys the old one, in a local, a field, an element, a place lent with `mutable` or a pointer's pointee;
 - the destruction of a place that holds a value on only some paths, exactly where it holds one, and of only the fields left in a value that others were moved out of ([01](docs/spec/01-values-and-ownership/moving-values-out.md#places-that-hold-no-value));
 - the destruction of each element that a loop owns as its pass ends, and of those left in the array as the loop ends ([04](docs/spec/04-types/collections.md#iteration));
-- `_ = consume x`, which destroys a value where it stands ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#unused-values));
+- `consume x` as a statement, which destroys the value there, with no `_ =` before it ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#unused-values));
 - `: ~Copyable` on a struct or an enum, which makes it move-only without a `deinit`, and `: Copyable`, which has the compiler confirm that it is copyable;
 - the compile errors for `copy` and `.init(repeating:)` of a move-only value, and for a `: Copyable` type that isn't copyable, each of which names what makes the type move-only;
 - the compile error for a bare place of a move-only type where a position owns its value, which names `consume` and not `copy`;
@@ -36,7 +36,8 @@ v0.9 adds:
 - the compile error for a part moved out of a value anywhere else, where a type on the path to it declares a `deinit`;
 - the rule that a `when` that owns its subject keeps it whole until the arm ends where a type on the path to a part declares a `deinit` ([01](docs/spec/01-values-and-ownership/bindings.md#for-and-when-names));
 - the compile errors for a second `deinit`, for one outside a type's body, for one with parameters, a result type or a modifier, and for a `deinit` called by name;
-- the compile errors for `self` moved or assigned whole in its own `deinit`, and for `discard self` outside a `consuming` method.
+- `self` in a `deinit` as a `let` that owns its value, with the compile errors for changing it there and for moving it whole;
+- the compile error for `discard self` outside a `consuming` method.
 
 A panic still ends the program at once, and runs no `deinit`, until unwinding is built.
 
