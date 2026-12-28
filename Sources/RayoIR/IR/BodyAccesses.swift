@@ -38,14 +38,19 @@ public struct BodyAccesses {
     /// them through another such reference.
     private var locatedPlaces: [LocalID: [ReachedPlace]] = [:]
 
-    /// The locals of the source that the branches give up a value of, by the taken reference that leads to it.
+    /// The locals of the source, and the temporaries followed too, that the branches give up a value of, by the taken
+    /// reference that leads to it.
     private var takenLocals: [LocalID: Set<LocalID>] = [:]
 
     /// The references which lowering adds that may lead to each local, or to the place that it names.
     private var leadingReferences: [LocalID: [LocalID]] = [:]
 
-    /// Indexes every access begun in the body and records which locals have their addresses taken.
-    public init(_ body: borrowing IRBody) {
+    /// Indexes every access begun in the body and records which locals have their addresses taken. A move through a
+    /// taken reference is followed to the locals of the source, and to each temporary that `followsTemporary` names.
+    public init(
+        _ body: borrowing IRBody,
+        followingMovesTo followsTemporary: (LocalID) -> Bool = { _ in false },
+    ) {
         // Index the accesses, and set aside the places whose addresses a call may keep.
         var addressedPlaces: [Place] = []
         for block in body.blocks {
@@ -59,7 +64,7 @@ public struct BodyAccesses {
         }
 
         // Find the locals that hold those places once every reference has been followed.
-        followReferences(in: body)
+        followReferences(in: body, to: followsTemporary)
         for place in addressedPlaces {
             addressedLocals.formUnion(holders(of: place).locals)
         }
@@ -100,8 +105,9 @@ public struct BodyAccesses {
         }
     }
 
-    /// The locals of the source that a move through `reference`, a taken one, may take a value out of; none for any
-    /// other reference. A temporary that holds a branch's value is left out, since no code uses it after the move.
+    /// The locals of the source, and the temporaries followed too, that a move through `reference`, a taken one, may
+    /// take a value out of; none for any other reference. Any other temporary that holds a branch's value is left out,
+    /// since no code uses it after the move.
     public func localsTaken(through reference: borrowing LocalID) -> Set<LocalID> {
         takenLocals[reference] ?? []
     }
@@ -129,7 +135,10 @@ public struct BodyAccesses {
     }
 
     /// Finds where the place that each reference of `body` names may lie, through the accesses it depends on.
-    private mutating func followReferences(in body: borrowing IRBody) {
+    private mutating func followReferences(
+        in body: borrowing IRBody,
+        to followsTemporary: (LocalID) -> Bool,
+    ) {
         // Gather the accesses that find each reference its places, which are one for each path that gives it one, and
         // the last of them.
         var referents: [LocalID: [(id: AccessID, access: Access)]] = [:]
@@ -174,9 +183,11 @@ public struct BodyAccesses {
                 }
             }
 
-            // Set aside the locals of the source that a move through it may take from.
+            // Set aside the locals that a move through it may take from and that later code may use.
             if case .temporaryReference(_, isTaken: true) = body.locals[reference.index] {
-                takenLocals[reference] = holders.locals.filter { body.locals[$0.index].name != nil }
+                takenLocals[reference] = holders.locals.filter {
+                    body.locals[$0.index].name != nil || followsTemporary($0)
+                }
             }
         }
     }
@@ -211,6 +222,11 @@ public struct BodyAccesses {
                 preconditionFailure("an effect on a place names it")
             }
             forEachLocal(holding: place, visit)
+
+        // So does one that takes a place's old value, and it uses the temporary that holds the value from then on.
+        case .displace(let place, let temporary):
+            forEachLocal(holding: place, visit)
+            visit(temporary)
 
         // A local kept in use is alive, as one that is read is.
         case .keepInUse(let local):

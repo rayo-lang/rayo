@@ -117,7 +117,8 @@ struct LivenessState: DataflowState {
         // of it.
         case .use,
             .end,
-            .destroy:
+            .destroy,
+            .displace:
             break
         }
     }

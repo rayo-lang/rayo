@@ -41,7 +41,8 @@ struct LiveAccesses: DataflowState {
             .retire,
             .exit,
             .keepInUse,
-            .destroy:
+            .destroy,
+            .displace:
             break
         }
     }

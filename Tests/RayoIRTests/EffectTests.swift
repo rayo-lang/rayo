@@ -217,6 +217,18 @@ private let statementEffects = [
         main: "let t = Torch(id: 1)\n_ = t.id",
         effects: ["destroy %0"],
     ),
+    // The store follows, and then the end of the old value and that of the array.
+    StatementEffects(
+        testDescription: "a displacement reads the local at its place's index, then takes out what the place holds",
+        main: """
+            var all = [Torch(id: 1), Torch(id: 2)]
+            let i: UInt = 1
+            all[i] = Torch(id: 3)
+            _ = all[0].id
+            """,
+        fromEnd: 4,
+        effects: ["read %4 @8:5-8:11", "displace %0[%4] into %6"],
+    ),
 ]
 
 private let terminatorEffects = [
@@ -276,6 +288,8 @@ private func effectText(_ effect: consuming Effect) -> String {
         "keep_in_use %\(local.index)"
     case .destroy(let place):
         "destroy \(placeText(place))"
+    case .displace(let place, let temporary):
+        "displace \(placeText(place)) into %\(temporary.index)"
     }
 }
 

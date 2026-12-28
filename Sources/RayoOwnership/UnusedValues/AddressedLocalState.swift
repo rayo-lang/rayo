@@ -45,7 +45,8 @@ struct AddressedLocalState: DataflowState {
             .retire,
             .exit,
             .keepInUse,
-            .destroy:
+            .destroy,
+            .displace:
             break
         }
     }

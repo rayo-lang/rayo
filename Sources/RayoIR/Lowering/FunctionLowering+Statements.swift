@@ -43,7 +43,7 @@ extension FunctionLowering {
 
         // An assignment computes its value into its place.
         case .assign(let target, let value):
-            inScope(.statement) { $0.compute(value, into: Destination($0.place(of: target), at: target.range)) }
+            inScope(.statement) { $0.lowerAssignment(to: target, value) }
 
         // A compound assignment applies its operator to its place and the value.
         case .compoundAssign(let target, let op, let value):
@@ -79,6 +79,29 @@ extension FunctionLowering {
         case .returnStmt(let value):
             lowerReturn(value)
         }
+    }
+
+    /// Lowers `target = value`. Where the place's old value has something to destroy, the new one takes its place
+    /// before it is destroyed.
+    private mutating func lowerAssignment(to target: borrowing CheckedPlace, _ value: borrowing CheckedExpr) {
+        // Any other value is computed into its place.
+        let destination = Destination(place(of: target), at: target.range)
+        guard types.needsDestroying(value.type) else {
+            compute(value, into: destination)
+            return
+        }
+
+        // Compute the new value while the place keeps the old one.
+        let new = Place(root: .local(builder.newTemporary(value.type)))
+        compute(value, into: Destination(new, at: value.range))
+
+        // Take the old value out, and store the new one.
+        let old = builder.newTemporary(value.type)
+        builder.emit(.displace(destination.place, into: old, at: target.range))
+        builder.emit(.operand(.move(new, at: value.range)), into: destination, range: value.range)
+
+        // Destroy the old value once the place holds the new one.
+        destroy(old, at: target.range)
     }
 
     /// Lowers `target op= value` as `target = target op value`, with the target's place, each index in it included,

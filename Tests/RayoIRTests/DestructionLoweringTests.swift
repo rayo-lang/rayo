@@ -27,7 +27,7 @@ private func destructions(in source: String) throws -> String {
 
     // Keep what shows where each value ends.
     return lines[start...].prefix { $0 != "}" }.filter {
-        $0.contains(/destroy|drop|call|return|goto|branch|^bb/)
+        $0.contains(/destroy|displace|drop|call|return|goto|branch|^bb/)
     }.map { $0.trimmingPrefix("  ") }.joined(separator: "\n")
 }
 
@@ -268,6 +268,30 @@ struct `Where lowering destroys values` {
             """)
     }
 
+    @Test func `an assignment takes the old value out before it stores the new one, and then destroys it`() throws {
+        let source = """
+            func main() { f(torch(1)) }
+            func f(_ t: Torch) {
+                var u = consume t
+                show(u.id)
+                u = torch(2)
+                show(u.id)
+            }
+            """
+        let found = try destructions(in: source)
+        #expect(found == """
+            bb0:
+            _ = call "main.show(_: Int)"(read %1.0)
+            %2 = call "main.torch(_: Int)"(2)
+            displace %1 into %3
+            destroy %3 if held
+            _ = call "main.show(_: Int)"(read %1.0)
+            destroy %1 if held
+            destroy %0 if held
+            return
+            """)
+    }
+
     @Test func `a type's own 'deinit' destroys only the parts of its 'self'`() throws {
         let source = """
             func main() { f(Lamp(torch: torch(1))) }
@@ -291,6 +315,6 @@ struct `Where lowering destroys values` {
             }
             """
         let found = try destructions(in: source)
-        #expect(!found.contains("destroy"))
+        #expect(!found.contains("destroy") && !found.contains("displace"))
     }
 }
