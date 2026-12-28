@@ -222,6 +222,21 @@ struct `A '}' too many` {
         #expect(file.declarations.map(\.name) == ["S", "g"] + laterNames)
     }
 
+    // In a function, what can stand only in a type is misplaced, and says nothing of the type before.
+    @Test(arguments: [
+        ("when e {\n    case .a { 1 }\n    case .b { 2 }\n    }", 2), ("enum F {\n    case a\n    case b\n    }", 1),
+        ("mutating func n() {}", 1),
+    ])
+    func `is found after a function that holds a member of a type`(misplaced: String, count: Int) {
+        let before = "enum E {\n    case a, b\n}\nfunc f() {\n    \(misplaced)\n}\nfunc g() {\n"
+        for (line, expected) in [("if c {} }", ErrorCode.unmatchedBrace), ("if c\nf() }", .missingBlock(found: .newline))] {
+            let diagnostics = parseSource("\(before)\(line)\nf()\n}").diagnostics
+            #expect(diagnostics.count == count + 1)
+            #expect(diagnostics.last?.code == expected)
+            #expect(diagnostics.last?.range?.start.line == before.count(where: \.isNewline) + 1)
+        }
+    }
+
     @Test func `leaves lines that no function lost to be reported one by one`() {
         #expect(errors("struct S {\n    let x = 1\n    let y = 2\n}\nfunc f() {} }") == [
             .missingDeclaration(keywords: .inType, found: .token("let")),

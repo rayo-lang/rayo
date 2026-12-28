@@ -31,11 +31,6 @@ struct BlockEnds {
         // Match each brace, in source order.
         var scan = BlockScan(count: tokens.count, strayCount: strayCount)
         for index in tokens.indices {
-            // A `self`, a `case` or a method outside any type shows that the last type ended too early.
-            if tokens.needsType(at: index) {
-                scan.reopenType()
-            }
-
             // Take in what the token begins, opens or closes.
             if tokens.beginsDeclarations(at: index) {
                 scan.readDeclaration(tokens[index], at: index)
@@ -45,6 +40,13 @@ struct BlockEnds {
                 scan.readClosingBrace(at: index, isBeforeStatement: isBeforeStatement && !tokens[next].isPunct(.rbrace))
             } else {
                 scan.read(tokens[index], at: index, isClosed: closers[index] != nil)
+            }
+
+            // A member of a type, or a `self`, outside any type shows that the last type ended too early.
+            if tokens.beginsMember(at: index) {
+                scan.reopenType(isAtMember: true)
+            } else if tokens.namesType(at: index) {
+                scan.reopenType(isAtMember: false)
             }
         }
         scan.finish()
@@ -143,10 +145,11 @@ private struct BlockScan: ~Copyable {
     }
 
     /// Goes back into the last type outside any block, whose `}`, or whose header without a `{`, came too early. The
-    /// functions read since are its methods.
-    mutating func reopenType() {
-        // A function outside any block is the only one that may be open now.
-        guard strayCount > 0, open.first == bodies.first, let end = lastTypeEnd else {
+    /// functions read since are its methods. `isAtMember` says whether a member shows it, and not a `self` in one.
+    mutating func reopenType(isAtMember: borrowing Bool) {
+        // Only a `self` may stand in a function. A member there is misplaced, and shows nothing.
+        let isInMember = copy isAtMember ? open.isEmpty : open.first == bodies.first
+        guard strayCount > 0, isInMember, let end = lastTypeEnd else {
             return
         }
         lastTypeEnd = nil
@@ -297,9 +300,9 @@ extension Span<Token> {
         beginsStaticIfOfDeclarations(at: index) || beginsDeclaration(at: index)
     }
 
-    /// Whether the token at `index` stands only in a type: a `deinit`, the `func` of a method after its modifier, the
-    /// `case` of an enum, or a `self` or `Self` that is neither a member nor a label.
-    fileprivate func needsType(at index: Int) -> Bool {
+    /// Whether the token at `index` begins what only a type holds, aside from its modifiers: a `deinit`, a method that
+    /// has a modifier, or the `case`s of an enum.
+    fileprivate func beginsMember(at index: borrowing Int) -> Bool {
         guard index > 0, case .keyword(let keyword) = self[index].kind else {
             return false
         }
@@ -310,11 +313,18 @@ extension Span<Token> {
             previous.endsStatement
         case .func:
             previous.isKeyword(.mutating) || previous.isKeyword(.consuming) || previous.isKeyword(.static)
-        case .`self`,
-            .Self:
-            !previous.isPunct(.dot) && !self[index + 1].isPunct(.colon)
         default:
             false
         }
+    }
+
+    /// Whether the token at `index` is a `self` or `Self` that is neither a member nor a label.
+    fileprivate func namesType(at index: borrowing Int) -> Bool {
+        let token = self[index]
+        guard index > 0, token.isKeyword(.`self`) || token.isKeyword(.Self) else {
+            return false
+        }
+        let next = self[index + 1]
+        return !self[index - 1].isPunct(.dot) && !next.isPunct(.colon)
     }
 }
