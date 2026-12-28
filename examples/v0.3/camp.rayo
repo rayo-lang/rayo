@@ -72,7 +72,7 @@ func enlist(_ recruit: Hero, in party: mutable &Party) -> Bool {
     }
 
     // With no place left, the recruit is turned away.
-    _ = consume recruit
+    consume recruit
     return false
 }
 

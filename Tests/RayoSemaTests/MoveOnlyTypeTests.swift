@@ -146,7 +146,7 @@ struct `A move-only place written bare` {
         #expect(diagnostics(source).map(\.code.message) == [message])
     }
 
-    @Test func `as a statement says to write '_ = consume', or to remove a statement that can drop nothing`() {
+    @Test func `as a statement says to write 'consume', or to remove a statement that can drop nothing`() {
         #expect(errors(taking: "_ x: Ticket", in: "_ = 1\nx") == [.unusedValue(type: "Ticket", drop: .consume)])
         #expect(errors(taking: "_ x: &Hand", in: "_ = 1\nx.ticket") == [.uselessPlace(place: "x.ticket")])
     }

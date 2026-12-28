@@ -657,6 +657,10 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(443, error: "the statement names '{place}' and does nothing with it; remove it")
     case uselessPlace(place: String)
 
+    @Code(444, error:
+        "'{name}' returns nothing, since its body only destroys '{place}'; write a result type after '->' to return it")
+    case resultOfDroppingBody(name: String, place: String)
+
     /// An array's element in a temporary, which only drops as a whole.
     @Code(445, error: "the statement names '{place}' and does nothing with it; write '_ = {holder}' to drop it all")
     case partOfUnusedValue(place: String, holder: String)

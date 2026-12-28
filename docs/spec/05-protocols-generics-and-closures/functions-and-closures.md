@@ -100,7 +100,15 @@ func walk(_ node: &Node) {                                  // returns Void
 func pick(_ early: Bool) { if early { 1 } else { 2 } }      // error: neither value is used
 ```
 
-**Every path returns.** A body that is a single expression returns its value, unless the result type is `Void`, where the value must itself be a `Void` or a `Never`, since any other would go unused ([below](#unused-values)). An `if` with no `else`, or an `if`, a `when` or an `unsafe { }` in which no path ends in a value, is a statement and returns none.
+**Nor does it take one from a body that is only `consume x`.** That body is a statement too, which destroys `x` ([below](#unused-values)), so the function returns `Void`. Code that uses its result is an error that says to write the result type, since the author may have meant to return the value:
+
+```rayo
+func adopt(_ item: Item) { consume item }                   // destroys 'item' and returns Void
+func pass(_ item: Item) -> Item { consume item }            // returns 'item'
+let kept = adopt(consume sword)                             // error: 'adopt' returns nothing
+```
+
+**Every path returns.** A body that is a single expression returns its value, unless the result type is `Void`. There, the expression is a `consume x`, which destroys the value, or gives a `Void` or a `Never`, since any other value would go unused ([below](#unused-values)). An `if` with no `else`, or an `if`, a `when` or an `unsafe { }` in which no path ends in a value, is a statement and returns none.
 
 In any other function, closure, `get` or `task` body whose result type isn't `Void` or a `Void!E`, every path ends in a `return` with a value, a `throw` or a call that never returns ([04](../04-types/enums.md#enums)). So does every path of a `borrow` or `mutate` body, whose `return` hands out a place. A path that reaches the end of a `Void!E` body returns `.success(())`.
 
@@ -230,6 +238,8 @@ let saved = save(level)           // error if no code reads 'saved': its error w
 - held in a parameter that owns its argument, which no code reads, other than a `consuming` method's `self` (below);
 - assigned to a local, by its declaration or a later assignment, where no path from there reads it before an assignment overwrites it or the local's scope ends.
 
+In the first three, a `consume x` is no unused value but a statement that destroys one (below).
+
 ```rayo
 var r = save(a)                   // error: the next line overwrites it before any code reads it
 r = save(b)
@@ -247,7 +257,9 @@ struct Ticket(let id: Int) {
 
 **A value that one path reads is used, though another path overwrites it**, since the compiler can't tell which path a run takes. So is a value that a loop's next pass reads, though the last pass leaves it unread.
 
-**`_ = consume x` drops a value on purpose.** It takes `x`'s value, and destroys it at the end of its statement. `_ = x` of an implicitly copyable value drops a copy, and leaves `x` as it was ([01](../01-values-and-ownership/references.md#places-given-to-a-position)). `let _ = x` is a compile error ([01](../01-values-and-ownership/bindings.md#bindings-with-no-name)).
+**`consume x` as a statement destroys `x`.** It takes `x`'s value, and destroys it at the end of the statement. Unlike any other value that a statement leaves unused, it needs no `_ =`, since it names what it ends. `_ = consume x` does the same. In a branch whose value is used, `consume x` gives the value, as any expression there does.
+
+**`_ =` drops any other value on purpose.** `_ = x` of an implicitly copyable value drops a copy, and leaves `x` as it was ([01](../01-values-and-ownership/references.md#places-given-to-a-position)). `let _ = x` is a compile error ([01](../01-values-and-ownership/bindings.md#bindings-with-no-name)).
 
 ```rayo
 _ = r.value?.submit(mesh)         // a Void?: nil if the object was gone and 'submit' never ran
@@ -255,18 +267,18 @@ _ = try? save(level)              // a Void?: nil if the save failed
 
 let zone = profiler.zone("physics")   // kept only so its deinit records the time
 step(mutable world, dt: dt)
-_ = consume zone                  // the zone ends here, and this line moves it out
+consume zone                      // the zone ends here, and this line moves it out
 
 func adopt(_ item: Item) {
-    _ = consume item              // this 'adopt' keeps nothing, so it drops what it was handed
+    consume item                  // this 'adopt' keeps nothing, so it destroys what it was handed
 }
 ```
 
 **An optional chain or a `try?` on a call that returns `Void` gives a `Void?`, which must be used too.** It says whether the call ran, and code that ignores it says so with `_ =`.
 
-**A local kept only for what its `deinit` does is ended with `_ = consume x` where its effect should stop.** That statement uses the local, so it isn't unused, and the code shows where a lock is released or a zone ends. Any later borrow, call or move also uses it. Its destruction doesn't: that it uses what the value borrows is a matter of dependencies ([02](../02-views-and-dependencies/dependency-lifetimes.md#when-destroying-a-value-counts-as-using-it)), not of this rule.
+**A local kept only for what its `deinit` does is ended with `consume x` where its effect should stop.** That statement uses the local, so it isn't unused, and the code shows where a lock is released or a zone ends. Any later borrow, call or move also uses it. Its destruction doesn't: that it uses what the value borrows is a matter of dependencies ([02](../02-views-and-dependencies/dependency-lifetimes.md#when-destroying-a-value-counts-as-using-it)), not of this rule.
 
-**A parameter that owns its argument, and that the body doesn't need, is dropped with `_ = consume x`.** A parameter always has a name, since `_` before it is only its argument label.
+**A parameter that owns its argument, and that the body doesn't need, is destroyed with `consume x`.** A parameter always has a name, since `_` before it is only its argument label.
 
 **In generic code, a value whose type is a type parameter or an associated type must be used too.** That follows from checking generic code once: the check knows only that the type may not be `Void` ([Checking generic code](protocols-and-generics.md#checking-generic-code)).
 

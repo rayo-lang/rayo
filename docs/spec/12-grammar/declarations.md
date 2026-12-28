@@ -39,7 +39,7 @@ attribute-arg = ((identifier | keyword) ':')? (expression | keyword) ;   (* @lay
 const-decl    = 'const' identifier (':' type)? '=' expression ;
 let-decl      = 'let' binding (',' binding)* ;                      (* let lo = 0, hi = 10 *)
 var-decl      = 'var' binding (',' binding)* | 'var' identifier ':' type where-clause? accessor-block ;
-binding       = pattern (':' type)? ('=' expression)? ;            (* each binding binds a name, so 'let _ = x' is an error (01); '_ = consume x' drops x (05) *)
+binding       = pattern (':' type)? ('=' expression)? ;            (* each binding binds a name, so 'let _ = x' is an error (01); 'consume x' destroys x (05) *)
 ref-decl      = 'ref' ('let' | 'var') ref-binding (',' ref-binding)* ;   (* ref let e = &enemies[0]; ref var b = mutable enemies[0];
                                                                       a statement, so a local in a body, with no attributes or modifiers (01) *)
 ref-binding   = pattern (':' type)? '=' expression ;               (* a reference, whose place the pattern names: 'ref let' takes a shared one,

@@ -310,10 +310,44 @@ struct ExpressionChecker {
     func settled(_ value: CheckedValue, toward type: RayoType?, at position: Position) -> CheckedExpr? {
         switch value {
         case .typed(let typed):
-            taken(typed, by: position)
+            isMissingResult(typed, at: position) ? nil : taken(typed, by: position)
         case .waiting(let waiting):
             waiting.settled(toward: type, at: position, by: self)
         }
+    }
+
+    /// Whether `value` is the Void result of a function whose body only destroys a place, where `position` uses the
+    /// value, reporting it. The function's author may have meant to return the value.
+    private func isMissingResult(_ value: CheckedExpr, at position: Position) -> Bool {
+        switch position {
+        // These take a Void value as it stands, or were reported themselves.
+        case .statement,
+            .drop,
+            .returned,
+            .unnamedDeclaration:
+            false
+        case .argument,
+            .consumedReceiver,
+            .ownerDeclaration,
+            .referenceDeclaration,
+            .mutableReferenceDeclaration,
+            .assignment,
+            .arrayElement,
+            .operand,
+            .matchSubject,
+            .loopSubject:
+            reportsMissingResult(of: value)
+        }
+    }
+
+    /// Reports `value` where it is a call of a function that writes no result type and whose body only destroys a
+    /// place, and returns whether it is.
+    private func reportsMissingResult(of value: CheckedExpr) -> Bool {
+        guard case .call(.function(let id), _) = value.kind, let place = module.placeDestroyed(by: id) else {
+            return false
+        }
+        errors.report(.resultOfDroppingBody(name: module[id].signature.ownName, place: place), at: value.range)
+        return true
     }
 
     /// Reports the errors of each of `values` that waits for a type, where the expression that holds them fails for
@@ -337,13 +371,21 @@ struct ExpressionChecker {
     /// Makes `value` stand where a position expects what `expected` names, reporting its mismatch where it can't, and
     /// what the position can't take of it as the source writes it.
     func fitted(_ value: CheckedExpr, to expected: Expectation) -> CheckedExpr? {
-        typeFitted(value, to: expected).flatMap { taken($0, by: expected.position) }
+        // A position may expect Void of a value it uses, as the elements of a literal that starts with one do.
+        guard !isMissingResult(value, at: expected.position) else {
+            return nil
+        }
+        return typeFitted(value, to: expected).flatMap { taken($0, by: expected.position) }
     }
 
     /// `value` as a value of the type `expected` names, or nil, with its mismatch reported, where it is of another
     /// type.
     private func typeFitted(_ value: CheckedExpr, to expected: Expectation) -> CheckedExpr? {
         guard let fitted = TypeFit.fitted(value, to: expected.type) else {
+            // A function that only destroys a place says more about the mismatch than its Void does.
+            guard !reportsMissingResult(of: value) else {
+                return nil
+            }
             reportMismatch(of: value.type, at: value.range, expected, isPlace: false)
             return nil
         }

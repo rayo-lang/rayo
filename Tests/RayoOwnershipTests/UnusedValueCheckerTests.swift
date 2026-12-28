@@ -690,12 +690,12 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == [])
     }
 
-    // `_ =` drops a copy of an implicitly copyable value bare, and any other value only once `consume` moves it out.
+    // `_ =` drops a copy of an implicitly copyable value bare, and `consume` moves any other value out and destroys it.
     @Test(arguments: [
         ("Int", "1", "'_ = n'"),
         ("Bool", "true", "'_ = n'"),
-        ("[2 of Int]", "[1, 2]", "'_ = consume n'"),
-        ("Hit", "Hit(damage: 1)", "'_ = consume n'"),
+        ("[2 of Int]", "[1, 2]", "'consume n'"),
+        ("Hit", "Hit(damage: 1)", "'consume n'"),
     ])
     func `an owned parameter that no code reads is reported where it is declared, with the drop that fits its type`(
         type: borrowing String,

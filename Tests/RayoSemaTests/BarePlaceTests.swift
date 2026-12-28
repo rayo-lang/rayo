@@ -383,7 +383,7 @@ private enum PositionCase: CaseIterable {
     }
 
     @Test(arguments: [enemy, pair])
-    func `is '_ = consume' where code may move out of the place`(_ type: RayoType) {
+    func `is 'consume' where code may move out of the place`(_ type: RayoType) {
         #expect(dropMark(of: boss(type)) == .consume)
         #expect(dropMark(of: boss(type, in: .local(.parameter(.owned)))) == .consume)
     }
@@ -462,7 +462,7 @@ private enum PositionCase: CaseIterable {
         #expect(argument(.borrowed).taking(boss(ticket)) == PlaceTaking(use: .lend))
     }
 
-    @Test func `is dropped by '_ = consume', and by nothing where code can't move out of it`() {
+    @Test func `is dropped by 'consume', and by nothing where code can't move out of it`() {
         #expect(boss(ticket).source.dropMark(ofValueCopied: .moveOnly) == .consume)
         #expect(unmovable.allSatisfy { $0.source.dropMark(ofValueCopied: .moveOnly) == nil })
     }
