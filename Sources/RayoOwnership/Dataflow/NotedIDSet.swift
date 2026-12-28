@@ -1,5 +1,5 @@
-/// A set of the things that a function's body numbers by `ID`, which can note each one it gains or loses. So a walk that
-/// follows the set through a block looks at what changes alone, and not through the whole set at each point.
+/// A set of the things that a function's body numbers by `ID`, which can note each one it gains or loses. So a walk
+/// that follows the set through a block looks at what changes alone, and not through the whole set at each point.
 struct NotedIDSet<ID: IndexedID>: Equatable {
     /// What the set holds.
     private(set) var ids: IDSet<ID>

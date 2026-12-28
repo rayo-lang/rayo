@@ -85,8 +85,8 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
         }
     }
 
-    /// Holds `value` for the part that `steps` lead to. The nodes that lead to the part stop being shared even where the
-    /// map holds that already, which a write through the subscript looks for first.
+    /// Holds `value` for the part that `steps` lead to. The nodes that lead to the part stop being shared even where
+    /// the map holds that already, which a write through the subscript looks for first.
     mutating func put(_ value: consuming Value, at steps: consuming [PlaceStep]) {
         let rank = Self.rank(of: steps)
         Self.put(Node(steps, value, rank: rank, before: nil, after: nil), under: &root)

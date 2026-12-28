@@ -23,8 +23,8 @@ struct AccessUseState: DataflowState {
         return merged
     }
 
-    /// Notes each access that comes into use or goes out of it from here on, and each reference that comes to be read or
-    /// no longer is.
+    /// Notes each access that comes into use or goes out of it from here on, and each reference that comes to be read
+    /// or no longer is.
     mutating func noteChanges() {
         accesses.noteChanges()
         values.noteChanges()
