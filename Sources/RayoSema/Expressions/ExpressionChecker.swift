@@ -153,9 +153,7 @@ struct ExpressionChecker {
 
         // A `consume` moves the value out of the place it names, and covers the whole `consume place`.
         case .consume(let consumed):
-            place(consumed, as: .value).map {
-                .typed(CheckedExpr(kind: .consume($0.place), type: $0.type, range: expr.location))
-            }
+            place(consumed, as: .value).flatMap { consume($0, in: expr.location) }.map { .typed($0) }
 
         // A `&` lends the place it names, and waits for its position to say whether it takes the place lent.
         case .reference(let lent):

@@ -128,3 +128,68 @@ struct `A 'deinit' that the source names` {
         ])
     }
 }
+
+/// Types whose values hold others, one with a `deinit` around it, beside functions that make and take their values.
+private let rooms = """
+    struct Torch(var id: Int) {
+        deinit { print(id) }
+        consuming func drop() {}
+    }
+    enum Lamp { case lit(Torch), numbered(Int), dark }
+    struct House(var lamp: Lamp, var torches: [2 of Torch]) { deinit { print(1) } }
+    struct Street(var house: House)
+    func makeHouse() -> House { House(lamp: .dark, torches: [Torch(id: 1), Torch(id: 2)]) }
+    func makeStreet() -> Street { Street(house: makeHouse()) }
+    func makeLamps() -> [2 of Lamp] { [.dark, .dark] }
+    func take(_ torch: Torch) { consume torch }
+    func change(_ torch: mutable &Torch) { torch.id = 1 }
+    func main() {}
+    """
+
+/// What checking a function whose body is `body` reports.
+private func messages(inFunction body: String) -> [String] {
+    diagnostics("func f() {\n\(body)\n}\n\(rooms)").map { "\($0.code.identifier): \($0.code.message)" }
+}
+
+struct `A part of a temporary that a 'when' or a 'for' inspects` {
+    @Test(arguments: [
+        "when makeHouse().lamp { .lit(t) { print(t.id) } .numbered(n) { print(n) } .dark {} }",
+        "when makeStreet().house.lamp { .lit(t) { print(t.id) } else {} }",
+        "for t in makeHouse().torches { print(t.id) }",
+        "when makeLamps()[0] { .lit(t) { print(t.id) } else {} }",
+        "when unsafe { makeHouse().lamp } { .lit(t) { print(t.id) } else {} }",
+    ])
+    func `may lie in a value that keeps it`(body: String) {
+        #expect(messages(inFunction: body) == [])
+    }
+
+    @Test(arguments: [
+        ("when makeHouse().lamp { .lit(t) { take(consume t) } else {} }", "t"),
+        ("when makeHouse().lamp { .lit(t) { take(t) } else {} }", "t"),
+        ("when makeHouse().lamp { .lit(t) { t.drop() } else {} }", "t"),
+        ("when unsafe { makeHouse().lamp } { .lit(t) { take(consume t) } else {} }", "t"),
+        ("for t in makeHouse().torches { take(consume t) }", "t"),
+    ])
+    func `gives up nothing where a 'deinit' needs the whole value`(body: String, part: String) {
+        #expect(messages(inFunction: body).first
+            == "E0334: can't move '\(part)' out, since the 'deinit' of 'House' needs the whole value")
+    }
+
+    @Test func `is copied instead, where its type is copyable`() {
+        #expect(messages(inFunction: "when makeHouse().lamp { .numbered(n) { print(consume n) } else {} }") == [
+            "E0334: can't move 'n' out, since the 'deinit' of 'House' needs the whole value; "
+                + "write 'copy' before it to take a copy",
+        ])
+    }
+
+    @Test(arguments: ["t.id = 1", "t.id += 1", "change(mutable t)", "t = Torch(id: 2)"])
+    func `can't be changed through its name`(change: String) {
+        #expect(messages(inFunction: "when makeHouse().lamp { .lit(t) { \(change) } else {} }") == [
+            "E0453: 't' can't change, since it names a part of a value kept whole for the 'deinit' of 'House'",
+        ])
+    }
+
+    @Test func `can't be replaced through its name where an array keeps it`() {
+        #expect(messages(inFunction: "when makeLamps()[0] { .lit(t) { t = Torch(id: 2) } else {} }").count == 1)
+    }
+}

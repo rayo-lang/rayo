@@ -31,7 +31,11 @@ extension ExpressionChecker {
         if let error = taking.error {
             report(error, at: bare.range)
         }
-        return taking.use.map(bare.expression)
+        guard let use = taking.use,
+              use != .move || mayMove(bare.place, holding: bare.placeType, at: bare.range) else {
+            return nil
+        }
+        return bare.expression(as: use)
     }
 
     /// `value`, which no local holds, as `position` takes it, with what the position can't take of it reported. A
@@ -73,8 +77,34 @@ extension ExpressionChecker {
         )
     }
 
+    /// The move of the value out of `place`, which the source writes with its `consume` at `range`, or nil after
+    /// reporting a place that `mayMove(_:holding:at:)` refuses.
+    func consume(_ place: consuming TypedPlace, in range: consuming SourceLocation) -> CheckedExpr? {
+        mayMove(place.place, holding: place.type, at: copy range)
+            ? CheckedExpr(kind: .consume(place.place), type: place.type, range: range)
+            : nil
+    }
+
+    /// Whether code may move the value of `type` out of `place`, as far as the names in it say, reporting at `range` a
+    /// part of a value that a `when` or a `for` keeps whole for a `deinit`. The ownership checks report any other place
+    /// that can't give its value up.
+    private func mayMove(
+        _ place: borrowing CheckedPlace,
+        holding type: borrowing RayoType,
+        at range: borrowing SourceLocation,
+    ) -> Bool {
+        guard let local = place.local, case .deinitOf(let keeping)? = names.keeper(ofPartIn: local) else {
+            return true
+        }
+        let part = module.diagnosticText(at: place.range)
+        let isMoveOnly = module.declarations.types.copyability(of: type) == .moveOnly
+        let remedy: CopyRemedy = isMoveOnly ? .none : .copy
+        errors.report(.moveOutOfDestroyed(part: part, type: keeping.name, remedy: remedy), at: copy range)
+        return false
+    }
+
     /// What decides whether code may move the value out of `place`.
-    private func moveSource(of place: borrowing CheckedPlace) -> MoveSource {
+    func moveSource(of place: borrowing CheckedPlace) -> MoveSource {
         let (holder, type) = holder(of: place)
         let types = module.declarations.types.table
         return MoveSource(holder: holder, enteredTypes: types.enteredTypes(by: place.steps, from: type), among: types)

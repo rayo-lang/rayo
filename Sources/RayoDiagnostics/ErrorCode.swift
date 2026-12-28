@@ -697,6 +697,13 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(452, error: "'{field}' can't change in a 'deinit'; move it into a 'var' first")
     case changeOfFieldInDeinit(field: String)
 
+    /// A name of a `when` or a `for` that owns its subject, and keeps it whole for the `deinit` of a type in it.
+    @Code(
+        453,
+        error: "'{name}' can't change, since it names a part of a value kept whole for the 'deinit' of '{type}'"
+    )
+    case changeOfKeptPart(name: String, type: String)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")
