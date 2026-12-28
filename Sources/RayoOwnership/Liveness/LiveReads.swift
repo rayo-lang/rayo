@@ -323,7 +323,7 @@ struct RootReads: Equatable {
         if steps.isEmpty, both.isEmpty {
             self = .whole
         } else {
-            skippedElements[copy steps] = both
+            skippedElements.put(both, at: copy steps)
         }
     }
 
