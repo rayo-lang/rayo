@@ -68,6 +68,17 @@ extension ExpressionChecker {
                 : .changeOfSharedPart(name: name, place: subject.text)
         }
 
+        // A part of a value kept whole stays as it is, and no assignment gives its name another place.
+        switch names.keeper(ofPartIn: local) {
+        case .deinitOf(let type)?:
+            return .changeOfKeptPart(name: name, type: type.name)
+        case .array? where givesValue:
+            return .reassignedPart(name: name)
+        case .array?,
+            nil:
+            break
+        }
+
         // Judge any other change by how the local is declared.
         return switch declared.kind {
         // Each owns its value or borrows a place for change, so it may change whole or part by part.

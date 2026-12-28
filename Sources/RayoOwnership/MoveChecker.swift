@@ -57,26 +57,41 @@ enum MoveChecker {
         // A place that can give its value up allows the move. One that no local names lies at an address, and can't.
         let namingLocal = places.namingLocal(of: place)
         let holder = namingLocal?.holder ?? .pointee
-        let source = MoveSource(holder: holder, liesInElement: place.steps.contains(where: \.isElement))
+        let entered = places.enteredTypes(by: place)
+        let source = MoveSource(holder: holder, enteredTypes: entered, among: places.types)
         guard !source.allowsMove else {
             return nil
         }
 
-        // The error says to copy a value that can be copied.
-        let remedy: CopyRemedy = places.types.copyability(of: places.type(of: place)) == .moveOnly ? .none : .copy
+        // The error says how to copy a value that can be copied.
+        let remedy = remedy(forPart: place, in: places)
         guard let root = namingLocal else {
             return Diagnostic(.moveFromPointee(remedy: remedy), at: range)
         }
 
-        // The error names an element by the array it lies in.
-        if let innermost = place.steps.lastIndex(where: \.isElement) {
+        // The error names what keeps the part, or the array that an element lies in.
+        switch source.position {
+        case .partOfDestroyed(let id):
+            let part = places.shownName(of: place)
+            return Diagnostic(.moveOutOfDestroyed(part: part, type: id.name, remedy: remedy), at: range)
+        case .element:
+            guard let innermost = place.steps.lastIndex(where: \.isElement) else {
+                preconditionFailure("only a step into an array leads to an element")
+            }
             let part = part(of: place, innermostElementAt: innermost, in: places)
             return Diagnostic(.moveFromElement(part: part, remedy: remedy), at: range)
+        case .whole where holder == .local(.deinitSelf):
+            return Diagnostic(.moveOfSelfInDeinit, at: range)
+        case .whole,
+            .part:
+            break
         }
 
-        // A place that a branch lends has no name here, since the source names it only in the branch.
-        if case .temporaryReference = root {
-            return Diagnostic(.moveFromLentPlace(remedy: remedy), at: range)
+        // A place that a branch lends has no name here, since the source names it only in the branch. That is where a
+        // 'copy' of all of it goes.
+        if case .temporaryReference(let lent, _) = root {
+            let isCopyable = places.types.copyability(of: lent) != .moveOnly
+            return Diagnostic(.moveFromLentPlace(remedy: isCopyable ? .copy : remedy), at: range)
         }
 
         // Any other place that can't give its value up lies in a local of the source that doesn't own its value.
@@ -87,6 +102,19 @@ enum MoveChecker {
         // The error names the whole local, or the part moved out of it as the source writes it.
         let part = place.steps.isEmpty ? nil : name
         return Diagnostic(code(movingOutOf: local, of: kind, part: part, remedy: remedy), at: range)
+    }
+
+    /// How code can copy the value at `place`, which can't move out.
+    private static func remedy(forPart place: borrowing Place, in places: borrowing PlaceTypes) -> CopyRemedy {
+        // A move-only value has no copy.
+        guard places.types.copyability(of: places.type(of: place)) != .moveOnly else {
+            return .none
+        }
+
+        // A `copy` takes a place that the source names. One at a pointer's address is named through the pointer.
+        let namingLocal = places.namingLocal(of: place)
+        let hasName = namingLocal == nil || namingLocal?.name != nil
+        return hasName ? .copy : .copyFromName
     }
 
     /// The error for a move out of the local `local` of `kind`, which doesn't own its value, or out of `part` of it

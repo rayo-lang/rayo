@@ -197,7 +197,8 @@ struct MoveCheckerTests {
             func first(_ a: &[2 of Hit]) -> Hit { (copy a)[0] }
             """
         #expect(try errors(in: source) == [
-            "6:39: error[E0315]: can't move an element out of an array; write 'copy' before it to take a copy",
+            "6:39: error[E0315]: can't move an element out of an array; give the value it lies in a name first, "
+                + "and copy it from there",
         ])
     }
 

@@ -1,6 +1,7 @@
 import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
+import RayoSyntax
 
 extension ExpressionChecker {
     /// The value of `place`, which the source writes at `range`, as an operand takes it: a temporary's own value, or
@@ -25,12 +26,18 @@ extension ExpressionChecker {
             return nil
         }
 
-        // Report what the position can't take of the place, and use the place as the position does.
+        // Report what the position can't take of the place. That error says what to write, so it is the only one.
         let taking = position.taking(given(bare.place, of: bare.placeType))
         if let error = taking.error {
             report(error, at: bare.range)
+            return taking.use.map(bare.expression)
         }
-        return taking.use.map(bare.expression)
+
+        // Use the place as the position does, where it can give up a value that the position takes.
+        guard let use = taking.use, use != .move || mayMove(bare.place, holding: bare.placeType, at: bare.range) else {
+            return nil
+        }
+        return bare.expression(as: use)
     }
 
     /// `value`, which no local holds, as `position` takes it, with what the position can't take of it reported. A
@@ -72,27 +79,51 @@ extension ExpressionChecker {
         )
     }
 
-    /// What decides whether code may move the value out of `place`.
-    private func moveSource(of place: borrowing CheckedPlace) -> MoveSource {
-        let liesInElement = place.steps.contains {
-            if case .element = $0 {
-                true
-            } else {
-                false
-            }
-        }
-        return MoveSource(holder: holder(of: place), liesInElement: liesInElement)
+    /// The move of the value out of `place`, which the source writes with its `consume` at `range`, or nil after
+    /// reporting a place that `mayMove(_:holding:at:)` refuses.
+    func consume(_ place: consuming TypedPlace, in range: consuming SourceLocation) -> CheckedExpr? {
+        mayMove(place.place, holding: place.type, at: copy range)
+            ? CheckedExpr(kind: .consume(place.place), type: place.type, range: range)
+            : nil
     }
 
-    /// What holds `place`, which decides, with whether it lies in an element, whether code may move its value out.
-    private func holder(of place: borrowing CheckedPlace) -> MoveSource.Holder {
+    /// Whether code may move the value of `type` out of `place`, as far as the names in it say, reporting at `range` a
+    /// part of a value that a `when` or a `for` keeps whole for a `deinit`. The ownership checks report any other place
+    /// that can't give its value up.
+    private func mayMove(
+        _ place: borrowing CheckedPlace,
+        holding type: borrowing RayoType,
+        at range: borrowing SourceLocation,
+    ) -> Bool {
+        guard let local = place.local, case .deinitOf(let keeping)? = names.keeper(ofPartIn: local) else {
+            return true
+        }
+        let part = module.diagnosticText(at: place.range)
+        let isMoveOnly = module.declarations.types.copyability(of: type) == .moveOnly
+        let remedy: CopyRemedy = isMoveOnly ? .none : .copy
+        errors.report(.moveOutOfDestroyed(part: part, type: keeping.name, remedy: remedy), at: copy range)
+        return false
+    }
+
+    /// What decides whether code may move the value out of `place`.
+    func moveSource(of place: borrowing CheckedPlace) -> MoveSource {
+        let (holder, type) = holder(of: place)
+        let types = module.declarations.types.table
+        return MoveSource(holder: holder, enteredTypes: types.enteredTypes(by: place.steps, from: type), among: types)
+    }
+
+    /// What holds `place`, and the type of the value it holds.
+    private func holder(of place: borrowing CheckedPlace) -> (MoveSource.Holder, RayoType) {
         switch place.root {
         case .local(let local, _):
-            .local(names[local].kind)
-        case .temporary:
-            .temporary
-        case .pointee:
-            .pointee
+            return (.local(names[local].kind), names[local].type)
+        case .temporary(let value):
+            return (.temporary, value.type)
+        case .pointee(let pointer, _):
+            guard case .pointer(let pointee) = pointer.type else {
+                preconditionFailure("only a pointer leads to a pointee")
+            }
+            return (.pointee, pointee)
         }
     }
 
@@ -115,7 +146,34 @@ extension ExpressionChecker {
         }
 
         // A place needs the mark that fits what holds it.
-        let copyability = module.declarations.types.copyability(of: value.type)
+        return dropMark(ofValueAt: place, value.type)
+    }
+
+    /// The error for a name that no member of a value of `type` has, or `otherwise` where the name isn't `deinit` or
+    /// the type declares none. No code calls a `deinit` by its name, so the error says how to destroy the value at
+    /// `place` instead, where a statement can.
+    func missingMember(
+        named name: borrowing String,
+        of type: borrowing RayoType,
+        at place: borrowing CheckedPlace?,
+        otherwise: consuming ErrorCode,
+    ) -> ErrorCode {
+        // Only a type that declares a `deinit` gives the name a meaning.
+        guard copy name == Keyword.deinit.rawValue, module.declarations.types.declaresDeinit(type) else {
+            return otherwise
+        }
+
+        // Name the statement that destroys the value, unless its place can't give it up.
+        guard let place = copy place, let mark = dropMark(ofValueAt: place, type) else {
+            return .namedDeinit
+        }
+        return .calledDeinit(drop: DropStatement(mark, dropping: module.diagnosticText(at: place.range)))
+    }
+
+    /// What a statement writes before `place`, which holds a value of `type`, to drop the value, or nil where the place
+    /// can't give it up.
+    private func dropMark(ofValueAt place: borrowing CheckedPlace, _ type: borrowing RayoType) -> DropMark? {
+        let copyability = module.declarations.types.copyability(of: type)
         return moveSource(of: place).dropMark(ofValueCopied: copyability)
     }
 

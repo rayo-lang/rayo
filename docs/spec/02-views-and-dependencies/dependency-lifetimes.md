@@ -37,7 +37,7 @@ A field `*T` holds a `T` here, as it does for [scopedness](scoped-values.md#whic
 
 **Either way, until its destruction, the value holds the dynamic accesses in the sets that destruction uses** (rule 6).
 
-**What a value's destruction uses can't include a part of the value**, at any depth. That conflicts with destroying it, as moving it would, since a `deinit` owns `self` and may change one part before reading another. Take a `Doc` that keeps a reference to its own text:
+**What a value's destruction uses can't include a part of the value**, at any depth. That conflicts with destroying it, as moving it would, since a `deinit` owns `self` and may move one part out before reading another. Take a `Doc` that keeps a reference to its own text:
 
 ```rayo
 struct Doc(var text: String, var first: (&Text)?): Scoped
