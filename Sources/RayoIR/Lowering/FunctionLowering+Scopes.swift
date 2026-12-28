@@ -55,7 +55,7 @@ extension FunctionLowering {
     }
 
     /// Whether the innermost scope holds anything.
-    var innermostHoldsValues: Bool {
+    private var innermostHoldsValues: Bool {
         !scopes[scopes.count - 1].held.isEmpty
     }
 
