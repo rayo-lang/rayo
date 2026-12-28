@@ -38,7 +38,7 @@ let all = consume enemies            // a move: 'enemies' can't be used until it
 | `let x = &place`, `let x: &T = place`, `var x = mutable place` | | The binding holds a reference to `place`, which borrows it as a `ref` binding would, and a `var` may later point it elsewhere ([below](#bindings-that-own-a-value)) | The reference's own bytes ([References](references.md#layout)) |
 | `let x = consume place`, `var x = consume place` | `_ x: T` | A **move** from a place the code owns ([What can be moved from](moving-values-out.md#what-can-be-moved-from)): `place` can't be used until it gets a new value | A `memcpy` at most |
 | `let x = copy place`, `var x = copy place` | | An independent **copy** of a copyable value; a move-only one is copied with `alloc place.clone()` | A `memcpy` |
-| `let x = f()`, `var x = f()` | | The binding owns the value, even a move-only scoped value such as a `mutable &[T]` or a lock guard ([02](../02-views-and-dependencies/scoped-values.md#scoped-values)); `_ = consume x` ends it early | None |
+| `let x = f()`, `var x = f()` | | The binding owns the value, even a move-only scoped value such as a `mutable &[T]` or a lock guard ([02](../02-views-and-dependencies/scoped-values.md#scoped-values)); `consume x` as a statement ends it early | None |
 | `let x = place`, `var x = place`, of an implicitly copyable type | | An independent **copy**, with nothing written ([Implicit copies](moves-copies-destruction.md#implicit-copies)) | A `memcpy` |
 | `let x = place`, `var x = place`, of any other type | | A compile error that names the marks that fit, with the exceptions that [References](references.md#places-given-to-a-position) lists | |
 
@@ -314,7 +314,7 @@ for _ in 0..<3 { spawn(.grunt) }          // fine: a loop's name writes no word
 
 **Code that binds nothing has a form without `let` or `var`:**
 
-- `_ = consume x` drops a value on purpose, and so does `_ = x` of an implicitly copyable one ([05](../05-protocols-generics-and-closures/functions-and-closures.md#unused-values));
+- `consume x` as a statement destroys the value of `x`, and `_ = f()` drops a value that no place holds ([05](../05-protocols-generics-and-closures/functions-and-closures.md#unused-values));
 - `x != nil` tests whether an optional holds a value ([04](../04-types/enums.md#optionals));
 - `is E` matches a value of type `E` without binding it ([04](../04-types/enums.md#matching-with-when-and-choosing-with-if));
 - a `_` on its own matches any part of a payload without binding it, as in `.pair(a, _)` ([12](../12-grammar/constructs.md#patterns)).

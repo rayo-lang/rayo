@@ -163,6 +163,11 @@ struct BodyChecker {
             return checker.statement(match)
         }
 
+        // A `consume` destroys the value it moves out of its place, as `_ =` before it would.
+        if case .consume = expr.kind {
+            return checkDropped(copy expr).map { .expression($0) }
+        }
+
         // Any other expression gives a value that no code uses.
         return checkUnused(copy expr).map { .expression($0) }
     }

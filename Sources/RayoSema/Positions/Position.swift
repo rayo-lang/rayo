@@ -40,6 +40,28 @@ enum Position: Sendable {
         case mutable
     }
 
+    /// Whether the position takes a Void value as it stands, since no code uses the value there.
+    var takesVoid: Bool {
+        switch self {
+        case .statement,
+            .drop,
+            .returned,
+            .unnamedDeclaration:
+            true
+        case .argument,
+            .consumedReceiver,
+            .ownerDeclaration,
+            .referenceDeclaration,
+            .mutableReferenceDeclaration,
+            .assignment,
+            .arrayElement,
+            .operand,
+            .matchSubject,
+            .loopSubject:
+            false
+        }
+    }
+
     /// What the position does with `place`, written bare there, and the error it reports where the source must write
     /// a mark before the place.
     func taking(_ place: borrowing GivenPlace) -> PlaceTaking {

@@ -117,6 +117,7 @@ struct SubjectHolder {
             .operation,
             .arrayLiteral,
             .implicitMember,
+            .missingResult,
             .branched:
             let settled = waiting.settled(toward: nil, at: position(.none), by: expressions)
             return settled.map { Given(value: $0, kind: .let) }

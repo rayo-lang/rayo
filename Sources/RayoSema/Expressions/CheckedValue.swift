@@ -78,6 +78,16 @@ enum CheckedValue {
         }
     }
 
+    /// Whether the value is a missing result, or ends in one in a branch or an element.
+    var endsInMissingResult: Bool {
+        switch self {
+        case .typed:
+            false
+        case .waiting(let value):
+            value.endsInMissingResult
+        }
+    }
+
     /// Whether the source writes the value as a `&` of a place.
     var lendsPlace: Bool {
         switch self {

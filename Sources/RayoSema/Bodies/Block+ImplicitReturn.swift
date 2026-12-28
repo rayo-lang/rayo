@@ -4,12 +4,22 @@ import RayoSyntax
 extension Block {
     /// The expression that gives a function with this body its result type where its declaration gives none, or nil
     /// where the function returns Void. An `if`, a `when` or an `unsafe` block gives none, since it is as often a
-    /// statement, and code that calls its own function in a branch then needs no result type.
+    /// statement, and code that calls its own function in a branch then needs no result type. A `consume` gives none
+    /// either, since as a statement it destroys the value.
     var expressionGivingResultType: Expr? {
-        guard let expression = singleExpression, !expression.isBranchingOrUnsafeBlock else {
+        guard let expression = singleExpression, !expression.isBranchingOrUnsafeBlock, destroyedPlace == nil else {
             return nil
         }
         return expression
+    }
+
+    /// The place whose value the body destroys, where a `consume` of it, with no parentheses around it, is all the body
+    /// holds, or nil where the body holds anything else.
+    var destroyedPlace: Expr? {
+        guard case .consume(let place)? = singleExpression?.kind else {
+            return nil
+        }
+        return place
     }
 
     /// The expression whose value a function with this body returns, where it returns one, or nil where the body's

@@ -204,7 +204,7 @@ struct ErrorCodeTests {
 
     @Test(arguments: [
         (ErrorCode.unusedValue(type: "Enemy", drop: .consume),
-         "the Enemy value isn't used; write '_ = consume' before it to drop it"),
+         "the Enemy value isn't used; write 'consume' before it to drop it"),
         (.unusedValue(type: "Enemy", drop: .copy), "the Enemy value isn't used; write '_ = copy' before it to drop it"),
         (.assignmentBorrowsPlace(marks: PlaceMarks("e", mayMove: true, mayLend: false)),
          "an assignment can't borrow 'e'; write 'consume e' or 'copy e'"),
@@ -217,10 +217,16 @@ struct ErrorCodeTests {
 
     @Test(arguments: [
         (DropMark.bare, "the parameter 'n' is never read; write '_ = n' to drop it"),
-        (.consume, "the parameter 'n' is never read; write '_ = consume n' to drop it"),
+        (.consume, "the parameter 'n' is never read; write 'consume n' to drop it"),
     ])
     func `a message about an unread parameter names the statement that drops it`(mark: DropMark, message: String) {
         #expect(ErrorCode.unreadParameter(drop: DropStatement(mark, dropping: "n")).message == message)
+    }
+
+    @Test func `a message about the result of a body that only destroys a place says where to write its type`() {
+        let code = ErrorCode.resultOfDroppingBody(name: "drop", place: "item")
+        #expect(code.message == "'drop' returns nothing, since its body only destroys 'item'; "
+            + "write a result type after '->' to return it")
     }
 }
 

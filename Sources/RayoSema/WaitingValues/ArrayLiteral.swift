@@ -9,13 +9,16 @@ struct ArrayLiteral {
     /// The fewest levels of nested arrays and pointers that any type the literal settles to has: one more than its
     /// deepest element has, whether or not an element gives the literal a type.
     let typeLevels: Int
+    /// Whether any element ends in a missing result.
+    let endsInMissingResult: Bool
 
     init(elements: [CheckedValue], range: SourceLocation) {
         self.elements = elements
         self.range = range
-        // The elements worked out their own levels when they were made, so making each literal of a nest costs the
+        // The elements worked out their own answers when they were made, so making each literal of a nest costs the
         // same at any depth.
         typeLevels = 1 + (elements.map(\.typeLevels).max() ?? 0)
+        endsInMissingResult = elements.contains(where: \.endsInMissingResult)
     }
 
     /// The type the elements settle to where the literal's position gives none: the one type they agree on.
@@ -103,8 +106,12 @@ private struct ArrayLiteralChecker {
             errors.report(.emptyArrayLiteral, at: literal.range)
             return nil
         }
-        // Nor has one whose elements are each an empty literal, or hold only empty literals; each is reported.
+        // Nor has one whose elements are each an empty literal, or hold only empty literals; each is reported, unless
+        // a missing result beside them may have given them a type.
         guard let element = literal.defaultElementType else {
+            guard !expressions.reportMissingResults(among: literal.elements) else {
+                return nil
+            }
             for element in literal.elements {
                 _ = expressions.settled(element, toward: nil, at: .arrayElement)
             }
