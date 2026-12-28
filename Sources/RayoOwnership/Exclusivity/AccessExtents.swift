@@ -118,19 +118,24 @@ struct AccessExtents {
     /// What later code uses in `block`, which some path reaches: before its first effect, and what changes at each
     /// effect.
     private func laterUses(in block: borrowing BlockID) -> BlockUses {
-        // Walk back from the end of the block, comparing the uses on the two sides of each effect.
+        // Walk back from the end of the block, taking what each effect changes from what the state notes. The walk ends
+        // at the start of the block.
         var changes: [BlockUses.Change] = []
-        var after: LaterUses?
-        uses.walkBetweenEffects(of: block) { effectsBefore, state in
-            let before = LaterUses(state)
-            if let after, after != before {
-                changes.append(BlockUses.Change(effect: effectsBefore, difference: before.difference(from: after)))
+        var atEntry: LaterUses?
+        var (seenAccesses, seenReferences) = (0, 0)
+        uses.walkBetweenEffects(of: block, preparing: { $0.noteChanges() }) { effectsBefore, state in
+            let difference = LaterUses.Difference(
+                accesses: state.accesses.ids.changes(after: &seenAccesses),
+                readReferences: state.values.readReferences.changes(after: &seenReferences),
+            )
+            if !difference.isEmpty {
+                changes.append(BlockUses.Change(effect: effectsBefore, difference: difference))
             }
-            after = before
+            if effectsBefore == 0 {
+                atEntry = LaterUses(state)
+            }
         }
-
-        // The last point the walk comes to is the start of the block.
-        guard let atEntry = after else {
+        guard let atEntry else {
             preconditionFailure("a path that reaches a block reaches it in every analysis")
         }
         return BlockUses(atEntry: atEntry, changesFromLast: changes)

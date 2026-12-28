@@ -96,6 +96,9 @@ struct LaterUses: Equatable {
     struct Difference {
         var accesses: [AccessID] = []
         var readReferences: [LocalID] = []
+
+        /// Whether the code after the two points uses the same.
+        var isEmpty: Bool { accesses.isEmpty && readReferences.isEmpty }
     }
 
     var accesses: AccessSet
@@ -115,6 +118,6 @@ struct LaterUses: Equatable {
 
 extension LaterUses {
     init(_ state: borrowing AccessUseState) {
-        self.init(accesses: state.accesses.ids, readReferences: state.values.readReferences)
+        self.init(accesses: state.accesses.ids.ids, readReferences: state.values.readReferences.ids)
     }
 }
