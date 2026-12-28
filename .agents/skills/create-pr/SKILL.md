@@ -56,9 +56,11 @@ If a commit message breaks either rule, reword it. If those commits are already 
 
 ## 5. Open the PR
 
+It opens as a draft, and `docs/agents/pull-requests.md` says when it becomes ready for review.
+
 ```sh
 git push -u origin <branch>
-gh pr create -R rayo-lang/rayo --base main --head <branch> --title "<title>" --body-file - <<'EOF'
+gh pr create -R rayo-lang/rayo --draft --base main --head <branch> --title "<title>" --body-file - <<'EOF'
 <body>
 EOF
 ```
