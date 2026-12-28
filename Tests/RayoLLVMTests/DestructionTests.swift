@@ -268,27 +268,31 @@ struct `Destroying the old value of a place` {
         #expect(output == expected)
     }
 
-    @Test func `finds the new value in the place`() throws {
-        // The old value's `deinit` reads the place through a pointer to it.
+    @Test(arguments: [
+        ("var w = Watch(id: 1, home: p)", "w"),
+        ("var c = Clock(n: 5, watch: Watch(id: 1, home: p))", "c.watch"),
+        ("var all = [Watch(id: 1, home: p)]", "all[0]"),
+        ("var w = Watch(id: 1, home: p)\nlet q = unsafe ptr(to: mutable w)", "q.pointee"),
+    ])
+    func `finds the new value in the place`(declaration: String, place: String) throws {
+        // The old value's `deinit` reads the `id` in the place through a pointer to it.
         let more = """
-            struct Watch(let place: *Int, var id: Int) {
-                deinit { print(unsafe place.pointee) }
+            struct Watch(var id: Int, var home: *Int) {
+                deinit { print(unsafe home.pointee) }
             }
-            struct Clock(var watch: Watch, var n: Int)
+            struct Clock(var n: Int, var watch: Watch)
             """
         let body = """
-            var seen = 0
-            let p = unsafe ptr(to: mutable seen)
-            var w = Watch(place: p, id: 1)
-            print(w.id * 10)
+            var other = 0
+            let p = unsafe ptr(to: mutable other)
+            \(declaration)
             unsafe {
-                p.pointee = 1
-                w = Watch(place: p, id: 2)
-                p.pointee = 7
+                \(place).home = ptr(to: mutable \(place).id)
+                \(place) = Watch(id: 2, home: \(place).home)
+                print(\(place).id * 10)
             }
-            print(w.id * 100)
             """
-        #expect(try printed(body, adding: more) == "10 1 200 7")
+        #expect(try printed(body, adding: more) == "2 20 2")
     }
 }
 
