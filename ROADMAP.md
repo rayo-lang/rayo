@@ -32,12 +32,11 @@ v0.9 adds:
 - the compile errors for `copy` and `.init(repeating:)` of a move-only value, and for a `: Copyable` type that isn't copyable, each of which names what makes the type move-only;
 - the compile error for a bare place of a move-only type where a position owns its value, which names `consume` and not `copy`;
 - the compile errors for `Copyable` and `~Copyable` together, for either written twice, and for any other name after the `:`;
-- a field or a payload's part moved out of `self` in its type's own `deinit`, and in a `consuming` method that then writes `discard self`, which ends `self` without its `deinit` ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from));
+- a field or a payload's part moved out of `self` in its type's own `deinit` ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from));
 - the compile error for a part moved out of a value anywhere else, where a type on the path to it declares a `deinit`;
 - the rule that a `when` that owns its subject keeps it whole until the arm ends where a type on the path to a part declares a `deinit` ([01](docs/spec/01-values-and-ownership/bindings.md#for-and-when-names));
 - the compile errors for a second `deinit`, for one outside a type's body, for one with parameters, a result type or a modifier, and for a `deinit` called by name;
-- `self` in a `deinit` as a `let` that owns its value, with the compile errors for changing it there and for moving it whole;
-- the compile error for `discard self` outside a `consuming` method.
+- `self` in a `deinit` as a `let` that owns its value, with the compile errors for changing it there and for moving it whole.
 
 A panic still ends the program at once, and runs no `deinit`, until unwinding is built.
 
