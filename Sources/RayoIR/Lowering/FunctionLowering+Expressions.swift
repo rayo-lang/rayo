@@ -98,10 +98,10 @@ extension FunctionLowering {
         }
 
         // Move the value out of the branch's local, to where the reference may still lead once the branch ends.
-        let temporary = Place(root: .local(newTemporary(type, at: copy range, namedBy: copy reference)))
-        let destination = Destination(temporary, at: copy range)
-        builder.emit(.operand(.move(consumed, at: copy range)), into: destination, range: range)
-        return temporary
+        let temporary = newTemporary(type, at: copy range, namedBy: copy reference) { [range = copy range] in
+            $0.builder.emit(.operand(.move(consumed, at: range)), into: $1, range: range)
+        }
+        return Place(root: .local(temporary))
     }
 
     /// Stores in `reference` the address of `place`, which holds a value of `type` and which the source names at
@@ -276,17 +276,16 @@ extension FunctionLowering {
         namedBy reference: consuming LocalID? = nil,
     ) -> LocalID {
         // Make the temporary.
-        let temporary = newTemporary(expr.type, at: expr.range, namedBy: reference)
-        let destination = Destination(Place(root: .local(temporary)), at: expr.range)
-
-        // Each branch computes its value on its own path. Any other value is one operation.
-        switch expr.kind {
-        case .if, .match:
-            lowerBranches(of: expr, into: destination)
-        default:
-            compute(expr, into: destination)
+        let expr = copy expr
+        return newTemporary(expr.type, at: expr.range, namedBy: reference) { lowering, destination in
+            // Each branch computes its value on its own path. Any other value is one operation.
+            switch expr.kind {
+            case .if, .match:
+                lowering.lowerBranches(of: expr, into: destination)
+            default:
+                lowering.compute(expr, into: destination)
+            }
         }
-        return temporary
     }
 
     /// Lowers `expr` to the operation that computes its value, computing its operands first.
@@ -540,9 +539,11 @@ extension FunctionLowering {
         guard operand.place != nil else {
             return operand
         }
-        let temporary = Place(root: .local(newTemporary(type, at: copy range)))
-        builder.emit(.operand(taking(operand)), into: Destination(temporary, at: copy range), range: copy range)
-        return .read(temporary, at: range)
+        let value = Rvalue.operand(taking(operand))
+        let temporary = newTemporary(type, at: copy range) { [range = copy range] in
+            $0.builder.emit(value, into: $1, range: range)
+        }
+        return .read(Place(root: .local(temporary)), at: range)
     }
 
     /// For each of `flags`, whether any flag after it is true.

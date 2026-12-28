@@ -92,25 +92,33 @@ extension FunctionLowering {
         builder.emit(.destroy(Destruction(of: Place(root: .local(local)), at: range)))
     }
 
-    /// Adds a temporary for a value of `type`, which the source writes at `range`, and starts its life. `reference`,
-    /// where given, is the one that will name the temporary or a part of it.
+    /// Adds a temporary for a value of `type`, which the source writes at `range`, and has `compute` store the value
+    /// there. `reference`, where given, is the one that will name the temporary or a part of it.
     ///
-    /// Where there is something to destroy in the value, the statement around it holds the temporary, or the scope that
-    /// declares the reference does. Only some paths may give it a value, so its life starts where that scope begins.
+    /// Where there is something to destroy in the value, the statement around it holds the temporary from then on, or
+    /// the scope that declares the reference does. So it is destroyed before the temporaries that `compute` makes. Only
+    /// some paths may give it a value, so its life starts where that scope begins.
     mutating func newTemporary(
         _ type: consuming RayoType,
         at range: consuming SourceLocation,
         namedBy reference: consuming LocalID? = nil,
+        compute: (inout FunctionLowering, consuming Destination) -> Void,
     ) -> LocalID {
         // Any other value ends unseen.
         guard types.needsDestroying(type) else {
-            return builder.newTemporary(type, namedBy: reference)
+            let temporary = builder.newTemporary(type, namedBy: reference)
+            compute(&self, Destination(Place(root: .local(temporary)), at: range))
+            return temporary
         }
 
-        // Hold it in its scope.
+        // Start its life in its scope, and compute its value.
         let scope = reference.map { scope(declaring: $0) } ?? innermostStatement
         let temporary = builder.newTemporary(type, startingIn: scopes[scope].start)
-        scopes[scope].held.append(.owned(Destruction(of: Place(root: .local(temporary)), at: range)))
+        let place = Place(root: .local(temporary))
+        compute(&self, Destination(copy place, at: copy range))
+
+        // Hold it from here on.
+        scopes[scope].held.append(.owned(Destruction(of: place, at: range)))
         return temporary
     }
 

@@ -7,6 +7,7 @@ private let declarations = """
     struct Torch(let id: Int) {
         deinit { print(id) }
         func isLit() -> Bool { id > 0 }
+        func next() -> Torch { Torch(id: id + 1) }
     }
     struct Pair(var a: Torch, var b: Torch)
     struct Hero(let id: Int, var torch: Torch) { deinit { print(id) } }
@@ -122,6 +123,9 @@ struct `Destroying a statement's temporaries` {
         ("print(makeTorch(1).isLit())\nprint(100)", "true 1 100"),
         ("print((makeTorch(1).id + makeTorch(2).id) * 10)", "30 2 1"),
         ("print(makeHero(1, 2).id * 10)", "10 1 2"),
+        // One made from another goes first.
+        ("print(makeTorch(1).next().next().id * 10)", "30 3 2 1"),
+        ("print((makeTorch(1).next().id + makeTorch(5).next().id) * 10)", "80 6 5 2 1"),
         // A statement that names what it drops destroys it there.
         ("let a = makeTorch(1)\nconsume a\nprint(100)", "1 100"),
         ("let a = makeTorch(1)\n_ = consume a\nprint(100)", "1 100"),

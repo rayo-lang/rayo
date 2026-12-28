@@ -7,6 +7,7 @@ private let declarations = """
     struct Torch(let id: Int) {
         deinit { show(id) }
         func isLit() -> Bool { id > 0 }
+        func next() -> Torch { Torch(id: id + 1) }
     }
     struct Pair(var a: Torch, var b: Torch)
     enum Slot { case full(Torch, Torch), empty }
@@ -67,6 +68,23 @@ struct `Where lowering destroys values` {
             _ = call "main.show(_: Int)"(read %0)
             return
             """)
+    }
+
+    @Test func `a temporary counts as made once its value is, after those that the value is made from`() throws {
+        let source = """
+            func main() { f(true) }
+            func f(_ c: Bool) { show((if c { torch(1).next() } else { torch(2) }).next().id) }
+            """
+        let found = try destructions(in: source)
+        #expect(found.contains("""
+            bb3:
+            %1 = call "main.Torch.next(self: &Torch)"(a1)
+            _ = call "main.show(_: Int)"(read %1.0)
+            destroy %1 if held
+            destroy %2 if held
+            destroy %3 if held
+            return
+            """))
     }
 
     @Test func `a jump destroys what each scope it leaves holds, and a 'return' first works out its value`() throws {
