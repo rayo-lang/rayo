@@ -111,6 +111,10 @@ struct `A '{' that is missing` {
         ".some(x) { f(x) }\n    maxHp { f() }", ".a { 1 }\n    2 { 2 }", ".a { 1 }\n    E.b(\n        n\n    ) { 2 }",
         ".a { .red }", ".a {\n    .red\n    }", ".a { if c { 1 } else { 2 } }", ".a { unsafe { f() } }",
         ".a { when e { .b { 1 } } }",
+        // A body's second statement may start further right, and its `}` may end a line.
+        ".a { f(); g() }", ".a { x = 1; y = 2 }\n    .b { 2 }", "else { f(); g() }", ".a {\n    f(); g()\n    }",
+        ".a { f()\n        g() }", ".a {\n    f() }\n    .b { 2 }", ".a {\n    let x = f()\n    g(x) }",
+        ".a {}", ".a {\n    }\n    .b { 2 }",
     ])
     func `of a 'when' is one error, at its first arm`(statements: String, arms: String) {
         for subject in ["e", "&e.state", "f(1,\n    e)", "e\n    .state"] {
@@ -130,6 +134,7 @@ struct `A '{' that is missing` {
         "when e\n    .next {\n    true { 1 }\n    .some(x) { 2 }\n    }", "when e\n    .state {\n    E.a { 1 }\n    }",
         "when e\n    .state {\n    E.a(\n    n\n    )\n    where n > 0 { 1 }\n    }",
         "when e\n    .state {\n    E.for,\n    E.if { 1 }\n    }",
+        "when e\n    .count {\n    n where if c { true } else { false } { 1 }\n    2 { 2 }\n    }",
         // What follows the `when` starts with a `.` of its own, or its subject holds blocks.
         "let r = (when e\n    .state { .a { 1 } .b { 2 } }\n    .hp)",
         "when if a\n    .ready { .x } else { .y } {\n    .x { 1 }\n    .y { 2 }\n    }",
@@ -138,10 +143,22 @@ struct `A '{' that is missing` {
         #expect(errors("func g() {\n    \(match)\n}\n}") == [.unmatchedBrace])
     }
 
-    // No expression reads a `nil` yet, so only what is said of the `{` counts.
-    @Test func `of a 'when' is told by an arm that starts with 'nil'`() {
-        let lacking = parseSource("func g() {\n    when e\n    .some(x) { f(x) }\n    nil { 1 }\n    }\n}").diagnostics
-        #expect(lacking.first?.code == .missingBlock(found: .token(".")))
+    // The first arm lacks its `{` before a case, or a `}` too many comes before or in it.
+    @Test(arguments: [
+        ("    -1 .red }\n", 4), ("    .a .red }\n", 4), ("}\n        1 { 1 }\n", 4),
+        ("    1,\n}\n        2 { 1 }\n", 5),
+    ])
+    func `isn't found in a 'when' whose arms go wrong at the first`(arm: String, line: Int) {
+        let source = "func g() {\n    when e\n        .state {\n    \(arm)        .b { 2 }\n    }\n}"
+        #expect(parseSource(source).diagnostics.first?.range?.start.line == line)
+    }
+
+    // The parser reads no `nil` yet, nor an `if` with more than one condition, so only what is said of the `{` counts.
+    @Test func `of a 'when' is told by an arm that starts with 'nil', and not by the conditions of an 'if'`() {
+        for arms in [".some(x) { f(x) }\n    nil { 1 }", ".some(x) { if a, b { f(x) } }"] {
+            let lacking = parseSource("func g() {\n    when e\n    \(arms)\n    }\n}").diagnostics
+            #expect(lacking.first?.code == .missingBlock(found: .token(".")))
+        }
         let complete = parseSource("func g() {\n    when e\n    .next {\n    nil { 1 }\n    }\n}\n}").diagnostics
         #expect(complete.last?.code == .unmatchedBrace)
         #expect(!complete.contains { $0.code == .missingBlock(found: .token(".")) })
@@ -156,6 +173,7 @@ struct `A '{' that is missing` {
     @Test(arguments: [
         (".a\n    1 }", FoundToken.newline), (".a\n    f(1)\n    }", .newline), ("1 f(1) }", .token("f")),
         ("E.a(\n    n\n    ) f(1)\n    f(2) }", .token("f")), ("2, 3\n        f(1)\n        f(2)\n    }", .newline),
+        ("E.a(\n    n\n    ) f(1)\n    f(2)\n    }", .token("f")), ("1 let x = 2\n    f(x) }", .token("let")),
     ], ["", "\n    .b { 2 }", "\n    2 { 2 }"])
     func `of the first arm is found there, where the subject of the 'when' goes on in the next line`(
         arm: (source: String, found: FoundToken),

@@ -59,37 +59,74 @@ extension Parser {
     /// Whether a `{` that is closed stands at `opening`, and opens the body of an arm, not the arms of a `when`.
     /// Another arm follows the body, or the `}` of the `when`.
     private mutating func isArmBody(from opening: borrowing Int) -> Bool {
-        guard let closing = closers[opening], !holdsArms(from: opening, to: closing) else {
+        guard let closing = closers[opening], !holdsArms(from: opening) else {
             return false
         }
         let next = blockEnds.ahead.item[closing + 1]
         return blockEnds.ahead.isArm[next] || file.tokens[next].isPunct(.rbrace)
     }
 
-    /// Whether the block from the `{` at `opening` to the `}` at `closing` holds the arms of a `when`, the first of
-    /// which may lack its own `{`.
-    private mutating func holdsArms(from opening: borrowing Int, to closing: borrowing Int) -> Bool {
-        // Most first arms show by their shape.
+    /// Whether the block from the `{` at `opening` on holds the arms of a `when`, the first of which may lack its `{`.
+    private mutating func holdsArms(from opening: borrowing Int) -> Bool {
+        // Most first arms show by their shape, or by their body beside them.
         let ahead = blockEnds.ahead
         let first = ahead.item[opening + 1]
-        guard !ahead.isArm[first] else {
+        guard !ahead.isArm[first], !isArmWithoutBrace(from: first) else {
             return true
         }
 
-        // Where the `{` ends its line but the `}` starts none, the `}` closes the first arm, which lacks its `{`.
-        let endsLine = file.tokens[opening].location.end.line < file.tokens[opening + 1].location.start.line
-        let startsLine = file.tokens[closing - 1].location.start.line < file.tokens[closing].location.start.line
-        guard !endsLine || startsLine else {
-            return true
+        // Where the block holds nothing, a line below that is indented past its `}` shows that the `}` is too many.
+        guard !file.tokens[first].isPunct(.rbrace) else {
+            return isIndentedBelow(ahead.item[first + 1], first)
         }
 
-        // Such an arm may have its body below it, indented in it. One that starts as no statement can needs no indent.
-        let second = file.tokens[ahead.item[ahead.openingOrEnd[first]]]
-        guard !second.isPunct(.lbrace), !second.isPunct(.rbrace) else {
+        // An arm without its `{` may have its body in the next line.
+        let end = ahead.openingOrEnd[first]
+        let second = file.tokens[ahead.item[end]]
+        guard file.tokens[end].kind == .newline, !second.isPunct(.rbrace) else {
             return false
         }
-        let isIndented = second.location.start.column > file.tokens[first].location.start.column
-        return isIndented || file.tokens[first].startsArm
+
+        // The body is indented in the arm where each starts a line. An arm that starts as no statement can needs none.
+        let startsLine = file.tokens[opening].location.end.line < file.tokens[first].location.start.line
+        return startsLine && isIndentedBelow(ahead.item[end], first) || file.tokens[first].startsArm
+    }
+
+    /// Whether the token at `index` stands in a later line than the one at `start`, and further right.
+    private func isIndentedBelow(_ index: borrowing Int, _ start: borrowing Int) -> Bool {
+        let (first, second) = (file.tokens[start].location.start, file.tokens[index].location.start)
+        return first.line < second.line && first.column < second.column
+    }
+
+    /// Whether the line from the token at `start` on can only be an arm of a `when` that lacks its `{`: it has a
+    /// `where`, a `,`, or two expressions side by side, which are the pattern and the body.
+    private mutating func isArmWithoutBrace(from start: borrowing Int) -> Bool {
+        var index = copy start
+        while !file.tokens[index].isPunct(.lbrace), !file.tokens[index].endsStatement {
+            // The words that a condition or a loop follows may have either of their own.
+            if file.tokens[index].isKeyword(.where) || file.tokens[index].isPunct(.comma) {
+                let first = file.tokens[start]
+                return !first.isKeyword(.for) && !first.isKeyword(.if) && !first.isKeyword(.while)
+            }
+
+            // Pass over what a bracket holds.
+            let last = closers[index] ?? index
+            if file.tokens[last].endsExpression, startsStatement(at: last + 1) {
+                return true
+            }
+            index = last + 1
+        }
+        return false
+    }
+
+    /// Whether the token at `index` can start a statement after an expression in its line. A `.` can where it stands
+    /// apart from the expression.
+    private func startsStatement(at index: borrowing Int) -> Bool {
+        guard file.tokens[index].isPunct(.dot) else {
+            return file.tokens[index].startsStatement
+        }
+        let (end, start) = (file.tokens[index - 1].location.end, file.tokens[index].location.start)
+        return end.line == start.line && end.column < start.column
     }
 
     /// At an `unsafe`: whether a block follows it, whose `{` may be missing at the end of the line.

@@ -102,6 +102,47 @@ extension Token {
     /// Whether the token can start an arm of a `when` and no statement: the `.` of a case, or an `else`.
     var startsArm: Bool { isPunct(.dot) || isKeyword(.else) }
 
+    /// Whether an expression can end with the token.
+    var endsExpression: Bool {
+        switch kind {
+        case .identifier,
+            .intLiteral,
+            .floatLiteral,
+            .punct(.rparen),
+            .punct(.rbracket),
+            .keyword(.true),
+            .keyword(.false),
+            .keyword(.`self`),
+            .keyword(.Self):
+            true
+        default:
+            false
+        }
+    }
+
+    /// Whether the token is a word or a number that can start a statement, and so goes on from no expression before it.
+    var startsStatement: Bool {
+        switch kind {
+        case .identifier,
+            .intLiteral,
+            .floatLiteral,
+            .keyword(.let),
+            .keyword(.var),
+            .keyword(.ref),
+            .keyword(.return),
+            .keyword(.break),
+            .keyword(.continue),
+            .keyword(.while),
+            .keyword(.for),
+            .keyword(.static):
+            true
+        case .keyword(let keyword):
+            keyword.startsExpression
+        default:
+            false
+        }
+    }
+
     /// Whether the token is a `(`, `)`, `[` or `]`.
     fileprivate var isListBracket: Bool {
         isPunct(.lparen) || isPunct(.rparen) || isPunct(.lbracket) || isPunct(.rbracket)
