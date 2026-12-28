@@ -78,6 +78,16 @@ enum CheckedValue {
         }
     }
 
+    /// Whether the value has type Void, whatever position it stands in.
+    var isVoid: Bool {
+        switch self {
+        case .typed(let value):
+            value.type == .void
+        case .waiting(let value):
+            value.isVoid
+        }
+    }
+
     /// Whether the value is a missing result, or ends in one in a branch or an element.
     var endsInMissingResult: Bool {
         switch self {
