@@ -140,7 +140,9 @@ private struct PointerCode: BodyVisitor, ~Copyable {
     }
 
     mutating func visit(_ expression: borrowing CheckedExpr) {
-        deinits.add(destroying: expression.type)
+        if deinits.canFindAny {
+            deinits.add(destroying: expression.type)
+        }
         switch expression.kind {
         // A place that is lent for change may be changed from then on, through the reference that is given it.
         case .place(let place, .lendForChange),

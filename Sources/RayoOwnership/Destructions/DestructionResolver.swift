@@ -16,7 +16,7 @@ struct DestructionResolver {
     static func resolved(_ places: borrowing PlaceTypes) -> IRBody {
         // Most bodies destroy nothing.
         let body = places.body
-        guard body.blocks.contains(where: { $0.statements.contains(where: \.destroysOrDisplaces) }) else {
+        guard body.destroysValues else {
             return body
         }
 
@@ -144,6 +144,13 @@ struct StatementPosition: Hashable {
     let block: BlockID
     /// The statement's place among its block's.
     let index: Int
+}
+
+extension IRBody {
+    /// Whether some statement of the body destroys what a place holds, other than the elements that a loop left.
+    var destroysValues: Bool {
+        blocks.contains { $0.statements.contains(where: \.destroysOrDisplaces) }
+    }
 }
 
 private extension Statement {

@@ -105,7 +105,7 @@ struct EffectTests {
         var destruction = try #require(held.first)
         destruction.condition = .flagged(LocalID(index: 4))
         let effects = Statement.destroy(destruction).effects.map(effectText)
-        #expect(effects == ["read %4 @6:9-6:10", "destroy %0 @6:9-6:10"])
+        #expect(effects == ["read %4 @6:9-6:10", "destroy %0"])
     }
 }
 
@@ -215,7 +215,7 @@ private let statementEffects = [
     StatementEffects(
         testDescription: "a destruction destroys what its place holds, and reads nothing",
         main: "let t = Torch(id: 1)\n_ = t.id",
-        effects: ["destroy %0 @6:9-6:10"],
+        effects: ["destroy %0"],
     ),
     // The store follows, and then the end of the old value and that of the array.
     StatementEffects(
@@ -286,8 +286,8 @@ private func effectText(_ effect: consuming Effect) -> String {
         "exit"
     case .keepInUse(let local):
         "keep_in_use %\(local.index)"
-    case .destroy(let destruction):
-        "destroy \(placeText(destruction.place)) \(destruction.range.dumpText)"
+    case .destroy(let place):
+        "destroy \(placeText(place))"
     case .displace(let place, let temporary):
         "displace \(placeText(place)) into %\(temporary.index)"
     }

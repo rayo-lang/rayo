@@ -35,7 +35,7 @@ public enum Effect: Equatable, Sendable {
     case keepInUse(LocalID)
     /// Destroys what the place holds, if anything, which then holds no value. The code that runs may read each part of
     /// a value whose type declares a `deinit`, but a value that is only destroyed counts as unread.
-    case destroy(Destruction)
+    case destroy(Place)
     /// Takes what the place holds, if anything, into the temporary, as the next statement stores a new value in the
     /// place. That store is the change that the checks see, and the value counts as neither moved nor read.
     case displace(Place, into: LocalID)
@@ -48,14 +48,13 @@ public enum Effect: Equatable, Sendable {
             .move(let place, _),
             .moveNext(let place, _),
             .depend(let place, _),
+            .destroy(let place),
             .displace(let place, _):
             place
         case .store(let destination):
             destination.place
         case .begin(_, let access):
             access.place
-        case .destroy(let destruction):
-            destruction.place
         case .use,
             .end,
             .declare,

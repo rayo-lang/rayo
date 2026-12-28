@@ -1,6 +1,9 @@
 /// The `deinit`s that destroying values runs, which no expression shows as a call: that of each value's own type, and
 /// those of the types it holds by value at any depth.
 struct ReachedDeinits: ~Copyable {
+    /// Whether there is any `deinit` to find.
+    let canFindAny: Bool
+
     /// The `deinit`s found that no one took yet.
     private var found: [FunctionID] = []
 
@@ -11,6 +14,7 @@ struct ReachedDeinits: ~Copyable {
 
     /// Finds the `deinit`s that `functions` declares for the structs and enums of `types`.
     init(among functions: consuming FunctionTable, of types: consuming TypeTable) {
+        canFindAny = types.declareDeinits
         self.types = types
         self.functions = functions
     }

@@ -9,16 +9,20 @@ internal import Synchronization
 public struct TypeTable: Equatable, Sendable {
     /// The structs and enums, indexed by `StructID`, nil for one whose declaration failed.
     private let entries: [NamedType?]
+    /// Whether some struct or enum declares a `deinit`. Where none does, no value of the program has anything to
+    /// destroy, and no stage does any work to find out what.
+    public let declareDeinits: Bool
     /// What was worked out for each entry so far, which every copy of the table shares.
     private let known = KnownTypes()
 
     /// The table of `structs` alone, each of which checked, so none contains itself, indexed by `StructID`.
     public init(structs: consuming [StructType]) {
-        entries = structs.map(NamedType.structure)
+        self.init(entries: structs.map(NamedType.structure))
     }
 
     /// The table of `entries`, indexed by `StructID`, nil for each struct or enum whose declaration failed.
     public init(entries: consuming [NamedType?]) {
+        declareDeinits = entries.contains { $0?.declaresDeinit ?? false }
         self.entries = entries
     }
 
@@ -201,7 +205,10 @@ public struct TypeTable: Equatable, Sendable {
     /// Whether destroying a value of `type` runs a `deinit`: its own type's, or that of a type it holds by value at any
     /// depth. A pointer owns nothing, so destroying one runs none.
     public func needsDestroying(_ type: borrowing RayoType) -> Bool {
-        switch type {
+        guard declareDeinits else {
+            return false
+        }
+        return switch type {
         case .scalar,
             .pointer,
             .void:

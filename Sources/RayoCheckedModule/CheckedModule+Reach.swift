@@ -61,7 +61,9 @@ private struct CalledFunctions: BodyVisitor, ~Copyable {
     mutating func visit(_ statement: borrowing CheckedStmt) {}
 
     mutating func visit(_ expression: borrowing CheckedExpr) {
-        deinits.add(destroying: expression.type)
+        if deinits.canFindAny {
+            deinits.add(destroying: expression.type)
+        }
         if case .call(.function(let id), _) = expression.kind {
             unvisited.append(id)
         }

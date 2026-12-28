@@ -17,7 +17,25 @@ enum UnusedValueChecker {
         uses: borrowing DataflowResults<AccessUseState>,
         accesses: borrowing BodyAccesses,
     ) -> [Diagnostic] {
+        // Find the stores that no code reads by the names it uses. Most bodies have none, and need no more analyses.
         let body = places.body
+        let parameters = unreadParameters(in: places, uses: uses, accesses: accesses)
+        let stores = body.blocks.indices.map { index in
+            let block = BlockID(index: index)
+            return unreadStores(in: block, of: places, effects: effects[block], uses: uses, accesses: accesses)
+        }
+        guard stores.contains(where: { !$0.isEmpty }) else {
+            return parameters
+        }
+
+        // Follow what a `deinit` may read, where the body destroys any value.
+        let destroyedAfter = !body.destroysValues ? nil
+            : DataflowSolver.solve(
+                from: DestroyedValueState(endOf: body),
+                through: body,
+                effects: copy effects,
+                knowing: copy places
+            )
         // Where no local is addressed, no store is ever read through a pointer, so there is nothing to walk for.
         let addressedAt = accesses.addressedLocals.isEmpty ? nil
             : DataflowSolver.solve(
@@ -26,13 +44,12 @@ enum UnusedValueChecker {
                 effects: copy effects,
                 knowing: copy accesses
             )
-        return unreadParameters(in: places, uses: uses, accesses: accesses) + body.blocks.indices.flatMap { index in
+
+        // Report the stores that neither a `deinit` nor a pointer may read.
+        return parameters + stores.indices.flatMap { index in
             let block = BlockID(index: index)
-            let stores = unreadStores(in: block, of: places, effects: effects[block], uses: uses, accesses: accesses)
-            guard let addressedAt else {
-                return stores.map(\.error)
-            }
-            return errors(of: stores, in: block, addressed: addressedAt)
+            let unread = withoutReadsByDeinits(stores[index], in: block, of: places, destroyed: destroyedAfter)
+            return errors(of: unread, in: block, addressed: addressedAt)
         }
     }
 
@@ -119,10 +136,6 @@ enum UnusedValueChecker {
         guard !uses.values.reads(destination.place, in: accesses), !holders.includePointee else {
             return nil
         }
-        // A `deinit` that runs on the value around the place may read it there.
-        guard !uses.values.isReadByDeinit(destination.place, in: places) else {
-            return nil
-        }
         // Lowering reads each temporary it writes, and a statement uses its subject whether or not its code reads it.
         // So only a local that the source names leaves a value unread.
         guard let name = places.sourceName(of: destination.place) else {
@@ -130,20 +143,54 @@ enum UnusedValueChecker {
         }
         return UnreadStore(
             statement: index,
+            place: destination.place,
             locals: holders.locals,
             error: Diagnostic(.unreadValue(name: name), at: destination.range)
         )
     }
 
-    /// Reports unread stores unless an earlier call could still read the local through a pointer.
+    /// The unread stores of `block`, but for those that a `deinit` which runs later on a value around the place may
+    /// read, where `destroyed` says what code after each point destroys; nil where the body destroys nothing.
+    private static func withoutReadsByDeinits(
+        _ stores: consuming [UnreadStore],
+        in block: borrowing BlockID,
+        of places: borrowing PlaceTypes,
+        destroyed: borrowing DataflowResults<DestroyedValueState>?,
+    ) -> [UnreadStore] {
+        // Skip blocks with no unread stores.
+        guard let destroyed = copy destroyed, !stores.isEmpty else {
+            return stores
+        }
+
+        // Both walks go backward, so they come to the stores in the same order.
+        var pending = stores[...]
+        var unread: [UnreadStore] = []
+        destroyed.walk(block) { point, state in
+            // The state after a statement is the one at the point after it.
+            guard let store = pending.first, store.statement + 1 == point else {
+                return
+            }
+            pending.removeFirst()
+            if !state.deinitMayRead(store.place, in: places) {
+                unread.append(store)
+            }
+        }
+        return unread
+    }
+
+    /// Reports unread stores unless an earlier call could still read the local through a pointer, where `addressed`
+    /// says which locals such a call was lent before each point; nil where the body has none.
     private static func errors(
         of stores: borrowing [UnreadStore],
         in block: borrowing BlockID,
-        addressed: borrowing DataflowResults<AddressedLocalState>,
+        addressed: borrowing DataflowResults<AddressedLocalState>?,
     ) -> [Diagnostic] {
         // Skip blocks with no unread stores.
         guard !stores.isEmpty else {
             return []
+        }
+        guard let addressed = copy addressed else {
+            return stores.map(\.error)
         }
 
         // The backward walk collected stores in reverse order. Match each once on the forward walk.
@@ -165,10 +212,11 @@ enum UnusedValueChecker {
     }
 }
 
-/// A store of a value that no code reads: the index of the statement that makes it in its block, the locals that may
-/// hold the place it stores in, and the error that reports it.
+/// A store of a value that no code reads: the index of the statement that makes it in its block, the place it stores
+/// in, the locals that may hold that place, and the error that reports it.
 private struct UnreadStore {
     let statement: Int
+    let place: Place
     let locals: Set<LocalID>
     let error: Diagnostic
 }

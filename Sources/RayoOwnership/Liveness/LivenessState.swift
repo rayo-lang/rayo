@@ -20,15 +20,11 @@ struct LivenessState: DataflowState {
     /// that finds the place they read. Each is made only on the paths on which that access gives the reference its
     /// place. Blocks add reads through few references, so their states share the rest.
     private var readsThroughBranches: PersistentArray<[AccessID: BranchReads]>
-    /// The values that some code after the point destroys. Destroying a value is no use of it, but a `deinit` that then
-    /// runs may read its parts.
-    private var destroyed: LiveReads
 
     /// The state at the end of `body`, after which no code reads any local.
     init(endOf body: borrowing IRBody) {
         reads = LiveReads(in: body)
         readsThroughBranches = PersistentArray(Array(repeating: [:], count: body.locals.count))
-        destroyed = LiveReads(in: body)
     }
 
     func merged(with other: borrowing LivenessState) -> LivenessState {
@@ -37,7 +33,6 @@ struct LivenessState: DataflowState {
         merged.readsThroughBranches = readsThroughBranches.merged(with: other.readsThroughBranches) { first, second in
             first.merging(second) { $0.merged(with: $1) }
         }
-        merged.destroyed = destroyed.merged(with: other.destroyed)
         return merged
     }
 
@@ -54,15 +49,6 @@ struct LivenessState: DataflowState {
         // Any other place is read on every path, or through a reference that may lead to it.
         return reads.reach(place) || accesses.references(leadingTo: place.root.holder).contains { reference in
             readsThroughBranches[reference.index].values.contains { $0.reach(place) }
-        }
-    }
-
-    /// Whether a `deinit` that runs later may read the value that a store to `place`, a part of a larger value, just
-    /// before this state leaves there: some code destroys the place, and a value that it lies in declares one. `places`
-    /// are those of the body that the state comes from.
-    func isReadByDeinit(_ place: borrowing Place, in places: borrowing PlaceTypes) -> Bool {
-        destroyed.reach(place) && places.enteredTypes(by: place).contains { [types = places.types] in
-            types.declaresDeinit($0)
         }
     }
 
@@ -127,15 +113,12 @@ struct LivenessState: DataflowState {
                 keepReads(through: reference, of: access, id: id, in: function.accesses)
             }
 
-        // The value that a store displaces is destroyed right after it.
-        case .destroy(let destruction):
-            destroyed.addRead(of: destruction.place)
-        case .displace(let place, _):
-            destroyed.addRead(of: place)
-
-        // Reaching a place through an access reads it through the access's beginning.
+        // Reaching a place through an access reads it through the access's beginning, and destroying a value is no use
+        // of it.
         case .use,
-            .end:
+            .end,
+            .destroy,
+            .displace:
             break
         }
     }
@@ -234,7 +217,6 @@ struct LivenessState: DataflowState {
     /// Leaves what `stored` held before a store to it unread by any code after the store.
     private mutating func assign(_ stored: borrowing Place, in function: borrowing Function) {
         reads.assign(copy stored, in: function.places)
-        destroyed.assign(stored, in: function.places)
         changeReadsThroughBranches(leadingTo: stored.root, in: function.accesses) { reads in
             reads.assign(copy stored, in: function.places)
         }
@@ -243,7 +225,6 @@ struct LivenessState: DataflowState {
     /// Forgets the reads from `root`, which starts another life after them.
     private mutating func forget(_ root: consuming PlaceRoot, in accesses: borrowing BodyAccesses) {
         reads.forget(copy root)
-        destroyed.forget(copy root)
         changeReadsThroughBranches(leadingTo: copy root, in: accesses) { [root] in $0.forget(root) }
     }
 

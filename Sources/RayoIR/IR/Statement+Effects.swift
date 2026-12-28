@@ -43,7 +43,7 @@ extension Statement {
                 visit(.read(Place(root: .local(flag)), at: destruction.range))
             }
             destruction.place.forEachFindingRead(at: destruction.range, visit)
-            visit(.destroy(destruction))
+            visit(.destroy(destruction.place))
         case .displace(let place, let temporary, let range):
             place.forEachFindingRead(at: range, visit)
             visit(.displace(place, into: temporary))

@@ -106,9 +106,9 @@ struct InitializationState: DataflowState {
             foundLocals[local.index] = nil
 
         // A destruction takes the place's value, if it holds one, and so uses none that may be missing.
-        case .destroy(let destruction):
-            if let local = destruction.place.local {
-                change(local, in: accesses) { $0.destroy(destruction.place) }
+        case .destroy(let place):
+            if let local = place.local {
+                change(local, in: accesses) { $0.destroy(place) }
             }
 
         // The temporary takes what the place holds, whatever that is. The store that follows sees the place as it was,
