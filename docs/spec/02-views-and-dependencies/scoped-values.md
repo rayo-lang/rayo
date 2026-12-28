@@ -45,11 +45,11 @@ for d in &targets { d.takeDamage(1) }                   // error: 'd' names each
 **A reference's members are those of what it refers to**, which it forwards ([01](../01-values-and-ownership/references.md#forwarding-through-a-reference)). So what a member does through it follows from how the member is declared, as with `[T]`'s members through a `mutable &[T]`:
 
 ```rayo
-var some = mutable hits[0..<8]                  // a 'mutable &[Int]' that a var holds
-print("\(some.count) hits")                     // a plain member: reads what 'some' refers to
-some.sort()                                     // a 'mutating' member: writes through 'some'
-some = mutable some[1...]                       // points 'some' at part of what it refers to
-let (low, high) = some.consumingSplit(at: 4)    // takes 'some', and hands over its halves
+var head = mutable hits[0..<8]                  // a 'mutable &[Int]' that a var holds
+print("\(head.count) hits")                     // a plain member: reads what 'head' refers to
+head.sort()                                     // a 'mutating' member: writes through 'head'
+head = mutable head[1...]                       // points 'head' at part of what it refers to
+let (low, high) = head.consumingSplit(at: 4)    // takes 'head', and hands over its halves
 ```
 
 - **A plain member reads what the view refers to**, as `count` does.

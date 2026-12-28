@@ -134,6 +134,13 @@ struct ParserErrorTests {
         #expect(errors("enum E { case \(word) }") == [.missingCaseName(found: found)])
         #expect(errors("struct S(let \(word): Int)") == [.missingFieldName(found: found)])
         #expect(errors("func f(x: Int) -> \(word) { x }") == [.missingType(found: found)])
+
+        // A list over several lines goes on after the word.
+        #expect(errors("struct S(\n    var \(word): Int,\n    var b: Int,\n)") == [.missingFieldName(found: found)])
+        #expect(errors("func f(\n    _ \(word): Int,\n    b: Int\n) {}") == [.missingParameterType(found: found)])
+        #expect(errors("enum E {\n    case a(\n        \(word): Int,\n        b: Int\n    )\n}") == [
+            .missingFieldName(found: found),
+        ])
     }
 
     @Test(arguments: ["mutate", "get", "set", "move", "of", "error", "prefix", "union", "borrows", "outlives"])
@@ -247,11 +254,16 @@ struct ParserErrorTests {
         #expect(errors("func f(\(keyword.rawValue) x: Int) { f(\(keyword.rawValue): x) }") == [])
     }
 
-    // An `alloc` after a value's `.` is left out, since it is to name the allocator and not a member.
+    @Test(arguments: Keyword.allCases)
+    func `any keyword names an implicit member after a '.'`(_ keyword: Keyword) {
+        #expect(errors("func f() { g(.\(keyword.rawValue), .\(keyword.rawValue)(x)) }") == [])
+    }
+
+    // `alloc` is left out: after a value, `.alloc` begins an allocation from the allocator before the `.`, and names no
+    // member.
     @Test(arguments: Keyword.allCases.filter { $0 != .alloc })
-    func `any keyword names a member after a '.'`(_ keyword: Keyword) {
-        let word = keyword.rawValue
-        #expect(errors("func f() { g(x.\(word), x.\(word)(1), .\(word), .\(word)(x)) }") == [])
+    func `any keyword names a value's member after a '.'`(_ keyword: Keyword) {
+        #expect(errors("func f() { g(x.\(keyword.rawValue), x.\(keyword.rawValue)(1)) }") == [])
     }
 
     @Test(arguments: Keyword.allCases)

@@ -106,12 +106,12 @@ peek(best)                          // lends 'best' itself, as '&best' would
 
 **An unsized type is held only behind a reference, a `Box`, an object pointer or a reference-counted pointer.** It is never a local's, a field's, a parameter's, a result's, an element's or a payload's type by itself. It binds no type parameter either, though `Type<T>` names any type, so `Text.self` is a type value ([05](../05-protocols-generics-and-closures/protocols-and-generics.md#type-parameters-stand-for-sized-types)).
 
-**A place of unsized type is never assigned, moved or copied as a whole**, since nothing knows its size. Its parts are changed through a mutable reference, as `some[0] = 0` changes an element below. So a `mutable &[T]` made from a `List<T>`, or a `mutable &any P` made from a `T: P`, can't store a value of another type in that place ([05](../05-protocols-generics-and-closures/implicit-conversions.md#implicit-conversions)).
+**A place of unsized type is never assigned, moved or copied as a whole**, since nothing knows its size. Its parts are changed through a mutable reference, as `head[0] = 0` changes an element below. So a `mutable &[T]` made from a `List<T>`, or a `mutable &any P` made from a `T: P`, can't store a value of another type in that place ([05](../05-protocols-generics-and-closures/implicit-conversions.md#implicit-conversions)).
 
 ```rayo
 let all = &hits.span                // a '&[Int]': a pointer and a count
-var some = mutable hits[0..<4]      // a 'mutable &[Int]' of the first four elements
-some[0] = 0                         // writes hits[0]
+var head = mutable hits[0..<4]      // a 'mutable &[Int]' of the first four elements
+head[0] = 0                         // writes hits[0]
 let name: &Text = player.name       // lends the String, and its '&String' converts to a reference to its text
 let greeting = "hello"              // a string literal is a 'static &Text'
 let d: &any Drawable = sprite       // an existential reference to 'sprite'
