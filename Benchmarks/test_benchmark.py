@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 from benchmark import (DEFAULT_SIZES, STOP_POINTS, UNCOUNTED, Program, array_loop_nest, assigned_values, borrow_chain,
-                       branch_reads, cachegrind_instructions, cachegrind_run, call_chain, copied_rayoc,
+                       branch_moves, branch_reads, cachegrind_instructions, cachegrind_run, call_chain, copied_rayoc,
                        destroyed_locals, failed_parameters, field_reads, if_arguments, if_chain, if_nest, if_sum,
                        lent_returns, live_borrows, loop_call_nest, loop_nest, loops, moved_fields, nested_structs,
                        pipeline_measures, main, measure_all, parse_arguments, programs, read, ref_let_loops,
@@ -392,6 +392,8 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(wide_deinit(10).count('deinit'), 2)
         self.assertEqual(len(moved_fields(10).splitlines()), 10 + 9)
         self.assertEqual(moved_fields(10).count('take(consume rack.torch'), 10)
+        self.assertEqual(len(branch_moves(10).splitlines()), 10 + 10)
+        self.assertEqual(branch_moves(10).count('{ take(consume rack.torch'), 10)
         self.assertEqual(len(destroyed_locals(10).splitlines()), 2 * 10 + 7)
         self.assertEqual(destroyed_locals(10).count('let torch'), 10)
         self.assertEqual(destroyed_locals(10).count('{ consume torch'), 10)
@@ -415,8 +417,8 @@ class ProgramTests(unittest.TestCase):
             'stored-fields-2000', 'small-functions-200', 'small-functions-400', 'call-chain-200',
             'call-chain-400', 'lent-returns-200', 'lent-returns-400', 'nested-structs-1000', 'nested-structs-2000',
             'wide-deinit-1000', 'wide-deinit-2000', 'moved-fields-1000', 'moved-fields-2000',
-            'destroyed-locals-200', 'destroyed-locals-400', 'assigned-values-200', 'assigned-values-400',
-            'wide-values-200', 'wide-values-400',
+            'branch-moves-200', 'branch-moves-400', 'destroyed-locals-200', 'destroyed-locals-400',
+            'assigned-values-200', 'assigned-values-400', 'wide-values-200', 'wide-values-400',
             'small-functions-30-files-200', 'small-functions-30-files-400', 'failed-parameters-5000',
             'failed-parameters-10000',
         ])
