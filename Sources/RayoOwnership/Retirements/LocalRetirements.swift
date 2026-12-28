@@ -4,8 +4,9 @@ import RayoIR
 /// Writes the retirement of each local that a declaration starts the life of into a function's body, after the last
 /// point on each path where later code uses it before a declaration starts its life again. A local that no
 /// declaration starts, such as a parameter, lives as long as the call, and never retires, and so does one lent to a
-/// call that may keep its address, since a pointer may reach it after its last use. It holds one body, and which
-/// locals later code uses at each point of it.
+/// call that may keep its address, since a pointer may reach it after its last use. A `deinit` that keeps the address
+/// of the value it destroys keeps no local alive, since no code may read a destroyed value. It holds one body, and
+/// which locals later code uses at each point of it.
 struct LocalRetirements {
     private let body: IRBody
     /// The locals that some statement of the body declares, and that no access lends to a call that may keep its

@@ -6,16 +6,16 @@ struct SignatureLowering {
     let types: LLVMTypes
 
     /// How a function that takes `parameters` and returns a value of `resultType` passes each parameter and its
-    /// result, and its LLVM type, made in `context`. Where it `keepsAddresses` of the places lent to it, a pointer
-    /// that passes an argument may outlive the call.
+    /// result, and its LLVM type, made in `context`. A pointer that passes an argument may outlive the call where the
+    /// function `keepsAddress` of the place that the argument lies in.
     func lower(
         _ parameters: borrowing [FunctionParameter],
         returning resultType: consuming RayoType,
-        keepingAddresses keepsAddresses: consuming Bool,
+        keepingAddressOf keepsAddress: (borrowing FunctionParameter) -> Bool,
         in context: borrowing Context,
     ) -> LoweredSignature {
         // Decide how each argument passes, and how the result comes back.
-        let passings = parameters.map { passing(of: $0, keepingAddress: keepsAddresses) }
+        let passings = parameters.map { passing(of: $0, keepingAddress: keepsAddress($0)) }
         let result = passing(ofResult: copy resultType)
 
         // Construct the LLVM signature from the selected passing modes.
@@ -30,11 +30,18 @@ struct SignatureLowering {
         )
     }
 
-    /// How the function that destroys a value of `type` takes its address, and its LLVM type, made in `context`. The
-    /// pointer isn't `noalias`, as one that lends a place is, since the `deinit` of one part may change another part
-    /// through a pointer before the function destroys that part.
-    func lowerDestruction(of type: consuming RayoType, in context: borrowing Context) -> LoweredSignature {
-        let passing = ParameterPassing.callerPlace(pointerAttributes(to: type, access: [], keepingAddress: false))
+    /// How a function that destroys a value of `type` where it lies takes its address, and its LLVM type, made in
+    /// `context`. The type's `deinit` is one. Where it `keepsAddress`, the pointer may outlive the call. The pointer
+    /// isn't `noalias`, as one that lends a place is, since the `deinit` of one part may change another part through a
+    /// pointer before the function destroys that part.
+    func lowerDestruction(
+        of type: consuming RayoType,
+        keepingAddress keepsAddress: consuming Bool,
+        in context: borrowing Context,
+    ) -> LoweredSignature {
+        let passing = ParameterPassing.callerPlace(
+            pointerAttributes(to: type, access: [], keepingAddress: keepsAddress)
+        )
         return LoweredSignature(
             parameters: [passing],
             resultType: .void,
@@ -90,8 +97,7 @@ struct SignatureLowering {
         .direct(copy type == .void ? [] : [Scalar(steps: [], type: type)])
     }
 
-    /// How `parameter` is passed. A pointer that passes it may outlive the call where its function may keep the
-    /// address of a place lent to it.
+    /// How `parameter` is passed. A pointer that passes it may outlive the call where its function `keepsAddress`.
     private func passing(
         of parameter: borrowing FunctionParameter,
         keepingAddress keepsAddress: consuming Bool

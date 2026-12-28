@@ -361,15 +361,17 @@ struct `Destroying the parts of a value` {
         let more = """
             struct Reset(let place: *Int) { deinit { unsafe { place.pointee = 7 } } }
             struct Both(var count: Count, var reset: Reset)
+            struct Owner(var count: Count, var reset: Reset) { deinit { print(0) } }
             enum Either { case both(Count, Reset), none }
             struct Count(var id: Int) { deinit { print(id) } }
             """
-        let both = """
+        let whole = { (type: String) in """
             var n = 0
-            var b = unsafe Both(count: Count(id: 1), reset: Reset(place: ptr(to: mutable n)))
+            var b = unsafe \(type)(count: Count(id: 1), reset: Reset(place: ptr(to: mutable n)))
             unsafe { b.reset = Reset(place: ptr(to: mutable b.count.id)) }
             print(b.count.id * 10)
             """
+        }
         let either = """
             var n = 0
             var e = unsafe Either.both(Count(id: 1), Reset(place: ptr(to: mutable n)))
@@ -381,8 +383,43 @@ struct `Destroying the parts of a value` {
                 .none {}
             }
             """
-        #expect(try printed(both, adding: more) == "10 7")
+        #expect(try printed(whole("Both"), adding: more) == "10 7")
+        #expect(try printed(whole("Owner"), adding: more) == "10 0 7")
         #expect(try printed(either, adding: more) == "10 7")
+    }
+
+    @Test(arguments: [
+        // A value of two scalars, one too large for registers, an enum's payload, and a part of another value.
+        ("Small(id: 1, home: p)", "v.home = ptr(to: mutable v.id)", "true"),
+        ("Large(id: 1, home: p, more: [1, 2, 3])", "v.home = ptr(to: mutable v.id)", "true"),
+        ("Cell.full(1, p)", "when mutable v { .full(id, home) { home = ptr(to: mutable id) } .none {} }", "true"),
+        ("Couple(first: Small(id: 1, home: p), second: Small(id: 2, home: p))", """
+            v.first.home = ptr(to: mutable v.first.id)
+            v.second.home = ptr(to: mutable v.second.id)
+            """, "true true"),
+    ])
+    func `runs a 'deinit' on the value where it lies`(value: String, settle: String, expected: String) throws {
+        // Each value keeps the address of its own `id`, and its `deinit` compares that with the one it finds.
+        let more = """
+            struct Small(var id: Int, var home: *Int) { deinit { print(unsafe ptr(to: id) == home) } }
+            struct Large(var id: Int, var home: *Int, var more: [3 of Int]) {
+                deinit { print(unsafe ptr(to: id) == home) }
+            }
+            enum Cell {
+                case full(Int, *Int), none
+                deinit { when &self { .full(id, home) { print(unsafe ptr(to: id) == copy home) } .none {} } }
+            }
+            struct Couple(var first: Small, var second: Small)
+            """
+        let body = """
+            var n = 0
+            let p = unsafe ptr(to: mutable n)
+            var v = \(value)
+            unsafe {
+                \(settle)
+            }
+            """
+        #expect(try printed(body, adding: more) == expected)
     }
 
     @Test func `destroys values that take no memory, and ones too large for registers`() throws {
