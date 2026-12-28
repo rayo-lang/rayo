@@ -34,7 +34,7 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
 6. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
 
-7. Have a fresh agent review each pull request once it opens, as `docs/agents/pull-requests.md` says. The **implementer subagent** that built it fixes the findings: it checks out the branch as it now stands, commits, and detaches its worktree again. Rebase the branches above it, and send each round of fixes back to the same reviewer until it approves. Mark each pull request ready once it and those below it are approved.
+7. Have a fresh agent review each pull request once it opens, as `docs/agents/pull-requests.md` says. The **implementer subagent** that built it fixes the findings: it checks out the branch as it now stands, commits, and detaches its worktree again. Rebase the branches above it, and send each round of fixes back to the same reviewer until it approves. Mark each pull request ready once it and those below it are approved, and merge them from the bottom up while the others go on, as that page says.
 
 8. Report the stack, and what is still unchecked after the reviews.
 
