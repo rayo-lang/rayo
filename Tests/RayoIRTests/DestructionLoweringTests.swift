@@ -170,6 +170,50 @@ struct `Where lowering destroys values` {
             """))
     }
 
+    @Test(arguments: [
+        ("unsafe { let t = torch(1); consume t }", 1),
+        ("unsafe { let p = Pair(a: torch(1), b: torch(2)); consume p.a }", 1),
+        ("unsafe { unsafe { let t = torch(1); consume t } }", 1),
+        ("unsafe { let t = torch(1); unsafe { consume t } }", 1),
+        ("unsafe { let t = torch(1); if c { consume t } else { torch(2) } }", 1),
+        ("unsafe { let t = torch(1); let u = torch(2); if c { consume t } else { consume u } }", 2),
+        ("unsafe { let t = torch(1); when &x { .full { consume t } .empty { torch(2) } } }", 1),
+        ("unsafe { let t = torch(1); unsafe { if c { consume t } else { torch(2) } } }", 1),
+    ])
+    func `what a block gives up of its own locals moves to a temporary before the block destroys them`(
+        value: String,
+        moves: Int,
+    ) throws {
+        let source = """
+            func main() { f(true, slot()) }
+            func f(_ c: Bool, _ x: Slot) { take(\(value)) }
+            """
+        let text = IRPrinter.text(of: try lowered("\(source)\n\(declarations)"))
+        let start = try #require(text.firstRange(of: "func \"main.f(")).lowerBound
+        let body = text[start...].prefix { $0 != "}" }
+        #expect(body.contains("call \"main.take(_: Torch)\"(move "))
+        #expect(body.matches(of: /= operand move %\d+/).count == moves)
+    }
+
+    @Test func `a branch that ends a block leaves a place outside it for the arguments after the block`() throws {
+        let source = """
+            func main() { f(true, torch(3)) }
+            func f(_ c: Bool, _ u: Torch) {
+                both(unsafe { let t = torch(1); if c { consume t } else { consume u } }, u.id)
+            }
+            func both(_ t: Torch, _ n: Int) { show(t.id + n) }
+            """
+        let found = try destructions(in: source)
+        #expect(found.contains("""
+            bb3:
+            destroy %2 if held
+            _ = call "main.both(_: Torch, _: Int)"(move *%3, move %5)
+            destroy %4 if held
+            destroy %1 if held
+            return
+            """))
+    }
+
     @Test func `a pass of a loop destroys its element, and the loop's end those that are left`() throws {
         let source = """
             func main() { f(true) }
