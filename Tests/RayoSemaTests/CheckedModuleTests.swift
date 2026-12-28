@@ -340,6 +340,16 @@ struct CheckedModuleTests {
         try expectChecking(of: source, toMatch: "range-loops", seeing: standInPrelude)
     }
 
+    @Test func `a type that lists '~Copyable' says so, and one that only holds such a type doesn't`() throws {
+        let source = """
+            struct Ticket(let seat: Int): ~Copyable
+            enum Seal: ~Copyable { case whole, broken }
+            struct Hand(var ticket: Ticket, var seal: Seal)
+            func main() { _ = Hand(ticket: Ticket(seat: 1), seal: .whole) }
+            """
+        try expectChecking(of: source, toMatch: "move-only-types")
+    }
+
     @Test func `a loop over an array holds the array in a local of its own, which its mark says how to take`() throws {
         let source = """
             func main() {

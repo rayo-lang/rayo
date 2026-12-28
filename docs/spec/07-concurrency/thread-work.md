@@ -172,7 +172,7 @@ func runSimulation(_ world: mutable &World) {                                // 
             else {}
         }
     }
-    _ = consume tx                                                           // drops the last sender: the render loop ends
+    consume tx                                                               // drops the last sender: the render loop ends
     render.join()                                                            // waits for it, or resumes its panic here
 }
 

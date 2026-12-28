@@ -1,8 +1,8 @@
 internal import RayoDiagnostics
 internal import RayoSource
 
-/// Parses a file's items, the `static if`s among them, and declarations: functions with their parameters, and structs
-/// with their fields and members.
+/// Parses a file's items, the `static if`s among them, and declarations: functions with their parameters, `deinit`s,
+/// and structs with their fields and members.
 extension Parser {
     /// Reads all top-level items in source order.
     mutating func parseFileItemsToEnd() -> [FileItem] {
@@ -52,10 +52,10 @@ extension Parser {
         return Declaration(kind: .failed(failed), location: location)
     }
 
-    /// A top-level `static` can introduce a conditional or modify a function.
+    /// A top-level `static` can introduce a conditional or modify a function. It is an error on a `deinit`.
     private mutating func parseFileItem() throws(FileItemFailure) -> FileItem {
         // Where no `static if` can start, the item is a declaration.
-        guard current.isKeyword(.static), !peek().isKeyword(.func), peek().functionModifier == nil else {
+        guard current.isKeyword(.static), !peek().takesModifiers, peek().functionModifier == nil else {
             do throws(DeclarationFailure) {
                 return .declaration(try parseDeclaration())
             } catch {
@@ -91,7 +91,7 @@ extension Parser {
 
         // Read each block as a branch.
         repeat {
-            recover(upTo: [.lbrace], orBefore: [.func, .struct, .enum])
+            recover(upTo: [.lbrace], orBefore: [.func, .deinit, .struct, .enum])
         } while current.isPunct(.lbrace) && (try? parseFileBranch(recordingIn: &itemsRead)) != nil
     }
 
@@ -112,7 +112,7 @@ extension Parser {
         }
     }
 
-    /// A function or type declaration.
+    /// A function, `deinit` or type declaration.
     mutating func parseDeclaration() throws(DeclarationFailure) -> Declaration {
         // Include any modifiers in the declaration's location.
         let start = current.location
@@ -122,6 +122,8 @@ extension Parser {
         let kind: DeclarationKind = switch current.kind {
         case .keyword(.func):
             .function(try parseFunction(modifiers: consume modifiers, language: consume language))
+        case .keyword(.deinit):
+            .deinitializer(try parseDeinit(modifiers: consume modifiers))
         case .keyword(.struct):
             .structure(try parseStruct())
         case .keyword(.enum):
@@ -158,7 +160,7 @@ extension Parser {
             }
         }
 
-        if let last = modifiers.last, !current.isKeyword(.func) {
+        if let last = modifiers.last, !current.takesModifiers {
             if last.kind == .extern {
                 _ = fail(ErrorCode.missingExternFunc)
                 throw failedExternalDeclaration()
@@ -166,6 +168,62 @@ extension Parser {
             throw failedDeclaration { ErrorCode.missingFuncAfterModifier(modifier: last.kind.rawValue, found: $0) }
         }
         return (consume modifiers, consume language)
+    }
+
+    /// Parses a `deinit`, which is only its keyword and a body. Reports each part that only a function has, and goes on
+    /// to the body, so its errors are reported too.
+    private mutating func parseDeinit(
+        modifiers: consuming [FuncModifier]
+    ) throws(DeclarationFailure) -> DeinitDecl {
+        // Refuse what a function may have around its keyword.
+        for modifier in copy modifiers {
+            reportError(.deinitModifier(modifier: modifier.kind.rawValue), at: modifier.location)
+        }
+        let keyword = advance().location
+
+        // The body is all that is left.
+        do throws(ParseFailure) {
+            try rejectDeinitParameters()
+            rejectDeinitResult()
+            return DeinitDecl(keyword: keyword, body: try parseBlock())
+        } catch {
+            throw DeclarationFailure(declaration: FailedDecl(identifier: nil, kind: .deinitializer))
+        }
+    }
+
+    /// Reports a parameter list after `deinit`, and skips it with all it holds. One that nothing closes fails the
+    /// declaration, since nothing then says where the body begins.
+    private mutating func rejectDeinitParameters() throws(ParseFailure) {
+        // A `deinit` without one is as it should be.
+        guard current.isPunct(.lparen) else {
+            return
+        }
+
+        // Skip the list up to its `)`.
+        let start = advance().location
+        guard let closing = closingParentheses[position] else {
+            reportError(.deinitParameters, at: start)
+            throw ParseFailure()
+        }
+        advance(past: closing)
+        reportError(.deinitParameters, at: location(from: start))
+    }
+
+    /// Reports a result type after `deinit`. One that doesn't parse has an error of its own.
+    private mutating func rejectDeinitResult() {
+        // A `deinit` without one is as it should be.
+        guard current.isPunct(.arrow) else {
+            return
+        }
+
+        // Read the type, or skip what stands in its place.
+        let start = advance().location
+        do throws(ParseFailure) {
+            _ = try parseType()
+            reportError(.deinitResult, at: location(from: start))
+        } catch {
+            recover(upTo: [.lbrace])
+        }
     }
 
     /// Parses a function signature and checks whether the declaration requires a body.
@@ -298,7 +356,7 @@ extension Parser {
     private mutating func parseStruct() throws(DeclarationFailure) -> StructDecl {
         // Read the header, or as much of it as parses.
         advance()
-        let (name, fields) = parseStructHeader()
+        let header = parseStructHeader()
 
         // A struct may leave its body out. A body that fails is reported, and kept as none.
         let members: [Declaration]? = if current.isPunct(.lbrace) {
@@ -308,36 +366,63 @@ extension Parser {
         }
 
         // A struct with any part that failed keeps only its name.
-        guard let name, let fields, let members else {
-            throw DeclarationFailure(declaration: FailedDecl(identifier: name, kind: .type))
+        guard let name = header.name,
+              let fields = header.fields,
+              let conformances = header.conformances,
+              let members else {
+            throw DeclarationFailure(declaration: FailedDecl(identifier: header.name, kind: .type))
         }
         return StructDecl(
             identifier: name,
-            fields: consume fields,
+            fields: fields,
+            conformances: conformances,
             members: consume members,
         )
     }
 
-    /// Reads a struct's header, up to its body, and gives its name and fields, each nil where it failed. An error
-    /// outside a field skips the rest of the header, up to the `{` of a body.
-    private mutating func parseStructHeader() -> (name: Identifier?, fields: [FieldDecl]?) {
-        var name: Identifier?
+    /// Reads a struct's header, up to its body. An error outside a field skips the rest of the header, up to the `{`
+    /// of a body.
+    private mutating func parseStructHeader() -> StructHeader {
+        var header = StructHeader()
         do throws(ParseFailure) {
-            name = try expectIdentifier(else: ErrorCode.missingStructName)
-
-            // A struct may leave its fields out.
-            guard consume(.lparen) else {
-                return (name, [])
-            }
-            let fields = try parseParametersOrFields(ifUnclosed: ErrorCode.unclosedFields) {
-                parser throws(ParseFailure) in
-                try parser.parseField()
-            }
-            return (name, fields)
+            // A struct may leave its fields out, and lists protocols only where a `:` follows them.
+            header.name = try expectIdentifier(else: ErrorCode.missingStructName)
+            header.fields = consume(.lparen) ? try parseFields() : []
+            header.conformances = try parseConformances()
         } catch {
             skipHeader()
-            return (name, nil)
         }
+        return header
+    }
+
+    /// After the `(` of a struct's header: its fields and the `)`, or nil where a field failed.
+    private mutating func parseFields() throws(ParseFailure) -> [FieldDecl]? {
+        try parseParametersOrFields(ifUnclosed: ErrorCode.unclosedFields) { parser throws(ParseFailure) in
+            try parser.parseField()
+        }
+    }
+
+    /// `(':' conformance (',' conformance)*)?`: the protocols that a type's header lists, none where it has no `:`.
+    mutating func parseConformances() throws(ParseFailure) -> [Conformance] {
+        // The `:` comes after a struct's fields, or after an enum's name.
+        guard consume(.colon) else {
+            return []
+        }
+
+        // No bracket closes the list, so a comma always has a protocol after it.
+        var conformances: [Conformance] = []
+        repeat {
+            conformances.append(try parseConformance())
+        } while consume(.comma)
+        return conformances
+    }
+
+    /// `'~'? type`.
+    private mutating func parseConformance() throws(ParseFailure) -> Conformance {
+        let start = current.location
+        let isOptOut = consume(.tilde)
+        let type = try parseType()
+        return Conformance(isOptOut: isOptOut, type: consume type, location: location(from: start))
     }
 
     /// At the `{` of a struct's body: `'{' declarations '}'`, the body and its members.
@@ -384,12 +469,22 @@ extension Parser {
 }
 
 private extension Token {
+    /// Whether a declaration's modifiers may come before the token, those that a `deinit` refuses included.
+    var takesModifiers: Bool { isKeyword(.func) || isKeyword(.deinit) }
+
     var functionModifier: FuncModifier.Kind? {
         guard case .keyword(let keyword) = kind else {
             return nil
         }
         return FuncModifier.Kind(rawValue: keyword.rawValue)
     }
+}
+
+/// What the parser read of a struct's header, each part nil where it failed or an error before it hid it.
+private struct StructHeader {
+    var name: Identifier?
+    var fields: [FieldDecl]?
+    var conformances: [Conformance]?
 }
 
 /// What the parser read of a function's header, from its modifiers to its result type.

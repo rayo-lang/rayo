@@ -318,7 +318,7 @@ The criteria below use these declarations and statements:
 
 ```rayo
 consuming func close() -> Void!IoError               // on a file whose deinit closes it
-consuming func intoItems() -> List<T>                // on a wrapper, moving its field out
+consuming func intoItems() -> List<T>                // on a wrapper with a deinit, taking its field's value
 
 give(makeLoot().item)                                    // a field moved out of a call result
 upload(builder.finish(builder.count))                    // 'finish' is consuming
@@ -334,7 +334,7 @@ ref let b = &attr ?? &Bounds(lo: 0, hi: 1)               // the same, through ??
 - **Must accept** the same moves through `replace(mutable slot, with:)`, `swap`, an `Optional` field's `take()` or `remove(at:)`.
 - **Must accept** moving a field out of an owned local, or out of a call result as `give` does above, whose type has no `deinit`. The rest is destroyed at the scope's or statement's end.
 - **Must accept** a `deinit` handing a field, or a `List` in its enum's own payload, to another owner.
-- **Must accept** `close` above on a file whose `deinit` closes it, closing it once on every path, and a wrapper's `intoItems` above, which moves its field out.
+- **Must accept** `close` above on a file whose `deinit` closes it, closing it once on every path, and a wrapper's `intoItems` above, which leaves an empty list in its field for the `deinit`.
 - **Must accept** the `finish` call above for a `consuming` `finish`, and the `adopt` call for a first parameter that owns its argument.
 - **Must accept** matching a temporary whose type has a `deinit`, as the first `when` above does, and changing a payload in place, as the second does.
 - **Must accept** the loop over `consume tags` above, over an inline array of `String`s, with a `break`.

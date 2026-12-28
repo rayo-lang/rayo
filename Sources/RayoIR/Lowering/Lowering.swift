@@ -10,7 +10,8 @@ public enum Lowering {
         // Lower each body, which ends as the result type of its function says.
         var bodies: [FunctionID: IRBody] = [:]
         for (id, body) in program.bodies {
-            bodies[id] = lower(body, returning: program.functions[id].result, calling: pointers)
+            let result = program.functions[id].result
+            bodies[id] = lower(body, returning: result, calling: pointers, types: program.types)
         }
 
         // Retain module identity and function IDs for symbol emission, and the product for the runtime's entry point.
@@ -25,16 +26,16 @@ public enum Lowering {
     }
 
     /// Lowers `body`, the body of a function whose result type is `result`, where `pointers` says what each call may do
-    /// through pointers.
+    /// through pointers, and `types` holds the program's types.
     static func lower(
         _ body: borrowing CheckedBody,
         returning result: borrowing RayoType,
         calling pointers: consuming PointerEffects,
+        types: consuming TypeTable,
     ) -> IRBody {
         let builder = FunctionBuilder(locals: body.locals.map(IRLocal.init))
-        var lowering = FunctionLowering(builder: builder, calling: pointers)
-        lowering.lower(body.statements)
-        return lowering.body(returning: result)
+        return FunctionLowering(builder: builder, calling: pointers, types: types)
+            .body(of: body.statements, returning: result)
     }
 }
 
@@ -48,7 +49,8 @@ private extension IRLocal {
         case .let,
             .var,
             .ownedPart,
-            .parameter:
+            .parameter,
+            .deinitSelf:
             // A hidden local that owns its value is a temporary, as the locals that hold a range's bounds are.
             if let name = local.name {
                 .source(name: name, kind: local.kind, type: local.type, range: local.range)

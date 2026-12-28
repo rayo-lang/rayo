@@ -6,10 +6,11 @@ import RayoSource
 extension FunctionLowering {
     /// Lowers `match`, computing the value of the arm that runs into `destination` as `compute(_:into:)` does.
     mutating func lowerMatch(_ match: borrowing CheckedMatch, into destination: consuming Destination?) {
-        // Hold the subject while the arms are tried.
+        // Hold the subject while the arms are tried. A temporary that it borrows is kept until the arm ends.
+        openScope(.block)
         let arms = match.arms.map { MatchArm($0) }
         let range = match.value.range
-        lowerDeclaration(of: match.subject, at: range, givenBy: match.value)
+        declare(match.subject, at: range, givenBy: match.value)
         let subject = subject(heldBy: match.subject, at: range, testedBy: arms)
 
         // Try the arms in order, each step where those before it take no value.
@@ -23,6 +24,7 @@ extension FunctionLowering {
 
         // Go on after the match, where every arm that runs to its end leads.
         builder.resume(in: exit.join)
+        closeScope()
     }
 
     /// The subject that `local` holds, which the source writes at `range`, with its tag read where `arms` test it.
@@ -32,10 +34,12 @@ extension FunctionLowering {
         testedBy arms: borrowing [MatchArm],
     ) -> MatchSubject {
         // A match that always runs the same code tests nothing, so read the subject, which must hold a value.
-        let place = Place(root: builder.isReference(local) ? .referent(of: local) : .local(local))
+        let isReference = builder.isReference(local)
+        let place = Place(root: isReference ? .referent(of: local) : .local(local))
+        let owner = isReference ? nil : copy local
         guard arms.count > 1 || arms[0].rows.count > 1 else {
             keepAlive(place, at: copy range)
-            return MatchSubject(place: place, range: range, tag: nil)
+            return MatchSubject(place: place, owner: owner, range: range, tag: nil)
         }
 
         // Read the tag before the first pattern, for every pattern that names a case of the subject.
@@ -43,7 +47,7 @@ extension FunctionLowering {
             preconditionFailure("a match that tests its subject tests its case first")
         }
         let tag = readTag(of: place, as: type, at: patternRange)
-        return MatchSubject(place: place, range: range, tag: tag)
+        return MatchSubject(place: place, owner: owner, range: range, tag: tag)
     }
 
     /// Reads the tag, a `type`, of the enum in `place` for a pattern that the source writes at `range`.
@@ -105,7 +109,7 @@ extension FunctionLowering {
         // Run each arm from its rows' blocks.
         for ((arm, entries), choice) in zip(zip(copy arms, entries), choices) {
             enter(arm, from: entries, noting: choice, otherwise: failed, on: subject)
-            lower(arm.body, into: exit.destination)
+            lowerBody(of: arm, into: exit.destination)
             builder.end(with: .goto(exit.join))
         }
 
@@ -115,9 +119,24 @@ extension FunctionLowering {
         }
     }
 
+    /// Lowers the body of `arm`, computing its value into `destination` as `compute(_:into:)` does. The names that the
+    /// arm's row gave the body end after it.
+    private mutating func lowerBody(of arm: borrowing MatchArm, into destination: consuming Destination?) {
+        // Every row gives the same names, so the first stands for them all.
+        openScope(.block)
+        for case .binding(let local, let range, _) in arm.rows[0].bodyNames {
+            own(local, at: range)
+        }
+
+        // Lower the body.
+        lower(arm.body, into: destination)
+        closeScope()
+    }
+
     /// Goes on from `entries`, the blocks of the rows of `arm`, in one block where the arm's body can run. That
-    /// declares the names that the row gives, and asks the guard, which goes on to `failed` where it doesn't hold.
-    /// `choice` holds the row's index while the guard runs, where the body's names depend on it.
+    /// declares the names that the row gives, and asks the guard, which goes on to `failed` where it doesn't hold. A
+    /// subject that the match owns ends as the body's names take their parts of it. `choice` holds the row's index
+    /// while the guard runs, where the body's names depend on it.
     private mutating func enter(
         _ arm: borrowing MatchArm,
         from entries: borrowing [BlockID],
@@ -126,9 +145,8 @@ extension FunctionLowering {
         on subject: borrowing MatchSubject,
     ) {
         // Without a guard, the row alone selects the arm.
-        let bodyNames = arm.rows.map(\.bodyNames)
         guard let condition = arm.condition else {
-            declare(bodyNames, in: entries)
+            inEach(of: entries, reaching: arm.rows) { $0.takeParts(for: $1, of: subject) }
             return
         }
 
@@ -136,7 +154,7 @@ extension FunctionLowering {
         if let choice {
             note(entries, in: choice, at: subject.range)
         }
-        declare(arm.rows.map(\.guardNames), in: entries)
+        inEach(of: entries, reaching: arm.rows) { $0.declare($1.guardNames) }
         let holds = value(ofGuard: condition, on: subject)
         let selected = builder.newBlock()
         builder.end(with: .branch(holds, then: selected, otherwise: copy failed))
@@ -144,10 +162,10 @@ extension FunctionLowering {
 
         // Declare the body's names, which go by the row where there are several.
         guard let choice else {
-            lower(bodyNames[0])
+            takeParts(for: arm.rows[0], of: subject)
             return
         }
-        let blocks = bodyNames.map { _ in builder.newBlock() }
+        let blocks = arm.rows.map { _ in builder.newBlock() }
         let targets = blocks.dropLast().enumerated().map { SwitchTarget(value: Int128($0), block: $1) }
         let row = Operand.read(Place(root: .local(choice)), at: subject.range)
         select(
@@ -155,7 +173,7 @@ extension FunctionLowering {
             among: targets,
             otherwise: blocks[blocks.count - 1],
         )
-        declare(bodyNames, in: blocks)
+        inEach(of: blocks, reaching: arm.rows) { $0.takeParts(for: $1, of: subject) }
     }
 
     /// Stores in `choice`, at the start of each of `entries`, the index of the row that the block belongs to.
@@ -171,23 +189,59 @@ extension FunctionLowering {
         }
     }
 
-    /// Declares the names of each row, `names`, in its block, one of `blocks`, and goes on in one block after them all.
-    private mutating func declare(_ names: borrowing [[CheckedStmt]], in blocks: borrowing [BlockID]) {
+    /// Has `declare` declare names of each of `rows` in the block that the row reaches, one of `blocks`, and goes on in
+    /// one block after them all.
+    private mutating func inEach(
+        of blocks: borrowing [BlockID],
+        reaching rows: borrowing [MatchArm.Row],
+        _ declare: (inout FunctionLowering, MatchArm.Row) -> Void,
+    ) {
         // A single row goes on in its own block.
         guard blocks.count > 1 else {
             builder.resume(in: blocks[0])
-            lower(names[0])
+            declare(&self, rows[0])
             return
         }
 
         // Several meet in a new one.
         let shared = builder.newBlock()
-        for (names, block) in zip(copy names, copy blocks) {
+        for (row, block) in zip(copy rows, copy blocks) {
             builder.resume(in: block)
-            lower(names)
+            declare(&self, row)
             builder.end(with: .goto(shared))
         }
         builder.resume(in: shared)
+    }
+
+    /// Declares `names`, each of which refers to a part of a match's subject or takes it.
+    private mutating func declare(_ names: borrowing [CheckedStmt]) {
+        for case .binding(let local, let range, let value) in copy names {
+            declare(local, at: range, givenBy: value)
+        }
+    }
+
+    /// Declares the names that `row` gives its arm's body, and destroys the parts that none of them takes of a value
+    /// that the match owns: `subject`, or the one that the row's owner takes from the subject's place.
+    private mutating func takeParts(for row: borrowing MatchArm.Row, of subject: borrowing MatchSubject) {
+        // Take a consumed subject, and give each name its part.
+        declare(row.owner.map { [$0] } ?? [])
+        declare(row.bodyNames)
+
+        // Destroy what is left.
+        if case .binding(let owner, let range, _)? = row.owner {
+            destroyRest(of: owner, at: range)
+        }
+        if let owner = subject.owner {
+            destroyRest(of: owner, at: subject.range)
+        }
+    }
+
+    /// Destroys what `owner`, a hidden local that the source writes at `range`, still holds, where there is something
+    /// to destroy in its value.
+    private mutating func destroyRest(of owner: consuming LocalID, at range: consuming SourceLocation) {
+        if types.needsDestroying(builder.local(owner).type) {
+            destroy(owner, at: range)
+        }
     }
 
     /// The value of the guard `condition`, which must leave `subject` as it is on every path out of it.
@@ -195,13 +249,20 @@ extension FunctionLowering {
         ofGuard condition: borrowing CheckedExpr,
         on subject: borrowing MatchSubject,
     ) -> Operand {
-        // A jump out of the guard keeps the subject too.
-        heldSubjects.append(.place(subject.place, at: subject.range))
-        let holds = readNow(operand(of: condition), of: .bool, at: condition.range)
-        heldSubjects.removeLast()
+        // A jump out of the guard ends a subject that the match owns.
+        openScope(.block)
+        if let owner = subject.owner {
+            own(owner, at: subject.range)
+        }
 
-        // Use the subject after the guard, so nothing in the guard may change it.
-        keepAlive(subject.place, at: subject.range)
+        // Use the subject after the guard, so nothing in the guard may change it, and a jump out of it neither.
+        openScope(.statement)
+        hold(.place(subject.place, at: subject.range))
+        let holds = readNow(operand(of: condition), of: .bool, at: condition.range)
+        closeScope()
+
+        // The guard leaves the subject to the arms.
+        scopes.removeLast()
         return holds
     }
 
@@ -337,6 +398,9 @@ private struct MatchExit {
 /// The subject of a match while its arms are tried.
 private struct MatchSubject {
     let place: Place
+    /// The hidden local that holds the subject's value, or nil where the match refers to a place that something else
+    /// owns.
+    let owner: LocalID?
     /// Where the source writes the subject.
     let range: SourceLocation
     /// The subject's tag, read once for every test, or nil where the match tests nothing.

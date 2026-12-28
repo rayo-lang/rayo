@@ -14,6 +14,9 @@ public enum LocalKind: Equatable, Sendable {
     case ownedPart
     /// A parameter, which holds the caller's argument as its convention takes it.
     case parameter(ParameterConvention)
+    /// The `self` of a `deinit`: a parameter that owns the value being destroyed. It neither changes nor moves as a
+    /// whole, and code may move its fields out.
+    case deinitSelf
 
     /// The word the program's text starts the local's declaration with.
     public var keyword: String {
@@ -28,8 +31,26 @@ public enum LocalKind: Equatable, Sendable {
             "var"
         case .ownedPart:
             "part"
-        case .parameter:
+        case .parameter,
+            .deinitSelf:
             "param"
+        }
+    }
+
+    /// How the local takes the caller's argument, or nil where it is no parameter.
+    public var parameterConvention: ParameterConvention? {
+        switch self {
+        case .parameter(let convention):
+            convention
+        // The value being destroyed has no other owner.
+        case .deinitSelf:
+            .owned
+        case .let,
+            .refLet,
+            .refVar,
+            .var,
+            .ownedPart:
+            nil
         }
     }
 
@@ -44,7 +65,8 @@ public enum LocalKind: Equatable, Sendable {
             .refVar,
             .ownedPart,
             .parameter(.owned),
-            .parameter(.mutable):
+            .parameter(.mutable),
+            .deinitSelf:
             false
         }
     }
@@ -58,7 +80,25 @@ public enum LocalKind: Equatable, Sendable {
         case .let,
             .var,
             .ownedPart,
-            .parameter:
+            .parameter,
+            .deinitSelf:
+            false
+        }
+    }
+
+    /// Whether the local holds a value of its own, which ends with it where nothing takes it.
+    var ownsValue: Bool {
+        switch self {
+        case .let,
+            .var,
+            .ownedPart,
+            .parameter(.owned),
+            .deinitSelf:
+            true
+        case .refLet,
+            .refVar,
+            .parameter(.borrowed),
+            .parameter(.mutable):
             false
         }
     }
@@ -66,9 +106,6 @@ public enum LocalKind: Equatable, Sendable {
     /// `type` as the source declares the local with it: after the reference a parameter takes where the local is one
     /// that borrows its argument, and on its own otherwise.
     public func spelling(of type: RayoType) -> String {
-        guard case .parameter(let convention) = self else {
-            return "\(type)"
-        }
-        return convention.spelling(of: type)
+        parameterConvention?.spelling(of: type) ?? "\(type)"
     }
 }

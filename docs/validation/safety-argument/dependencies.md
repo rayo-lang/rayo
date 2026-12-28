@@ -117,7 +117,7 @@ for w in &nodes { names.append(w.value!.name) }    // error: the second pass's a
 **Destroying some values runs code that may use what they borrow, as a lock guard unlocks its mutex** ([02](../../spec/02-views-and-dependencies/dependency-lifetimes.md#when-destroying-a-value-counts-as-using-it)):
 
 - **A `deinit` may read and write what its value borrows**, so the borrows of a value with one last until its destruction. A generic value may have one, so it counts unless constrained `Copyable` or `TrivialFree`: a copyable type has no `deinit`, and a `TrivialFree` type's destruction only frees memory.
-- **A destruction can't use a part of the value itself**, since the `deinit` holds all of `self` owned and may change one part before it reads another.
+- **A destruction can't use a part of the value itself**, since the `deinit` owns all of `self` and may move one part out before it reads another.
 - **`PlainDeinit` uses only what its elements' destruction uses**, since its `deinit` only destroys what it owns alone and frees its buffers.
 - **Nothing relies on a `deinit` running, so skipping one can only leak.** A stale value's elements' `deinit`s are skipped ([06](../../spec/06-memory-and-allocators/arena-safety.md#stale-values-and-the-deinits-a-reset-runs)), and `unsafe` code allows for that ([10](../../spec/10-errors-and-safety/unsafe-code.md#aliasing-and-skipped-deinits)).
 

@@ -68,6 +68,17 @@ extension ExpressionChecker {
                 : .changeOfSharedPart(name: name, place: subject.text)
         }
 
+        // A part of a value kept whole stays as it is, and no assignment gives its name another place.
+        switch names.keeper(ofPartIn: local) {
+        case .deinitOf(let type)?:
+            return .changeOfKeptPart(name: name, type: type.name)
+        case .array? where givesValue:
+            return .reassignedPart(name: name)
+        case .array?,
+            nil:
+            break
+        }
+
         // Judge any other change by how the local is declared.
         return switch declared.kind {
         // Each owns its value or borrows a place for change, so it may change whole or part by part.
@@ -76,6 +87,9 @@ extension ExpressionChecker {
             .parameter(.owned),
             .parameter(.mutable):
             nil
+        // A `deinit` is destroying its `self`, so a change would be to a value that no code uses again.
+        case .deinitSelf:
+            changeInDeinit(of: place)
         // A plain method's `self` changes only in a `mutating` one.
         case .parameter(.borrowed) where local == names.selfParameter:
             .changeOfSelfInPlainMethod
@@ -93,6 +107,15 @@ extension ExpressionChecker {
         case .refLet:
             isWhole ? .mutableOfReferenceLet(name: name) : .changeOfPartOfLet(name: name)
         }
+    }
+
+    /// The error for a change of `place`, the `self` of a `deinit` or a part of it, naming the field that holds the
+    /// part.
+    private func changeInDeinit(of place: borrowing CheckedPlace) -> ErrorCode {
+        guard case .field(_, let field, _, _)? = place.steps.first else {
+            return .changeOfSelfInDeinit
+        }
+        return .changeOfFieldInDeinit(field: field.name)
     }
 
     /// Why code may not change `temporary` or a part of it as `change` says.

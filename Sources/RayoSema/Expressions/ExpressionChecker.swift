@@ -141,19 +141,19 @@ struct ExpressionChecker {
 
         // Resolve the callee and check its arguments.
         case .call(let callee, let arguments):
-            CallChecker(expressions: self).call(callee, arguments, in: expr.location)
+            CallChecker(expressions: self).call(callee, arguments, in: expr.location).map { called($0) }
 
         // A `copy` copies the value of the place it names, and covers the whole `copy place`.
         case .copy(let copied):
-            place(copied, as: .value).map {
-                .typed(CheckedExpr(kind: .copy($0.place), type: $0.type, range: expr.location))
+            place(copied, as: .value).flatMap {
+                canCopy($0.type, at: expr.location)
+                    ? .typed(CheckedExpr(kind: .copy($0.place), type: $0.type, range: expr.location))
+                    : nil
             }
 
         // A `consume` moves the value out of the place it names, and covers the whole `consume place`.
         case .consume(let consumed):
-            place(consumed, as: .value).map {
-                .typed(CheckedExpr(kind: .consume($0.place), type: $0.type, range: expr.location))
-            }
+            place(consumed, as: .value).flatMap { consume($0, in: expr.location) }.map { .typed($0) }
 
         // A `&` lends the place it names, and waits for its position to say whether it takes the place lent.
         case .reference(let lent):
@@ -186,6 +186,50 @@ struct ExpressionChecker {
         case .arrayLiteral(let elements):
             arrayLiteral(of: elements, in: expr.location)
         }
+    }
+
+    /// `value`, which a call gives. One of a function that only destroys a place waits for its position, which may use
+    /// the result that the function doesn't return.
+    private func called(_ value: consuming CheckedValue) -> CheckedValue {
+        guard case .typed(let call) = copy value, case .call(.function(let id), _) = call.kind,
+              let place = module.placeDestroyed(by: id) else {
+            return value
+        }
+        return .waiting(.missingResult(MissingResult(
+            call: call,
+            function: module[id].signature.ownName,
+            place: place,
+        )))
+    }
+
+    /// Checks `expression`, an operand of an operator, on its own. The operator uses its value, so an operand that ends
+    /// in a missing result is reported here, and the other operand isn't checked against it.
+    private func operandValue(of expression: borrowing Expr) -> CheckedValue? {
+        // An operand that failed was reported, and one that ends in a missing result fails here.
+        guard let value = value(of: expression), !reportMissingResults(among: [value]) else {
+            return nil
+        }
+        return value
+    }
+
+    /// Reports the missing results that any of `values` ends in, and returns whether there are any. The values take
+    /// their type from each other, so the missing result may have given it to the rest, which report only the errors
+    /// they have without one.
+    func reportMissingResults(among values: borrowing [CheckedValue]) -> Bool {
+        // Leave values that all give their results to the caller.
+        guard values.contains(where: \.endsInMissingResult) else {
+            return false
+        }
+
+        // A value that ends in a missing result reports it as it settles.
+        for value in copy values {
+            if value.endsInMissingResult {
+                _ = settled(value, toward: nil, at: .operand)
+            } else {
+                reportSettlingErrors(of: [value])
+            }
+        }
+        return true
     }
 
     /// Checks `expression`, which names a place, and leaves the place to wait for its position.
@@ -427,7 +471,7 @@ struct ExpressionChecker {
 
     /// Negates number literals before choosing their type, so the least value of a signed integer type fits.
     private func negation(of operandExpr: consuming Expr, in range: consuming SourceLocation) -> CheckedValue? {
-        guard let operand = value(of: consume operandExpr) else {
+        guard let operand = operandValue(of: operandExpr) else {
             return nil
         }
 
@@ -483,8 +527,8 @@ struct ExpressionChecker {
         in range: consuming SourceLocation,
     ) -> CheckedValue? {
         // Both operands are checked, so each one's errors are reported, before the operator is.
-        let left = value(of: leftExpr)
-        let right = value(of: rightExpr)
+        let left = operandValue(of: leftExpr)
+        let right = operandValue(of: rightExpr)
 
         // An operand that failed was reported already, and the other one's literals are settled for their own errors.
         guard let left, let right else {
@@ -838,7 +882,7 @@ struct ExpressionChecker {
 
         // The type has no member of the name.
         case nil:
-            reportNoProperty(named: name, at: nameRange, of: holder.type)
+            reportNoProperty(named: name, at: nameRange, of: holder)
             return nil
         }
     }
@@ -935,12 +979,13 @@ struct ExpressionChecker {
         return (CheckedPlace(root: .pointee(of: address, range: copy range)), copy pointee)
     }
 
-    /// Reports that a value of `type` has no property called `name`, which the source writes at `nameRange`.
+    /// Reports that the value at `holder` has no property called `name`, which the source writes at `nameRange`.
     private func reportNoProperty(
         named name: borrowing String,
         at nameRange: borrowing SourceLocation,
-        of type: borrowing RayoType,
+        of holder: consuming TypedPlace,
     ) {
+        let (place, type) = holder
         let code: ErrorCode = switch type {
         // An array has its count besides fields, and a pointer its pointee and its methods, so the error names the
         // property a member.
@@ -950,7 +995,7 @@ struct ExpressionChecker {
         case .scalar, .void, .named:
             .noSuchField(type: typeName(of: type), field: copy name)
         }
-        errors.report(code, at: copy nameRange)
+        errors.report(missingMember(named: name, of: type, at: place, otherwise: code), at: copy nameRange)
     }
 
     /// Checks `left op right`, where the source `spelled` the operator as written, such as `+=` for a

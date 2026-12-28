@@ -25,6 +25,7 @@ public enum Keyword: String, Sendable, CaseIterable {
 
     case consume
     case consuming
+    case `deinit`
     case `self`
     case `Self`
     case mutable
@@ -65,6 +66,7 @@ public enum Keyword: String, Sendable, CaseIterable {
             .continue,
             .return,
             .consuming,
+            .deinit,
             .mutating,
             .ref,
             .extern,
@@ -87,6 +89,7 @@ public enum Punct: String, Sendable, CaseIterable {
     case colon = ":"
     case semicolon = ";"
     case bang = "!"
+    case tilde = "~"
     case dot = "."
     case ampersand = "&"
 
