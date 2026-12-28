@@ -38,8 +38,13 @@ struct BlockEnds {
                 let next = ahead.item[index + 1]
                 let isBeforeStatement = !tokens.startsItem(at: next) && ahead.endsBeforeDeclaration[next]
                 scan.readClosingBrace(at: index, isBeforeStatement: isBeforeStatement && !tokens[next].isPunct(.rbrace))
-            } else {
-                scan.read(tokens[index], at: index, isClosed: closers[index] != nil)
+            } else if tokens[index].isPunct(.lbrace) {
+                // A block that holds nothing counts as indented.
+                let content = tokens[ahead.item[index + 1]]
+                let column = content.isPunct(.rbrace) ? .max : content.location.start.column
+                scan.readOpeningBrace(at: index, isClosed: closers[index] != nil, contentColumn: column)
+            } else if tokens[index].endsStatement {
+                scan.readStatementEnd()
             }
 
             // A member of a type, or a `self`, outside any type shows that the last type ended too early. The indentation
@@ -112,6 +117,8 @@ private struct BlockScan: ~Copyable {
     /// The column of the keyword of the last type outside any block, or nil once a function that isn't indented in the
     /// type follows it.
     private var typeColumn: Int?
+    /// Whether the last type outside any block has a body whose members, if any, are indented in it.
+    private var isTypeIndented = false
 
     init(count: borrowing Int, strayCount: borrowing Int) {
         closing = Array(repeating: nil, count: copy count)
@@ -126,6 +133,7 @@ private struct BlockScan: ~Copyable {
         } else if open.isEmpty, !keyword.isKeyword(.static) {
             header = .type(copy index)
             typeColumn = keyword.location.start.column
+            isTypeIndented = false
         } else {
             header = nil
         }
@@ -147,8 +155,10 @@ private struct BlockScan: ~Copyable {
     /// Goes back into the last type outside any block, whose `}`, or whose header without a `{`, came too early. The
     /// functions read since are its methods. `isAtMember` says whether a member shows it, and not a `self` in one.
     mutating func reopenType(isAtMember: borrowing Bool) {
-        // Only a `self` may stand in a function. A member there is misplaced, and shows nothing.
-        let isInMember = copy isAtMember ? open.isEmpty : open.first == bodies.first
+        // Only a `self` may stand in a function. A member there is misplaced, and shows nothing. Nor does a `self` below
+        // a type whose members are indented, once a function that isn't has followed it.
+        let isBelowType = isTypeIndented && typeColumn == nil
+        let isInMember = copy isAtMember ? open.isEmpty : open.first == bodies.first && !isBelowType
         guard strayCount > 0, isInMember, let end = lastTypeEnd else {
             return
         }
@@ -168,30 +178,35 @@ private struct BlockScan: ~Copyable {
         }
     }
 
-    /// Takes in what `token`, at `index`, opens or ends, unless it is a `}`. `isClosed` says whether it is a bracket
-    /// that some later one closes.
-    mutating func read(_ token: borrowing Token, at index: borrowing Int, isClosed: borrowing Bool) {
+    /// Takes in the `{` at `index`. `isClosed` says whether some `}` closes it, and `contentColumn` where the first
+    /// token of what it holds starts.
+    mutating func readOpeningBrace(
+        at index: borrowing Int,
+        isClosed: borrowing Bool,
+        contentColumn: borrowing Int,
+    ) {
         // The first brace after a header opens the body.
-        if token.isPunct(.lbrace) {
-            switch header {
-            case .function:
-                bodies.append(copy index)
-            case .type:
-                typeBody = copy index
-                lastTypeEnd = nil
-            case nil:
-                break
-            }
-            header = nil
-            open.append(copy index)
-            unclosedCount += copy isClosed ? 0 : 1
-        } else if token.endsStatement {
-            // A declaration without a body ends with its header.
-            if case .type(let keyword) = header {
-                lastTypeEnd = .withoutBody(keyword: keyword)
-            }
-            header = nil
+        switch header {
+        case .function:
+            bodies.append(copy index)
+        case .type:
+            typeBody = copy index
+            lastTypeEnd = nil
+            isTypeIndented = contentColumn > typeColumn ?? 0
+        case nil:
+            break
         }
+        header = nil
+        open.append(copy index)
+        unclosedCount += copy isClosed ? 0 : 1
+    }
+
+    /// Takes in the end of a statement or a header. A declaration without a body ends there.
+    mutating func readStatementEnd() {
+        if case .type(let keyword) = header {
+            lastTypeEnd = .withoutBody(keyword: keyword)
+        }
+        header = nil
     }
 
     /// Takes in the `}` at `index`, which closes the innermost block. `isBeforeStatement` says whether what follows is

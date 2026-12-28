@@ -335,6 +335,21 @@ struct `A '}' too many` {
         }
     }
 
+    // The members of these types are indented, or there are none, so a function in the type's column is no method.
+    @Test(arguments: [
+        "enum E {\n    case a\n}", "struct S(var x: Int) {\n    func a() {}\n}", "struct S { func a() {} }", "struct S {\n}",
+    ])
+    func `is found after a function that names 'self' below a complete type`(type: String) {
+        let before = "\(type)\nfunc f() { print(self) }\nfunc g() -> Self {\n"
+        for (line, expected) in [
+            ("if c {} }", ErrorCode.unmatchedBrace), ("if c\nf() }", .missingBlock(found: .newline)),
+        ] {
+            let diagnostics = parseSource("\(before)\(line)\nf()\n}").diagnostics
+            #expect(diagnostics.map(\.code) == [expected])
+            #expect(diagnostics.first?.range?.start.line == before.count(where: \.isNewline) + 1)
+        }
+    }
+
     @Test func `leaves lines that no function lost to be reported one by one`() {
         #expect(errors("struct S {\n    let x = 1\n    let y = 2\n}\nfunc f() {} }") == [
             .missingDeclaration(keywords: .inType, found: .token("let")),
