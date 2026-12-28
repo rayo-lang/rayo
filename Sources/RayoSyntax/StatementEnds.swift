@@ -14,8 +14,17 @@ enum StatementEnds {
         let closers = BracketPairs.closers(raw)
         var result: [Token] = []
         var open: [OpenBracket] = []
+        // How many brackets are around the declaration whose header is being read, or nil outside any header.
+        var headerDepth: Int?
         for index in raw.indices {
             let token = raw[index]
+
+            // A header begins with the declaration's keyword, and ends with a line or a `{` that is never closed.
+            if token.isKeyword(.case) || raw.beginsDeclaration(at: index) {
+                headerDepth = open.count
+            } else if token.isPunct(.lbrace), closers[index] == nil {
+                headerDepth = nil
+            }
 
             // The innermost bracket decides what a newline inside it means. One that is never closed holds nothing.
             if let closer = closers[index] {
@@ -25,19 +34,27 @@ enum StatementEnds {
             }
 
             // Keep every token but the newlines that end nothing.
-            let isInList = open.last?.holdsList ?? false
-            if token.kind != .newline || !isInList && endsStatement(at: index, in: raw, after: result.last) {
+            guard token.kind == .newline else {
                 result.append(consume token)
+                continue
+            }
+            let isInList = open.last?.holdsList ?? false
+            let isInHeader = headerDepth == open.count
+            if !isInList, endsStatement(at: index, in: raw, after: result.last, isInHeader: isInHeader) {
+                result.append(consume token)
+                headerDepth = nil
             }
         }
         return result
     }
 
-    /// Whether the newline at `index`, outside any list, ends a statement. `previous` is the last token kept before it.
+    /// Whether the newline at `index`, outside any list that is closed, ends a statement. `previous` is the last token
+    /// kept before it, and `isInHeader` says whether both are in the header of a declaration.
     private static func endsStatement(
         at index: borrowing Int,
         in raw: borrowing Span<Token>,
         after previous: borrowing Token?,
+        isInHeader: borrowing Bool,
     ) -> Bool {
         // A blank line, or a newline before the first statement, ends nothing.
         guard let previous = copy previous, previous.kind != .newline else {
@@ -55,15 +72,45 @@ enum StatementEnds {
         }
         let next = raw[index + 1]
 
-        // A line that ends in `,` runs on into the next item of its list. A keyword such as `let` starts no item, so a
+        // A line that ends in `,` runs on into the next item of its list. A keyword such as `for` starts no item, so a
         // newline before one stays, and the parser reports the missing item there.
-        if previous.isPunct(.comma), !next.startsNoItem {
+        if previous.isPunct(.comma), startsItem(at: index + 1, in: raw, isInHeader: isInHeader) {
             return false
         }
 
         // A line that starts with `.`, `->`, `{`, `else`, `where`, or an operator that is always binary joins the line
         // above.
         return !joinsLine(next)
+    }
+
+    /// Whether the token at `index`, after a `,`, can start another item of a list. `isInHeader` says whether the list
+    /// is in the header of a declaration, so it may hold fields or parameters.
+    private static func startsItem(
+        at index: borrowing Int,
+        in raw: borrowing Span<Token>,
+        isInHeader: borrowing Bool,
+    ) -> Bool {
+        // Any token but a keyword can, and so can a keyword that starts an expression.
+        guard case .keyword(let keyword) = raw[index].kind, !keyword.startsExpression else {
+            return true
+        }
+
+        // Any keyword can be a label, right before a `:`.
+        if index + 1 < raw.count, raw[index + 1].isPunct(.colon) {
+            return true
+        }
+
+        // Outside a header, a `let` begins the next statement. In one, a type begins another declaration, though a `:`
+        // may follow its name.
+        guard copy isInHeader, !keyword.declaresFunctionOrType else {
+            return false
+        }
+
+        // A field starts with its `var` or `let`, and a parameter may have a label before its name.
+        if keyword == .var || keyword == .let {
+            return true
+        }
+        return index + 2 < raw.count ? raw[index + 2].isPunct(.colon) : false
     }
 
     /// Whether a line that ends in `token` runs on into the next line.

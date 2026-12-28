@@ -8,44 +8,23 @@ struct BracketPairs: ~Copyable {
     private var squareBrackets: [Int] = []
     private var braces: [Int] = []
 
-    /// Whether a keyword after the tokens read so far is a name.
-    private var isAtName = false
-
     /// Gives, at the index of each opening bracket, the index of the one that closes it, or nil where none does. Every
     /// other token has nil too. The tokens may hold every newline, or only those that end a statement.
     static func closers(_ tokens: borrowing Span<Token>) -> [Int?] {
         var pairs = BracketPairs(count: tokens.count)
         for index in tokens.indices {
-            pairs.read(tokens[index], at: index)
+            if case .punct(let punct) = tokens[index].kind {
+                pairs.read(punct, at: index)
+            } else if tokens.beginsDeclaration(at: index) {
+                // A declaration stands in no list, so one before it in its block that is still open is never closed.
+                pairs.leaveListsOpen()
+            }
         }
         return pairs.closers
     }
 
     private init(count: borrowing Int) {
         closers = Array(repeating: nil, count: copy count)
-    }
-
-    private mutating func read(_ token: borrowing Token, at index: borrowing Int) {
-        switch token.kind {
-        case .punct(let punct):
-            read(punct, at: index)
-            isAtName = punct.precedesName
-
-        // A declaration stands in no list, so one before it that is still open is never closed.
-        case .keyword(let keyword):
-            if keyword.declaresFunctionOrType, !isAtName {
-                leaveListsOpen()
-            }
-            isAtName = false
-
-        // A name may stand on the line after its `(` or `,`.
-        case .newline:
-            break
-
-        // Every other token is no bracket, and no name follows it.
-        default:
-            isAtName = false
-        }
     }
 
     /// Takes in the bracket that `punct` opens or closes, where it is one.
@@ -90,9 +69,11 @@ struct BracketPairs: ~Copyable {
         Self.drop(&braces, from: opening)
     }
 
+    /// Gives up on the lists that opened in the innermost block. A list around the block may still be closed after it.
     private mutating func leaveListsOpen() {
-        parentheses.removeAll(keepingCapacity: true)
-        squareBrackets.removeAll(keepingCapacity: true)
+        let block = braces.last ?? 0
+        Self.drop(&parentheses, from: block)
+        Self.drop(&squareBrackets, from: block)
     }
 
     /// Removes the brackets of `open` that stand at `opening` or after it.

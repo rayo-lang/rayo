@@ -134,16 +134,19 @@ extension Parser {
         }
     }
 
-    /// Moves past the current token, and where it opens a bracket that is closed, past all that the bracket holds.
-    mutating func skipTokenOrBrackets() {
-        advance(past: closers[position] ?? position)
+    /// Moves past the current token, and where it opens a bracket that is closed before the token at `end`, past all
+    /// that the bracket holds.
+    mutating func skipTokenOrBrackets(before end: borrowing Int = .max) {
+        let closer = closers[position] ?? position
+        advance(past: closer < end ? closer : position)
     }
 
     /// Moves past the end of the outermost bracket that the tokens from the one at `start` opened and that closes at
-    /// the current token or after it. One that is never closed holds nothing, so the parser is already outside it.
-    mutating func leaveBrackets(openedSince start: borrowing Int) {
+    /// the current token or after it, and before the one at `end`. One that is never closed holds nothing, so the
+    /// parser is already outside it.
+    mutating func leaveBrackets(openedSince start: borrowing Int, before end: borrowing Int = .max) {
         for index in start..<position {
-            if let closer = closers[index], closer >= position {
+            if let closer = closers[index], closer >= position, closer < end {
                 advance(past: closer)
                 return
             }

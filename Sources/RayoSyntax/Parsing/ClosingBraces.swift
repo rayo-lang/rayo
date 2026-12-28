@@ -3,8 +3,6 @@ struct ClosingBraces: ~Copyable {
     private var closing: [Int?]
     private var open: [Int] = []
 
-    /// Whether a keyword after the last token is a name.
-    private var isAtName = false
     /// Whether the header of a function or a `deinit` is being read, so the next `{` opens its body.
     private var isInHeader = false
     /// The `{` of the last function or `deinit` that has a body.
@@ -16,7 +14,11 @@ struct ClosingBraces: ~Copyable {
         // Match each brace, in source order.
         var braces = ClosingBraces(count: tokens.count)
         for index in tokens.indices {
-            braces.read(tokens[index], at: index)
+            if tokens.beginsDeclaration(at: index) {
+                braces.readDeclaration(tokens[index], at: index)
+            } else {
+                braces.read(tokens[index], at: index)
+            }
         }
 
         // What is still open at the end of the file is never closed.
@@ -30,25 +32,19 @@ struct ClosingBraces: ~Copyable {
         closing = Array(repeating: nil, count: copy count)
     }
 
-    private mutating func read(_ token: borrowing Token, at index: borrowing Int) {
-        // Tell the next token whether it may be a name.
-        let isName = isAtName
-        isAtName = if case .punct(let punct) = token.kind {
-            punct.precedesName
-        } else {
-            false
+    /// Takes in `keyword`, at `index`, which begins a declaration. A declaration stands in no function, so a function
+    /// before it that is still open is never closed.
+    private mutating func readDeclaration(_ keyword: borrowing Token, at index: borrowing Int) {
+        if let body, closing[body] == nil {
+            leaveOpen(body..<index)
         }
+        body = nil
+        isInHeader = keyword.isKeyword(.func) || keyword.isKeyword(.deinit)
+    }
 
-        // Take in what the token opens, closes or declares.
+    /// Takes in what `token`, at `index`, opens or closes.
+    private mutating func read(_ token: borrowing Token, at index: borrowing Int) {
         switch token.kind {
-        // A declaration stands in no function, so a function before it that is still open is never closed.
-        case .keyword(let keyword) where keyword.declaresFunctionOrType && !isName:
-            if let body, closing[body] == nil {
-                leaveOpen(body..<index)
-            }
-            body = nil
-            isInHeader = token.isKeyword(.func) || token.isKeyword(.deinit)
-
         // The first brace after a function's header opens its body.
         case .punct(.lbrace):
             if isInHeader {

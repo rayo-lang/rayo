@@ -276,15 +276,6 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     public func isPunct(_ punct: borrowing Punct) -> Bool { kind == .punct(copy punct) }
     public func isKeyword(_ keyword: borrowing Keyword) -> Bool { kind == .keyword(copy keyword) }
 
-    /// Whether an item of a list can't start with the token, a keyword that no expression starts with.
-    var startsNoItem: Bool {
-        if case .keyword(let keyword) = kind {
-            !keyword.startsExpression
-        } else {
-            false
-        }
-    }
-
     /// Whether the token is a name a place starts from: an identifier, or `self`.
     var startsPlaceName: Bool {
         switch kind {
