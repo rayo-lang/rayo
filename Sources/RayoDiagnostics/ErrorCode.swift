@@ -35,8 +35,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(103, error: "the '}' has no matching '{'")
     case unmatchedBrace
 
-    @Code(104, error: "expected 'func', 'deinit', 'struct', 'enum' or 'extern' to begin a declaration, found {found}")
-    case missingDeclaration(found: FoundToken)
+    @Code(104, error: "expected {keywords} to begin a declaration, found {found}")
+    case missingDeclaration(keywords: DeclarationKeywords, found: FoundToken)
 
     @Code(105, error: "expected a newline or ';' after the declaration, found {found}")
     case unendedDeclaration(found: FoundToken)

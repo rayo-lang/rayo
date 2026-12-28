@@ -35,7 +35,7 @@ extension Parser {
     /// Parses declarations, one to a line, up to the end of the file or a `}`.
     private mutating func parseDeclarations() -> [Declaration] {
         parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(DeclarationFailure) in
-            try parser.parseDeclaration()
+            try parser.parseDeclaration(beganBy: .inType)
         } ifFailed: { failure, location in
             Self.failedDeclaration(failure, covering: location)
         }
@@ -57,7 +57,7 @@ extension Parser {
         // Where no `static if` can start, the item is a declaration.
         guard current.isKeyword(.static), !peek().takesModifiers, peek().functionModifier == nil else {
             do throws(DeclarationFailure) {
-                return .declaration(try parseDeclaration())
+                return .declaration(try parseDeclaration(beganBy: .inFile))
             } catch {
                 throw .declaration(error)
             }
@@ -112,8 +112,10 @@ extension Parser {
         }
     }
 
-    /// A function, `deinit` or type declaration.
-    mutating func parseDeclaration() throws(DeclarationFailure) -> Declaration {
+    /// A function, `deinit` or type declaration, where one of `keywords` should begin it.
+    mutating func parseDeclaration(
+        beganBy keywords: consuming DeclarationKeywords,
+    ) throws(DeclarationFailure) -> Declaration {
         // Include any modifiers in the declaration's location.
         let start = current.location
         let (modifiers, language) = try parseFuncModifiers()
@@ -129,7 +131,9 @@ extension Parser {
         case .keyword(.enum):
             .enumeration(try parseEnum())
         default:
-            throw failedDeclaration(reporting: ErrorCode.missingDeclaration)
+            throw failedDeclaration { [keywords = copy keywords] in
+                ErrorCode.missingDeclaration(keywords: keywords, found: $0)
+            }
         }
 
         return Declaration(kind: consume kind, location: location(from: start))
