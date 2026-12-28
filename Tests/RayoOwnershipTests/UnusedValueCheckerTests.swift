@@ -115,6 +115,20 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == ["7:5: error[E0308]: the value assigned to 'y' is never read"])
     }
 
+    @Test func `a value stored after a call is reported where only the 'deinit' of another argument keeps an address`()
+        throws {
+        let source = """
+            struct Pin(let id: Int) { deinit { _ = unsafe ptr(to: id) } }
+            func set(_ n: mutable &Int, _ pin: Pin) { n = pin.id }
+            func main() {
+                var n = 0
+                set(mutable n, Pin(id: 3))
+                n = 4
+            }
+            """
+        #expect(try errors(in: source) == ["6:5: error[E0308]: the value assigned to 'n' is never read"])
+    }
+
     @Test func `a value stored in a matched local may be read through a pointer to its payload`() throws {
         let source = """
             enum Outer { case value(Int), none }

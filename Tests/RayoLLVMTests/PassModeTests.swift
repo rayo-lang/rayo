@@ -490,7 +490,7 @@ struct SignatureLoweringTests {
     }
 
     @Test(arguments: [false, true])
-    func `a pointer that passes an argument outlives the call only where the function may keep lent addresses`(
+    func `a pointer that passes an argument outlives the call only where the function may keep its address`(
         keepsAddresses: Bool,
     ) throws {
         // Take each way that an argument passes as a pointer.
@@ -506,7 +506,7 @@ struct SignatureLoweringTests {
             let signature = lowering.lower(
                 parameters,
                 returning: .void,
-                keepingAddresses: keepsAddresses,
+                keepingAddressOf: { _ in keepsAddresses },
                 in: programModule.emitter.context,
             )
             #expect(signature.parameters == [
@@ -541,7 +541,7 @@ struct SignatureLoweringTests {
                 let signature = lowering.lower(
                     [parameter],
                     returning: .void,
-                    keepingAddresses: false,
+                    keepingAddressOf: { _ in false },
                     in: programModule.emitter.context,
                 )
                 return signature.parameters[0]

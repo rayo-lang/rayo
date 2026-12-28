@@ -38,10 +38,6 @@ public struct PointerEffects: Equatable, Sendable {
                 callers.add(id.index, calling: code.called)
                 callers.add(id.index, destroying: code.destroyed.takeFound())
                 lenders.add(id.index, calling: code.lent)
-
-                // It destroys what is left of each argument it owns in the place that passes the argument.
-                let owned = body.locals.filter { $0.kind.parameterConvention == .owned }
-                lenders.add(id.index, destroying: owned.compactMap { types.destroyedType(in: $0.type) })
             } else {
                 functions[id.index] = CallPointers(ofBodiless: function, among: types)
 
@@ -72,6 +68,18 @@ public struct PointerEffects: Equatable, Sendable {
     /// place where it lies.
     public func destroying(_ type: borrowing RayoType, among types: borrowing TypeTable) -> CallPointers {
         types.destroyedType(in: type).map { destroyers[$0.index] } ?? .none
+    }
+
+    /// Whether a call of `callee` may keep the address of the place that passes the argument of `parameter`, one of the
+    /// callee's: a place lent to it, or one that holds a value it owns, where a `deinit` that destroys the value may
+    /// keep the address. The parameter's type is one of the program's `types`.
+    public func mayKeepAddress(
+        passing parameter: borrowing FunctionParameter,
+        to callee: borrowing Callee,
+        among types: borrowing TypeTable,
+    ) -> Bool {
+        self[callee].mayKeepLentAddresses
+            || (parameter.convention == .owned && destroying(parameter.type, among: types).mayKeepLentAddresses)
     }
 
     /// Whether evaluating `expression` may change a place that code around it reads: it runs statements, lends a place

@@ -227,30 +227,30 @@ struct PointerEffectsTests {
         try expectEffects(in: dark, changing: [], keeping: [])
     }
 
-    @Test func `code that destroys an argument may keep the addresses that the argument's 'deinit's may`() throws {
-        // `Pin` keeps the address of its field. Each function whose name starts with `takes` owns its argument.
+    @Test func `a function may keep the address of an argument that it destroys where the argument's 'deinit's may`()
+        throws {
+        // `Pin` keeps the address of its field.
         let source = """
             struct Pin(let id: Int) { deinit { _ = unsafe ptr(to: id) } }
             struct Board(let pin: Pin)
-            struct Frame(let board: Board) { deinit {} }
             struct Bare(let id: Int) { deinit {} }
-            func takesPin(_ pin: Pin) { consume pin }
-            func takesBoards(_ boards: [2 of Board]) { consume boards }
-            func takesFrame(_ frame: Frame) { consume frame }
-            func takesOn(_ pin: Pin) { takesPin(consume pin) }
-            func takesBare(_ bare: Bare) { consume bare }
-            func reads(_ pin: &Pin) -> Int { pin.id }
+            func takes(_ n: mutable &Int, _ lent: &Pin, _ pin: Pin, _ boards: [2 of Board], _ bare: Bare) {}
             func replaces(_ pin: mutable &Pin) { pin = Pin(id: 2) }
-            func holds() -> Int {
-                let pin = Pin(id: 1)
-                return pin.id
-            }
+            func keeps(_ n: &Int, _ bare: Bare) { _ = unsafe ptr(to: n) }
             """
-        try expectEffects(
-            in: source,
-            changing: [],
-            keeping: ["deinit", "takesPin", "takesBoards", "takesFrame", "takesOn"],
-        )
+        let (program, effects) = try checkedEffects(of: source)
+        func keeping(by name: String) throws -> [Bool] {
+            let id = try #require(program.functions.ids.first { program.functions[$0].ownName == name })
+            return program.functions[id].parameters.map {
+                effects.mayKeepAddress(passing: $0, to: .function(id), among: program.types)
+            }
+        }
+        #expect(try keeping(by: "takes") == [false, false, true, true, false])
+        #expect(try keeping(by: "replaces") == [false])
+        #expect(try keeping(by: "keeps") == [true, true])
+
+        // What it destroys says nothing of the places lent to it.
+        try expectEffects(in: source, changing: [], keeping: ["deinit", "keeps"])
     }
 
     @Test func `destroying a value of a type may do what any 'deinit' it runs may`() throws {
@@ -270,19 +270,12 @@ struct PointerEffectsTests {
             func bare(_ value: Bare) { consume value }
             func number(_ value: Int) { _ = value }
             """
-        let (program, errors) = Checker.check(
-            .init([parseSource(source).file]),
-            seeing: .init([parseSource("").file], named: .std),
-            for: .host,
-        )
-        try #require(errors.isEmpty, "\(errors.map(\.description))")
+        let (program, effects) = try checkedEffects(of: source)
 
         // Ask about the type of each function's parameter.
-        let effects = PointerEffects(of: program)
-        let functions = program.functions
         func destroying(_ name: String) throws -> CallPointers {
-            let id = try #require(functions.ids.first { functions[$0].ownName == name })
-            return effects.destroying(functions[id].parameters[0].type, among: program.types)
+            let id = try #require(program.functions.ids.first { program.functions[$0].ownName == name })
+            return effects.destroying(program.functions[id].parameters[0].type, among: program.types)
         }
         #expect(try destroying("pin") == CallPointers(mayChangePointees: false, mayKeepLentAddresses: true))
         #expect(try destroying("bell") == CallPointers(mayChangePointees: true, mayKeepLentAddresses: false))
@@ -311,6 +304,18 @@ struct PointerEffectsTests {
             reportingErrors: true,
         )
     }
+}
+
+/// Checks `source`, which must have no errors and sees nothing of std, and gives its program and what each function of
+/// it may do.
+private func checkedEffects(of source: borrowing String) throws -> (program: CheckedModule, effects: PointerEffects) {
+    let (program, errors) = Checker.check(
+        .init([parseSource(copy source).file]),
+        seeing: .init([parseSource("").file], named: .std),
+        for: .host,
+    )
+    try #require(errors.isEmpty, "\(errors.map(\.description))")
+    return (program, PointerEffects(of: program))
 }
 
 /// Checks `source`, which sees `prelude` in place of std's, and expects the functions that may change a place through

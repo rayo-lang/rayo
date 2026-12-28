@@ -390,15 +390,15 @@ struct `Destroying the parts of a value` {
 
     @Test(arguments: [
         // A value of two scalars, one too large for registers, an enum's payload, and a part of another value.
-        ("Small(id: 1, home: p)", "v.home = ptr(to: mutable v.id)"),
-        ("Large(id: 1, home: p, more: [1, 2, 3])", "v.home = ptr(to: mutable v.id)"),
-        ("Cell.full(1, p)", "when mutable v { .full(id, home) { home = ptr(to: mutable id) } .none {} }"),
+        ("Small(id: 1, home: p)", "v.home = ptr(to: mutable v.id)", "true"),
+        ("Large(id: 1, home: p, more: [1, 2, 3])", "v.home = ptr(to: mutable v.id)", "true"),
+        ("Cell.full(1, p)", "when mutable v { .full(id, home) { home = ptr(to: mutable id) } .none {} }", "true"),
         ("Couple(first: Small(id: 1, home: p), second: Small(id: 2, home: p))", """
             v.first.home = ptr(to: mutable v.first.id)
             v.second.home = ptr(to: mutable v.second.id)
-            """),
+            """, "true true"),
     ])
-    func `runs a 'deinit' on the value where it lies`(value: String, settle: String) throws {
+    func `runs a 'deinit' on the value where it lies`(value: String, settle: String, expected: String) throws {
         // Each value keeps the address of its own `id`, and its `deinit` compares that with the one it finds.
         let more = """
             struct Small(var id: Int, var home: *Int) { deinit { print(unsafe ptr(to: id) == home) } }
@@ -419,7 +419,7 @@ struct `Destroying the parts of a value` {
                 \(settle)
             }
             """
-        #expect(Set(try printed(body, adding: more).split(separator: " ")) == ["true"])
+        #expect(try printed(body, adding: more) == expected)
     }
 
     @Test func `destroys values that take no memory, and ones too large for registers`() throws {
