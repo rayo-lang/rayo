@@ -27,13 +27,14 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 4. Use **implementer subagents** to implement each ticket, each in its own worktree on its own branch. Each implementer subagent:
    - confirms its worktree is based on the top of the stack before starting, and resets onto it if not;
    - calls the Skill tool with `tdd` to build the ticket;
-   - splits its work into several branches, each on the one before, where it is larger than one pull request may be
+   - splits its work into several branches, each on the one before, where it is larger than one pull request may be;
+   - detaches its worktree (`git switch --detach`) once its branches are finished, since git rebases no branch that a worktree holds
 
-5. Once an **implementer subagent** completes, rebase its branches onto the top of the stack with a **merger subagent**, one implementer's at a time. Open a pull request for each, the last of which closes the ticket.
+5. Once an **implementer subagent** completes, rebase its branches onto the top of the stack with a **merger subagent**, one implementer's at a time. Open a pull request for each, the last of which closes the ticket. The last pull request of the stack closes the spec too.
 
 6. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
 
-7. Have a fresh agent review each pull request once it opens, as `docs/agents/pull-requests.md` says. Fix its findings in the **implementer subagent** that built it, and send each round of fixes back to the same reviewer until it approves.
+7. Have a fresh agent review each pull request once it opens, as `docs/agents/pull-requests.md` says. The **implementer subagent** that built it fixes the findings: it checks out the branch as it now stands, commits, and detaches its worktree again. Rebase the branches above it, and send each round of fixes back to the same reviewer until it approves.
 
 8. Report the stack, and what is still unchecked after the reviews.
 
