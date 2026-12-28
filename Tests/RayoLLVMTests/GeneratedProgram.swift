@@ -60,6 +60,20 @@ struct GeneratedProgram {
             }
             struct Pair(var a: Torch, var b: Torch)
             enum Slot { case full(Torch, Torch), one(Torch), empty }
+            enum Lamp {
+                case lit(UInt, *Log, Torch), dual(UInt, *Log, Torch, Torch), dark
+                deinit {
+                    if self == .dark { return }
+                    when consume self {
+                        .lit(id, log, _) { unsafe { log.pointee.ends[id] += 1 } }
+                        .dual(id, log, a, _) {
+                            take(consume a)
+                            unsafe { log.pointee.ends[id] += 1 }
+                        }
+                        .dark {}
+                    }
+                }
+            }
             func torch(_ n: *Log) -> Torch {
                 unsafe {
                     n.pointee.made += 1
@@ -71,6 +85,14 @@ struct GeneratedProgram {
                 if coin(mutable s) { return .full(torch(n), torch(n)) }
                 if coin(mutable s) { return .one(torch(n)) }
                 return .empty
+            }
+            func lamp(_ n: *Log, _ s: mutable &Int) -> Lamp {
+                if coin(mutable s) { return .dark }
+                let id = unsafe {
+                    n.pointee.made += 1
+                    n.pointee.made
+                }
+                return if coin(mutable s) { .lit(id, n, torch(n)) } else { .dual(id, n, torch(n), torch(n)) }
             }
             func coin(_ s: mutable &Int) -> Bool {
                 s = (s * 1105 + 12345) % 65536
@@ -112,7 +134,7 @@ struct GeneratedProgram {
     /// Writes a statement, one that the locals in scope allow.
     private mutating func statement(depth: Int) {
         let isNested = depth > 0 && depth < 4
-        switch random.below(depth < 4 ? 16 : 9) {
+        switch random.below(depth < 4 ? 18 : 9) {
         case 0...1:
             declare()
         case 2...4:
@@ -133,6 +155,8 @@ struct GeneratedProgram {
             elements(depth: depth)
         case 15:
             match(depth: depth)
+        case 16...17:
+            lamp(depth: depth)
         default:
             write("use(\(temporary()).id)")
         }
@@ -286,6 +310,47 @@ struct GeneratedProgram {
         block(depth: depth + 1)
         write("}\n}")
         state = Self.joined(exit, state)
+    }
+
+    /// Makes a value of an enum that declares a `deinit`, and has only some paths move it on or give it another.
+    private mutating func lamp(depth: Int) {
+        // Make one, and compare it with a case that it may hold.
+        let name = newName("l")
+        write("var \(name) = lamp(n, mutable s)")
+        write("if \(name) \(random.coin() ? "==" : "!=") .dark { use(1) }")
+
+        // Leave it empty on some paths, among others that may leave the scope there.
+        if random.coin() {
+            write("if coin(mutable s) { consume \(name) }")
+            branch(depth: depth)
+            guard state != nil else {
+                return
+            }
+            write("\(name) = lamp(n, mutable s)")
+        }
+
+        // Compare it again, or match it whole.
+        if random.coin() {
+            write("if .dark == \(name) { use(2) }")
+        } else {
+            matchLamp("consume \(name)", depth: depth)
+        }
+    }
+
+    /// Matches `subject`, whose `deinit` needs it whole until an arm that names a part of it ends.
+    private mutating func matchLamp(_ subject: String, depth: Int) {
+        // One arm runs a block, which may leave the scope while a name of the arm keeps the lamp whole.
+        let entry = state
+        let (t, a, b) = (newName("t"), newName("a"), newName("b"))
+        write("when \(subject) {")
+        write(".dual(_, _, \(a), \(b)) where \(a).id % 2 == 0 {")
+        write("use(\(a).id + \(b).id)")
+        block(depth: depth + 1)
+
+        // The others change nothing that the paths hold.
+        write("}\n.lit(_, _, \(t)) { use(\(t).id) }")
+        write("else { use(3) }\n}")
+        state = Self.joined(entry, state)
     }
 
     // MARK: Values and places
