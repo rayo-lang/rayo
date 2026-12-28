@@ -26,13 +26,15 @@ extension ExpressionChecker {
             return nil
         }
 
-        // Report what the position can't take of the place, and use the place as the position does.
+        // Report what the position can't take of the place. That error says what to write, so it is the only one.
         let taking = position.taking(given(bare.place, of: bare.placeType))
         if let error = taking.error {
             report(error, at: bare.range)
+            return taking.use.map(bare.expression)
         }
-        guard let use = taking.use,
-              use != .move || mayMove(bare.place, holding: bare.placeType, at: bare.range) else {
+
+        // Use the place as the position does, where it can give up a value that the position takes.
+        guard let use = taking.use, use != .move || mayMove(bare.place, holding: bare.placeType, at: bare.range) else {
             return nil
         }
         return bare.expression(as: use)
