@@ -121,7 +121,24 @@ struct StackSlotTests {
             let allocated = instructions(.allocate, in: main).map { String($0.anyValue.text.split(separator: " ")[0]) }
             #expect(Set(slots(markedBy: "llvm.lifetime.start", in: main)) == Set(allocated))
             #expect(Set(slots(markedBy: "llvm.lifetime.end", in: main)) == Set(allocated))
-            #expect(allocated.count == 5)
+            #expect(allocated.count == 7)
+        }
+    }
+
+    @Test func `an array is filled in place, straight from a value that lies apart from it`() throws {
+        // `a` and `i` have a slot each, and so does the count of each of the two loops that fill `a`.
+        let source = """
+            func main() {
+                var a: [2 of Int] = .init(repeating: 0)
+                print(a[0])
+                let i = 3
+                a = .init(repeating: i)
+                print(a[1])
+            }
+            """
+        try withEmitted(executable(source), in: .release) { module in
+            let main = try function(named: RuntimeFunction.main.symbol, in: module)
+            #expect(instructions(.allocate, in: main).count == 4)
         }
     }
 
@@ -129,7 +146,7 @@ struct StackSlotTests {
         // Code generation that doesn't optimise discards the marks, so they would only cost the compile time.
         try withEmitted(executable(slotsOfEveryKind), in: .debug) { module in
             let main = try function(named: RuntimeFunction.main.symbol, in: module)
-            #expect(instructions(.allocate, in: main).count == 5)
+            #expect(instructions(.allocate, in: main).count == 7)
             #expect(slots(markedBy: "llvm.lifetime.start", in: main).isEmpty)
             #expect(slots(markedBy: "llvm.lifetime.end", in: main).isEmpty)
         }
@@ -147,7 +164,8 @@ struct StackSlotTests {
 
 /// A program whose `main` holds slots of every kind but a parameter's. `p` and `a` lie in slots of their own, from
 /// their declarations to their retirements. A struct and an array built from parts of the places they replace are each
-/// built in a slot of their own, then copied in, and the loop that fills an array counts in a slot of its own.
+/// built in a slot of their own, then copied in. Each loop that fills an array counts in a slot of its own, and the
+/// element that fills the array it lies in is kept in another.
 private let slotsOfEveryKind = """
     func main() {
         var p = Pair(a: 1, b: 2)
@@ -155,6 +173,7 @@ private let slotsOfEveryKind = """
         print(p.a)
         var a: [2 of Int] = .init(repeating: 0)
         a = [a[1], a[0]]
+        a = .init(repeating: a[1])
         print(a[0])
     }
     """ + programStructs
