@@ -13,8 +13,13 @@ permissions:
 
 # A new push to a pull request makes the run on its last push moot. A push to main runs to the end, since its run
 # saves the caches that pull requests start from.
+#
+# The run of a push to a draft skips every job, and has a group of its own. Where the pull request is made ready right
+# after the push, that run may start last, and in the same group would end the one that tests the pull request.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: >-
+    ci-${{ github.event.pull_request.number || github.sha }}${{
+    github.event.pull_request.draft && github.event.action != 'converted_to_draft' && '-draft' || '' }}
   cancel-in-progress: true
 
 env:
