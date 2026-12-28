@@ -98,6 +98,8 @@ PROGRAM_DESCRIPTIONS = [
     'M + 10 lines',
     'wide-values-M: a main that gives a struct like that of wide-deinit-M to the first of M functions, each handing it '
     'on to the next or destroying it: M + 9 lines',
+    'wide-declaration-N: a main of one let that binds N names, each but the first to the negative of the name before '
+    'it: 4 lines',
     'small-functions-30-files-M: the source of small-functions-M split across 30 files at function boundaries, for '
     'M >= 30',
     'failed-parameters-P: a function whose P parameters each fail to parse, which only the parse stop point measures: '
@@ -433,6 +435,13 @@ struct Rack({fields}) {{
 {TORCH}'''
 
 
+def wide_declaration(count):
+    """A `main` of one `let` that binds `count` names, each but the first to the negative of the name before it, and
+    prints the last."""
+    negatives = ''.join(f', item{n} = -item{n - 1}' for n in range(1, count))
+    return f'func main() {{\n    let item0 = 1{negatives}\n    print(item{count - 1})\n}}\n'
+
+
 def failed_parameters(count):
     """A function whose `count` parameters each fail to parse, so the parser recovers `count` times in one list."""
     return f"func main({', '.join(['1'] * count)}) {{}}\n"
@@ -441,12 +450,12 @@ def failed_parameters(count):
 def programs(sizes):
     """Each program a benchmark compiles at each of `sizes`, in order of size within each kind. A straight line has five
     turns for each copy of a loop, chains of structs five structs, and a struct whose fields are read, stored, moved
-    out or destroyed one after another five fields, since a turn, a struct and a field are far smaller than a copy. A
-    list has 25 failed parameters for each copy, since recovering from one costs so little. A sum, a nest and a chain of
-    borrows have a level for every two copies, which keeps them within how deep the compiler lets code nest at the
-    default sizes, so a nest of loops and calls has a loop and a call for every four, and a nest of `when`s, each with
-    an arm in it, has a `when`. A nest over arrays has a loop for every eight copies, since checking it takes time and
-    memory that grow with the square of its depth."""
+    out or destroyed one after another five fields, since a turn, a struct and a field are far smaller than a copy, and
+    so is a name that a wide declaration binds. A list has 25 failed parameters for each copy, since recovering from one
+    costs so little. A sum, a nest and a chain of borrows have a level for every two copies, which keeps them within how
+    deep the compiler lets code nest at the default sizes, so a nest of loops and calls has a loop and a call for every
+    four, and a nest of `when`s, each with an arm in it, has a `when`. A nest over arrays has a loop for every eight
+    copies, since checking it takes time and memory that grow with the square of its depth."""
     made = [(f'loops-{size}', loops(size)) for size in sizes]
     made += [(f'ref-let-loops-{size}', ref_let_loops(size)) for size in sizes]
     made += [(f'straight-line-{5 * size}', straight_line(5 * size)) for size in sizes]
@@ -474,6 +483,7 @@ def programs(sizes):
     made += [(f'destroyed-locals-{size}', destroyed_locals(size)) for size in sizes]
     made += [(f'assigned-values-{size}', assigned_values(size)) for size in sizes]
     made += [(f'wide-values-{size}', wide_values(size)) for size in sizes]
+    made += [(f'wide-declaration-{5 * size}', wide_declaration(5 * size)) for size in sizes]
     modules = [Program(name, [source]) for name, source in made]
     modules += [Program(f'small-functions-30-files-{size}', small_function_files(size, 30))
                 for size in sizes if size >= 30]

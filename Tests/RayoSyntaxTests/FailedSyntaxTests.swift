@@ -65,6 +65,7 @@ struct FailedSyntaxTests {
     @Test(arguments: [
         ("let a = 3 $ 4", ["a"]), ("var a: Int = (1", ["a"]), ("let a, b = 1 2", ["a", "b"]),
         ("let a, = 1", ["a"]), ("let = 1", []), ("print(1) 2", []), ("if ( {}", []),
+        ("let a, b = 2, c = ), d", ["a", "b", "c"]), ("let a, b, = 1", ["a", "b"]),
     ])
     func `a statement that fails to parse keeps the names its 'let' or 'var' binds before the error`(
         statement: String, names: [String],

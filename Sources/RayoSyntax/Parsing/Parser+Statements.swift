@@ -139,25 +139,25 @@ extension Parser {
         return .assign(target: consume target, op: op, value: try parseExpression())
     }
 
-    /// After the words that start a declaration of `kind`: `binding (',' binding)*`. A failure carries the names bound
-    /// before it.
+    /// After the words that start a declaration of `kind`: `binding (',' binding)*`. A failure carries the names of the
+    /// bindings before the one that failed, and that one's own.
     private mutating func parseBindings(of kind: borrowing LocalBindingKind) throws(StatementFailure) -> [Binding] {
-        var bindings = [try parseBinding(of: kind, after: [])]
-        while consume(.comma) {
-            bindings.append(try parseBinding(of: kind, after: bindings))
+        var bindings: [Binding] = []
+        do throws(StatementFailure) {
+            repeat {
+                bindings.append(try parseBinding(of: kind))
+            } while consume(.comma)
+            return bindings
+        } catch {
+            throw StatementFailure(boundNames: bindings.map(\.name) + error.boundNames)
         }
-        return bindings
     }
 
-    /// `identifier (':' type)? ('=' expression)?`, after the bindings `bound` of the same declaration of `kind`. A
-    /// binding that refers to a place needs its `=` and the place. A binding that fails after its name still binds it.
-    private mutating func parseBinding(
-        of kind: borrowing LocalBindingKind,
-        after bound: borrowing [Binding],
-    ) throws(StatementFailure) -> Binding {
-        let boundNames = bound.map(\.name)
+    /// `identifier (':' type)? ('=' expression)?`, in a declaration of `kind`. A binding that refers to a place needs
+    /// its `=` and the place. A binding that fails after its name still binds it.
+    private mutating func parseBinding(of kind: borrowing LocalBindingKind) throws(StatementFailure) -> Binding {
         guard let identifier = try? expectIdentifier(else: ErrorCode.missingBindingName) else {
-            throw StatementFailure(boundNames: consume boundNames)
+            throw StatementFailure()
         }
 
         do throws(ParseFailure) {
@@ -174,7 +174,7 @@ extension Parser {
                 location: covered,
             )
         } catch {
-            throw StatementFailure(boundNames: boundNames + [identifier.text])
+            throw StatementFailure(boundNames: [identifier.text])
         }
     }
 }
