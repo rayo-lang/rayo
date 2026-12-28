@@ -46,6 +46,9 @@ struct `The body of a 'deinit'` {
         ("refill(mutable self)", "E0451: 'self' can't change in a 'deinit', which is already destroying it"),
         ("add()", "E0451: 'self' can't change in a 'deinit', which is already destroying it"),
         ("self.add()", "E0451: 'self' can't change in a 'deinit', which is already destroying it"),
+        ("when mutable self { else {} }", "E0451: 'self' can't change in a 'deinit', which is already destroying it"),
+        ("for s in mutable slots { s = 1 }", "E0452: 'slots' can't change in a 'deinit'; move it into a 'var' first"),
+        ("ref var n = mutable count\nn = 1", "E0452: 'count' can't change in a 'deinit'; move it into a 'var' first"),
         ("torch.id = 1", "E0252: 'id' is a 'let' field, so it can't change"),
     ])
     func `can't change 'self' or a field of it`(body: String, message: String) {
@@ -54,7 +57,7 @@ struct `The body of a 'deinit'` {
 
     @Test(arguments: ["return 1", "if count > 0 { return count }"])
     func `returns no value`(body: String) {
-        #expect(messages(inDeinit: body).count == 1)
+        #expect(messages(inDeinit: body) == ["E0213: expected Void, found Int"])
     }
 
     @Test func `is checked whether or not 'main' reaches the type`() {

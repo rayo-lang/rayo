@@ -97,7 +97,7 @@ public struct TypeTable: Equatable, Sendable {
     }
 
     /// How code may copy a value of `type`. Scalars, pointers and copyable enums without payloads are copied with
-    /// nothing written. A type that lists `~Copyable`, or holds a value of one that does, is move-only.
+    /// nothing written. A type that lists `~Copyable`, declares a `deinit`, or holds a move-only value is move-only.
     public func copyability(of type: borrowing RayoType) -> Copyability {
         switch type {
         case .scalar, .pointer:
@@ -230,6 +230,33 @@ public struct TypeTable: Equatable, Sendable {
         // Two threads that ask for one type at once work out the same answer, so either may keep it.
         known.destroying.withLock { $0[id] = needsDestroying }
         return needsDestroying
+    }
+
+    /// The struct or enum that destroying a value of `type` destroys, the element of an array included, or nil where
+    /// that runs no `deinit`.
+    func destroyedType(in type: borrowing RayoType) -> StructID? {
+        guard needsDestroying(type) else {
+            return nil
+        }
+        return switch type {
+        case .array(_, let element):
+            destroyedType(in: element)
+        case .named(.structure(let id)):
+            id
+        case .scalar,
+            .pointer,
+            .void:
+            nil
+        }
+    }
+
+    /// The structs and enums whose values are destroyed with a value of the one at `index`, which holds them itself.
+    /// One whose declaration failed holds none.
+    func typesDestroyed(withValueOf index: borrowing Int) -> [StructID] {
+        guard declareDeinits, let type = entries[copy index] else {
+            return []
+        }
+        return type.heldTypes.compactMap { destroyedType(in: $0) }
     }
 
     /// Whether a value of `type` holds a pointer, whole or in a part, through which code given the value may change

@@ -29,18 +29,39 @@ extension CheckedModule {
     private func functions(reachedFrom roots: consuming [FunctionID]) -> Set<FunctionID> {
         // Take each function that waits, and add those its body calls or destroys its values with.
         var reached: Set<FunctionID> = []
-        var called = CalledFunctions(unvisited: consume roots, deinits: ReachedDeinits(among: functions, of: types))
+        var destroyed: Set<StructID> = []
+        var called = CalledFunctions(unvisited: consume roots, destroyed: DestroyedTypes(among: types))
         while let id = called.unvisited.popLast() {
             guard reached.insert(id).inserted, let body = bodies[id] else {
                 continue
             }
-            for local in body.locals {
-                called.deinits.add(destroying: local.type)
-            }
+            called.destroyed.add(ownedBy: body.locals)
             body.walk(&called)
-            called.unvisited += called.deinits.takeFound()
+            called.unvisited += deinits(destroying: called.destroyed.takeFound(), beyond: &destroyed)
         }
         return reached
+    }
+
+    /// The `deinit`s that destroying a value of each of `types` runs: its own, and those of the types it holds by
+    /// value. Adds each type to `destroyed`, and goes into none that is there already.
+    private func deinits(
+        destroying types: consuming [StructID],
+        beyond destroyed: inout Set<StructID>,
+    ) -> [FunctionID] {
+        var deinits: [FunctionID] = []
+        var unvisited = consume types
+        while let type = unvisited.popLast() {
+            guard destroyed.insert(type).inserted else {
+                continue
+            }
+
+            // Add its own `deinit`, then go on to the types it holds.
+            if let deinitializer = functions.deinitializer(of: type) {
+                deinits.append(deinitializer)
+            }
+            unvisited += self.types.typesDestroyed(withValueOf: type.index)
+        }
+        return deinits
     }
 
     private func keeping(only kept: consuming Set<FunctionID>) -> CheckedModule {
@@ -55,15 +76,13 @@ extension CheckedModule {
 /// The functions that each walked body reaches, leaving out built-ins, until their own bodies are walked.
 private struct CalledFunctions: BodyVisitor, ~Copyable {
     var unvisited: [FunctionID]
-    /// Those that destroy the values the bodies hold.
-    var deinits: ReachedDeinits
+    /// The types that the bodies destroy values of.
+    var destroyed: DestroyedTypes
 
     mutating func visit(_ statement: borrowing CheckedStmt) {}
 
     mutating func visit(_ expression: borrowing CheckedExpr) {
-        if deinits.canFindAny {
-            deinits.add(destroying: expression.type)
-        }
+        destroyed.add(madeBy: expression)
         if case .call(.function(let id), _) = expression.kind {
             unvisited.append(id)
         }

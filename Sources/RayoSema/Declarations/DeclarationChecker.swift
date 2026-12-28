@@ -178,9 +178,9 @@ struct DeclarationChecker: ~Copyable {
         }
     }
 
-    /// Declares the static functions and methods in the body of `declaration`, and the names of the members that fail
-    /// there, as members of the struct or enum `id`. Reports each member of a kind that a type's body can't hold, also
-    /// where the type has no ID to declare members of.
+    /// Declares the static functions, methods and `deinit` in the body of `declaration`, and the names of the members
+    /// that fail there, as members of the struct or enum `id`. Reports each member of a kind that a type's body can't
+    /// hold, also where the type has no ID to declare members of.
     private mutating func declareMembers(of declaration: borrowing Declaration, in id: borrowing StructID?) {
         // Declare each member by its kind.
         let id = copy id

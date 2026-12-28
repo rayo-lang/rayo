@@ -190,6 +190,24 @@ struct PointerEffectsTests {
         )
     }
 
+    @Test func `a function that only borrows a value destroys none, and so may do nothing its 'deinit' does`() throws {
+        let source = """
+            extern(c) func tick()
+            struct Torch(var id: Int) {
+                func isLit() -> Bool { id > 0 }
+                deinit { unsafe tick() }
+            }
+            struct Lamp(var torch: Torch)
+            func peek(_ lamp: &Lamp) -> Bool { lamp.torch.isLit() }
+            func names(_ torch: &Torch) -> Int {
+                ref let named = &torch
+                return named.id
+            }
+            func dim(_ torch: mutable &Torch) { torch.id = 0 }
+            """
+        try expectEffects(in: source, changing: ["tick", "deinit", "Torch", "Lamp"], keeping: [])
+    }
+
     @Test func `a call that makes a value does what the value's 'deinit's may, since its statement destroys it`()
         throws {
         let source = """
