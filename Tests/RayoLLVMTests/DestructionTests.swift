@@ -313,6 +313,10 @@ struct `Destroying a statement's temporaries` {
         // A part of a part goes on through each block, which ends the rest of what it lies in.
         ("(if true { (if true { (if n < 2 { camp } else { makeCamp(n) }).pair } else { kept }).a } else { kept.b }).id",
          "8 100 22 12 2 2 100"),
+        ("(if n > 0 { (unsafe { (if n < 2 { camp } else { makeCamp(n) }).pair }).a } else { kept.b }).id",
+         "8 100 22 12 2 2 100"),
+        ("(if n > 0 { (unsafe (if n < 2 { camp } else { makeCamp(n) }).pair).a } else { kept.b }).id",
+         "8 100 22 12 2 2 100"),
         ("(if n > 0 { if n > 0 { (if n == 1 { camp } else { makeCamp(n) }).pair } else { kept } } else { kept }).a.id",
          "8 100 22 2 12 2 100"),
     ])

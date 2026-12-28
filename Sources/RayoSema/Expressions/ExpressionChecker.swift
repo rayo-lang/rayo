@@ -744,8 +744,8 @@ struct ExpressionChecker {
             return nil
         }
 
-        // An `unsafe` around a part of a temporary leaves the part where it lies.
-        if case .place(let place, .lend) = value.kind, place.liesInOwnedTemporary {
+        // An `unsafe` around a part of a value that a call or a branch gives leaves the part where it lies.
+        if case .place(let place, .lend) = value.kind, place.liesInTemporary {
             return (place, value.type)
         }
         return temporary(holding: value)
