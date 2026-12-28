@@ -30,6 +30,16 @@ public struct CheckedPlace: Sendable {
         }
     }
 
+    /// Whether the place lies in a temporary that owns its value, such as a call's result, so nothing else holds the
+    /// place. A temporary stands for the place of something else where a branch or an `unsafe` block lends it that.
+    public var liesInOwnedTemporary: Bool {
+        if case .temporary(let value) = root {
+            !value.lendsPlace
+        } else {
+            false
+        }
+    }
+
     /// Where the source names the whole place.
     public var range: SourceLocation {
         switch steps.last {

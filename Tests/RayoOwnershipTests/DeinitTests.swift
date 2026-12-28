@@ -50,7 +50,12 @@ struct `A part of a value whose type declares a 'deinit'` {
         ])
     }
 
-    @Test(arguments: ["makeMoth().hit", "(if c { moth } else { makeMoth() }).hit"])
+    @Test(arguments: [
+        "makeMoth().hit",
+        "(if c { moth } else { makeMoth() }).hit",
+        "if c { makeMoth().hit } else { copy moth.hit }",
+        "unsafe { let n = 1; show(n); makeMoth().hit }",
+    ])
     func `is copied from a value that has a name first, where a call or a branch gives the value`(
         part: String,
     ) throws {

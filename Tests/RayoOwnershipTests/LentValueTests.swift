@@ -10,6 +10,7 @@ private let declarations = """
     struct Scene(var state: State)
     func enemy(_ n: Int) -> Enemy { Enemy(hit: Hit(damage: n), hits: [Hit(damage: n), Hit(damage: n)]) }
     func scene() -> Scene { Scene(state: .struck(Hit(damage: 4))) }
+    func rows() -> [1 of [2 of Hit]] { [[Hit(damage: 5), Hit(damage: 6)]] }
     func look(_ h: &Hit, _ n: Int) { _ = h.damage + n }
     func raise(_ h: mutable &Hit) -> Int {
         h.damage += 1
@@ -143,12 +144,13 @@ struct LentValueTests {
     }
 
     @Test func `a part read of an 'if' lies in a branch's place, or in the temporary that holds its value`() throws {
-        // Both branches' temporaries start their lives before the paths part, since the part is read after they meet.
+        // What a branch gives starts its life before the paths part, since it is read after they meet. The temporary
+        // that it is a part of ends with the branch.
         let source = """
             func main() {
                 let c = true
                 let a = enemy(1)
-                _ = (if c { a.hit } else { enemy(2).hits[0] }).damage
+                _ = (if c { a.hit } else { enemy(2).hit }).damage
                 _ = (if c { enemy(3) } else { a }).hit.damage
             }
             \(declarations)
@@ -158,9 +160,10 @@ struct LentValueTests {
               let %0 c: Bool
               let %1 a: Enemy
               temp ref %2: Hit
-              temp %3: Enemy
-              temp ref %4: Enemy
-              temp %5: Enemy
+              temp %3: Hit
+              temp %4: Enemy
+              temp ref %5: Enemy
+              temp %6: Enemy
             bb0:
               declare %0
               %0 = operand true
@@ -175,8 +178,11 @@ struct LentValueTests {
               depend %2 on a0
               goto bb7
             bb2:
-              %3 = call "main.enemy(_: Int)"(2)
-              begin a1 locate %3.1[0]
+              declare %4
+              %4 = call "main.enemy(_: Int)"(2)
+              %3 = operand move %4.0
+              retire %4
+              begin a1 locate %3
               %2 = call builtin ptr(to: &Hit)(a1)
               depend %2 on a1
               goto bb8
@@ -184,27 +190,27 @@ struct LentValueTests {
               _ = operand read *%2.0
               retire %2
               retire %3
-              declare %4
               declare %5
+              declare %6
               branch read %0, bb4, bb5
             bb4:
               retire %0
-              %5 = call "main.enemy(_: Int)"(3)
-              begin a2 locate %5
-              %4 = call builtin ptr(to: &Enemy)(a2)
-              depend %4 on a2
+              %6 = call "main.enemy(_: Int)"(3)
+              begin a2 locate %6
+              %5 = call builtin ptr(to: &Enemy)(a2)
+              depend %5 on a2
               goto bb9
             bb5:
               retire %0
               begin a3 locate %1
-              %4 = call builtin ptr(to: &Enemy)(a3)
-              depend %4 on a3
+              %5 = call builtin ptr(to: &Enemy)(a3)
+              depend %5 on a3
               goto bb10
             bb6:
-              _ = operand read *%4.0.0
+              _ = operand read *%5.0.0
               retire %1
-              retire %4
               retire %5
+              retire %6
               return
             bb7:
               end a0
@@ -220,6 +226,22 @@ struct LentValueTests {
               goto bb6
             }
             """)
+    }
+
+    @Test(arguments: [
+        "_ = (if c { enemy(2).hits[0] } else { a.hit }).damage",
+        "_ = (if c { copy a.hit } else { enemy(2).hits[0] }).damage",
+        "let h = if c { enemy(2).hits[0] } else { copy a.hit }\n    look(h, 1)",
+        "_ = (unsafe { _ = raise(mutable a.hit); enemy(2).hits[0] }).damage",
+        "for h in unsafe { _ = raise(mutable a.hit); rows()[0] } { look(h, 1) }",
+    ])
+    func `a block can't give an element of its own temporary, which ends with it`(statement: String) throws {
+        let found = try errors(inMain: "    \(statement)")
+        #expect(found.count == 1)
+        #expect(found.first?.hasSuffix(
+            "error[E0315]: can't move an element out of an array; give the value it lies in a name first, "
+                + "and copy it from there",
+        ) == true)
     }
 
     // Finding the place reads nothing, so what runs after it may change the place, as where the place stands alone.

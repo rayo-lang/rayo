@@ -222,13 +222,29 @@ A **full statement** is a statement, except that each of these is a full stateme
 - a condition of an `if`, `guard`, `while` or `repeat … while`;
 - a `when` subject;
 - the condition of each arm of a `when` without a subject;
-- a `where` guard of a `when` arm or a `catch`.
+- a `where` guard of a `when` arm or a `catch`;
+- the expression that a block ends in, which gives the block's value.
 
-So the temporaries of each of these die before the body runs, unless a `when` subject is kept in a hidden local ([01](../01-values-and-ownership/bindings.md#for-and-when-names)). That makes this an error too:
+So the temporaries of a condition, a subject or a guard die before the body runs, unless a `when` subject is kept in a hidden local ([01](../01-values-and-ownership/bindings.md#for-and-when-names)). That makes this an error too:
 
 ```rayo
 if let x = first(makeArray()) { print("\(x)") }    // error: the array dies before the body runs
 ```
+
+**The temporaries of the expression that a block ends in die with the block, before its locals**, as a local declared last in the block would. Such a temporary may depend on one of those locals, so it can't outlive them:
+
+```rayo
+let level = if isRunning {
+    let settings = Mutex(Settings())
+    settings.lock().value.level          // the lock guard is destroyed first, then the mutex
+} else {
+    0
+}
+```
+
+The block's value outlives them both, so it can't lie in one of the block's temporaries, just as it can't lie in one of its locals. A part of a temporary is taken out of it as a value ([01](../01-values-and-ownership/references.md#unmarked-places)), and a reference to one is an error.
+
+**An `unsafe` block that holds one expression and no statements ends no temporaries.** It is that expression, as `unsafe` before the expression is, so its temporaries live to the end of the full statement around it.
 
 **A scoped temporary gets no exemption**, since it may hold data inline that a borrowed callee lends out. Only its set flows in three cases:
 
@@ -245,7 +261,8 @@ let syms = symbols.find(Key(text: "if", hash: h))    // a shallow key, and a sea
 
 **An unscoped shallow temporary contributes nothing.**
 
-**Two kinds of temporary can be kept in hidden locals instead:**
+**Three kinds of temporary can be kept in hidden locals instead:**
 
+- one that a branch gives a `ref let` or a `ref var` a reference to is kept for as long as the binding ([01](../01-values-and-ownership/bindings.md#if-and-when-as-values));
 - a `for` loop's sequence expression keeps its temporaries in hidden locals until the loop ends;
 - a closure literal can be kept in a hidden local of a local's scope ([05](../05-protocols-generics-and-closures/functions-and-closures.md#function-typed-values)).

@@ -5,6 +5,8 @@ import RayoCheckedModule
 struct EndedLocals {
     private let names: NameScopes
     private var locals: Set<LocalID> = []
+    /// Whether the temporaries that the value is made from ended too. A block that runs no statements ends none.
+    private(set) var includesTemporaries = false
 
     /// None yet, where no block has ended. `names` gives what each local is.
     init(names: consuming NameScopes) {
@@ -14,6 +16,7 @@ struct EndedLocals {
     /// These locals, and those of a block that runs `statements`, once that block ends too.
     func endingBlock(after statements: borrowing [CheckedStmt]) -> EndedLocals {
         var ended = self
+        ended.includesTemporaries = includesTemporaries || !statements.isEmpty
         for case .binding(let local, _, let value) in copy statements {
             ended.endLocal(local, givenBy: value)
         }

@@ -111,8 +111,8 @@ struct SubjectHolder {
             return given(borrowing: borrow, after: ended)
         case .barePlace(let bare):
             // A part that its temporary can't give up is named where it lies, and the temporary lives as long as the
-            // names.
-            if let keeper = keeper(ofPart: bare) {
+            // names, unless it ended with a block.
+            if !ended.includesTemporaries, let keeper = keeper(ofPart: bare) {
                 let value = CheckedExpr(kind: .place(bare.place, .borrow), type: bare.placeType, range: bare.range)
                 return Given(value: value, kind: .refLet, keeper: keeper)
             }
@@ -140,7 +140,7 @@ struct SubjectHolder {
     /// What keeps `bare`, a part of a value that a temporary owns, from moving out of it, or nil where it may move,
     /// where it is copied implicitly, and for any other place, such as a local that a branch only lends.
     private func keeper(ofPart bare: borrowing BarePlace) -> SubjectKeeper? {
-        guard case .temporary(let holder) = bare.place.root, !holder.lendsHeldPlace,
+        guard bare.place.liesInOwnedTemporary,
               expressions.module.declarations.types.copyability(of: bare.placeType) != .implicit else {
             return nil
         }

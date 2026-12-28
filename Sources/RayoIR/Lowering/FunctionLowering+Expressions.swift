@@ -83,21 +83,22 @@ extension FunctionLowering {
     }
 
     /// The place that a call moves a value of `type` out of through `reference`, for a branch that consumes `place` at
-    /// `range`: the place itself, or a new temporary where it lies in a local of the branch. Such a local ends with the
-    /// branch, so no code before the call can reach it, and its value moves to the temporary at once.
+    /// `range`: the place itself, or a new temporary where it lies in a local or a temporary of the branch. That place
+    /// ends with the branch, so no code before the call can reach it, and its value moves out of it at once.
     private mutating func place(
         consuming place: borrowing CheckedPlace,
         of type: consuming RayoType,
         at range: consuming SourceLocation,
         through reference: borrowing LocalID,
     ) -> Place {
-        // Find the place, which is the one to move out of unless the branch declares what it starts from.
-        let consumed = self.place(of: place, namedBy: copy reference)
-        guard builder.isDeclared(consumed.root.holder, after: reference) else {
+        // Find the place, which is the one to move out of unless the branch declares or makes what it starts from.
+        let consumed = self.place(of: place)
+        let isLocalOfBranch = builder.isDeclared(consumed.root.holder, after: reference)
+        guard isLocalOfBranch || place.liesInOwnedTemporary else {
             return consumed
         }
 
-        // Move the value out of the branch's local, to where the reference may still lead once the branch ends.
+        // Move the value out of the branch's own place, to where the reference may still lead once the branch ends.
         let temporary = newTemporary(type, at: copy range, namedBy: copy reference) { [range = copy range] in
             $0.builder.emit(.operand(.move(consumed, at: range)), into: $1, range: range)
         }
@@ -174,8 +175,11 @@ extension FunctionLowering {
             .filledArray,
             .block(_, nil):
             .read(place(holding: expr), at: expr.range)
-        // A block's value is its operand, after its statements, so a place it ends in is read where the operation
-        // that uses the block reads it.
+        // So is a value to destroy that a block makes, which outlives the block's own temporaries.
+        case .block(_, let value?) where ownsValue(value) && !value.endsInConsume:
+            .read(place(holding: expr), at: expr.range)
+        // The value of any other block is its operand, after its statements, so a place it ends in is read where the
+        // operation that uses the block reads it.
         case .block(let statements, let value?):
             operand(of: value, after: statements)
         }
@@ -408,9 +412,10 @@ extension FunctionLowering {
             compute(value, into: Destination(Place(root: .local(reference)), at: value.range))
             return .move(Place(root: .referent(of: reference)), at: value.range)
 
-        case .block(let statements, let result?):
+        case .block(let statements, let result?) where result.endsInConsume:
             openScope(.block)
             lower(statements)
+            startLastExpression()
             return taking(closeScope(giving: taken(result, readBeforeChanges: changesFollow), of: result))
         default:
             return taking(operand(of: value, readBeforeChanges: changesFollow))
@@ -548,6 +553,7 @@ extension FunctionLowering {
     ) -> Operand {
         openScope(.block)
         lower(statements)
+        startLastExpression()
         return closeScope(giving: operand(of: value), of: value)
     }
 

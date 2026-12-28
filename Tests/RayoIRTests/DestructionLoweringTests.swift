@@ -77,12 +77,19 @@ struct `Where lowering destroys values` {
             """
         let found = try destructions(in: source)
         #expect(found.contains("""
+            bb1:
+            %3 = call "main.torch(_: Int)"(1)
+            %2 = call "main.Torch.next(self: &Torch)"(a0)
+            destroy %3 if held
+            goto bb3
+            bb2:
+            %2 = call "main.torch(_: Int)"(2)
+            goto bb3
             bb3:
             %1 = call "main.Torch.next(self: &Torch)"(a1)
             _ = call "main.show(_: Int)"(read %1.0)
             destroy %1 if held
             destroy %2 if held
-            destroy %3 if held
             return
             """))
     }
@@ -149,7 +156,7 @@ struct `Where lowering destroys values` {
             """)
     }
 
-    @Test func `a branch's temporary is destroyed at its statement's end`() throws {
+    @Test func `a temporary in the expression that a branch ends in is destroyed at the branch's end`() throws {
         let source = """
             func main() { f(true) }
             func f(_ c: Bool) { show(if c { torch(1).id } else { 2 }) }
@@ -160,12 +167,12 @@ struct `Where lowering destroys values` {
             branch read %0, bb1, bb2
             bb1:
             %2 = call "main.torch(_: Int)"(1)
+            destroy %2 if held
             goto bb3
             bb2:
             goto bb3
             bb3:
             _ = call "main.show(_: Int)"(move %1)
-            destroy %2 if held
             return
             """))
     }

@@ -9,10 +9,15 @@ import RayoSource
 /// It goes over a checked body once, and knows how deep in the body's blocks it is. A place that ends in a deeper block
 /// than the code that takes it lies in ended storage, since only a block's value leads from the one to the other.
 struct EndedPlaceChecker: ~Copyable {
-    /// A place that an expression lends, and the depth of the block that ends the value in it.
-    private struct LentPlace {
-        var place: CheckedPlace
-        var endDepth: Int
+    /// What an expression gives.
+    private enum Given {
+        /// A value of its own, which lies in no place.
+        case value
+        /// A place that it lends, and the depth of the block that ends the value in it.
+        case place(CheckedPlace, endDepth: Int)
+        /// A place that it lends in a temporary, and the depth of the block that made the temporary. It lasts for as
+        /// long as the statement that uses it, but not past the block.
+        case placeInTemporary(CheckedPlace, madeIn: Int)
     }
 
     private let module: DeclaredModule
@@ -24,10 +29,9 @@ struct EndedPlaceChecker: ~Copyable {
     /// The depth of the block that ends the value of each local, or the value a local refers to, indexed by `LocalID`.
     /// What a parameter holds lasts for the whole body, and a local is given its own where it is declared.
     private var endDepths: [Int]
-    /// What the expressions being checked give, until the code around each takes its values from the end: the place an
-    /// expression lends, or nil for a value of its own. An `if` gives one for each branch, so nested ones share the
-    /// list instead of joining lists of their own.
-    private var given: [LentPlace?] = []
+    /// What the expressions being checked give, until the code around each takes its values from the end. An `if` gives
+    /// one for each branch, so nested ones share the list instead of joining lists of their own.
+    private var given: [Given] = []
 
     private init(
         module: consuming DeclaredModule,
@@ -190,16 +194,35 @@ private extension EndedPlaceChecker {
 
         // Report a place that ended in a block deeper than this one.
         var end: Int?
-        for lent in given[start...] {
-            if let lent, lent.endDepth > depth {
-                errors.report(error(self, lent.place), at: lent.place.range)
+        for value in given[start...] {
+            let valueEnd: Int
+            switch value {
+            case .value:
+                valueEnd = holder
+            case .place(let place, let endDepth):
+                reportIfEnded(place, in: endDepth, as: error)
+                valueEnd = min(endDepth, holder)
+            case .placeInTemporary(let place, let blockDepth):
+                reportIfEnded(place, in: blockDepth, as: error)
+                valueEnd = holder
             }
-            end = max(end ?? 0, min(lent?.endDepth ?? holder, holder))
+            end = max(end ?? 0, valueEnd)
         }
 
         // Take the values off the list.
         given.removeSubrange(start...)
         return end ?? holder
+    }
+
+    /// Reports `place` as `error` where the block at `endDepth`, which ends it, is deeper than the code here.
+    func reportIfEnded(
+        _ place: borrowing CheckedPlace,
+        in endDepth: borrowing Int,
+        as error: (borrowing EndedPlaceChecker, CheckedPlace) -> ErrorCode,
+    ) {
+        if endDepth > depth {
+            errors.report(error(self, copy place), at: place.range)
+        }
     }
 
     /// Checks `value`, and adds each value that it may give to the list: its own, or those that a block or the
@@ -225,13 +248,13 @@ private extension EndedPlaceChecker {
                 lend(place)
             case .copy, .move:
                 visit(place)
-                given.append(nil)
+                given.append(.value)
             }
 
         // Any other expression gives a value of its own.
         default:
             visitParts(of: value)
-            given.append(nil)
+            given.append(.value)
         }
     }
 
@@ -333,15 +356,18 @@ private extension EndedPlaceChecker {
     mutating func lend(_ place: borrowing CheckedPlace) {
         switch place.root {
         case .local(let local, _):
-            given.append(LentPlace(place: copy place, endDepth: endDepths[local.index]))
-        // A part of a value that a block lends lies where the value does, and ends with it. A part of a value of its
-        // own lies in the temporary that holds the value, which lasts for as long as the statement.
+            given.append(.place(copy place, endDepth: endDepths[local.index]))
+        // A part of a value of its own lies in the temporary that holds the value.
+        case .temporary(let value) where !value.lendsPlace:
+            take(value)
+            given.append(.placeInTemporary(copy place, madeIn: depth))
+        // A part of a value that a block lends lies where the value does, and ends with it.
         case .temporary(let value):
             give(value)
         // Nothing the compiler tracks holds a pointer's place, so nothing says when it ends.
         case .pointee(let pointer, _):
             take(pointer)
-            given.append(LentPlace(place: copy place, endDepth: 0))
+            given.append(.place(copy place, endDepth: 0))
         }
         visitIndices(of: place)
     }
