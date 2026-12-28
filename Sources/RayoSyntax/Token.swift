@@ -35,6 +35,39 @@ public enum Keyword: String, Sendable, CaseIterable {
     case extern
     case `static`
 
+    // The language gives these words a meaning that the compiler doesn't support yet. Each is reserved ahead of it, so
+    // a program that compiles keeps its names when the meaning arrives.
+    case const
+    case task
+    case `protocol`
+    case `extension`
+    case `typealias`
+    case `associatedtype`
+    case `import`
+    case `public`
+    case `private`
+    case `init`
+    case `subscript`
+
+    case `guard`
+    case `repeat`
+    case `throw`
+    case `try`
+    case `catch`
+    case `do`
+    case `defer`
+
+    case borrow
+    case `any`
+    case some
+    case with
+    case await
+    case unchecked
+    case alloc
+    case `as`
+    case `is`
+    case `nil`
+
     static let spellings = SpellingIndex<Keyword>()
 
     /// Whether the keyword begins a function, a `deinit` or a type, where it isn't a name.
@@ -62,7 +95,11 @@ public enum Keyword: String, Sendable, CaseIterable {
             .mutable,
             .unsafe,
             .if,
-            .when:
+            .when,
+            .try,
+            .await,
+            .alloc,
+            .nil:
             true
         case .enum,
             .case,
@@ -83,7 +120,31 @@ public enum Keyword: String, Sendable, CaseIterable {
             .mutating,
             .ref,
             .extern,
-            .static:
+            .static,
+            .const,
+            .task,
+            .protocol,
+            .extension,
+            .typealias,
+            .associatedtype,
+            .import,
+            .public,
+            .private,
+            .`init`,
+            .subscript,
+            .guard,
+            .repeat,
+            .throw,
+            .catch,
+            .do,
+            .defer,
+            .borrow,
+            .any,
+            .some,
+            .with,
+            .unchecked,
+            .as,
+            .is:
             false
         }
     }

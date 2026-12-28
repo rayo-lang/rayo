@@ -5,7 +5,7 @@ import RayoDiagnostics
 private let big = "struct Big(var a: [268435456 of Int])"
 
 /// An enum too large for the stack, since a case of it holds a `Big`.
-private let bigEnum = "enum Held { case some(Big), none }\n\(big)"
+private let bigEnum = "enum Held { case one(Big), none }\n\(big)"
 
 struct StackSizeTests {
     @Test(arguments: [
@@ -58,12 +58,12 @@ struct StackSizeTests {
 
     // A `when` that takes its subject's value holds it on the stack, in a local or in the names its arms bind.
     @Test(arguments: [
-        ("copy p.pointee", "{ .some(b) { print(b.a[0]) } .none {} }"),
-        ("consume p.pointee", "{ .some(b) { print(b.a[0]) } .none {} }"),
-        ("consume p.pointee", "{ .some(_) {} .none {} }"),
+        ("copy p.pointee", "{ .one(b) { print(b.a[0]) } .none {} }"),
+        ("consume p.pointee", "{ .one(b) { print(b.a[0]) } .none {} }"),
+        ("consume p.pointee", "{ .one(_) {} .none {} }"),
         ("consume p.pointee", "{ else {} }"),
-        ("Held.some(Big(a: .init(repeating: 1)))", "{ .some(b) { print(b.a[0]) } .none {} }"),
-        ("if c { copy p.pointee } else { .none }", "{ .some(b) { print(b.a[0]) } .none {} }"),
+        ("Held.one(Big(a: .init(repeating: 1)))", "{ .one(b) { print(b.a[0]) } .none {} }"),
+        ("if c { copy p.pointee } else { .none }", "{ .one(b) { print(b.a[0]) } .none {} }"),
     ])
     func `a 'when' subject too large for the stack is reported once, at the subject`(subject: String, arms: String) {
         let source = "func main() {}\nfunc f(_ p: *Held, _ c: Bool) { unsafe { when \(subject) \(arms) } }\n\(bigEnum)"
@@ -74,7 +74,7 @@ struct StackSizeTests {
 
     // A subject that doesn't say how it is taken is reported for that, and for its size, as a `let`'s value is.
     @Test func `a bare 'when' subject too large for the stack is reported for both`() {
-        let arms = "{ .some(b) { print(b.a[0]) } .none {} }"
+        let arms = "{ .one(b) { print(b.a[0]) } .none {} }"
         let source = "func main() {}\nfunc f(_ p: *Held) { unsafe { when p.pointee \(arms) } }\n\(bigEnum)"
         let reported = diagnostics(source)
         #expect(reported.map(\.code.number) == [322, 276])
@@ -83,7 +83,7 @@ struct StackSizeTests {
 
     @Test(arguments: ["&p.pointee", "mutable p.pointee"])
     func `a 'when' may borrow a subject too large for the stack, since the value stays in its place`(subject: String) {
-        let arms = "{ .some(b) where b.a[0] > 0 { print(b.a[1]) } .some(b) { print(b.a[0]) } .none {} }"
+        let arms = "{ .one(b) where b.a[0] > 0 { print(b.a[1]) } .one(b) { print(b.a[0]) } .none {} }"
         #expect(errors("func main() {}\nfunc f(_ p: *Held) { unsafe { when \(subject) \(arms) } }\n\(bigEnum)") == [])
     }
 }
