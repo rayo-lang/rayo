@@ -31,9 +31,8 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
     /// A key and what the map holds for it; a class, since copies share it. Only a node that nothing else shares
     /// changes, as the storage of an array does, so maps that share one may lie in different threads.
     ///
-    /// A step that goes on under a node takes the keys there out of it until the step is over. No code then runs while
-    /// a property of the node changes, so the compiler leaves out the check that nothing else reads it meanwhile, which
-    /// would cost each search and each change of the tree.
+    /// The compiler has each access to `value` check, as code runs, that no other overlaps it, since `change` lends it
+    /// where it lies. `before` and `after` need none, since the methods that lend them take them out first.
     private final class Node: @unchecked Sendable {
         let key: Key
         let rank: UInt64
@@ -62,6 +61,20 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
                 return self
             }
             return Node(key, value, rank: rank, before: before, after: after)
+        }
+
+        /// Lends `change` the keys that come before this one, which the node doesn't hold meanwhile.
+        func changeBefore(_ change: borrowing (inout Node?) -> Void) {
+            var keys = before.take()
+            change(&keys)
+            before = keys
+        }
+
+        /// Lends `change` the keys that come after this one, which the node doesn't hold meanwhile.
+        func changeAfter(_ change: borrowing (inout Node?) -> Void) {
+            var keys = after.take()
+            change(&keys)
+            after = keys
         }
 
         /// Whether this key lies above that of `other` in a tree that holds both.
@@ -247,13 +260,9 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         case .same:
             node.value = entry.value
         case .before:
-            var before = node.before.take()
-            put(entry, under: &before)
-            node.before = before
+            node.changeBefore { [entry] before in put(entry, under: &before) }
         case .after:
-            var after = node.after.take()
-            put(entry, under: &after)
-            node.after = after
+            node.changeAfter { [entry] after in put(entry, under: &after) }
         }
         root = node
     }
@@ -274,13 +283,9 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         case .same:
             change(&node.value)
         case .before:
-            var before = node.before.take()
-            Self.change(key, under: &before, change)
-            node.before = before
+            node.changeBefore { [key = copy key] before in Self.change(key, under: &before, change) }
         case .after:
-            var after = node.after.take()
-            Self.change(key, under: &after, change)
-            node.after = after
+            node.changeAfter { [key = copy key] after in Self.change(key, under: &after, change) }
         }
         root = node
     }
@@ -298,14 +303,10 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
             return
         case .before:
             makeUnique(&node)
-            var before = node.before.take()
-            remove(key, under: &before)
-            node.before = before
+            node.changeBefore { [key = copy key] before in remove(key, under: &before) }
         case .after:
             makeUnique(&node)
-            var after = node.after.take()
-            remove(key, under: &after)
-            node.after = after
+            node.changeAfter { [key = copy key] after in remove(key, under: &after) }
         }
         root = node
     }
