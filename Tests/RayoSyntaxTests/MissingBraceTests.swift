@@ -1,0 +1,241 @@
+import RayoDiagnostics
+import Testing
+import RayoSyntax
+import RayoSyntaxTestSupport
+
+private func errors(_ source: String) -> [ErrorCode] {
+    parseSource(source).diagnostics.map(\.code)
+}
+
+/// Functions, a struct and an external function, the last of which fails to parse, and that failure.
+private let later = "func h() {}\nstruct P(var x: Int)\nextern(c) func puts(_ s: *Int)\nfunc k() { copy }"
+private let laterError = ErrorCode.missingCopiedName(found: .token("}"))
+private let laterNames = ["h", "P", "puts", "k"]
+
+struct `A '}' that is missing` {
+    @Test(arguments: [
+        "func g() {\n    if c {\n        print(1)\n}",
+        "func g() {\n    print(1)",
+        "func g() {\n    while c {\n        for x in xs { print(x)\n    }\n}",
+        "func g() {\n    if c {\n        print(1)\n    } else {\n        print(2)\n}",
+        "func g() {\n    let x = if c { 1 } else { 2\n}",
+    ])
+    func `in a function is one error at the declaration after it, and those that follow are read`(function: String) {
+        let (file, diagnostics) = parseSource("\(function)\n\(later)")
+        #expect(diagnostics.map(\.code) == [.unclosedBlock(found: .token("func")), laterError])
+        #expect(file.declarations.map(\.name) == ["g"] + laterNames)
+    }
+
+    @Test func `is reported at a 'static if' of declarations, and not at one of statements`() {
+        let branches = "static if a && b { extern(c) func e() } else { func e() {} }"
+        #expect(errors("func g() {\n    if c {\n}\n\(branches)\n\(later)") == [
+            .unclosedBlock(found: .token("static")), laterError,
+        ])
+        #expect(errors("func g() {\n    if c {\n    static if a { copy }\n}\n\(later)") == [
+            .missingCopiedName(found: .token("}")), .unclosedBlock(found: .token("func")), laterError,
+        ])
+    }
+
+    @Test(arguments: [
+        ("func b() {}", "func"),
+        ("mutating func b() {}", "mutating"),
+        ("static func b() {}", "static"),
+        ("extern(c) func b()", "extern"),
+        ("struct b(var x: Int)", "struct"),
+        ("enum b { case c }", "enum"),
+        ("deinit {}", "deinit"),
+    ])
+    func `is reported at the first word of the declaration, whatever begins it`(next: String, found: String) {
+        // The struct's own brace is taken for the one that the method lacks.
+        let source = "struct S {\n    func a() {\n        if c {\n    }\n    \(next)\n}\nfunc h() { copy }"
+        let (file, diagnostics) = parseSource(source)
+        #expect(diagnostics.map(\.code) == [.unclosedBlock(found: .token(found)), laterError])
+        #expect(file.declarations.map(\.name) == ["S", "h"])
+    }
+
+    @Test func `is one error in each function that lacks one`() {
+        let function = "() {\n    if c {\n}\n"
+        #expect(errors("func a\(function)func b\(function)func c() {}") == [
+            .unclosedBlock(found: .token("func")), .unclosedBlock(found: .token("func")),
+        ])
+    }
+
+    @Test func `in the last function is reported at the end of the file`() {
+        #expect(errors("func a() {}\nfunc b() {\n    if c {\n}") == [.unclosedBlock(found: .endOfFile)])
+    }
+
+    @Test func `leaves a function inside another to be reported on its own, and the outer one read to its end`() {
+        let nested = "func a() {\n    func b() { x }\n    copy\n}\n"
+        let expected = [ErrorCode.missingExpression(found: .token("func")), .missingCopiedName(found: .newline)]
+        #expect(errors(nested + "func c() {}") == expected)
+
+        // A brace missing further on, or in a function before it, changes nothing.
+        #expect(errors(nested + "func c() {\n    if d {\n}") == expected + [.unclosedBlock(found: .endOfFile)])
+        #expect(errors("func c() {\n    if d {\n}\n" + nested) == [.unclosedBlock(found: .token("func"))] + expected)
+    }
+}
+
+/// Some numbers of statements that follow a brace, each statement on a line of its own.
+private let statementRuns = [1, 2, 20].map { count in
+    String(repeating: "    if c { print(1) } else { x = [2, 3] }\n", count: count)
+}
+
+struct `A '{' that is missing` {
+    @Test(arguments: statementRuns)
+    func `is one error, and its block is read up to the '}'`(statements: String) {
+        let functions = [
+            "func g()\n\(statements)}",
+            "func g() -> Int\n\(statements)}",
+            "func g() print(1)\n\(statements)}",
+            "func g() {\n    if c\n\(statements)    }\n\(statements)}",
+            "func g() {\n    while c\n\(statements)    }\n\(statements)}",
+            "func g() {\n    for x in xs\n\(statements)    }\n\(statements)}",
+            "func g() {\n    if c { x = 1 } else\n\(statements)    }\n\(statements)}",
+            "func g() {\n    unsafe\n\(statements)    }\n\(statements)}",
+            "func g() {\n    let n = unsafe\n\(statements)    }\n\(statements)}",
+            "func g() {\n    when e {\n    .a\n    1 }\n    .b { 2 }\n    }\n\(statements)}",
+        ]
+        for function in functions {
+            let (file, diagnostics) = parseSource("\(function)\n\(later)")
+            #expect(diagnostics.count == 2, "\(function)")
+            #expect(diagnostics.last?.code == laterError)
+            #expect(file.declarations.map(\.name) == ["g"] + laterNames)
+        }
+    }
+
+    // An arm that starts with a `.` on a line of its own could go on from the subject.
+    @Test(arguments: statementRuns, [
+        ".a { 1 }", ".a { 1 }\n    .b { 2 }", ".a(n) where n > 0 { f(n) }\n    .b,\n    .c { 2 }\n    else { 3 }",
+        "else { 1 }",
+    ])
+    func `of a 'when' is one error, at its first arm`(statements: String, arms: String) {
+        for subject in ["e", "&e.state", "f(1,\n    e)", "e\n    .state"] {
+            let source = "func g() {\n    when \(subject)\n    \(arms)\n    }\n\(statements)}\n\(later)"
+            let (file, diagnostics) = parseSource(source)
+            let firstToken = arms.hasPrefix("else") ? "else" : "."
+            #expect(diagnostics.map(\.code) == [.missingBlock(found: .token(firstToken)), laterError], "\(source)")
+            #expect(file.declarations.map(\.name) == ["g"] + laterNames)
+        }
+    }
+
+    @Test(arguments: [
+        "when e\n    .state {\n    .a { 1 }\n    .b { 2 }\n    }\n    print(1)",
+        "when e\n    .state {\n    .a { 1 }\n    }", "when e\n    .state {\n    else { 1 }\n    }",
+    ])
+    func `isn't found in a 'when' whose subject goes on in the next line`(match: String) {
+        #expect(errors("func g() {\n    \(match)\n}\n}") == [.unmatchedBrace])
+    }
+
+    @Test func `leaves the errors inside its block to be reported`() {
+        #expect(errors("func g()\n    let = 1\n    copy\n}\nfunc h() {}") == [
+            .missingBlock(found: .newline),
+            .missingBindingName(found: .token("=")),
+            .missingCopiedName(found: .newline),
+        ])
+    }
+
+    @Test(arguments: [
+        ("struct S {\n    func a()\n        print(1)\n        print(2)\n    }\n    func b() {}\n}", "S"),
+        ("struct S {\n    deinit\n        print(1)\n        print(2)\n    }\n    func b() {}\n}", "S"),
+        ("enum E\n    case a, b\n    case c\n    func f() {}\n}", "E"),
+        // A struct may leave its body out, so what shows that one is there can stand only in a type.
+        ("struct S(var x: Int)\n    func a() {}\n    mutating func b() { x = 1 }\n    func c() {}\n}", "S"),
+        ("struct S: ~Copyable\n    func a() { f(self) }\n}", "S"), ("struct S\n    deinit { f() }\n}", "S"),
+    ])
+    func `in a type is one error, and the type holds the members after it`(type: String, name: String) {
+        let (file, diagnostics) = parseSource("\(type)\n\(later)")
+        #expect(diagnostics.map(\.code) == [.missingBlock(found: .newline), laterError])
+        #expect(file.declarations.map(\.name) == [name] + laterNames)
+    }
+
+    @Test func `of a file's 'static if' is one error, and the branch holds what follows`() {
+        let (file, diagnostics) = parseSource("static if a\n    func f() {}\n    struct S\n}\n\(later)")
+        #expect(diagnostics.map(\.code) == [.missingBlock(found: .newline), laterError])
+        #expect(file.items.count == 1 + laterNames.count)
+    }
+
+    @Test(arguments: [
+        // Nothing is left for the block to hold.
+        ("func f() -> Int\n}", [ErrorCode.missingBlock(found: .newline), .unmatchedBrace]),
+        // Something else stands before the `{`.
+        ("func f() throws { copy } }", [.missingBlock(found: .token("throws")), .unmatchedBrace]),
+        // A declaration stands in no function.
+        ("func f() -> Int\nfunc g() {} }", [.missingBlock(found: .newline), .unmatchedBrace]),
+        // The `}` was reported before.
+        ("}\nfunc f() {\n    if c\n    x = 1\n}\nfunc g() {}", [.unmatchedBrace, .missingBlock(found: .newline)]),
+        ("func f() {} }\nfunc g() {\n    if c\n    x = 1\n}", [.unmatchedBrace, .missingBlock(found: .newline)]),
+    ])
+    func `isn't blamed for a '}' too many that belongs elsewhere`(source: String, expected: [ErrorCode]) {
+        #expect(errors(source) == expected)
+    }
+}
+
+struct `A '}' too many` {
+    @Test(arguments: statementRuns, [
+        "if c { x = 1 } }", "while c { x = 1 }\n    }", "when e {\n    .a { 1 } }\n    }",
+        "if c { 1 } } else { 2 }", "}", "}\n    static if a { x = 1 }",
+    ])
+    func `is one error, and the function ends with its own '}'`(statements: String, line: String) {
+        let (file, diagnostics) = parseSource("func g() {\n    \(line)\n\(statements)}\n\(later)")
+        #expect(diagnostics.map(\.code) == [.unmatchedBrace, laterError])
+        #expect(file.declarations.map(\.name) == ["g"] + laterNames)
+    }
+
+    @Test func `at the end of a function is one error`() {
+        let (file, diagnostics) = parseSource("func g() {\n    print(1)\n} }\n\(later)")
+        #expect(diagnostics.map(\.code) == [.unmatchedBrace, laterError])
+        #expect(file.declarations.map(\.name) == ["g"] + laterNames)
+    }
+
+    @Test(arguments: statementRuns)
+    func `in a method leaves the methods after it in their type`(statements: String) {
+        let source = "struct S {\n    func a() {\n        if c {} }\n\(statements)    }\n    func b() {}\n}\n\(later)"
+        #expect(errors(source) == [.unmatchedBrace, laterError])
+        #expect(memberNames(source) == ["a", "b"])
+    }
+
+    // What follows the `}` can stand only in a type, so the type goes on after it.
+    @Test(arguments: [
+        "mutating func b() {}", "static func b() {}", "consuming func b() {}", "func b() { f(self) }",
+        "func b() -> Self { x }",
+    ])
+    func `after a method's own leaves the methods after it in their type`(method: String) {
+        let source = "struct S {\n    func a() {} }\n    func c() {}\n    \(method)\n}\n\(later)"
+        #expect(errors(source) == [.unmatchedBrace, laterError])
+        #expect(memberNames(source) == ["a", "c", "b"])
+    }
+
+    @Test func `in an enum leaves the cases after it in the enum`() {
+        let (file, diagnostics) = parseSource("enum E {\n    case a }\n    case b\n    func f() {}\n}\n\(later)")
+        #expect(diagnostics.map(\.code) == [.unmatchedBrace, laterError])
+        guard case .enumeration(let type)? = file.declarations.first?.kind else {
+            Issue.record("expected an enum")
+            return
+        }
+        #expect(type.cases.map(\.identifier.text) == ["a", "b"])
+        #expect(type.members.map(\.name) == ["f"])
+    }
+
+    @Test func `after a function leaves it out of the type before it`() {
+        let (file, diagnostics) = parseSource("struct S {\n    func a() {}\n}\nfunc g() { f(x.self) } }\n\(later)")
+        #expect(diagnostics.map(\.code) == [.unmatchedBrace, laterError])
+        #expect(file.declarations.map(\.name) == ["S", "g"] + laterNames)
+    }
+
+    @Test func `leaves lines that no function lost to be reported one by one`() {
+        #expect(errors("struct S {\n    let x = 1\n    let y = 2\n}\nfunc f() {} }") == [
+            .missingDeclaration(keywords: .inType, found: .token("let")),
+            .missingDeclaration(keywords: .inType, found: .token("let")),
+            .unmatchedBrace,
+        ])
+    }
+}
+
+/// The names of the members of the struct that `source` starts with.
+private func memberNames(_ source: String) -> [String?] {
+    guard case .structure(let type)? = parseSource(source).file.declarations.first?.kind else {
+        Issue.record("expected a struct")
+        return []
+    }
+    return type.members.map(\.name)
+}

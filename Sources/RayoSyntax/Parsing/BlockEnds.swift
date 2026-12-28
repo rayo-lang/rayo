@@ -1,0 +1,320 @@
+/// Where the blocks in a file end, and what shows that a brace is missing or is one too many.
+struct BlockEnds {
+    /// At the index of each `{`, the index of its `}`. Every other token has nil, and so has each `{` in a function
+    /// that leaves a block open, since nothing says which of them isn't closed.
+    let closing: [Int?]
+
+    /// The `func`, `deinit`, `struct`, `enum` or `static if`, by its index, of each declaration that begins inside a
+    /// function that lacks a `}`. A declaration stands in no function, so the function ends before it.
+    let declarationsInOpenFunctions: Set<Int>
+
+    /// Each `}`, by its index, that would end a function or a type before its last statements or members, since a `}`
+    /// in it or this one is one too many. `closing` gives the `}` that ends it.
+    let earlyEnds: Set<Int>
+
+    /// The `struct` or `enum`, by its index, of each type that has members and lacks the `{` before them.
+    let typesWithoutBrace: Set<Int>
+
+    /// At each token's index, whether a `}` ends the block that the token is in before any declaration begins.
+    let endsBeforeDeclaration: [Bool]
+
+    /// How many `}`s have no `{`, less those that the parser has found the reason for: it reported the `}`, or the `{`
+    /// that is missing before it.
+    var strayCount: Int
+
+    /// Reads the braces among `tokens`, which end with the end-of-file marker. `closers` holds what closes each opening
+    /// bracket.
+    init(_ tokens: borrowing Span<Token>, closers: borrowing Span<Int?>) {
+        endsBeforeDeclaration = Self.blocksThatEndBeforeDeclaration(tokens, closers: closers)
+        strayCount = Self.countStrayBraces(tokens, closers: closers)
+
+        // Match each brace, in source order.
+        var scan = BlockScan(count: tokens.count, strayCount: strayCount)
+        for index in tokens.indices {
+            // A `self`, a `case` or a method outside any type shows that the last type ended too early.
+            if tokens.needsType(at: index) {
+                scan.reopenType()
+            }
+
+            // Take in what the token begins, opens or closes.
+            if tokens.beginsDeclarations(at: index) {
+                scan.readDeclaration(tokens[index], at: index)
+            } else if tokens[index].isPunct(.rbrace) {
+                let next = tokens.firstToken(from: index + 1)
+                let isBeforeStatement = !tokens.startsItem(at: next) && endsBeforeDeclaration[next]
+                scan.readClosingBrace(at: index, isBeforeStatement: isBeforeStatement && !tokens[next].isPunct(.rbrace))
+            } else {
+                scan.read(tokens[index], at: index, isClosed: closers[index] != nil)
+            }
+        }
+        scan.finish()
+
+        // Keep what it found.
+        closing = scan.closing
+        declarationsInOpenFunctions = scan.declarationsInOpenFunctions
+        earlyEnds = scan.earlyEnds
+        typesWithoutBrace = scan.typesWithoutBrace
+    }
+
+    /// How many `}`s among `tokens` have no `{`.
+    private static func countStrayBraces(_ tokens: borrowing Span<Token>, closers: borrowing Span<Int?>) -> Int {
+        var count = 0
+        for index in tokens.indices {
+            if tokens[index].isPunct(.rbrace) {
+                count += 1
+            } else if tokens[index].isPunct(.lbrace), closers[index] != nil {
+                count -= 1
+            }
+        }
+        return count
+    }
+
+    /// Gives, at each token's index, whether a `}` ends the block that the token is in before any declaration begins.
+    private static func blocksThatEndBeforeDeclaration(
+        _ tokens: borrowing Span<Token>,
+        closers: borrowing Span<Int?>,
+    ) -> [Bool] {
+        // Go backwards, so the answer for the tokens after each one is already known.
+        var ends = [Bool](repeating: false, count: tokens.count)
+        for index in tokens.indices.dropLast().reversed() {
+            if let closer = closers[index] {
+                // A bracket that is closed is passed over with all it holds.
+                ends[index] = ends[closer + 1]
+            } else if tokens[index].isPunct(.rbrace) {
+                // A `}` ends the block itself.
+                ends[index] = true
+            } else {
+                // Every other token is passed over, unless a declaration begins there.
+                ends[index] = !tokens.beginsDeclarations(at: index) && ends[index + 1]
+            }
+        }
+        return ends
+    }
+}
+
+/// Matches the braces in a file's tokens, one token after another.
+private struct BlockScan: ~Copyable {
+    /// A declaration whose header is being read, so the next `{` opens its body.
+    private enum Header {
+        case function
+        /// A type outside any block, by the index of its keyword.
+        case type(Int)
+    }
+
+    /// How a type outside any block ended, as far as the scan has read.
+    private enum TypeEnd {
+        case withoutBody(keyword: Int)
+        case brace(Int, opening: Int)
+    }
+
+    var closing: [Int?]
+    var declarationsInOpenFunctions: Set<Int> = []
+    var earlyEnds: Set<Int> = []
+    var typesWithoutBrace: Set<Int> = []
+
+    /// The blocks that are still open, innermost last, and those of them that are the body of a function or a `deinit`.
+    private var open: [Int] = []
+    private var bodies: [Int] = []
+
+    /// How many `{`s before the current token are never closed, less those of the functions found to lack a `}`.
+    private var unclosedCount = 0
+    /// How many `}`s have no `{`, less those whose place is found.
+    private var strayCount: Int
+
+    private var header: Header?
+    /// The body of the type that is open outside any other block.
+    private var typeBody: Int?
+    /// The end of the last type outside any block, where no type follows it yet.
+    private var lastTypeEnd: TypeEnd?
+
+    init(count: borrowing Int, strayCount: borrowing Int) {
+        closing = Array(repeating: nil, count: copy count)
+        self.strayCount = copy strayCount
+    }
+
+    /// Takes in `keyword`, at `index`, which begins a declaration.
+    mutating func readDeclaration(_ keyword: borrowing Token, at index: borrowing Int) {
+        endOpenFunctions(before: index)
+        if keyword.isKeyword(.func) || keyword.isKeyword(.deinit) {
+            header = .function
+        } else {
+            header = open.isEmpty && !keyword.isKeyword(.static) ? .type(copy index) : nil
+        }
+    }
+
+    /// Goes back into the last type outside any block, whose `}`, or whose header without a `{`, came too early. The
+    /// functions read since are its methods.
+    mutating func reopenType() {
+        // A function outside any block is the only one that may be open now.
+        guard strayCount > 0, open.first == bodies.first, let end = lastTypeEnd else {
+            return
+        }
+        lastTypeEnd = nil
+        strayCount -= 1
+
+        // The type's body lies around every block that is open now.
+        switch end {
+        case .withoutBody(let keyword):
+            typesWithoutBrace.insert(keyword)
+            typeBody = keyword
+            open.insert(keyword, at: 0)
+        case .brace(let brace, let opening):
+            earlyEnds.insert(brace)
+            typeBody = opening
+            open.insert(opening, at: 0)
+        }
+    }
+
+    /// Takes in what `token`, at `index`, opens or ends, unless it is a `}`. `isClosed` says whether it is a bracket
+    /// that some later one closes.
+    mutating func read(_ token: borrowing Token, at index: borrowing Int, isClosed: borrowing Bool) {
+        // The first brace after a header opens the body.
+        if token.isPunct(.lbrace) {
+            switch header {
+            case .function:
+                bodies.append(copy index)
+            case .type:
+                typeBody = copy index
+                lastTypeEnd = nil
+            case nil:
+                break
+            }
+            header = nil
+            open.append(copy index)
+            unclosedCount += copy isClosed ? 0 : 1
+        } else if token.endsStatement {
+            // A declaration without a body ends with its header.
+            if case .type(let keyword) = header {
+                lastTypeEnd = .withoutBody(keyword: keyword)
+            }
+            header = nil
+        }
+    }
+
+    /// Takes in the `}` at `index`, which closes the innermost block. `isBeforeStatement` says whether what follows is
+    /// a statement of a block that another `}` ends.
+    mutating func readClosingBrace(at index: borrowing Int, isBeforeStatement: borrowing Bool) {
+        // One that closes nothing is passed over, and no type goes on past it.
+        header = nil
+        guard let opening = open.last else {
+            strayCount -= 1
+            lastTypeEnd = nil
+            return
+        }
+
+        // A function goes on where statements follow it.
+        if copy isBeforeStatement, strayCount > 0, bodies == [opening] {
+            strayCount -= 1
+            earlyEnds.insert(copy index)
+            return
+        }
+
+        // Any other block ends here.
+        open.removeLast()
+        closing[opening] = copy index
+        if bodies.last == opening {
+            bodies.removeLast()
+        }
+        if typeBody == opening {
+            typeBody = nil
+            lastTypeEnd = .brace(copy index, opening: opening)
+        }
+    }
+
+    /// Gives up on the blocks still open at the end of the file, which are never closed.
+    mutating func finish() {
+        if let first = open.first {
+            leaveOpen(first..<closing.count)
+        }
+    }
+
+    /// Ends the functions still open at the declaration at `index`, where a `{` before it is never closed. Where each
+    /// one is closed, the declaration is misplaced, and the function goes on after it.
+    private mutating func endOpenFunctions(before index: borrowing Int) {
+        guard let body = bodies.first, unclosedCount > 0 else {
+            return
+        }
+
+        // Each block that the functions leave open accounts for a `{`.
+        let count = open.count
+        leaveOpen(body..<index)
+        unclosedCount -= min(count - open.count, unclosedCount)
+
+        // None of the functions is open any more.
+        bodies.removeAll()
+        declarationsInOpenFunctions.insert(copy index)
+    }
+
+    /// Gives up on the blocks that open among `tokens`, the first of which is never closed.
+    private mutating func leaveOpen(_ tokens: borrowing Range<Int>) {
+        // A brace after them closes a block around them.
+        while let last = open.last, last >= tokens.lowerBound {
+            open.removeLast()
+        }
+
+        // Which of those inside were closed is unknown.
+        for index in copy tokens {
+            closing[index] = nil
+        }
+    }
+}
+
+extension Span<Token> {
+    /// The index of the first token that is neither a newline nor a `;`, from the one at `start` on.
+    func firstToken(from start: Int) -> Int {
+        var index = start
+        while self[index].kind == .newline || self[index].isPunct(.semicolon) {
+            index += 1
+        }
+        return index
+    }
+
+    /// Whether the token at `index` starts a declaration, an enum's cases, or a `static if` of declarations.
+    func startsItem(at index: Int) -> Bool {
+        let isStaticIf = self[index].isKeyword(.static) && self[index + 1].isKeyword(.if)
+        return isStaticIf ? beginsStaticIfOfDeclarations(at: index) : self[index].startsItem
+    }
+
+    /// Whether the token at `index` is the `static` of a `static if` whose first branch starts with a declaration.
+    func beginsStaticIfOfDeclarations(at index: Int) -> Bool {
+        // Find what the `{` of the branch holds.
+        guard self[index].isKeyword(.static), self[index + 1].isKeyword(.if) else {
+            return false
+        }
+        var opening = index + 1
+        while !self[opening].isPunct(.lbrace), !self[opening].endsStatement {
+            opening += 1
+        }
+
+        // A `static if` inside it may hold either.
+        let first = firstToken(from: Swift.min(opening + 1, count - 1))
+        return self[first].startsItem && !(self[first].isKeyword(.static) && self[first + 1].isKeyword(.if))
+    }
+
+    /// Whether the token at `index` is the keyword of a declaration that begins there, or begins a `static if` of
+    /// declarations.
+    fileprivate func beginsDeclarations(at index: Int) -> Bool {
+        beginsStaticIfOfDeclarations(at: index) || beginsDeclaration(at: index)
+    }
+
+    /// Whether the token at `index` stands only in a type: a `deinit`, the `func` of a method after its modifier, the
+    /// `case` of an enum, or a `self` or `Self` that is neither a member nor a label.
+    fileprivate func needsType(at index: Int) -> Bool {
+        guard index > 0, case .keyword(let keyword) = self[index].kind else {
+            return false
+        }
+        let previous = self[index - 1]
+        return switch keyword {
+        case .deinit,
+            .case:
+            previous.endsStatement
+        case .func:
+            previous.isKeyword(.mutating) || previous.isKeyword(.consuming) || previous.isKeyword(.static)
+        case .`self`,
+            .Self:
+            !previous.isPunct(.dot) && !self[index + 1].isPunct(.colon)
+        default:
+            false
+        }
+    }
+}

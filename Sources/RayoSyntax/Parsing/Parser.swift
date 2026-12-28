@@ -46,9 +46,25 @@ struct Parser: ~Copyable {
         return ClosingParentheses.indices(file.tokens.span, closers: closers.span)
     }()
 
-    /// The index of the `}` that closes the block each `{` opens, or nil where its function leaves a block open. Found
-    /// once, when an error first needs one.
-    private(set) lazy var closingBraces = ClosingBraces.indices(file.tokens.span)
+    /// Where the blocks end, and which braces are missing or one too many. Found once, when an error first needs them.
+    lazy var blockEnds = {
+        let closers = closers
+        return BlockEnds(file.tokens.span, closers: closers.span)
+    }()
+
+    /// Whether some `}` has no `{` before it. Found once, at the end of the file's first type, in place of `blockEnds`,
+    /// which takes longer to find.
+    private(set) lazy var hasStrayBrace = {
+        let tokens = file.tokens.span
+        var depth = 0
+        for index in tokens.indices where depth >= 0 {
+            depth += tokens[index].isPunct(.lbrace) ? 1 : tokens[index].isPunct(.rbrace) ? -1 : 0
+        }
+        return depth < 0
+    }()
+
+    /// The index of the first arm of the last `when` found to lack its `{`. The subject before it ends there.
+    var armsWithoutBrace: Int?
 
     fileprivate var diagnostics: [Diagnostic] = []
 

@@ -51,15 +51,17 @@ extension Parser {
     /// `'{' item* '}'`: an enum's body.
     private mutating func parseEnumBody() throws(ParseFailure) -> [EnumItem] {
         // A brace opens the body.
-        try expect(.lbrace, else: ErrorCode.missingBlock)
+        try expectOpeningBrace(holdsDeclarations: true)
 
         // Read its items, one to a line, and keep a member that fails as a failed declaration.
-        let items: [EnumItem] = parseLines(ifUnended: ErrorCode.unendedDeclaration) {
-            parser throws(DeclarationFailure) in
-            try parser.parseEnumItem()
-        } ifFailed: { failure, location in
-            Self.failedDeclaration(failure, covering: location).map(EnumItem.member)
-        }
+        var items: [EnumItem] = []
+        repeat {
+            items += parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(DeclarationFailure) in
+                try parser.parseEnumItem()
+            } ifFailed: { failure, location in
+                Self.failedDeclaration(failure, covering: location).map(EnumItem.member)
+            }
+        } while skipEarlyTypeEnd()
 
         // The body ends with its closing brace.
         try expect(.rbrace, else: ErrorCode.unclosedBlock)

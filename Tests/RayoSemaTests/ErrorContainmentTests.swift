@@ -459,6 +459,29 @@ struct ErrorContainmentTests {
         ])
     }
 
+    @Test(arguments: [
+        // A `}` is missing, then a `{`, and then a `}` is one too many.
+        ("if true {\n            print(1)\n    }", [ErrorCode.unclosedBlock(found: .token("func"))]),
+        ("if true\n            print(1)\n        }\n        print(2)\n    }", [.missingBlock(found: .newline)]),
+        ("if true {} }\n        print(1)\n        print(2)\n    }", [.unmatchedBrace]),
+        ("let y = 1 }\n        print(y)\n    }\n    mutating func c() { x = 2 }", [.unmatchedBrace]),
+        ("if true {} } }\n    mutating func c() { x = 2 }", [.unmatchedBrace]),
+    ])
+    func `a brace that is missing or too many in a method leaves its type the methods after it, which are checked`(
+        body: String,
+        expected: [ErrorCode],
+    ) {
+        let source = """
+            struct S(var x: Int) {
+                func a() {
+                    \(body)
+                func b() { nope() }
+            }
+            func main() { S(x: 1).b() }
+            """
+        #expect(errors(source) == expected + [.notDeclared(name: "nope")])
+    }
+
     @Test func `no missing 'return' is reported after a statement that failed to parse`() {
         #expect(errors("func main() {}\nfunc f() -> Int {\n    return )\n}") == [
             .missingExpression(found: .token(")")),

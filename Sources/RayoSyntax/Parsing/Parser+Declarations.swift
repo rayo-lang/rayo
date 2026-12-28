@@ -10,9 +10,7 @@ extension Parser {
 
         // Resume after each unmatched closing brace.
         while !reachedEof {
-            reportError(.unmatchedBrace)
-            advance()
-
+            skipStrayBrace()
             items.append(contentsOf: parseFileItems())
         }
         return consume items
@@ -102,7 +100,7 @@ extension Parser {
     ) throws(ParseFailure) -> [FileItem] {
         try parseNested { parser throws(ParseFailure) in
             // Read the items between the braces.
-            try parser.expect(.lbrace, else: ErrorCode.missingBlock)
+            try parser.expectOpeningBrace(holdsDeclarations: true)
             let items = parser.parseFileItems()
             itemsRead += items
 
@@ -189,7 +187,7 @@ extension Parser {
         do throws(ParseFailure) {
             try rejectDeinitParameters()
             rejectDeinitResult()
-            return DeinitDecl(keyword: keyword, body: try parseBlock())
+            return DeinitDecl(keyword: keyword, body: try parseFunctionBody())
         } catch {
             throw DeclarationFailure(declaration: FailedDecl(identifier: nil, kind: .deinitializer))
         }
@@ -247,7 +245,7 @@ extension Parser {
 
         // After a header error, resume parsing only if we reached the opening brace.
         let body: Block? = if header.readToEnd || current.isPunct(.lbrace) {
-            try? parseBlock()
+            try? parseFunctionBody()
         } else {
             nil
         }
@@ -359,11 +357,12 @@ extension Parser {
     /// Parses a struct starting at `struct`, recovering at the body if the header is malformed.
     private mutating func parseStruct() throws(DeclarationFailure) -> StructDecl {
         // Read the header, or as much of it as parses.
+        let keyword = position
         advance()
         let header = parseStructHeader()
 
         // A struct may leave its body out. A body that fails is reported, and kept as none.
-        let members: [Declaration]? = if current.isPunct(.lbrace) {
+        let members: [Declaration]? = if current.isPunct(.lbrace) || isTypeWithoutBrace(at: keyword) {
             try? parseStructBody()
         } else {
             []
@@ -429,11 +428,14 @@ extension Parser {
         return Conformance(isOptOut: isOptOut, type: consume type, location: location(from: start))
     }
 
-    /// At the `{` of a struct's body: `'{' declarations '}'`, the body and its members.
+    /// At the `{` of a struct's body, or where it is missing: `'{' declarations '}'`, the body and its members.
     private mutating func parseStructBody() throws(ParseFailure) -> [Declaration] {
         try parseNested(.typeBody) { parser throws(ParseFailure) in
-            parser.advance()
-            let members = parser.parseDeclarations()
+            try parser.expectOpeningBrace(holdsDeclarations: true)
+            var members = parser.parseDeclarations()
+            while parser.skipEarlyTypeEnd() {
+                members += parser.parseDeclarations()
+            }
             try parser.expect(.rbrace, else: ErrorCode.unclosedStructBody)
             return members
         }

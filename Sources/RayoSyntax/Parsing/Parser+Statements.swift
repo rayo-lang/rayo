@@ -4,16 +4,20 @@ internal import RayoDiagnostics
 extension Parser {
     mutating func parseBlock() throws(ParseFailure) -> Block {
         try measuringDepth { parser throws(ParseFailure) in
-            try parser.expect(.lbrace, else: ErrorCode.missingBlock)
+            try parser.expectOpeningBrace()
             let statements = parser.parseStatements()
             let closingBrace = try parser.expect(.rbrace, else: ErrorCode.unclosedBlock).location
             return Block(statements: statements, closingBrace: closingBrace, levels: parser.nesting.levels)
         }
     }
 
-    /// Parses a block's statements, with an error statement in place of each that fails.
+    /// Parses a block's statements, with an error statement in place of each that fails. Where the function lacks a
+    /// `}`, they end before the next declaration.
     private mutating func parseStatements() -> [Stmt] {
-        parseLines(ifUnended: ErrorCode.unendedStatement) { parser throws(StatementFailure) in
+        parseLines(
+            until: { parser in parser.isAtDeclarationInOpenFunction() },
+            ifUnended: ErrorCode.unendedStatement,
+        ) { parser throws(StatementFailure) in
             let statement = try parser.parseStatement()
             // A statement that runs on past its end fails whole, since the source it leaves out may change what it
             // means. It still binds the names it declares.

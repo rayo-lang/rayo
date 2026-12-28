@@ -16,6 +16,7 @@ extension Parser {
     private mutating func parseWhen() throws(ParseFailure) -> WhenExpr {
         try measuringDepth { parser throws(ParseFailure) in
             // Read the subject and the arms.
+            parser.findArmsWithoutBrace()
             let subject = try parser.parseExpression()
             let (arms, hasFailedArm) = try parser.parseWhenArms()
 
@@ -33,7 +34,7 @@ extension Parser {
     private mutating func parseWhenArms() throws(ParseFailure) -> (arms: [WhenExpr.Arm], hasFailedArm: Bool) {
         // A brace opens the arms.
         let opening = position
-        try expect(.lbrace, else: ErrorCode.missingBlock)
+        try expectOpeningBrace()
         skipSeparators()
 
         // Read each arm up to the closing brace or past an `else`.
@@ -80,7 +81,7 @@ extension Parser {
     /// The index of the `}` that closes the block from the `{` at `opening`, or nil where none does or the parser is
     /// already past it, as after a function in the block that is never closed.
     private mutating func closingBraceAhead(of opening: borrowing Int) -> Int? {
-        guard let closing = closingBraces[opening], position <= closing else {
+        guard let closing = blockEnds.closing[opening], position <= closing else {
             return nil
         }
         return closing

@@ -4,17 +4,19 @@ internal import RayoSource
 /// Parses the grammar's sequences of items: statements and declarations, one to a line or `;`, and the
 /// arguments, parameters and fields a `(` opens, separated by commas.
 extension Parser {
-    /// Parses items separated by newlines or `;`, up to a `}` or the end of the file, which it leaves for the
-    /// caller. An item that fails is skipped, and its error stays reported; `failed` gives what the sequence keeps in
-    /// its place, from how it failed and the source it covers, or nil where it keeps nothing.
+    /// Parses items separated by newlines or `;`, up to a `}`, the end of the file or where `isAtEnd` says, which it
+    /// leaves for the caller. An item that fails is skipped, and its error stays reported; `failed` gives what the
+    /// sequence keeps in its place, from how it failed and the source it covers, or nil where it keeps nothing.
     mutating func parseLines<T, Failure: Error>(
+        until isAtEnd: borrowing (inout Parser) -> Bool = { _ in false },
         ifUnended unended: borrowing ErrorCase,
         _ item: borrowing (inout Parser) throws(Failure) -> T,
         ifFailed failed: borrowing (Failure, SourceLocation) -> T?,
     ) -> [T] {
         var items: [T] = []
         skipSeparators()
-        while !current.isPunct(.rbrace) && !reachedEof {
+        while !current.isPunct(.rbrace) && !reachedEof && !isAtEnd(&self) {
+            let first = position
             let start = current.location
             do {
                 items.append(try item(&self))
@@ -24,9 +26,12 @@ extension Parser {
                     recover()
                 }
             } catch {
-                // An item that failed is skipped, up to its end, and kept as `failed` says. The item covers at least
-                // its first token, which it either read or the skipping did.
-                recover()
+                // An item that failed is skipped, up to its end, and kept as `failed` says. One that lacks a `}` ends
+                // before the next declaration. The item covers at least its first token, which it either read or the
+                // skipping did.
+                if position == first || !isAtDeclarationInOpenFunction() {
+                    recover()
+                }
                 if let kept = failed(error, location(from: start)) {
                     items.append(consume kept)
                 }
