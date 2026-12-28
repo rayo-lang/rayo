@@ -20,6 +20,8 @@ comment      = '//' to-end-of-line | '/*' nested-comment '*/' ;
 
 **A source file is UTF-8, and one that isn't is a compile error.**
 
+**A byte order mark, U+FEFF, may start a source file, and is ignored there.** Some editors write one at the start of each file they save. It says nothing about the program, so the file means what it would without it, and the character after it is the first of line 1. Anywhere else outside a comment or a string, a byte order mark is a compile error, as is any other character that no token starts with, such as a no-break space.
+
 **A `\u{…}` escape stands for the UTF-8 encoding of the Unicode scalar value it names**, since a string is UTF-8 bytes ([04](../04-types/collections.md#strings)). It holds one to eight hex digits, naming a value from 0 to D7FF or from E000 to 10FFFF. Any other value is a compile error.
 
 **One or more `_` may stand between two digits of a number literal**, and add nothing to its value, so `1_000` is `1000`. A `_` anywhere else in a literal, as in `1_`, `1_.5`, `1e_3` or `0x_1`, is a compile error.
