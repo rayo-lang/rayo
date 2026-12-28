@@ -30,7 +30,8 @@ struct Pouch(let coins: *Int, let room: Int, var count: Int) {
         unsafe free(coins)
     }
 
-    // Puts `coin` in the pouch, which must have room for it.
+    // Puts `coin` in the pouch, which must have room for it. An assignment is enough where the memory holds no coin
+    // yet, since an Int has nothing to destroy.
     mutating func add(_ coin: Int) {
         unsafe { coins.advanced(by: count).pointee = coin }
         count += 1
@@ -56,6 +57,7 @@ func buyPotions(with pouch: Pouch) -> Int {
     return worth / 9
 }
 
-// The C library's functions that allocate `size` bytes, and give them back.
+// The C library's functions that allocate `size` bytes, and give them back. The program takes it that there is always
+// memory left, and doesn't check for the null that `malloc` gives where there isn't.
 extern(c) func malloc(_ size: UInt) -> *Int
 extern(c) func free(_ memory: *Int)
