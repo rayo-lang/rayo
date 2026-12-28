@@ -8,8 +8,9 @@ struct LocalState: Equatable {
     /// What the local holds as a whole, apart from the places moved out of it.
     private(set) var whole: PlaceState
     /// What each place moved out of the local holds since, on the paths that reach the point. A place left out holds
-    /// a value wherever the local does, so none here holds a value on every path.
-    private var movedParts: [Place: PlaceState] = [:]
+    /// a value wherever the local does, so none here holds a value on every path. A function may move out or destroy
+    /// each of a wide struct's fields one by one, so no change goes through them all.
+    private var movedParts = PartMap<PlaceState>()
 
     static let initialized = LocalState(whole: .initialized)
     static let declared = LocalState(whole: .declared)
@@ -34,14 +35,14 @@ struct LocalState: Equatable {
         // A move of the whole local takes every part with it.
         guard !place.steps.isEmpty else {
             whole = whole.moved(at: range)
-            movedParts = [:]
+            movedParts = PartMap()
             return
         }
 
         // A move of a part takes the parts inside it too, so its own state stands for theirs.
-        let state = movedParts[copy place] ?? .initialized
-        forgetParts(inside: place)
-        movedParts[place] = state.moved(at: range)
+        let state = movedParts[place.steps] ?? .initialized
+        movedParts.removeParts(from: place.steps)
+        movedParts[place.steps] = state.moved(at: range)
     }
 
     /// Ends the value of `place`, where it holds one, as a destruction does.
@@ -51,8 +52,8 @@ struct LocalState: Equatable {
             self = .declared
             return
         }
-        forgetParts(inside: place)
-        movedParts[copy place] = .declared
+        movedParts.removeParts(from: place.steps)
+        movedParts[place.steps] = .declared
     }
 
     /// Gives `place` a value.
@@ -64,15 +65,14 @@ struct LocalState: Equatable {
         }
 
         // A part's new value replaces the values of the parts inside it too.
-        forgetParts(inside: place)
+        movedParts.removeParts(from: place.steps)
     }
 
-    /// What `temporary` holds once it takes the value of `place`, and each place moved out of that.
-    func value(of place: borrowing Place, takenInto temporary: borrowing LocalID) -> LocalState {
+    /// What a temporary holds once it takes the value of `place`, and each place moved out of that.
+    func valueTaken(from place: borrowing Place) -> LocalState {
         var taken = LocalState(whole: state(of: place).state)
-        for (part, state) in movedParts where part.steps.count > place.steps.count && place.mustContain(part) {
-            let steps = Array(part.steps.dropFirst(place.steps.count))
-            taken.movedParts[Place(root: .local(copy temporary), steps: steps)] = state
+        for (steps, state) in movedParts.parts(inside: place.steps) {
+            taken.movedParts[Array(steps.dropFirst(place.steps.count))] = state
         }
         return taken
     }
@@ -80,9 +80,12 @@ struct LocalState: Equatable {
     /// What a local holds where a path on which it holds `self` joins one on which it holds `other`.
     func joined(with other: borrowing LocalState) -> LocalState {
         var joined = LocalState(whole: whole.joined(with: other.whole))
-        for place in Set(movedParts.keys).union(other.movedParts.keys) {
-            joined.movedParts[place] = partState(of: place).joined(with: other.partState(of: place))
-        }
+        joined.movedParts = movedParts.merged(
+            with: other.movedParts,
+            both: { $0.joined(with: $1) },
+            onlyInFirst: { [other = copy other] steps, state in state.joined(with: other.stateOfWholePart(at: steps)) },
+            onlyInSecond: { steps, state in stateOfWholePart(at: steps).joined(with: state) },
+        )
         return joined
     }
 
@@ -92,34 +95,42 @@ struct LocalState: Equatable {
         guard !movedParts.isEmpty else {
             return (Place(root: place.root), whole)
         }
-        for length in stride(from: place.steps.count, to: 0, by: -1) {
-            let holder = place.prefix(length)
-            if let state = movedParts[holder] {
-                return (holder, state)
-            }
+        guard let (length, state) = nearestMovedPart(holding: place.steps) else {
+            return (Place(root: place.root), whole)
         }
-        return (Place(root: place.root), whole)
+        return (place.prefix(length), state)
     }
 
     /// The first part, in the order of its steps, that was moved out from inside `place` on some path, or nil where
     /// `place` holds all of its value wherever it holds one.
     func firstPart(movedFrom place: borrowing Place) -> Place? {
-        movedPart(inside: place)?.place
+        movedParts.firstPart(inside: place.steps).map { [root = place.root] in Place(root: root, steps: $0.steps) }
     }
 
     /// A part that was moved out from inside `place` on every path, or nil where each path left every one there, or
     /// took another.
     func part(movedOnEveryPathFrom place: borrowing Place) -> Place? {
-        movedParts.first { [place = copy place] part, state in
-            part.steps.count > place.steps.count && place.mustContain(part) && !state.holdsValueOnSomePath
-        }?.key
+        movedParts.parts(inside: place.steps).first { !$0.value.holdsValueOnSomePath }.map { [root = place.root] in
+            Place(root: root, steps: $0.steps)
+        }
     }
 
-    /// What `place`, a part of the local, holds. A part left out holds a value wherever what it lies in does, so it
-    /// holds none where that holds none on any path.
-    private func partState(of place: borrowing Place) -> PlaceState {
-        let state = state(of: place).state
-        return state.holdsValueOnSomePath && movedParts[copy place] == nil ? .initialized : state
+    /// The nearest place moved out of the local to hold the one that `steps` lead to, or to be it, as the count of the
+    /// steps that lead there, and what it holds. Nil where none was moved out.
+    private func nearestMovedPart(holding steps: borrowing [PlaceStep]) -> (length: Int, state: PlaceState)? {
+        for length in stride(from: steps.count, to: 0, by: -1) {
+            if let state = movedParts[Array(steps[..<length])] {
+                return (length, state)
+            }
+        }
+        return nil
+    }
+
+    /// What the part that `steps` lead to holds, where it wasn't moved out itself. It holds a value wherever what it
+    /// lies in does, so it holds none where that holds none on any path.
+    private func stateOfWholePart(at steps: borrowing [PlaceStep]) -> PlaceState {
+        let state = nearestMovedPart(holding: steps)?.state ?? whole
+        return state.holdsValueOnSomePath ? .initialized : state
     }
 
     /// Why the local, or one of the places that the first `depth` steps to `place` lead to, may hold no value, or nil
@@ -131,11 +142,10 @@ struct LocalState: Equatable {
         }
 
         // Step down the path, outermost first.
-        for length in 0..<depth {
-            let holder = place.prefix(length + 1)
+        for length in 0..<depth where !movedParts.isEmpty {
             // The first part moved out on the way down is the one that leaves the place without its value.
-            if let state = movedParts[holder] {
-                return MissingValue(kind: .placeOrHolder, place: holder, state: state)
+            if let state = movedParts[Array(place.steps.prefix(length + 1))] {
+                return MissingValue(kind: .placeOrHolder, place: place.prefix(length + 1), state: state)
             }
         }
         return nil
@@ -143,16 +153,10 @@ struct LocalState: Equatable {
 
     /// The first part, in the order of its steps, that may have been moved out from inside `place`.
     private func movedPart(inside place: borrowing Place) -> MissingValue? {
-        let inside = movedParts.filter { $0.key.steps.count > place.steps.count && place.mustContain($0.key) }
         // A place with no part moved out from inside it holds all of its value.
-        guard let first = inside.min(by: { $0.key.steps.lexicographicallyPrecedes($1.key.steps) }) else {
+        guard let first = movedParts.firstPart(inside: place.steps) else {
             return nil
         }
-        return MissingValue(kind: .insidePlace, place: first.key, state: first.value)
-    }
-
-    /// Forgets what `place` and each part inside it held, where a move or an assignment replaces it.
-    private mutating func forgetParts(inside place: borrowing Place) {
-        movedParts = movedParts.filter { !place.mustContain($0.key) }
+        return MissingValue(kind: .insidePlace, place: Place(root: place.root, steps: first.steps), state: first.value)
     }
 }

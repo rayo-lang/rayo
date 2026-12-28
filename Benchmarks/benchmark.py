@@ -81,6 +81,10 @@ PROGRAM_DESCRIPTIONS = [
     '3 M + 7 lines',
     'nested-structs-N: an empty main and N structs in chains of 50, each but the first of a chain holding the one '
     'before it: N + 2 lines',
+    'wide-deinit-N: a main that makes one struct, which has a deinit of its own and N fields, each of a type with a '
+    'deinit: 9 lines',
+    'moved-fields-N: a main that moves each of the N fields of one struct into a call of its own, each field of a type '
+    'with a deinit: N + 9 lines',
     'small-functions-30-files-M: the source of small-functions-M split across 30 files at function boundaries, for '
     'M >= 30',
     'failed-parameters-P: a function whose P parameters each fail to parse, which only the parse stop point measures: '
@@ -312,6 +316,34 @@ def nested_structs(count):
     return f'func main() {{}}\n\n{structs}'
 
 
+# A type whose values have something to destroy.
+TORCH = 'struct Torch(let id: Int) {\n    deinit { print(id) }\n}\n'
+
+
+def torch_fields(count):
+    """The declarations of `count` fields that each hold a `Torch`, and the arguments that give each its value."""
+    fields = ', '.join(f'var torch{n}: Torch' for n in range(count))
+    values = ', '.join(f'torch{n}: Torch(id: {n})' for n in range(count))
+    return fields, values
+
+
+def wide_deinit(count):
+    """A `main` that makes one struct of `count` fields and destroys it. The struct has a `deinit`, which destroys each
+    field as it ends, and so does the type of the fields."""
+    fields, values = torch_fields(count)
+    return (f'func main() {{\n    _ = Rack({values})\n}}\n'
+            f'struct Rack({fields}) {{\n    deinit {{ print(torch0.id) }}\n}}\n{TORCH}')
+
+
+def moved_fields(count):
+    """A `main` that moves each of the `count` fields of one struct into a call of its own, so ever more of the struct
+    has moved out. The type of the fields has a `deinit`."""
+    fields, values = torch_fields(count)
+    moves = ''.join(f'    take(consume rack.torch{n})\n' for n in range(count))
+    return (f'func main() {{\n    let rack = Rack({values})\n{moves}}}\n\n'
+            f'func take(_ torch: Torch) {{ consume torch }}\nstruct Rack({fields})\n{TORCH}')
+
+
 def failed_parameters(count):
     """A function whose `count` parameters each fail to parse, so the parser recovers `count` times in one list."""
     return f"func main({', '.join(['1'] * count)}) {{}}\n"
@@ -319,12 +351,13 @@ def failed_parameters(count):
 
 def programs(sizes):
     """Each program a benchmark compiles at each of `sizes`, in order of size within each kind. A straight line has five
-    turns for each copy of a loop, chains of structs five structs, and a struct whose fields are read five fields, since
-    a turn, a struct and a field are far smaller than a copy. A list has 25 failed parameters for each copy, since
-    recovering from one costs so little. A sum, a nest and a chain of borrows have a level for every two copies, which
-    keeps them within how deep the compiler lets code nest at the default sizes, so a nest of loops and calls has a loop
-    and a call for every four, and a nest of `when`s, each with an arm in it, has a `when`. A nest over arrays has a
-    loop for every eight copies, since checking it takes time and memory that grow with the square of its depth."""
+    turns for each copy of a loop, chains of structs five structs, and a struct whose fields are read, moved out or
+    destroyed five fields, since a turn, a struct and a field are far smaller than a copy. A list has 25 failed
+    parameters for each copy, since recovering from one costs so little. A sum, a nest and a chain of borrows have a
+    level for every two copies, which keeps them within how deep the compiler lets code nest at the default sizes, so a
+    nest of loops and calls has a loop and a call for every four, and a nest of `when`s, each with an arm in it, has a
+    `when`. A nest over arrays has a loop for every eight copies, since checking it takes time and memory that grow with
+    the square of its depth."""
     made = [(f'loops-{size}', loops(size)) for size in sizes]
     made += [(f'ref-let-loops-{size}', ref_let_loops(size)) for size in sizes]
     made += [(f'straight-line-{5 * size}', straight_line(5 * size)) for size in sizes]
@@ -343,6 +376,8 @@ def programs(sizes):
     made += [(f'call-chain-{size}', call_chain(size)) for size in sizes]
     made += [(f'lent-returns-{size}', lent_returns(size)) for size in sizes]
     made += [(f'nested-structs-{5 * size}', nested_structs(5 * size)) for size in sizes]
+    made += [(f'wide-deinit-{5 * size}', wide_deinit(5 * size)) for size in sizes]
+    made += [(f'moved-fields-{5 * size}', moved_fields(5 * size)) for size in sizes]
     modules = [Program(name, [source]) for name, source in made]
     modules += [Program(f'small-functions-30-files-{size}', small_function_files(size, 30))
                 for size in sizes if size >= 30]
