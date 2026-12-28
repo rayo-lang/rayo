@@ -2,8 +2,8 @@
 /// only those that end a statement.
 extension Span<Token> {
     /// Whether the token at `index` is the keyword of a function, a `deinit` or a type that begins there. Anywhere
-    /// else, the keyword stands for a name: a label after a `(` or a `,`, a member after a `.`, or a mistaken name in
-    /// the middle of a line.
+    /// else, the keyword stands for a name: a label after a `(` or a `,`, a member after a `.`, or a mistaken name
+    /// after a `[` or in the middle of a line.
     func beginsDeclaration(at index: borrowing Int) -> Bool {
         // Any other token begins none.
         guard case .keyword(let keyword) = self[index].kind, keyword.declaresFunctionOrType else {
@@ -16,7 +16,7 @@ extension Span<Token> {
             return true
         }
 
-        // A declaration starts a block, a line, or what follows a `}` or a `;`.
+        // A declaration may start a block, or follow a `}` or a `;`.
         if case .punct(let punct) = self[previous].kind {
             if punct.precedesName {
                 return false
@@ -25,12 +25,21 @@ extension Span<Token> {
                 return true
             }
         }
-        if self[previous].location.end.line < self[start].location.start.line {
-            return true
-        }
 
-        // In the middle of a line, something that is no modifier comes before it. A name after the keyword shows that
-        // the keyword is no name itself.
+        // Any other starts a line, or follows a word that is no modifier. After a `[` or such a word, a name after the
+        // keyword shows that the keyword is no name itself.
+        let startsLine = self[previous].location.end.line < self[start].location.start.line
+        return switch self[previous].kind {
+        case .punct(.lbracket) where startsLine,
+            .identifier where !startsLine:
+            isBeforeName(at: index)
+        default:
+            startsLine
+        }
+    }
+
+    /// Whether a name follows the token at `index` in its line.
+    private func isBeforeName(at index: borrowing Int) -> Bool {
         guard index + 1 < count, case .identifier = self[index + 1].kind else {
             return false
         }

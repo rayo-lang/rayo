@@ -110,6 +110,12 @@ struct `A declaration's keyword` {
         ])
     }
 
+    @Test func `begins a declaration in the line after a '[', where a name follows it`() {
+        #expect(errors("func f(_ a: [\nfunc h() { copy }") == [
+            .missingArrayCount(found: .token("func")), .missingCopiedName(found: .token("}")),
+        ])
+    }
+
     @Test(arguments: ["func", "struct", "enum", "deinit"])
     func `misused as a name is one error in a list over several lines, which ends at its own bracket`(word: String) {
         let found = FoundToken.token(word)
@@ -117,11 +123,14 @@ struct `A declaration's keyword` {
             ("struct f(\n    var \(word): Int,\n    let b: Int,\n)", ErrorCode.missingFieldName(found: found)),
             ("func f(\n    _ \(word): Int,\n    b: Int\n) {}", .missingParameterType(found: found)),
             ("func f(\n    a: \(word),\n    b: Int\n) {}", .missingType(found: found)),
+            ("func f(\n    a: \(word) Hit,\n    b: Int\n) {}", .missingType(found: found)),
             ("enum f {\n    case a(\n        x: \(word),\n        y: Int\n    )\n}", .missingType(found: found)),
             ("func f() {\n    let a = [\n        1,\n        2 \(word),\n        3\n    ]\n}",
              .unclosedArrayLiteral(found: found)),
             ("func f() {\n    g(\n        a.\(word) b,\n        3\n    )\n}",
              .unclosedArguments(found: .token("b"))),
+            ("func f() {\n    g(\n        1 + \(word) Hit(1),\n        3\n    )\n}", .missingExpression(found: found)),
+            ("func f() {\n    let a = [\n        \(word),\n        3\n    ]\n}", .missingExpression(found: found)),
         ] {
             #expect(errors("\(declaration)\nfunc h() { copy }") == [
                 expected, .missingCopiedName(found: .token("}")),
