@@ -85,7 +85,7 @@ struct PartMapTests {
                 first[steps(index)] = index
             }
             if index % 3 == 0 {
-                second[steps(index)] = index
+                second[steps(index)] = index + 500
             }
         }
 
@@ -98,11 +98,11 @@ struct PartMapTests {
         let expected = (0..<100).map { index -> Int? in
             switch (index % 2 == 0, index % 3 == 0) {
             case (true, true):
-                index * 2
+                index * 2 + 500
             case (true, false):
                 index + 1000
             case (false, true):
-                index + 2000
+                index + 2500
             case (false, false):
                 nil
             }

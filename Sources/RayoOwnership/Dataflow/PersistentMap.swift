@@ -108,6 +108,21 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         Self.put(Node(key, value, rank: rank, before: nil, after: nil), under: &root)
     }
 
+    /// Lends `change` what the map holds for `key` to change where it lies, or `initial`, which the map then holds,
+    /// where it holds nothing. So a value that keeps its own storage, such as a dictionary, copies it only where
+    /// another map shares the value. The nodes that lead to the key stop being shared even where nothing changes.
+    mutating func change(
+        at key: borrowing Key,
+        startingFrom initial: consuming Value,
+        _ change: borrowing (inout Value) -> Void,
+    ) {
+        // The key has a place in the tree once the map holds something for it.
+        if self[copy key] == nil {
+            put(initial, at: copy key)
+        }
+        Self.change(key, under: &root, change)
+    }
+
     /// The first key, in their order, that `isPast` picks, and what the map holds for it. It picks each key that comes
     /// after one it picks.
     func first(where isPast: borrowing (Key) -> Bool) -> Entry? {
@@ -129,6 +144,29 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
     func entries(after isBefore: borrowing (Key) -> Bool, while isInside: borrowing (Key) -> Bool) -> [Entry] {
         var entries: [Entry] = []
         Self.addEntries(under: root, after: isBefore, while: isInside, to: &entries)
+        return entries
+    }
+
+    /// Each of `keys`, which come in their order, that the map holds something for, and what it holds. The searches
+    /// this takes grow with the fewer of the keys and the entries.
+    func entries(among keys: borrowing [Key]) -> [Entry] {
+        var entries: [Entry] = []
+        var index = 0
+        while index < keys.count {
+            // Go to the first entry from the next key on.
+            let next = first { [key = keys[index]] in $0.order(from: key) != .before }
+            guard let next else {
+                break
+            }
+
+            // Take it where it is of that key, or go on from the first key that may be its own.
+            if next.key == keys[index] {
+                entries.append(next)
+                index += 1
+            } else {
+                index = Self.firstIndex(in: keys, notBefore: next.key)
+            }
+        }
         return entries
     }
 
@@ -161,6 +199,20 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         equal(first.root, second.root)
     }
 
+    /// The index of the first of `keys`, which come in their order, that doesn't come before `key`, or their count.
+    private static func firstIndex(in keys: borrowing [Key], notBefore key: borrowing Key) -> Int {
+        var (low, high) = (0, keys.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if keys[middle].order(from: key) == .before {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        return low
+    }
+
     /// Puts `entry`, a node over no others, in the tree under `root`, in place of the one for the same key where there
     /// is one.
     private static func put(_ entry: consuming Node, under root: inout Node?) {
@@ -189,6 +241,29 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
             put(entry, under: &node.before)
         case .after:
             put(entry, under: &node.after)
+        }
+        root = node
+    }
+
+    /// Makes `change` to the value of `key`, which the tree under `root` holds.
+    private static func change(
+        _ key: borrowing Key,
+        under root: inout Node?,
+        _ change: borrowing (inout Value) -> Void,
+    ) {
+        guard var node = root.take() else {
+            preconditionFailure("only a value that a tree holds changes in it")
+        }
+
+        // A node on the way changes to lead to the value.
+        makeUnique(&node)
+        switch key.order(from: node.key) {
+        case .same:
+            change(&node.value)
+        case .before:
+            Self.change(key, under: &node.before, change)
+        case .after:
+            Self.change(key, under: &node.after, change)
         }
         root = node
     }
@@ -314,7 +389,9 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         // Put that key over what the others come to, as the node of a side that holds the same where there is one.
         switch (inFirst.entry, inSecond.entry) {
         case (let entry?, let other?):
-            let value = both(entry.value, other.value)
+            // The keys on the way to one that differs hold the same on both sides, and combining values may cost more
+            // than comparing them.
+            let value = entry.value == other.value ? entry.value : both(entry.value, other.value)
             let merged = entry.with(value, before: before, after: after)
             return merged === entry ? merged : other.with(value, before: before, after: after)
         case (let entry?, nil):

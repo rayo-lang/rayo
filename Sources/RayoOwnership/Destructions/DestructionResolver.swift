@@ -225,8 +225,13 @@ private extension Effect {
         case .declare(let local),
             .retire(let local):
             owners.contains(local) || body.locals[local.index].isReference
-        case .depend(_, let id):
-            accesses[id]?.kind == .locate
+        // Only a move through the reference can take a value out of the place that the access found.
+        case .depend(let reference, let id):
+            if let reference = reference.local, accesses[id]?.kind == .locate {
+                !accesses.localsTaken(through: reference).isDisjoint(with: owners)
+            } else {
+                false
+            }
         case .destroy,
             .displace:
             true
