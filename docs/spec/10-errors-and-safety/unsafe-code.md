@@ -121,6 +121,21 @@ The rules say what an allocation is, what each access through a raw pointer must
 - **Under narrowing.** While a place is narrowed, nothing makes it `nil` except the code that narrowed it, through one of the events that end the narrowing ([04](../04-types/enums.md#narrowing)). That code uses the payload without checking again.
 - **Immutable memory.** Nothing writes memory that Rayo treats as immutable: read-only data, which holds every `const`'s frozen data, and a `Frozen` value behind a `Shared` or a `LocalShared`. Rayo reads such memory without a mark ([08](../08-c-interop/c-contract-and-embedding.md#what-c-must-uphold)). Nothing writes memory that its provider made read-only either, such as a C object defined `const`, a string literal's bytes or a page mapped read-only.
 
+**An assignment through a mutable view destroys the old value while the view is live**, since it stores the new value first ([01](../01-values-and-ownership/moves-copies-destruction.md#destruction)). So the `deinit` it runs never reaches the assigned place through a raw pointer. That holds for `self = …` in a `mutating` method too. Where no view of the place is live, as when the code assigns to `p.pointee` or to a `var` that nothing borrows, the `deinit` finds the new value there:
+
+```rayo
+struct Watch(var id: Int, var home: *Int) {     // 'home' points to the 'id' of the place that holds the value
+    deinit { print(unsafe home.pointee) }
+}
+func renew(_ w: mutable &Watch) {
+    w = Watch(id: 2, home: w.home)              // undefined behavior: the 'deinit' reads 'w.id' while 'w' is live
+}
+
+var watch = Watch(id: 1, home: start)
+unsafe { watch.home = ptr(to: mutable watch.id) }
+watch = Watch(id: 2, home: watch.home)          // the old value's 'deinit' prints 2
+```
+
 **A live `&T` or `mutable &T` parameter counts as a shared or mutable borrow of its argument's place.** The compiler may assume that neither kind is aliased. It may also pass a `&T` argument as a copy of its bits, so the callee may see a copy rather than the caller's place ([01](../01-values-and-ownership/parameters.md#borrowed-arguments)).
 
 **The views `unsafe` code makes keep the promises that 02 states for dependencies** ([02](../02-views-and-dependencies.md#dependencies)). The compiler sees names, not memory, so a view's dependency set is all it knows of which places the view reaches.
