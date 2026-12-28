@@ -33,7 +33,8 @@ enum MoveChecker {
     }
 
     /// Lends `visit` each place that a move out of `place` may take a value from, and where the source names it:
-    /// `place` itself at `range`, or, where branches give up their values through it, the place that each consumes.
+    /// `place` itself at `range`, or, where branches give up their values through it, the place that each consumes. A
+    /// place that such a branch finds in what another branch only lends is that part of the lent value.
     private static func forEachSource(
         ofMoveFrom place: consuming Place,
         at range: consuming SourceLocation,
@@ -41,11 +42,18 @@ enum MoveChecker {
         accesses: borrowing BodyAccesses,
         _ visit: borrowing (Place, SourceLocation) -> Void,
     ) {
-        guard case .temporaryReference(_, isTaken: true)? = places.namingLocal(of: place) else {
+        // Any other place gives up its own value.
+        guard case .referent(let reference) = place.root,
+              case .temporaryReference(_, isTaken: true) = places.body.locals[reference.index] else {
             visit(place, range)
             return
         }
-        accesses.forEachReached(by: place, at: range) { visit($0.place, $0.range) }
+
+        // Each branch gives up the value of the place it found.
+        for access in accesses.accesses(locating: reference) {
+            let consumed = Place(root: access.place.root, steps: access.place.steps + place.steps)
+            forEachSource(ofMoveFrom: consumed, at: access.range, in: places, accesses: accesses, visit)
+        }
     }
 
     /// The error for the move at `range` out of `place` where it can't give up its value, or nil where it can.
