@@ -138,18 +138,23 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
          "E0315]: can't move an element out of an array"),
         ("for t in (if c { (unsafe { a }) } else { makeStreet().house }).torches { show(t.id) }",
          "E0334]: can't move 'torches' out, since the 'deinit' of 'House' needs the whole value"),
+        // So does an arm of a match, and the place that a pointer leads to is one that something else keeps.
+        ("when (when &a.look { .near { makeHouse() } .far { a } }).lamp { .lit(t) { show(t.id) } .dark {} }",
+         "E0334]: can't move 'lamp' out, since the 'deinit' of 'House' needs the whole value"),
+        ("when (unsafe { p.pointee }).lamp { .lit(t) { show(t.id) } .dark {} }",
+         "E0334]: can't move 'lamp' out, since the 'deinit' of 'House' needs the whole value"),
     ])
     func `can't be named in a place that a branch only lends`(body: String, error: String) throws {
         let function = """
-            func f(_ c: Bool, _ a: &House, _ b: &House, _ l: &[2 of Lamp]) {
+            func f(_ c: Bool, _ a: &House, _ b: &House, _ l: &[2 of Lamp], _ p: *House) {
                 show(a.torches[0].id)
                 show(b.torches[0].id)
                 when &l[0] { .lit(t) { show(t.id) } .dark {} }
-                if c {}
+                if c && unsafe p == p {}
                 \(body)
             }
             """
-        let call = "let h = makeHouse()\nlet l = makeLamps()\nf(true, h, h, l)"
+        let call = "let h = makeHouse()\nlet l = makeLamps()\nf(true, h, h, l, unsafe ptr(to: h))"
         #expect(try messages(in: "\(function)\n\(rooms)", called: call) == ["error[\(error)"])
     }
 }
