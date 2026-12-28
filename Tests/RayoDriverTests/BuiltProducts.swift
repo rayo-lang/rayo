@@ -24,26 +24,30 @@ func builtProduct(_ name: borrowing String) -> URL {
 func copyRayo(into directory: borrowing URL) throws -> URL {
     // Make the directory.
     try FileManager.default.createDirectory(at: copy directory, withIntermediateDirectories: true)
-    let rayo = directory.appendingPathComponent(Executable.fileName("rayo"))
 
+    // Copy the built `rayo` there, and hand the copy to the test.
+    let rayo = directory.appendingPathComponent(Executable.fileName("rayo"))
+    try copyExecutable(builtProduct("rayo"), to: rayo)
+    return rayo
+}
+
+/// Copies the executable `file` to `destination`, where a test can run it at once.
+func copyExecutable(_ file: borrowing URL, to destination: borrowing URL) throws {
     #if os(Windows)
     // A process started meanwhile inherits only the handles marked for it, so none holds the copy open for writing.
-    try FileManager.default.copyItem(at: builtProduct("rayo"), to: rayo)
+    try FileManager.default.copyItem(at: copy file, to: copy destination)
     #else
     // Linux runs no file that is open for writing. A process that another test starts while this one copies would hold
     // the copy open for a moment, so a process of its own does the copying.
     let copying = Process()
     copying.executableURL = URL(fileURLWithPath: "/bin/cp")
-    copying.arguments = [builtProduct("rayo").path, rayo.path]
+    copying.arguments = [file.path, destination.path]
     try copying.run()
 
     // The copy is whole once that process ends.
     copying.waitUntilExit()
     try #require(copying.terminationStatus == 0)
     #endif
-
-    // Hand the copy to the test.
-    return rayo
 }
 
 /// Runs the `rayo` at `executable`, the built one unless another is named, with `arguments` in `directory`, as a user
