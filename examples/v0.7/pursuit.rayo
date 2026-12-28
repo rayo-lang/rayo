@@ -3,7 +3,6 @@
 // the hunter caught the target, then give the bounty or the distance left at dusk.
 
 func main() {
-    let start = Pursuit.begin(bounty: 50, gap: 15)
     var route: [7 of Event] = [
         .stride(.road, sprint: true),
         .snare(armed: true),
@@ -14,12 +13,12 @@ func main() {
         .stride(.road, sprint: true),
     ]
 
-    (copy start).report(along: route)
+    Pursuit.begin(bounty: 50, gap: 15).run(along: route).report()
     when mutable route[1] {
         .snare(armed) { armed = false }
         else {}
     }
-    start.report(along: route)
+    Pursuit.begin(bounty: 50, gap: 15).run(along: route).report()
 }
 
 enum Terrain { case road, bridge, mud }
@@ -82,9 +81,9 @@ enum Pursuit {
         return consume state
     }
 
-    // Runs the pursuit along `route`, then prints how it ended.
-    consuming func report(along route: &[7 of Event]) {
-        when run(along: route) {
+    // Prints whether the hunter caught the target, then the bounty or the gap left.
+    func report() {
+        when &self {
             .caught(target) { print(true); print(target.bounty) }
             .chasing(_, gap) { print(false); print(gap) }
         }
