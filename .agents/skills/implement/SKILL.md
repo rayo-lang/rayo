@@ -9,7 +9,7 @@ Work on a branch of your own, from the newest code the work builds on; where a b
 
 Run typechecking regularly, single test files regularly, and the tests your change reaches once at the end.
 
-Commit your work, and open a pull request.
+Commit your work, and open a draft pull request.
 
 ## Review
 
@@ -17,4 +17,4 @@ Start a fresh reviewer agent on the pull request. Fix every finding that blocks 
 
 ## Hand back
 
-Once the review approves, make the Mac run on the approved head. Report the pull request, that head, the run's result and what is still unchecked after the review to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make. When they send you back, because CI failed or the pull request conflicts with or falls behind its base, fix it and take what changed through the same reviewer again. A rebase that changes no commit needs only CI and the Mac run on its new head.
+Once the review approves, mark the pull request ready, which starts CI, and make the Mac run on the approved head. Report the pull request, that head, the run's result and what is still unchecked after the review to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make. When they send you back, because CI failed or the pull request conflicts with or falls behind its base, fix it and take what changed through the same reviewer again. A rebase that changes no commit needs only CI and the Mac run on its new head.

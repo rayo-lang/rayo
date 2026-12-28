@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+  # A draft is still changing, so its run skips every job. The last two types start a run once it is ready for review,
+  # and end one that is under way when it becomes a draft again.
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
 
 permissions:
   contents: read
@@ -25,6 +28,8 @@ env:
 jobs:
   changes:
     name: Find what changed
+    # Every other job but the last needs this one, so a draft skips them with it.
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -334,10 +339,12 @@ jobs:
   # The one check main's ruleset requires. A job that a change doesn't touch is skipped, and a skipped job passes
   # here, so a change runs only the jobs it needs and still reports one result. It runs even when a job it needs
   # was cancelled, and fails then, since a skipped required check would pass.
+  # For the same reason, a draft skips it under another name. Under this one, it could merge once made ready, before a
+  # run has tested it.
   ci:
-    name: CI
+    name: ${{ github.event.pull_request.draft && 'CI, skipped for a draft' || 'CI' }}
     needs: [changes, linux, macos, windows, docs]
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
