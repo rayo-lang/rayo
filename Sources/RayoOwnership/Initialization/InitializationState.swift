@@ -115,7 +115,7 @@ struct InitializationState: DataflowState {
         // so that a second value for a `let` is still an error. A place that no local holds always has a value.
         case .displace(let place, let temporary):
             locals[temporary.index] = place.local.map { local in
-                locals[local.index].value(of: place, takenInto: temporary)
+                locals[local.index].valueTaken(from: place)
             } ?? .initialized
 
         // Reaching a place through an access and ending one use only the value that the access's beginning used, and
