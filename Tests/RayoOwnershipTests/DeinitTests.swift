@@ -92,6 +92,8 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
         }
         func makeHouse() -> House { House(lamp: .dark, look: .far, torches: [Torch(id: 1), Torch(id: 2)]) }
         func makeLamps() -> [2 of Lamp] { [.dark, .dark] }
+        struct Street(var house: House, var lamps: [2 of Lamp])
+        func makeStreet() -> Street { Street(house: makeHouse(), lamps: makeLamps()) }
         """
 
     @Test(arguments: [
@@ -99,9 +101,52 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
         "when makeHouse().look { .near(n) { show(n) } .far {} }",
         "for t in makeHouse().torches { show(t.id) }",
         "when makeLamps()[0] { .lit(t) { show(t.id) } .dark {} }",
+        // Each branch may make the value, or give a part of a temporary of its own.
+        "when (if true { makeHouse() } else { makeHouse() }).lamp { .lit(t) { show(t.id) } .dark {} }",
+        "when (if true { makeLamps() } else { makeLamps() })[0] { .lit(t) { show(t.id) } .dark {} }",
+        "when (if true { makeStreet().house } else { makeHouse() }).lamp { .lit(t) { show(t.id) } .dark {} }",
+        "for t in (if true { makeStreet().house } else { makeStreet().house }).torches { show(t.id) }",
+        "when (unsafe { makeStreet().lamps })[0] { .lit(t) { show(t.id) } .dark {} }",
+        "when (unsafe { (if true { makeStreet() } else { makeStreet() }).lamps })[0] { .lit {} .dark {} }",
     ])
     func `stays in the value that keeps it, so nothing moves out`(body: String) throws {
         #expect(try messages(in: "func f(_ hero: Hero) {\nconsume hero\n\(body)\n}\n\(rooms)") == [])
+    }
+
+    @Test(arguments: [
+        ("when (if c { a } else { b }).lamp { .lit(t) { show(t.id) } .dark {} }",
+         "E0334]: can't move 'lamp' out, since the 'deinit' of 'House' needs the whole value"),
+        ("for t in (if c { a } else { b }).torches { show(t.id) }",
+         "E0334]: can't move 'torches' out, since the 'deinit' of 'House' needs the whole value"),
+        ("when (if c { l } else { l })[0] { .lit(t) { show(t.id) } .dark {} }",
+         "E0315]: can't move an element out of an array"),
+        // One branch that lends its place is enough, and an `unsafe` block lends one too.
+        ("when (if c { a } else { makeHouse() }).lamp { .lit(t) { show(t.id) } .dark {} }",
+         "E0334]: can't move 'lamp' out, since the 'deinit' of 'House' needs the whole value"),
+        ("when (unsafe { l })[0] { .lit(t) { show(t.id) } .dark {} }",
+         "E0315]: can't move an element out of an array"),
+        ("when (if c { makeStreet().lamps } else { l })[0] { .lit(t) { show(t.id) } .dark {} }",
+         "E0315]: can't move an element out of an array"),
+        ("for t in (if c { (unsafe { a }) } else { makeStreet().house }).torches { show(t.id) }",
+         "E0334]: can't move 'torches' out, since the 'deinit' of 'House' needs the whole value"),
+        // So does an arm of a match, and the place that a pointer leads to is one that something else keeps.
+        ("when (when &a.look { .near { makeHouse() } .far { a } }).lamp { .lit(t) { show(t.id) } .dark {} }",
+         "E0334]: can't move 'lamp' out, since the 'deinit' of 'House' needs the whole value"),
+        ("when (unsafe { p.pointee }).lamp { .lit(t) { show(t.id) } .dark {} }",
+         "E0334]: can't move 'lamp' out, since the 'deinit' of 'House' needs the whole value"),
+    ])
+    func `can't be named in a place that a branch only lends`(body: String, error: String) throws {
+        let function = """
+            func f(_ c: Bool, _ a: &House, _ b: &House, _ l: &[2 of Lamp], _ p: *House) {
+                show(a.torches[0].id)
+                show(b.torches[0].id)
+                when &l[0] { .lit(t) { show(t.id) } .dark {} }
+                if c && unsafe p == p {}
+                \(body)
+            }
+            """
+        let call = "let h = makeHouse()\nlet l = makeLamps()\nf(true, h, h, l, unsafe ptr(to: h))"
+        #expect(try messages(in: "\(function)\n\(rooms)", called: call) == ["error[\(error)"])
     }
 }
 
