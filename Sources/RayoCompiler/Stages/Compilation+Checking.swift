@@ -1,5 +1,4 @@
 import RayoCheckedModule
-import RayoDiagnostics
 import RayoSema
 import RayoSource
 import RayoStd
@@ -25,22 +24,7 @@ extension Compilation where Value == ParsedModule {
             let standard = ParsedModule([file], named: .std)
             let checked = Checker.check(module, seeing: standard, for: target, as: kind)
             errors += checked.diagnostics
-            errors += checked.module.refusedDeinits
             return checked.module.withoutUnreachedDependencies()
-        }
-    }
-}
-
-private extension CheckedModule {
-    /// An error at each `deinit` whose body checked, since the stages after checking never run one: a program that
-    /// declares it would compile and skip its code.
-    var refusedDeinits: [Diagnostic] {
-        functions.ids.compactMap { id in
-            // The body's `self` lies where the source writes `deinit`.
-            guard let receiver = bodies[id]?.locals.first, receiver.kind == .deinitSelf else {
-                return nil
-            }
-            return Diagnostic(.unsupportedMember, at: receiver.range)
         }
     }
 }
