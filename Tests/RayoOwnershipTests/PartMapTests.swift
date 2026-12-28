@@ -81,8 +81,12 @@ struct PartMapTests {
         var first = PartMap<Int>()
         var second = PartMap<Int>()
         for index in 0..<100 {
-            if index % 2 == 0 { first[steps(index)] = index }
-            if index % 3 == 0 { second[steps(index)] = index }
+            if index % 2 == 0 {
+                first[steps(index)] = index
+            }
+            if index % 3 == 0 {
+                second[steps(index)] = index
+            }
         }
 
         let merged = first.merged(
@@ -93,10 +97,14 @@ struct PartMapTests {
         )
         let expected = (0..<100).map { index -> Int? in
             switch (index % 2 == 0, index % 3 == 0) {
-            case (true, true): index * 2
-            case (true, false): index + 1000
-            case (false, true): index + 2000
-            case (false, false): nil
+            case (true, true):
+                index * 2
+            case (true, false):
+                index + 1000
+            case (false, true):
+                index + 2000
+            case (false, false):
+                nil
             }
         }
         #expect((0..<100).map { merged[steps($0)] } == expected)

@@ -236,10 +236,18 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
             let other = split(second, around: first.steps)
             let value = other.part.map { both(first.value, $0.value) } ?? onlyInFirst(first.steps, first.value)
             let before = merged(
-                first.before, other.before, both: both, onlyInFirst: onlyInFirst, onlyInSecond: onlyInSecond
+                first.before,
+                other.before,
+                both: both,
+                onlyInFirst: onlyInFirst,
+                onlyInSecond: onlyInSecond,
             )
             let after = merged(
-                first.after, other.after, both: both, onlyInFirst: onlyInFirst, onlyInSecond: onlyInSecond
+                first.after,
+                other.after,
+                both: both,
+                onlyInFirst: onlyInFirst,
+                onlyInSecond: onlyInSecond,
             )
 
             // Keep the second side's node where the first side adds nothing to it.
@@ -254,10 +262,18 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
         return second.with(
             onlyInSecond(second.steps, second.value),
             before: merged(
-                other.before, second.before, both: both, onlyInFirst: onlyInFirst, onlyInSecond: onlyInSecond
+                other.before,
+                second.before,
+                both: both,
+                onlyInFirst: onlyInFirst,
+                onlyInSecond: onlyInSecond,
             ),
             after: merged(
-                other.after, second.after, both: both, onlyInFirst: onlyInFirst, onlyInSecond: onlyInSecond
+                other.after,
+                second.after,
+                both: both,
+                onlyInFirst: onlyInFirst,
+                onlyInSecond: onlyInSecond,
             ),
         )
     }
