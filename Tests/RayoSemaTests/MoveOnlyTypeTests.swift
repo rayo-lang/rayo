@@ -165,7 +165,7 @@ struct `A move-only place written bare` {
         #expect(errors(taking: "_ x: Ticket", in: "_ = 1\n_ = \(holder)").isEmpty)
     }
 
-    @Test func `as a statement that names an element of a lent place says to remove it, since nothing there can drop`() {
+    @Test func `as a statement that names an element of a lent place says to remove it`() {
         let element = "(if c { a } else { b })[0]"
         let reported = errors(taking: "_ a: &[2 of Ticket], _ b: &[2 of Ticket], _ c: Bool", in: "_ = 1\n\(element)")
         #expect(reported == [.uselessPlace(place: element)])
