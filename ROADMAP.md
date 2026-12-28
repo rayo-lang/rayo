@@ -16,23 +16,26 @@ Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` build
 
 ## v0.9: `deinit` and move-only types
 
-A type's `deinit` runs each time a value of the type is destroyed, such as at the end of its owner's scope ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#destruction)). A type that declares one, or holds a value of a type that does, is move-only: its values move from owner to owner and are never copied ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#copyable-types)).
+A type's `deinit` runs each time a value of the type is destroyed, such as at the end of its owner's scope ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#destruction)). A type that declares one, or holds a move-only value, is move-only: its values move from owner to owner and are never copied ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#copyable-types)).
 
 v0.9 adds:
 
 - `deinit` in the body of a struct or an enum, which runs before the value's parts are destroyed, last declared first ([04](docs/spec/04-types/structs.md#initializers), [01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#destruction));
 - the destruction of a scope's locals where it ends, last declared first, on every path that leaves it, a `break`, a `continue` and a `return` included, with the parameters that own their arguments and a `consuming` method's `self` after them;
-- the destruction of a statement's temporaries where it ends, last made first, where a condition, a `when` subject and a `where` guard each count as a statement ([02](docs/spec/02-views-and-dependencies/dependency-projection-and-results.md#temporaries));
+- the destruction of a statement's temporaries where it ends, last made first, where a condition, a `when` subject and a `where` guard each count as a statement, except that a `when` subject lent with `&` is kept until its arm ends, and a loop's subject until the loop does ([02](docs/spec/02-views-and-dependencies/dependency-projection-and-results.md#temporaries));
 - an assignment that stores the new value and then destroys the old one, in a local, a field, an element, a place lent with `mutable` or a pointer's pointee;
 - the destruction of a place that holds a value on only some paths, exactly where it holds one, and of only the fields left in a value that others were moved out of ([01](docs/spec/01-values-and-ownership/moving-values-out.md#places-that-hold-no-value));
 - the destruction of each element that a loop owns as its pass ends, and of those left in the array as the loop ends ([04](docs/spec/04-types/collections.md#iteration));
 - `_ = consume x`, which destroys a value where it stands ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#unused-values));
 - `: ~Copyable` on a struct or an enum, which makes it move-only without a `deinit`, and `: Copyable`, which has the compiler confirm that it is copyable;
 - the compile errors for `copy` and `.init(repeating:)` of a move-only value, and for a `: Copyable` type that isn't copyable, each of which names what makes the type move-only;
+- the compile error for a bare place of a move-only type where a position owns its value, which names `consume` and not `copy`;
+- the compile errors for `Copyable` and `~Copyable` together, for either written twice, and for any other name after the `:`;
 - a field or a payload's part moved out of `self` in its type's own `deinit`, and in a `consuming` method that then writes `discard self`, which ends `self` without its `deinit` ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from));
 - the compile error for a part moved out of a value anywhere else, where a type on the path to it declares a `deinit`;
-- a `when` that owns its subject, and keeps it whole until the arm ends where a type on the path to a part declares a `deinit` ([01](docs/spec/01-values-and-ownership/bindings.md#for-and-when-names));
-- the compile errors for a second `deinit`, for one outside a type's body, for `self` moved whole in its own `deinit`, and for `discard self` outside a `consuming` method.
+- the rule that a `when` that owns its subject keeps it whole until the arm ends where a type on the path to a part declares a `deinit` ([01](docs/spec/01-values-and-ownership/bindings.md#for-and-when-names));
+- the compile errors for a second `deinit`, for one outside a type's body, for one with parameters, a result type or a modifier, and for a `deinit` called by name;
+- the compile errors for `self` moved or assigned whole in its own `deinit`, and for `discard self` outside a `consuming` method.
 
 A panic still ends the program at once, and runs no `deinit`, until unwinding is built.
 
@@ -100,6 +103,7 @@ Ownership and borrowing:
 - `ref var` bindings, as `ref var m = mutable p`, other than a payload's or a loop's name, and the errors for a `ref var` given `&p` and a `ref let` given `mutable p` ([01](docs/spec/01-values-and-ownership/bindings.md#bindings-that-refer-to-a-place));
 - `&` of a temporary, as `&makeEnemy()`, and a value lent to a `&T`, as `show(makeEnemy())` ([01](docs/spec/01-values-and-ownership/references.md#making-a-reference));
 - `consume` of any place but a local, an owning parameter or a field of one, such as a temporary ([01](docs/spec/01-values-and-ownership/moving-values-out.md#moving-values-out));
+- `replace(mutable p, with: v)` and `swap(mutable a, mutable b)`, which are generic, and take a value through a reference for change ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from));
 - `ImplicitlyCopyable` listed by a struct or an enum with payloads, and implicit copies of tuples, `Handle` and `T?` ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#implicitly-copyable-types));
 - implicit copies in the positions that don't make them yet, such as a condition's binding, a `for` or `when` name and a tuple literal's element ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#implicit-copies));
 - a field of a temporary as a method's receiver, as `makeWorld().boss.describe()` ([01](docs/spec/01-values-and-ownership/references.md#unmarked-places));
