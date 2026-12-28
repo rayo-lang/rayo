@@ -80,6 +80,8 @@ struct DataflowResults<State: DataflowState> {
         guard var state = boundaryStates[block.index] else {
             return false
         }
+
+        // Ready the state, and then lend it on each side of each effect.
         prepare(&state)
         let crossings = effects[block].all
 

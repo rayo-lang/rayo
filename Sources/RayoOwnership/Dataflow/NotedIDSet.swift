@@ -38,11 +38,15 @@ struct NotedIDSet<ID: IndexedID>: Equatable {
         notes = []
     }
 
-    /// The IDs, in increasing order, that the set holds now and didn't after its first `seen` changes, or the other way
-    /// round. Counts the changes since then into `seen`.
+    /// The IDs, in increasing order, that the set, which notes its changes, holds now and didn't after its first `seen`
+    /// changes, or the other way round. Counts the changes since then into `seen`.
     func changes(after seen: inout Int) -> [ID] {
+        guard let notes else {
+            preconditionFailure("only a set that notes its changes can say what they are")
+        }
+
         // Most effects change nothing, and most others one ID.
-        guard let notes, seen < notes.count else {
+        guard seen < notes.count else {
             return []
         }
         let new = notes[seen...]
