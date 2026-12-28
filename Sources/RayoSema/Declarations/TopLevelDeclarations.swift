@@ -89,7 +89,8 @@ struct TopLevelDeclarations {
             return function.name == "main"
         case .failed(let failed):
             return failed.kind == .function && (failed.name == nil || failed.name == "main")
-        case .structure,
+        case .deinitializer,
+            .structure,
             .enumeration:
             return false
         }

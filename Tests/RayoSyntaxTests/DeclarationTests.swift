@@ -14,6 +14,8 @@ private func summary(of declaration: Declaration) -> String {
         case .external:
             "extern func" + name
         }
+    case .deinitializer:
+        "deinit" + name
     case .structure: "struct" + name
     case .enumeration: "enum" + name
     case .failed(let failed):
@@ -22,6 +24,8 @@ private func summary(of declaration: Declaration) -> String {
             "failed func" + name
         case .externalFunction:
             "failed extern func" + name
+        case .deinitializer:
+            "failed deinit" + name
         case .type:
             "failed type" + name
         }

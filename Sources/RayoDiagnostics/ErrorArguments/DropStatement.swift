@@ -1,5 +1,5 @@
 /// The statement that drops the value of a place that no code uses, as an error names it: `'_ = n'` or
-/// `'_ = consume item'`.
+/// `'consume item'`.
 public struct DropStatement: Sendable, Hashable, CustomStringConvertible {
     /// What the statement writes before the place.
     public var mark: DropMark

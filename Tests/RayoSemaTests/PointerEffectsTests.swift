@@ -166,6 +166,67 @@ struct PointerEffectsTests {
         try expectEffects(in: source, seeing: prelude, changing: ["put", "print", "shows"], keeping: ["keep", "keeps"])
     }
 
+    @Test func `a function that destroys a value does what the value's 'deinit's may`() throws {
+        // The 'deinit' of `Dark` follows no pointer, and nothing destroys what a pointer leads to.
+        let source = """
+            extern(c) func tick()
+            struct Torch(let id: Int) { deinit { unsafe tick() } }
+            struct Lamp(let torch: Torch)
+            struct Dark(let id: Int) { deinit {} }
+            func takes(_ torch: Torch) { consume torch }
+            func holds() {
+                let lamps = [Lamp(torch: Torch(id: 1))]
+                _ = lamps[0].torch.id
+            }
+            func drops() { _ = Lamp(torch: Torch(id: 1)).torch.id }
+            func calls() { holds() }
+            func dark(_ dark: Dark) { consume dark }
+            func points(_ torch: *Torch) -> Int { unsafe torch.pointee.id }
+            """
+        try expectEffects(
+            in: source,
+            changing: ["tick", "deinit", "Torch", "Lamp", "takes", "holds", "drops", "calls"],
+            keeping: [],
+        )
+    }
+
+    @Test func `a function that only borrows a value destroys none, and so may do nothing its 'deinit' does`() throws {
+        let source = """
+            extern(c) func tick()
+            struct Torch(var id: Int) {
+                func isLit() -> Bool { id > 0 }
+                deinit { unsafe tick() }
+            }
+            struct Lamp(var torch: Torch)
+            func peek(_ lamp: &Lamp) -> Bool { lamp.torch.isLit() }
+            func names(_ torch: &Torch) -> Int {
+                ref let named = &torch
+                return named.id
+            }
+            func dim(_ torch: mutable &Torch) { torch.id = 0 }
+            """
+        try expectEffects(in: source, changing: ["tick", "deinit", "Torch", "Lamp"], keeping: [])
+    }
+
+    @Test func `a call that makes a value does what the value's 'deinit's may, since its statement destroys it`()
+        throws {
+        let source = """
+            extern(c) func tick()
+            struct Torch(let id: Int) { deinit { unsafe tick() } }
+            enum Slot { case full(Torch), empty }
+            func lit(_ n: Int) -> Int { if Torch(id: n).id > 0 { 1 } else { 2 } }
+            """
+        try expectEffects(in: source, changing: ["tick", "deinit", "Torch", "full", "empty", "lit"], keeping: [])
+
+        // One whose 'deinit' follows no pointer does nothing.
+        let dark = """
+            struct Dark(let id: Int) { deinit {} }
+            enum Slot { case full(Dark), empty }
+            func make() -> Slot { .full(Dark(id: 1)) }
+            """
+        try expectEffects(in: dark, changing: [], keeping: [])
+    }
+
     @Test func `a function whose body can't be asked may do both, and so may its callers`() throws {
         // `broken` fails to check, so the program holds no body for it.
         let source = """

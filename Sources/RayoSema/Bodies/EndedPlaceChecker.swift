@@ -114,8 +114,13 @@ private extension EndedPlaceChecker {
         guard let name = locals[local.index].name else {
             preconditionFailure("a declaration names each reference that it makes")
         }
+        let copyability = module.declarations.types.copyability(of: value.type)
         endDepths[local.index] = take(value, heldAt: depth) { checker, place in
-            .referenceOutlivesPlace(binding: name, marks: checker.marks(of: place))
+            // Where no mark gives the declaration the value, only a longer-lived place can hold it.
+            let marks = checker.marks(of: place, holdingValueCopied: copyability)
+            return marks.isEmpty
+                ? .lentPastBlock(place: marks.place)
+                : .referenceOutlivesPlace(binding: name, marks: marks)
         }
     }
 
@@ -255,7 +260,7 @@ private extension EndedPlaceChecker {
             }
             depth += 1
             for alternative in arm.test.alternatives {
-                check(alternative.bodyNames)
+                check(alternative.entry)
             }
             give(arm.body)
             depth -= 1
@@ -348,20 +353,28 @@ private extension EndedPlaceChecker {
         }
     }
 
-    /// The marks that would give a declaration the value in `place` as its own.
-    func marks(of place: borrowing CheckedPlace) -> PlaceMarks {
-        // The value moves only out of a local that owns it, and never out of an element.
-        let isInElement = place.steps.contains { step in
-            if case .element = step {
-                true
-            } else {
-                false
-            }
+    /// The marks that would give a declaration the value in `place`, which code may copy as `copyability` says, as its
+    /// own.
+    func marks(
+        of place: borrowing CheckedPlace,
+        holdingValueCopied copyability: borrowing Copyability,
+    ) -> PlaceMarks {
+        // The value moves only out of a local that owns it, and never out of a value that keeps it.
+        let source: MoveSource? = place.local.map { [place = copy place] local in
+            let types = module.declarations.types.table
+            return MoveSource(
+                holder: .local(locals[local.index].kind),
+                enteredTypes: types.enteredTypes(by: place.steps, from: locals[local.index].type),
+                among: types,
+            )
         }
-        let holder = place.local.map { MoveSource.Holder.local(locals[$0.index].kind) } ?? .pointee
-        let source = MoveSource(holder: holder, liesInElement: isInElement)
 
         // Spell the place as the source does.
-        return PlaceMarks(module.diagnosticText(at: place.range), mayMove: source.allowsMove, mayLend: false)
+        return PlaceMarks(
+            module.diagnosticText(at: place.range),
+            mayMove: source?.allowsMove ?? false,
+            mayCopy: copyability != .moveOnly,
+            mayLend: false,
+        )
     }
 }

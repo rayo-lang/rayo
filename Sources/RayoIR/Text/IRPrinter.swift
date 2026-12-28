@@ -7,7 +7,12 @@ import RayoSource
 /// includes its module and parameter types. Each block ends with a jump, a branch, a return, or `unreachable`.
 /// A place that ends in `.discriminant` is an enum's tag. A `switch_int` lists integer values and their blocks,
 /// followed by the fallback block. `%1[%3...]` is the elements that a loop has left in the array in `%1`, from the
-/// index in `%3` on: `move_next` takes the first of them and adds 1 to the index, and `drop` drops them all.
+/// index in `%3` on: `move_next` takes the first of them and adds 1 to the index, and `drop` destroys them all, last
+/// first.
+///
+/// `destroy %0` runs the `deinit`s of the value in `%0`, on every path to it, and `destroy %0 if %4` runs them where
+/// the flag `%4` is true. Before the ownership stage, each reads `destroy %0 if held`, or `destroy parts of %0 if held`
+/// where the value's own `deinit` is what runs.
 ///
 /// ```
 /// struct Pair {
@@ -111,7 +116,24 @@ public enum IRPrinter {
             "keep_in_use %\(local.index)"
         case .drop(let elements, let range):
             "drop \(text(of: elements)) \(range.dumpText)"
+        case .destroy(let destruction):
+            text(of: destruction)
         }
+    }
+
+    /// A destruction, such as `destroy %0 @2:3-2:6`, `destroy %0 if %4 @2:3-2:6` where a flag decides it, or `destroy
+    /// parts of %0 if held @2:3-2:6` before the ownership stage works out what is held.
+    private static func text(of destruction: borrowing Destruction) -> String {
+        let extent = destruction.extent == .parts ? "parts of " : ""
+        let condition = switch destruction.condition {
+        case .held:
+            " if held"
+        case .always:
+            ""
+        case .flagged(let flag):
+            " if %\(flag.index)"
+        }
+        return "destroy \(extent)\(text(of: destruction.place))\(condition) \(destruction.range.dumpText)"
     }
 
     /// The elements a loop has left in an array, as the array's local and the one that holds the first's index, such

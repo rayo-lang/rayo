@@ -37,6 +37,13 @@ extension Statement {
         case .drop(let elements, let range):
             elements.next.forEachFindingRead(at: range, visit)
             visit(.move(elements.holder, at: range))
+        // A destruction asks its flag first, where it has one.
+        case .destroy(let destruction):
+            if case .flagged(let flag) = destruction.condition {
+                visit(.read(Place(root: .local(flag)), at: destruction.range))
+            }
+            destruction.place.forEachFindingRead(at: destruction.range, visit)
+            visit(.destroy(destruction.place))
         }
     }
 

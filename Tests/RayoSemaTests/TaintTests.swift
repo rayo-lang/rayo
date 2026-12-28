@@ -123,14 +123,15 @@ struct UntaintedFailureTests {
             // A body whose single expression failed returns nothing, and must be tainted.
             let file = parseSource("func f() -> Int { 1 }").file
             guard case .declaration(let declaration) = file.items.first,
-                  case .function(let function) = declaration.kind else {
+                  case .function(let function) = declaration.kind,
+                  let written = DeclaredFunction.Kind.function(function).writtenBody else {
                 return
             }
 
             // Leave the return out with no error reported.
             let body = BodyChecker(
                 functions: functionChecker(of: file),
-                function: function,
+                body: written,
                 declaredAs: signature(returning: .int),
                 reporting: BodyErrors(reportingTo: ErrorList()),
             )

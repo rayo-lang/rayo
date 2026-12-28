@@ -82,7 +82,7 @@ private func copies(in program: borrowing IRModule) -> [String] {
     for (id, body) in program.definedFunctions {
         for operand in body.blocks.flatMap(takenOperands) {
             guard case .read(let place, _) = operand,
-                  !program.types.isImplicitlyCopyable(place.type(in: body, types: program.types))
+                  program.types.copyability(of: place.type(in: body, types: program.types)) != .implicit
             else {
                 continue
             }

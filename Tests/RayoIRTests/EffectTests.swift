@@ -91,6 +91,22 @@ struct EffectTests {
             "store %0[%3] @9:5-9:9", "begin a0 modify %2", "use a0", "read %0[0] @11:9-11:13", "exit",
         ])
     }
+
+    @Test func `a destruction reads the flag that decides it, then destroys its place`() throws {
+        // The ownership stage gives a destruction its flag.
+        let body = try mainBody(running: "let t = Torch(id: 1)\n_ = t.id")
+        let held = body.blocks[0].statements.compactMap { statement in
+            if case .destroy(let destruction) = statement {
+                destruction
+            } else {
+                nil
+            }
+        }
+        var destruction = try #require(held.first)
+        destruction.condition = .flagged(LocalID(index: 4))
+        let effects = Statement.destroy(destruction).effects.map(effectText)
+        #expect(effects == ["read %4 @6:9-6:10", "destroy %0"])
+    }
 }
 
 /// A program that declares functions for `main` to call, and whose `main` runs `main`, from line 6, each line indented
@@ -105,6 +121,7 @@ private func program(running main: String) -> String {
     func main() {
     \(lines.joined(separator: "\n"))
     }
+    struct Torch(let id: Int) { deinit { nothing() } }
     """
 }
 
@@ -195,6 +212,11 @@ private let statementEffects = [
         block: 3,
         effects: ["read %1 @6:14-6:20", "move %0 @6:14-6:20"],
     ),
+    StatementEffects(
+        testDescription: "a destruction destroys what its place holds, and reads nothing",
+        main: "let t = Torch(id: 1)\n_ = t.id",
+        effects: ["destroy %0"],
+    ),
 ]
 
 private let terminatorEffects = [
@@ -252,6 +274,8 @@ private func effectText(_ effect: consuming Effect) -> String {
         "exit"
     case .keepInUse(let local):
         "keep_in_use %\(local.index)"
+    case .destroy(let place):
+        "destroy \(placeText(place))"
     }
 }
 

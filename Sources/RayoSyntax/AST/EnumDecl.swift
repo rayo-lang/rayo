@@ -3,6 +3,8 @@ public import RayoSource
 /// An enum declaration stores its cases in declaration order, separately from methods and nested types.
 public struct EnumDecl: NamedDeclaration {
     public let identifier: Identifier
+    /// The protocols the enum lists, or opts out of, after its `:`, in source order.
+    public let conformances: [Conformance]
     public let cases: [EnumCaseDecl]
     /// The name of each case that failed to parse, or nil where the parser couldn't read it.
     public let failedCases: [Identifier?]

@@ -9,6 +9,7 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
             case move = "moved here"
             case borrow = "borrowed here"
             case mutableBorrow = "mutably borrowed here"
+            case firstDeclaration = "first declared here"
         }
 
         public let kind: Kind

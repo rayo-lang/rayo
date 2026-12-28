@@ -182,6 +182,15 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(153, error: "'{spelling}' has whitespace on one side only; write it on both sides or on neither")
     case unevenRangeSpacing(spelling: String)
 
+    @Code(154, error: "a 'deinit' takes no parameters; remove the parentheses")
+    case deinitParameters
+
+    @Code(155, error: "a 'deinit' returns nothing; remove the '->' and its type")
+    case deinitResult
+
+    @Code(156, error: "a 'deinit' takes no modifier; remove '{modifier}'")
+    case deinitModifier(modifier: String)
+
     // MARK: Checking
 
     // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership
@@ -419,7 +428,7 @@ public enum ErrorCode: Sendable, Hashable {
     case tooLargeForStack(type: TypeName)
 
     @Code(277, error:
-        "a '{keyword}' can't borrow '{marks.place}'; write {marks}, or '&{marks.place}' and declare 'ref let'")
+        "a '{keyword}' can't borrow '{marks.place}'; write {marks.orReference} and declare 'ref let'")
     case ownerBorrowsPlace(keyword: String, marks: PlaceMarks)
 
     @Code(278, error: "an assignment can't borrow '{marks.place}'; write {marks}")
@@ -638,10 +647,67 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(437, error: "'{op}' needs number operands, found {left} and {right}")
     case numberOperands(op: String, left: TypeName, right: TypeName)
 
+    @Code(438, error: "can't copy {type.withArticle}, since {cause}")
+    case copyOfMoveOnly(type: TypeName, cause: MoveOnlyCause)
+
+    @Code(439, error: "{type} isn't copyable, since {cause}")
+    case listedCopyableIsMoveOnly(type: TypeName, cause: MoveOnlyCause)
+
+    @Code(440, error: "'{name}' is listed more than once")
+    case protocolListedTwice(name: String)
+
+    @Code(441, error: "a type can't list both 'Copyable' and '~Copyable'")
+    case copyableAndMoveOnly
+
+    @Code(442, error: "only 'Copyable' and '~Copyable' are supported after a type's ':'")
+    case unsupportedConformance
+
+    /// A move-only value in a place that can't give it up, which no `_ =` can drop.
+    @Code(443, error: "the statement names '{place}' and does nothing with it; remove it")
+    case uselessPlace(place: String)
+
+    @Code(444, error:
+        "'{name}' returns nothing, since its body only destroys '{place}'; write a result type after '->' to return it")
+    case resultOfDroppingBody(name: String, place: String)
+
+    /// An array's element in a temporary, which only drops as a whole.
+    @Code(445, error: "the statement names '{place}' and does nothing with it; write '_ = {holder}' to drop it all")
+    case partOfUnusedValue(place: String, holder: String)
+
+    @Code(446, error: "the module's own 'Copyable' hides the protocol here; rename it to list the protocol")
+    case hiddenCopyable
+
+    @Code(447, error: "a 'deinit' belongs in a type's body, since it says what destroying a value of the type does")
+    case deinitOutsideType
+
+    @Code(448, error: "'{type}' declares more than one 'deinit'")
+    case deinitDeclaredTwice(type: String)
+
+    /// A `deinit` that the source names, as in `torch.deinit()`, where `consume` or `_ =` destroys the value.
+    @Code(449, error: "a 'deinit' is never called by name; write {drop} to destroy the value")
+    case calledDeinit(drop: DropStatement)
+
+    /// A `deinit` that the source names on a value that its place can't give up.
+    @Code(450, error: "a 'deinit' is never called by name; it runs when the value is destroyed")
+    case namedDeinit
+
+    @Code(451, error: "'self' can't change in a 'deinit', which is already destroying it")
+    case changeOfSelfInDeinit
+
+    @Code(452, error: "'{field}' can't change in a 'deinit'; move it into a 'var' first")
+    case changeOfFieldInDeinit(field: String)
+
+    /// A name of a `when` or a `for` that owns its subject, and keeps it whole for the `deinit` of a type in it.
+    @Code(
+        453,
+        error: "'{name}' can't change, since it names a part of a value kept whole for the 'deinit' of '{type}'"
+    )
+    case changeOfKeptPart(name: String, type: String)
+
     // MARK: Ownership
 
-    @Code(301, error: "can't move the borrowed parameter '{name}'; write 'copy' before it to take a copy")
-    case moveFromParameter(name: String)
+    @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")
+    case moveFromParameter(name: String, remedy: CopyRemedy)
 
     @Code(302, error: "'{name}' was moved")
     case usedAfterMove(name: String)
@@ -670,9 +736,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(310, error: "'{field}' may have been moved out of '{name}', so '{name}' can't be used as a whole")
     case usedMaybePartlyMoved(name: String, field: String)
 
-    @Code(311, error:
-        "can't move '{field}' out of the borrowed parameter '{parameter}'; write 'copy' before it to take a copy")
-    case moveFieldFromParameter(field: String, parameter: String)
+    @Code(311, error: "can't move '{field}' out of the borrowed parameter '{parameter}'{remedy.beforeIt}")
+    case moveFieldFromParameter(field: String, parameter: String, remedy: CopyRemedy)
 
     @Code(312, error: "'{name}' can't be used while '{borrowed}' is mutably borrowed")
     case usedWhileMutablyBorrowed(name: String, borrowed: String)
@@ -683,25 +748,29 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(314, error: "'{name}' can't be moved while '{borrowed}' is borrowed")
     case movedWhileBorrowed(name: String, borrowed: String)
 
-    @Code(315, error: "can't move {part}; write 'copy' before it to take a copy")
-    case moveFromElement(part: ElementPart)
+    @Code(315, error: "can't move {part}{remedy.beforeIt}")
+    case moveFromElement(part: ElementPart, remedy: CopyRemedy)
 
-    @Code(316, error: "can't move '{name}', which refers to a place; write 'copy' before it to take a copy")
-    case moveFromReference(name: String)
+    @Code(316, error: "can't move '{name}', which refers to a place{remedy.beforeIt}")
+    case moveFromReference(name: String, remedy: CopyRemedy)
 
-    @Code(317, error:
-        "can't move '{field}' out of '{local}', which refers to a place; write 'copy' before it to take a copy")
-    case moveFieldFromReference(field: String, local: String)
+    @Code(317, error: "can't move '{field}' out of '{local}', which refers to a place{remedy.beforeIt}")
+    case moveFieldFromReference(field: String, local: String, remedy: CopyRemedy)
 
     @Code(318, error: "the parameter '{drop.place}' is never read; write {drop} to drop it")
     case unreadParameter(drop: DropStatement)
 
-    @Code(319, error: "can't move a value out of the place a pointer points to; write 'copy' before it to take a copy")
-    case moveFromPointee
+    @Code(319, error: "can't move a value out of the place a pointer points to{remedy.beforeIt}")
+    case moveFromPointee(remedy: CopyRemedy)
 
-    @Code(330, error:
-        "can't move a value out of a place that a branch only lends; write 'copy' before the place to take a copy")
-    case moveFromLentPlace
+    @Code(330, error: "can't move a value out of a place that a branch only lends{remedy.beforePlace}")
+    case moveFromLentPlace(remedy: CopyRemedy)
+
+    @Code(334, error: "can't move '{part}' out, since the 'deinit' of '{type}' needs the whole value{remedy.beforeIt}")
+    case moveOutOfDestroyed(part: String, type: String, remedy: CopyRemedy)
+
+    @Code(335, error: "can't move 'self' in its own 'deinit', which is already destroying it")
+    case moveOfSelfInDeinit
 
     // MARK: Object code
 

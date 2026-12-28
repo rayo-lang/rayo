@@ -188,7 +188,8 @@ struct CallChecker {
         } else {
             .noSuchMember(type: typeName, name: name)
         }
-        return reachingNothing(reporting: code, at: nameRange, passing: arguments)
+        let error = expressions.missingMember(named: name, of: type, at: nil, otherwise: code)
+        return reachingNothing(reporting: error, at: nameRange, passing: arguments)
     }
 
     /// Checks a call of one of `candidates`, whose name the source writes as `written` at `nameRange`, that passes
@@ -316,7 +317,8 @@ struct CallChecker {
         let typeName = expressions.typeName(of: type)
         guard case .statics? = declarations.typeMember(named: name, of: type) else {
             let code = ErrorCode.noSuchMember(type: typeName, name: copy name)
-            return reachingNothing(reporting: code, at: nameRange, passing: arguments)
+            let error = expressions.missingMember(named: name, of: type, at: receiver.place, otherwise: code)
+            return reachingNothing(reporting: error, at: nameRange, passing: arguments)
         }
         let code = ErrorCode.staticMemberThroughValue(name: copy name, type: typeName)
         return reachingNothing(reporting: code, at: calleeRange, passing: arguments)
@@ -597,6 +599,14 @@ struct CallChecker {
         guard let result = expressions.functions.result(of: match.signature, calledAt: range, reporting: errors),
               let target = target(of: match.signature, on: receiver) else {
             return nil
+        }
+
+        // A call that copies its value into each element of an array needs one that can be copied.
+        if case .filledArray = target {
+            let repeated = match.arguments[0]
+            guard expressions.canCopy(repeated.type, at: repeated.range) else {
+                return nil
+            }
         }
 
         // Give the value that the call makes.
@@ -950,6 +960,7 @@ struct CallChecker {
             .operation,
             .arrayLiteral,
             .implicitMember,
+            .missingResult,
             .lentPlace,
             .mutablyLentPlace:
             false

@@ -68,6 +68,18 @@ struct DeclaredModule {
         functions[id.index - firstFunction]
     }
 
+    /// The place that the function `id` destroys, as its body writes it, where that is all the body does and the
+    /// function writes no result type, or nil for any other function, one that another module declares included.
+    func placeDestroyed(by id: borrowing FunctionID) -> String? {
+        guard functions.indices.contains(id.index - firstFunction),
+              case .function(let declaration) = self[copy id].kind,
+              declaration.result == nil,
+              case .body(let block) = declaration.implementation else {
+            return nil
+        }
+        return block.destroyedPlace.map { diagnosticText(at: $0.location) }
+    }
+
     /// Whether the declaration of the function `id` failed.
     func hasFailed(_ id: borrowing FunctionID) -> Bool {
         declarations.hasFailed(id, declaredAs: self[copy id].signature)

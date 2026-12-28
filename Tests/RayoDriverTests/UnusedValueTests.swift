@@ -19,7 +19,7 @@ struct UnusedValueTests {
     }
 
     @Test(arguments: [["--debug"], ["--release"]])
-    func `'_ = copy' drops a copy of a struct or an array and leaves it whole, and '_ = consume' drops it`(
+    func `'_ = copy' drops a copy of a struct or an array and leaves it whole, and 'consume' destroys it`(
         mode: [String],
     ) {
         let source = """
@@ -32,7 +32,7 @@ struct UnusedValueTests {
                 let grid = [[1, 2], [3, 4]]
                 _ = copy grid
                 print(grid[1][0])
-                _ = consume grid
+                consume grid
             }
             struct Enemy(var hp: Int, var slots: [2 of Int])
             """
@@ -40,7 +40,7 @@ struct UnusedValueTests {
     }
 
     @Test(arguments: [["--debug"], ["--release"]])
-    func `a parameter that drops its argument with '_ = consume' takes a value, a moved place or a copy`(
+    func `a parameter that destroys its argument with 'consume' takes a value, a moved place or a copy`(
         mode: [String],
     ) {
         let source = """
@@ -53,10 +53,10 @@ struct UnusedValueTests {
                 keepHP(makeItem())
             }
             func adopt(_ item: Item) {
-                _ = consume item
+                consume item
             }
             func keepHP(_ item: Item) {
-                _ = consume item.slots
+                consume item.slots
                 print(item.hp)
             }
             func makeItem() -> Item { Item(hp: 7, slots: [8, 9]) }

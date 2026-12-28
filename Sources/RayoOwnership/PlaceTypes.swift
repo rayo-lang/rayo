@@ -39,6 +39,22 @@ struct PlaceTypes {
         return name + writtenSteps(of: place, from: 0).text
     }
 
+    /// How an error names `place`, a field at any depth: as the source writes it from its local, or by the field's name
+    /// where a temporary holds it.
+    func shownName(of place: borrowing Place) -> String {
+        // A local of the source names each field inside it.
+        if let name = sourceName(of: place) {
+            return name
+        }
+
+        // A temporary has no name, so the innermost field stands for the place.
+        guard let last = place.steps.indices.last(where: { [steps = place.steps] in steps[$0].isField }),
+              case .field(let index) = place.steps[last] else {
+            preconditionFailure("only a field's place is named by it")
+        }
+        return fields(ofStructAt: place.prefix(last))[index].name
+    }
+
     /// The name of `place` as the source writes it from the value its first `depth` steps lead to, such as `stats.hp`
     /// or `inner[0].n`, or nil where the source can't write it so: where it starts at an element of that value, or an
     /// index a local holds leads to it.
@@ -86,5 +102,25 @@ struct PlaceTypes {
     /// The type of the value at `place`.
     func type(of place: borrowing Place) -> RayoType {
         place.type(in: body, types: types)
+    }
+
+    /// The type of each value that the steps of `place` go into, from its root's on.
+    func enteredTypes(by place: borrowing Place) -> [RayoType] {
+        place.steps.indices.map { [place = copy place] in type(of: place.prefix($0)) }
+    }
+}
+
+private extension PlaceStep {
+    /// Whether the step leads into a struct's field.
+    var isField: Bool {
+        switch self {
+        case .field:
+            true
+        case .discriminant,
+            .payload,
+            .element,
+            .elementAt:
+            false
+        }
     }
 }

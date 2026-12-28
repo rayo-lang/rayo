@@ -4,23 +4,39 @@ public struct PointerEffects: Equatable, Sendable {
     /// What a call of each function may do, indexed by `FunctionID`.
     private let functions: [CallPointers]
 
-    /// Reads every body of `program` once, and follows each effect from the functions whose own code has it to those
-    /// that call them. So the work grows with the size of the bodies, however long a chain of calls is.
+    /// Reads every body and every type of `program` once, and follows each effect from the functions whose own code has
+    /// it to those that call them. So the work grows with the size of the bodies and the types, however long a chain of
+    /// calls is, and however many types the values that a body destroys hold.
     public init(of program: borrowing CheckedModule) {
+        let (table, types) = (program.functions, program.types)
+        var functions = Array(repeating: CallPointers.none, count: table.nextIndex + types.nextIndex)
+        var callers = Callers(functions: table.nextIndex, types: types.nextIndex)
+        var lenders = callers
+
+        // The code that destroys a value of each type counts as a function of its own, after those of the program. It
+        // calls the type's `deinit`, and the code of each type that the value holds.
+        for type in 0..<types.nextIndex {
+            callers.add(callers.destroyer(ofTypeAt: type), destroying: types.typesDestroyed(withValueOf: type))
+        }
+
         // Find what each function's own code may do, and which functions call it.
-        let table = program.functions
-        var functions = Array(repeating: CallPointers.none, count: table.nextIndex)
-        var callers = Callers(count: table.nextIndex)
-        var lenders = Callers(count: table.nextIndex)
         for id in table.ids {
+            let function = table[id]
+            if case .deinitializer(let type) = function.owner {
+                callers.add(callers.destroyer(ofTypeAt: type.index), calling: [id])
+            }
             if let body = program.bodies[id] {
-                var code = PointerCode(in: body.locals)
+                var code = PointerCode(in: body.locals, among: types)
                 body.walk(&code)
                 functions[id.index] = code.own
-                callers.add(id, calling: code.called)
-                lenders.add(id, calling: code.lent)
+                callers.add(id.index, calling: code.called)
+                callers.add(id.index, destroying: code.destroyed.takeFound())
+                lenders.add(id.index, calling: code.lent)
             } else {
-                functions[id.index] = CallPointers(ofBodiless: table[id], among: program.types)
+                functions[id.index] = CallPointers(ofBodiless: function, among: types)
+
+                // The expression around the call may destroy the value it makes before a value beside it is used.
+                callers.add(id.index, destroying: types.destroyedType(in: function.result).map { [$0] } ?? [])
             }
         }
 
@@ -28,7 +44,7 @@ public struct PointerEffects: Equatable, Sendable {
         // caller keeps one with it only where the caller lends on a place of its own caller's.
         callers.spread(\.mayChangePointees, through: &functions)
         lenders.spread(\.mayKeepLentAddresses, through: &functions)
-        self.functions = functions
+        self.functions = Array(functions.prefix(table.nextIndex))
     }
 
     /// What a call of `callee`, a built-in or a function of the program, may do.
@@ -91,19 +107,24 @@ private extension CallPointers {
 }
 
 /// What the code of one body may do through pointers itself, and the functions it calls.
-private struct PointerCode: BodyVisitor {
+private struct PointerCode: BodyVisitor, ~Copyable {
     /// What the body's own code may do, whatever the functions it calls do.
     private(set) var own = CallPointers.none
     /// Each function that the body calls, once for each call.
     private(set) var called: [FunctionID] = []
     /// Those called with a place that may lie in one that the body's own caller lent.
     private(set) var lent: [FunctionID] = []
+    /// The types that the body destroys values of.
+    var destroyed: DestroyedTypes
 
     /// The locals of the body.
     private let locals: [CheckedLocal]
 
-    init(in locals: consuming [CheckedLocal]) {
+    /// The code of a body with `locals`, whose types are among `types`.
+    init(in locals: consuming [CheckedLocal], among types: consuming TypeTable) {
         self.locals = locals
+        destroyed = DestroyedTypes(among: types)
+        destroyed.add(ownedBy: self.locals)
     }
 
     mutating func visit(_ statement: borrowing CheckedStmt) {
@@ -126,6 +147,7 @@ private struct PointerCode: BodyVisitor {
     }
 
     mutating func visit(_ expression: borrowing CheckedExpr) {
+        destroyed.add(madeBy: expression)
         switch expression.kind {
         // A place that is lent for change may be changed from then on, through the reference that is given it.
         case .place(let place, .lendForChange),
@@ -161,7 +183,7 @@ private struct PointerCode: BodyVisitor {
         }
 
         // What a built-in does counts here, and what a function does is followed from its own body.
-        let lendsArgument = arguments.contains(where: mayLendArgument)
+        let lendsArgument = arguments.contains { mayLendArgument($0) }
         switch copy callee {
         case .builtin(let builtin):
             own.mayChangePointees = own.mayChangePointees || builtin.pointers.mayChangePointees
@@ -214,6 +236,7 @@ private struct PointerCode: BodyVisitor {
         case .local(let local, _):
             switch locals[local.index].kind {
             case .parameter,
+                .deinitSelf,
                 .refLet,
                 .refVar:
                 true
@@ -230,20 +253,36 @@ private struct PointerCode: BodyVisitor {
     }
 }
 
-/// Which functions call each function of a program.
+/// Which functions call each function of a program, the code that destroys a value of each type included.
 private struct Callers {
-    /// The callers of each function, indexed by the callee's `FunctionID`.
-    private var callers: [[FunctionID]]
+    /// The callers of each function. A function of the program goes by the index of its `FunctionID`, and the code that
+    /// destroys a value of each type comes after them, in the order of the types.
+    private var callers: [[Int]]
+    private let functionCount: Int
 
-    /// The callers of `count` functions, none of which is called yet.
-    init(count: borrowing Int) {
-        callers = Array(repeating: [], count: copy count)
+    /// The callers of a program's functions, of which there are `functions`, and of the code that destroys a value of
+    /// each of its types, of which there are `types`. None is called yet.
+    init(functions: consuming Int, types: borrowing Int) {
+        callers = Array(repeating: [], count: functions + types)
+        functionCount = functions
+    }
+
+    /// The code that destroys a value of the type at `index`.
+    func destroyer(ofTypeAt index: borrowing Int) -> Int {
+        functionCount + index
     }
 
     /// Adds `caller`, which calls each of `callees`.
-    mutating func add(_ caller: borrowing FunctionID, calling callees: borrowing [FunctionID]) {
+    mutating func add(_ caller: borrowing Int, calling callees: borrowing [FunctionID]) {
         for callee in copy callees {
             callers[callee.index].append(copy caller)
+        }
+    }
+
+    /// Adds `caller`, which destroys values of each of `types`.
+    mutating func add(_ caller: borrowing Int, destroying types: borrowing [StructID]) {
+        for type in copy types {
+            callers[destroyer(ofTypeAt: type.index)].append(copy caller)
         }
     }
 
@@ -261,9 +300,9 @@ private struct Callers {
 
         // Give it to the callers of each, and follow those that didn't have it.
         while let callee = unfollowed.popLast() {
-            for caller in callers[callee] where !functions[caller.index][keyPath: effect] {
-                functions[caller.index][keyPath: effect] = true
-                unfollowed.append(caller.index)
+            for caller in callers[callee] where !functions[caller][keyPath: effect] {
+                functions[caller][keyPath: effect] = true
+                unfollowed.append(caller)
             }
         }
     }

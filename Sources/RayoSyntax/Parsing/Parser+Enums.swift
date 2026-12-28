@@ -13,9 +13,10 @@ extension Parser {
         advance()
         var name: Identifier?
         do throws(ParseFailure) {
-            // Read the name and the items of the body in order.
+            // Read the name, the protocols it lists and the items of the body in order.
             let identifier = try expectIdentifier(else: ErrorCode.missingEnumName)
             name = identifier
+            let conformances = try parseConformances()
             let items = try parseNested(.typeBody) { parser throws(ParseFailure) in
                 try parser.parseEnumBody()
             }
@@ -37,6 +38,7 @@ extension Parser {
             // Make the enum from its parts.
             return EnumDecl(
                 identifier: consume identifier,
+                conformances: conformances,
                 cases: consume cases,
                 failedCases: consume failedCases,
                 members: consume members,

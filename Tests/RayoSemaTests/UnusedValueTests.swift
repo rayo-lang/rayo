@@ -17,9 +17,9 @@ struct UnusedValueTests {
     // `_ =` takes a bare place only where its type is implicitly copyable, so the error names how to drop any other:
     // `consume` where the code may move out of the place, and `copy` where it can't.
     @Test(arguments: [
-        ("e", "the Enemy value isn't used; write '_ = consume' before it to drop it"),
-        ("e.stats", "the Stats value isn't used; write '_ = consume' before it to drop it"),
-        ("a", "the [2 of Int] value isn't used; write '_ = consume' before it to drop it"),
+        ("e", "the Enemy value isn't used; write 'consume' before it to drop it"),
+        ("e.stats", "the Stats value isn't used; write 'consume' before it to drop it"),
+        ("a", "the [2 of Int] value isn't used; write 'consume' before it to drop it"),
         ("g[0]", "the Enemy value isn't used; write '_ = copy' before it to drop it"),
         ("r", "the Enemy value isn't used; write '_ = copy' before it to drop it"),
         ("e.stats.hp", "the Int value isn't used; write '_ =' before it to drop it"),
