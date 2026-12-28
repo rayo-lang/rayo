@@ -643,6 +643,20 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: conditionalStores(64)) == [])
     }
 
+    @Test func `a store to an element at an index the source writes is read through an index that a local holds`()
+        throws {
+        let source = """
+            func main() { f(1) }
+            func f(_ i: UInt) {
+                var a = [1, 2]
+                show(a[0])
+                a[0] = 5
+                show(a[i])
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
     @Test func `a store to an element at an index a local holds leaves a later read through that local reading`()
         throws {
         // `i` holds a new index by the time the read goes through it, so the read may reach an element the store
