@@ -27,4 +27,18 @@ struct TopLevelNamesTests {
     @Test func `a name that no type or function declares belongs to neither`() {
         #expect(names(of: "func f() {}\nstruct T").kind(of: "S") == nil)
     }
+
+    @Test(arguments: [
+        ("struct S\nstruct S", ["S"]),
+        ("struct S\nfunc S() {}", ["S"]),
+        ("func S() {}\nstruct S", ["S"]),
+        ("func S() {}\nfunc S(_ x: Int) {}\nstruct T", []),
+        ("struct _\nfunc _() {}", []),
+    ])
+    func `a type contests its name with another type and with a function, and functions share theirs`(
+        source: String,
+        contested: [String],
+    ) {
+        #expect(names(of: source).contested.sorted() == contested)
+    }
 }

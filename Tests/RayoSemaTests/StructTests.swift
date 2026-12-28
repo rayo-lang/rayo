@@ -141,24 +141,16 @@ struct StructDeclarationTests {
         ("func main() {}\nfunc S() {}\nstruct S\nfunc g(_ s: &S) {}", "S"),
         ("func main() {}\nfunc S() {}\nstruct S\nfunc S(_ x: Int) {}", "S"),
         ("func main() {\n    S()\n}\nstruct S\nfunc S() {}", "S"),
+        ("func main() {\n    let q = S\n}\nstruct S\nfunc S() {}", "S"),
+        ("func main() {\n    let q = S\n}\nfunc S() {}\nstruct S", "S"),
+        ("func main() {\n    S = 3\n}\nstruct S\nfunc S() {}", "S"),
+        ("func main() {\n    S = 3\n}\nfunc S() {}\nstruct S", "S"),
         ("struct main\nfunc main() {}", "main"),
     ])
-    func `a struct or function whose name is taken is still declared, so its uses raise no error of their own`(
+    func `the uses of a name that a struct and a function both have raise no error of their own`(
         source: String, name: String,
     ) {
         #expect(errors(source) == [.alreadyDeclared(name: name)])
-    }
-
-    @Test(arguments: [
-        ("struct A\nfunc A() {}", "let q = A", ErrorCode.typeAsValue(name: "A")),
-        ("struct A\nfunc A() {}", "A = 3", .assignToType(name: "A")),
-        ("func A() {}\nstruct A", "let q = A", .functionAsValue(name: "A")),
-        ("func A() {}\nstruct A", "A = 3", .assignToFunction(name: "A")),
-    ])
-    func `a body's use of a taken name, other than a call, finds the kind that declares the name first`(
-        declarations: String, body: String, expected: ErrorCode,
-    ) {
-        #expect(errors("func main() {\n\(body)\n}\n" + declarations) == [expected, .alreadyDeclared(name: "A")])
     }
 
     @Test func `each function after a struct of its name is an error, though it overloads another`() {

@@ -39,6 +39,11 @@ struct TypeResolver<Types: TypeLookup> {
         names.kind(of: copy name)
     }
 
+    /// The names that a type of the module has beside another of its types or a function, whose uses may mean either.
+    var contestedNames: Set<String> {
+        names.contested
+    }
+
     /// The prelude type called `name`, one of C's integer aliases among them, or nil where no prelude type has the
     /// name or a type or a function of the module shadows it.
     func preludeType(named name: borrowing String) -> RayoType? {
@@ -115,7 +120,7 @@ struct TypeResolver<Types: TypeLookup> {
     }
 
     /// The struct `owner`, which `Self`, written at `range`, names in its body, or nil after reporting `Self` outside
-    /// every type's body. A struct that can't be laid out names no type, as its name would.
+    /// every type's body. A struct that can't be laid out names no type.
     private func resolveSelf(
         insideBodyOf owner: borrowing StructID?,
         at range: borrowing SourceLocation,
@@ -127,8 +132,8 @@ struct TypeResolver<Types: TypeLookup> {
             return nil
         }
 
-        // It stands for the type's own name.
-        return resolve(named: owner.name, at: range, reporting: errors)
+        // It means that struct, whatever else has the struct's name. One that failed was reported there.
+        return types.hasFailed(owner) ? nil : .named(.structure(owner))
     }
 
     /// The array of `count` values of the type `element` names, which the source writes at `range`, or nil after

@@ -52,7 +52,7 @@ struct AssignmentChecker {
 
         // Beside a target that failed, the value reports only its own mistakes.
         guard let type = copy type else {
-            reportMistakes(in: value, at: position)
+            expressions.reportMistakes(in: value, at: position)
             return nil
         }
 
@@ -62,38 +62,6 @@ struct AssignmentChecker {
             expressions.settled(value, expecting: Expectation(type, at: position))
         } else {
             expressions.settled(value, toward: type, at: position)
-        }
-    }
-
-    /// Reports the mistakes that `value` has whatever type its target would have given it, where the target failed.
-    private func reportMistakes(in value: borrowing CheckedValue, at position: borrowing Position) {
-        // A value that waits for the target's type isn't settled to one of its own, which might not be the target's.
-        if case .waiting(let waiting) = copy value, waitsForType(waiting) {
-            waiting.reportErrors(by: expressions)
-            return
-        }
-
-        // Any other has a type already, so its position says whether it takes the value, as it refuses a bare place.
-        _ = expressions.settled(copy value, toward: nil, at: copy position)
-    }
-
-    /// Whether `value` waits for its target to give it a type, as a case written by shorthand or an array literal does.
-    private func waitsForType(_ value: borrowing WaitingValue) -> Bool {
-        switch copy value {
-        case .numberLiteral,
-            .operation,
-            .arrayLiteral,
-            .implicitMember:
-            true
-        case .missingResult,
-            .barePlace,
-            .lentPlace,
-            .mutablyLentPlace:
-            false
-
-        // Neither waits where the value that it ends in has a type.
-        case .block, .branched:
-            value.type == nil
         }
     }
 

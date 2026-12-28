@@ -27,7 +27,7 @@ struct BodyChecker {
             errors: copy errors,
             names: names,
             reachability: Reachability(target: functions.module.target),
-            jumps: JumpTargets(result: signature.result.type),
+            jumps: JumpTargets(result: signature.result),
             unsafeOperations: UnsafeOperations(),
             enclosingUnsafe: nil,
         )
@@ -103,9 +103,26 @@ struct BodyChecker {
 
     /// Checks `expr` as the value the function returns.
     func returned(_ expr: Expr) -> CheckedExpr? {
-        // A function whose result type isn't known takes any value: its body gives the type, or its written type
-        // failed and was reported.
-        expressions.check(expr, expecting: jumps.result, at: .returned)
+        switch jumps.result {
+        case .type(let type),
+            .tooLargeForStack(let type):
+            expressions.check(expr, expecting: type, at: .returned)
+        // The value gives the function its result type, so it settles to one of its own.
+        case .givenByBody:
+            expressions.check(expr, at: .returned)
+        case .failed:
+            returnedAsFailedType(expr)
+        }
+    }
+
+    /// Reports the mistakes in `expr`, which a function returns whose written result type failed. The type was reported
+    /// there, and leaves the value none to settle to.
+    private func returnedAsFailedType(_ expr: borrowing Expr) -> CheckedExpr? {
+        errors.taint()
+        if let value = expressions.value(of: copy expr) {
+            expressions.reportMistakes(in: value, at: .returned)
+        }
+        return nil
     }
 
     /// Checks `statement`, giving a checked statement for each binding of a declaration, those `checkStaticIf` gives
@@ -253,7 +270,7 @@ struct BodyChecker {
     /// Checks a `return` without a value, reporting it in a function that returns a value.
     private func checkEmptyReturn(at range: SourceLocation) -> CheckedStmt? {
         // A Void function, or one whose result type isn't known, may return without a value.
-        guard let result = jumps.result, result != .void else {
+        guard let result = jumps.result.type, result != .void else {
             return .returnStmt(nil)
         }
         errors.report(.missingReturnValue(type: expressions.typeName(of: result)), at: range)

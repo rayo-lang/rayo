@@ -28,7 +28,7 @@ struct DeclaredTypes {
         topLevel = TopLevelDeclarations(of: module.files.flatMap(\.items), for: copy target, reporting: errors)
 
         // Kept declarations come first, so they give a name its kind before a declaration in a failed `static if` does.
-        let names = TopLevelNames(of: topLevel.kept + topLevel.unresolved)
+        let names = TopLevelNames(of: topLevel.kept, besides: topLevel.unresolved)
 
         // Declare the types' names, numbered after the prelude's types.
         let nameChecker = TypeNameChecker(

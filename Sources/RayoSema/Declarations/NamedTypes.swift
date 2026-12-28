@@ -82,13 +82,14 @@ extension NamedTypes: TypeLookup {
         names.type(named: name)
     }
 
-    /// Whether the type called `name` failed to parse, or can't be laid out.
+    /// Whether the declaration of `name` failed, as a second one of it does, or the type called so can't be laid out.
     func hasFailed(named name: borrowing String) -> Bool {
-        if let id = names.id(named: name) {
-            unlaidOut.contains(id)
-        } else {
-            names.hasFailed(named: name)
-        }
+        names.hasFailed(named: name) || names.id(named: name).map { unlaidOut.contains($0) } ?? false
+    }
+
+    /// Whether the struct or enum `id` can't be laid out, and so has no values.
+    func hasFailed(_ id: borrowing StructID) -> Bool {
+        unlaidOut.contains(.structure(copy id))
     }
 
     func isRefused(_ name: borrowing String, inBodyOf owner: borrowing TypeID) -> Bool {

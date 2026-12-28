@@ -144,11 +144,26 @@ final class NameScopes {
         }
 
         // Find the module's type or the prelude's, unless a nearer declaration has the name.
-        guard entries[name] == nil, instanceField(named: name) == nil, staticMatch(for: name) == nil,
-              case .type(let type)? = moduleMatch(for: name, use: .ordinary) else {
+        guard !isDeclaredInBodyOrType(name), case .type(let type)? = moduleMatch(for: name, use: .ordinary) else {
             return nil
         }
         return type
+    }
+
+    /// Whether a bare or parenthesized name is one of the module's whose declaration failed, which was reported there.
+    func isFailedName(_ expression: borrowing Expr) -> Bool {
+        // Look only for a name that no nearer declaration has.
+        guard let name = expression.unparenthesized.unqualifiedName?.text, !isDeclaredInBodyOrType(name) else {
+            return false
+        }
+
+        // Find what the module declares of the name.
+        return moduleMatch(for: name, use: .ordinary)?.reachesFailedDeclaration ?? false
+    }
+
+    /// Whether a use of `name` that calls nothing finds it in the body, or in the body's struct, before the module.
+    private func isDeclaredInBodyOrType(_ name: borrowing String) -> Bool {
+        entries[copy name] != nil || instanceField(named: name) != nil || staticMatch(for: name) != nil
     }
 
     /// The struct that `Self`, written at `range`, names: the one whose body declares the function. Outside every
@@ -382,8 +397,8 @@ final class NameScopes {
         let functionMatch = match(declaredFunctions, unlessFailed: declarations.hasFailedFunction(named: name))
         let typeMatch = match(declaredType, unlessFailed: declarations.types.hasFailed(named: name))
 
-        // A call finds the functions, so a function whose name a type took still answers its calls; any other use
-        // finds the type first where the type declares the name first.
+        // Both have the name only where a `static if` that failed declares one of them, or where the two contest the
+        // name, and both fail. A call finds the functions first, and any other use the kind the name belongs to.
         let findsTypeFirst = use == .ordinary && module.declarations.kind(of: name) == .type
         let moduleMatch = findsTypeFirst ? typeMatch ?? functionMatch : functionMatch ?? typeMatch
         return moduleMatch ?? declarations.preludeType(named: name).map(NameMatch.type)

@@ -60,6 +60,40 @@ struct TaintTests {
         #expect(program.withBodies == ["main()", "clean()", "callsTainted()"])
     }
 
+    @Test func `a use of a name declared twice taints its body, and each function declared so keeps its own`() {
+        let program = checked("""
+            func main() {
+                let s = S(n: 1)
+                usesType()
+                usesFunction()
+                usesStatic()
+                usesMethod(&s)
+                usesNone(&s)
+            }
+            struct A(var a: Int)
+            enum A { case x }
+            struct S(var n: Int) {
+                static func make() -> Int { 1 }
+                static func make() -> Bool { true }
+                func read() -> Int { n }
+                func read() -> Bool { true }
+            }
+            func twice() -> Int { 1 }
+            func twice() -> Bool { true }
+            func usesType() { _ = A(a: 1) }
+            func usesFunction() { _ = twice() }
+            func usesStatic() { _ = S.make() }
+            func usesMethod(_ s: &S) { _ = s.read() }
+            func usesNone(_ s: &S) { print(s.n) }
+            """)
+        let users = program.declared.filter { $0.hasPrefix("uses") }
+        #expect(users == ["usesType()", "usesFunction()", "usesStatic()", "usesMethod(_: &S)", "usesNone(_: &S)"])
+        #expect(program.withBodies == [
+            "main()", "S.make()", "S.make()", "S.read(self: &S)", "S.read(self: &S)", "twice()", "twice()",
+            "usesNone(_: &S)",
+        ])
+    }
+
     @Test func `an error that leaves a body's meaning whole taints nothing, unless what it is in fails`() {
         let program = checked("""
             func main() {

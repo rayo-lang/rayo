@@ -12,6 +12,9 @@ protocol TypeLookup {
     /// Whether the declaration of the type called `name` failed, so that its uses report nothing more.
     func hasFailed(named name: borrowing String) -> Bool
 
+    /// Whether the declaration of the struct or enum `id` itself failed, whatever else has its name.
+    func hasFailed(_ id: borrowing StructID) -> Bool
+
     /// Whether the body of the type `owner` declares a type called `name`, which it can't hold, so that the uses of the
     /// name in that body report nothing more.
     func isRefused(_ name: borrowing String, inBodyOf owner: borrowing TypeID) -> Bool

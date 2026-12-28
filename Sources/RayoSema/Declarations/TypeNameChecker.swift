@@ -18,7 +18,8 @@ struct TypeNameChecker {
     ///
     /// A type whose name is `_` or another type's is reported, and gets no ID. A type whose name belongs to the
     /// module's functions is reported, and still declared. A type whose declaration failed to parse after its name
-    /// takes the name, so its uses find it, and gets no ID.
+    /// takes the name, and gets no ID. The uses of a name that failed to parse, or that another declaration has too,
+    /// report nothing more.
     func declare(
         _ topLevel: borrowing TopLevelDeclarations,
     ) -> (types: TypeNames, ids: [TypeID?]) {
@@ -47,9 +48,14 @@ struct TypeNameChecker {
                 types.declare(name, as: id)
                 refuseTypes(inBodyOf: declaration, as: id, in: &types)
             } else {
-                types.declareUnparsed(name)
+                types.declareFailed(name)
             }
             ids.append(id)
+        }
+
+        // A use of a name that another declaration has too might mean that one.
+        for name in names.contested {
+            types.declareFailed(name)
         }
 
         // A type of a `static if` that failed is one whose uses report nothing more, unless a type the target keeps
@@ -58,7 +64,7 @@ struct TypeNameChecker {
             guard let name = declaration.name, !types.isDeclared(name) else {
                 continue
             }
-            types.declareUnparsed(name)
+            types.declareFailed(name)
         }
         return (types, ids)
     }
@@ -96,8 +102,7 @@ struct TypeNameChecker {
             return false
         }
 
-        // The type takes the name even when it belongs to functions: a type is looked up apart from a function, so
-        // the type's uses still find it, and raise no error of their own.
+        // The type takes the name even when it belongs to functions, so that its body is still checked.
         if names.kind(of: name) == .functions {
             errors.report(.alreadyDeclared(name: name), at: copy range)
         }

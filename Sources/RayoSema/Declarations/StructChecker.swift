@@ -254,7 +254,7 @@ struct StructChecker {
         declaredIn id: borrowing StructID?,
     ) -> RayoType? {
         // Resolve the written type, which must hold a value.
-        let type = resolver.resolve(copy written, insideBodyOf: copy id, reporting: errors)
+        let type = resolve(written, heldBy: id)
         guard type != .void else {
             let code = ErrorCode.voidField(name: copy name, type: resolver.typeName(of: .void))
             errors.report(code, at: written.location)
@@ -307,12 +307,30 @@ struct StructChecker {
         }
 
         // Resolve the written type, which must hold a value, as Void doesn't.
-        let type = resolver.resolve(written, insideBodyOf: copy id, reporting: errors)
+        let type = resolve(written, heldBy: id)
         guard type != .void else {
             errors.report(.voidField(name: field.name, type: resolver.typeName(of: .void)), at: written.location)
             return nil
         }
         return type
+    }
+
+    /// The type that `written` names for a value that the type `id` holds, or nil where it isn't known, or after
+    /// reporting one that names no type.
+    private func resolve(_ written: borrowing TypeExpr, heldBy id: borrowing StructID?) -> RayoType? {
+        // A type that couldn't take its name was reported there, and has no ID for its `Self` to find.
+        guard let id = copy id else {
+            guard written.innermostName != Keyword.Self.rawValue else {
+                return nil
+            }
+            return resolver.resolve(written, insideBodyOf: nil, reporting: errors)
+        }
+
+        // A type that points to a value of its own name points to itself, as a list's node does, even where another
+        // declaration has the name. One that holds such a value can't mean itself, so its name finds what it can.
+        let isOwn = !resolver.types.isRefused(id.name, inBodyOf: .structure(id))
+        let held = isOwn ? written.namingSelfInPointees(for: id.name) : copy written
+        return resolver.resolve(held, insideBodyOf: id, reporting: errors)
     }
 
     /// The place of the type `id` among the module's types, which is negative for one of the prelude's.
