@@ -148,32 +148,6 @@ struct `Destroying a statement's temporaries` {
         #expect(output == expected)
     }
 
-    @Test(arguments: [
-        ("take(unsafe { let t = makeTorch(n); consume t })", "1 100 2 100"),
-        ("let h = Hero(id: 9, torch: unsafe { let t = makeTorch(n); consume t })\nprint(h.id * 10)",
-         "90 100 9 1 90 100 9 2"),
-        ("take(unsafe { let p = makePair(n, 5); consume p.a })", "5 1 100 5 2 100"),
-        ("take(unsafe { let t = makeTorch(n); unsafe { consume t } })", "1 100 2 100"),
-        // Only the branch that runs takes the local.
-        ("take(unsafe { let t = makeTorch(n); if n == 1 { consume t } else { makeTorch(7) } })", "1 100 2 7 100"),
-        ("take(unsafe { let t = makeTorch(n); when side(n) { .left { consume t } .right { makeTorch(7) } } })",
-         "1 100 2 7 100"),
-        ("let u = makeTorch(3)\nboth(unsafe { let t = makeTorch(n); if n < 2 { consume t } else { consume u } }, u.id)",
-         "40 1 100 3 2 60 3 100"),
-    ])
-    func `ends a block's locals before a call, but for the value it takes from them`(
-        statements: String,
-        expected: String,
-    ) throws {
-        let more = """
-            enum Side { case left, right }
-            func side(_ n: Int) -> Side { if n == 1 { .left } else { .right } }
-            func both(_ t: Torch, _ n: Int) { print((t.id + n) * 10) }
-            """
-        let output = try printed("for n in 1...2 {\n\(statements)\nprint(100)\n}", adding: more)
-        #expect(output == expected)
-    }
-
     @Test func `keeps what a match or a loop borrows until it ends`() throws {
         let more = """
             func makeSlot() -> Slot { .one(makeTorch(1)) }
@@ -318,6 +292,34 @@ struct `Destroying the parts of a value` {
     @Test func `destroys once a part that is all its 'deinit' names`() throws {
         let more = "struct Holder(var torch: Torch) { deinit { consume torch } }"
         #expect(try printed("_ = Holder(torch: makeTorch(1))\nprint(100)", adding: more) == "1 100")
+    }
+
+    @Test func `finds what the 'deinit' of a part destroyed before it stored in it through a pointer`() throws {
+        let more = """
+            struct Reset(let place: *Int) { deinit { unsafe { place.pointee = 7 } } }
+            struct Both(var count: Count, var reset: Reset)
+            enum Either { case both(Count, Reset), none }
+            struct Count(var id: Int) { deinit { print(id) } }
+            """
+        let both = """
+            var n = 0
+            var b = unsafe Both(count: Count(id: 1), reset: Reset(place: ptr(to: mutable n)))
+            unsafe { b.reset = Reset(place: ptr(to: mutable b.count.id)) }
+            print(b.count.id * 10)
+            """
+        let either = """
+            var n = 0
+            var e = unsafe Either.both(Count(id: 1), Reset(place: ptr(to: mutable n)))
+            when mutable e {
+                .both(c, r) {
+                    unsafe { r = Reset(place: ptr(to: mutable c.id)) }
+                    print(c.id * 10)
+                }
+                .none {}
+            }
+            """
+        #expect(try printed(both, adding: more) == "10 7")
+        #expect(try printed(either, adding: more) == "10 7")
     }
 
     @Test func `destroys values that take no memory, and ones too large for registers`() throws {

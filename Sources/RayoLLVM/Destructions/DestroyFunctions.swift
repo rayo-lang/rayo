@@ -40,17 +40,13 @@ struct DestroyFunctions {
         }
     }
 
-    /// The parameter of the function that destroys a value of `type`: the place that holds the value.
-    static func parameter(for type: consuming RayoType) -> FunctionParameter {
-        FunctionParameter(label: "self", convention: .mutable, type: type)
-    }
-
-    /// The declaration of the function that destroys a value of `type`.
+    /// The declaration of the function that destroys a value of `type`, whose one parameter is the place that holds
+    /// the value.
     func declaration(destroying type: consuming RayoType) -> FunctionDeclaration {
         FunctionDeclaration(
             ownName: Mangler.destroyName,
             module: module,
-            parameters: [Self.parameter(for: type)],
+            parameters: [FunctionParameter(label: "self", convention: .mutable, type: type)],
             result: .void,
             kind: .written,
             owner: .module,
