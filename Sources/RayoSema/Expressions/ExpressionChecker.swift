@@ -14,8 +14,11 @@ struct ExpressionChecker {
     let reachability: Reachability
     /// Where a `return`, a `break` and a `continue` in the code being checked leave for.
     let jumps: JumpTargets
-    /// Whether the code being checked lies inside `unsafe`, which an operation the compiler can't check needs.
-    let isInsideUnsafe: Bool
+    /// The operations in the body that only `unsafe` code may run, as far as it has been checked.
+    let unsafeOperations: UnsafeOperations
+    /// The innermost `unsafe` around the code being checked, which an operation the compiler can't check needs, or nil
+    /// where the code lies in none.
+    let enclosingUnsafe: SourceLocation?
 
     /// The module that declares the function whose body is being checked.
     var module: DeclaredModule {
@@ -30,26 +33,31 @@ struct ExpressionChecker {
             names: names,
             reachability: reachability,
             jumps: jumps.insideLoop,
-            isInsideUnsafe: isInsideUnsafe,
+            unsafeOperations: unsafeOperations,
+            enclosingUnsafe: enclosingUnsafe,
         )
     }
 
-    /// A checker of the expressions inside an `unsafe` block, or after `unsafe`, that the code being checked holds.
-    var insideUnsafe: ExpressionChecker {
+    /// A checker of the expressions inside the `unsafe` block, or after the `unsafe`, that the code being checked holds
+    /// at `range`.
+    func insideUnsafe(at range: consuming SourceLocation) -> ExpressionChecker {
         ExpressionChecker(
             functions: functions,
             errors: errors,
             names: names,
             reachability: reachability,
             jumps: jumps,
-            isInsideUnsafe: true,
+            unsafeOperations: unsafeOperations,
+            enclosingUnsafe: range,
         )
     }
 
-    /// Reports `operation`, which the source writes at `range`, where it lies outside `unsafe`. The code keeps its
-    /// meaning, so the stages after checking still report what they find in it.
+    /// Notes `operation`, which the source writes at `range` and which only `unsafe` code may run, and reports it where
+    /// it lies in no `unsafe`. The code keeps its meaning, so the stages after checking still report what they find in
+    /// it.
     func requireUnsafe(for operation: String, at range: SourceLocation) {
-        if !isInsideUnsafe {
+        unsafeOperations.note(at: range, in: enclosingUnsafe)
+        if enclosingUnsafe == nil {
             errors.reportKeepingMeaning(.needsUnsafe(operation: operation), at: range)
         }
     }
@@ -178,7 +186,7 @@ struct ExpressionChecker {
 
         // An `unsafe` block used for its value gives the value of the expression it ends in.
         case .unsafeBlock(let unsafeBlock):
-            UnsafeBlockChecker(expressions: insideUnsafe).value(of: unsafeBlock.block, in: expr.location) {
+            UnsafeBlockChecker(expressions: self).value(of: unsafeBlock.block, in: expr.location) {
                 $0.value(of: $1)
             }
 
@@ -287,7 +295,7 @@ struct ExpressionChecker {
         case .unsafe(let operand):
             unsafeValue(of: operand, in: expr.location) { $0.addressedValue(of: $1) }
         case .unsafeBlock(let unsafeBlock):
-            UnsafeBlockChecker(expressions: insideUnsafe).value(of: unsafeBlock.block, in: expr.location) {
+            UnsafeBlockChecker(expressions: self).value(of: unsafeBlock.block, in: expr.location) {
                 $0.addressedValue(of: $1)
             }
         default:
@@ -302,7 +310,9 @@ struct ExpressionChecker {
         in range: SourceLocation,
         checking check: (ExpressionChecker, Expr) -> CheckedValue?,
     ) -> CheckedValue? {
-        check(insideUnsafe, operand).map { .waiting(.block(BlockValue(statements: [], value: $0, range: range))) }
+        check(insideUnsafe(at: range), operand).map {
+            .waiting(.block(BlockValue(statements: [], value: $0, range: range)))
+        }
     }
 
     /// `mutable lent`, written at `range`, waiting for its position. A `&` as `lent` is reported, since the reference

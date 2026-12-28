@@ -28,7 +28,8 @@ struct BodyChecker {
             names: names,
             reachability: Reachability(target: functions.module.target),
             jumps: JumpTargets(result: signature.result.type),
-            isInsideUnsafe: false
+            unsafeOperations: UnsafeOperations(),
+            enclosingUnsafe: nil,
         )
         self.init(expressions: expressions)
 
@@ -153,7 +154,7 @@ struct BodyChecker {
 
         // An `unsafe` block runs its statements where it stands, in a scope of their own.
         if case .unsafeBlock(let unsafeBlock) = expr.kind {
-            let body = BodyChecker(expressions: expressions.insideUnsafe)
+            let body = BodyChecker(expressions: expressions.insideUnsafe(at: expr.location))
             return .scope(body.check(unsafeBlock.block))
         }
 

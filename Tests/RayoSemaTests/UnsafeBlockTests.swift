@@ -82,8 +82,8 @@ struct UnsafeBlockTests {
         ("var x = 1\nprint(x)\nunsafe x = 5", "unsafe x"),
         ("var a = 1\ngrow(mutable unsafe a)\nprint(a)", "unsafe a"),
     ])
-    func `a change through 'unsafe' changes the value it gives, which is a temporary`(body: String, given: String) {
+    func `a change can't go through 'unsafe', which only reads the place it names`(body: String, reader: String) {
         let source = mainSource(body) + "\nfunc grow(_ x: mutable &Int) {}"
-        #expect(errors(source) == [.assignToTemporary(temporary: given)])
+        #expect(errors(source) == [.changeOfReadPlace(reader: reader, remedy: .withoutUnsafe)])
     }
 }

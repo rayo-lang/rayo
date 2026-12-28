@@ -37,7 +37,7 @@ extension ExpressionChecker {
         case .local(let local, let range):
             refusal(of: change, to: place, in: local).map { ChangeRefusal(error: $0, range: range) }
         case .temporary(let value):
-            refusal(of: change, toTemporary: value)
+            refusal(of: change, to: place.steps, inTemporary: value)
         // The place at a pointer's address may change, whatever holds the pointer.
         case .pointee:
             nil
@@ -117,14 +117,21 @@ extension ExpressionChecker {
         return .changeOfFieldInDeinit(field: field.name)
     }
 
-    /// Why code may not change `temporary` or a part of it as `change` says.
+    /// Why code may not change, as `change` says, the place that `steps` lead to in `temporary`.
     private func refusal(
         of change: borrowing PlaceChange,
-        toTemporary temporary: borrowing CheckedExpr,
+        to steps: borrowing [CheckedPlaceStep],
+        inTemporary temporary: borrowing CheckedExpr,
     ) -> ChangeRefusal {
         // An array's count is fixed by the array's type, whatever holds the array.
         if case .arrayCount(_, _, let nameRange) = temporary.kind {
             return ChangeRefusal(error: .changeOfCount, range: nameRange)
+        }
+
+        // A place that something else holds, on some path at least, doesn't end with the statement.
+        let named = EndedLocals(names: names).placesLeft(by: temporary)
+        if !named.isEmpty {
+            return refusal(of: change, to: steps, ofPlaces: named, readBy: temporary)
         }
 
         // Any other temporary ends with its statement, so a change does nothing, and an address would outlive it.
@@ -133,5 +140,53 @@ extension ExpressionChecker {
             error: change == .address ? .addressOfTemporary(temporary: text) : .assignToTemporary(temporary: text),
             range: temporary.range,
         )
+    }
+
+    /// Why code may not change, as `change` says, the place that `steps` lead to from the one that `reader`, the value
+    /// of an `unsafe` block or of a branch, names: one of `places`, by the path that the code takes.
+    private func refusal(
+        of change: borrowing PlaceChange,
+        to steps: borrowing [CheckedPlaceStep],
+        ofPlaces places: borrowing [CheckedPlace],
+        readBy reader: borrowing CheckedExpr,
+    ) -> ChangeRefusal {
+        // A place that couldn't change where the reader names it either has a reason of its own.
+        let changed = places.map { [steps = copy steps] in CheckedPlace(root: $0.root, steps: $0.steps + steps) }
+        for place in changed {
+            if let refusal = refusal(of: change, to: place) {
+                return refusal
+            }
+        }
+
+        // Code that runs before the reader names the place, or that chooses it, has to stay before the change. Any
+        // other reader names one place, whose change takes the `unsafe` around it only where something in it needs one.
+        let needsUnsafe = enclosingUnsafe == nil && zip(places, changed).contains { named, changed in
+            unsafeOperations.needsUnsafe(at: changed.range, withoutThoseAround: named.range)
+        }
+        let around: ReadPlaceRemedy = change == .store ? .unsafeStatement : .unsafeCall
+        let remedy = reader.remedyInside ?? (needsUnsafe ? around : .withoutUnsafe)
+
+        // Name the reader, which the change goes through.
+        return ChangeRefusal(
+            error: .changeOfReadPlace(reader: module.diagnosticText(at: reader.range), remedy: remedy),
+            range: reader.range,
+        )
+    }
+}
+
+private extension CheckedExpr {
+    /// The change inside the branch, or inside the block that runs statements first, that names the place the value
+    /// gives. Nil where the source writes the place alone, with nothing but `unsafe` around it.
+    var remedyInside: ReadPlaceRemedy? {
+        switch kind {
+        case .if,
+            .match:
+            .insideBranch
+        // A branch at the block's end lies in the block too.
+        case .block(_, let value):
+            value?.remedyInside ?? .insideBlock
+        default:
+            nil
+        }
     }
 }
