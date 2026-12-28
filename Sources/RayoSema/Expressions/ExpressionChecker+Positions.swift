@@ -107,8 +107,8 @@ extension ExpressionChecker {
 
         // Report the move with what keeps the part.
         let error: ErrorCode = switch keeper {
-        case .deinitOf(let type):
-            .moveOutOfDestroyed(part: part, type: type.name, remedy: remedy)
+        case .deinitOf(let keeping):
+            .moveOutOfDestroyed(part: part, type: keeping.name, remedy: remedy)
         case .array:
             .moveFromElement(part: ElementPart(.named(part), of: nil), remedy: remedy)
         }

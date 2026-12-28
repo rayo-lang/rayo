@@ -5,7 +5,8 @@ public struct ElementPart: Sendable, Hashable, CustomStringConvertible {
     public enum Taken: Sendable, Hashable {
         /// The whole element.
         case element
-        /// A part inside the element, as the source writes it from the element, such as `stats.hp` or `slots[0]`.
+        /// A part inside the element, as the source writes it from the element, such as `stats.hp` or `slots[0]`, or
+        /// from the name that a `when` or a `for` gives a part of it.
         case named(String)
         /// A part inside the element that the source can't write from the element: an element of the element, or a
         /// part that an index known only when the program runs leads to.

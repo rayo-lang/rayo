@@ -162,6 +162,8 @@ private let rooms = """
     func makeHouse() -> House { House(lamp: .dark, torches: [Torch(id: 1), Torch(id: 2)]) }
     func makeStreet() -> Street { Street(house: makeHouse()) }
     func makeLamps() -> [2 of Lamp] { [.dark, .dark] }
+    struct Barn(var racks: [2 of [2 of Torch]]) { deinit { print(2) } }
+    func makeBarn() -> Barn { Barn(racks: makeRacks()) }
     func makeRacks() -> [2 of [2 of Torch]] { [[Torch(id: 1), Torch(id: 2)], [Torch(id: 3), Torch(id: 4)]] }
     func take(_ torch: Torch) { consume torch }
     func use(_ name: Name) { print(name.first) }
@@ -231,16 +233,18 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
     }
 
     @Test(arguments: [
-        ("when makeLamps()[0] { .lit(t) { t.id = 1 } else {} }", "t"),
-        ("when makeLamps()[0] { .lit(t) { change(mutable t) } else {} }", "t"),
-        ("when makeLamps()[0] { .lit(t) { t = Torch(id: 2) } else {} }", "t"),
-        ("when makeLamps()[0] { .numbered(n) { n += 1 } else {} }", "n"),
-        ("for t in makeRacks()[0] { t.id = 1 }", "t"),
+        ("when makeLamps()[0] { .lit(t) { t.id = 1 } else {} }", "t", "makeLamps()"),
+        ("when makeLamps()[0] { .lit(t) { change(mutable t) } else {} }", "t", "makeLamps()"),
+        ("when makeLamps()[0] { .lit(t) { t = Torch(id: 2) } else {} }", "t", "makeLamps()"),
+        ("when makeLamps()[0] { .numbered(n) { n += 1 } else {} }", "n", "makeLamps()"),
+        ("for t in makeRacks()[0] { t.id = 1 }", "t", "makeRacks()"),
+        // The array can't be stored without the value around it, whose 'deinit' needs it.
+        ("for t in makeBarn().racks[0] { t.id = 1 }", "t", "makeBarn()"),
     ])
-    func `can't be changed through its name where an array keeps it`(body: String, name: String) {
+    func `can't be changed through its name where an array keeps it`(body: String, name: String, temporary: String) {
         #expect(messages(inFunction: body) == [
-            "E0454: '\(name)' can't change, since it names a part of a temporary array; "
-                + "store the array in a 'var' first",
+            "E0454: '\(name)' can't change, since it's part of '\(temporary)', which is dropped right after; "
+                + "store that in a 'var'",
         ])
     }
 

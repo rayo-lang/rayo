@@ -709,9 +709,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(
         454,
         error:
-        "'{name}' can't change, since it names a part of a temporary array; store the array in a 'var' first"
+        "'{name}' can't change, since it's part of '{temporary}', which is dropped right after; store that in a 'var'"
     )
-    case changeOfPartOfTemporaryArray(name: String)
+    case changeOfPartOfTemporary(name: String, temporary: String)
 
     // MARK: Ownership
 

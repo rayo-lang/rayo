@@ -72,8 +72,8 @@ extension ExpressionChecker {
         switch names.keeper(ofPartIn: local) {
         case .deinitOf(let type)?:
             return .changeOfKeptPart(name: name, type: type.name)
-        case .array?:
-            return .changeOfPartOfTemporaryArray(name: name)
+        case .array(let temporary)?:
+            return .changeOfPartOfTemporary(name: name, temporary: temporary)
         case nil:
             break
         }

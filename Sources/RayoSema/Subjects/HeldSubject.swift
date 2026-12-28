@@ -52,6 +52,6 @@ struct SharedSubject {
 enum SubjectKeeper {
     /// The `deinit` of the type, which needs the whole value.
     case deinitOf(StructID)
-    /// The array that the subject is an element of.
-    case array
+    /// An array that the subject lies in an element of. `temporary`, as the source writes it, is the array or holds it.
+    case array(temporary: String)
 }
