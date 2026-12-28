@@ -51,16 +51,19 @@ public struct MoveSource {
         }
     }
 
-    /// What a statement writes before the place to drop the value it holds, whose type is implicitly copyable or not
-    /// as `isImplicitlyCopyable` says.
-    public func dropMark(isImplicitlyCopyable: borrowing Bool) -> DropMark {
+    /// What a statement writes before the place to drop the value it holds, which code may copy as `copyability` says,
+    /// or nil where code can neither copy the value nor move it out of the place.
+    public func dropMark(ofValueCopied copyability: borrowing Copyability) -> DropMark? {
         // `_ =` takes an implicitly copyable value bare, since it copies it, and a value in a temporary, which dies
         // with its statement.
-        guard !isImplicitlyCopyable, holder != .temporary else {
+        guard copyability != .implicit, holder != .temporary else {
             return .bare
         }
 
         // Any other value is moved where code may move it out of the place, and copied where it can't.
-        return allowsMove ? .consume : .copy
+        guard !allowsMove else {
+            return .consume
+        }
+        return copyability == .moveOnly ? nil : .copy
     }
 }

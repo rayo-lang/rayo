@@ -64,7 +64,7 @@ extension ExpressionChecker {
         // Name the place and its type for an error, only where one asks.
         let (range, type) = (place.range, copy type)
         return GivenPlace(
-            isImplicitlyCopyable: module.declarations.types.isImplicitlyCopyable(type),
+            copyability: module.declarations.types.copyability(of: type),
             holdsEnum: module.declarations.types.enumeration(type) != nil,
             source: moveSource(of: place),
             spelling: { module.diagnosticText(at: range) },
@@ -105,8 +105,9 @@ extension ExpressionChecker {
         }
     }
 
-    /// What a statement writes before `value`, which no code uses, to drop it.
-    func dropMark(of value: borrowing CheckedExpr) -> DropMark {
+    /// What a statement writes before `value`, which no code uses, to drop it, or nil where it lies in a place that
+    /// code can neither copy it from nor move it out of.
+    func dropMark(of value: borrowing CheckedExpr) -> DropMark? {
         // `_ =` takes a value that no place holds as it stands. An `if` that ends in places is dropped as it stands
         // too, since `consume` and `copy` take a place, and `_ =` names the mark each branch needs.
         guard case .place(let place, _) = value.kind else {
@@ -114,8 +115,18 @@ extension ExpressionChecker {
         }
 
         // A place needs the mark that fits what holds it.
-        let isImplicitlyCopyable = module.declarations.types.isImplicitlyCopyable(value.type)
-        return moveSource(of: place).dropMark(isImplicitlyCopyable: isImplicitlyCopyable)
+        let copyability = module.declarations.types.copyability(of: value.type)
+        return moveSource(of: place).dropMark(ofValueCopied: copyability)
+    }
+
+    /// Reports a copy at `range` of a value of `type`, where the type is move-only, naming what makes it so.
+    func requireCopyable(_ type: borrowing RayoType, copiedAt range: borrowing SourceLocation) {
+        // A copyable type has no part to blame.
+        guard let part = module.declarations.types.moveOnlyPart(of: type) else {
+            return
+        }
+        let cause = MoveOnlyCause(path: part.path, type: typeName(of: .named(.structure(part.type))))
+        errors.report(.copyOfMoveOnly(type: typeName(of: copy type), cause: cause), at: copy range)
     }
 
     /// `lent`, a `&` of a place, as it stands where a position expects what `expected` names. The argument of a

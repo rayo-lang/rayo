@@ -1,0 +1,29 @@
+struct Ticket: ~Copyable {
+  let seat: Int
+}
+
+enum Seal: ~Copyable [tag UInt8] {
+  case 0 whole
+  case 1 broken
+}
+
+struct Hand {
+  var ticket: Ticket
+  var seal: Seal
+}
+
+main "main.main()"
+
+init "main.Ticket(seat: Int)"(seat: Int) -> Ticket
+
+case "main.Seal.whole()"() -> Seal
+
+init "main.Hand(ticket: Ticket, seal: Seal)"(ticket: Ticket, seal: Seal) -> Hand
+
+func "main.main()"() -> Void {
+  expression
+    call "main.Hand(ticket: Ticket, seal: Seal)": Hand @4:19-4:62
+      call "main.Ticket(seat: Int)": Ticket @4:32-4:47
+        integer 1: Int @4:45-4:46
+      call "main.Seal.whole()": Seal @4:55-4:61
+}

@@ -87,6 +87,7 @@ public enum Punct: String, Sendable, CaseIterable {
     case colon = ":"
     case semicolon = ";"
     case bang = "!"
+    case tilde = "~"
     case dot = "."
     case ampersand = "&"
 

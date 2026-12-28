@@ -298,7 +298,7 @@ extension Parser {
     private mutating func parseStruct() throws(DeclarationFailure) -> StructDecl {
         // Read the header, or as much of it as parses.
         advance()
-        let (name, fields) = parseStructHeader()
+        let header = parseStructHeader()
 
         // A struct may leave its body out. A body that fails is reported, and kept as none.
         let members: [Declaration]? = if current.isPunct(.lbrace) {
@@ -308,36 +308,63 @@ extension Parser {
         }
 
         // A struct with any part that failed keeps only its name.
-        guard let name, let fields, let members else {
-            throw DeclarationFailure(declaration: FailedDecl(identifier: name, kind: .type))
+        guard let name = header.name,
+              let fields = header.fields,
+              let conformances = header.conformances,
+              let members else {
+            throw DeclarationFailure(declaration: FailedDecl(identifier: header.name, kind: .type))
         }
         return StructDecl(
             identifier: name,
-            fields: consume fields,
+            fields: fields,
+            conformances: conformances,
             members: consume members,
         )
     }
 
-    /// Reads a struct's header, up to its body, and gives its name and fields, each nil where it failed. An error
-    /// outside a field skips the rest of the header, up to the `{` of a body.
-    private mutating func parseStructHeader() -> (name: Identifier?, fields: [FieldDecl]?) {
-        var name: Identifier?
+    /// Reads a struct's header, up to its body. An error outside a field skips the rest of the header, up to the `{`
+    /// of a body.
+    private mutating func parseStructHeader() -> StructHeader {
+        var header = StructHeader()
         do throws(ParseFailure) {
-            name = try expectIdentifier(else: ErrorCode.missingStructName)
-
-            // A struct may leave its fields out.
-            guard consume(.lparen) else {
-                return (name, [])
-            }
-            let fields = try parseParametersOrFields(ifUnclosed: ErrorCode.unclosedFields) {
-                parser throws(ParseFailure) in
-                try parser.parseField()
-            }
-            return (name, fields)
+            // A struct may leave its fields out, and lists protocols only where a `:` follows them.
+            header.name = try expectIdentifier(else: ErrorCode.missingStructName)
+            header.fields = consume(.lparen) ? try parseFields() : []
+            header.conformances = try parseConformances()
         } catch {
             skipHeader()
-            return (name, nil)
         }
+        return header
+    }
+
+    /// After the `(` of a struct's header: its fields and the `)`, or nil where a field failed.
+    private mutating func parseFields() throws(ParseFailure) -> [FieldDecl]? {
+        try parseParametersOrFields(ifUnclosed: ErrorCode.unclosedFields) { parser throws(ParseFailure) in
+            try parser.parseField()
+        }
+    }
+
+    /// `(':' conformance (',' conformance)*)?`: the protocols that a type's header lists, none where it has no `:`.
+    mutating func parseConformances() throws(ParseFailure) -> [Conformance] {
+        // The `:` comes after a struct's fields, or after an enum's name.
+        guard consume(.colon) else {
+            return []
+        }
+
+        // No bracket closes the list, so a comma always has a protocol after it.
+        var conformances: [Conformance] = []
+        repeat {
+            conformances.append(try parseConformance())
+        } while consume(.comma)
+        return conformances
+    }
+
+    /// `'~'? type`.
+    private mutating func parseConformance() throws(ParseFailure) -> Conformance {
+        let start = current.location
+        let isOptOut = consume(.tilde)
+        let type = try parseType()
+        return Conformance(isOptOut: isOptOut, type: consume type, location: location(from: start))
     }
 
     /// At the `{` of a struct's body: `'{' declarations '}'`, the body and its members.
@@ -390,6 +417,13 @@ private extension Token {
         }
         return FuncModifier.Kind(rawValue: keyword.rawValue)
     }
+}
+
+/// What the parser read of a struct's header, each part nil where it failed or an error before it hid it.
+private struct StructHeader {
+    var name: Identifier?
+    var fields: [FieldDecl]?
+    var conformances: [Conformance]?
 }
 
 /// What the parser read of a function's header, from its modifiers to its result type.

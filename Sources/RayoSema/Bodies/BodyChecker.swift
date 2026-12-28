@@ -267,10 +267,11 @@ struct BodyChecker {
 
         // A value that no code uses is a mistake, unless `_ =` drops it on purpose. The statement keeps a meaning all
         // the same: it drops the value it reads.
-        let unused = ErrorCode.unusedValue(
-            type: expressions.typeName(of: value.type),
-            drop: expressions.dropMark(of: value)
-        )
+        let unused: ErrorCode = if let drop = expressions.dropMark(of: value) {
+            .unusedValue(type: expressions.typeName(of: value.type), drop: drop)
+        } else {
+            .uselessPlace(place: expressions.module.diagnosticText(at: value.range))
+        }
         errors.reportKeepingMeaning(unused, at: value.range)
         return value
     }

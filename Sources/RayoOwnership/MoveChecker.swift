@@ -55,8 +55,9 @@ enum MoveChecker {
         in places: borrowing PlaceTypes,
     ) -> Diagnostic? {
         // A place that can give its value up allows the move.
+        let remedy: CopyRemedy = places.types.copyability(of: places.type(of: place)) == .moveOnly ? .none : .copy
         guard let root = places.namingLocal(of: place) else {
-            return Diagnostic(.moveFromPointee, at: range)
+            return Diagnostic(.moveFromPointee(remedy: remedy), at: range)
         }
 
         let source = MoveSource(holder: root.holder, liesInElement: place.steps.contains(where: \.isElement))
@@ -67,12 +68,12 @@ enum MoveChecker {
         // The error names an element by the array it lies in.
         if let innermost = place.steps.lastIndex(where: \.isElement) {
             let part = part(of: place, innermostElementAt: innermost, in: places)
-            return Diagnostic(.moveFromElement(part: part), at: range)
+            return Diagnostic(.moveFromElement(part: part, remedy: remedy), at: range)
         }
 
         // A place that a branch lends has no name here, since the source names it only in the branch.
         if case .temporaryReference = root {
-            return Diagnostic(.moveFromLentPlace, at: range)
+            return Diagnostic(.moveFromLentPlace(remedy: remedy), at: range)
         }
 
         // Any other place that can't give its value up lies in a local of the source that doesn't own its value.
@@ -82,24 +83,27 @@ enum MoveChecker {
 
         // The error names the whole local, or the part moved out of it as the source writes it.
         let part = place.steps.isEmpty ? nil : name
-        return Diagnostic(code(movingOutOf: local, of: kind, part: part), at: range)
+        return Diagnostic(code(movingOutOf: local, of: kind, part: part, remedy: remedy), at: range)
     }
 
     /// The error for a move out of the local `local` of `kind`, which doesn't own its value, or out of `part` of it
-    /// where that is given.
+    /// where that is given, which `remedy` ends.
     private static func code(
         movingOutOf local: consuming String,
         of kind: consuming LocalKind,
-        part: consuming String?
+        part: consuming String?,
+        remedy: consuming CopyRemedy,
     ) -> ErrorCode {
         switch kind {
         // A parameter that doesn't own its value can't give it up.
         case .parameter:
-            part.map { .moveFieldFromParameter(field: $0, parameter: local) } ?? .moveFromParameter(name: local)
+            part.map { .moveFieldFromParameter(field: $0, parameter: local, remedy: remedy) }
+                ?? .moveFromParameter(name: local, remedy: remedy)
         // A reference can never give up the value it refers to.
         case .refLet,
             .refVar:
-            part.map { .moveFieldFromReference(field: $0, local: local) } ?? .moveFromReference(name: local)
+            part.map { .moveFieldFromReference(field: $0, local: local, remedy: remedy) }
+                ?? .moveFromReference(name: local, remedy: remedy)
         case .let,
             .var,
             .ownedPart:

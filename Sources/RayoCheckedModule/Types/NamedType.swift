@@ -12,6 +12,16 @@ public enum NamedType: Equatable, Sendable {
         }
     }
 
+    /// Whether the type lists `~Copyable`, so its values are never copied, whatever they hold.
+    public var optsOutOfCopying: Bool {
+        switch self {
+        case .structure(let type):
+            type.optsOutOfCopying
+        case .enumeration(let type):
+            type.optsOutOfCopying
+        }
+    }
+
     /// The type of each value that a value of the type may hold: a struct's fields, or the payloads of all of an
     /// enum's cases.
     var heldTypes: [RayoType] {
