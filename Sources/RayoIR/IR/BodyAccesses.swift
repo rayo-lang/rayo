@@ -205,7 +205,8 @@ public struct BodyAccesses {
             .moveNext,
             .store,
             .begin,
-            .depend:
+            .depend,
+            .destroy:
             guard let place = effect.place else {
                 preconditionFailure("an effect on a place names it")
             }

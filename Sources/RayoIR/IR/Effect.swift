@@ -33,6 +33,9 @@ public enum Effect: Equatable, Sendable {
     /// Keeps in use the local, and the place it names where it is a reference. What each holds stays alive and counts
     /// as read, as a read would have it, but nothing reads it, so it may be missing or borrowed for change.
     case keepInUse(LocalID)
+    /// Destroys what the place holds, if anything, which then holds no value. The code that runs may read each part of
+    /// a value whose type declares a `deinit`, but a value that is only destroyed counts as unread.
+    case destroy(Place)
 
     /// The place the effect names: the one it reads, moves, stores to, begins an access to or makes depend on one.
     /// Nil for an effect that names only an access or a local, or none.
@@ -41,7 +44,8 @@ public enum Effect: Equatable, Sendable {
         case .read(let place, _),
             .move(let place, _),
             .moveNext(let place, _),
-            .depend(let place, _):
+            .depend(let place, _),
+            .destroy(let place):
             place
         case .store(let destination):
             destination.place

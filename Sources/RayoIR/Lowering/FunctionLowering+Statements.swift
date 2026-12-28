@@ -3,24 +3,28 @@ import RayoSource
 
 /// Lowers statements, the loops and jumps among them included.
 extension FunctionLowering {
-    /// Lowers `statements`, the whole of a block, in a scope of their own. Then computes `value`, where the block ends
-    /// in one, into `destination`.
+    /// Lowers `statements`, the whole of a block, whose locals end with the block. Computes `value`, where the block
+    /// ends in one, into `destination` before they do.
     mutating func lowerBlock(
         _ statements: borrowing [CheckedStmt],
         endingIn value: borrowing CheckedExpr? = nil,
         into destination: consuming Destination? = nil,
     ) {
-        openScope()
+        openScope(.block)
         lower(copy statements)
 
-        // The block may end in no value.
+        // The block may end in no value. One that it drops is a statement of its own.
         if let value = copy value {
-            compute(value, into: destination)
+            if destination == nil {
+                inScope(.statement) { $0.compute(value, into: nil) }
+            } else {
+                compute(value, into: destination)
+            }
         }
         closeScope()
     }
 
-    /// Lowers `statements` in the innermost scope.
+    /// Lowers `statements` in the innermost scope, which owns the values of the locals they declare.
     mutating func lower(_ statements: consuming [CheckedStmt]) {
         for statement in statements {
             lower(statement)
@@ -31,7 +35,7 @@ extension FunctionLowering {
         switch statement {
         // An expression statement, `_ =` included, computes its value and drops it.
         case .expression(let expr):
-            compute(expr, into: nil)
+            inScope(.statement) { $0.compute(expr, into: nil) }
 
         // A declaration starts its local's life.
         case .binding(let local, let range, let value):
@@ -39,19 +43,19 @@ extension FunctionLowering {
 
         // An assignment computes its value into its place.
         case .assign(let target, let value):
-            compute(value, into: Destination(place(of: target), at: target.range))
+            inScope(.statement) { $0.compute(value, into: Destination($0.place(of: target), at: target.range)) }
 
         // A compound assignment applies its operator to its place and the value.
         case .compoundAssign(let target, let op, let value):
-            lowerCompoundAssign(target, op, value)
+            inScope(.statement) { $0.lowerCompoundAssign(target, op, value) }
 
         // A `while` loops through blocks of its own.
         case .whileStmt(let condition, let alwaysHolds, let body):
             lowerWhile(condition, alwaysHolds: alwaysHolds, body)
 
-        // So does a `for`.
+        // So does a `for`, which keeps the temporaries of what it goes over until it ends.
         case .forStmt(let loop):
-            lowerFor(loop)
+            inScope(.statement) { $0.lowerFor(loop) }
 
         // A scope's statements run where it stands.
         case .scope(let statements):
@@ -96,29 +100,49 @@ extension FunctionLowering {
     }
 
     /// Starts the life of `local`, which the source declares at `range`, and stores `value` in it when there is one.
+    /// The innermost scope then owns the local's value.
     mutating func lowerDeclaration(
         of local: consuming LocalID,
         at range: consuming SourceLocation,
         givenBy value: consuming CheckedExpr?,
     ) {
+        declare(copy local, at: copy range, givenBy: value)
+        own(local, at: range)
+    }
+
+    /// Starts the life of `local`, which the source declares at `range`, and stores `value` in it when there is one, as
+    /// a statement of its own.
+    mutating func declare(
+        _ local: consuming LocalID,
+        at range: consuming SourceLocation,
+        givenBy value: consuming CheckedExpr?,
+    ) {
         // Declare the local.
         builder.declare(local)
+        if builder.isReference(local) {
+            noteDeclaration(of: local)
+        }
 
         // A local declared without a value holds none until it is assigned.
         guard let value else {
             return
         }
-        compute(value, into: Destination(Place(root: .local(local)), at: range))
+        let destination = Destination(Place(root: .local(local)), at: range)
+        inScope(.statement) { $0.compute(value, into: destination) }
     }
 
     /// Leaves the function with `value`, and every scope with it.
     private mutating func lowerReturn(_ value: consuming CheckedExpr?) {
         // Work the result out while every scope is still open.
+        openScope(.statement)
         let result = value.flatMap { returnedOperand(of: $0) }
 
         // End what the scopes hold, and return the value, which the caller takes.
         endHeldValues(downTo: 0)
         leave(with: .return(result.map { taking($0) }))
+
+        // No path goes on from here to the statement's end.
+        scopes.removeLast()
     }
 
     /// The loop that a `break` or a `continue` belongs to, which the checker allows only inside one.
@@ -133,6 +157,13 @@ extension FunctionLowering {
         if value.type == .void {
             compute(value, into: nil)
             return nil
+        }
+
+        // One with something to destroy goes to a temporary that no scope holds.
+        if types.needsDestroying(value.type) {
+            let result = Place(root: .local(builder.newTemporary(value.type)))
+            compute(value, into: Destination(result, at: value.range))
+            return .read(result, at: value.range)
         }
 
         // Any other is taken out of its place before the scopes end, where they hold anything. A temporary has it
@@ -184,6 +215,6 @@ extension FunctionLowering {
         if alwaysHolds {
             return .goto(body)
         }
-        return .branch(operand(of: condition), then: body, otherwise: exit)
+        return .branch(self.condition(condition), then: body, otherwise: exit)
     }
 }

@@ -36,9 +36,13 @@ extension FunctionLowering {
     /// Lowers `loop`, whose counter goes through the indices of `array`, and gives each element to the loop's name. The
     /// counter stays below the count, so no index is checked.
     private mutating func lower(_ loop: borrowing CheckedForLoop, over array: borrowing HeldArray) {
-        // Hold the array until the loop ends.
+        // Hold the array until the loop ends, and the temporaries of its expression with it.
         let range = array.value.range
-        lowerDeclaration(of: array.local, at: range, givenBy: array.value)
+        builder.declare(array.local)
+        if builder.isReference(array.local) {
+            noteDeclaration(of: array.local)
+        }
+        compute(array.value, into: Destination(Place(root: .local(array.local)), at: range))
 
         // Start at the first element.
         let index = builder.newTemporary(.uint)
@@ -64,9 +68,10 @@ extension FunctionLowering {
         of array: borrowing HeldArray,
     ) {
         // A `return` leaves the loop from inside a pass, and drops the elements there.
-        openScope()
+        openScope(.block)
         hold(.remaining(copy elements, at: array.value.range))
-        lowerHalfOpen(loop, in: Passes(over: array, countedBy: elements.counter, value: .next(copy elements)))
+        let next = PassValue.next(copy elements, of: array.element)
+        lowerHalfOpen(loop, in: Passes(over: array, countedBy: elements.counter, value: next))
 
         // The loop's end and a `break` meet after the passes.
         closeScope()
@@ -137,7 +142,7 @@ extension FunctionLowering {
     ) {
         // Give the pass its value, which ends with the pass.
         let exitTarget = jumpTarget(copy exit)
-        openScope()
+        openScope(.block)
         startPass(of: passes, naming: loop.name)
 
         // Hold an array that the loop borrows until the pass ends. Only a jump out of the loop leaves it.
@@ -164,22 +169,21 @@ extension FunctionLowering {
             return
         }
         let body = builder.newBlock()
-        let holds = operand(of: condition)
+        let holds = self.condition(condition)
         builder.end(with: .branch(holds, then: body, otherwise: copy failed), continuingIn: body)
     }
 
     /// Starts a pass of `passes` by giving its value to `name`: a reference to an element that the loop lends, or a
-    /// value whose parts the body may change. A pass with no name still takes the element that it would give.
+    /// value whose parts the body may change, which the innermost scope then owns. A pass with no name still takes the
+    /// element that it would give.
     private mutating func startPass(of passes: borrowing Passes, naming name: borrowing LoopName?) {
         // Start the life of the name's local.
         let name = copy name
-        let destination = name.map { Destination(Place(root: .local($0.local)), at: $0.range) }
-        if let name {
-            builder.declare(name.local)
-        }
+        let local = local(holding: passes.value, named: name)
+        let range = name?.range ?? passes.range
+        let destination = local.map { [range] in Destination(Place(root: .local($0)), at: range) }
 
         // Have it refer to the value or hold it.
-        let range = name?.range ?? passes.range
         switch passes.value {
         case .counter:
             if let destination {
@@ -189,9 +193,28 @@ extension FunctionLowering {
             if let destination {
                 refer(destination, to: element.place, of: element.type, lent: element.kind, at: range)
             }
-        case .next(let elements):
+        case .next(let elements, _):
             builder.emit(.nextElement(elements), into: destination, range: range)
         }
+        if let local {
+            own(local, at: range)
+        }
+    }
+
+    /// Starts the life of the local that holds a pass's `value`: that of `name`, or, without a name, a temporary for an
+    /// element that has something to destroy. Any other value without a name needs none.
+    private mutating func local(
+        holding value: borrowing PassValue,
+        named name: borrowing LoopName?,
+    ) -> LocalID? {
+        if let name = copy name {
+            builder.declare(name.local)
+            return name.local
+        }
+        guard case .next(_, let element) = copy value, types.needsDestroying(element) else {
+            return nil
+        }
+        return builder.newTemporary(element)
     }
 
     /// Compares the counter of `passes` with its end by `op`, and gives the result.
@@ -248,8 +271,8 @@ private enum PassValue {
     case counter
     /// The element at the counter, which its array keeps.
     case lent(LentElement)
-    /// The first element left in an array that the loop owns, which the pass takes.
-    case next(RemainingElements)
+    /// The first element left in an array that the loop owns, which the pass takes, and its type.
+    case next(RemainingElements, of: RayoType)
 
     /// Whether giving a pass the value moves the counter past it.
     var countsItself: Bool {

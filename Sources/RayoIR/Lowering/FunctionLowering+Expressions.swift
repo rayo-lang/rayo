@@ -24,10 +24,26 @@ extension FunctionLowering {
         default:
             if let destination, let reference {
                 refer(reference, at: destination, to: expr)
+            } else if let destination {
+                builder.emit(taking(rvalue(of: expr)), into: destination, range: expr.range)
+            } else if ownsValue(expr) {
+                // The statement destroys what it drops as it ends.
+                _ = temporary(holding: expr)
             } else {
-                let value = rvalue(of: expr)
-                builder.emit(destination == nil ? value : taking(value), into: destination, range: expr.range)
+                builder.emit(rvalue(of: expr), into: nil, range: expr.range)
             }
+        }
+    }
+
+    /// Whether `expr` gives a value of its own that has something to destroy, and not one that its place keeps.
+    private func ownsValue(_ expr: borrowing CheckedExpr) -> Bool {
+        guard types.needsDestroying(expr.type) else {
+            return false
+        }
+        return if case .place(_, let use) = expr.kind {
+            use == .move
+        } else {
+            true
         }
     }
 
@@ -247,7 +263,7 @@ extension FunctionLowering {
         }
 
         // Any other is found through a reference.
-        let lent = builder.newReference(to: expr.type, namedBy: reference)
+        let lent = newReference(to: expr.type, namedBy: reference)
         compute(expr, into: Destination(Place(root: .local(lent)), at: expr.range))
         return Place(root: .referent(of: lent))
     }
@@ -372,8 +388,9 @@ extension FunctionLowering {
 
     /// Evaluates `value`, which a call takes, to the operand that gives it to the call. Where `value` consumes a place,
     /// or is a block that ends in doing so, the call itself moves the value out, so the arguments after it still find
-    /// it there. So it does where `value` is an `if` or a match with a branch that ends so: the branch that runs only
-    /// says where the value lies.
+    /// it there. So it does where `value` is, or ends in, an `if` or a match with a branch that ends so: the branch
+    /// that runs only says where the value lies. A local that ends with the block or the branch gives its value up
+    /// before, to a temporary that the call moves it out of.
     private mutating func taken(
         _ value: borrowing CheckedExpr,
         readBeforeChanges changesFollow: consuming Bool,
@@ -381,14 +398,20 @@ extension FunctionLowering {
         switch value.kind {
         case .consume(let place):
             return .move(self.place(of: place), at: value.range)
-        case .block(let statements, let result?):
-            lower(statements)
-            return taken(result, readBeforeChanges: changesFollow)
-        case .if where value.endsInConsume,
-            .match where value.endsInConsume:
-            let reference = builder.newTakenReference(to: value.type)
-            lowerBranches(of: value, into: Destination(Place(root: .local(reference)), at: value.range))
+
+        // The reference comes before all that the branches, and a block around them, declare. So whatever is declared
+        // after it ends before the call.
+        case .if where value.endsInBranchThatConsumes,
+            .match where value.endsInBranchThatConsumes,
+            .block where value.endsInBranchThatConsumes:
+            let reference = newTakenReference(to: value.type)
+            compute(value, into: Destination(Place(root: .local(reference)), at: value.range))
             return .move(Place(root: .referent(of: reference)), at: value.range)
+
+        case .block(let statements, let result?):
+            openScope(.block)
+            lower(statements)
+            return taking(closeScope(giving: taken(result, readBeforeChanges: changesFollow), of: result))
         default:
             return taking(operand(of: value, readBeforeChanges: changesFollow))
         }
@@ -418,8 +441,9 @@ extension FunctionLowering {
         _ otherwise: consuming CheckedBranch,
         into destination: consuming Destination?,
     ) {
-        // Compute the condition, and make the blocks of the two branches and of the join after them.
-        let conditionValue = operand(of: condition)
+        // Compute the condition, whose temporaries end before a branch runs, and make the blocks of the two branches
+        // and of the join after them.
+        let conditionValue = self.condition(condition)
         let thenBlock = builder.newBlock()
         let elseBlock = builder.newBlock()
         let join = builder.newBlock()
@@ -430,6 +454,13 @@ extension FunctionLowering {
         builder.end(with: .goto(join), continuingIn: elseBlock)
         lower(otherwise, into: destination)
         builder.end(with: .goto(join), continuingIn: join)
+    }
+
+    /// Lowers `condition`, which is a full statement of its own, to the operand that holds its value once its
+    /// temporaries have ended.
+    mutating func condition(_ condition: borrowing CheckedExpr) -> Operand {
+        openScope(.statement)
+        return closeScope(giving: operand(of: condition), of: condition)
     }
 
     /// Lowers `branch`'s statements in a scope of their own, then computes its value, where it gives one, into
@@ -515,8 +546,9 @@ extension FunctionLowering {
         of value: borrowing CheckedExpr,
         after statements: consuming [CheckedStmt]
     ) -> Operand {
+        openScope(.block)
         lower(statements)
-        return operand(of: value)
+        return closeScope(giving: operand(of: value), of: value)
     }
 
     /// Lowers `left && right` or `left || right` into branches, and returns an operand that holds the result: `left`
@@ -576,6 +608,19 @@ private extension CheckedExpr {
             then.value?.endsInConsume == true || otherwise.value?.endsInConsume == true
         case .match(let match):
             match.arms.contains { $0.body.value?.endsInConsume == true }
+        default:
+            false
+        }
+    }
+
+    /// Whether the expression is an `if` or a match with a branch that ends in consuming a place, or a block that ends
+    /// in one.
+    var endsInBranchThatConsumes: Bool {
+        switch kind {
+        case .if, .match:
+            endsInConsume
+        case .block(_, let value):
+            value?.endsInBranchThatConsumes == true
         default:
             false
         }

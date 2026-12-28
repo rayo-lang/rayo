@@ -11,7 +11,8 @@ struct FunctionBuilder: ~Copyable {
 
     private var locals: [IRLocal]
     private var blocks = [PendingBlock()]
-    private var current = BlockID(index: 0)
+    /// The block that lowering adds statements to.
+    private(set) var current = BlockID(index: 0)
     /// How many accesses the body begins so far, which numbers the next.
     private var accessCount = 0
     /// The block that starts the life of each reference declared so far.
@@ -34,6 +35,16 @@ struct FunctionBuilder: ~Copyable {
             return BasicBlock(statements: block.statements, terminator: terminator)
         }
         return IRBody(locals: locals, blocks: blocks)
+    }
+
+    /// The declaration of `local`.
+    func local(_ local: borrowing LocalID) -> IRLocal {
+        locals[local.index]
+    }
+
+    /// How many locals the body has so far.
+    var localCount: Int {
+        locals.count
     }
 
     /// Whether `local` names a place, whose address it holds.
@@ -135,6 +146,15 @@ struct FunctionBuilder: ~Copyable {
     /// started, so that every path to a use of the reference has started both.
     mutating func newTemporary(_ type: consuming RayoType, namedBy reference: consuming LocalID? = nil) -> LocalID {
         add(.temporary(type), namedBy: reference)
+    }
+
+    /// Adds a temporary of `type` to the function, and starts its life in `block`, which every path to its use has run
+    /// and which may have ended.
+    mutating func newTemporary(_ type: consuming RayoType, startingIn block: borrowing BlockID) -> LocalID {
+        let id = LocalID(index: locals.count)
+        locals.append(.temporary(type))
+        blocks[block.index].statements.append(.declare(copy id))
+        return id
     }
 
     /// Adds a temporary that refers to a place of `type`, which a branch lends, and starts its life as
