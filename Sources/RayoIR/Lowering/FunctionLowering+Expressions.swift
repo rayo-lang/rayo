@@ -388,8 +388,9 @@ extension FunctionLowering {
 
     /// Evaluates `value`, which a call takes, to the operand that gives it to the call. Where `value` consumes a place,
     /// or is a block that ends in doing so, the call itself moves the value out, so the arguments after it still find
-    /// it there. So it does where `value` is an `if` or a match with a branch that ends so: the branch that runs only
-    /// says where the value lies.
+    /// it there. So it does where `value` is, or ends in, an `if` or a match with a branch that ends so: the branch
+    /// that runs only says where the value lies. A local that ends with the block or the branch gives its value up
+    /// before, to a temporary that the call moves it out of.
     private mutating func taken(
         _ value: borrowing CheckedExpr,
         readBeforeChanges changesFollow: consuming Bool,
@@ -397,15 +398,20 @@ extension FunctionLowering {
         switch value.kind {
         case .consume(let place):
             return .move(self.place(of: place), at: value.range)
+
+        // The reference comes before all that the branches, and a block around them, declare. So whatever is declared
+        // after it ends before the call.
+        case .if where value.endsInBranchThatConsumes,
+            .match where value.endsInBranchThatConsumes,
+            .block where value.endsInBranchThatConsumes:
+            let reference = newTakenReference(to: value.type)
+            compute(value, into: Destination(Place(root: .local(reference)), at: value.range))
+            return .move(Place(root: .referent(of: reference)), at: value.range)
+
         case .block(let statements, let result?):
             openScope(.block)
             lower(statements)
-            return closeScope(giving: taken(result, readBeforeChanges: changesFollow), of: result)
-        case .if where value.endsInConsume,
-            .match where value.endsInConsume:
-            let reference = newTakenReference(to: value.type)
-            lowerBranches(of: value, into: Destination(Place(root: .local(reference)), at: value.range))
-            return .move(Place(root: .referent(of: reference)), at: value.range)
+            return taking(closeScope(giving: taken(result, readBeforeChanges: changesFollow), of: result))
         default:
             return taking(operand(of: value, readBeforeChanges: changesFollow))
         }
@@ -602,6 +608,19 @@ private extension CheckedExpr {
             then.value?.endsInConsume == true || otherwise.value?.endsInConsume == true
         case .match(let match):
             match.arms.contains { $0.body.value?.endsInConsume == true }
+        default:
+            false
+        }
+    }
+
+    /// Whether the expression is an `if` or a match with a branch that ends in consuming a place, or a block that ends
+    /// in one.
+    var endsInBranchThatConsumes: Bool {
+        switch kind {
+        case .if, .match:
+            endsInConsume
+        case .block(_, let value):
+            value?.endsInBranchThatConsumes == true
         default:
             false
         }
