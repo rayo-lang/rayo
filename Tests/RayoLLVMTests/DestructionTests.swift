@@ -338,6 +338,34 @@ struct `Destroying the parts of a value` {
         #expect(try printed("let d = Door(id: 2, isOpen: true)\nd.drop()", adding: more) == "2 100")
     }
 
+    @Test func `finds what the 'deinit' of a part destroyed before it stored in it through a pointer`() throws {
+        let more = """
+            struct Reset(let place: *Int) { deinit { unsafe { place.pointee = 7 } } }
+            struct Both(var count: Count, var reset: Reset)
+            enum Either { case both(Count, Reset), none }
+            struct Count(var id: Int) { deinit { print(id) } }
+            """
+        let both = """
+            var n = 0
+            var b = unsafe Both(count: Count(id: 1), reset: Reset(place: ptr(to: mutable n)))
+            unsafe { b.reset = Reset(place: ptr(to: mutable b.count.id)) }
+            print(b.count.id * 10)
+            """
+        let either = """
+            var n = 0
+            var e = unsafe Either.both(Count(id: 1), Reset(place: ptr(to: mutable n)))
+            when mutable e {
+                .both(c, r) {
+                    unsafe { r = Reset(place: ptr(to: mutable c.id)) }
+                    print(c.id * 10)
+                }
+                .none {}
+            }
+            """
+        #expect(try printed(both, adding: more) == "10 7")
+        #expect(try printed(either, adding: more) == "10 7")
+    }
+
     @Test func `destroys values that take no memory, and ones too large for registers`() throws {
         // An empty value counts, and a large one is passed by its address.
         let more = """

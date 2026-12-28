@@ -64,9 +64,36 @@ struct `What a destruction destroys` {
         // A part's old value is all that goes, or, for a value that gave up a part, what is left.
         ("var q = consume p\nq.a = consume t\ntake(consume q)", ["destroy %5"]),
         ("var q = consume p\ntake(consume q.a)\nq = pair()\ntake(consume q)\ntake(consume t)", ["destroy %5.1"]),
+        // An array's element always holds one.
+        ("var all = [consume t, torch(2)]\nlet i: UInt = 1\nall[i] = torch(3)\nuse(all[0].id)\nconsume p",
+         ["destroy %9", "destroy %10", "destroy %3"]),
     ])
     func `is the old value of an assigned place, wherever it holds one`(body: String, expected: [String]) throws {
         let found = try destructions(body)
+        #expect(found == expected)
+    }
+
+    @Test(arguments: [
+        ("mutable &Torch", "u = torch(3)", "mutable p.a", ["displace %0 into %2", "destroy %2"]),
+        ("mutable &Pair", "u.b = torch(3)", "mutable p", ["displace %0.1 into %2", "destroy %2"]),
+        ("*Torch", "unsafe { u.pointee = torch(3) }", "ptr(to: mutable p.a)",
+         ["displace *%1 into %3", "destroy %3"]),
+    ])
+    func `is the old value of a place that the function doesn't own, which always holds one`(
+        type: String,
+        assignment: String,
+        argument: String,
+        expected: [String],
+    ) throws {
+        let source = """
+            func f(_ u: \(type)) { \(assignment) }
+            func main() {
+                var p = pair()
+                unsafe { f(\(argument)) }
+            }
+            """
+        let lines = try ended("f(_: \(type))", in: "\(source)\n\(declarations)").split(separator: "\n")
+        let found = lines.filter { $0.contains(/destroy|displace/) }.map { String($0.trimmingPrefix("  ")) }
         #expect(found == expected)
     }
 
@@ -212,6 +239,26 @@ struct `What a destruction's flag says` {
         #expect(try lines(about: "%6", in: source) == [
             "temp %6: Bool", "declare %6", "%6 = operand false", "%6 = operand read %7", "destroy %5 if %6",
             "retire %6",
+        ])
+    }
+
+    @Test func `is what a part's own said, for that part of an old value`() throws {
+        let source = """
+            func f(_ c: Bool, _ t: Torch, _ u: Torch) {
+                var q = Pair(a: consume t, b: consume u)
+                if c { take(consume q.a) }
+                q = pair()
+                use(q.a.id)
+            }
+            func main() { f(true, torch(1), torch(2)) }
+            """
+        #expect(try lines(about: "%6", in: source) == [
+            "temp %6: Bool", "declare %6", "%6 = operand false", "%6 = operand read %7", "destroy %5.0 if %6",
+            "retire %6",
+        ])
+        #expect(try lines(about: "%7", in: source) == [
+            "temp %7: Bool", "declare %7", "%7 = operand false", "%7 = operand true", "%7 = operand false",
+            "%6 = operand read %7", "%7 = operand true", "retire %7",
         ])
     }
 

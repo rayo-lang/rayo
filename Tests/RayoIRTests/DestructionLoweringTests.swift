@@ -367,7 +367,7 @@ struct `Where lowering destroys values` {
         #expect(text.contains("destroy parts of %0 if held"))
     }
 
-    @Test func `an assignment takes the old value out before it stores the new one, and then destroys it`() throws {
+    @Test func `an assignment destroys the old value once the new one is stored, and then its temporaries`() throws {
         let source = """
             func main() { f(torch(1)) }
             func f(_ t: Torch) {
@@ -384,6 +384,7 @@ struct `Where lowering destroys values` {
             %2 = call "main.torch(_: Int)"(2)
             displace %1 into %3
             destroy %3 if held
+            destroy %2 if held
             _ = call "main.show(_: Int)"(read %1.0)
             destroy %1 if held
             destroy %0 if held
