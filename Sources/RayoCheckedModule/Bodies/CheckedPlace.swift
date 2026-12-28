@@ -40,6 +40,15 @@ public struct CheckedPlace: Sendable {
         }
     }
 
+    /// Whether the place lies in a temporary on some path at least, though a branch may lend another place on others.
+    public var mayLieInTemporary: Bool {
+        if case .temporary(let value) = root {
+            value.mayLieInTemporary
+        } else {
+            false
+        }
+    }
+
     /// Where the source names the whole place.
     public var range: SourceLocation {
         switch steps.last {

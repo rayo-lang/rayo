@@ -49,20 +49,23 @@ extension ExpressionChecker {
 
     /// `value`, which a block ends in, as the code after the block finds it. The block's temporaries end with it, so a
     /// part of one that the value would lend moves out of the temporary, or is copied where its type is implicitly
-    /// copyable.
+    /// copyable. A part that lies in another place on some path can't move, so it stays lent, which is reported once
+    /// the body is checked.
     func leavingBlock(_ value: consuming CheckedExpr) -> CheckedExpr {
         // Any other value is one of its own, or lends a place that the block doesn't make.
-        guard case .place(let place, .lend) = value.kind, place.liesInOwnedTemporary else {
+        guard case .place(let place, .lend) = value.kind, place.mayLieInTemporary else {
             return value
         }
 
         // Take the part as a position that owns it does.
-        let isCopied = module.declarations.types.copyability(of: value.type) == .implicit
-        return CheckedExpr(
-            kind: isCopied ? .place(place, .copy) : .consume(place),
-            type: value.type,
-            range: value.range,
-        )
+        let taken: CheckedExprKind = if module.declarations.types.copyability(of: value.type) == .implicit {
+            .place(place, .copy)
+        } else if place.liesInOwnedTemporary {
+            .consume(place)
+        } else {
+            value.kind
+        }
+        return CheckedExpr(kind: taken, type: value.type, range: value.range)
     }
 
     /// Whether `position` takes a value that no local holds, which the source writes at `range` and which lies in the

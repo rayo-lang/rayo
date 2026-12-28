@@ -363,7 +363,18 @@ private extension EndedPlaceChecker {
             given.append(.placeInTemporary(copy place, madeIn: depth))
         // A part of a value that a block lends lies where the value does, and ends with it.
         case .temporary(let value):
+            let start = given.count
             give(value)
+            guard !place.steps.isEmpty else {
+                break
+            }
+
+            // A branch that gives a value of its own leaves the part in the temporary that holds the value.
+            for index in given.indices[start...] {
+                if case .value = given[index] {
+                    given[index] = .placeInTemporary(copy place, madeIn: depth)
+                }
+            }
         // Nothing the compiler tracks holds a pointer's place, so nothing says when it ends.
         case .pointee(let pointer, _):
             take(pointer)

@@ -176,7 +176,7 @@ extension FunctionLowering {
             .block(_, nil):
             .read(place(holding: expr), at: expr.range)
         // So is a value to destroy that a block makes, which outlives the block's own temporaries.
-        case .block(_, let value?) where ownsValue(value) && !value.endsInConsume:
+        case .block(_, let value?) where ownsValue(value):
             .read(place(holding: expr), at: expr.range)
         // The value of any other block is its operand, after its statements, so a place it ends in is read where the
         // operation that uses the block reads it.

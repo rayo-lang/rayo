@@ -22,7 +22,7 @@ v0.9 adds:
 
 - `deinit` in the body of a struct or an enum, which runs before the value's parts are destroyed, last declared first ([04](docs/spec/04-types/structs.md#initializers), [01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#destruction));
 - the destruction of a scope's locals where it ends, last declared first, on every path that leaves it, a `break`, a `continue` and a `return` included, with the parameters that own their arguments and a `consuming` method's `self` after them;
-- the destruction of a statement's temporaries where it ends, last made first, where a condition, a `when` subject and a `where` guard each count as a statement ([02](docs/spec/02-views-and-dependencies/dependency-projection-and-results.md#temporaries));
+- the destruction of a statement's temporaries where it ends, last made first, where a condition, a `when` subject, a `where` guard and the expression that a block ends in each count as a statement ([02](docs/spec/02-views-and-dependencies/dependency-projection-and-results.md#temporaries));
 - a temporary that is a `when` subject lent with `&` kept until its arm ends, and a loop's subject kept until the loop does ([02](docs/spec/02-views-and-dependencies/dependency-projection-and-results.md#temporaries));
 - an assignment that stores the new value and then destroys the old one, in a local, a field, an element, a place lent with `mutable` or a pointer's pointee;
 - the destruction of a place that holds a value on only some paths, exactly where it holds one, and of only the fields left in a value that others were moved out of ([01](docs/spec/01-values-and-ownership/moving-values-out.md#places-that-hold-no-value));

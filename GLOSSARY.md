@@ -112,7 +112,7 @@ An access to an object, a `Slice`'s buffer or a thread-local, checked at run tim
 A mutable view that changes only what it views, never itself, such as a mutable reference, a lock guard or a `mutating` function value ([02](docs/spec/02-views-and-dependencies/dependency-projection-and-results.md#mutable-views)).
 
 **Full statement**:
-A statement, or a condition or subject that counts as a statement of its own, whose end destroys the temporaries it made ([02](docs/spec/02-views-and-dependencies/dependency-projection-and-results.md#temporaries)).
+A statement, or a condition, a subject or a block's last expression that counts as a statement of its own, whose end destroys the temporaries it made ([02](docs/spec/02-views-and-dependencies/dependency-projection-and-results.md#temporaries)).
 _Avoid_: full-expression
 
 **Guard type**:

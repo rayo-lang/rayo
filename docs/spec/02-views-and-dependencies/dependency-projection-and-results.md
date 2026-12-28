@@ -242,7 +242,12 @@ let level = if isRunning {
 }
 ```
 
-The block's value outlives them both, so it can't lie in one of the block's temporaries, just as it can't lie in one of its locals. A part of a temporary is taken out of it as a value ([01](../01-values-and-ownership/references.md#unmarked-places)), and a reference to one is an error.
+The block's value outlives them both, so it can't lie in one of the block's temporaries, just as it can't lie in one of its locals. A part of a temporary leaves the block as a value ([01](../01-values-and-ownership/references.md#unmarked-places)). So each of these is an error, unless the part's type is implicitly copyable:
+
+- a part that can't be moved out of the temporary, such as an array's element;
+- a part of a value that lies in a temporary on one path and in another place on the other, as in `(if c { boss } else { makeEnemy() }).pos`.
+
+A reference to a place in such a temporary is an error too, except one that a branch gives a `ref let` or a `ref var` ([01](../01-values-and-ownership/bindings.md#if-and-when-as-values)).
 
 **An `unsafe` block that holds one expression and no statements ends no temporaries.** It is that expression, as `unsafe` before the expression is, so its temporaries live to the end of the full statement around it.
 

@@ -75,6 +75,11 @@ struct EndedPlaceTests {
     @Test(arguments: [
         ("when unsafe {\nprint(1)\n&scene().state\n} {\n.struck(h) { show(&h) }\n.idle {}\n}", "scene().state"),
         ("for h in unsafe {\nprint(1)\n&enemy().hits\n} { show(&h) }", "enemy().hits"),
+        // The place may lie in a temporary, where only one branch lends a place that outlives the block.
+        ("print((unsafe {\nprint(1)\n(if c { a } else { enemy() }).hit\n}).isStrong())",
+         "(if c { a } else { enemy() }).hit"),
+        ("print((if c {\n(when &s { .struck(h) { a } .idle { enemy() } }).hit\n} else { a.hit }).isStrong())",
+         "(when &s { .struck(h) { a } .idle { enemy() } }).hit"),
     ])
     func `a block can't lend a place of its own temporary to the code after it`(statement: String, place: String) {
         #expect(errors(of: statement) == [ended(place)])

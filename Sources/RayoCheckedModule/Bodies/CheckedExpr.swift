@@ -10,11 +10,15 @@ public struct CheckedExpr: Sendable {
     /// Whether the value is a place that its position lends, on some path at least, so the place keeps it. Each
     /// expression works this out once too.
     public let lendsPlace: Bool
+    /// Whether the value may lie in a temporary, on some path at least, since nothing else holds it. Each expression
+    /// works this out once too.
+    public let mayLieInTemporary: Bool
 
     public init(kind: consuming CheckedExprKind, type: consuming RayoType, range: consuming SourceLocation) {
         // Work out what the stages ask of the kind.
         placeChanges = kind.placeChanges
         lendsPlace = kind.lendsPlace
+        mayLieInTemporary = kind.mayLieInTemporary
 
         // Keep the kind with what every expression has.
         self.kind = kind

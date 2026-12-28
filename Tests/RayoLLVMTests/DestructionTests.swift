@@ -248,6 +248,32 @@ struct `Destroying a statement's temporaries` {
     }
 
     @Test(arguments: [
+        ("[unsafe {\nprint(100)\nconsume a\n}]", "100 10 1"),
+        ("[unsafe {\nprint(100)\nmakePair(a.id + 3, 5).a\n}]", "100 5 40 4 1"),
+        ("[unsafe {\nprint(100)\nif a.id == 1 { consume a } else { makeTorch(3) }\n}]", "100 10 1"),
+        ("[unsafe {\nprint(100)\nunsafe {\nprint(200)\nconsume a\n}\n}]", "100 200 10 1"),
+        ("[unsafe {\nprint(100)\nunsafe {\nprint(200)\nmakePair(a.id + 3, 5).a\n}\n}]", "100 200 5 40 4 1"),
+    ])
+    func `an array takes the value that a block moves out of a place, once the block's temporaries are gone`(
+        array: String,
+        expected: String,
+    ) throws {
+        #expect(try printed("let a = makeTorch(1)\nlet r = \(array)\nprint(r[0].id * 10)") == expected)
+    }
+
+    @Test func `a part that a block copies leaves its temporary, though another path finds it in a place`() throws {
+        let body = """
+            let a = makePair(1, 2)
+            let n = unsafe {
+                let h = makeTorch(3)
+                (if h.id == 0 { a } else { makePair(h.id + 1, 5) }).a.id
+            }
+            print(n * 10)
+            """
+        #expect(try printed(body) == "5 4 3 40 2 1")
+    }
+
+    @Test(arguments: [
         ("take((if n == 1 { makeCamp(n).pair } else { makeCamp(7).pair }).a)", "21 1 11 100 27 7 17 100"),
         ("take((unsafe { print(50); makeCamp(n).pair }).a)", "50 21 1 11 100 50 22 2 12 100"),
         ("take((unsafe makeCamp(n).pair).a)", "1 21 11 100 2 22 12 100"),
