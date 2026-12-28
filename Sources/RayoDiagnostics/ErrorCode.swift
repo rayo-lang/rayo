@@ -27,8 +27,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(5, error: "the integer literal doesn't fit in 64 bits")
     case literalExceeds64Bits
 
-    @Code(101, error: "unexpected character '{character}'")
-    case unexpectedCharacter(character: String)
+    @Code(101, error: "unexpected character {character}")
+    case unexpectedCharacter(character: SourceCharacter)
 
     // 102 is unused, and stays so.
 

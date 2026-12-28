@@ -47,6 +47,11 @@ private struct Lexer: ~Copyable {
     /// Lexes the whole file into tokens that end with `.eof`. A file that isn't UTF-8 lexes to nil, with one error at
     /// its first invalid byte.
     private mutating func lexAll() -> [Token]? {
+        // A byte order mark may start the file. Its bytes count in every offset, but it takes no column.
+        if matches("\u{FEFF}") {
+            index += "\u{FEFF}".utf8.count
+        }
+
         // A file that isn't UTF-8 has no characters to lex, so its one error points at the first byte that breaks it.
         if let invalid = Self.firstInvalidByte(in: source.bytes.span) {
             while index < invalid {
@@ -156,14 +161,15 @@ private struct Lexer: ~Copyable {
         while let byte = peek(), byte & 0xC0 == 0x80 {
             advance()
         }
-        let character = String(decoding: source.bytes[start.offset..<index], as: UTF8.self)
+        let text = String(decoding: source.bytes[start.offset..<index], as: UTF8.self)
+        let character = text.unicodeScalars[text.startIndex]
 
         // A `"` skips its quoted text, so that a bracket inside the quotes can't end the block the parser skips to
         // when it reports the `"`.
         if character == "\"" {
             skipQuotedText()
         }
-        return Token(.unexpected(consume character), location(from: start))
+        return Token(.unexpected(character), location(from: start))
     }
 
     /// Skips to just past the closing `"` on this line, a `\"` aside, or to the end of the line if there is none.

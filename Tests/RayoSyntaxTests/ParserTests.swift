@@ -117,6 +117,18 @@ struct ParserErrorTests {
     }
 
     @Test(arguments: [
+        ("$", "'$'"), ("é", "'é'"), ("\"", "'\"'"),
+        // A no-break space, a NUL and a byte order mark can't be seen, so each is named by its code point.
+        ("\u{A0}", "U+00A0"), ("\0", "U+0000"), ("\u{FEFF}", "U+FEFF"),
+    ])
+    func `an unexpected character is shown where it can be seen, and named by its code point elsewhere`(
+        character: String,
+        name: String,
+    ) {
+        #expect(errors("func f() {\n    x \(character)\n}").map(\.message) == ["unexpected character \(name)"])
+    }
+
+    @Test(arguments: [
         "self", "mutable", "mutating", "ref", "for", "in",
         // Words that later versions give a meaning.
         "const", "task", "protocol", "extension", "typealias", "import", "public", "private", "init", "guard",

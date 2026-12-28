@@ -1,4 +1,5 @@
 import RayoDiagnostics
+import RayoSource
 import Testing
 import RayoSyntax
 
@@ -142,7 +143,7 @@ struct TokenTests {
     @Test("a character outside the grammar lexes as an unexpected character, which the parser reports", arguments: [
         "#", "?", "$", "`", "é",
     ])
-    func unexpected(character: String) {
+    func unexpected(character: Unicode.Scalar) {
         let (lexed, diagnostics) = tokenize("a \(character) b")
         #expect(diagnostics.isEmpty)
         #expect(lexed.map(\.kind) == [.identifier("a"), .unexpected(character), .identifier("b"), .eof])
@@ -172,6 +173,39 @@ struct TokenTests {
     func columns() {
         let (lexed, _) = tokenize("é é")
         #expect(lexed.map(\.location.start.column) == [1, 3, 4])
+    }
+
+    @Test func `a byte order mark that starts the file is skipped, and takes no column`() {
+        let (lexed, diagnostics) = tokenize("\u{FEFF}a é")
+        #expect(diagnostics.isEmpty)
+        #expect(lexed.map(\.kind) == [.identifier("a"), .unexpected("é"), .eof])
+        #expect(lexed.map(\.location.start.column) == [1, 3, 4])
+
+        // Its bytes stay in the file, so each offset counts them.
+        #expect(lexed.map(\.location.start.offset) == [3, 5, 7])
+    }
+
+    @Test func `a file of nothing but a byte order mark is empty`() {
+        #expect(tokenize("\u{FEFF}").tokens.map(\.kind) == [.eof])
+        #expect(tokenize("\u{FEFF}\n// Nothing yet.\n").tokens.map(\.kind) == [.eof])
+    }
+
+    @Test(arguments: [
+        ("\u{FEFF}\u{FEFF}a", 1),
+        (" \u{FEFF}a", 2),
+        ("a\u{FEFF}b", 2),
+        ("a\n\u{FEFF}b", 1),
+    ])
+    func `a byte order mark anywhere else is an unexpected character`(source: String, column: Int) {
+        let marks = tokenize(source).tokens.filter { $0.kind == .unexpected("\u{FEFF}") }
+        #expect(marks.map(\.location.start.column) == [column])
+    }
+
+    @Test func `the byte that breaks a file's UTF-8 is found after a byte order mark`() throws {
+        let (file, diagnostics) = SourceFile(bytes: [0xEF, 0xBB, 0xBF, 0x61, 0xFF]).tokenize()
+        #expect(file == nil)
+        let start = try #require(diagnostics.first?.range?.start)
+        #expect((start.column, start.offset) == (2, 4))
     }
 }
 
