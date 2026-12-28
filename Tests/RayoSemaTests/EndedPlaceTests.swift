@@ -75,15 +75,31 @@ struct EndedPlaceTests {
     @Test(arguments: [
         ("when unsafe {\nprint(1)\n&scene().state\n} {\n.struck(h) { show(&h) }\n.idle {}\n}", "scene().state"),
         ("for h in unsafe {\nprint(1)\n&enemy().hits\n} { show(&h) }", "enemy().hits"),
-        // The place may lie in a temporary, where only one branch lends a place that outlives the block.
-        ("print((unsafe {\nprint(1)\n(if c { a } else { enemy() }).hit\n}).isStrong())",
-         "(if c { a } else { enemy() }).hit"),
-        ("print((if c {\n(when &s { .struck(h) { a } .idle { enemy() } }).hit\n} else { a.hit }).isStrong())",
-         "(when &s { .struck(h) { a } .idle { enemy() } }).hit"),
-        ("print((unsafe {\nprint(1)\n(if c { a } else { if c { enemy() } else { enemy() } }).hit\n}).isStrong())",
-         "(if c { a } else { if c { enemy() } else { enemy() } }).hit"),
     ])
     func `a block can't lend a place of its own temporary to the code after it`(statement: String, place: String) {
+        #expect(errors(of: statement) == [ended(place)])
+    }
+
+    // The branch that lends what the part lies in lends the part, and the one that makes it gives the part up.
+    @Test(arguments: [
+        "print((unsafe {\nprint(1)\n(if c { a } else { enemy() }).hit\n}).isStrong())",
+        "print((if c {\n(when &s { .struck(h) { a } .idle { enemy() } }).hit\n} else { a.hit }).isStrong())",
+        "print((unsafe {\nprint(1)\n(if c { a } else { if c { enemy() } else { enemy() } }).hit\n}).isStrong())",
+        "print((if c { (if c { scene() } else { t }).state } else { state() }) == .idle)",
+        "print((if c { (unsafe {\nprint(1)\n(if c { b } else { [enemy()] })\n})[0].hit.damage } else { 1 }) + 1)",
+    ])
+    func `a block can give a part of a value that one branch makes and another lends`(statement: String) {
+        #expect(errors(of: "let t = scene()\nlet b = [enemy()]\n\(statement)") == [])
+    }
+
+    @Test(arguments: [
+        ("print((unsafe {\nprint(1)\n(if c {\nlet t = enemy()\nt\n} else { enemy() }).hit\n}).isStrong())", "t"),
+        ("print((if c {\nlet t = enemy()\n(if c { t } else { enemy() }).hit\n} else { a.hit }).isStrong())", "t"),
+    ])
+    func `a block can't give a part of what a branch lends where that ends with the block`(
+        statement: String,
+        place: String,
+    ) {
         #expect(errors(of: statement) == [ended(place)])
     }
 

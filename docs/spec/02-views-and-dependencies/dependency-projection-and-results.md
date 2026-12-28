@@ -242,10 +242,17 @@ let level = if isRunning {
 }
 ```
 
-The block's value outlives them both, so it can't lie in one of the block's temporaries, just as it can't lie in one of its locals. A part of a temporary leaves the block as a value ([01](../01-values-and-ownership/references.md#unmarked-places)). So each of these is an error, unless the part's type is implicitly copyable:
+The block's value outlives them both, so it can't lie in one of the block's temporaries, just as it can't lie in one of its locals. A part of a temporary leaves the block as a value ([01](../01-values-and-ownership/references.md#unmarked-places)). So it is an error to end a block in a part that can't be moved out of the temporary, such as an array's element, unless the part's type is implicitly copyable.
 
-- a part that can't be moved out of the temporary, such as an array's element;
-- a part of a value that lies in a temporary on one path and in another place on the other, as in `(if c { boss } else { makeEnemy() }).pos`.
+**A part of a value that only some branches make leaves the block as each branch allows.** Where the code around the block only reads the part, a branch that makes the value moves the part out of its temporary, and the rest of the temporary dies with the block. A branch that lends the value leaves the part where it lies:
+
+```rayo
+let hp = (if inFight {
+    (if isBossFight { boss } else { makeEnemy() }).stats     // reads the boss's stats in place, or takes the new enemy's
+} else {
+    player.stats
+}).hp
+```
 
 A reference to a place in such a temporary is an error too, except one that a branch gives a `ref let` or a `ref var` ([01](../01-values-and-ownership/bindings.md#if-and-when-as-values)).
 

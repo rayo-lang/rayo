@@ -150,10 +150,10 @@ struct BorrowTests {
                     let c = i % 2 == 0
                     let d = i < 2
                     print((if c {
-                        if d { a } else { squad(200) }
+                        (if d { a } else { squad(200) }).lead
                     } else {
-                        squad(300)
-                    }).rest[i % 2].hits[0].damage)
+                        squad(300).lead
+                    }).hits[0].damage)
                     print(read(if c { &a.lead.hit } else { &a.rest[i % 2].hits[0] }, 3))
                     for h in &squad(500).lead.hits { print(h.damage) }
                     i += 1
@@ -172,7 +172,7 @@ struct BorrowTests {
             struct Enemy(var hit: Hit, var hits: [2 of Hit])
             struct Hit(var damage: Int)
             """
-        let passes = ["111\n100", "321\n121", "211\n100", "321\n121"].map { "\($0)\n501\n502\n" }
+        let passes = ["101\n100", "301\n121", "201\n100", "301\n121"].map { "\($0)\n501\n502\n" }
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: passes.joined(), errors: ""))
     }
 

@@ -4,7 +4,7 @@ extension CheckedExprKind {
     var lendsPlace: Bool {
         switch self {
         case .place(_, let use):
-            use == .lend
+            use == .lend || use == .handOn
         case .if(_, let then, let otherwise):
             then.value?.lendsPlace == true || otherwise.value?.lendsPlace == true
         case .match(let match):

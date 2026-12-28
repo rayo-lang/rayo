@@ -49,8 +49,7 @@ extension ExpressionChecker {
 
     /// `value`, which a block ends in, as the code after the block finds it. The block's temporaries end with it, so a
     /// part of one that the value would lend moves out of the temporary, or is copied where its type is implicitly
-    /// copyable. A part that lies in another place on some path can't move, so it stays lent, which is reported once
-    /// the body is checked.
+    /// copyable. A part that lies in another place on some path is handed on, which moves it only on the others.
     func leavingBlock(_ value: consuming CheckedExpr) -> CheckedExpr {
         // Any other value is one of its own, or lends a place that the block doesn't make.
         guard case .place(let place, .lend) = value.kind, place.mayLieInTemporary else {
@@ -63,7 +62,7 @@ extension ExpressionChecker {
         } else if place.liesInOwnedTemporary {
             .consume(place)
         } else {
-            value.kind
+            .place(place, .handOn)
         }
         return CheckedExpr(kind: taken, type: value.type, range: value.range)
     }

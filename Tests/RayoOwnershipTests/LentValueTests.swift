@@ -234,6 +234,9 @@ struct LentValueTests {
         "let h = if c { enemy(2).hits[0] } else { copy a.hit }\n    look(h, 1)",
         "_ = (unsafe { _ = raise(mutable a.hit); enemy(2).hits[0] }).damage",
         "for h in unsafe { _ = raise(mutable a.hit); rows()[0] } { look(h, 1) }",
+        // The branch that lends the array would keep the element, and the one that makes it can't give the element up.
+        "_ = (if c { (if c { a } else { enemy(2) }).hits[0] } else { a.hit }).damage",
+        "_ = (if c { (if c { enemy(2) } else { a }).hits[UInt(a.hit.damage)] } else { a.hit }).damage",
     ])
     func `a block can't give an element of its own temporary, which ends with it`(statement: String) throws {
         let found = try errors(inMain: "    \(statement)")
