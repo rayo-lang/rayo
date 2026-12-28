@@ -29,6 +29,13 @@ struct `A part of a value whose type declares a 'deinit'` {
         ])
     }
 
+    @Test func `can't be moved out in a consuming method of the type either`() throws {
+        let type = "struct Moth(var torch: Torch) {\nconsuming func burn() { take(consume torch) }\ndeinit {}\n}"
+        #expect(try messages(in: type, called: "Moth(torch: Torch(id: 1)).burn()") == [
+            "error[E0334]: can't move 'self.torch' out, since the 'deinit' of 'Moth' needs the whole value",
+        ])
+    }
+
     @Test func `can be copied where its type is copyable, as the error says`() throws {
         #expect(try messages(in: "func f(_ hero: Hero) { let id = consume hero.id\nshow(id) }") == [
             "error[E0334]: can't move 'hero.id' out, since the 'deinit' of 'Hero' needs the whole value; "
