@@ -204,20 +204,34 @@ struct ExpressionChecker {
         )))
     }
 
-    /// Checks `expression`, an operand of an operator, on its own. The operator uses its value, so a missing result is
-    /// reported here, and gives the other operand no type to be checked against.
+    /// Checks `expression`, an operand of an operator, on its own. The operator uses its value, so an operand that ends
+    /// in a missing result is reported here, and the other operand isn't checked against it.
     private func operandValue(of expression: borrowing Expr) -> CheckedValue? {
-        // An operand that failed was reported.
-        guard let value = value(of: expression) else {
+        // An operand that failed was reported, and one that ends in a missing result fails here.
+        guard let value = value(of: expression), !reportMissingResults(among: [value]) else {
             return nil
         }
-        guard case .waiting(.missingResult(let missing)) = value else {
-            return value
+        return value
+    }
+
+    /// Reports the missing results that any of `values` ends in, and returns whether there are any. The values take
+    /// their type from each other, so the missing result may have given it to the rest, which report only the errors
+    /// they have without one.
+    func reportMissingResults(among values: borrowing [CheckedValue]) -> Bool {
+        // Leave values that all give their results to the caller.
+        guard values.contains(where: \.endsInMissingResult) else {
+            return false
         }
 
-        // A missing result fails here too.
-        missing.report(by: self)
-        return nil
+        // A value that ends in a missing result reports it as it settles.
+        for value in copy values {
+            if value.endsInMissingResult {
+                _ = settled(value, toward: nil, at: .operand)
+            } else {
+                reportSettlingErrors(of: [value])
+            }
+        }
+        return true
     }
 
     /// Checks `expression`, which names a place, and leaves the place to wait for its position.

@@ -79,9 +79,10 @@ struct BranchChecker {
             return settled(value, expecting: Expectation(type, at: copy position))
         }
 
-        // Settle any other value to the type its branches give, which is Void where each only might have given another.
-        let giveVoid = value.canSettle(to: .void, in: expressions.module.declarations)
-        guard let ruled = value.ruledType ?? (giveVoid ? .void : nil) else {
+        // Settle any other value to the type its branches give, which is Void where each calls a function that returns
+        // nothing.
+        let declarations = expressions.module.declarations
+        guard let ruled = value.ruledType ?? (value.canSettle(to: .void, in: declarations) ? .void : nil) else {
             return reportNoType(of: value)
         }
 
@@ -162,6 +163,11 @@ struct BranchChecker {
             case .match:
                 errors.report(.matchLeavesEveryArm, at: value.range)
             }
+        }
+
+        // A branch that ends in a missing result may have given the others their type.
+        guard !expressions.reportMissingResults(among: values) else {
+            return nil
         }
 
         // Any other branch says why it gives no type.

@@ -206,6 +206,29 @@ extension WaitingValue {
         }
     }
 
+    /// Whether the value is a missing result, or ends in one in a branch or an element.
+    var endsInMissingResult: Bool {
+        switch self {
+        case .missingResult:
+            true
+        case .arrayLiteral(let literal):
+            literal.endsInMissingResult
+        case .block(let block):
+            block.value.endsInMissingResult
+        case .branched(let branched):
+            branched.endsInMissingResult
+
+        // An operator refuses an operand that ends in one, and a member's arguments don't give it a type.
+        case .numberLiteral,
+            .operation,
+            .implicitMember,
+            .barePlace,
+            .lentPlace,
+            .mutablyLentPlace:
+            false
+        }
+    }
+
     /// Whether the source writes the value as a `&` of a place.
     var lendsPlace: Bool {
         switch self {
