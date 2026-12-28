@@ -12,7 +12,8 @@ import RayoSource
 ///
 /// `destroy %0` runs the `deinit`s of the value in `%0`, on every path to it, and `destroy %0 if %4` runs them where
 /// the flag `%4` is true. Before the ownership stage, each reads `destroy %0 if held`, or `destroy parts of %0 if held`
-/// where the value's own `deinit` is what runs.
+/// where the value's own `deinit` is what runs. `displace %0 into %3` takes out the value that the next statement
+/// replaces, so that it is destroyed after that.
 ///
 /// ```
 /// struct Pair {
@@ -118,6 +119,8 @@ public enum IRPrinter {
             "drop \(text(of: elements)) \(range.dumpText)"
         case .destroy(let destruction):
             text(of: destruction)
+        case .displace(let place, let temporary, let range):
+            "displace \(text(of: place)) \(range.dumpText) into %\(temporary.index)"
         }
     }
 

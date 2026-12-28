@@ -97,3 +97,19 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
         #expect(try messages(in: "func f(_ hero: Hero) {\nconsume hero\n\(body)\n}\n\(rooms)") == [])
     }
 }
+
+struct `A value that a 'deinit' may read` {
+    @Test func `leaves a second value for a 'let' the error it is, though it would destroy the first`() throws {
+        let source = """
+            func f() {
+                let t = Torch(id: 1)
+                show(t.id)
+                t = Torch(id: 2)
+                show(t.id)
+            }
+            """
+        #expect(try messages(in: source, called: "f()") == [
+            "error[E0306]: 't' is a 'let', so it can't be assigned again",
+        ])
+    }
+}

@@ -48,7 +48,8 @@ struct LocalUseState: DataflowState {
             .depend,
             .exit,
             .keepInUse,
-            .destroy:
+            .destroy,
+            .displace:
             uses.forEachLocal(usedBy: effect) { locals.insert($0) }
         }
     }
