@@ -116,11 +116,50 @@ struct `A 'deinit'` {
             .missingCopiedName(found: .token("}")),
         ])
     }
+
+    @Test func `that is never closed ends before a function after it, which is still read`() {
+        // The closing brace of the 'deinit' is taken for the one that the 'when' lacks.
+        let source = """
+            struct S {
+                deinit {
+                    when m {
+                        else {}
+                        print(1)
+                }
+                func f() {
+                    when m {
+                        3 4 {}
+                        .b { copy }
+                    }
+                }
+            }
+            """
+        #expect(parseSource(source).diagnostics.map(\.code) == [
+            .unclosedBlock(found: .token("print")),
+            .missingBlock(found: .token("4")),
+            .missingCopiedName(found: .token("}")),
+        ])
+    }
 }
 
 struct `The word 'deinit'` {
     @Test func `names a member after a '.', where the checker reports it`() {
         #expect(parseSource("func f() {\n    torch.deinit()\n    print(torch.deinit)\n}").diagnostics.isEmpty)
+    }
+
+    @Test func `after a '.' declares nothing, so an arm that fails before it ends where it should`() {
+        let source = """
+            func f() {
+                when m {
+                    3 4 { t.deinit() }
+                    .b { copy }
+                }
+            }
+            """
+        #expect(parseSource(source).diagnostics.map(\.code) == [
+            .missingBlock(found: .token("4")),
+            .missingCopiedName(found: .token("}")),
+        ])
     }
 
     @Test func `labels an argument, as any keyword does`() {
