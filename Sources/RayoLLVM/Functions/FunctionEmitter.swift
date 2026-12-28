@@ -195,8 +195,7 @@ struct FunctionEmitter {
 
         // The local the function returns lies in its caller's slot, whose life the caller marks. The end of an access
         // emits nothing, since an access is only its place's address, and a dependence only keeps an access live for
-        // the ownership checks, as keeping a local in use only does for them. A drop runs no code, since no type has
-        // any to run.
+        // the ownership checks, as keeping a local in use only does for them. A drop has nothing to destroy, as above.
         case .declare,
             .retire,
             .end,
