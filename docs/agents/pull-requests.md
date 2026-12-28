@@ -19,11 +19,11 @@ How a change reaches `main` on `rayo-lang/rayo`: the branch it is made on, its c
 
 **Each pull request is one change that a reviewer can judge, and `main` can take, on its own.** A part of a change that could be judged and taken without the rest is a pull request of its own, stacked on the one it builds on ([below](#stacked-pull-requests)).
 
+**A pull request changes at most 1,000 lines**, with the lines it adds and those it removes counted together, tests and docs included. A larger change is split into a [stack](#stacked-pull-requests). Where `main` can't take a feature that is only partly built, the compiler goes on refusing the feature until the last pull request of its stack turns it on. A step over the limit that can't be split with its tests still passing, such as one that changes the text of many snapshots, goes in a pull request of its own, with nothing else in it. Before it opens, ask the user whether it may pass the limit, and say in its description that it does and why.
+
 **Pull requests follow the `create-pr` skill.**
 
 ## Stacked pull requests
-
-**A stack holds at most 10 pull requests, and at most two stacks are open on `rayo-lang/rayo` at a time, whoever opened them.** Every open pull request adds to the wait for the same CI runners, and a stack that merges whole waits for the slowest of its runs. A pull request that would pass either limit waits on its branch, unopened, until a merge makes room. Its review goes ahead meanwhile, with the drafted title and body in place of the pull request's number. Where that merge isn't yours to make, hand back and say which limit the work waits on. Beside a full stack, work that doesn't build on it can still start the second.
 
 A change that builds on an open pull request is **stacked** on it: its base is the branch below it, and the stack's branches are kept with `gh stack` (`gh extension install github/gh-stack`), so that a change in one reaches every branch above it. `gh stack <command> --help` says what each command does; this is what it doesn't:
 
