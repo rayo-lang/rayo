@@ -37,7 +37,7 @@ extension ExpressionChecker {
         case .local(let local, let range):
             refusal(of: change, to: place, in: local).map { ChangeRefusal(error: $0, range: range) }
         case .temporary(let value):
-            refusal(of: change, toTemporary: value)
+            refusal(of: change, to: place.steps, inTemporary: value)
         // The place at a pointer's address may change, whatever holds the pointer.
         case .pointee:
             nil
@@ -117,14 +117,20 @@ extension ExpressionChecker {
         return .changeOfFieldInDeinit(field: field.name)
     }
 
-    /// Why code may not change `temporary` or a part of it as `change` says.
+    /// Why code may not change, as `change` says, the place that `steps` lead to in `temporary`.
     private func refusal(
         of change: borrowing PlaceChange,
-        toTemporary temporary: borrowing CheckedExpr,
+        to steps: borrowing [CheckedPlaceStep],
+        inTemporary temporary: borrowing CheckedExpr,
     ) -> ChangeRefusal {
         // An array's count is fixed by the array's type, whatever holds the array.
         if case .arrayCount(_, _, let nameRange) = temporary.kind {
             return ChangeRefusal(error: .changeOfCount, range: nameRange)
+        }
+
+        // A place that something else holds, on some path at least, doesn't end with the statement.
+        if EndedLocals(names: names).leavesPlace(namedBy: temporary) {
+            return refusal(of: change, to: steps, readBy: temporary)
         }
 
         // Any other temporary ends with its statement, so a change does nothing, and an address would outlive it.
@@ -133,5 +139,51 @@ extension ExpressionChecker {
             error: change == .address ? .addressOfTemporary(temporary: text) : .assignToTemporary(temporary: text),
             range: temporary.range,
         )
+    }
+
+    /// Why code may not change, as `change` says, the place that `steps` lead to from the one that `reader`, the value
+    /// of an `unsafe` block or of a branch, names.
+    private func refusal(
+        of change: borrowing PlaceChange,
+        to steps: borrowing [CheckedPlaceStep],
+        readBy reader: borrowing CheckedExpr,
+    ) -> ChangeRefusal {
+        // Only code inside a branch can change the place that it names.
+        let text = module.diagnosticText(at: reader.range)
+        guard let named = reader.placeNamedInBlocks else {
+            return ChangeRefusal(
+                error: .changeOfReadPlace(reader: text, remedy: .insideBranch),
+                range: reader.range,
+            )
+        }
+
+        // A place that couldn't change without the `unsafe` either has a reason of its own.
+        let changed = CheckedPlace(root: named.place.root, steps: named.place.steps + copy steps)
+        if let refusal = refusal(of: change, to: changed) {
+            return refusal
+        }
+
+        // The change takes the `unsafe` around it where the place needs one, or where the block runs statements first.
+        let needsUnsafe = named.runsStatements || changed.local == nil && !isInsideUnsafe
+        let around: ReadPlaceRemedy = change == .store ? .unsafeStatement : .unsafeCall
+        return ChangeRefusal(
+            error: .changeOfReadPlace(reader: text, remedy: needsUnsafe ? around : .withoutUnsafe),
+            range: reader.range,
+        )
+    }
+}
+
+private extension CheckedExpr {
+    /// The place that the source writes on its own as the value, or at the end of the `unsafe` blocks that give it, and
+    /// whether any of the blocks runs statements first. Nil for the value of a branch, and for any other.
+    var placeNamedInBlocks: (place: CheckedPlace, runsStatements: Bool)? {
+        switch kind {
+        case .place(let place, _):
+            (place, false)
+        case .block(let statements, let value):
+            value?.placeNamedInBlocks.map { ($0.place, $0.runsStatements || !statements.isEmpty) }
+        default:
+            nil
+        }
     }
 }

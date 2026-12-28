@@ -713,6 +713,10 @@ public enum ErrorCode: Sendable, Hashable {
     )
     case changeOfPartOfTemporary(name: String, temporary: String)
 
+    /// A change of a place that something else holds, named inside `unsafe` or in a branch of an `if` or a `when`.
+    @Code(455, error: "can't change a place through '{reader}', which only reads it; {remedy}")
+    case changeOfReadPlace(reader: String, remedy: ReadPlaceRemedy)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")

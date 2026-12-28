@@ -108,7 +108,7 @@ struct EndedPlaceTests {
         ("let v: Bogus = if c {\nlet t = enemy()\nt\n} else { enemy() }", "E0205"),
         ("nope(if c {\nlet t = enemy()\nt\n} else { enemy() })", "E0206"),
         ("bump(if c {\nlet t = enemy()\nt.hit\n} else { a.hit })", "E0291"),
-        ("(if c {\nlet t = enemy()\nt.hit\n} else { a.hit }).grow()", "E0291"),
+        ("(if c {\nlet t = enemy()\nt.hit\n} else { a.hit }).grow()", "E0455"),
         ("when if c {\nlet t = enemy()\nt\n} else { a } {\nelse {}\n}", "E0320"),
     ])
     func `a place that its position refuses reports only that`(statement: String, code: String) {
