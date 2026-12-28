@@ -80,6 +80,25 @@ struct ErrorContainmentTests {
     }
 
     @Test(arguments: [
+        ("{ .x }", []),
+        ("{ return .x }", []),
+        ("{ [.x] }", []),
+        ("{ [] }", []),
+        ("{ if 1 < 2 { .x } else { [] } }", []),
+        ("{ .x(nope()) }", [ErrorCode.notDeclared(name: "nope")]),
+        ("{ return }", []),
+        ("{ return 1 }", []),
+        // A mistake whatever the type is.
+        ("{ let n = 1; return &n }", [.unsupportedReference]),
+    ])
+    func `a returned value reports only its own errors where the written result type failed`(
+        body: String,
+        expected: [ErrorCode],
+    ) {
+        #expect(errors("func main() {}\nfunc f() -> Nope \(body)") == [.notAType(name: "Nope")] + expected)
+    }
+
+    @Test(arguments: [
         // A member of a kind that a type's body can't hold yet.
         ("s.f()", "extern(c) func f()", ErrorCode.unsupportedMember),
         ("S.f()", "extern(c) func f()", .unsupportedMember),

@@ -3,12 +3,12 @@ import RayoCheckedModule
 /// Where a `return`, a `break` and a `continue` in the code being checked leave for: the function's result, and the
 /// loops around the code.
 struct JumpTargets {
-    /// The function's result type, or nil when it isn't known.
-    let result: RayoType?
+    /// The function's result type, as its declaration gives it.
+    let result: DeclaredResult
     /// How many loops enclose the code.
     private(set) var loops = 0
 
-    init(result: RayoType?) {
+    init(result: consuming DeclaredResult) {
         self.result = result
     }
 

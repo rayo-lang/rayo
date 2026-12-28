@@ -81,7 +81,7 @@ struct DeclarationChecker: ~Copyable {
         of ids: borrowing [TypeID?],
         in types: borrowing TypeTable,
     ) {
-        for case .structure(let id)? in copy ids where declarations.types.isLaidOut(id) {
+        for case .structure(let id)? in copy ids where !declarations.types.hasFailed(id) {
             // An enum has its cases in place of an initializer.
             let structure: StructType
             switch types[id] {
@@ -165,7 +165,7 @@ struct DeclarationChecker: ~Copyable {
             case .structure,
                 .enumeration:
                 // A type that can't be laid out has no value to call a method on, so it declares no member.
-                guard case .structure(let id)? = typeID, declarations.types.isLaidOut(id) else {
+                guard case .structure(let id)? = typeID, !declarations.types.hasFailed(id) else {
                     declareMembers(of: declaration, in: nil)
                     continue
                 }

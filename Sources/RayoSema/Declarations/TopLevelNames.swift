@@ -19,9 +19,11 @@ struct TopLevelNames {
     /// name among them, and then of `unresolved`, those of each `static if` that failed. Only the declarations that the
     /// target keeps contest a name, since they alone are reported where they do.
     init(of kept: borrowing [Declaration], besides unresolved: borrowing [Declaration] = []) {
+        // Note what each declaration that the target keeps makes of its name.
         var kinds: [String: Kind] = [:]
         var contested: Set<String> = []
         for declaration in copy kept {
+            // A `deinit`, and a declaration that failed before its name, has none.
             guard let name = declaration.name else {
                 continue
             }

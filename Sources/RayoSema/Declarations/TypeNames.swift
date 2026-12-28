@@ -50,6 +50,11 @@ extension TypeNames: TypeLookup {
         failed.contains(copy name)
     }
 
+    /// None has, since a type that failed to parse gets no ID, and none is laid out yet.
+    func hasFailed(_ id: borrowing StructID) -> Bool {
+        false
+    }
+
     func isRefused(_ name: borrowing String, inBodyOf owner: borrowing TypeID) -> Bool {
         refused[copy owner]?.contains(copy name) ?? false
     }

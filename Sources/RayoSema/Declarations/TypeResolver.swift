@@ -120,7 +120,8 @@ struct TypeResolver<Types: TypeLookup> {
     }
 
     /// The struct `owner`, which `Self`, written at `range`, names in its body, or nil after reporting `Self` outside
-    /// every type's body. A struct that can't be laid out names no type, as its name would.
+    /// every type's body. It means that struct whatever else has the struct's name. One that can't be laid out names no
+    /// type.
     private func resolveSelf(
         insideBodyOf owner: borrowing StructID?,
         at range: borrowing SourceLocation,
@@ -132,8 +133,8 @@ struct TypeResolver<Types: TypeLookup> {
             return nil
         }
 
-        // It stands for the type's own name.
-        return resolve(named: owner.name, at: range, reporting: errors)
+        // A struct that failed was reported there.
+        return types.hasFailed(owner) ? nil : .named(.structure(owner))
     }
 
     /// The array of `count` values of the type `element` names, which the source writes at `range`, or nil after
