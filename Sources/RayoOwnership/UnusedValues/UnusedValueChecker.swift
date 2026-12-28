@@ -62,9 +62,10 @@ enum UnusedValueChecker {
 
                 // Name the statement that drops the value.
                 let source = MoveSource(holder: .local(.parameter(convention)), liesInElement: false)
-                let isImplicitlyCopyable = types.isImplicitlyCopyable(type)
-                let drop = DropStatement(source.dropMark(isImplicitlyCopyable: isImplicitlyCopyable), dropping: name)
-                return Diagnostic(.unreadParameter(drop: drop), at: range)
+                guard let mark = source.dropMark(ofValueCopied: types.copyability(of: type)) else {
+                    preconditionFailure("a parameter whose value the entry stores owns it, so '\(name)' can give it up")
+                }
+                return Diagnostic(.unreadParameter(drop: DropStatement(mark, dropping: name)), at: range)
             }
         }
         return unread

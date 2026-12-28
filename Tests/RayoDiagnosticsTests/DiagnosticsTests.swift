@@ -223,3 +223,44 @@ struct ErrorCodeTests {
         #expect(ErrorCode.unreadParameter(drop: DropStatement(mark, dropping: "n")).message == message)
     }
 }
+
+struct MoveOnlyCauseTests {
+    @Test(arguments: [
+        ([], ""),
+        ([.named("ticket")], "'ticket'"),
+        ([.named("hand"), .named("ticket")], "'hand.ticket'"),
+        ([.element], "an element"),
+        ([.element, .element], "an element of an element"),
+        ([.named("hand"), .named("slots"), .element, .named("ticket")], "'ticket' in an element of 'hand.slots'"),
+        ([.payload(ofCase: "paid")], "the payload of '.paid'"),
+        ([.named("ride"), .payload(ofCase: "paid"), .named("fare")], "'fare' in the payload of '.paid' in 'ride'"),
+        ([.payload(ofCase: "paid"), .element], "an element of the payload of '.paid'"),
+    ] as [([PartPath.Step], String)])
+    func `a path names the innermost part first, and joins the names of fields inside one another`(
+        steps: [PartPath.Step],
+        text: String,
+    ) {
+        #expect(path(steps).description == text)
+        #expect(path(steps).isEmpty == steps.isEmpty)
+    }
+
+    @Test func `a message about a move-only value names the type to blame and the path to it`() {
+        let whole = MoveOnlyCause(path: path([]), type: "Ticket")
+        let part = MoveOnlyCause(path: path([.named("hand"), .element]), type: "Ticket")
+        #expect(ErrorCode.copyOfMoveOnly(type: "Ticket", cause: whole).message
+            == "can't copy a Ticket, since it's declared '~Copyable'")
+        #expect(ErrorCode.copyOfMoveOnly(type: "Hero", cause: part).message
+            == "can't copy a Hero, since an element of 'hand' holds a Ticket, which is declared '~Copyable'")
+        #expect(ErrorCode.listedCopyableIsMoveOnly(type: "Hero", cause: part).message
+            == "Hero isn't copyable, since an element of 'hand' holds a Ticket, which is declared '~Copyable'")
+    }
+
+    /// The path that takes `steps`, the outermost first.
+    private func path(_ steps: [PartPath.Step]) -> PartPath {
+        var path = PartPath()
+        for step in steps {
+            path.append(step)
+        }
+        return path
+    }
+}

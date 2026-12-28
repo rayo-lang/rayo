@@ -4,13 +4,15 @@ public struct StructType: Equatable, Sendable {
     /// The fields, in the order the struct declares them. No two share a name, since a struct that repeats one makes no
     /// type.
     public let fields: [Field]
+    /// Whether the struct lists `~Copyable`, so its values are never copied, whatever its fields.
+    public let optsOutOfCopying: Bool
     /// The index of each field by its name, in a struct of many fields; empty in a struct of few.
     private let indicesByName: [String: Int]
 
     /// The most fields that a struct finds by looking at each, which costs less than a dictionary up to this many.
     private static var fewFieldLimit: Int { 8 }
 
-    public init(name: consuming String, fields: consuming [Field]) {
+    public init(name: consuming String, fields: consuming [Field], optsOutOfCopying: consuming Bool = false) {
         // Index the names of many fields, so that a body that names each of them doesn't look at all of them each time.
         let isFew = fields.count <= Self.fewFieldLimit
         indicesByName = isFew ? [:] : Self.indicesByName(of: fields)
@@ -18,6 +20,7 @@ public struct StructType: Equatable, Sendable {
         // Keep what the struct declares.
         self.name = name
         self.fields = fields
+        self.optsOutOfCopying = optsOutOfCopying
     }
 
     /// The index of each of `fields` by its name.

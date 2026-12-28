@@ -110,8 +110,9 @@ enum Position: Sendable {
         // A receiver takes no mark, since the method's `consuming` says that the call takes its value.
         case .consumedReceiver:
             place.copiedOrMoved
+        // A `ref let` may refer to the place instead.
         case .ownerDeclaration(let keyword):
-            place.owned { .ownerBorrowsPlace(keyword: keyword, marks: $0) }
+            place.owned(hasOtherRemedy: true) { .ownerBorrowsPlace(keyword: keyword, marks: $0) }
         case .referenceDeclaration:
             place.referenced
         // A `ref var` is reported as unsupported, so the place it refers to reports nothing more.
@@ -225,21 +226,23 @@ private extension GivenPlace {
 
     /// A copy of the place's value where its type is implicitly copyable, and a lend of the place where it isn't.
     var copiedOrLent: PlaceTaking {
-        PlaceTaking(use: isImplicitlyCopyable ? .copy : .lend)
+        PlaceTaking(use: copyability == .implicit ? .copy : .lend)
     }
 
     /// The place's value as a position takes it that owns what it takes: a copy where its type is implicitly copyable,
     /// and the value itself, moved out of the place, where it isn't.
     var copiedOrMoved: PlaceTaking {
-        PlaceTaking(use: isImplicitlyCopyable ? .copy : .move)
+        PlaceTaking(use: copyability == .implicit ? .copy : .move)
     }
 
     /// The place as a position takes it that owns what it takes, and whose source must say how. Where the value isn't
     /// implicitly copyable, nothing written says whether to copy it or move it, which is the error `code` gives for the
-    /// marks that fit. A position that also accepts borrows names the ones that fit.
+    /// marks that fit. A position that also accepts borrows names the ones that fit, and `code` may name a remedy of
+    /// its own where `hasOtherRemedy` says so.
     func owned(
         lendable: consuming Bool = false,
         mutable: consuming Bool = false,
+        hasOtherRemedy: consuming Bool = false,
         as code: borrowing (PlaceMarks) -> ErrorCode,
     ) -> PlaceTaking {
         // An implicitly copyable value is copied without a mark.
@@ -248,9 +251,18 @@ private extension GivenPlace {
             return taking
         }
 
-        // Any other needs one of the marks that fit.
-        let marks = PlaceMarks(spelling(), mayMove: source.allowsMove, mayLend: lendable, mayLendForChange: mutable)
-        taking.error = PlaceError(code(marks))
+        // Any other needs one of the marks that fit. Where nothing does, the place is moved from as `consume` would
+        // move from it, and the check of moves says why it can't be.
+        let marks = PlaceMarks(
+            spelling(),
+            mayMove: source.allowsMove,
+            mayCopy: copyability != .moveOnly,
+            mayLend: lendable,
+            mayLendForChange: mutable,
+        )
+        if !marks.isEmpty || hasOtherRemedy {
+            taking.error = PlaceError(code(marks))
+        }
         return taking
     }
 }

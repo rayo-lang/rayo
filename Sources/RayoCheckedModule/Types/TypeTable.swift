@@ -1,3 +1,4 @@
+import RayoDiagnostics
 internal import Synchronization
 
 /// The structs and enums of a program's modules, and how a value of each of its types lies in memory. A struct or an
@@ -91,22 +92,96 @@ public struct TypeTable: Equatable, Sendable {
         copy type == .void || layout(of: type).size <= Self.largestStackValue
     }
 
-    /// Whether `type` is implicitly copyable: a value of it that a position takes from a place is copied, and the
-    /// place keeps its value, with no `copy` written. Scalars, pointers and enums without payloads qualify.
-    public func isImplicitlyCopyable(_ type: borrowing RayoType) -> Bool {
+    /// How code may copy a value of `type`. Scalars, pointers and copyable enums without payloads are copied with
+    /// nothing written. A type that lists `~Copyable`, or holds a value of one that does, is move-only.
+    public func copyability(of type: borrowing RayoType) -> Copyability {
         switch type {
         case .scalar, .pointer:
-            true
-        case .void, .array:
-            false
+            .implicit
+        case .void:
+            .written
+        case .array(_, let element):
+            copyability(of: element) == .moveOnly ? .moveOnly : .written
         case .named(.structure(let id)):
-            switch self[id] {
-            case .structure:
-                false
-            case .enumeration(let enumeration):
-                !enumeration.hasPayload
+            copyability(of: id)
+        }
+    }
+
+    /// How code may copy a value of the struct or enum `id`. The first ask works it out.
+    private func copyability(of id: borrowing StructID) -> Copyability {
+        // A type asked for already keeps its answer.
+        let id = copy id
+        if let copyability = known.copyabilities.withLock({ $0[id] }) {
+            return copyability
+        }
+
+        // Neither kind holds itself by value, so the recursion through what it holds ends. A type whose declaration
+        // failed was reported, and keeps nothing that holds it from being copied.
+        let copyability: Copyability = switch entries[id.index] {
+        case let type? where type.optsOutOfCopying || type.heldTypes.contains { self.copyability(of: $0) == .moveOnly }:
+            .moveOnly
+        case .enumeration(let enumeration) where !enumeration.hasPayload:
+            .implicit
+        case .structure,
+            .enumeration,
+            nil:
+            .written
+        }
+
+        // Two threads that ask for one type at once work out the same answer, so either may keep it.
+        known.copyabilities.withLock { $0[id] = copyability }
+        return copyability
+    }
+
+    /// The first part of a value of `type` that is move-only by its own type's declaration, or nil where `type` is
+    /// copyable.
+    public func moveOnlyPart(of type: borrowing RayoType) -> MoveOnlyPart? {
+        guard copyability(of: type) == .moveOnly else {
+            return nil
+        }
+
+        // Go into the first move-only value held at each level, down to a type that opts out itself.
+        var path = PartPath()
+        var part = copy type
+        while true {
+            switch part {
+            case .array(_, let element):
+                path.append(.element)
+                part = element
+            case .named(.structure(let id)):
+                guard !self[id].optsOutOfCopying else {
+                    return MoveOnlyPart(path: path, type: id)
+                }
+                part = enterMoveOnlyPart(of: self[id], along: &path)
+            case .scalar, .pointer, .void:
+                preconditionFailure("\(part) is copyable, so no move-only value holds it alone")
             }
         }
+    }
+
+    /// The type of the first move-only value that `type` holds, which must hold one, with the steps to it added to
+    /// `path`.
+    private func enterMoveOnlyPart(of type: borrowing NamedType, along path: inout PartPath) -> RayoType {
+        switch type {
+        // A struct names each of its fields.
+        case .structure(let structure):
+            for field in structure.fields where copyability(of: field.type) == .moveOnly {
+                path.append(.named(field.name))
+                return field.type
+            }
+        // An enum names each of its cases, and labels some of the values that they hold.
+        case .enumeration(let enumeration):
+            for item in enumeration.cases {
+                for value in item.payload where copyability(of: value.type) == .moveOnly {
+                    path.append(.payload(ofCase: item.name))
+                    if let label = value.label {
+                        path.append(.named(label))
+                    }
+                    return value.type
+                }
+            }
+        }
+        preconditionFailure("'\(type.name)' is move-only, and doesn't opt out itself, so it holds a move-only value")
     }
 
     /// Whether a value of `type` holds a pointer, whole or in a part, through which code given the value may change
@@ -225,4 +300,6 @@ private final class KnownTypes: Sendable {
     let layouts = Mutex<[StructID: NamedLayout]>([:])
     /// Whether each holds a pointer.
     let pointerHolding = Mutex<[StructID: Bool]>([:])
+    /// How code may copy a value of each.
+    let copyabilities = Mutex<[StructID: Copyability]>([:])
 }

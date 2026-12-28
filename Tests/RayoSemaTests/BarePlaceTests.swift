@@ -3,8 +3,11 @@ import RayoDiagnostics
 @testable import RayoSema
 import Testing
 
-/// The table of the one struct that the tests give positions.
-private let types = TypeTable(structs: [StructType(name: "Enemy", fields: [])])
+/// The table of the types that the tests give positions.
+private let types = TypeTable(structs: [
+    StructType(name: "Enemy", fields: []),
+    StructType(name: "Ticket", fields: [], optsOutOfCopying: true),
+])
 
 /// A struct's type, which isn't implicitly copyable.
 private let enemy = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Enemy")))
@@ -12,16 +15,20 @@ private let enemy = RayoType.named(.structure(StructID(module: .main, index: 0, 
 /// An array's type, which isn't implicitly copyable either.
 private let pair = RayoType.array(count: 2, element: .int)
 
+/// A type whose values are never copied.
+private let ticket = RayoType.named(.structure(StructID(module: .main, index: 1, name: "Ticket")))
+
 /// The place `boss`, of `type`, which `holder` holds, as a position is given it.
 private func boss(
     _ type: consuming RayoType,
     in holder: consuming MoveSource.Holder = .local(.let),
     liesInElement: consuming Bool = false,
+    holdsEnum: consuming Bool = false,
 ) -> GivenPlace {
     let typeName = TypeName(stringLiteral: "\(type)")
     return GivenPlace(
-        isImplicitlyCopyable: types.isImplicitlyCopyable(type),
-        holdsEnum: false,
+        copyability: types.copyability(of: type),
+        holdsEnum: holdsEnum,
         source: MoveSource(holder: holder, liesInElement: liesInElement),
         spelling: { "boss" },
         typeName: { typeName },
@@ -387,23 +394,84 @@ private enum PositionCase: CaseIterable {
         #expect(dropMark(of: boss(type, liesInElement: true)) == .copy)
     }
 
-    @Test func `is '_ =' alone for a place in a temporary`() {
+    @Test(arguments: [enemy, pair])
+    func `is missing for an element of a temporary, which only drops whole`(_ type: RayoType) {
+        #expect(dropMark(of: boss(type, in: .temporary, liesInElement: true)) == nil)
+    }
+
+    @Test func `is '_ =' alone for a place in a temporary, other than an array's element`() {
         #expect(dropMark(of: boss(enemy, in: .temporary)) == .bare)
     }
 
     @Test(arguments: [RayoType.int, enemy, pair])
-    func `is '_ =' alone just where '_ =' takes the place bare`(_ type: RayoType) {
+    func `is '_ =' alone just where '_ =' takes the place bare, by a copy or by a move that the place allows`(
+        _ type: RayoType,
+    ) {
         let holders: [MoveSource.Holder] = [.local(.let), .local(.parameter(.borrowed)), .temporary, .pointee]
         for holder in holders {
             for liesInElement in [false, true] {
                 let place = boss(type, in: holder, liesInElement: liesInElement)
-                #expect((dropMark(of: place) == .bare) == (Position.drop.taking(place).error == nil))
+                let isTakenBare = Position.drop.taking(place).error == nil
+                let givesItsValue = place.copyability == .implicit || place.source.allowsMove
+                #expect((dropMark(of: place) == .bare) == (isTakenBare && givesItsValue))
             }
         }
     }
 
     /// The mark that drops the value of `place`.
-    private func dropMark(of place: borrowing GivenPlace) -> DropMark {
-        place.source.dropMark(isImplicitlyCopyable: place.isImplicitlyCopyable)
+    private func dropMark(of place: borrowing GivenPlace) -> DropMark? {
+        place.source.dropMark(ofValueCopied: place.copyability)
     }
+}
+
+@Suite struct `A place of a move-only type` {
+    @Test(arguments: [
+        argument(.owned), .ownerDeclaration(keyword: "let"), .assignment, .drop, .returned, .arrayElement,
+        .matchSubject(.none), .loopSubject(.none),
+    ] as [Position])
+    func `given to a position that owns its value names 'consume' and never 'copy'`(_ position: Position) throws {
+        let taking = position.taking(boss(ticket, holdsEnum: true))
+        let message = try #require(taking.error).code.message
+        #expect(taking.use == .move)
+        #expect(message.contains("'consume boss'"))
+        #expect(!message.contains("copy"))
+    }
+
+    @Test func `names the borrows that fit beside 'consume'`() {
+        let marks = PlaceMarks("boss", mayMove: true, mayCopy: false, mayLend: true, mayLendForChange: true)
+        let taking = Position.matchSubject(.mutable).taking(boss(ticket, holdsEnum: true))
+        #expect(taking == PlaceTaking(use: .move, error: PlaceError(.bareEnumSubject(marks: marks))))
+    }
+
+    @Test(arguments: [
+        argument(.owned), .assignment, .drop, .returned, .arrayElement, .matchSubject(.none), .loopSubject(.none),
+    ] as [Position])
+    func `is moved with no error of the position's own where no mark fits it`(_ position: Position) {
+        for place in unmovable {
+            #expect(position.taking(place) == PlaceTaking(use: .move))
+        }
+    }
+
+    @Test func `given to a 'let' names a 'ref let' alone where no mark fits it`() {
+        let taking = Position.ownerDeclaration(keyword: "let").taking(unmovable[0])
+        #expect(taking.error?.code.message == "a 'let' can't borrow 'boss'; write '&boss' and declare 'ref let'")
+    }
+
+    @Test func `is lent where a position only reads its value`() {
+        #expect(Position.operand.taking(boss(ticket)) == PlaceTaking(use: .lend))
+        #expect(argument(.borrowed).taking(boss(ticket)) == PlaceTaking(use: .lend))
+    }
+
+    @Test func `is dropped by '_ = consume', and by nothing where code can't move out of it`() {
+        #expect(boss(ticket).source.dropMark(ofValueCopied: .moveOnly) == .consume)
+        #expect(unmovable.allSatisfy { $0.source.dropMark(ofValueCopied: .moveOnly) == nil })
+    }
+
+    /// The place in each holder that code can't move out of.
+    private let unmovable = [
+        boss(ticket, in: .local(.parameter(.borrowed)), holdsEnum: true),
+        boss(ticket, liesInElement: true, holdsEnum: true),
+        boss(ticket, in: .temporary, liesInElement: true, holdsEnum: true),
+        boss(ticket, in: .pointee, holdsEnum: true),
+    ]
 }

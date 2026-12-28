@@ -599,6 +599,14 @@ struct CallChecker {
             return nil
         }
 
+        // A call that copies its value into each element of an array needs one that can be copied.
+        if case .filledArray = target {
+            let repeated = match.arguments[0]
+            guard expressions.canCopy(repeated.type, at: repeated.range) else {
+                return nil
+            }
+        }
+
         // Give the value that the call makes.
         let call = target.call(passing: match.arguments, to: match.signature.parameters)
         return CheckedExpr(kind: call, type: result, range: copy range)

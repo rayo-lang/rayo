@@ -267,12 +267,26 @@ struct BodyChecker {
 
         // A value that no code uses is a mistake, unless `_ =` drops it on purpose. The statement keeps a meaning all
         // the same: it drops the value it reads.
-        let unused = ErrorCode.unusedValue(
-            type: expressions.typeName(of: value.type),
-            drop: expressions.dropMark(of: value)
-        )
-        errors.reportKeepingMeaning(unused, at: value.range)
+        errors.reportKeepingMeaning(unusedValueError(for: value), at: value.range)
         return value
+    }
+
+    /// The error for `value`, which no code uses, saying what to write to drop it.
+    private func unusedValueError(for value: borrowing CheckedExpr) -> ErrorCode {
+        // Most values have a form that drops them.
+        if let drop = expressions.dropMark(of: value) {
+            return .unusedValue(type: expressions.typeName(of: value.type), drop: drop)
+        }
+
+        // A part of a temporary that can't be moved out of it drops with the rest of it, unless the temporary only
+        // leads to a place that a branch lends.
+        let place = expressions.module.diagnosticText(at: value.range)
+        if case .place(let part, _) = value.kind, case .temporary(let holder) = part.root, !holder.lendsPlace {
+            return .partOfUnusedValue(place: place, holder: expressions.module.diagnosticText(at: holder.range))
+        }
+
+        // Any other place keeps its value whatever the statement does.
+        return .uselessPlace(place: place)
     }
 
     /// Checks `expr` as the value of `_ =`, which a temporary holds until the statement drops it. The temporary owns
