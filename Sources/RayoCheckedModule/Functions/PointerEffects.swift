@@ -21,7 +21,13 @@ public struct PointerEffects: Equatable, Sendable {
                 callers.add(id, calling: code.deinits.takeFound())
                 lenders.add(id, calling: code.lent)
             } else {
-                functions[id.index] = CallPointers(ofBodiless: table[id], among: program.types)
+                let function = table[id]
+                functions[id.index] = CallPointers(ofBodiless: function, among: program.types)
+
+                // The expression around the call may destroy the value it makes before a value beside it is used.
+                var deinits = ReachedDeinits(among: table, of: program.types)
+                deinits.add(destroying: function.result)
+                callers.add(id, calling: deinits.takeFound())
             }
         }
 

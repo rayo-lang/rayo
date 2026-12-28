@@ -185,9 +185,28 @@ struct PointerEffectsTests {
             """
         try expectEffects(
             in: source,
-            changing: ["tick", "deinit", "takes", "holds", "drops", "calls"],
+            changing: ["tick", "deinit", "Torch", "Lamp", "takes", "holds", "drops", "calls"],
             keeping: [],
         )
+    }
+
+    @Test func `a call that makes a value does what the value's 'deinit's may, since its statement destroys it`()
+        throws {
+        let source = """
+            extern(c) func tick()
+            struct Torch(let id: Int) { deinit { unsafe tick() } }
+            enum Slot { case full(Torch), empty }
+            func lit(_ n: Int) -> Int { if Torch(id: n).id > 0 { 1 } else { 2 } }
+            """
+        try expectEffects(in: source, changing: ["tick", "deinit", "Torch", "full", "empty", "lit"], keeping: [])
+
+        // One whose 'deinit' follows no pointer does nothing.
+        let dark = """
+            struct Dark(let id: Int) { deinit {} }
+            enum Slot { case full(Dark), empty }
+            func make() -> Slot { .full(Dark(id: 1)) }
+            """
+        try expectEffects(in: dark, changing: [], keeping: [])
     }
 
     @Test func `a function whose body can't be asked may do both, and so may its callers`() throws {
