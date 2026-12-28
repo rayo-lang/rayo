@@ -154,25 +154,29 @@ private let rooms = """
         deinit { print(id) }
         consuming func drop() {}
     }
-    enum Lamp { case lit(Torch), numbered(Int), dark }
+    struct Name(let first: Int, let last: Int)
+    enum Look { case near(Int), far }
+    enum Lamp { case lit(Torch), numbered(Int), named(Name), looking(Look), dark }
     struct House(var lamp: Lamp, var torches: [2 of Torch]) { deinit { print(1) } }
     struct Street(var house: House)
     func makeHouse() -> House { House(lamp: .dark, torches: [Torch(id: 1), Torch(id: 2)]) }
     func makeStreet() -> Street { Street(house: makeHouse()) }
     func makeLamps() -> [2 of Lamp] { [.dark, .dark] }
     func take(_ torch: Torch) { consume torch }
+    func use(_ name: Name) { print(name.first) }
     func change(_ torch: mutable &Torch) { torch.id = 1 }
     func main() {}
     """
 
-/// What checking a function whose body is `body` reports.
-private func messages(inFunction body: String) -> [String] {
-    diagnostics("func f() {\n\(body)\n}\n\(rooms)").map { "\($0.code.identifier): \($0.code.message)" }
+/// What checking a function whose body is `body`, and that returns what `result` writes, reports.
+private func messages(inFunction body: String, returning result: String = "") -> [String] {
+    diagnostics("func f() \(result) {\n\(body)\n}\n\(rooms)").map { "\($0.code.identifier): \($0.code.message)" }
 }
 
 struct `A part of a temporary that a 'when' or a 'for' inspects` {
     @Test(arguments: [
-        "when makeHouse().lamp { .lit(t) { print(t.id) } .numbered(n) { print(n) } .dark {} }",
+        "when makeHouse().lamp { .lit(t) { print(t.id) } .numbered(n) { print(n) } else {} }",
+        "when makeHouse().lamp { .named(n) { use(copy n) } else {} }",
         "when makeStreet().house.lamp { .lit(t) { print(t.id) } else {} }",
         "for t in makeHouse().torches { print(t.id) }",
         "when makeLamps()[0] { .lit(t) { print(t.id) } else {} }",
@@ -190,8 +194,25 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
         ("for t in makeHouse().torches { take(consume t) }", "t"),
     ])
     func `gives up nothing where a 'deinit' needs the whole value`(body: String, part: String) {
-        #expect(messages(inFunction: body).first
-            == "E0334: can't move '\(part)' out, since the 'deinit' of 'House' needs the whole value")
+        #expect(messages(inFunction: body) == [
+            "E0334: can't move '\(part)' out, since the 'deinit' of 'House' needs the whole value",
+        ])
+    }
+
+    @Test(arguments: [
+        (".named(n) { use(n) } else {}", "", "E0292"),
+        (".named(n) { let other = n } else {}", "", "E0277"),
+        (".named(n) {\nvar other = Name(first: 1, last: 2)\nuse(copy other)\nother = n\n} else {}", "", "E0278"),
+        (".named(n) { return n } else { return Name(first: 1, last: 2) }", "-> Name", "E0297"),
+        (".looking(l) { when l { .near(n) { print(n) } .far {} } } else {}", "", "E0322"),
+    ])
+    func `written bare gives only the error that names the mark it needs`(
+        arms: String,
+        result: String,
+        code: String,
+    ) {
+        let found = messages(inFunction: "when makeHouse().lamp { \(arms) }", returning: result)
+        #expect(found.map { $0.prefix(5) } == ["\(code)"])
     }
 
     @Test func `is copied instead, where its type is copyable`() {
