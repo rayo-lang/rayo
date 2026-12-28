@@ -1,6 +1,7 @@
 /// A program of branches, loops, moves and assignments, drawn from a seed. A log counts how often each value it makes
 /// was destroyed, and the program ends by printing the number of each value that wasn't destroyed once, and then how
-/// many it made.
+/// many it made. A dark lamp has no number, so nothing counts it. No program makes a broken one, and destroying one
+/// prints a line of its own.
 ///
 /// The checker takes every such program: a value is used only where every path holds it, and each one stored is read.
 struct GeneratedProgram {
@@ -60,6 +61,21 @@ struct GeneratedProgram {
             }
             struct Pair(var a: Torch, var b: Torch)
             enum Slot { case full(Torch, Torch), one(Torch), empty }
+            enum Lamp {
+                case lit(UInt, *Log, Torch), dual(UInt, *Log, Torch, Torch), dark, broken
+                deinit {
+                    if self == .dark { return }
+                    when consume self {
+                        .lit(id, log, _) { unsafe { log.pointee.ends[id] += 1 } }
+                        .dual(id, log, a, _) {
+                            take(consume a)
+                            unsafe { log.pointee.ends[id] += 1 }
+                        }
+                        .dark {}
+                        .broken { print(0) }
+                    }
+                }
+            }
             func torch(_ n: *Log) -> Torch {
                 unsafe {
                     n.pointee.made += 1
@@ -72,12 +88,21 @@ struct GeneratedProgram {
                 if coin(mutable s) { return .one(torch(n)) }
                 return .empty
             }
+            func lamp(_ n: *Log, _ s: mutable &Int) -> Lamp {
+                if coin(mutable s) { return .dark }
+                let id = unsafe {
+                    n.pointee.made += 1
+                    n.pointee.made
+                }
+                return if coin(mutable s) { .lit(id, n, torch(n)) } else { .dual(id, n, torch(n), torch(n)) }
+            }
             func coin(_ s: mutable &Int) -> Bool {
                 s = (s * 1105 + 12345) % 65536
                 return s / 256 % 2 == 0
             }
             func take(_ t: Torch) { consume t }
             func take(_ p: Pair) { consume p }
+            func take(_ l: Lamp) { consume l }
             func pass(_ t: Torch) -> Torch { consume t }
             func use(_ n: UInt) { _ = n }
             func f(_ n: *Log, _ s: mutable &Int) {
@@ -112,7 +137,7 @@ struct GeneratedProgram {
     /// Writes a statement, one that the locals in scope allow.
     private mutating func statement(depth: Int) {
         let isNested = depth > 0 && depth < 4
-        switch random.below(depth < 4 ? 16 : 9) {
+        switch random.below(depth < 4 ? 18 : 9) {
         case 0...1:
             declare()
         case 2...4:
@@ -133,6 +158,8 @@ struct GeneratedProgram {
             elements(depth: depth)
         case 15:
             match(depth: depth)
+        case 16...17:
+            lamp(depth: depth)
         default:
             write("use(\(temporary()).id)")
         }
@@ -286,6 +313,65 @@ struct GeneratedProgram {
         block(depth: depth + 1)
         write("}\n}")
         state = Self.joined(exit, state)
+    }
+
+    /// Makes a value of an enum that declares a `deinit`, moves it or gives its local another, and compares or matches
+    /// what the local holds in the end.
+    private mutating func lamp(depth: Int) {
+        // Make one, and compare it with a case that none holds.
+        var name = newName("l")
+        write("var \(name) = lamp(n, mutable s)")
+        write("if \(name) \(random.coin() ? "==" : "!=") .broken { use(1) }")
+
+        switch random.below(4) {
+        // Take it on some paths, before others that may leave the scope, and give the local another.
+        case 0:
+            write("if coin(mutable s) { consume \(name) }")
+            branch(depth: depth)
+            guard state != nil else {
+                return
+            }
+            write("\(name) = lamp(n, mutable s)")
+
+        // Give the local another where every path holds one.
+        case 1:
+            write("\(name) = lamp(n, mutable s)")
+
+        // Move it to another local.
+        case 2:
+            let other = newName("l")
+            write("var \(other) = consume \(name)")
+            name = other
+
+        default:
+            break
+        }
+
+        // Compare it again, move it into a call, or match it whole.
+        switch random.below(3) {
+        case 0:
+            write("if .broken == \(name) { use(2) }")
+        case 1:
+            write("take(consume \(name))")
+        default:
+            matchLamp("consume \(name)", depth: depth)
+        }
+    }
+
+    /// Matches `subject`, whose `deinit` needs it whole until an arm that names a part of it ends.
+    private mutating func matchLamp(_ subject: String, depth: Int) {
+        // One arm runs a block, which may leave the scope while a name of the arm keeps the lamp whole.
+        let entry = state
+        let (t, a, b) = (newName("t"), newName("a"), newName("b"))
+        write("when \(subject) {")
+        write(".dual(_, _, \(a), \(b)) where \(a).id % 2 == 0 {")
+        write("use(\(a).id + \(b).id)")
+        block(depth: depth + 1)
+
+        // The others change nothing that the paths hold.
+        write("}\n.lit(_, _, \(t)) { use(\(t).id) }")
+        write("else { use(3) }\n}")
+        state = Self.joined(entry, state)
     }
 
     // MARK: Values and places

@@ -85,6 +85,12 @@ PROGRAM_DESCRIPTIONS = [
     'deinit: 9 lines',
     'moved-fields-N: a main that moves each of the N fields of one struct into a call of its own, each field of a type '
     'with a deinit: N + 9 lines',
+    'destroyed-locals-M: a main of M lets, each holding a value with a deinit that an if of its own may consume, so '
+    'the end of main destroys each one only if it still holds its value: 2 M + 7 lines',
+    'assigned-values-M: a main of M ifs in a row, each giving another value to a var whose type has a deinit: '
+    'M + 10 lines',
+    'wide-values-M: a main that gives a struct like that of wide-deinit-M to the first of M functions, each handing it '
+    'on to the next or destroying it: M + 9 lines',
     'small-functions-30-files-M: the source of small-functions-M split across 30 files at function boundaries, for '
     'M >= 30',
     'failed-parameters-P: a function whose P parameters each fail to parse, which only the parse stop point measures: '
@@ -344,6 +350,39 @@ def moved_fields(count):
             f'func take(_ torch: Torch) {{ consume torch }}\nstruct Rack({fields})\n{TORCH}')
 
 
+def destroyed_locals(count):
+    """A `main` of `count` `let`s, each holding a value with a `deinit` that an `if` of its own may consume. All of them
+    are in scope at the end of `main`, which destroys each only if it still holds its value."""
+    turns = ''.join(f'    let torch{n} = Torch(id: seed)\n    if seed > {n} {{ consume torch{n} }}\n'
+                    for n in range(count))
+    return f'func main() {{\n    let seed = 3\n{turns}}}\n\n{TORCH}'
+
+
+def assigned_values(count):
+    """A `main` of `count` `if`s in a row, each giving another value to a `var` whose type has a `deinit`, so each
+    destroys the value it replaces."""
+    turns = ''.join(f'    if seed > {n} {{ torch = Torch(id: {n}) }}\n' for n in range(count))
+    return (f'func main() {{\n    let seed = 3\n    var torch = Torch(id: 0)\n    print(torch.id)\n'
+            f'{turns}    print(torch.id)\n}}\n\n{TORCH}')
+
+
+def wide_values(count):
+    """A `main` that gives a struct of `count` fields to the first of `count` functions. Each hands it on to the next or
+    destroys it, so as many functions destroy one wide type. The struct and the type of its fields each have a
+    `deinit`."""
+    fields, values = torch_fields(count)
+    links = ''.join(f'func hand{n}(_ rack: Rack) {{ if rack.torch{n}.id > 0 {{ hand{n + 1}(consume rack) }} }}\n'
+                    for n in range(count - 1))
+    return f'''func main() {{
+    hand0(Rack({values}))
+}}
+{links}func hand{count - 1}(_ rack: Rack) {{ consume rack }}
+struct Rack({fields}) {{
+    deinit {{ print(torch0.id) }}
+}}
+{TORCH}'''
+
+
 def failed_parameters(count):
     """A function whose `count` parameters each fail to parse, so the parser recovers `count` times in one list."""
     return f"func main({', '.join(['1'] * count)}) {{}}\n"
@@ -378,6 +417,9 @@ def programs(sizes):
     made += [(f'nested-structs-{5 * size}', nested_structs(5 * size)) for size in sizes]
     made += [(f'wide-deinit-{5 * size}', wide_deinit(5 * size)) for size in sizes]
     made += [(f'moved-fields-{5 * size}', moved_fields(5 * size)) for size in sizes]
+    made += [(f'destroyed-locals-{size}', destroyed_locals(size)) for size in sizes]
+    made += [(f'assigned-values-{size}', assigned_values(size)) for size in sizes]
+    made += [(f'wide-values-{size}', wide_values(size)) for size in sizes]
     modules = [Program(name, [source]) for name, source in made]
     modules += [Program(f'small-functions-30-files-{size}', small_function_files(size, 30))
                 for size in sizes if size >= 30]
