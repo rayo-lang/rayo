@@ -7,6 +7,14 @@ struct Mangler {
     /// The start of every symbol of the scheme. No identifier holds a `.`, so no C function's name, nor any other
     /// language's, is ever a Rayo function's symbol.
     static let prefix = ".Y"
+    /// The letter after a type that makes the symbol of its `deinit`.
+    static let deinitializerCode = "D"
+    /// The letter after a type that makes the symbol of the function that destroys a value of it.
+    static let destroyCode = "X"
+    /// The name that a `deinit` reads back as, after its type.
+    static let deinitializerName = "deinit"
+    /// The name that the function that destroys a value reads back as, after its type.
+    static let destroyName = "destroy"
 
     /// The symbol so far, after its prefix, from whose start a back-reference counts.
     private var spelled = ""
@@ -22,14 +30,22 @@ struct Mangler {
         return prefix + mangler.spelled
     }
 
+    /// The symbol of the function that destroys a value of `type`, such as `.YN4main5TorchEX` for `main.Torch`.
+    static func symbol(destroying type: borrowing RayoType) -> String {
+        var mangler = Mangler()
+        mangler.spell(SpelledType(copy type))
+        return prefix + mangler.spelled + destroyCode
+    }
+
     /// Spells the function's owner and its name, then each parameter's label, reference and type, then `E`. A static
     /// function starts with its struct, spelled as a type, and `S`, and a method with its struct and `M`; any other
-    /// with its module and `F`.
+    /// with its module and `F`. A type has one `deinit` at most, so its type and `D` are all it takes.
     private mutating func spell(_ function: borrowing FunctionDeclaration) {
         switch function.owner {
-        // The compiler refuses each program that declares one.
-        case .deinitializer:
-            preconditionFailure("no 'deinit' reaches the emitter")
+        case .deinitializer(let owner):
+            spell(SpelledType(.named(.structure(owner))))
+            spelled += Self.deinitializerCode
+            return
         case .module:
             spell(function.module)
             spelled += "F"

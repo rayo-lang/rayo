@@ -1,0 +1,388 @@
+@testable import RayoLLVM
+import Testing
+
+/// Types whose values print an `id` as they are destroyed, beside functions that make, take and read them.
+private let declarations = """
+
+    struct Torch(let id: Int) {
+        deinit { print(id) }
+        func isLit() -> Bool { id > 0 }
+        func next() -> Torch { Torch(id: id + 1) }
+    }
+    struct Pair(var a: Torch, var b: Torch)
+    struct Hero(let id: Int, var torch: Torch) { deinit { print(id) } }
+    enum Slot { case full(Torch, Torch), one(Torch), empty }
+    func makeTorch(_ id: Int) -> Torch { Torch(id: id) }
+    func makePair(_ a: Int, _ b: Int) -> Pair { Pair(a: Torch(id: a), b: Torch(id: b)) }
+    func makeHero(_ id: Int, _ torch: Int) -> Hero { Hero(id: id, torch: Torch(id: torch)) }
+    func take(_ t: Torch) { consume t }
+    """
+
+/// What the program whose `main` runs `body` prints, where a debug and a release build must print the same, as one
+/// line. A program that destroys a value prints the value's `id`.
+private func printed(_ body: String, adding more: String = "") throws -> String {
+    let source = "func main() {\n\(body)\n}\n\(more)\(declarations)"
+    let debug = try run(source)
+    #expect(try run(source, in: .release) == debug)
+    #expect(debug.panic == nil)
+    return debug.printed.split(separator: "\n").joined(separator: " ")
+}
+
+struct `Destroying what a scope holds` {
+    @Test(arguments: [
+        // A local goes at its scope's end, last declared first, and not after its last use.
+        ("let a = makeTorch(1)\nlet b = makeTorch(2)\nprint(a.id * 10 + b.id * 10)\nprint(100)", "30 100 2 1"),
+        // So it does in every block.
+        ("if true {\nlet a = makeTorch(1)\nprint(a.id * 10)\n}\nprint(100)", "10 1 100"),
+        ("unsafe {\nlet a = makeTorch(1)\nprint(a.id * 10)\n}\nprint(100)", "10 1 100"),
+        ("when Slot.empty {\n.empty {\nlet a = makeTorch(1)\nprint(a.id * 10)\n}\nelse {}\n}\nprint(100)", "10 1 100"),
+        ("var n = 0\nwhile n < 2 {\nn += 1\nlet a = makeTorch(n)\nprint(a.id * 10)\n}\nprint(100)", "10 1 20 2 100"),
+        ("for n in 1...2 {\nlet a = makeTorch(n)\nprint(a.id * 10)\n}\nprint(100)", "10 1 20 2 100"),
+        // A `let` with no value goes only where a path gave it one.
+        ("for n in 1...2 {\nlet a: Torch\nif n == 2 {\na = makeTorch(n)\nprint(a.id * 10)\n}\nprint(100)\n}",
+         "100 20 100 2"),
+        // A value that moved on is no longer the scope's.
+        ("let a = makeTorch(1)\nlet b = consume a\nprint(b.id * 10)", "10 1"),
+        ("let a = makeTorch(1)\ntake(consume a)\nprint(100)", "1 100"),
+    ])
+    func `destroys each of its locals once, as it ends`(body: String, expected: String) throws {
+        let output = try printed(body)
+        #expect(output == expected)
+    }
+
+    @Test(arguments: [
+        ("break", "1 2 11 100 0"), ("continue", "1 2 11 2 2 21 100 0"), ("return", "1 2 11 0"),
+    ])
+    func `destroys the locals of every scope that a jump leaves, and none declared after it`(
+        jump: String,
+        expected: String,
+    ) throws {
+        // Each pass prints its number, and the outer torch goes last.
+        let body = """
+            let outer = makeTorch(0)
+            for n in 1...2 {
+                print(n)
+                let a = makeTorch(n * 10 + 1)
+                if n < 3 {
+                    let b = makeTorch(2)
+                    if b.isLit() { \(jump) }
+                }
+                let c = makeTorch(9)
+                print(a.id + c.id)
+            }
+            print(100 + outer.id)
+            """
+        let output = try printed(body)
+        #expect(output == expected)
+    }
+
+    @Test func `destroys what a function owns after its locals, the last parameter first`() throws {
+        let more = """
+            func f(_ a: Torch, _ b: &Torch, _ c: Torch) {
+                let d = makeTorch(4)
+                print((a.id + b.id + c.id + d.id) * 10)
+            }
+            struct Lamp(var torch: Torch, let id: Int) {
+                consuming func hang(_ t: Torch) {
+                    let u = makeTorch(5)
+                    print((t.id + u.id + id) * 10)
+                }
+            }
+            """
+        #expect(try printed("let b = makeTorch(2)\nf(makeTorch(1), b, makeTorch(3))\nprint(50)", adding: more)
+            == "100 4 3 1 50 2")
+        #expect(try printed("Lamp(torch: makeTorch(1), id: 7).hang(makeTorch(2))", adding: more) == "140 5 2 1")
+    }
+
+    @Test func `destroys its locals after a 'return' works out its value, but for the one it returns`() throws {
+        let more = """
+            func sum() -> Int {
+                let a = makeTorch(1)
+                let b = makeTorch(2)
+                return a.id + b.id
+            }
+            func second() -> Torch {
+                let a = makeTorch(3)
+                let b = makeTorch(4)
+                if a.isLit() { return consume b }
+                return consume a
+            }
+            func field() -> Torch {
+                let p = makePair(5, 6)
+                return consume p.a
+            }
+            """
+        #expect(try printed("print(sum() * 10)", adding: more) == "2 1 30")
+        #expect(try printed("let t = second()\nprint(t.id * 10)", adding: more) == "3 40 4")
+        #expect(try printed("let t = field()\nprint(t.id * 10)", adding: more) == "6 50 5")
+    }
+}
+
+struct `Destroying a statement's temporaries` {
+    @Test(arguments: [
+        ("print(makeTorch(1).isLit())\nprint(100)", "true 1 100"),
+        ("print((makeTorch(1).id + makeTorch(2).id) * 10)", "30 2 1"),
+        ("print(makeHero(1, 2).id * 10)", "10 1 2"),
+        // One made from another goes first.
+        ("print(makeTorch(1).next().next().id * 10)", "30 3 2 1"),
+        ("print((makeTorch(1).next().id + makeTorch(5).next().id) * 10)", "80 6 5 2 1"),
+        // A statement that names what it drops destroys it there.
+        ("let a = makeTorch(1)\nconsume a\nprint(100)", "1 100"),
+        ("let a = makeTorch(1)\n_ = consume a\nprint(100)", "1 100"),
+        ("_ = makeTorch(1)\nprint(100)", "1 100"),
+        ("let a = makeTorch(1)\nif true { consume a } else { print(5) }\nprint(100)", "1 100"),
+        // A condition ends its own, each time it is asked.
+        ("if makeTorch(1).isLit() { print(100) }", "1 100"),
+        ("var n = 0\nwhile makeTorch(n).id < 1 {\nn += 1\nprint(100)\n}", "0 100 1"),
+        ("for n in 0..<2 where makeTorch(n).isLit() { print(100 + n) }", "0 1 101"),
+        ("when Slot.empty {\n.empty where makeTorch(1).isLit() { print(100) }\nelse {}\n}", "1 100"),
+        // One that only some paths make goes only there, at the statement's end.
+        ("for n in 0..<2 { print(n > 0 && makeTorch(n).isLit()) }", "false true 1"),
+        ("for n in 0..<2 { print(if n > 0 { makeTorch(n).id * 10 } else { 5 }) }", "5 10 1"),
+        // Taking a part leaves the others.
+        ("take(makePair(1, 2).a)\nprint(100)", "1 2 100"),
+        ("let a = makePair(1, 2).b\nprint(a.id * 10)", "1 20 2"),
+    ])
+    func `ends each where its full statement ends`(body: String, expected: String) throws {
+        let output = try printed(body)
+        #expect(output == expected)
+    }
+
+    @Test func `keeps what a match or a loop borrows until it ends`() throws {
+        let more = """
+            func makeSlot() -> Slot { .one(makeTorch(1)) }
+            func makeAll() -> [2 of Torch] { [makeTorch(1), makeTorch(2)] }
+            """
+        #expect(try printed("when &makeSlot() {\n.one(t) { print(t.id * 10) }\nelse {}\n}\nprint(100)", adding: more)
+            == "10 1 100")
+        #expect(try printed("for t in &makeAll() { print(t.id * 10) }\nprint(100)", adding: more) == "10 20 2 1 100")
+    }
+
+    @Test func `reads an operand before a 'deinit' that a later operand runs changes it`() throws {
+        let more = "struct Reset(let place: *Int) { deinit { unsafe { place.pointee = 0 } } }"
+        let body = """
+            var n = 5
+            unsafe {
+                let p = ptr(to: mutable n)
+                print(p.pointee + (if Reset(place: p).place.pointee > 0 { 10 } else { 20 }))
+            }
+            print(n)
+            """
+        #expect(try printed(body, adding: more) == "15 0")
+    }
+}
+
+struct `Destroying the old value of a place` {
+    @Test(arguments: [
+        ("var a = makeTorch(1)\nprint(a.id * 10)\na = makeTorch(2)\nprint(a.id * 10)", "10 1 20 2"),
+        ("var p = makePair(1, 2)\nprint((p.a.id + p.b.id) * 10)\np.a = makeTorch(3)\nprint(p.a.id * 10)",
+         "30 1 30 2 3"),
+        ("var p = makePair(1, 2)\nprint(p.a.id * 10)\np = makePair(3, 4)\nprint(p.a.id * 10)", "10 2 1 30 4 3"),
+        ("var all = [makeTorch(1), makeTorch(2)]\nlet i: UInt = 1\nall[i] = makeTorch(3)\nprint(all[i].id * 10)",
+         "2 30 3 1"),
+        ("var a = makeTorch(1)\nrelight(mutable a)\nprint(a.id * 10)", "1 50 5"),
+        ("var a = makeTorch(1)\nunsafe {\nlet p = ptr(to: mutable a)\np.pointee = makeTorch(2)\n}\nprint(a.id * 10)",
+         "1 20 2"),
+        // A place that holds nothing has none.
+        ("var a = makeTorch(1)\na = next(consume a)\nprint(a.id * 10)", "1 20 2"),
+        ("for n in 1...2 {\nvar a = makeTorch(n)\nif n == 1 { take(consume a) }\na = makeTorch(n + 10)\n_ = a.id\n}",
+         "1 11 2 12"),
+        ("var all = [makeTorch(1), makeTorch(2)]\nfor t in mutable all { t = makeTorch(t.id + 2) }\nprint(100)",
+         "1 2 100 4 3"),
+    ])
+    func `runs after the new value is stored`(body: String, expected: String) throws {
+        let more = """
+            func relight(_ t: mutable &Torch) { t = makeTorch(5) }
+            func next(_ t: Torch) -> Torch { makeTorch(t.id + 1) }
+            """
+        let output = try printed(body, adding: more)
+        #expect(output == expected)
+    }
+
+    @Test func `finds the new value in the place`() throws {
+        // The old value's `deinit` reads the place through a pointer to it.
+        let more = """
+            struct Watch(let place: *Int, var id: Int) {
+                deinit { print(unsafe place.pointee) }
+            }
+            struct Clock(var watch: Watch, var n: Int)
+            """
+        let body = """
+            var seen = 0
+            let p = unsafe ptr(to: mutable seen)
+            var w = Watch(place: p, id: 1)
+            print(w.id * 10)
+            unsafe {
+                p.pointee = 1
+                w = Watch(place: p, id: 2)
+                p.pointee = 7
+            }
+            print(w.id * 100)
+            """
+        #expect(try printed(body, adding: more) == "10 1 200 7")
+    }
+}
+
+struct `Destroying the parts of a value` {
+    @Test(arguments: [
+        ("let h = makeHero(1, 2)\nprint(h.id * 10)", "10 1 2"),
+        ("let s = Slot.full(makeTorch(1), makeTorch(2))\nprint(isEmpty(s))", "false 2 1"),
+        ("let s = Slot.empty\nprint(isEmpty(s))", "true"),
+        ("let all = [[makeTorch(1), makeTorch(2)], [makeTorch(3), makeTorch(4)]]\nprint(all[0][0].id * 10)",
+         "10 4 3 2 1"),
+        ("let n: [0 of Torch] = []\nprint(n.count)", "0"),
+        // What is left once a part moved out goes on its own.
+        ("let p = makePair(1, 2)\ntake(consume p.a)\nprint(100)", "1 100 2"),
+        ("var p = makePair(1, 2)\ntake(consume p.a)\np.a = makeTorch(3)\nprint(p.a.id * 10)", "1 30 2 3"),
+        // On some paths only.
+        ("for n in 0..<2 {\nlet a = makeTorch(n)\nif n == 0 { take(consume a) }\nprint(100)\n}", "0 100 100 1"),
+        ("for n in 0..<2 {\nlet p = makePair(n, 5)\nif n == 0 { take(consume p.b) }\nprint(100)\n}", "5 100 0 100 5 1"),
+        ("for n in 0..<2 {\nlet p = makePair(1, 2)\ntake(if n == 0 { consume p.a } else { consume p.b })\nprint(50)\n}",
+         "1 50 2 2 50 1"),
+        ("let a = makeTorch(1)\nwhile true {\ntake(consume a)\nbreak\n}\nprint(100)", "1 100"),
+    ])
+    func `runs its own 'deinit' first, then its parts', last declared first`(body: String, expected: String) throws {
+        let more = "func isEmpty(_ s: &Slot) -> Bool { when &s { .empty { true } else { false } } }"
+        let output = try printed(body, adding: more)
+        #expect(output == expected)
+    }
+
+    @Test func `leaves to be destroyed what a 'deinit' doesn't take out of its value, wherever it returns`() throws {
+        let more = """
+            struct Box(let id: Int, var a: Torch, var b: Torch, var c: Torch) {
+                deinit {
+                    print(id)
+                    if id == 1 { return }
+                    var taken = consume b
+                    taken = makeTorch(taken.id + 100)
+                    take(consume a)
+                    print(taken.id * 10)
+                }
+            }
+            func makeBox(_ id: Int) -> Box { Box(id: id, a: makeTorch(10), b: makeTorch(11), c: makeTorch(12)) }
+            """
+        #expect(try printed("_ = makeBox(1)", adding: more) == "1 12 11 10")
+        #expect(try printed("_ = makeBox(2)", adding: more) == "2 11 10 1110 111 12")
+    }
+
+    @Test func `destroys once a part that is all its 'deinit' names`() throws {
+        let more = "struct Holder(var torch: Torch) { deinit { consume torch } }"
+        #expect(try printed("_ = Holder(torch: makeTorch(1))\nprint(100)", adding: more) == "1 100")
+    }
+
+    @Test func `destroys values that take no memory, and ones too large for registers`() throws {
+        // An empty value counts, and a large one is passed by its address.
+        let more = """
+            struct Mark { deinit { print(7) } }
+            struct Crate(let all: [20 of Int], var torch: Torch) { deinit { print(all[19]) } }
+            func makeCrate(_ n: Int) -> Crate { Crate(all: .init(repeating: n), torch: makeTorch(n + 1)) }
+            func keep(_ c: Crate) -> Int { c.all[0] * 10 }
+            func give(_ c: Crate) -> Crate { consume c }
+            """
+        #expect(try printed("let marks = [Mark(), Mark()]\nconsume marks\nprint(100)", adding: more) == "7 7 100")
+        #expect(try printed("let m = Mark()\nif true { consume m }\nprint(100)", adding: more) == "7 100")
+        #expect(try printed("let c = makeCrate(1)\nprint(keep(consume c))\nprint(100)", adding: more) == "1 2 10 100")
+        let assigning = "var c = makeCrate(1)\nc = give(consume c)\nprint(c.all[1] * 50)\nc = makeCrate(3)"
+        #expect(try printed("\(assigning)\nprint(keep(consume c))", adding: more) == "50 1 2 3 4 30")
+    }
+}
+
+struct `A panic while values are held` {
+    @Test(arguments: [
+        // No `deinit` of the code around the panic runs.
+        ("let t = makeTorch(1)\nprint(10)\nprint(t.id / zero())", "10\n"),
+        ("take(fail(makeTorch(1)))", ""),
+        // Nor does any after a `deinit` that panics.
+        ("let t = makeTorch(1)\n_ = Bomb(torch: makeTorch(2))\nprint(t.id)", "5\n"),
+    ])
+    func `runs no 'deinit' that hadn't run`(body: String, expected: String) throws {
+        let source = """
+            func main() {
+                \(body)
+            }
+            func zero() -> Int { 0 }
+            func fail(_ t: Torch) -> Torch {
+                print(t.id / zero())
+                return consume t
+            }
+            struct Bomb(var torch: Torch) {
+                deinit {
+                    print(5)
+                    print(torch.id / zero())
+                }
+            }
+            \(declarations)
+            """
+        for build in [Build.debug, .release] {
+            let result = try run(source, in: build)
+            #expect(result.printed == expected)
+            #expect(result.panic != nil)
+        }
+    }
+}
+
+struct `Destroying what a loop or a match takes apart` {
+    @Test(arguments: [
+        ("", "print(t.id * 10)", "10 1 20 2 30 3 100"),
+        ("", "if t.id == 1 { continue }\nprint(t.id * 10)", "1 20 2 30 3 100"),
+        ("where t.id != 2", "print(t.id * 10)", "10 1 2 30 3 100"),
+        ("", "if t.id == 1 { take(consume t) } else { print(100) }", "1 100 2 100 3 100"),
+        // What is left goes last first, after the torch of the pass.
+        ("", "if t.id == 1 { break }", "1 3 2 100"),
+        ("", "if t.id == 2 { return }", "1 2 3"),
+    ])
+    func `destroys each element as its pass ends, and those left as the loop does`(
+        clause: String,
+        loopBody: String,
+        expected: String,
+    ) throws {
+        let body = """
+            let all = [makeTorch(1), makeTorch(2), makeTorch(3)]
+            for t in consume all \(clause) { \(loopBody) }
+            print(100)
+            """
+        let output = try printed(body)
+        #expect(output == expected)
+    }
+
+    @Test func `destroys the elements that no name takes`() throws {
+        let body = "let all = [makeTorch(1), makeTorch(2)]\nfor _ in consume all { print(100) }"
+        #expect(try printed(body) == "100 1 100 2")
+    }
+
+    @Test(arguments: [
+        // The parts that no name takes go before the body, and the named ones after it.
+        (".full(a, _) { print(a.id * 10) }", "2 10 1 100"),
+        (".full(_, _) { print(50) }", "2 1 50 100"),
+        (".full { print(50) }", "2 1 50 100"),
+        (".full(a, b) { print((a.id + b.id) * 10) }", "30 2 1 100"),
+        (".full(a, b) {\ntake(consume a)\nprint(b.id * 10)\n}", "1 20 2 100"),
+        // A guard leaves the subject as it is.
+        (".full(a, _) where a.id > 5 { print(a.id) }\n.full(_, b) where b.id > 0 { print(b.id * 10) }", "1 20 2 100"),
+        // Patterns that name one part each leave the other.
+        (".one(a), .full(_, a) { print(a.id * 10) }", "1 20 2 100"),
+        (".one(a), .full(_, a) where a.id > 0 { print(a.id * 10) }", "1 20 2 100"),
+        (".one(_) {}", "2 1 60 100"),
+    ])
+    func `destroys the parts that no name of an arm takes before its body, and the others after`(
+        arm: String,
+        expected: String,
+    ) throws {
+        let rest = "\nelse { print(60) }\n}\nprint(100)"
+        #expect(try printed("let s = makeSlot()\nwhen consume s {\n\(arm)\(rest)", adding: makeSlot) == expected)
+        #expect(try printed("when makeSlot() {\n\(arm)\(rest)", adding: makeSlot) == expected)
+    }
+
+    private let makeSlot = "func makeSlot() -> Slot { .full(makeTorch(1), makeTorch(2)) }"
+
+    @Test func `destroys the subject where a guard leaves the function`() throws {
+        let body = """
+            when makeSlot() {
+                .full(a, _) where if a.id > 0 { return } else { false } { print(a.id * 10) }
+                else {}
+            }
+            print(100)
+            """
+        #expect(try printed(body, adding: makeSlot) == "2 1")
+    }
+}
