@@ -369,11 +369,17 @@ private extension EndedPlaceChecker {
                 break
             }
 
-            // A branch that gives a value of its own leaves the part in the temporary that holds the value.
-            for index in given.indices[start...] {
-                if case .value = given[index] {
-                    given[index] = .placeInTemporary(copy place, madeIn: depth)
+            // Branches that give values of their own leave the part in the one temporary that holds the value.
+            let branchCount = given.count
+            given[start...].removeAll { given in
+                if case .value = given {
+                    true
+                } else {
+                    false
                 }
+            }
+            if given.count < branchCount {
+                given.append(.placeInTemporary(copy place, madeIn: depth))
             }
         // Nothing the compiler tracks holds a pointer's place, so nothing says when it ends.
         case .pointee(let pointer, _):

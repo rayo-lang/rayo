@@ -80,6 +80,8 @@ struct EndedPlaceTests {
          "(if c { a } else { enemy() }).hit"),
         ("print((if c {\n(when &s { .struck(h) { a } .idle { enemy() } }).hit\n} else { a.hit }).isStrong())",
          "(when &s { .struck(h) { a } .idle { enemy() } }).hit"),
+        ("print((unsafe {\nprint(1)\n(if c { a } else { if c { enemy() } else { enemy() } }).hit\n}).isStrong())",
+         "(if c { a } else { if c { enemy() } else { enemy() } }).hit"),
     ])
     func `a block can't lend a place of its own temporary to the code after it`(statement: String, place: String) {
         #expect(errors(of: statement) == [ended(place)])
