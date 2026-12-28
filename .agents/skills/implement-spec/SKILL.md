@@ -8,7 +8,7 @@ You have been provided a spec. This spec should have tickets associated with it,
 
 The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
-The goal is the entire spec implemented as one **stack** of pull requests, with every ticket resolved the way the issue tracker closes work. `docs/agents/pull-requests.md` says how large each pull request may be, and how a stack is kept.
+The goal is the entire spec implemented as a **stack** of pull requests, with every ticket resolved the way the issue tracker closes work. `docs/agents/pull-requests.md` says how large each pull request may be, and how a stack is kept.
 
 The tickets are not a list of steps. They are a **task graph** with blocking relationships between them. This means there is always a **frontier** of tickets which are ready to be grabbed.
 
@@ -22,7 +22,7 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
 2. (optional) Use an **exploration subagent** to conduct any exploration required by the tickets - relevant codebase files or external documentation. Ensure the exploration subagent can save files - it should save its markdown notes in a directory outside the repo, accessible by all future subagents. This lets **implementer subagents** focus on implementation rather than exploration.
 
-3. Start from the main branch. The **top of the stack** is the main branch until the first ticket's branch goes on it in step 5, and then the last branch added.
+3. Start from the main branch. The **top of the stack** is the last branch added in step 5 whose pull request hasn't merged, or the main branch, brought up to date, where there is none.
 
 4. Use **implementer subagents** to implement each ticket, each in its own worktree on its own branch. Each implementer subagent:
    - confirms its worktree is based on the top of the stack before starting, and resets onto it if not;
@@ -30,7 +30,7 @@ Communication to and from subagents should be sparse. Communicate primarily thro
    - splits its work into several branches, each on the one before, where it is larger than one pull request may be;
    - detaches its worktree (`git switch --detach`) once its branches are finished, since git rebases no branch that a worktree holds
 
-5. Once an **implementer subagent** completes, rebase its branches onto the top of the stack with a **merger subagent**, one implementer's at a time. Open a draft pull request for each, the last of which closes the ticket. The last pull request of the stack closes the spec too.
+5. Once an **implementer subagent** completes, rebase its branches onto the top of the stack with a **merger subagent**, one implementer's at a time. Where what they were built on has merged since, rebase only the commits of their own (`git rebase --onto <top of the stack> <the commit they were built on>`), and start a new stack where none of the last one is left open. Open a draft pull request for each branch, the last of which closes the ticket. The pull request that finishes the last ticket closes the spec too.
 
 6. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
 
