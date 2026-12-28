@@ -7,9 +7,36 @@ extension Parser {
         try parseBinary(minimumLevel: 1)
     }
 
+    /// Parses the expression that starts a statement. An `if` or an `unsafe` block that it starts with adds no nesting
+    /// level of its own, as it would inside another expression.
+    mutating func parseLeadingExpression() throws(ParseFailure) -> Expr {
+        // Read the block that comes first.
+        let block: Expr
+        if current.isKeyword(.if) {
+            block = try parseStandaloneIf()
+        } else if current.isKeyword(.unsafe), peek().isPunct(.lbrace) {
+            block = try parseStandaloneUnsafeBlock()
+        } else {
+            return try parseExpression()
+        }
+
+        // Go on with the postfixes and the operators after it.
+        let operand = try parsePostfixes(of: consume block)
+        return try parseOperators(after: consume operand, minimumLevel: 1)
+    }
+
     /// Parses an expression whose binary operators outside parentheses all bind at `minimumLevel` or tighter.
     private mutating func parseBinary(minimumLevel: borrowing Int) throws(ParseFailure) -> Expr {
-        var left = try parseUnary()
+        let first = try parseUnary()
+        return try parseOperators(after: consume first, minimumLevel: minimumLevel)
+    }
+
+    /// After `first`: the binary operators that bind at `minimumLevel` or tighter, each with its right operand.
+    private mutating func parseOperators(
+        after first: consuming Expr,
+        minimumLevel: borrowing Int,
+    ) throws(ParseFailure) -> Expr {
+        var left = first
         // An operator takes the tighter ones after it as its right operand, so one level groups from the left.
         while case .punct(let punct) = current.kind, let op = InfixOperator(punct), op.level >= minimumLevel {
             // Read the operator, and the end and the start of the tokens on its two sides.
@@ -100,10 +127,16 @@ extension Parser {
         return try checkedDepth(Expr(kind: .unary(op, consume operand), location: location(from: start)))
     }
 
-    /// `primary postfix*`, where a postfix is `'.' member`, `'[' expression ']'`, or `'(' arguments ')'` after a name,
-    /// a member or an implicit member.
+    /// `primary postfix*`.
     private mutating func parsePostfix() throws(ParseFailure) -> Expr {
-        var value = try parsePrimary()
+        let base = try parsePrimary()
+        return try parsePostfixes(of: consume base)
+    }
+
+    /// After `base`: `postfix*`, each `'.' member`, `'[' expression ']'`, or `'(' arguments ')'` after a name, a member
+    /// or an implicit member.
+    private mutating func parsePostfixes(of base: consuming Expr) throws(ParseFailure) -> Expr {
+        var value = base
 
         // Each postfix applies to the value before it, so `a.b(1).c` is the `c` of the call `a.b(1)`.
         while true {
@@ -258,7 +291,7 @@ extension Parser {
 
         // A block used as a value nests inside the expression that needs it.
         case .keyword(.unsafe):
-            try parseUnsafeBlockExpression(nested: true)
+            try parseUnsafeBlockExpression(from: advance().location)
 
         // Any other token starts no expression.
         default:
@@ -328,14 +361,14 @@ extension Parser {
     }
 
     /// At the `if` that starts a statement: the `if`, which adds no nesting level of its own.
-    mutating func parseStandaloneIf() throws(ParseFailure) -> Expr {
+    private mutating func parseStandaloneIf() throws(ParseFailure) -> Expr {
         let start = advance().location
         let ifExpr = try parseIf()
         return Expr(kind: .if(consume ifExpr), location: location(from: start))
     }
 
     /// After the `if`: the condition, the block, and the `else` part, when there is one.
-    mutating func parseIf() throws(ParseFailure) -> IfExpr {
+    private mutating func parseIf() throws(ParseFailure) -> IfExpr {
         try measuringDepth { parser throws(ParseFailure) in
             let condition = try parser.parseExpression()
             let then = try parser.parseNestedBlock()
@@ -350,20 +383,27 @@ extension Parser {
         }
     }
 
-    /// Parses an unsafe block and counts the levels from its keyword to its deepest expression.
-    mutating func parseUnsafeBlockExpression(nested: consuming Bool) throws(ParseFailure) -> Expr {
-        let start = advance().location
-        let unsafeBlock = try measuringDepth { parser throws(ParseFailure) in
-            let block = if nested {
-                try parser.parseNested { inner throws(ParseFailure) in try inner.parseNestedBlock() }
-            } else {
-                try parser.parseNestedBlock()
-            }
-
-            return UnsafeBlock(block: consume block, levels: parser.nesting.levels)
-        }
-
+    /// After the `unsafe` at `start`: the `unsafe` block as an expression.
+    private mutating func parseUnsafeBlockExpression(
+        from start: borrowing SourceLocation,
+    ) throws(ParseFailure) -> Expr {
+        let unsafeBlock = try parseNested { parser throws(ParseFailure) in try parser.parseUnsafeBlock() }
         return Expr(kind: .unsafeBlock(consume unsafeBlock), location: location(from: start))
+    }
+
+    /// At the `unsafe` of a block that starts a statement: the block, which adds only the nesting level of its braces.
+    private mutating func parseStandaloneUnsafeBlock() throws(ParseFailure) -> Expr {
+        let start = advance().location
+        let unsafeBlock = try parseUnsafeBlock()
+        return Expr(kind: .unsafeBlock(consume unsafeBlock), location: location(from: start))
+    }
+
+    /// After the `unsafe`: the block, whose levels count from its keyword to its deepest expression.
+    private mutating func parseUnsafeBlock() throws(ParseFailure) -> UnsafeBlock {
+        try measuringDepth { parser throws(ParseFailure) in
+            let block = try parser.parseNestedBlock()
+            return UnsafeBlock(block: consume block, levels: parser.nesting.levels + 1)
+        }
     }
 
     /// After the `else`: a block, or an `if` that is the one statement of the block it stands for.

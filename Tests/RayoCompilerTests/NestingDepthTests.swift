@@ -36,10 +36,24 @@ private enum Shape: CaseIterable {
     case unsafeValues
     /// `unsafe { unsafe { … } }`, an `unsafe` block statement in the block around it.
     case unsafeStatements
+    /// `if b { if b { 0 } else { 0 } + 1 + 1 … } else { 0 }`: a sum that starts a statement with an `if`.
+    case sumAfterIf
+    /// `unsafe { unsafe { 0 } + 1 + 1 … }`: a sum that starts a statement with an `unsafe` block.
+    case sumAfterUnsafe
 
     func code(levels: Int) -> String {
         switch self {
-        case .sum, .parentheses, .negations, .calls, .elements, .callsInIf, .ifValues, .unsafeOperands, .unsafeValues:
+        case .sum,
+            .parentheses,
+            .negations,
+            .calls,
+            .elements,
+            .callsInIf,
+            .ifValues,
+            .unsafeOperands,
+            .unsafeValues,
+            .sumAfterIf,
+            .sumAfterUnsafe:
             valueBinding + expression(levels: levels) + "\n    print(value)"
         case .pointerElements:
             "let n: UInt = 0\n    let p = unsafe ptr(to: n)\n    let value = unsafe "
@@ -77,6 +91,11 @@ private enum Shape: CaseIterable {
         // The outermost `unsafe` is a level, and each block another.
         case .unsafeValues:
             String(repeating: "unsafe { ", count: levels - 1) + "0" + String(repeating: " }", count: levels - 1)
+        // Each `if` or `unsafe` is a level, and so is its block.
+        case .sumAfterIf:
+            "if b { if b { 0 } else { 0 }" + String(repeating: " + 1", count: levels - 4) + " } else { 0 }"
+        case .sumAfterUnsafe:
+            "unsafe { unsafe { 0 }" + String(repeating: " + 1", count: levels - 4) + " }"
         case .pointerElements,
             .elseIfChain,
             .ifStatements,
@@ -143,6 +162,8 @@ private let codeBeforeTooDeep = [
     (.loops, String(repeating: "while b { ", count: expressionLimit) + "while b "),
     (.unsafeValues, valueBinding + String(repeating: "unsafe { ", count: expressionLimit - 1) + "unsafe "),
     (.unsafeStatements, String(repeating: "unsafe { ", count: expressionLimit) + "unsafe "),
+    (.sumAfterIf, valueBinding + "if b { "),
+    (.sumAfterUnsafe, valueBinding + "unsafe { "),
 ]
 
 struct NestingDepthTests {

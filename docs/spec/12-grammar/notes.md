@@ -13,6 +13,14 @@ do { reset() }      // groups statements, and runs them
 
 **A `when` arm's body is a block**, as an `if` branch is, and the `{` after its patterns or guard begins it. The block's value is its last expression ([04](../04-types/enums.md#matching-with-when-and-choosing-with-if)). So an arm whose value is a closure literal writes it in parentheses.
 
+**An `if`, a `when` or an `unsafe` block that starts a statement goes on with an operator or a member after it**, since each is an operand there as anywhere else. A line below joins it only as it would join any statement ([where statements end](../12-grammar.md#where-statements-end)):
+
+```rayo
+func fare(_ child: Bool) -> Int {
+    if child { 2 } else { 4 } + 1    // the function's value: 3 or 5
+}
+```
+
 **A `{` right after `when` begins its body, so that `when` has no subject.** A subject that is a closure literal is written in parentheses:
 
 ```rayo

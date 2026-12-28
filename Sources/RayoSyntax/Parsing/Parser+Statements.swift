@@ -63,13 +63,7 @@ extension Parser {
     /// Parses a statement other than a declaration. It binds no name, so its failure carries none.
     private mutating func parseNonDeclaration() throws(StatementFailure) -> StmtKind {
         do throws(ParseFailure) {
-            return if current.isKeyword(.if) {
-                // An `if` ends with its last block, so no operator goes on from it.
-                .expression(try parseStandaloneIf())
-            } else if current.isKeyword(.unsafe), peek().isPunct(.lbrace) {
-                // A standalone block adds one nesting level for its braces.
-                .expression(try parseUnsafeBlockExpression(nested: false))
-            } else if consume(.static) {
+            return if consume(.static) {
                 // A `static` starts a `static if`, whose branches are blocks.
                 .staticIf(try parseStaticIfStatement())
             } else if consume(.while) {
@@ -130,7 +124,7 @@ extension Parser {
 
     /// An expression, or an assignment to one.
     private mutating func parseExpressionStatement() throws(ParseFailure) -> StmtKind {
-        let target = try parseExpression()
+        let target = try parseLeadingExpression()
         // An expression that no assignment operator follows is the whole statement.
         guard case .punct(let punct) = current.kind, let op = punct.assignOperator else {
             return .expression(consume target)
