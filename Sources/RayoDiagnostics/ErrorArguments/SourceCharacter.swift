@@ -20,10 +20,15 @@ public struct SourceCharacter: Sendable, Hashable, ExpressibleByUnicodeScalarLit
     /// Whether the character shows on its own. A space or a control character doesn't, nor one that only changes how
     /// the text beside it looks, nor one that Unicode gives no look.
     private var isVisible: Bool {
-        switch scalar.properties.generalCategory {
+        // Unicode counts the blank Braille pattern and the musical null notehead among the symbols that show.
+        if ["\u{2800}", "\u{1D159}"].contains(scalar) {
+            return false
+        }
+
+        // The category tells for any other character.
+        return switch scalar.properties.generalCategory {
         case .control,
             .format,
-            .surrogate,
             .privateUse,
             .unassigned,
             .spaceSeparator,
