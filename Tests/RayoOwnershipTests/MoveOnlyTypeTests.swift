@@ -63,6 +63,22 @@ struct `A move-only value` {
         ])
     }
 
+    @Test func `lends a copyable part through a branch, and the error doesn't say to copy the whole`() throws {
+        let source = """
+            struct Badge(let level: Int, let rank: Int)
+            struct Guest(var badge: Badge): ~Copyable
+            func f(_ a: &Guest, _ b: &Guest, _ c: Bool) -> Badge { (if c { a } else { b }).badge }
+            func main() {
+                let g = Guest(badge: Badge(level: 1, rank: 2))
+                _ = f(&g, &g, true)
+            }
+            """
+        #expect(try errors(in: source) == [
+            "3:56: error[E0330]: can't move a value out of a place that a branch only lends; "
+                + "give the place a name first, and copy the value from there",
+        ])
+    }
+
     @Test func `is compared with a case that has no payload, which moves nothing`() throws {
         let source = """
             func main() {

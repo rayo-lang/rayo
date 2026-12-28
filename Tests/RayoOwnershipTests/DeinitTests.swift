@@ -36,6 +36,22 @@ struct `A part of a value whose type declares a 'deinit'` {
         ])
     }
 
+    @Test(arguments: ["makeMoth().hit", "(if c { moth } else { makeMoth() }).hit"])
+    func `is copied from a value that has a name first, where a call or a branch gives the value`(
+        part: String,
+    ) throws {
+        let moth = """
+            struct Moth(var hit: Hit) { deinit { show(hit.damage) } }
+            func makeMoth() -> Moth { Moth(hit: Hit(damage: 1)) }
+            """
+        let function = "func f(_ moth: &Moth, _ c: Bool) {\nif c { show(moth.hit.damage) }\n"
+            + "let hit = \(part)\nshow(hit.damage)\n}"
+        #expect(try messages(in: "\(function)\n\(moth)", called: "let m = makeMoth()\nf(&m, true)") == [
+            "error[E0334]: can't move 'hit' out, since the 'deinit' of 'Moth' needs the whole value; "
+                + "give the value it lies in a name first, and copy it from there",
+        ])
+    }
+
     @Test func `moves out in the type's own 'deinit', and not from a value inside it with another`() throws {
         // The field's own value moves out whole.
         let own = "struct Moth(var torch: Torch) { deinit { take(consume torch) } }"
@@ -56,5 +72,28 @@ struct `The 'self' of a 'deinit'` {
         #expect(try messages(in: type, called: "let m = Moth(torch: Torch(id: 1))\nshow(m.torch.id)") == [
             "error[E0335]: can't move 'self' in its own 'deinit', which is already destroying it",
         ])
+    }
+}
+
+struct `A part of a temporary that a 'when' or a 'for' inspects` {
+    /// Types that keep their parts, one through its `deinit` and one as an array, beside functions that make them.
+    private let rooms = """
+        enum Lamp { case lit(Torch), dark }
+        enum Look { case near(Int), far }
+        struct House(var lamp: Lamp, var look: Look, var torches: [2 of Torch]) {
+            deinit { for t in &torches { show(t.id) } }
+        }
+        func makeHouse() -> House { House(lamp: .dark, look: .far, torches: [Torch(id: 1), Torch(id: 2)]) }
+        func makeLamps() -> [2 of Lamp] { [.dark, .dark] }
+        """
+
+    @Test(arguments: [
+        "when makeHouse().lamp { .lit(t) { show(t.id) } .dark {} }",
+        "when makeHouse().look { .near(n) { show(n) } .far {} }",
+        "for t in makeHouse().torches { show(t.id) }",
+        "when makeLamps()[0] { .lit(t) { show(t.id) } .dark {} }",
+    ])
+    func `stays in the value that keeps it, so nothing moves out`(body: String) throws {
+        #expect(try messages(in: "func f(_ hero: Hero) {\nconsume hero\n\(body)\n}\n\(rooms)") == [])
     }
 }
