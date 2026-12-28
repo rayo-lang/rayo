@@ -69,15 +69,20 @@ struct DataflowResults<State: DataflowState> {
 
     /// Walks `block` from its boundary in the analysis's direction, and lends `visit` the state before the block's
     /// first effect and after each of its effects in turn, with the number of its effects that come before the state.
-    /// Returns whether a state reaches the block; where none does, it visits nothing.
+    /// Returns whether a state reaches the block; where none does, it visits nothing. `prepare` readies the block's
+    /// state for the walk.
     @discardableResult
     func walkBetweenEffects(
         of block: borrowing BlockID,
+        preparing prepare: borrowing (inout State) -> Void = { _ in },
         visit: borrowing (_ effectsBefore: Int, _ state: State) -> Void,
     ) -> Bool {
         guard var state = boundaryStates[block.index] else {
             return false
         }
+
+        // Ready the state, and then lend it on each side of each effect.
+        prepare(&state)
         let crossings = effects[block].all
 
         switch state.direction {
