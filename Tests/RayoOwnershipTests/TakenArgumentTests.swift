@@ -267,6 +267,24 @@ struct TakenArgumentTests {
         #expect(try errors(inMain: body) == ["7:9: error[E0302]: 'p' was moved", "3:14: note: moved here"])
     }
 
+    // The branch of the outer call holds a call of its own, whose branch consumes the same place.
+    @Test func `a value that a later argument gives the place is taken where a call in a branch takes it too`() throws {
+        let call = """
+            _ = take(if p.count > 0 { consume p } else {
+                    _ = take(if p.count < 0 { consume p } else { make(2) }, 0)
+                    make(3)
+                }, unsafe {
+                    p = make(4)
+                    1
+                })
+            """
+        #expect(try errors(inMain: call) == [])
+        #expect(try errors(inMain: "\(call)\n    show(p.count)") == [
+            "10:10: error[E0303]: 'p' may have been moved",
+            "3:31: note: moved here",
+        ])
+    }
+
     @Test func `a value read through a borrow of the place that a call takes is read before the call takes it`()
         throws {
         #expect(try errors(inMain: "ref let r = &p\n    _ = take(consume p, r.count)") == [])
