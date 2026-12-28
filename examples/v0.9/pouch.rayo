@@ -1,0 +1,63 @@
+// A hero picks up five coins. The pouch they go into has room for three, so once it is full, the hero tips it out into
+// a bigger one, which takes its place. The hero then hands that pouch to a merchant, for as many potions as it buys.
+//
+// A pouch prints how many coins it holds as it is destroyed. So the program prints 0 for the small pouch, then 5 for
+// the bigger one, once the merchant is done with it, and then the number of potions.
+
+func main() {
+    var hero = Hero(pouch: makePouch(room: 3))
+    for coin in [1, 10, 5, 1, 10] { hero.pickUp(coin) }
+    print(buyPotions(with: consume hero.pouch))
+}
+
+// A hero is move-only, since the pouch is: a copy of either would free the coins' memory a second time.
+struct Hero(var pouch: Pouch) {
+    mutating func pickUp(_ coin: Int) {
+        // The assignment destroys the pouch that was full.
+        if pouch.count == pouch.room {
+            var bigger = makePouch(room: pouch.room * 2)
+            pouch.tip(into: mutable bigger)
+            pouch = consume bigger
+        }
+        pouch.add(coin)
+    }
+}
+
+// A pouch keeps its coins, each an Int of what it is worth, in memory of its own from C.
+struct Pouch(let coins: *Int, let room: Int, var count: Int) {
+    deinit {
+        print(count)
+        unsafe free(coins)
+    }
+
+    // Puts `coin` in the pouch, which must have room for it. An assignment is enough where the memory holds no coin
+    // yet, since an Int has nothing to destroy.
+    mutating func add(_ coin: Int) {
+        unsafe { coins.advanced(by: count).pointee = coin }
+        count += 1
+    }
+
+    // Moves every coin into `other`, which must have room for them.
+    mutating func tip(into other: mutable &Pouch) {
+        for i in 0..<count { other.add(unsafe coins.advanced(by: i).pointee) }
+        count = 0
+    }
+}
+
+// Makes an empty pouch with room for `room` coins, of 8 bytes each.
+func makePouch(room: Int) -> Pouch {
+    Pouch(coins: unsafe malloc(UInt(room) * 8), room: room, count: 0)
+}
+
+// Takes the pouch for potions at 9 each, and gives how many its coins buy. The pouch is destroyed as the merchant is
+// done with it, before the hero counts the potions.
+func buyPotions(with pouch: Pouch) -> Int {
+    var worth = 0
+    for i in 0..<pouch.count { worth += unsafe pouch.coins.advanced(by: i).pointee }
+    return worth / 9
+}
+
+// The C library's functions that allocate `size` bytes, and give them back. The program takes it that there is always
+// memory left, and doesn't check for the null that `malloc` gives where there isn't.
+extern(c) func malloc(_ size: UInt) -> *Int
+extern(c) func free(_ memory: *Int)
