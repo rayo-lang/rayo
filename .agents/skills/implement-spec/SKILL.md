@@ -30,7 +30,7 @@ Communication to and from subagents should be sparse. Communicate primarily thro
    - splits its work into several branches, each on the one before, where it is larger than one pull request may be;
    - detaches its worktree (`git switch --detach`) once its branches are finished, since git rebases no branch that a worktree holds
 
-5. Once an **implementer subagent** completes, rebase its branches onto the top of the stack with a **merger subagent**, one implementer's at a time. Where what they were built on has merged since, rebase only the commits of their own (`git rebase --onto <top of the stack> <the commit they were built on>`), and start a new stack where none of the last one is left open. Open a draft pull request for each branch, the last of which closes the ticket. The pull request that finishes the last ticket closes the spec too.
+5. Once an **implementer subagent** completes, rebase its branches onto the top of the stack with a **merger subagent**, one implementer's at a time. The rebase takes only the commits of their own, since what they were built on may have merged since: `git rebase --update-refs --onto <top of the stack> <the commit they were built on>`, run on the last of them. Start a new stack where none of the last one is left open. Open a draft pull request for each branch, the last of which closes the ticket. The pull request that finishes the last ticket closes the spec too.
 
 6. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
 
