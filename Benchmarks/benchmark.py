@@ -83,10 +83,12 @@ PROGRAM_DESCRIPTIONS = [
     'before it: N + 2 lines',
     'destroyed-locals-M: a main of M lets, each holding a value with a deinit that an if of its own may consume, so '
     'the end of main destroys each one only if it still holds its value: 2 M + 7 lines',
-    'assigned-branches-M: a main that changes a var, whose type has a deinit, in every branch of a chain of M ifs, '
-    'each in the else of the one before it: 11 lines',
-    'wide-values-M: a main that gives a struct of M fields, each of a type with a deinit, to the first of M functions, '
-    'each handing it on to the next or destroying it: M + 10 lines',
+    'assigned-values-M: a main of M ifs in a row, each giving another value to a var whose type has a deinit: '
+    'M + 10 lines',
+    'wide-deinit-N: a main that makes one struct, which has a deinit of its own and N fields, each of a type with a '
+    'deinit: 9 lines',
+    'wide-values-M: a main that gives a struct like that of wide-deinit-M to the first of M functions, each handing it '
+    'on to the next or destroying it: M + 9 lines',
     'small-functions-30-files-M: the source of small-functions-M split across 30 files at function boundaries, for '
     'M >= 30',
     'failed-parameters-P: a function whose P parameters each fail to parse, which only the parse stop point measures: '
@@ -330,30 +332,41 @@ def destroyed_locals(count):
     return f'func main() {{\n    let seed = 3\n{turns}}}\n\n{TORCH}'
 
 
-def assigned_branches(count):
-    """A `main` that gives a `var` another value in every branch of a chain of `count` `if`s, each in the `else` of the
-    one before it. The type of the `var` has a `deinit`, so each branch destroys the value it replaces."""
-    chain = ''.join(f'if seed == {n} {{ torch = Torch(id: {n}) }} else ' for n in range(count))
+def assigned_values(count):
+    """A `main` of `count` `if`s in a row, each giving another value to a `var` whose type has a `deinit`, so each
+    destroys the value it replaces."""
+    turns = ''.join(f'    if seed > {n} {{ torch = Torch(id: {n}) }}\n' for n in range(count))
     return (f'func main() {{\n    let seed = 3\n    var torch = Torch(id: 0)\n    print(torch.id)\n'
-            f'    {chain}{{ torch = Torch(id: 1) }}\n    print(torch.id)\n}}\n\n{TORCH}')
+            f'{turns}    print(torch.id)\n}}\n\n{TORCH}')
+
+
+def rack(count):
+    """A struct of `count` fields, each of a type with a `deinit`, that has a `deinit` of its own, and an expression
+    that makes one."""
+    fields = ', '.join(f'var torch{n}: Torch' for n in range(count))
+    values = ', '.join(f'torch{n}: Torch(id: {n})' for n in range(count))
+    return f'struct Rack({fields}) {{\n    deinit {{ print(torch0.id) }}\n}}\n{TORCH}', f'Rack({values})'
+
+
+def wide_deinit(count):
+    """A `main` that makes one struct of `count` fields and destroys it. The struct has a `deinit`, which destroys each
+    field as it ends, and so does the type of the fields."""
+    declaration, value = rack(count)
+    return f'func main() {{\n    _ = {value}\n}}\n{declaration}'
 
 
 def wide_values(count):
-    """A `main` that gives a struct of `count` fields, each of a type with a `deinit`, to the first of `count`
-    functions. Each hands the struct on to the next or destroys it, so as many functions destroy one wide type."""
-    values = ', '.join(f'torch{n}: Torch(id: {n})' for n in range(count))
-    fields = ', '.join(f'var torch{n}: Torch' for n in range(count))
+    """A `main` that gives a struct of `count` fields to the first of `count` functions. Each hands it on to the next or
+    destroys it, so as many functions destroy one wide type. The struct and the type of its fields each have a
+    `deinit`."""
+    declaration, value = rack(count)
     links = ''.join(f'func hand{n}(_ rack: Rack) {{ if rack.torch{n}.id > 0 {{ hand{n + 1}(consume rack) }} }}\n'
                     for n in range(count - 1))
     return f'''func main() {{
-    hand0(Rack({values}))
+    hand0({value})
 }}
 {links}func hand{count - 1}(_ rack: Rack) {{ consume rack }}
-struct Rack({fields}) {{
-    deinit {{ print(torch0.id) }}
-}}
-
-{TORCH}'''
+{declaration}'''
 
 
 def failed_parameters(count):
@@ -363,9 +376,9 @@ def failed_parameters(count):
 
 def programs(sizes):
     """Each program a benchmark compiles at each of `sizes`, in order of size within each kind. A straight line has five
-    turns for each copy of a loop, chains of structs five structs, and a struct whose fields are read five fields, since
-    a turn, a struct and a field are far smaller than a copy. A list has 25 failed parameters for each copy, since
-    recovering from one costs so little. A sum, a nest and a chain of borrows or assignments have a level for every two
+    turns for each copy of a loop, chains of structs five structs, and a struct that is read or destroyed by itself five
+    fields, since a turn, a struct and a field are far smaller than a copy. A list has 25 failed parameters for each
+    copy, since recovering from one costs so little. A sum, a nest and a chain of borrows have a level for every two
     copies, which keeps them within how deep the compiler lets code nest at the default sizes, so a nest of loops and
     calls has a loop and a call for every four, and a nest of `when`s, each with an arm in it, has a `when`. A nest over
     arrays has a loop for every eight copies, since checking it takes time and memory that grow with the square of its
@@ -389,7 +402,8 @@ def programs(sizes):
     made += [(f'lent-returns-{size}', lent_returns(size)) for size in sizes]
     made += [(f'nested-structs-{5 * size}', nested_structs(5 * size)) for size in sizes]
     made += [(f'destroyed-locals-{size}', destroyed_locals(size)) for size in sizes]
-    made += [(f'assigned-branches-{size // 2}', assigned_branches(size // 2)) for size in sizes if size >= 2]
+    made += [(f'assigned-values-{size}', assigned_values(size)) for size in sizes]
+    made += [(f'wide-deinit-{5 * size}', wide_deinit(5 * size)) for size in sizes]
     made += [(f'wide-values-{size}', wide_values(size)) for size in sizes]
     modules = [Program(name, [source]) for name, source in made]
     modules += [Program(f'small-functions-30-files-{size}', small_function_files(size, 30))
