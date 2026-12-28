@@ -80,6 +80,15 @@ struct `The 'self' of a 'deinit'` {
             "error[E0335]: can't move 'self' in its own 'deinit', which is already destroying it",
         ])
     }
+
+    @Test func `can't move whole into a match either, where a branch gives it`() throws {
+        let match = "when if true { consume self } else { consume self } { .lit(t) { show(t.id) } .dark {} }"
+        let type = "enum Lamp {\ncase lit(Torch), dark\ndeinit { \(match) }\n}"
+        #expect(try messages(in: type, called: "_ = Lamp.lit(Torch(id: 1))") == Array(
+            repeating: "error[E0335]: can't move 'self' in its own 'deinit', which is already destroying it",
+            count: 2,
+        ))
+    }
 }
 
 struct `A part of a temporary that a 'when' or a 'for' inspects` {
