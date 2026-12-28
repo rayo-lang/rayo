@@ -146,6 +146,9 @@ struct `A value that a 'deinit' may read` {
         ("var t = Torch(id: 1)\nt = Torch(id: 2)\nshow(t.id)", "t"),
         // So is one in a field, where the `deinit` finds the later value.
         ("var p = Post(id: 1)\nshow(p.id)\np.id = 3\np.id = 4", "p.id"),
+        // The `deinit` of a value around a part doesn't run as another value takes the part's place.
+        ("var h = makeHero()\nshow(h.torch.id)\nh.torch = Torch(id: 2)\nh.torch = Torch(id: 3)", "h.torch"),
+        ("var h = House(pair: makePair())\nshow(h.pair.count)\nh.pair.count = 2\nh.pair = makePair()", "h.pair.count"),
     ])
     func `is never read where no 'deinit' around it runs before another value takes its place`(
         body: String,
@@ -158,9 +161,22 @@ struct `A value that a 'deinit' may read` {
             struct Pair(var torch: Torch, var count: Int)
             func makePair() -> Pair { Pair(torch: Torch(id: 1), count: 1) }
             struct Post(var id: Int) { deinit { show(id) } }
+            struct House(var pair: Pair) { deinit { show(pair.count) } }
             """
         #expect(try messages(in: source, called: "f()")
             == ["error[E0308]: the value assigned to '\(place)' is never read"])
+    }
+
+    @Test func `is never read in a part of a borrowed value, before another value takes the part's place`() throws {
+        let source = """
+            func f(_ h: mutable &Hero) {
+                show(h.torch.id)
+                h.torch = Torch(id: 2)
+                h.torch = Torch(id: 3)
+            }
+            """
+        #expect(try messages(in: source, called: "var h = makeHero()\nf(mutable h)")
+            == ["error[E0308]: the value assigned to 'h.torch' is never read"])
     }
 
     @Test func `leaves a second value for a 'let' the error it is, though it would destroy the first`() throws {

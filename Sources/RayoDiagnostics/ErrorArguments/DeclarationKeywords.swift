@@ -1,0 +1,16 @@
+/// The keywords that begin a declaration, as an error lists them: `'func', 'struct', 'enum' or 'extern'`.
+public enum DeclarationKeywords: Sendable, Hashable, CustomStringConvertible {
+    /// Those at a file's top level.
+    case inFile
+    /// Those in a type's body, which alone may hold a `deinit`.
+    case inType
+
+    public var description: String {
+        switch self {
+        case .inFile:
+            "'func', 'struct', 'enum' or 'extern'"
+        case .inType:
+            "'func', 'deinit', 'struct', 'enum' or 'extern'"
+        }
+    }
+}

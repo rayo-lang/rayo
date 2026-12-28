@@ -69,7 +69,7 @@ extension Parser {
     /// The cases that one `case` declares, or a member, which anything else declares as it does in a struct's body.
     private mutating func parseEnumItem() throws(DeclarationFailure) -> EnumItem {
         guard consume(.case) else {
-            return .member(try parseDeclaration())
+            return .member(try parseDeclaration(beganBy: .inType))
         }
         return parseCases()
     }

@@ -255,7 +255,7 @@ struct ParserErrorTests {
     }
 
     @Test("malformed declarations and statements", arguments: [
-        ("let x = 1", ErrorCode.missingDeclaration(found: .token("let"))),
+        ("let x = 1", ErrorCode.missingDeclaration(keywords: .inFile, found: .token("let"))),
         ("func f() -> Int", .missingBlock(found: .endOfFile)),
         ("func f() { copy }", .missingCopiedName(found: .token("}"))),
         ("func f() { _ = = 1 }", .missingExpression(found: .token("="))),
@@ -286,9 +286,9 @@ struct ParserErrorTests {
         ("struct S(var a: Int b: Int)", .unclosedFields(found: .token("b"))),
         ("struct S(var a: Int,, var b: Int)", .missingFieldKind(found: .token(","))),
         ("struct S(var a:)", .missingType(found: .token(")"))),
-        ("struct S { let x = 1 }", .missingDeclaration(found: .token("let"))),
+        ("struct S { let x = 1 }", .missingDeclaration(keywords: .inType, found: .token("let"))),
         ("struct S { func f() {}", .unclosedStructBody(found: .endOfFile)),
-        ("struct S {}\nlet x = 1", .missingDeclaration(found: .token("let"))),
+        ("struct S {}\nlet x = 1", .missingDeclaration(keywords: .inFile, found: .token("let"))),
     ])
     func `malformed struct declarations`(source: String, expected: ErrorCode) {
         #expect(errors(source) == [expected])
@@ -322,7 +322,8 @@ struct ParserErrorTests {
 
     @Test func `each item in a struct's body that begins no declaration is reported, and the parser goes on`() {
         #expect(errors("struct S {\n    func f() {}\n    let x = 1\n    var y\n}\nfunc g() { copy }") == [
-            .missingDeclaration(found: .token("let")), .missingDeclaration(found: .token("var")),
+            .missingDeclaration(keywords: .inType, found: .token("let")),
+            .missingDeclaration(keywords: .inType, found: .token("var")),
             .missingCopiedName(found: .token("}")),
         ])
     }
