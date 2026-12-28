@@ -10,8 +10,8 @@ from unittest import mock
 from benchmark import (DEFAULT_SIZES, STOP_POINTS, UNCOUNTED, Program, array_loop_nest, assigned_values, borrow_chain,
                        cachegrind_instructions, cachegrind_run, call_chain, copied_rayoc, destroyed_locals,
                        failed_parameters, field_reads, if_arguments, if_chain, if_nest, if_sum, lent_returns,
-                       live_borrows, loop_call_nest, loop_nest, loops, nested_structs, pipeline_measures, main,
-                       measure_all, parse_arguments, programs, read, ref_let_loops, regressions,
+                       live_borrows, loop_call_nest, loop_nest, loops, moved_fields, nested_structs, pipeline_measures,
+                       main, measure_all, parse_arguments, programs, read, ref_let_loops, regressions,
                        scratch_directory, small_functions, stage_costs, straight_line, summary, valgrind_measures,
                        when_nest, wide_deinit, wide_values)
 
@@ -380,15 +380,17 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(nested_structs(10).count('struct S'), 10)
         self.assertEqual(nested_structs(10).count('(var held: S'), 9)
         self.assertEqual(nested_structs(100).count('(var held: S'), 98)
+        self.assertEqual(len(wide_deinit(10).splitlines()), 9)
+        self.assertEqual(wide_deinit(10).count('var torch'), 10)
+        self.assertEqual(wide_deinit(10).count('deinit'), 2)
+        self.assertEqual(len(moved_fields(10).splitlines()), 10 + 9)
+        self.assertEqual(moved_fields(10).count('take(consume rack.torch'), 10)
         self.assertEqual(len(destroyed_locals(10).splitlines()), 2 * 10 + 7)
         self.assertEqual(destroyed_locals(10).count('let torch'), 10)
         self.assertEqual(destroyed_locals(10).count('{ consume torch'), 10)
         self.assertEqual(len(assigned_values(10).splitlines()), 10 + 10)
         self.assertEqual(assigned_values(10).count('if '), 10)
         self.assertEqual(assigned_values(10).count('{ torch = Torch('), 10)
-        self.assertEqual(len(wide_deinit(10).splitlines()), 9)
-        self.assertEqual(wide_deinit(10).count('var torch'), 10)
-        self.assertEqual(wide_deinit(10).count('deinit'), 2)
         self.assertEqual(len(wide_values(10).splitlines()), 10 + 9)
         self.assertEqual(wide_values(10).count('func hand'), 10)
         self.assertEqual(wide_values(10).count('var torch'), 10)
@@ -404,10 +406,11 @@ class ProgramTests(unittest.TestCase):
             'borrow-chain-200', 'if-arguments-200', 'if-arguments-400', 'live-borrows-200', 'live-borrows-400',
             'field-reads-1000', 'field-reads-2000', 'small-functions-200', 'small-functions-400', 'call-chain-200',
             'call-chain-400', 'lent-returns-200', 'lent-returns-400', 'nested-structs-1000', 'nested-structs-2000',
+            'wide-deinit-1000', 'wide-deinit-2000', 'moved-fields-1000', 'moved-fields-2000',
             'destroyed-locals-200', 'destroyed-locals-400', 'assigned-values-200', 'assigned-values-400',
-            'wide-deinit-1000', 'wide-deinit-2000', 'wide-values-200', 'wide-values-400',
-            'small-functions-30-files-200', 'small-functions-30-files-400',
-            'failed-parameters-5000', 'failed-parameters-10000',
+            'wide-values-200', 'wide-values-400',
+            'small-functions-30-files-200', 'small-functions-30-files-400', 'failed-parameters-5000',
+            'failed-parameters-10000',
         ])
 
     def test_a_size_too_small_for_a_nest_leaves_the_nest_out(self):

@@ -232,50 +232,37 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
         }
 
         // The part of the highest rank lies above all the others, and tells which of them come before it.
-        if first.steps == second.steps || first.outranks(second) {
-            let other = split(second, around: first.steps)
-            let value = other.part.map { both(first.value, $0.value) } ?? onlyInFirst(first.steps, first.value)
-            let before = merged(
-                first.before,
-                other.before,
-                both: both,
-                onlyInFirst: onlyInFirst,
-                onlyInSecond: onlyInSecond,
-            )
-            let after = merged(
-                first.after,
-                other.after,
-                both: both,
-                onlyInFirst: onlyInFirst,
-                onlyInSecond: onlyInSecond,
-            )
-
-            // Keep the second side's node where the first side adds nothing to it.
-            let merged = first.with(value, before: before, after: after)
-            return if merged !== first, let part = other.part {
-                part.with(value, before: before, after: after)
-            } else {
-                merged
-            }
-        }
-        let other = split(first, around: second.steps)
-        return second.with(
-            onlyInSecond(second.steps, second.value),
-            before: merged(
-                other.before,
-                second.before,
-                both: both,
-                onlyInFirst: onlyInFirst,
-                onlyInSecond: onlyInSecond,
-            ),
-            after: merged(
-                other.after,
-                second.after,
-                both: both,
-                onlyInFirst: onlyInFirst,
-                onlyInSecond: onlyInSecond,
-            ),
+        let top = first.steps == second.steps || first.outranks(second) ? first.steps : second.steps
+        let inFirst = split(first, around: top)
+        let inSecond = split(second, around: top)
+        let before = merged(
+            inFirst.before,
+            inSecond.before,
+            both: both,
+            onlyInFirst: onlyInFirst,
+            onlyInSecond: onlyInSecond,
         )
+        let after = merged(
+            inFirst.after,
+            inSecond.after,
+            both: both,
+            onlyInFirst: onlyInFirst,
+            onlyInSecond: onlyInSecond,
+        )
+
+        // Put that part over what the others come to, as the node of a side that holds the same where there is one.
+        switch (inFirst.part, inSecond.part) {
+        case (let part?, let other?):
+            let value = both(part.value, other.value)
+            let merged = part.with(value, before: before, after: after)
+            return merged === part ? merged : other.with(value, before: before, after: after)
+        case (let part?, nil):
+            return part.with(onlyInFirst(top, part.value), before: before, after: after)
+        case (nil, let part?):
+            return part.with(onlyInSecond(top, part.value), before: before, after: after)
+        case (nil, nil):
+            preconditionFailure("the part comes from one of the two trees")
+        }
     }
 
     /// The tree under `node` with what `change` gives for each part in place of its value.
