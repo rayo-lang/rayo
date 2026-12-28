@@ -1,0 +1,60 @@
+// A hero shoots a troll until the arrows run out, then fights on with bare fists.
+// The program prints the hero's hp, then the troll's after each attack.
+
+func main() {
+    var hero = Hero(hp: 10, weapon: .fists)
+    hero.pickUp(.potion(heals: 5))
+    hero.pickUp(.weapon(.bow(damage: 6, arrows: 2)))
+    print(hero.hp)
+
+    var troll = 15
+    while troll > 0 {
+        troll -= hero.attack()
+        print(troll)
+    }
+}
+
+struct Hero(var hp: Int, var weapon: Weapon) {
+    mutating func pickUp(_ item: Item) {
+        when consume item {
+            .potion(heals) { hp += heals }
+            .weapon(found) { weapon = consume found }
+        }
+    }
+
+    // Attacks once, and gives the damage done.
+    mutating func attack() -> Int {
+        if weapon.isOutOfArrows() { weapon = .fists }
+        return weapon.use()
+    }
+}
+
+enum Item {
+    case potion(heals: Int)
+    case weapon(Weapon)
+}
+
+enum Weapon {
+    case fists
+    case sword(damage: Int)
+    case bow(damage: Int, arrows: Int)
+
+    func isOutOfArrows() -> Bool {
+        when &self {
+            .bow(_, 0) { true }
+            else { false }
+        }
+    }
+
+    // Uses the weapon once, and gives the damage done.
+    mutating func use() -> Int {
+        when mutable self {
+            .fists { 1 }
+            .sword(damage) { damage }
+            .bow(damage, arrows) {
+                arrows -= 1
+                damage
+            }
+        }
+    }
+}
