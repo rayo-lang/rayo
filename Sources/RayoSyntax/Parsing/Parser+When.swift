@@ -52,7 +52,8 @@ extension Parser {
                     break
                 }
             } catch {
-                // Where the arms' closing brace isn't ahead, what failed may be a statement after the `when`.
+                // Where the arms' closing brace isn't ahead, what failed may be a statement after the `when`. Each arm
+                // skipped before that brace takes the parser closer to it.
                 guard let closing = closingBraceAhead(of: opening) else {
                     throw error
                 }
@@ -76,10 +77,10 @@ extension Parser {
         return (arms, hasFailedArm)
     }
 
-    /// The index of the `}` that closes the block opened at `opening`, or nil where the function leaves a block open,
-    /// or where the parser went past that `}` already, as it does where a bracket left open inside the block takes it.
+    /// The index of the `}` that closes the block from the `{` at `opening`, or nil where none does or the parser is
+    /// already past it, as after a function in the block that is never closed.
     private mutating func closingBraceAhead(of opening: borrowing Int) -> Int? {
-        guard let closing = closingBraces[copy opening], position <= closing else {
+        guard let closing = closingBraces[opening], position <= closing else {
             return nil
         }
         return closing
@@ -91,17 +92,13 @@ extension Parser {
     private mutating func skipFailedArm(openedSince start: borrowing Int, before closing: borrowing Int) {
         // Inside a payload that is closed, a body belongs to the payload. Where nothing closes a payload, the next body
         // outside the ones it holds is the arm's.
-        let open = bracketsLeftOpen(since: start)
-        let closers = closingParentheses
-        let insideEach = open.dropFirst() + [position]
-        let outermostClosed = zip(open.indices, insideEach).first { _, inside in closers[inside] != nil }
-        var depth = outermostClosed.map { open.count - $0.0 } ?? 0
+        leaveBrackets(openedSince: start, before: closing)
 
-        // Skip up to the first body outside the payload, and past it.
-        while position < closing, depth > 0 || !atStatementEnd {
-            let token = advance()
-            depth = token.bracketDepth(from: depth)
-            guard depth > 0 || !token.isPunct(.rbrace) else {
+        // Skip up to the first body, and past it.
+        while position < closing, !atStatementEnd {
+            let isAtBody = current.isPunct(.lbrace)
+            skipTokenOrBrackets(before: closing)
+            if isAtBody {
                 return
             }
         }

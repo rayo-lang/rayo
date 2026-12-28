@@ -35,9 +35,16 @@ struct Parser: ~Copyable {
 
     var nesting = NestingDepth()
 
+    /// The index of the bracket that closes each opening one, or nil where none does. Found once, when an error first
+    /// needs one.
+    private(set) lazy var closers = BracketPairs.closers(file.tokens.span)
+
     /// The index of the `)` that closes the list each token is in, or nil where the declaration ends first. Found once,
     /// when an error first needs one.
-    private(set) lazy var closingParentheses = ClosingParentheses.indices(file.tokens.span)
+    private(set) lazy var closingParentheses = {
+        let closers = closers
+        return ClosingParentheses.indices(file.tokens.span, closers: closers.span)
+    }()
 
     /// The index of the `}` that closes the block each `{` opens, or nil where its function leaves a block open. Found
     /// once, when an error first needs one.
@@ -66,21 +73,6 @@ struct Parser: ~Copyable {
     /// Covers the parsed construct from its first token through the last token consumed.
     func location(from start: borrowing SourceLocation) -> SourceLocation {
         start.to(previousTokenLocation)
-    }
-
-    /// The indices of the brackets that the tokens from the one at `start` up to the current one open and leave
-    /// unclosed, outermost first.
-    func bracketsLeftOpen(since start: borrowing Int) -> [Int] {
-        var open: [Int] = []
-        for index in start..<position {
-            let depth = file.tokens[index].bracketDepth(from: open.count)
-            if depth > open.count {
-                open.append(index)
-            } else if depth < open.count {
-                open.removeLast()
-            }
-        }
-        return open
     }
 
     /// Moves past the current token, unless it ends the file, and returns it.

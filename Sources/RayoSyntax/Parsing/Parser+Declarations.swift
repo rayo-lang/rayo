@@ -475,13 +475,6 @@ extension Parser {
 private extension Token {
     /// Whether a declaration's modifiers may come before the token, those that a `deinit` refuses included.
     var takesModifiers: Bool { isKeyword(.func) || isKeyword(.deinit) }
-
-    var functionModifier: FuncModifier.Kind? {
-        guard case .keyword(let keyword) = kind else {
-            return nil
-        }
-        return FuncModifier.Kind(rawValue: keyword.rawValue)
-    }
 }
 
 /// What the parser read of a struct's header, each part nil where it failed or an error before it hid it.

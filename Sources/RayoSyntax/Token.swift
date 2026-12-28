@@ -37,6 +37,19 @@ public enum Keyword: String, Sendable, CaseIterable {
 
     static let spellings = SpellingIndex<Keyword>()
 
+    /// Whether the keyword begins a function, a `deinit` or a type, where it isn't a name.
+    var declaresFunctionOrType: Bool {
+        switch self {
+        case .func,
+            .deinit,
+            .struct,
+            .enum:
+            true
+        default:
+            false
+        }
+    }
+
     /// Whether an expression can start with the keyword, as `if` and `Self` can.
     var startsExpression: Bool {
         switch self {
@@ -123,6 +136,16 @@ public enum Punct: String, Sendable, CaseIterable {
     case percentAssign = "%="
 
     static let spellings = SpellingIndex<Punct>()
+
+    /// Whether a keyword after the punctuation is a name: a label after a `(` or a `,`, or a member after a `.`.
+    var precedesName: Bool {
+        switch self {
+        case .lparen, .comma, .dot:
+            true
+        default:
+            false
+        }
+    }
 
     // Each operator is picked by its case, not found from its spelling, since matching strings costs the lexer and the
     // parser a search on every token they ask about.
@@ -253,15 +276,6 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     public func isPunct(_ punct: borrowing Punct) -> Bool { kind == .punct(copy punct) }
     public func isKeyword(_ keyword: borrowing Keyword) -> Bool { kind == .keyword(copy keyword) }
 
-    /// Whether an item of a list can't start with the token, a keyword that no expression starts with.
-    var startsNoItem: Bool {
-        if case .keyword(let keyword) = kind {
-            !keyword.startsExpression
-        } else {
-            false
-        }
-    }
-
     /// Whether the token is a name a place starts from: an identifier, or `self`.
     var startsPlaceName: Bool {
         switch kind {
@@ -288,20 +302,4 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     /// Whether the token ends a statement or a declaration: a newline, a `;`, the `}` of its block, or the end of the
     /// file.
     var endsStatement: Bool { kind == .newline || kind == .eof || isPunct(.semicolon) || isPunct(.rbrace) }
-
-    /// The depth of brackets after the token, from `depth` before it. A closer that closes nothing leaves it at 0.
-    func bracketDepth(from depth: consuming Int) -> Int {
-        switch kind {
-        case .punct(.lparen),
-            .punct(.lbrace),
-            .punct(.lbracket):
-            depth + 1
-        case .punct(.rparen),
-            .punct(.rbrace),
-            .punct(.rbracket):
-            max(depth - 1, 0)
-        default:
-            depth
-        }
-    }
 }

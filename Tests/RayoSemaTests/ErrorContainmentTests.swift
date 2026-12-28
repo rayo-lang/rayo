@@ -445,6 +445,20 @@ struct ErrorContainmentTests {
         ])
     }
 
+    @Test(arguments: [
+        ("extern(c) func puts(_ s: *Int -> Int32", ErrorCode.unclosedParameters(found: .token("->"))),
+        ("struct G(var a: Int", .unclosedFields(found: .newline)),
+        ("func g(_ a: Int { print(a) }", .unclosedParameters(found: .token("{"))),
+    ])
+    func `a list that is never closed is one error, and the functions after it are checked`(
+        declaration: String,
+        expected: ErrorCode,
+    ) {
+        #expect(errors("\(declaration)\nfunc main() { print(1) }\nfunc h() { nope() }") == [
+            expected, .notDeclared(name: "nope"),
+        ])
+    }
+
     @Test func `no missing 'return' is reported after a statement that failed to parse`() {
         #expect(errors("func main() {}\nfunc f() -> Int {\n    return )\n}") == [
             .missingExpression(found: .token(")")),
