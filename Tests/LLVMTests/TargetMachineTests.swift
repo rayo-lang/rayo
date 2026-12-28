@@ -76,22 +76,34 @@ struct TargetMachineTests {
     }
 
     @Test(arguments: [false, true])
-    func `a slot of 6 GiB outside the fixed frame compiles for Windows on arm64, optimised or not`(
+    func `on Windows on arm64, slots that one frame can't hold together leave it, optimised or not`(
         optimizes: Bool,
     ) throws {
-        // In the fixed frame, a slot of 256 MiB or more would end the process inside LLVM.
+        // Two slots of 200 MiB and a small one, which another function sees.
         let machine = try TargetMachine(optimizes: optimizes, triple: "aarch64-pc-windows-msvc")
         let bench = Workbench()
         machine.configure(bench.module)
+        let seesPointer = bench.context.functionType(
+            returning: bench.context.voidType,
+            taking: [bench.context.pointerType],
+        )
+        let look = bench.module.addFunction(named: "look", type: seesPointer)
         _ = bench.function(named: "framed", returning: bench.context.voidType)
-        let bytes = bench.context.typeMaker.arrayType(of: bench.int64, count: 3 << 28)
-        let slot = bench.builder.allocateOutsideFrame(bytes, alignment: 8)
-        bench.builder.store(bench.int64.constant(1), to: slot, alignment: 8)
+        for count: UInt64 in [25 << 20, 25 << 20, 2] {
+            let type = bench.context.typeMaker.arrayType(of: bench.int64, count: count)
+            _ = bench.builder.call(look, [bench.builder.allocate(type, alignment: 16)])
+        }
         bench.builder.returnVoid()
+        if optimizes {
+            try machine.optimize(bench.module)
+        }
 
-        // Optimising leaves the slot outside the frame, since its count is read through a volatile load.
-        if optimizes { try machine.optimize(bench.module) }
+        // The first slot and the small one fit. In the frame, the second would end the process inside LLVM.
         #expect(try !machine.objectCode(of: bench.module).isEmpty)
+        let text = bench.module.text
+        #expect(text.contains("alloca [26214400 x i64], align 16"))
+        #expect(text.contains("alloca [26214400 x i64], i64 %"))
+        #expect(text.contains("alloca [2 x i64], align 16"))
     }
     #endif
 

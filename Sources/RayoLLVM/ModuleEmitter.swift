@@ -14,9 +14,6 @@ struct ModuleEmitter: ~Copyable {
     let sourcePaths: SourcePaths
     /// The build the program's code is emitted for.
     let build: Build
-    /// The most bytes of stack slots one function's fixed frame may hold on the target, or nil where it may hold any
-    /// number. A slot past them is allocated as the function runs.
-    let fixedFrameRoom: Int?
     /// The attributes every function the module defines carries, which the target needs of each.
     private let functionAttributes: [FunctionAttribute]
     /// Which arguments of a C function the target's C calling convention has the caller extend.
@@ -52,9 +49,6 @@ struct ModuleEmitter: ~Copyable {
         )
         self.functionAttributes = functionAttributes
         cArgumentExtension = CArgumentExtension(targetName: target.targetName)
-        // Beside its slots, a fixed frame holds the registers a function saves and the values it spills, which take
-        // far less than the mebibyte left for them here.
-        fixedFrameRoom = target.largestFrame.map { $0 - (1 << 20) }
         self.sourcePaths = sourcePaths
         self.build = build
     }

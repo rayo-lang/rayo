@@ -3,7 +3,7 @@ internal import CLLVM
 /// LLVM's code generator for a target, the host's unless it was made for another, which optimises modules and writes
 /// their object code.
 public struct TargetMachine: ~Copyable {
-    private let ref: LLVMTargetMachineRef
+    let ref: LLVMTargetMachineRef
     /// The triple that names what the machine compiles for, which is the host's unless the machine was made for
     /// another.
     public let triple: String
@@ -84,8 +84,11 @@ public struct TargetMachine: ~Copyable {
                            reportedAfter: earlierErrors)
     }
 
-    /// Writes the object code of `module`, and returns it.
+    /// Writes the object code of `module`, whose optimisation is over, and returns it.
     public func objectCode(of module: borrowing Module) throws(LLVMError) -> [UInt8] {
+        // Keep each function's frame within what the machine allows, past which LLVM ends the process.
+        fitFrames(of: module)
+
         // Have LLVM write the object code into a buffer of its own, and fail with its report where it can't.
         let earlierErrors = module.reportedErrorCount
         var buffer: LLVMMemoryBufferRef?

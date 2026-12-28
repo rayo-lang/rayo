@@ -74,15 +74,7 @@ extension FunctionEmitter {
         // A slot in the entry block is allocated once, however often a loop runs the code that uses it.
         let current = builder.insertionBlock
         builder.position(atEndOf: entry)
-        let llvmType = types.llvmType(copy type)
-        let alignment = types.alignment(of: type)
-
-        // A slot that the fixed frame has no room for grows the stack as the function begins, outside that frame.
-        let slot = if fixedFrame.makesRoom(for: types.layout(of: type).size, alignment: alignment) {
-            builder.allocate(llvmType, alignment: alignment)
-        } else {
-            builder.allocateOutsideFrame(llvmType, alignment: alignment)
-        }
+        let slot = builder.allocate(types.llvmType(copy type), alignment: types.alignment(of: type))
 
         // Put the builder back where it was.
         builder.position(atEndOf: current)
