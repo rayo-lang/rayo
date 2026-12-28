@@ -23,6 +23,13 @@ struct AccessUseState: DataflowState {
         return merged
     }
 
+    /// Notes each access that comes into use or goes out of it from here on, and each reference that comes to be read
+    /// or no longer is.
+    mutating func noteChanges() {
+        accesses.noteChanges()
+        values.noteChanges()
+    }
+
     /// Takes the state across `effect`, an effect in `function`.
     mutating func apply(_ effect: consuming Effect, in function: borrowing LivenessState.Function) {
         accesses.apply(copy effect, in: ())
