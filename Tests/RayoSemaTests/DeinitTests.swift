@@ -162,6 +162,7 @@ private let rooms = """
     func makeHouse() -> House { House(lamp: .dark, torches: [Torch(id: 1), Torch(id: 2)]) }
     func makeStreet() -> Street { Street(house: makeHouse()) }
     func makeLamps() -> [2 of Lamp] { [.dark, .dark] }
+    func makeRacks() -> [2 of [2 of Torch]] { [[Torch(id: 1), Torch(id: 2)], [Torch(id: 3), Torch(id: 4)]] }
     func take(_ torch: Torch) { consume torch }
     func use(_ name: Name) { print(name.first) }
     func change(_ torch: mutable &Torch) { torch.id = 1 }
@@ -229,8 +230,31 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
         ])
     }
 
-    @Test func `can't be replaced through its name where an array keeps it`() {
-        #expect(messages(inFunction: "when makeLamps()[0] { .lit(t) { t = Torch(id: 2) } else {} }").count == 1)
+    @Test(arguments: [
+        ("when makeLamps()[0] { .lit(t) { t.id = 1 } else {} }", "t"),
+        ("when makeLamps()[0] { .lit(t) { change(mutable t) } else {} }", "t"),
+        ("when makeLamps()[0] { .lit(t) { t = Torch(id: 2) } else {} }", "t"),
+        ("when makeLamps()[0] { .numbered(n) { n += 1 } else {} }", "n"),
+        ("for t in makeRacks()[0] { t.id = 1 }", "t"),
+    ])
+    func `can't be changed through its name where an array keeps it`(body: String, name: String) {
+        #expect(messages(inFunction: body) == [
+            "E0454: '\(name)' can't change, since it names a part of a temporary array; "
+                + "store the array in a 'var' first",
+        ])
+    }
+
+    @Test(arguments: [
+        ("when makeLamps()[0] { .lit(t) { take(consume t) } else {} }", "t", ""),
+        ("when makeLamps()[0] { .lit(t) { t.drop() } else {} }", "t", ""),
+        ("for t in makeRacks()[0] { take(t) }", "t", ""),
+        ("when makeLamps()[0] { .lit(t) { print(consume t.id) } else {} }", "t.id",
+         "; write 'copy' before it to take a copy"),
+    ])
+    func `gives up nothing where an array keeps it`(body: String, part: String, remedy: String) {
+        #expect(messages(inFunction: body) == [
+            "E0315: can't move '\(part)' out of an element of an array\(remedy)",
+        ])
     }
 }
 
