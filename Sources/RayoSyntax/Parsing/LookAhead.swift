@@ -7,8 +7,13 @@ struct LookAhead {
     /// The index of the first token from the token on that is neither a newline nor a `;`.
     private(set) var item: [Int]
 
-    /// The index of the last arm of a `when` to start a line from the token on, up to the first `{` or end of a
-    /// statement. Nothing counts inside a bracket that opens on the way, nor after one that closes.
+    /// Whether an arm of a `when` reads from the token on: its patterns or `else`, then the `{` of its body, before the
+    /// statement ends. No arm holds a declaration, nor an `if` or another expression with a block of its own.
+    private(set) var isArm: [Bool]
+
+    /// The index of the last line from the token on to start as an arm of a `when` that starts no statement, up to the
+    /// first `{` or end of a statement. Nothing counts inside a bracket that opens on the way, nor after one that
+    /// closes, nor after an `if` or another word that the next `{` belongs to.
     private(set) var arm: [Int?]
 
     /// Whether the token is the keyword of a declaration that begins there, or begins a `static if` of declarations.
@@ -22,8 +27,9 @@ struct LookAhead {
         openingOrEnd = Array(tokens.indices)
         item = openingOrEnd
         arm = Array(repeating: nil, count: tokens.count)
-        beginsDeclarations = Array(repeating: false, count: tokens.count)
-        endsBeforeDeclaration = beginsDeclarations
+        isArm = Array(repeating: false, count: tokens.count)
+        beginsDeclarations = isArm
+        endsBeforeDeclaration = isArm
 
         // Go backwards, so the answers for the tokens after each one are already known.
         for index in tokens.indices.dropLast().reversed() {
@@ -48,6 +54,15 @@ struct LookAhead {
                 endsBeforeDeclaration[index] = token.isPunct(.rbrace)
                     || !beginsDeclarations[index] && endsBeforeDeclaration[index + 1]
             }
+
+            // Tell an arm by the `{` that ends its line, unless that belongs to something else in it.
+            let hasOwnBlock = tokens.hasOwnBlock(at: index)
+            arm[index] = hasOwnBlock ? nil : arm[index]
+            let isInArm = !hasOwnBlock && !beginsDeclarations[index] && !token.endsStatement && !token.isPunct(.lbrace)
+            if isInArm, closers[index] != nil || !token.isListBracket {
+                let next = (closers[index] ?? index) + 1
+                isArm[index] = tokens[next].isPunct(.lbrace) || isArm[next]
+            }
         }
     }
 }
@@ -60,6 +75,26 @@ extension Span<Token> {
             return false
         }
         return self[index - 1].location.end.line < self[index].location.start.line
+    }
+
+    /// Whether the next `{` after the token at `index` opens a block of its own, as after an `if`. An `unsafe` may take
+    /// an expression in place of a block, and a word after a `.` is a name.
+    fileprivate func hasOwnBlock(at index: borrowing Int) -> Bool {
+        let previous = self[Swift.max(index - 1, 0)]
+        guard case .keyword(let keyword) = self[index].kind, !previous.isPunct(.dot) else {
+            return false
+        }
+        return switch keyword {
+        case .if,
+            .when,
+            .while,
+            .for:
+            true
+        case .unsafe:
+            self[index + 1].isPunct(.lbrace)
+        default:
+            false
+        }
     }
 }
 

@@ -59,12 +59,37 @@ extension Parser {
     /// Whether a `{` that is closed stands at `opening`, and opens the body of an arm, not the arms of a `when`.
     /// Another arm follows the body, or the `}` of the `when`.
     private mutating func isArmBody(from opening: borrowing Int) -> Bool {
-        guard let closing = closers[opening] else {
+        guard let closing = closers[opening], !holdsArms(from: opening, to: closing) else {
             return false
         }
-        let next = file.tokens[blockEnds.ahead.item[closing + 1]]
-        let holdsArms = file.tokens[blockEnds.ahead.item[opening + 1]].startsArm
-        return next.startsArm || next.isPunct(.rbrace) && !holdsArms
+        let next = blockEnds.ahead.item[closing + 1]
+        return blockEnds.ahead.isArm[next] || file.tokens[next].isPunct(.rbrace)
+    }
+
+    /// Whether the block from the `{` at `opening` to the `}` at `closing` holds the arms of a `when`, the first of
+    /// which may lack its own `{`.
+    private mutating func holdsArms(from opening: borrowing Int, to closing: borrowing Int) -> Bool {
+        // Most first arms show by their shape.
+        let ahead = blockEnds.ahead
+        let first = ahead.item[opening + 1]
+        guard !ahead.isArm[first] else {
+            return true
+        }
+
+        // Where the `{` ends its line but the `}` starts none, the `}` closes the first arm, which lacks its `{`.
+        let endsLine = file.tokens[opening].location.end.line < file.tokens[opening + 1].location.start.line
+        let startsLine = file.tokens[closing - 1].location.start.line < file.tokens[closing].location.start.line
+        guard !endsLine || startsLine else {
+            return true
+        }
+
+        // Such an arm may have its body below it, indented in it. One that starts as no statement can needs no indent.
+        let second = file.tokens[ahead.item[ahead.openingOrEnd[first]]]
+        guard !second.isPunct(.lbrace), !second.isPunct(.rbrace) else {
+            return false
+        }
+        let isIndented = second.location.start.column > file.tokens[first].location.start.column
+        return isIndented || file.tokens[first].startsArm
     }
 
     /// At an `unsafe`: whether a block follows it, whose `{` may be missing at the end of the line.
