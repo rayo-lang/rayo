@@ -36,14 +36,15 @@ struct DestructionFlags {
         let temporary: LocalID
     }
 
-    /// A place that a reference may lead a move to.
-    private struct Taking: Hashable {
-        let reference: LocalID
+    /// A place with a flag, and the Bool that says whether a branch led a reference there.
+    private struct Taking {
         let place: Place
+        let wasLed: Flag
     }
 
-    /// The flag of each place that has one.
-    private var flags: [Place: Flag] = [:]
+    /// The flags of the places in each local, in the order they were added. A statement changes those of the locals it
+    /// names alone, so the work for each doesn't grow with the flags of the others.
+    private var flags: [LocalID: [(place: Place, flag: Flag)]] = [:]
     /// The displacements that take a value out of a local's storage.
     private var displacements: [Displacement] = []
     /// The locals that the flags add to the body, after those it has.
@@ -55,11 +56,14 @@ struct DestructionFlags {
         at range: borrowing SourceLocation,
         in body: borrowing IRBody,
     ) -> LocalID {
-        if let flag = flags[copy place] {
+        guard let holder = place.local else {
+            preconditionFailure("only a place in a local has a flag")
+        }
+        if let flag = flag(of: place) {
             return flag.local
         }
         let local = newBool(in: body)
-        flags[copy place] = Flag(local: local, range: copy range)
+        flags[holder, default: []].append((copy place, Flag(local: local, range: copy range)))
         return local
     }
 
@@ -96,10 +100,9 @@ struct DestructionFlags {
         }
 
         // A parameter holds its argument from the start.
-        let parameters = flagged { place in
-            place.local.map { body.locals[$0.index].parameterConvention != nil } ?? false
-        }
-        written.blocks[0].statements.insert(contentsOf: parameters.flatMap { $0.flag.starting(as: true) }, at: 0)
+        let parameters = body.locals.indices.filter { body.locals[$0].parameterConvention != nil }
+        let starts = parameters.flatMap { flags[LocalID(index: $0)] ?? [] }.flatMap { $0.flag.starting(as: true) }
+        written.blocks[0].statements.insert(contentsOf: starts, at: 0)
         written.locals += added
         return written
     }
@@ -108,7 +111,7 @@ struct DestructionFlags {
     private mutating func flagsHandedOver(in body: borrowing IRBody) -> [LocalID: LocalID] {
         var handedOver: [LocalID: LocalID] = [:]
         for displacement in displacements {
-            for (part, flag) in flagged(where: { $0.local == displacement.temporary }) {
+            for (part, flag) in flags[displacement.temporary] ?? [] {
                 // The part of the temporary lies at the same steps in the place, and holds a value as that part does.
                 let place = displacement.place
                 let source = Place(root: place.root, steps: place.steps + part.steps)
@@ -119,23 +122,23 @@ struct DestructionFlags {
         return handedOver
     }
 
-    /// For each reference that a move may take a flagged place through, a Bool that says whether a branch led it there.
+    /// For each reference that a move may take a flagged place through, a Bool for each such place, which says whether
+    /// a branch led the reference there.
     private mutating func takings(
         in body: borrowing IRBody,
         accesses: borrowing BodyAccesses,
-    ) -> [Taking: Flag] {
-        var takings: [Taking: Flag] = [:]
+    ) -> [LocalID: [Taking]] {
+        var takings: [LocalID: [Taking]] = [:]
         for block in body.blocks {
             for case .depend(let reference, let id) in block.statements {
                 guard let reference = reference.local, let access = accesses[id],
                       case .temporaryReference(_, isTaken: true) = body.locals[reference.index] else {
                     continue
                 }
-                for (place, flag) in flagged(where: { access.place.mustContain($0) }) {
-                    let taking = Taking(reference: reference, place: place)
-                    if takings[taking] == nil {
-                        takings[taking] = Flag(local: newBool(in: body), range: flag.range)
-                    }
+                let known = takings[reference] ?? []
+                for (place, flag) in flagged(in: access.place) where !known.contains(where: { $0.place == place }) {
+                    let wasLed = Flag(local: newBool(in: body), range: flag.range)
+                    takings[reference, default: []].append(Taking(place: place, wasLed: wasLed))
                 }
             }
         }
@@ -147,7 +150,7 @@ struct DestructionFlags {
     private func updates(
         after statement: borrowing Statement,
         handingOver handedOver: borrowing [LocalID: LocalID],
-        takings: borrowing [Taking: Flag],
+        takings: borrowing [LocalID: [Taking]],
         accesses: borrowing BodyAccesses,
     ) -> [Statement] {
         var updates: [Statement] = []
@@ -155,22 +158,22 @@ struct DestructionFlags {
             switch effect {
             // A local starts its life with no value, and a reference with no place.
             case .declare(let local):
-                updates += flagged { $0.local == local }.flatMap { $0.flag.starting(as: false) }
-                updates += sorted(takings) { $0.reference == local }.flatMap { $0.flag.starting(as: false) }
+                updates += (flags[local] ?? []).flatMap { $0.flag.starting(as: false) }
+                updates += (takings[local] ?? []).flatMap { $0.wasLed.starting(as: false) }
 
             // A place's value comes and goes with that of what the place lies in.
             case .store(let destination):
-                updates += flagged { destination.place.mustContain($0) }.map { $0.flag.set(to: .constant(.bool(true))) }
+                updates += flagged(in: destination.place).map { $0.flag.set(to: .constant(.bool(true))) }
             case .move(let place, _):
                 if case .referent(let reference) = place.root {
-                    updates += clearing(sorted(takings) { $0.reference == reference })
+                    updates += (takings[reference] ?? []).map(clearing)
                 } else {
-                    updates += flagged { place.mustContain($0) }.map { $0.flag.set(to: .constant(.bool(false))) }
+                    updates += flagged(in: place).map { $0.flag.set(to: .constant(.bool(false))) }
                 }
 
             // A temporary holds what its place did.
             case .displace(_, let temporary):
-                updates += flagged { $0.local == temporary }.compactMap { _, flag in
+                updates += (flags[temporary] ?? []).compactMap { _, flag in
                     handedOver[flag.local].map { flag.set(to: .read(Place(root: .local($0)), at: flag.range)) }
                 }
 
@@ -179,9 +182,10 @@ struct DestructionFlags {
                 guard let access = accesses[id] else {
                     preconditionFailure("a value depends on an access that begins")
                 }
-                updates += sorted(takings) { taking in
-                    taking.reference == reference.local && access.place.mustContain(taking.place)
-                }.map { $0.flag.set(to: .constant(.bool(true))) }
+                let led = reference.local.flatMap { takings[$0] } ?? []
+                updates += led.filter { access.place.mustContain($0.place) }.map {
+                    $0.wasLed.set(to: .constant(.bool(true)))
+                }
 
             // A destroyed place is asked for no value again before its local starts another life.
             case .read,
@@ -199,32 +203,26 @@ struct DestructionFlags {
         return updates
     }
 
-    /// The statements that note a move through a reference: each place that the reference may lead to loses its value
-    /// where one of `takings` says that it led there.
-    private func clearing(_ takings: borrowing [(place: Place, flag: Flag)]) -> [Statement] {
-        (copy takings).map { place, taking in
-            guard let flag = flags[place] else {
-                preconditionFailure("only a place with a flag is followed to a reference")
-            }
-            let wasTaken = Operand.read(Place(root: .local(taking.local)), at: flag.range)
-            let held = Operand.read(Place(root: .local(flag.local)), at: flag.range)
-            return flag.set(by: .binary(.comparison(.notEqual), held, wasTaken))
+    /// The statement that notes a move through a reference: the place of `taking` loses its value where the reference
+    /// was led there.
+    private func clearing(_ taking: borrowing Taking) -> Statement {
+        guard let flag = flag(of: taking.place) else {
+            preconditionFailure("only a place with a flag is followed to a reference")
         }
+        let wasLed = Operand.read(Place(root: .local(taking.wasLed.local)), at: flag.range)
+        let held = Operand.read(Place(root: .local(flag.local)), at: flag.range)
+        return flag.set(by: .binary(.comparison(.notEqual), held, wasLed))
     }
 
-    /// The places that `isIncluded` includes among those with a flag, in the order the flags were added.
-    private func flagged(where isIncluded: (Place) -> Bool) -> [(place: Place, flag: Flag)] {
-        flags.filter { isIncluded($0.key) }.map { ($0.key, $0.value) }.sorted { $0.flag.local < $1.flag.local }
+    /// The flag of `place`, or nil where it has none.
+    private func flag(of place: borrowing Place) -> Flag? {
+        flagged(in: place).first { [place = copy place] in $0.place == place }?.flag
     }
 
-    /// The place and the Bool of each of `takings` that `isIncluded` includes, in the order the Bools were added.
-    private func sorted(
-        _ takings: borrowing [Taking: Flag],
-        where isIncluded: (Taking) -> Bool,
-    ) -> [(place: Place, flag: Flag)] {
-        (copy takings).filter { isIncluded($0.key) }
-            .map { (place: $0.key.place, flag: $0.value) }
-            .sorted { $0.flag.local < $1.flag.local }
+    /// Each place with a flag that is `place` or lies in it, and its flag, in the order they were added.
+    private func flagged(in place: borrowing Place) -> [(place: Place, flag: Flag)] {
+        let held = place.local.flatMap { flags[$0] } ?? []
+        return held.filter { [place = copy place] in place.mustContain($0.place) }
     }
 
     /// Adds a Bool temporary to the locals of `body`.
