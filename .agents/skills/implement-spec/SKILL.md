@@ -8,7 +8,7 @@ You have been provided a spec. This spec should have tickets associated with it,
 
 The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
-The goal is the entire spec implemented as one **stack** of pull requests, with every ticket resolved the way the issue tracker closes work. `docs/agents/pull-requests.md` says how large each pull request and the stack may be, and how a stack is kept.
+The goal is the entire spec implemented as one **stack** of pull requests, with every ticket resolved the way the issue tracker closes work. `docs/agents/pull-requests.md` says how large each pull request may be, and how a stack is kept.
 
 The tickets are not a list of steps. They are a **task graph** with blocking relationships between them. This means there is always a **frontier** of tickets which are ready to be grabbed.
 
