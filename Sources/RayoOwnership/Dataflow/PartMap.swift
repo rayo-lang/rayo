@@ -68,13 +68,11 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
             return nil
         }
         set {
-            // Take the tree apart around the part, and put it together with the part's new value.
-            let (before, held, after) = Self.split(root, around: steps)
-            guard held?.value != newValue else {
-                return
+            root = if let newValue {
+                Self.tree(root, with: Node(steps, newValue, rank: Self.rank(of: steps), before: nil, after: nil))
+            } else {
+                Self.tree(root, without: steps)
             }
-            let node = newValue.map { Node(steps, $0, rank: Self.rank(of: steps), before: nil, after: nil) }
-            root = Self.joined(Self.joined(before, node), after)
         }
     }
 
@@ -177,6 +175,44 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
             mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
             mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
             return mixed ^ (mixed >> 31)
+        }
+    }
+
+    /// The tree under `node` with `part`, a node over no others, in place of the one for the same part where there is
+    /// one.
+    private static func tree(_ node: consuming Node?, with part: consuming Node) -> Node {
+        guard let node else {
+            return part
+        }
+        if node.steps == part.steps {
+            return node.with(part.value, before: node.before, after: node.after)
+        }
+
+        // The part goes above the first node on the way to its place that it outranks, and in none of the tree under
+        // that node, which holds only parts of lower ranks.
+        if part.outranks(node) {
+            let (before, _, after) = split(node, around: part.steps)
+            return part.with(part.value, before: before, after: after)
+        }
+        return if part.steps.lexicographicallyPrecedes(node.steps) {
+            node.with(node.value, before: tree(node.before, with: part), after: node.after)
+        } else {
+            node.with(node.value, before: node.before, after: tree(node.after, with: part))
+        }
+    }
+
+    /// The tree under `node` without the part that `steps` lead to.
+    private static func tree(_ node: consuming Node?, without steps: borrowing [PlaceStep]) -> Node? {
+        guard let node else {
+            return nil
+        }
+        if node.steps == steps {
+            return joined(node.before, node.after)
+        }
+        return if steps.lexicographicallyPrecedes(node.steps) {
+            node.with(node.value, before: tree(node.before, without: steps), after: node.after)
+        } else {
+            node.with(node.value, before: node.before, after: tree(node.after, without: steps))
         }
     }
 
