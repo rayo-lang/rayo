@@ -3,6 +3,8 @@
 public struct PointerEffects: Equatable, Sendable {
     /// What a call of each function may do, indexed by `FunctionID`.
     private let functions: [CallPointers]
+    /// What the code that destroys a value of each struct and enum may do, indexed by `StructID`.
+    private let destroyers: [CallPointers]
 
     /// Reads every body and every type of `program` once, and follows each effect from the functions whose own code has
     /// it to those that call them. So the work grows with the size of the bodies and the types, however long a chain of
@@ -14,9 +16,12 @@ public struct PointerEffects: Equatable, Sendable {
         var lenders = callers
 
         // The code that destroys a value of each type counts as a function of its own, after those of the program. It
-        // calls the type's `deinit`, and the code of each type that the value holds.
+        // calls the type's `deinit`, and the code of each type that the value holds, and lends each the value's place
+        // or a part of it.
         for type in 0..<types.nextIndex {
-            callers.add(callers.destroyer(ofTypeAt: type), destroying: types.typesDestroyed(withValueOf: type))
+            let held = types.typesDestroyed(withValueOf: type)
+            callers.add(callers.destroyer(ofTypeAt: type), destroying: held)
+            lenders.add(lenders.destroyer(ofTypeAt: type), destroying: held)
         }
 
         // Find what each function's own code may do, and which functions call it.
@@ -24,6 +29,7 @@ public struct PointerEffects: Equatable, Sendable {
             let function = table[id]
             if case .deinitializer(let type) = function.owner {
                 callers.add(callers.destroyer(ofTypeAt: type.index), calling: [id])
+                lenders.add(lenders.destroyer(ofTypeAt: type.index), calling: [id])
             }
             if let body = program.bodies[id] {
                 var code = PointerCode(in: body.locals, among: types)
@@ -32,6 +38,10 @@ public struct PointerEffects: Equatable, Sendable {
                 callers.add(id.index, calling: code.called)
                 callers.add(id.index, destroying: code.destroyed.takeFound())
                 lenders.add(id.index, calling: code.lent)
+
+                // It destroys what is left of each argument it owns in the place that passes the argument.
+                let owned = body.locals.filter { $0.kind.parameterConvention == .owned }
+                lenders.add(id.index, destroying: owned.compactMap { types.destroyedType(in: $0.type) })
             } else {
                 functions[id.index] = CallPointers(ofBodiless: function, among: types)
 
@@ -45,6 +55,7 @@ public struct PointerEffects: Equatable, Sendable {
         callers.spread(\.mayChangePointees, through: &functions)
         lenders.spread(\.mayKeepLentAddresses, through: &functions)
         self.functions = Array(functions.prefix(table.nextIndex))
+        destroyers = Array(functions.dropFirst(table.nextIndex))
     }
 
     /// What a call of `callee`, a built-in or a function of the program, may do.
@@ -55,6 +66,12 @@ public struct PointerEffects: Equatable, Sendable {
         case .function(let id):
             functions[id.index]
         }
+    }
+
+    /// What destroying a value of `type`, one of the program's `types`, may do. The code that destroys it is lent the
+    /// place where it lies.
+    public func destroying(_ type: borrowing RayoType, among types: borrowing TypeTable) -> CallPointers {
+        types.destroyedType(in: type).map { destroyers[$0.index] } ?? .none
     }
 
     /// Whether evaluating `expression` may change a place that code around it reads: it runs statements, lends a place

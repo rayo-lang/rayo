@@ -81,7 +81,7 @@ struct ModuleEmitter: ~Copyable {
         })
         let destroyFunctions = DestroyFunctions(for: program)
         let destroyTargets = Dictionary(uniqueKeysWithValues: destroyFunctions.bodies.map { type, _ in
-            (type, declareDestroyFunction(for: type, using: lowering))
+            (type, declareDestroyFunction(for: type, in: program, using: lowering))
         })
 
         // Emit the bodies once every function is declared, so a body can call a function that comes after it.
@@ -146,12 +146,18 @@ struct ModuleEmitter: ~Copyable {
         }
     }
 
-    /// Declares the function that destroys a value of `type` where it lies, by a symbol that is the type's own.
+    /// Declares the function that destroys a value of `type`, one of the types of `program`, where it lies, by a symbol
+    /// that is the type's own.
     private func declareDestroyFunction(
         for type: borrowing RayoType,
+        in program: borrowing IRModule,
         using lowering: borrowing SignatureLowering,
     ) -> DeclaredFunction {
-        let signature = lowering.lowerDestruction(of: copy type, in: context)
+        let signature = lowering.lowerDestruction(
+            of: copy type,
+            keepingAddress: program.pointers.destroying(type, among: program.types).mayKeepLentAddresses,
+            in: context,
+        )
         let function = module.addFunction(
             named: Mangler.symbol(destroying: type),
             type: signature.type,
@@ -215,14 +221,19 @@ struct ModuleEmitter: ~Copyable {
         let function = program.functions[id]
         let isMain = id == program.product.main
 
-        // Checking passes only a `main` that takes nothing and returns nothing, the signature the runtime runs it by.
+        // Choose the signature that its callers know it by.
+        let keepsAddresses = program.pointers[.function(id)].mayKeepLentAddresses
         let signature = if isMain {
+            // Checking passes only a `main` that takes nothing and returns nothing, as the runtime calls it.
             runtimeDeclarations.mainSignature
+        } else if case .deinitializer(let type) = function.owner {
+            // A `deinit` runs on the value where it lies, like the function that destroys the value and calls it.
+            lowering.lowerDestruction(of: .named(.structure(type)), keepingAddress: keepsAddresses, in: context)
         } else {
             lowering.lower(
                 function.parameters,
                 returning: function.result,
-                keepingAddresses: program.pointers[.function(id)].mayKeepLentAddresses,
+                keepingAddresses: keepsAddresses,
                 in: context,
             )
         }

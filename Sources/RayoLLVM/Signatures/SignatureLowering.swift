@@ -30,11 +30,18 @@ struct SignatureLowering {
         )
     }
 
-    /// How the function that destroys a value of `type` takes its address, and its LLVM type, made in `context`. The
-    /// pointer isn't `noalias`, as one that lends a place is, since the `deinit` of one part may change another part
-    /// through a pointer before the function destroys that part.
-    func lowerDestruction(of type: consuming RayoType, in context: borrowing Context) -> LoweredSignature {
-        let passing = ParameterPassing.callerPlace(pointerAttributes(to: type, access: [], keepingAddress: false))
+    /// How a function that destroys a value of `type` where it lies takes its address, and its LLVM type, made in
+    /// `context`. The type's `deinit` is one. Where it `keepsAddress`, the pointer may outlive the call. The pointer
+    /// isn't `noalias`, as one that lends a place is, since the `deinit` of one part may change another part through a
+    /// pointer before the function destroys that part.
+    func lowerDestruction(
+        of type: consuming RayoType,
+        keepingAddress keepsAddress: consuming Bool,
+        in context: borrowing Context,
+    ) -> LoweredSignature {
+        let passing = ParameterPassing.callerPlace(
+            pointerAttributes(to: type, access: [], keepingAddress: keepsAddress)
+        )
         return LoweredSignature(
             parameters: [passing],
             resultType: .void,

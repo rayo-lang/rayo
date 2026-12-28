@@ -227,6 +227,72 @@ struct PointerEffectsTests {
         try expectEffects(in: dark, changing: [], keeping: [])
     }
 
+    @Test func `code that destroys an argument may keep the addresses that the argument's 'deinit's may`() throws {
+        // `Pin` keeps the address of its field. Each function whose name starts with `takes` owns its argument.
+        let source = """
+            struct Pin(let id: Int) { deinit { _ = unsafe ptr(to: id) } }
+            struct Board(let pin: Pin)
+            struct Frame(let board: Board) { deinit {} }
+            struct Bare(let id: Int) { deinit {} }
+            func takesPin(_ pin: Pin) { consume pin }
+            func takesBoards(_ boards: [2 of Board]) { consume boards }
+            func takesFrame(_ frame: Frame) { consume frame }
+            func takesOn(_ pin: Pin) { takesPin(consume pin) }
+            func takesBare(_ bare: Bare) { consume bare }
+            func reads(_ pin: &Pin) -> Int { pin.id }
+            func replaces(_ pin: mutable &Pin) { pin = Pin(id: 2) }
+            func holds() -> Int {
+                let pin = Pin(id: 1)
+                return pin.id
+            }
+            """
+        try expectEffects(
+            in: source,
+            changing: [],
+            keeping: ["deinit", "takesPin", "takesBoards", "takesFrame", "takesOn"],
+        )
+    }
+
+    @Test func `destroying a value of a type may do what any 'deinit' it runs may`() throws {
+        // A `Frame` has a `deinit` of its own around that of its `Pin`.
+        let source = """
+            extern(c) func tick()
+            struct Pin(let id: Int) { deinit { _ = unsafe ptr(to: id) } }
+            struct Bell(let id: Int) { deinit { unsafe tick() } }
+            struct Frame(let pin: Pin) { deinit {} }
+            enum Slot { case full(Frame, Bell), empty }
+            struct Bare(let id: Int) { deinit {} }
+            func pin(_ value: Pin) { consume value }
+            func bell(_ value: Bell) { consume value }
+            func frame(_ value: Frame) { consume value }
+            func slot(_ value: Slot) { consume value }
+            func bells(_ value: [2 of [1 of Bell]]) { consume value }
+            func bare(_ value: Bare) { consume value }
+            func number(_ value: Int) { _ = value }
+            """
+        let (program, errors) = Checker.check(
+            .init([parseSource(source).file]),
+            seeing: .init([parseSource("").file], named: .std),
+            for: .host,
+        )
+        try #require(errors.isEmpty, "\(errors.map(\.description))")
+
+        // Ask about the type of each function's parameter.
+        let effects = PointerEffects(of: program)
+        let functions = program.functions
+        func destroying(_ name: String) throws -> CallPointers {
+            let id = try #require(functions.ids.first { functions[$0].ownName == name })
+            return effects.destroying(functions[id].parameters[0].type, among: program.types)
+        }
+        #expect(try destroying("pin") == CallPointers(mayChangePointees: false, mayKeepLentAddresses: true))
+        #expect(try destroying("bell") == CallPointers(mayChangePointees: true, mayKeepLentAddresses: false))
+        #expect(try destroying("frame") == CallPointers(mayChangePointees: false, mayKeepLentAddresses: true))
+        #expect(try destroying("slot") == CallPointers(mayChangePointees: true, mayKeepLentAddresses: true))
+        #expect(try destroying("bells") == CallPointers(mayChangePointees: true, mayKeepLentAddresses: false))
+        #expect(try destroying("bare") == .none)
+        #expect(try destroying("number") == .none)
+    }
+
     @Test func `a function whose body can't be asked may do both, and so may its callers`() throws {
         // `broken` fails to check, so the program holds no body for it.
         let source = """

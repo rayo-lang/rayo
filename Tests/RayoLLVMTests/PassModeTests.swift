@@ -341,6 +341,55 @@ struct PassModeTests {
         }
     }
 
+    @Test(arguments: ["Torch(id: 1)", "Crate(all: .init(repeating: 1))"])
+    func `a 'deinit' takes its value by the address it lies at, with no copy`(value: String) throws {
+        // A Torch is one scalar, and a Crate is too large for registers.
+        let source = """
+            struct Torch(let id: Int) { deinit { print(id) } }
+            struct Crate(let all: [20 of Int]) { deinit { print(all[0]) } }
+            func main() { _ = \(value) }
+            """
+        try withEmitted(executable(source)) { module in
+            let type = try #require(value.split(separator: "(").first)
+            let ending = try function(named: "main.\(type).deinit", in: module)
+            #expect(ending.type.parameters.map(\.text) == ["ptr"])
+            #expect(!ending.text.contains("noalias"))
+
+            // Nothing moves on the way to it either.
+            let destroying = try function(named: "main.\(type).destroy", in: module)
+            #expect(instructions(.allocate, in: destroying).isEmpty)
+            #expect(instructions(.load, in: destroying).isEmpty)
+            #expect(!destroying.text.contains("memcpy"))
+        }
+    }
+
+    @Test(arguments: [
+        ("Pin.deinit", false), ("Pin.destroy", false),
+        ("Board.destroy", false), ("takesBoard(_: Board)", false),
+        ("Frame.deinit", false), ("Frame.destroy", false), ("takesFrame(_: Frame)", false),
+        ("Bare.deinit", true), ("Bare.destroy", true), ("takesBare(_: Bare)", true),
+    ])
+    func `the code that destroys a value declares that it captures no address only where no 'deinit' may keep one`(
+        name: String,
+        capturesNone: Bool,
+    ) throws {
+        // Only a Pin's `deinit` takes an address. A Board holds a Pin, and a Frame has a `deinit` of its own besides.
+        let source = """
+            struct Pin(let id: Int) { deinit { _ = unsafe ptr(to: id) } }
+            struct Board(let pin: Pin, let width: Int, let height: Int)
+            struct Frame(let board: Board) { deinit {} }
+            struct Bare(let width: Int, let height: Int, let depth: Int) { deinit {} }
+            func takesBoard(_ board: Board) { consume board }
+            func takesFrame(_ frame: Frame) { consume frame }
+            func takesBare(_ bare: Bare) { consume bare }
+            """
+        try withEmitted(ownedProgram(source)) { module in
+            let text = try function(named: "main.\(name)", in: module).text
+            let signature = try #require(text.split(separator: "\n").first { $0.hasPrefix("define") })
+            #expect(signature.contains("captures(none)") == capturesNone)
+        }
+    }
+
     /// The structs the tests pass: a Pair of two scalars, a Trio and a Nested of three, a Holder of a Trio, a Flags
     /// of two Bools, and an Ints of two Ints.
     private let structs = """
