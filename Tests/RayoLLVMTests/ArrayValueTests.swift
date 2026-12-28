@@ -109,6 +109,31 @@ struct FilledArrayTests {
         #expect(try run(source + programStructs) == .init(printed: "5\n1\n2\ntrue\n2\n"))
     }
 
+    // A row of two Ints is copied whole, and one of three byte for byte.
+    @Test(arguments: Build.allCases, [2, 3])
+    func `an array filled with a value that partly overlaps it holds the value as it was before the fill`(
+        build: Build,
+        size: Int,
+    ) throws {
+        // The rows count from 1, and the value they are filled with starts at the second Int of the first row.
+        let source = """
+            func main() {
+                var rows = [Row(ints: \(Array(1...size))), Row(ints: \(Array((size + 1)...(2 * size))))]
+                let shifted = unsafe ptr(to: mutable rows[0].ints[1]).cast(to: Row.self)
+                rows = .init(repeating: unsafe shifted.pointee)
+                for i in 0..<\(size) {
+                    print(rows[0].ints[UInt(i)])
+                    print(rows[1].ints[UInt(i)])
+                }
+            }
+            struct Row(var ints: [\(size) of Int])
+            """
+
+        // Both rows hold the Ints from 2 on.
+        let expected = (2...(size + 1)).map { "\($0)\n\($0)\n" }.joined()
+        #expect(try run(source, in: build) == .init(printed: expected))
+    }
+
     @Test func `an array filled with no copies stores nothing, and the program goes on`() throws {
         let source = """
             func main() {

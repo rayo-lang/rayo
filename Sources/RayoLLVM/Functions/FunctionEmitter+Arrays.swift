@@ -5,15 +5,16 @@ import RayoSource
 
 /// Arrays, which an array operation builds in its destination one element at a time.
 extension FunctionEmitter {
-    /// Emits the loop that copies the value of `filling` into each of the `count` elements of the array in
-    /// `destination`. The loop is the same few instructions for an array of any count. An array that takes no
-    /// memory needs none.
+    /// Emits the instructions that fill the array in `destination` with `count` copies of the value of `filling`, as it
+    /// was before the first copy. An array that takes no memory needs none.
     func fill(
         _ destination: consuming Place?,
         withCopiesOf filling: consuming Operand,
         count: consuming UInt64,
         in program: borrowing ModuleEmitter,
     ) {
+        // Find the value, and note the place it lies in, if any.
+        let sourcePlace = filling.place
         let source = value(of: filling, with: program.builder)
 
         // An array that no place takes is dropped: its value was computed into the operand already, so nothing is
@@ -28,6 +29,27 @@ extension FunctionEmitter {
             return
         }
 
+        // A value that no element's copy can change is read where it lies.
+        guard let sourcePlace, bodyAccesses.mayOverlap(sourcePlace, destination) else {
+            fillElements(of: array, withCopiesOf: source, count: count, in: program)
+            return
+        }
+
+        // Any other is copied out first, since the copy into one element could change what the next one reads.
+        let kept = newTemporarySlot(of: source.type, with: program.builder)
+        copy(source, to: kept, with: program.builder)
+        fillElements(of: array, withCopiesOf: .place(kept), count: count, in: program)
+        endLife(of: kept.pointer, with: program.builder)
+    }
+
+    /// Emits the loop that copies `source`, which lies apart from the array at `array`, into each of the array's
+    /// `count` elements. The loop is the same few instructions for an array of any count.
+    private func fillElements(
+        of array: borrowing Address,
+        withCopiesOf source: consuming OperandValue,
+        count: consuming UInt64,
+        in program: borrowing ModuleEmitter,
+    ) {
         // The loop counts the elements it has filled in a slot of its own, a UInt, as an index is, from 0.
         let format = types.indexFormat
         let filled = newTemporarySlot(of: .uint, with: program.builder)
