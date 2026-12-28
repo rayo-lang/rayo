@@ -275,7 +275,7 @@ when &state {
 - **A `deinit` on the path keeps a value subject whole.** This holds in an arm where any of its patterns has, on the path to a part that it names, a type that declares a `deinit`, whichever pattern matched. The value stays whole in a hidden local until the arm ends, as a `for` loop's sequence does. The arm's names then name its parts, read-only, or for change where the subject is a mutable reference. So the `deinit` runs on the changed value, and nothing moves out of it.
 - **A temporary subject lent with `&` is kept whole the same way**, as a loop keeps `&makeEnemies()` ([04](../04-types/collections.md#iteration)), so its names name its parts until the arm ends.
 - **In a type's own `deinit`, that type's `deinit` keeps nothing whole**, since it is already running. So `when consume self` takes an enum `self`'s payload apart there ([What can be moved from](moving-values-out.md#what-can-be-moved-from)).
-- **A subject in a temporary's own storage that can't be moved out is kept whole the same way**, with the whole temporary in that hidden local, as `connect().state` is where `Conn` declares a `deinit`.
+- **A subject in a temporary's own storage that can't be moved out is kept whole the same way**, with the whole temporary in that hidden local, as `connect().state` is where `Conn` declares a `deinit`. A temporary that a branch or another block made has died with the block by then, so there such a subject is an error.
 
 ```rayo
 when mutable shape {

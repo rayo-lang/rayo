@@ -189,5 +189,5 @@ static func * (lhs: Vec3, rhs: Float) -> Vec3 { … }         // a Vec3 is impli
 
 - **A copyable `const`**, which gives a new value each time ([Constants](moving-values-out.md#constants));
 - **A conversion that makes a value from the place**, such as a copyable value's conversion to or from its static type ([Conversions](bindings.md#conversions));
-- **A part of a temporary**, such as `makeEnemy().pos`, which dies with its statement, so the position takes it as a value, moving it out where [What can be moved from](moving-values-out.md#what-can-be-moved-from) allows;
+- **A part of a temporary**, such as `makeEnemy().pos`, which dies with its statement, so the position takes it as a value, moving it out where [What can be moved from](moving-values-out.md#what-can-be-moved-from) allows. The end of a block is such a position, since the block's temporaries die with it: `if c { makeEnemy().pos } else { home }` gives the first enemy's `pos` as a value;
 - **A place that holds a `&T`, given to a `ref let`**, which reborrows through it, as `ref let e = r` does, since copying a shared reference lends nothing ([above](#reborrowing)). A place that holds a `mutable &T` writes `&r` there, as any other shared lend where nothing expects a `&T` does.

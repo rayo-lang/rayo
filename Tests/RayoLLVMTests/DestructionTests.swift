@@ -136,10 +136,30 @@ struct `Destroying a statement's temporaries` {
         ("var n = 0\nwhile makeTorch(n).id < 1 {\nn += 1\nprint(100)\n}", "0 100 1"),
         ("for n in 0..<2 where makeTorch(n).isLit() { print(100 + n) }", "0 1 101"),
         ("when Slot.empty {\n.empty where makeTorch(1).isLit() { print(100) }\nelse {}\n}", "1 100"),
-        // One that only some paths make goes only there, at the statement's end.
+        // One that only some paths make goes only there.
         ("for n in 0..<2 { print(n > 0 && makeTorch(n).isLit()) }", "false true 1"),
         ("for n in 0..<2 { print(n > 0 || makeTorch(n).isLit()) }", "false 0 true"),
-        ("for n in 0..<2 { print(if n > 0 { makeTorch(n).id * 10 } else { 5 }) }", "5 10 1"),
+        ("for n in 0..<2 { print(if n > 0 { makeTorch(n).id * 10 } else { 5 }) }", "5 1 10"),
+        // One in the expression that a block ends in goes with the block, before the block's locals, whatever takes the
+        // block's value.
+        ("let n = if true {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1).id\n} else { 0 }\nprint(n * 100)", "2 1 200"),
+        ("_ = if true {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1).id\n} else { 0 }", "2 1"),
+        ("print((if true {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1).id\n} else { 0 }) * 100)", "2 1 200"),
+        ("let n = unsafe {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1).id\n}\nprint(n * 100)", "2 1 200"),
+        ("_ = unsafe {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1).id\n}", "2 1"),
+        ("print(unsafe {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1).id\n} * 100)", "2 1 200"),
+        ("let n = when Slot.empty {\n.empty {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1).id\n}\nelse { 0 }\n}\n"
+            + "print(n * 100)", "2 1 200"),
+        // The value that the block gives stays.
+        ("print((if true { makeTorch(1).next() } else { makeTorch(5) }).id * 10)", "1 20 2"),
+        ("print((unsafe {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1).next()\n}).id * 10)", "2 1 30 3"),
+        ("take(unsafe {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1).next()\n})\nprint(100)", "2 1 3 100"),
+        ("take(if true { makeTorch(1).next() } else { makeTorch(5) })\nprint(100)", "1 2 100"),
+        ("let t = if true { makePair(1, 2).a } else { makeTorch(5) }\nprint(t.id * 10)", "2 10 1"),
+        ("take(if true { makePair(1, 2).a } else { makeTorch(5) })\nprint(100)", "2 1 100"),
+        // `unsafe` around one expression makes no block of its own.
+        ("print(unsafe makeTorch(1).id * 10)\nprint(100)", "10 1 100"),
+        ("print((unsafe { makeTorch(1).id }) * 10)\nprint(100)", "10 1 100"),
         // Taking a part leaves the others.
         ("take(makePair(1, 2).a)\nprint(100)", "1 2 100"),
         ("let a = makePair(1, 2).b\nprint(a.id * 10)", "1 20 2"),
@@ -204,7 +224,7 @@ struct `Destroying a statement's temporaries` {
         ("for t in makeRack(5).row {\nprint(t.id * 10)\nbreak\n}\nprint(100)", "20 5 3 2 1 100"),
         // An array keeps its elements too.
         ("when makeSlots()[0] { .one(t) { print(t.id * 10) } else {} }\nprint(100)", "10 2 1 100"),
-        // So does a temporary that only one branch gives a part of.
+        // So does the value that a branch gives, a part of a temporary of its own among them.
         ("when (if true { makeShelf(5).rack } else { makeRack(6) }).slot { .one(t) { print(t.id * 10) } else {} }\n"
             + "print(100)", "10 5 3 2 1 100"),
         ("when (if false { makeShelf(5).rack } else { makeRack(6) }).slot { .one(t) { print(t.id * 10) } else {} }\n"
@@ -225,6 +245,57 @@ struct `Destroying a statement's temporaries` {
             """
         let output = try printed(body, adding: more)
         #expect(output == expected)
+    }
+
+    @Test(arguments: [
+        ("[unsafe {\nprint(100)\nconsume a\n}]", "100 10 1"),
+        ("[unsafe {\nprint(100)\nmakePair(a.id + 3, 5).a\n}]", "100 5 40 4 1"),
+        ("[unsafe {\nprint(100)\nif a.id == 1 { consume a } else { makeTorch(3) }\n}]", "100 10 1"),
+        ("[unsafe {\nprint(100)\nunsafe {\nprint(200)\nconsume a\n}\n}]", "100 200 10 1"),
+        ("[unsafe {\nprint(100)\nunsafe {\nprint(200)\nmakePair(a.id + 3, 5).a\n}\n}]", "100 200 5 40 4 1"),
+    ])
+    func `an array takes the value that a block moves out of a place, once the block's temporaries are gone`(
+        array: String,
+        expected: String,
+    ) throws {
+        #expect(try printed("let a = makeTorch(1)\nlet r = \(array)\nprint(r[0].id * 10)") == expected)
+    }
+
+    @Test func `a part that a block copies leaves its temporary, though another path finds it in a place`() throws {
+        let body = """
+            let a = makePair(1, 2)
+            let n = unsafe {
+                let h = makeTorch(3)
+                (if h.id == 0 { a } else { makePair(h.id + 1, 5) }).a.id
+            }
+            print(n * 10)
+            """
+        #expect(try printed(body) == "5 4 3 40 2 1")
+    }
+
+    @Test(arguments: [
+        ("take((if n == 1 { makeCamp(n).pair } else { makeCamp(7).pair }).a)", "21 1 11 100 27 7 17 100"),
+        ("take((unsafe { print(50); makeCamp(n).pair }).a)", "50 21 1 11 100 50 22 2 12 100"),
+        ("take((unsafe makeCamp(n).pair).a)", "1 21 11 100 2 22 12 100"),
+        ("let t = (if n == 1 { makeCamp(n).pair } else { makeCamp(7).pair }).b\nprint(t.id * 10)",
+         "21 1 110 100 11 27 7 170 100 17"),
+        ("print((if n == 1 { makeCamp(n).pair } else { makeCamp(7).pair }).b.id * 10)",
+         "21 110 11 1 100 27 170 17 7 100"),
+        // Only the branch that gives a part of its own temporary gives it up.
+        ("print((if n == 1 { makeCamp(n).pair } else { kept }).b.id * 10)", "21 110 11 1 100 50 100"),
+        ("for t in (if n == 1 { makeCamp(n).row } else { makeCamp(7).row }) { print(t.id * 10) }",
+         "11 1 210 21 100 17 7 270 27 100"),
+    ])
+    func `gives the code after a block a part of the block's own temporary, whose other parts it destroys`(
+        statement: String,
+        expected: String,
+    ) throws {
+        let more = """
+            struct Camp(var pair: Pair, var row: [1 of Torch])
+            func makeCamp(_ n: Int) -> Camp { Camp(pair: makePair(n, n + 10), row: [makeTorch(n + 20)]) }
+            """
+        let body = "let kept = makePair(4, 5)\nfor n in 1...2 {\n\(statement)\nprint(100)\n}\nprint(kept.a.id * 10)"
+        #expect(try printed(body, adding: more) == "\(expected) 40 5 4")
     }
 
     @Test func `reads an operand before a 'deinit' that a later operand runs changes it`() throws {

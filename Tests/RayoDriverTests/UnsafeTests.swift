@@ -83,9 +83,9 @@ struct UnsafeTests {
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: output, errors: ""))
     }
 
-    // The place is one that outlives the block, or a temporary, which lives until the loop ends.
+    // The block lends a place that outlives it, or gives a value, which lives until the loop ends.
     @Test(arguments: [["--debug"], ["--release"]])
-    func `a block runs its statements once, before the loop or the match takes the place it lends`(mode: [String]) {
+    func `a block runs its statements once, before the loop or the match takes what it gives`(mode: [String]) {
         let source = """
             struct Enemy(var hp: Int)
             enum State { case idle, struck(Enemy) }
@@ -102,7 +102,7 @@ struct UnsafeTests {
                 } { print(e.hp) }
                 for e in unsafe {
                     print(200)
-                    &makeEnemies(20)
+                    makeEnemies(20)
                 } { print(e.hp) }
                 let s: State = .struck(Enemy(hp: 3))
                 when unsafe {

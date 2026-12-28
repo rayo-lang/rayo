@@ -141,7 +141,9 @@ struct BranchChecker {
         return switch branch.end {
         // A value settles to the type, or reports its mismatch.
         case .value(let value):
-            expressions.settled(value, expecting: expected).map { CheckedBranch(statements: statements, value: $0) }
+            expressions.settled(value, expecting: expected).map {
+                CheckedBranch(statements: statements, value: expressions.leavingBlock($0))
+            }
         // Void must be what the type takes, and is reported where the branch ends otherwise.
         case .void(let end):
             expressions.fits(.void, at: end, copy expected) ? CheckedBranch(statements: statements, value: nil) : nil

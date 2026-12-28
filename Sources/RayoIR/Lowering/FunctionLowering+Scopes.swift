@@ -17,6 +17,12 @@ extension FunctionLowering {
         scopes.append(Scope(kind: kind, start: builder.current))
     }
 
+    /// Has the innermost scope, a block whose statements are lowered, hold the temporaries of the expression that it
+    /// ends in, as it holds its locals.
+    mutating func startLastExpression() {
+        scopes[scopes.count - 1].kind = .statement
+    }
+
     /// Leaves the innermost scope and goes on after it.
     mutating func closeScope() {
         endHeldValues(downTo: scopes.count - 1)
@@ -26,6 +32,8 @@ extension FunctionLowering {
     /// Leaves the innermost scope and goes on after it with `operand`, the value of `expr`. A value that the scope may
     /// change or end as it is left is taken out of the way before.
     mutating func closeScope(giving operand: consuming Operand, of expr: borrowing CheckedExpr) -> Operand {
+        // What the value moves to belongs to the statement around the scope.
+        scopes[scopes.count - 1].kind = .block
         let given = outliving(operand, of: expr)
         closeScope()
         return given

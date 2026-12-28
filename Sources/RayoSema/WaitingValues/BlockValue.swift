@@ -10,7 +10,7 @@ struct BlockValue {
     let range: SourceLocation
 
     /// The block, over its range, once `settled` is the value it ends in. A block that runs no statements is that
-    /// value.
+    /// value, whose temporaries end with the statement around it.
     func block(giving settled: CheckedExpr) -> CheckedExpr {
         let kind = statements.isEmpty ? settled.kind : .block(statements: statements, value: settled)
         return CheckedExpr(kind: kind, type: settled.type, range: range)
@@ -20,10 +20,18 @@ struct BlockValue {
     /// statements to run first gives its position to the value. Any other is a temporary, which a parameter that
     /// borrows its argument for change refuses, once its value settles as one that is only read.
     private func given(
-        to position: Position, by expressions: ExpressionChecker, settling settle: (Position) -> CheckedExpr?,
+        to position: Position,
+        by expressions: ExpressionChecker,
+        settling settle: (Position) -> CheckedExpr?,
     ) -> CheckedExpr? {
-        guard position.borrowsForChange, !statements.isEmpty else { return settle(position).map(block(giving:)) }
-        return settle(.operand).flatMap { expressions.taken(block(giving: $0), by: position) }
+        guard !statements.isEmpty else {
+            return settle(position).map(block(giving:))
+        }
+
+        // The block's own temporaries end before its value is used.
+        let isTemporary = position.borrowsForChange
+        let settled = settle(isTemporary ? .operand : position).map { block(giving: expressions.leavingBlock($0)) }
+        return isTemporary ? settled.flatMap { expressions.taken($0, by: position) } : settled
     }
 }
 

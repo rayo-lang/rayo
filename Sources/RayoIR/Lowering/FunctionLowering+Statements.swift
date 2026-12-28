@@ -13,13 +13,10 @@ extension FunctionLowering {
         openScope(.block)
         lower(copy statements)
 
-        // The block may end in no value. One that it drops is a statement of its own.
+        // The block may end in no value.
         if let value = copy value {
-            if destination == nil {
-                inScope(.statement) { $0.compute(value, into: nil) }
-            } else {
-                compute(value, into: destination)
-            }
+            startLastExpression()
+            compute(value, into: destination)
         }
         closeScope()
     }

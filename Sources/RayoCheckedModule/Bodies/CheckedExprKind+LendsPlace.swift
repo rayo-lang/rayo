@@ -27,4 +27,21 @@ extension CheckedExprKind {
             false
         }
     }
+
+    /// Whether the value of an expression of this kind may lie in a temporary: it is a value of its own, or an `if`, a
+    /// match or a block that gives such a value on some path, worked out from its parts' own answers.
+    var mayLieInTemporary: Bool {
+        switch self {
+        case .place(let place, .lend):
+            place.mayLieInTemporary
+        case .if(_, let then, let otherwise):
+            then.value?.mayLieInTemporary == true || otherwise.value?.mayLieInTemporary == true
+        case .match(let match):
+            match.arms.contains { $0.body.value?.mayLieInTemporary == true }
+        case .block(_, let value):
+            value?.mayLieInTemporary == true
+        default:
+            true
+        }
+    }
 }

@@ -71,6 +71,31 @@ struct EndedPlaceTests {
         #expect(errors(of: statement) == [ended(place)])
     }
 
+    // A block's temporaries end with it, as its locals do.
+    @Test(arguments: [
+        ("when unsafe {\nprint(1)\n&scene().state\n} {\n.struck(h) { show(&h) }\n.idle {}\n}", "scene().state"),
+        ("for h in unsafe {\nprint(1)\n&enemy().hits\n} { show(&h) }", "enemy().hits"),
+        // The place may lie in a temporary, where only one branch lends a place that outlives the block.
+        ("print((unsafe {\nprint(1)\n(if c { a } else { enemy() }).hit\n}).isStrong())",
+         "(if c { a } else { enemy() }).hit"),
+        ("print((if c {\n(when &s { .struck(h) { a } .idle { enemy() } }).hit\n} else { a.hit }).isStrong())",
+         "(when &s { .struck(h) { a } .idle { enemy() } }).hit"),
+        ("print((unsafe {\nprint(1)\n(if c { a } else { if c { enemy() } else { enemy() } }).hit\n}).isStrong())",
+         "(if c { a } else { if c { enemy() } else { enemy() } }).hit"),
+    ])
+    func `a block can't lend a place of its own temporary to the code after it`(statement: String, place: String) {
+        #expect(errors(of: statement) == [ended(place)])
+    }
+
+    // An `unsafe` block that runs no statements is the expression in it, whose temporaries end with the statement.
+    @Test(arguments: [
+        "when unsafe { &scene().state } {\n.struck(h) { show(&h) }\n.idle {}\n}",
+        "for h in unsafe &enemy().hits { show(&h) }",
+    ])
+    func `an 'unsafe' block that is one expression may lend a place of a temporary`(statement: String) {
+        #expect(errors(of: statement) == [])
+    }
+
     // A value that is copied or moved out of the local lies in the block's result, a use inside the block ends before
     // the local does, and a name for a part of another place lends that place.
     @Test(arguments: [

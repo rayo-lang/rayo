@@ -6,11 +6,12 @@ struct Scope {
     enum Kind {
         /// Statements whose locals end after the last of them, or code that keeps the subject of a match or a loop.
         case block
-        /// A statement, or a part of one that ends its own temporaries, such as an `if`'s condition.
+        /// A statement, or a part of one that ends its own temporaries, such as an `if`'s condition, or the expression
+        /// that a block ends in, whose temporaries end with the block's locals.
         case statement
     }
 
-    let kind: Kind
+    var kind: Kind
     /// The block that the scope begins in, which every path through the scope has run.
     let start: BlockID
     /// What the scope holds so far, in the order it came to hold it.
