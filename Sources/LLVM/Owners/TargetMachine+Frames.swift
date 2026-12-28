@@ -6,13 +6,37 @@ extension TargetMachine {
     /// The most bytes LLVM puts in one function's fixed frame for this machine, or nil where it puts any number.
     /// Windows on arm64 tells its unwinder a frame's size in 24 bits of 16-byte units, so LLVM ends the whole process,
     /// with no error to catch, at a fixed frame of 256 MiB or more.
-    public var largestFrame: Int? {
+    var largestFrame: Int? {
         let isArm64 = triple.hasPrefix("aarch64") || triple.hasPrefix("arm64")
         return isArm64 && compilesForWindows ? (1 << 28) - 1 : nil
     }
 
+    /// The most bytes that the slots of a function may take where optimisation may inline it on a machine that limits
+    /// frames. Thousands of such functions fit in one frame together.
+    private static var largestInlinedSlots: Int { 1 << 16 }
+
+    /// Has optimisation leave each function of `module` with large slots a frame of its own, on a machine that limits
+    /// frames. Inlined, such functions could fill the frame of the one that calls them, though calls made one after
+    /// another use the same stack.
+    func keepLargeFramesApart(in module: borrowing Module) {
+        // Most machines limit no frame.
+        guard largestFrame != nil else {
+            return
+        }
+
+        // Keep the calls of each function whose slots are large.
+        let layout = LLVMCreateTargetDataLayout(ref)!
+        defer { LLVMDisposeTargetData(layout) }
+        for function in module.functions {
+            let size = FixedSlot.all(of: function).reduce(0) { $0 + $1.largestSize(in: layout) }
+            if size > Self.largestInlinedSlots {
+                function.add([.neverInlined])
+            }
+        }
+    }
+
     /// Moves out of each function's fixed frame, in `module`, the stack slots that the frame has no room for on this
-    /// machine. Optimisation has to be over by then, since inlining puts the slots of several functions in one frame.
+    /// machine. Optimisation has to be over by then, since it changes which slots a function has.
     func fitFrames(of module: borrowing Module) {
         // Most machines limit no frame.
         guard let largestFrame else {
@@ -38,14 +62,8 @@ extension TargetMachine {
         in room: borrowing Int,
         layout: borrowing LLVMTargetDataRef,
     ) {
-        // The fixed frame holds the slots of the entry block. A function without one is only declared.
-        guard let entry = function.blocks.first else {
-            return
-        }
-
-        // Keep each slot that the frame still has room for.
         var used = 0
-        for slot in entry.instructions.compactMap({ FixedSlot($0) }) {
+        for slot in FixedSlot.all(of: function) {
             let size = slot.largestSize(in: layout)
             if used + size <= room {
                 used += size
@@ -62,9 +80,15 @@ private struct FixedSlot {
     /// How many values of its type the slot holds.
     private let count: UInt64
 
+    /// The slots that the fixed frame of `function` holds, which its entry block allocates. A function without one is
+    /// only declared.
+    static func all(of function: borrowing Function) -> [FixedSlot] {
+        function.blocks.first?.instructions.compactMap { FixedSlot($0) } ?? []
+    }
+
     /// The slot that `instruction` allocates, or nil where it allocates none or takes a count that only running the
     /// function gives.
-    init?(_ instruction: borrowing Instruction) {
+    private init?(_ instruction: borrowing Instruction) {
         guard instruction.opcode == .allocate,
               let count = LLVMIsAConstantInt(instruction.operand(at: 0).ref) else {
             return nil
@@ -73,12 +97,11 @@ private struct FixedSlot {
         self.count = LLVMConstIntGetZExtValue(count)
     }
 
-    /// The most bytes the slot takes in a frame: its size rounded up to its alignment, since LLVM may pad it to lie
+    /// The most bytes the slot takes in a frame: its size, and the padding that LLVM may put before it for it to lie
     /// aligned.
     func largestSize(in layout: borrowing LLVMTargetDataRef) -> Int {
         let size = Int(LLVMABISizeOfType(copy layout, LLVMGetAllocatedType(ref)) * count)
-        let alignment = Int(LLVMGetAlignment(ref))
-        return (size + alignment - 1) / alignment * alignment
+        return size + Int(LLVMGetAlignment(ref)) - 1
     }
 
     /// Replaces the slot by one that grows the stack where the function begins, which shrinks back as the function
