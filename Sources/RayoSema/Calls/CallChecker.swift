@@ -958,6 +958,7 @@ struct CallChecker {
             .operation,
             .arrayLiteral,
             .implicitMember,
+            .missingResult,
             .lentPlace,
             .mutablyLentPlace:
             false

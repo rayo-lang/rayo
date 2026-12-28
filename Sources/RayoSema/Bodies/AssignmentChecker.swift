@@ -85,7 +85,10 @@ struct AssignmentChecker {
             .arrayLiteral,
             .implicitMember:
             true
-        case .barePlace, .lentPlace, .mutablyLentPlace:
+        case .missingResult,
+            .barePlace,
+            .lentPlace,
+            .mutablyLentPlace:
             false
 
         // Neither waits where the value that it ends in has a type.

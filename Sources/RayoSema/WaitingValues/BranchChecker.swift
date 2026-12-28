@@ -79,8 +79,9 @@ struct BranchChecker {
             return settled(value, expecting: Expectation(type, at: copy position))
         }
 
-        // Settle any other value to the type its branches give.
-        guard let ruled = value.ruledType else {
+        // Settle any other value to the type its branches give, which is Void where each only might have given another.
+        let giveVoid = value.canSettle(to: .void, in: expressions.module.declarations)
+        guard let ruled = value.ruledType ?? (giveVoid ? .void : nil) else {
             return reportNoType(of: value)
         }
 

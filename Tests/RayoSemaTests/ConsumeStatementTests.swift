@@ -62,21 +62,56 @@ struct `The result of a function whose body is only 'consume x'` {
         ("print(1 + drop(consume x))", "drop(consume x)"),
         ("let y = [drop(consume x)]", "drop(consume x)"),
         ("return drop(consume x)", "drop(consume x)"),
+        ("let y = unsafe { drop(consume x) }", "drop(consume x)"),
         ("let y = if c { make() } else { drop(consume x) }", "drop(consume x)"),
+        ("let y = if c { drop(consume x) } else { make() }", "drop(consume x)"),
+        ("keep(if c { drop(consume x) } else { make() })", "drop(consume x)"),
+        ("let y: Item = if c { drop(consume x) } else { make() }", "drop(consume x)"),
+        ("let y = when m { .on { drop(consume x) } .off { make() } }", "drop(consume x)"),
+        ("let y = [drop(consume x), make()]", "drop(consume x)"),
+        ("let y = [make(), drop(consume x)]", "drop(consume x)"),
+        ("let y = [[drop(consume x)], [make()]]", "drop(consume x)"),
+        ("print(-count(1))", "count(1)"),
+        ("print(count(1) + 1)", "count(1)"),
+        ("print([count(1), 2][0])", "count(1)"),
+        ("print(pick(m) == .on)", "pick(m)"),
+        ("print(.on == pick(m))", "pick(m)"),
+        ("when pick(m) { .on {} .off {} }", "pick(m)"),
+        ("print(when pick(m) { .on { 1 } .off { 2 } })", "pick(m)"),
+        ("for i in count(1) { print(i) }", "count(1)"),
+        ("for i in unsafe { count(1) } { print(i) }", "count(1)"),
+        ("for i in 0..<count(1) { print(i) }", "count(1)"),
     ])
-    func `can't be used, and the error says to write the result type`(statement: String, covered: String) {
-        let functions = "func drop(_ item: Item) { consume item }\nfunc keep(_ item: Item) { consume item }"
-        let source = "func main() {}\nfunc f(_ x: Item, _ c: Bool) -> Item {\n\(statement)\nreturn make()\n}\n"
+    func `can't be used, and the one error says to write the result type`(statement: String, covered: String) {
+        let functions = """
+            func drop(_ item: Item) { consume item }
+            func keep(_ item: Item) { consume item }
+            func pick(_ item: Mode) { consume item }
+            func count(_ item: Int) { consume item }
+            """
+        let parameters = "_ x: Item, _ c: Bool, _ m: Mode"
+        let source = "func main() {}\nfunc f(\(parameters)) -> Item {\n\(statement)\nreturn make()\n}\n"
             + "\(functions)\n\(declarations)"
         let reported = diagnostics(source)
-        #expect(reported.map(\.code) == [.resultOfDroppingBody(name: "drop", place: "item")])
+        let name = String(covered.prefix { $0 != "(" })
+        #expect(reported.map(\.code) == [.resultOfDroppingBody(name: name, place: "item")])
         #expect(coveredText(reported, in: source) == [covered])
     }
 
-    @Test(arguments: ["drop(consume x)", "_ = drop(consume x)", "return drop(consume x)"])
+    @Test(arguments: [
+        "drop(consume x)",
+        "(drop(consume x))",
+        "unsafe drop(consume x)",
+        "_ = drop(consume x)",
+        "_ = unsafe { drop(consume x) }",
+        "_ = if c { drop(consume x) } else { drop(consume x) }",
+        "return drop(consume x)",
+        "return if c { drop(consume x) } else { drop(consume x) }",
+        "if c { drop(consume x) } else { drop(consume x) }",
+    ])
     func `is Void, which a statement and a function that returns nothing may have`(statement: String) {
         let functions = "func drop(_ item: Item) { consume item }\nfunc through(_ item: Item) { drop(consume item) }"
-        #expect(errors(in: "func f(_ x: Item) {\n\(statement)\n}\n\(functions)").isEmpty)
+        #expect(errors(in: "func f(_ x: Item, _ c: Bool) {\n\(statement)\n}\n\(functions)").isEmpty)
     }
 
     @Test func `is the declared type where the function writes one`() {
