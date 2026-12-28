@@ -8,6 +8,8 @@ struct MatchArm {
         let patterns: [CheckedPattern]
         /// Declares the names that the guard reads.
         let guardNames: [CheckedStmt]
+        /// Moves a consumed subject into a hidden local, where the body's names take parts out of it.
+        let owner: CheckedStmt?
         /// Declares the names that the body uses.
         let bodyNames: [CheckedStmt]
     }
@@ -26,10 +28,10 @@ struct MatchArm {
         }
         rows = if namesParts {
             test.alternatives.map {
-                Row(patterns: [$0.pattern], guardNames: $0.guardNames, bodyNames: $0.bodyNames)
+                Row(patterns: [$0.pattern], guardNames: $0.guardNames, owner: $0.owner, bodyNames: $0.bodyNames)
             }
         } else {
-            [Row(patterns: test.alternatives.map(\.pattern), guardNames: [], bodyNames: [])]
+            [Row(patterns: test.alternatives.map(\.pattern), guardNames: [], owner: nil, bodyNames: [])]
         }
 
         // Keep what the arm asks and runs then.

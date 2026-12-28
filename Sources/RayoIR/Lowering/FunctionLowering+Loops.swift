@@ -64,13 +64,12 @@ extension FunctionLowering {
         of array: borrowing HeldArray,
     ) {
         // A `return` leaves the loop from inside a pass, and drops the elements there.
-        let range = array.value.range
-        heldSubjects.append(.remaining(copy elements, at: range))
+        openScope()
+        hold(.remaining(copy elements, at: array.value.range))
         lowerHalfOpen(loop, in: Passes(over: array, countedBy: elements.counter, value: .next(copy elements)))
-        heldSubjects.removeLast()
 
         // The loop's end and a `break` meet after the passes.
-        builder.emit(.drop(elements, at: range))
+        closeScope()
     }
 
     /// Lowers `loop`, each pass of which refers to the element of `array` at the index that `counter` holds, by an
@@ -136,31 +135,37 @@ extension FunctionLowering {
         goingOnTo next: borrowing BlockID,
         exitingTo exit: borrowing BlockID,
     ) {
-        // Give the pass its value.
+        // Give the pass its value, which ends with the pass.
+        let exitTarget = jumpTarget(copy exit)
+        openScope()
         startPass(of: passes, naming: loop.name)
 
         // Hold an array that the loop borrows until the pass ends. Only a jump out of the loop leaves it.
-        let exitTarget = JumpTarget(block: copy exit, heldCount: heldSubjects.count)
         if case .lent(let element) = passes.value {
-            heldSubjects.append(.place(element.array, at: passes.range))
+            hold(.place(element.array, at: passes.range))
         }
-        loops.append(Loop(next: JumpTarget(block: copy next, heldCount: heldSubjects.count), exit: exitTarget))
 
-        // Skip the body where the condition fails. A jump in either belongs to this loop.
-        if let condition = loop.condition {
-            let body = builder.newBlock()
-            let holds = operand(of: condition)
-            builder.end(with: .branch(holds, then: body, otherwise: copy next), continuingIn: body)
-        }
-        lower(loop.body)
+        // Run the body, where a jump in it or in the condition belongs to this loop. Every way on to the next pass
+        // goes through the block where this pass ends what it holds.
+        loops.append(Loop(next: jumpTarget(copy next), exit: exitTarget))
+        test(loop.condition, otherwise: next)
+        lowerBlock(loop.body)
         loops.removeLast()
 
         // Go on to the next pass. A borrowed array stays so until then, whatever the body used of it.
         builder.end(with: .goto(copy next), continuingIn: copy next)
-        if case .lent(let element) = passes.value {
-            keepAlive(element.array, at: passes.range)
-            heldSubjects.removeLast()
+        closeScope()
+    }
+
+    /// Goes on where `condition` holds, a loop's `where` clause, and to `failed` where it doesn't. A loop without one
+    /// goes on for every pass.
+    private mutating func test(_ condition: borrowing CheckedExpr?, otherwise failed: borrowing BlockID) {
+        guard let condition = copy condition else {
+            return
         }
+        let body = builder.newBlock()
+        let holds = operand(of: condition)
+        builder.end(with: .branch(holds, then: body, otherwise: copy failed), continuingIn: body)
     }
 
     /// Starts a pass of `passes` by giving its value to `name`: a reference to an element that the loop lends, or a
