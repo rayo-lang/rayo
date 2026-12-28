@@ -170,6 +170,8 @@ struct DeclarationChecker: ~Copyable {
                     continue
                 }
                 declareMembers(of: declaration, in: id)
+            case .deinitializer(let deinitializer):
+                errors.report(.deinitOutsideType, at: deinitializer.keyword)
             case .failed:
                 continue
             }
@@ -193,6 +195,10 @@ struct DeclarationChecker: ~Copyable {
                 if let id {
                     _ = declareWritten(function, in: namespace(of: function, in: id))
                 }
+
+            // No type can declare a `deinit` yet.
+            case .deinitializer(let deinitializer):
+                errors.report(.unsupportedMember, at: deinitializer.keyword)
 
             // A type can't be declared inside another.
             case .structure,

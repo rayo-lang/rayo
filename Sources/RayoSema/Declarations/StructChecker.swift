@@ -148,7 +148,9 @@ struct StructChecker {
             case .enumeration(let type):
                 listed = conformances.check(type.conformances)
                 checked = checkEnum(type, id: id)
-            case .function, .failed:
+            case .function,
+                .deinitializer,
+                .failed:
                 continue
             }
 

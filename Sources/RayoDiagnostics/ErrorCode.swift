@@ -182,6 +182,15 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(153, error: "'{spelling}' has whitespace on one side only; write it on both sides or on neither")
     case unevenRangeSpacing(spelling: String)
 
+    @Code(154, error: "a 'deinit' takes no parameters; remove the parentheses")
+    case deinitParameters
+
+    @Code(155, error: "a 'deinit' returns nothing; remove the '->' and its type")
+    case deinitResult
+
+    @Code(156, error: "a 'deinit' takes no modifier; remove '{modifier}'")
+    case deinitModifier(modifier: String)
+
     // MARK: Checking
 
     // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership
@@ -667,6 +676,9 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(446, error: "the module's own 'Copyable' hides the protocol here; rename it to list the protocol")
     case hiddenCopyable
+
+    @Code(447, error: "a 'deinit' belongs in a type's body, since it says what destroying a value of the type does")
+    case deinitOutsideType
 
     // MARK: Ownership
 
