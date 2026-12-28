@@ -31,7 +31,7 @@ Edit the right-hand column to match whatever vocabulary you actually use.
 | `area:pipeline` | `RayoCompiler` and `rayoc`: which stages run, and the compiler's command line |
 | `area:driver` | `rayo`, `RayoDriver`, `RayoLLVMInstall`, `CLLVMInstall`: building, linking, running, and finding the toolchain |
 | `area:build` | `Package.swift`, CI, install scripts, `TOOLCHAIN.md` and the toolchain's layout |
-| `area:spec` | `docs/spec/`, `docs/guide/`, `docs/validation/`, `docs/adr/`, `GLOSSARY.md`, `ROADMAP.md` and `examples/` |
+| `area:spec` | `docs/spec/`, `docs/guide/`, `docs/validation/`, `docs/adr/`, `docs/releases/`, `GLOSSARY.md`, `ROADMAP.md` and `examples/` |
 | `area:agents` | `AGENTS.md`, `docs/agents/` and the skills |
 
 If an `area:` label is missing, create it with `gh label create -R rayo-lang/rayo "<label>" --description "<what it covers>"`.
