@@ -258,7 +258,7 @@ let first = Fight(number: 2, hits: alloc List<Int>())
 let again = copy first          // error: can't copy a Fight, since it declares a 'deinit'
 ```
 
-An `enum` can declare a `deinit` too, after its cases. It runs whichever case the value holds, and what the case holds is destroyed after it.
+An `enum` can declare a `deinit` too. It runs whichever case the value holds, and what the case holds is destroyed after it.
 
 To end a value before its block does, write `consume` and its name as a statement:
 

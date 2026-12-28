@@ -572,6 +572,54 @@ struct `A match on a value whose 'deinit' needs it whole` {
     }
 }
 
+struct `Comparing an enum that declares a 'deinit' with a case` {
+    @Test(arguments: [
+        // The case that the source writes makes no value, on either side and with or without its type.
+        ("let d = Door.shut", "d == .open", "2 100 50"),
+        ("let d = Door.shut", ".shut == d", "1 100 50"),
+        ("let d = Door.shut", "d != (Door.open)", "1 100 50"),
+        ("", "Door.open == Door.shut", "2 100"),
+        // So it is where the other cases hold a payload.
+        ("let e = lit(1)", "e == .dark", "2 100 50 1"),
+        ("let e = lit(1)", "Lamp.dark != e", "1 100 50 1"),
+        // A value that the program makes for the comparison is destroyed after it.
+        ("", "makeDoor() == .open", "50 1 100"),
+        ("", ".shut != makeDoor()", "50 1 100"),
+        ("", "lit(1) == .dark", "50 1 2 100"),
+        ("", "Lamp.lit(makeTorch(1)) != .dark", "50 1 1 100"),
+        ("let d = Door.shut", "d == makeDoor()", "50 2 100 50"),
+    ])
+    func `destroys only the values that the program makes`(
+        values: String,
+        comparison: String,
+        expected: String,
+    ) throws {
+        let more = """
+            enum Door {
+                case open, shut
+                deinit { print(50) }
+            }
+            func makeDoor() -> Door { .open }
+            \(lamp(deinit: "print(50)"))
+            """
+        let body = "\(values)\nlet found = \(comparison)\nprint(if found { 1 } else { 2 })\nprint(100)"
+        #expect(try printed(body, adding: more) == expected)
+    }
+
+    @Test(arguments: [
+        ("lit(1)", "self == .dark", "60 1"), ("Lamp.dark", "self == .dark", "50"),
+        ("lit(1)", "Lamp.dark != self", "50 1"), ("Lamp.dark", "Lamp.dark != self", "60"),
+    ])
+    func `lets its own 'deinit' ask which case it destroys`(
+        value: String,
+        comparison: String,
+        expected: String,
+    ) throws {
+        let more = lamp(deinit: "print(if \(comparison) { 50 } else { 60 })")
+        #expect(try printed("_ = \(value)", adding: more) == expected)
+    }
+}
+
 struct `A panic while values are held` {
     @Test(arguments: [
         // No `deinit` of the code around the panic runs.
