@@ -63,9 +63,6 @@ struct Parser: ~Copyable {
         return depth < 0
     }()
 
-    /// The index of the first arm of the last `when` found to lack its `{`. The subject before it ends there.
-    var armsWithoutBrace: Int?
-
     fileprivate var diagnostics: [Diagnostic] = []
 
     fileprivate init(_ file: consuming TokenizedFile) {

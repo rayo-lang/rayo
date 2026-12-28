@@ -41,49 +41,6 @@ extension Parser {
         blockEnds.strayCount -= 1
     }
 
-    /// At the subject of a `when`: finds the first arm where the `{` before it is missing. The arm starts a line with a
-    /// `.` or an `else`, so it joins the subject's line, and a `.` would read as a member of the subject.
-    mutating func findArmsWithoutBrace() {
-        // The last line to start so outside brackets, up to the first `{`, may be the arm. One after a `,` goes on with
-        // the arm's patterns.
-        var firstArm: Int?
-        var depth = 0
-        var index = position
-        while !file.tokens[index].isPunct(.lbrace) {
-            let token = file.tokens[index]
-            guard !token.endsStatement else {
-                return
-            }
-            if token.isPunct(.lparen) || token.isPunct(.lbracket) {
-                depth += 1
-            } else if token.isPunct(.rparen) || token.isPunct(.rbracket) {
-                depth -= 1
-            } else if depth == 0, index > position, token.startsArm {
-                let previous = file.tokens[index - 1]
-                let startsLine = previous.location.end.line < token.location.start.line
-                firstArm = startsLine && !previous.isPunct(.comma) ? index : firstArm
-            }
-            index += 1
-        }
-
-        // The file has a `}` too many where a `{` is missing.
-        guard let firstArm, blockEnds.strayCount > 0, isArmBody(from: index) else {
-            return
-        }
-        armsWithoutBrace = firstArm
-    }
-
-    /// Whether the block from the `{` at `opening` is the body of an arm, and not the arms of a `when`. Another arm
-    /// follows it, or the `}` of the `when`.
-    private mutating func isArmBody(from opening: borrowing Int) -> Bool {
-        guard let closing = closers[opening] else {
-            return false
-        }
-        let next = file.tokens[file.tokens.span.firstToken(from: closing + 1)]
-        let holdsArms = file.tokens[file.tokens.span.firstToken(from: opening + 1)].startsArm
-        return next.startsArm || next.isPunct(.rbrace) && !holdsArms
-    }
-
     /// At an `unsafe`: whether a block follows it, whose `{` may be missing at the end of the line.
     mutating func isAtUnsafeBlock() -> Bool {
         // Most `unsafe`s have a `{` or an expression after them.
@@ -94,23 +51,21 @@ extension Parser {
     }
 
     /// Whether what comes from the token at `start` on reads as the inside of a block, up to its `}`.
-    private mutating func isBlockWithoutBrace(from start: borrowing Int, holdsDeclarations: Bool = false) -> Bool {
-        // A `{` further on in the line opens the block, after something that doesn't belong there. The arms of a `when`
-        // have blocks of their own.
-        var lineEnd = copy start
-        while copy start != armsWithoutBrace, !file.tokens[lineEnd].endsStatement {
-            if file.tokens[lineEnd].isPunct(.lbrace) {
-                return false
-            }
-            lineEnd += 1
+    private mutating func isBlockWithoutBrace(
+        from start: borrowing Int,
+        holdsDeclarations: borrowing Bool = false,
+    ) -> Bool {
+        // A `{` further on in the line opens the block, after something that doesn't belong there.
+        if file.tokens[blockEnds.ahead.openingOrEnd[start]].isPunct(.lbrace) {
+            return false
         }
 
         // The block holds something before its `}`.
-        let first = file.tokens.span.firstToken(from: copy start)
+        let first = blockEnds.ahead.item[start]
         guard !file.tokens[first].isPunct(.rbrace), file.tokens[first].kind != .eof else {
             return false
         }
-        return holdsDeclarations || blockEnds.endsBeforeDeclaration[first]
+        return copy holdsDeclarations ? true : blockEnds.ahead.endsBeforeDeclaration[first]
     }
 
     /// Parses the body of a function or a `deinit`. One that goes on after the `}` that would end it has a `}` too
@@ -167,9 +122,6 @@ extension Parser {
 }
 
 extension Token {
-    /// Whether the token can start an arm of a `when` and no statement: the `.` of a case, or an `else`.
-    fileprivate var startsArm: Bool { isPunct(.dot) || isKeyword(.else) }
-
     /// Whether the token starts a declaration, an enum's cases or a `static if`.
     var startsItem: Bool { isKeyword(.case) || beginsFunctionOrType || functionModifier != nil }
 

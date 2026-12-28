@@ -104,6 +104,8 @@ PROGRAM_DESCRIPTIONS = [
     'M >= 30',
     'failed-parameters-P: a function whose P parameters each fail to parse, which only the parse stop point measures: '
     '1 line',
+    'failed-branches-P: a function whose P parameters each fail where a when or an if lacks its block, before a brace '
+    'too many, which only the parse stop point measures: 2 lines',
 ]
 
 
@@ -447,15 +449,23 @@ def failed_parameters(count):
     return f"func main({', '.join(['1'] * count)}) {{}}\n"
 
 
+def failed_branches(count):
+    """A function whose `count` parameters each fail where a `when` or an `if`, in turn, lacks its block. A '}' too many
+    after it makes the parser look ahead for that block each time."""
+    parameters = ', '.join(f"a: Int = {'if' if n % 2 else 'when'} b" for n in range(count))
+    return f'func main({parameters}) {{}}\n}}\n'
+
+
 def programs(sizes):
     """Each program a benchmark compiles at each of `sizes`, in order of size within each kind. A straight line has five
     turns for each copy of a loop, chains of structs five structs, and a struct whose fields are read, stored, moved
     out or destroyed one after another five fields, since a turn, a struct and a field are far smaller than a copy, and
-    so is a name that a wide declaration binds. A list has 25 failed parameters for each copy, since recovering from one
-    costs so little. A sum, a nest and a chain of borrows have a level for every two copies, which keeps them within how
-    deep the compiler lets code nest at the default sizes, so a nest of loops and calls has a loop and a call for every
-    four, and a nest of `when`s, each with an arm in it, has a `when`. A nest over arrays has a loop for every eight
-    copies, since checking it takes time and memory that grow with the square of its depth."""
+    so are a name that a wide declaration binds and a parameter that fails at its branch. A list has 25 failed
+    parameters for each copy, since recovering from one costs so little. A sum, a nest and a chain of borrows have a
+    level for every two copies, which keeps them within how deep the compiler lets code nest at the default sizes, so a
+    nest of loops and calls has a loop and a call for every four, and a nest of `when`s, each with an arm in it, has a
+    `when`. A nest over arrays has a loop for every eight copies, since checking it takes time and memory that grow with
+    the square of its depth."""
     made = [(f'loops-{size}', loops(size)) for size in sizes]
     made += [(f'ref-let-loops-{size}', ref_let_loops(size)) for size in sizes]
     made += [(f'straight-line-{5 * size}', straight_line(5 * size)) for size in sizes]
@@ -489,6 +499,7 @@ def programs(sizes):
                 for size in sizes if size >= 30]
     modules += [Program(f'failed-parameters-{25 * size}', [failed_parameters(25 * size)], parses=False)
                 for size in sizes]
+    modules += [Program(f'failed-branches-{5 * size}', [failed_branches(5 * size)], parses=False) for size in sizes]
     return modules
 
 

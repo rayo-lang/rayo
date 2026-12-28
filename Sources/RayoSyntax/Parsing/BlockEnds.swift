@@ -15,8 +15,8 @@ struct BlockEnds {
     /// The `struct` or `enum`, by its index, of each type that has members and lacks the `{` before them.
     let typesWithoutBrace: Set<Int>
 
-    /// At each token's index, whether a `}` ends the block that the token is in before any declaration begins.
-    let endsBeforeDeclaration: [Bool]
+    /// What comes after each token.
+    let ahead: LookAhead
 
     /// How many `}`s have no `{`, less those that the parser has found the reason for: it reported the `}`, or the `{`
     /// that is missing before it.
@@ -25,18 +25,18 @@ struct BlockEnds {
     /// Reads the braces among `tokens`, which end with the end-of-file marker. `closers` holds what closes each opening
     /// bracket.
     init(_ tokens: borrowing Span<Token>, closers: borrowing Span<Int?>) {
-        endsBeforeDeclaration = Self.blocksThatEndBeforeDeclaration(tokens, closers: closers)
+        ahead = LookAhead(tokens, closers: closers)
         strayCount = Self.countStrayBraces(tokens, closers: closers)
 
         // Match each brace, in source order.
         var scan = BlockScan(count: tokens.count, strayCount: strayCount)
         for index in tokens.indices {
             // Take in what the token begins, opens or closes.
-            if tokens.beginsDeclarations(at: index) {
+            if ahead.beginsDeclarations[index] {
                 scan.readDeclaration(tokens[index], at: index)
             } else if tokens[index].isPunct(.rbrace) {
-                let next = tokens.firstToken(from: index + 1)
-                let isBeforeStatement = !tokens.startsItem(at: next) && endsBeforeDeclaration[next]
+                let next = ahead.item[index + 1]
+                let isBeforeStatement = !tokens.startsItem(at: next) && ahead.endsBeforeDeclaration[next]
                 scan.readClosingBrace(at: index, isBeforeStatement: isBeforeStatement && !tokens[next].isPunct(.rbrace))
             } else {
                 scan.read(tokens[index], at: index, isClosed: closers[index] != nil)
@@ -69,28 +69,6 @@ struct BlockEnds {
             }
         }
         return count
-    }
-
-    /// Gives, at each token's index, whether a `}` ends the block that the token is in before any declaration begins.
-    private static func blocksThatEndBeforeDeclaration(
-        _ tokens: borrowing Span<Token>,
-        closers: borrowing Span<Int?>,
-    ) -> [Bool] {
-        // Go backwards, so the answer for the tokens after each one is already known.
-        var ends = [Bool](repeating: false, count: tokens.count)
-        for index in tokens.indices.dropLast().reversed() {
-            if let closer = closers[index] {
-                // A bracket that is closed is passed over with all it holds.
-                ends[index] = ends[closer + 1]
-            } else if tokens[index].isPunct(.rbrace) {
-                // A `}` ends the block itself.
-                ends[index] = true
-            } else {
-                // Every other token is passed over, unless a declaration begins there.
-                ends[index] = !tokens.beginsDeclarations(at: index) && ends[index + 1]
-            }
-        }
-        return ends
     }
 }
 
@@ -264,8 +242,8 @@ private struct BlockScan: ~Copyable {
 
 extension Span<Token> {
     /// The index of the first token that is neither a newline nor a `;`, from the one at `start` on.
-    func firstToken(from start: Int) -> Int {
-        var index = start
+    func firstToken(from start: borrowing Int) -> Int {
+        var index = copy start
         while self[index].kind == .newline || self[index].isPunct(.semicolon) {
             index += 1
         }
@@ -273,31 +251,35 @@ extension Span<Token> {
     }
 
     /// Whether the token at `index` starts a declaration, an enum's cases, or a `static if` of declarations.
-    func startsItem(at index: Int) -> Bool {
-        let isStaticIf = self[index].isKeyword(.static) && self[index + 1].isKeyword(.if)
-        return isStaticIf ? beginsStaticIfOfDeclarations(at: index) : self[index].startsItem
+    func startsItem(at index: borrowing Int) -> Bool {
+        startsStaticIf(at: index) ? beginsStaticIfOfDeclarations(at: index) : self[index].startsItem
     }
 
     /// Whether the token at `index` is the `static` of a `static if` whose first branch starts with a declaration.
-    func beginsStaticIfOfDeclarations(at index: Int) -> Bool {
-        // Find what the `{` of the branch holds.
-        guard self[index].isKeyword(.static), self[index + 1].isKeyword(.if) else {
+    func beginsStaticIfOfDeclarations(at index: borrowing Int) -> Bool {
+        guard startsStaticIf(at: index) else {
             return false
         }
+
+        // Find what the `{` of the branch holds.
         var opening = index + 1
         while !self[opening].isPunct(.lbrace), !self[opening].endsStatement {
             opening += 1
         }
-
-        // A `static if` inside it may hold either.
-        let first = firstToken(from: Swift.min(opening + 1, count - 1))
-        return self[first].startsItem && !(self[first].isKeyword(.static) && self[first + 1].isKeyword(.if))
+        return beginsStaticIfOfDeclarations(at: index, holding: firstToken(from: Swift.min(opening + 1, count - 1)))
     }
 
-    /// Whether the token at `index` is the keyword of a declaration that begins there, or begins a `static if` of
-    /// declarations.
-    fileprivate func beginsDeclarations(at index: Int) -> Bool {
-        beginsStaticIfOfDeclarations(at: index) || beginsDeclaration(at: index)
+    /// Whether the token at `index` is the `static` of a `static if` whose first branch starts with a declaration, at
+    /// `first`. A `static if` there may hold either.
+    func beginsStaticIfOfDeclarations(at index: borrowing Int, holding first: borrowing Int) -> Bool {
+        guard startsStaticIf(at: index), !startsStaticIf(at: first) else {
+            return false
+        }
+        return self[first].startsItem
+    }
+
+    private func startsStaticIf(at index: borrowing Int) -> Bool {
+        self[index].isKeyword(.static) ? self[index + 1].isKeyword(.if) : false
     }
 
     /// Whether the token at `index` begins what only a type holds, aside from its modifiers: a `deinit`, a method that

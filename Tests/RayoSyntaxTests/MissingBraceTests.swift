@@ -103,29 +103,6 @@ struct `A '{' that is missing` {
         }
     }
 
-    // An arm that starts with a `.` on a line of its own could go on from the subject.
-    @Test(arguments: statementRuns, [
-        ".a { 1 }", ".a { 1 }\n    .b { 2 }", ".a(n) where n > 0 { f(n) }\n    .b,\n    .c { 2 }\n    else { 3 }",
-        "else { 1 }",
-    ])
-    func `of a 'when' is one error, at its first arm`(statements: String, arms: String) {
-        for subject in ["e", "&e.state", "f(1,\n    e)", "e\n    .state"] {
-            let source = "func g() {\n    when \(subject)\n    \(arms)\n    }\n\(statements)}\n\(later)"
-            let (file, diagnostics) = parseSource(source)
-            let firstToken = arms.hasPrefix("else") ? "else" : "."
-            #expect(diagnostics.map(\.code) == [.missingBlock(found: .token(firstToken)), laterError], "\(source)")
-            #expect(file.declarations.map(\.name) == ["g"] + laterNames)
-        }
-    }
-
-    @Test(arguments: [
-        "when e\n    .state {\n    .a { 1 }\n    .b { 2 }\n    }\n    print(1)",
-        "when e\n    .state {\n    .a { 1 }\n    }", "when e\n    .state {\n    else { 1 }\n    }",
-    ])
-    func `isn't found in a 'when' whose subject goes on in the next line`(match: String) {
-        #expect(errors("func g() {\n    \(match)\n}\n}") == [.unmatchedBrace])
-    }
-
     @Test func `leaves the errors inside its block to be reported`() {
         #expect(errors("func g()\n    let = 1\n    copy\n}\nfunc h() {}") == [
             .missingBlock(found: .newline),
@@ -229,7 +206,9 @@ struct `A '}' too many` {
     ])
     func `is found after a function that holds a member of a type`(misplaced: String, count: Int) {
         let before = "enum E {\n    case a, b\n}\nfunc f() {\n    \(misplaced)\n}\nfunc g() {\n"
-        for (line, expected) in [("if c {} }", ErrorCode.unmatchedBrace), ("if c\nf() }", .missingBlock(found: .newline))] {
+        for (line, expected) in [
+            ("if c {} }", ErrorCode.unmatchedBrace), ("if c\nf() }", .missingBlock(found: .newline)),
+        ] {
             let diagnostics = parseSource("\(before)\(line)\nf()\n}").diagnostics
             #expect(diagnostics.count == count + 1)
             #expect(diagnostics.last?.code == expected)

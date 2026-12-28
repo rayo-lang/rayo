@@ -141,8 +141,8 @@ extension Parser {
         // Each postfix applies to the value before it, so `a.b(1).c` is the `c` of the call `a.b(1)`.
         while true {
             switch current.kind {
-            // A `.` takes a member of the value, but the first arm of a `when` without its `{` ends the subject.
-            case .punct(.dot) where position != armsWithoutBrace:
+            // A `.` takes a member of the value.
+            case .punct(.dot):
                 value = try parseMembers(of: value)
 
             // A `[` takes an element of the value.
@@ -197,7 +197,7 @@ extension Parser {
         var value = base
         while true {
             switch current.kind {
-            case .punct(.dot) where position != armsWithoutBrace:
+            case .punct(.dot):
                 value = try parseMembers(of: value)
             case .punct(.lbracket):
                 value = try parseElement(of: value)
@@ -221,7 +221,7 @@ extension Parser {
         var value = base
 
         // In `a.b.c`, the base of `c` is the entire expression `a.b`.
-        while position != armsWithoutBrace, consume(.dot) {
+        while consume(.dot) {
             let identifier = try parseMemberName()
             let covered = value.location.to(identifier.location)
             let member = ExprKind.name(.explicit(consume value), consume identifier)
