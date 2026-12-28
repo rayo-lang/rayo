@@ -8,6 +8,9 @@ import RayoIR
 /// has a rank that its steps alone decide, and lies above every part of a lower rank. So one set of parts always forms
 /// one tree, whatever the order it came in, and that tree is about as shallow as a balanced one.
 struct PartMap<Value: Equatable & Sendable>: Equatable {
+    /// What a merged map holds for a part that only one side holds, by the steps that lead to it and that side's value.
+    typealias LoneRule = ([PlaceStep], Value) -> Value
+
     /// A part and what the map holds for it; a class, since copies share it.
     private final class Node: Sendable {
         let steps: [PlaceStep]
@@ -90,23 +93,26 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
 
     /// The first part, in the order of steps, that the map holds something for inside the one that `steps` lead to.
     func firstPart(inside steps: borrowing [PlaceStep]) -> (steps: [PlaceStep], value: Value)? {
-        // Find the first part after the one that `steps` lead to.
-        var first: Node?
-        var next = root
-        while let node = next {
-            if steps.lexicographicallyPrecedes(node.steps) {
-                first = node
-                next = node.before
-            } else {
-                next = node.after
-            }
-        }
-
-        // It lies inside, or no part does.
-        guard let first, first.steps.starts(with: steps) else {
+        // The first part after the one that `steps` lead to lies inside it, or no part does.
+        let next = firstNode { [steps = copy steps] in steps.lexicographicallyPrecedes($0) }
+        guard let next, next.steps.starts(with: steps) else {
             return nil
         }
-        return (first.steps, first.value)
+        return (next.steps, next.value)
+    }
+
+    /// The first step after `last`, or the first of all where that is nil, that leads from the place `steps` lead to
+    /// on to some part that the map holds something for.
+    func step(leadingOnFrom steps: borrowing [PlaceStep], after last: consuming PlaceStep?) -> PlaceStep? {
+        // The parts that `last` leads to lie together, right after the place it leads to.
+        let passed = copy steps + (last.map { [$0] } ?? [])
+        let next = firstNode { [isStart = last == nil] in
+            passed.lexicographicallyPrecedes($0) && (isStart || !$0.starts(with: passed))
+        }
+        guard let next, next.steps.starts(with: steps) else {
+            return nil
+        }
+        return next.steps[steps.count]
     }
 
     /// Each part that the map holds something for inside the one that `steps` lead to, in the order of steps.
@@ -117,13 +123,13 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
     }
 
     /// Combines what two maps hold: `both` combines the values of a part that each holds, and the others give what the
-    /// merged map holds for a part that only one side does. Parts the two share are kept as they are, so `both(x, x)`
-    /// must be `x`.
+    /// merged map holds for a part that only one side does, which stays as it is where its side has no rule. Parts the
+    /// two share are kept as they are, so `both(x, x)` must be `x`.
     func merged(
         with other: borrowing Self,
         both: borrowing (Value, Value) -> Value,
-        onlyInFirst: borrowing ([PlaceStep], Value) -> Value,
-        onlyInSecond: borrowing ([PlaceStep], Value) -> Value,
+        onlyInFirst: borrowing LoneRule? = nil,
+        onlyInSecond: borrowing LoneRule? = nil,
     ) -> Self {
         var merged = self
         merged.root = Self.merged(root, other.root, both: both, onlyInFirst: onlyInFirst, onlyInSecond: onlyInSecond)
@@ -132,6 +138,21 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
 
     static func == (first: borrowing Self, second: borrowing Self) -> Bool {
         equal(first.root, second.root)
+    }
+
+    /// The first part whose steps `isPast` picks, which picks each part that comes after one it picks.
+    private func firstNode(where isPast: borrowing ([PlaceStep]) -> Bool) -> Node? {
+        var first: Node?
+        var next = root
+        while let node = next {
+            if isPast(node.steps) {
+                first = node
+                next = node.before
+            } else {
+                next = node.after
+            }
+        }
+        return first
     }
 
     /// A number that the steps to a part decide, spread evenly, whatever parts a program names.
@@ -217,8 +238,8 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
         _ first: consuming Node?,
         _ second: consuming Node?,
         both: borrowing (Value, Value) -> Value,
-        onlyInFirst: borrowing ([PlaceStep], Value) -> Value,
-        onlyInSecond: borrowing ([PlaceStep], Value) -> Value,
+        onlyInFirst: borrowing LoneRule?,
+        onlyInSecond: borrowing LoneRule?,
     ) -> Node? {
         // Parts that the two share stay as they are, and those that only one side holds follow its rule.
         guard first !== second else {
@@ -257,17 +278,22 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
             let merged = part.with(value, before: before, after: after)
             return merged === part ? merged : other.with(value, before: before, after: after)
         case (let part?, nil):
-            return part.with(onlyInFirst(top, part.value), before: before, after: after)
+            let value = (copy onlyInFirst)?(top, part.value) ?? part.value
+            return part.with(value, before: before, after: after)
         case (nil, let part?):
-            return part.with(onlyInSecond(top, part.value), before: before, after: after)
+            let value = (copy onlyInSecond)?(top, part.value) ?? part.value
+            return part.with(value, before: before, after: after)
         case (nil, nil):
             preconditionFailure("the part comes from one of the two trees")
         }
     }
 
-    /// The tree under `node` with what `change` gives for each part in place of its value.
-    private static func changed(_ node: consuming Node, _ change: borrowing ([PlaceStep], Value) -> Value) -> Node {
-        node.with(
+    /// The tree under `node` with what `change` gives for each part in place of its value, or as it is without one.
+    private static func changed(_ node: consuming Node, _ change: borrowing LoneRule?) -> Node {
+        guard let change = copy change else {
+            return node
+        }
+        return node.with(
             change(node.steps, node.value),
             before: node.before.map { changed($0, change) },
             after: node.after.map { changed($0, change) },

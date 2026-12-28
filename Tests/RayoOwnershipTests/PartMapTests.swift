@@ -139,4 +139,43 @@ struct PartMapTests {
         #expect(merged[steps(12)] == -1 && merged[steps(70_000)] == 70_000 && merged[steps(5)] == 5)
         #expect(merged == first)
     }
+
+    @Test func `a merge keeps the parts that only one side holds where no rule is given for them`() {
+        // Change one part on each side of a map that the two share.
+        let shared = fields(100_000)
+        var first = shared
+        var second = shared
+        first[steps(12)] = -1
+        first[steps(12, 3)] = 5
+        second[steps(70_000, 1)] = 6
+
+        // Count the values that the merge combines. The path to a part is a few dozen parts long.
+        var combined = 0
+        let merged = first.merged(with: second) {
+            combined += 1
+            return min($0, $1)
+        }
+        #expect(combined < 1000)
+        #expect(merged[steps(12)] == -1 && merged[steps(12, 3)] == 5 && merged[steps(70_000, 1)] == 6)
+        #expect(merged.parts(inside: []).count == 100_002)
+
+        // A side that holds nothing takes the other as it is.
+        #expect(PartMap().merged(with: merged) { _, _ in -7 } == merged)
+        #expect(merged.merged(with: PartMap()) { _, _ in -7 } == merged)
+    }
+
+    @Test func `the steps that lead on from a place come one after another, however many parts each leads to`() {
+        var map = PartMap<Int>()
+        for place in [steps(1), steps(2), steps(2, 4), steps(2, 7), [.field(2), .field(7), .field(0)], steps(3, 5)] {
+            map[place] = 0
+        }
+
+        #expect(map.step(leadingOnFrom: [], after: nil) == .field(1))
+        #expect(map.step(leadingOnFrom: [], after: .field(2)) == .field(3))
+        #expect(map.step(leadingOnFrom: [], after: .field(3)) == nil)
+        #expect(map.step(leadingOnFrom: steps(2), after: nil) == .field(4))
+        #expect(map.step(leadingOnFrom: steps(2), after: .field(5)) == .field(7))
+        #expect(map.step(leadingOnFrom: steps(2), after: .field(7)) == nil)
+        #expect(map.step(leadingOnFrom: steps(1), after: nil) == nil)
+    }
 }
