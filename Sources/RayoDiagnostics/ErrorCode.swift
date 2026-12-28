@@ -680,6 +680,15 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(447, error: "a 'deinit' belongs in a type's body, since it says what destroying a value of the type does")
     case deinitOutsideType
 
+    @Code(448, error: "'{type}' declares more than one 'deinit'")
+    case deinitDeclaredTwice(type: String)
+
+    @Code(451, error: "'self' can't change in a 'deinit', which is already destroying it")
+    case changeOfSelfInDeinit
+
+    @Code(452, error: "'{field}' can't change in a 'deinit'; move it into a 'var' first")
+    case changeOfFieldInDeinit(field: String)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")

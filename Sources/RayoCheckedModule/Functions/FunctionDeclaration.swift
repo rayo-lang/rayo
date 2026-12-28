@@ -28,9 +28,13 @@ public struct FunctionDeclaration: Equatable, Sendable {
     }
 
     /// The name an error shows, such as `Enemy.boss(_: Int)`. Its parameters' labels and types tell overloads
-    /// apart.
+    /// apart. A type has one `deinit` at most, so its name is the type's alone, as in `Torch.deinit`.
     public var name: String {
-        Self.name(owner.qualifying(ownName), parameters: parameters)
+        if case .deinitializer = owner {
+            owner.qualifying(ownName)
+        } else {
+            Self.name(owner.qualifying(ownName), parameters: parameters)
+        }
     }
 
     /// The name used in checked and IR output to distinguish functions across modules and types.

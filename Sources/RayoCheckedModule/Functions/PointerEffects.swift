@@ -14,13 +14,20 @@ public struct PointerEffects: Equatable, Sendable {
         var lenders = Callers(count: table.nextIndex)
         for id in table.ids {
             if let body = program.bodies[id] {
-                var code = PointerCode(in: body.locals)
+                var code = PointerCode(in: body.locals, destroying: ReachedDeinits(among: table, of: program.types))
                 body.walk(&code)
                 functions[id.index] = code.own
                 callers.add(id, calling: code.called)
+                callers.add(id, calling: code.deinits.takeFound())
                 lenders.add(id, calling: code.lent)
             } else {
-                functions[id.index] = CallPointers(ofBodiless: table[id], among: program.types)
+                let function = table[id]
+                functions[id.index] = CallPointers(ofBodiless: function, among: program.types)
+
+                // The expression around the call may destroy the value it makes before a value beside it is used.
+                var deinits = ReachedDeinits(among: table, of: program.types)
+                deinits.add(destroying: function.result)
+                callers.add(id, calling: deinits.takeFound())
             }
         }
 
@@ -91,19 +98,26 @@ private extension CallPointers {
 }
 
 /// What the code of one body may do through pointers itself, and the functions it calls.
-private struct PointerCode: BodyVisitor {
+private struct PointerCode: BodyVisitor, ~Copyable {
     /// What the body's own code may do, whatever the functions it calls do.
     private(set) var own = CallPointers.none
     /// Each function that the body calls, once for each call.
     private(set) var called: [FunctionID] = []
     /// Those called with a place that may lie in one that the body's own caller lent.
     private(set) var lent: [FunctionID] = []
+    /// The `deinit`s that may run as the body destroys its values.
+    var deinits: ReachedDeinits
 
     /// The locals of the body.
     private let locals: [CheckedLocal]
 
-    init(in locals: consuming [CheckedLocal]) {
+    /// The code of a body with `locals`, whose types' `deinit`s it adds to `deinits`.
+    init(in locals: consuming [CheckedLocal], destroying deinits: consuming ReachedDeinits) {
         self.locals = locals
+        self.deinits = deinits
+        for local in self.locals {
+            self.deinits.add(destroying: local.type)
+        }
     }
 
     mutating func visit(_ statement: borrowing CheckedStmt) {
@@ -126,6 +140,9 @@ private struct PointerCode: BodyVisitor {
     }
 
     mutating func visit(_ expression: borrowing CheckedExpr) {
+        if deinits.canFindAny {
+            deinits.add(destroying: expression.type)
+        }
         switch expression.kind {
         // A place that is lent for change may be changed from then on, through the reference that is given it.
         case .place(let place, .lendForChange),
@@ -161,7 +178,7 @@ private struct PointerCode: BodyVisitor {
         }
 
         // What a built-in does counts here, and what a function does is followed from its own body.
-        let lendsArgument = arguments.contains(where: mayLendArgument)
+        let lendsArgument = arguments.contains { mayLendArgument($0) }
         switch copy callee {
         case .builtin(let builtin):
             own.mayChangePointees = own.mayChangePointees || builtin.pointers.mayChangePointees
@@ -214,6 +231,7 @@ private struct PointerCode: BodyVisitor {
         case .local(let local, _):
             switch locals[local.index].kind {
             case .parameter,
+                .deinitSelf,
                 .refLet,
                 .refVar:
                 true

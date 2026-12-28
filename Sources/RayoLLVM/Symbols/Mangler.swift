@@ -24,9 +24,13 @@ struct Mangler {
 
     /// Spells the function's owner and its name, then each parameter's label, reference and type, then `E`. A static
     /// function starts with its struct, spelled as a type, and `S`, and a method with its struct and `M`; any other
-    /// with its module and `F`.
+    /// with its module and `F`. A type has one `deinit` at most, so its type and `D` are all it takes.
     private mutating func spell(_ function: borrowing FunctionDeclaration) {
         switch function.owner {
+        case .deinitializer(let owner):
+            spell(SpelledType(.named(.structure(owner))))
+            spelled += "D"
+            return
         case .module:
             spell(function.module)
             spelled += "F"

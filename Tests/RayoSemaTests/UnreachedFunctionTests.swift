@@ -115,4 +115,38 @@ struct UnreachedFunctionTests {
         let source = "func main() {\n    f()\n}\nfunc f() {\n    let flag: Bool = 1\n}\nfunc unused() {}"
         #expect(reached(source) == (["main.main()", "main.f()"], ["main.main()"]))
     }
+
+    @Test(arguments: [
+        "let torch = Torch(id: 1)\n_ = torch.id",
+        "_ = Torch(id: 1).id",
+        "let lamp = Lamp(torch: Torch(id: 1))\nconsume lamp",
+        "let all = [Torch(id: 1)]\n_ = all[0].id",
+        "when Slot.full(Torch(id: 1)) {\n.full(_) {}\n.empty {}\n}",
+    ])
+    func `a body reaches the 'deinit' of each value it destroys, and what that 'deinit' calls`(body: String) {
+        let source = """
+            func main() {
+                \(body)
+            }
+            struct Torch(let id: Int) { deinit { snuff() } }
+            struct Lamp(let torch: Torch)
+            enum Slot { case full(Torch), empty }
+            struct Moth(let id: Int) { deinit { unused() } }
+            func snuff() {}
+            func unused() {}
+            """
+        #expect(reached(source).withBodies == ["main.main()", "main.Torch.deinit", "main.snuff()"])
+    }
+
+    @Test func `a pointer owns nothing, so a body that only holds one reaches no 'deinit'`() {
+        let source = """
+            extern(c) func stashed() -> *Torch
+            func main() {
+                let torch = unsafe stashed()
+                _ = unsafe torch.advanced(by: 1)
+            }
+            struct Torch(let id: Int) { deinit {} }
+            """
+        #expect(reached(source).withBodies == ["main.main()"])
+    }
 }

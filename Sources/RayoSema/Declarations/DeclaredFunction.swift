@@ -1,4 +1,5 @@
 import RayoCheckedModule
+import RayoSource
 import RayoSyntax
 
 /// A function that a module declares: the signature its calls are checked against, and where its body comes from.
@@ -7,6 +8,8 @@ struct DeclaredFunction {
     enum Kind {
         /// A function declared in the source file.
         case function(FuncDecl)
+        /// The `deinit` that a type's body declares.
+        case deinitializer(DeinitDecl)
         /// The struct's fields supply the initializer's parameters.
         case primaryInitializer(StructID)
         /// The case's payload supplies the parameters. Its position in the enum gives it a zero-based tag.
@@ -22,16 +25,50 @@ struct DeclaredFunction {
                 case .external:
                     .external(symbol: declaration.name)
                 }
+            case .deinitializer:
+                .written
             case .primaryInitializer(let id):
                 .primaryInitializer(id)
             case .enumCase(let id, let tag):
                 .enumCase(id, tag: tag)
             }
         }
+
+        /// The body that the source writes, with what it declares around it, or nil where it writes none.
+        var writtenBody: WrittenBody? {
+            switch self {
+            case .function(let declaration):
+                switch declaration.implementation {
+                case .body(let block):
+                    WrittenBody(
+                        block: block,
+                        parameters: declaration.parameters,
+                        nameRange: declaration.identifier.location,
+                    )
+                case .external:
+                    nil
+                }
+            case .deinitializer(let declaration):
+                WrittenBody(block: declaration.body, parameters: [], nameRange: declaration.keyword)
+            // The compiler builds the value from the arguments.
+            case .primaryInitializer,
+                .enumCase:
+                nil
+            }
+        }
     }
 
     let signature: Signature
     let kind: Kind
+}
+
+/// A body that the source writes for a function or a `deinit`.
+struct WrittenBody {
+    let block: Block
+    /// The parameters the declaration writes, which are the body's first locals after its `self`.
+    let parameters: [Param]
+    /// Where the source names the function, or writes `deinit`.
+    let nameRange: SourceLocation
 }
 
 /// A C function that a module declares: its signature, and its declaration as the source writes it.

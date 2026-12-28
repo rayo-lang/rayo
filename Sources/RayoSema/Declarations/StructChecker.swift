@@ -13,6 +13,8 @@ struct StructChecker {
         /// Whether no name it gives a part is `_`, or another's of its kind.
         var hasValidNames: Bool
         var listed: ListedCopyability
+        /// Whether its body declares a `deinit`, one that failed to parse included.
+        var declaresDeinit: Bool
     }
 
     /// What checking a type's fields or cases found, in declaration order.
@@ -118,7 +120,8 @@ struct StructChecker {
 
             // Name the type to blame.
             let name = resolver.typeName(of: .named(.structure(type.id)))
-            let cause = MoveOnlyCause(path: part.path, type: resolver.typeName(of: .named(.structure(part.type))))
+            let blamed = resolver.typeName(of: .named(.structure(part.type)))
+            let cause = MoveOnlyCause(path: part.path, type: blamed, reason: part.reason)
             errors.report(.listedCopyableIsMoveOnly(type: name, cause: cause), at: confirmation)
         }
     }
@@ -167,6 +170,7 @@ struct StructChecker {
                 body: checked.body,
                 hasValidNames: checked.hasValidNames,
                 listed: listed,
+                declaresDeinit: declaration.members.contains(where: \.isDeinit),
             ))
         }
         return declared
@@ -456,6 +460,7 @@ struct StructChecker {
                 name: type.id.name,
                 fields: fields.map(\.declared),
                 optsOutOfCopying: type.listed.optsOut,
+                declaresDeinit: type.declaresDeinit,
             ))
         case .enumeration(let cases):
             .enumeration(EnumType(
@@ -463,6 +468,22 @@ struct StructChecker {
                 cases: cases.map(\.declared),
                 optsOutOfCopying: type.listed.optsOut,
             ))
+        }
+    }
+}
+
+private extension Declaration {
+    /// Whether the declaration is a `deinit`, also one that failed to parse.
+    var isDeinit: Bool {
+        switch kind {
+        case .deinitializer:
+            true
+        case .failed(let failed):
+            failed.kind == .deinitializer
+        case .function,
+            .structure,
+            .enumeration:
+            false
         }
     }
 }

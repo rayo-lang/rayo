@@ -275,13 +275,13 @@ final class NameScopes {
         return local
     }
 
-    /// Declares the `self` of a method of the struct `owner`, which takes it as `receiver`, as the body's first local,
-    /// where the source names the method at `range`.
-    func declareSelf(of owner: StructID, takenAs receiver: ParameterConvention, at range: SourceLocation) {
+    /// Declares the `self` of a method or the `deinit` of the struct `owner` as the body's first local, a parameter of
+    /// `kind`, where the source names the method or writes `deinit` at `range`.
+    func declareSelf(of owner: StructID, as kind: LocalKind, at range: SourceLocation) {
         selfParameter = declare(
             Keyword.`self`.rawValue,
             type: .named(.structure(owner)),
-            kind: .parameter(receiver),
+            kind: kind,
             at: range,
         )
     }

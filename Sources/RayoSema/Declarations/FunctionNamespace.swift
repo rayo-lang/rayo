@@ -11,6 +11,8 @@ enum FunctionNamespace: Equatable {
     /// The methods of a struct, each taking `self` as `receiver` says, which a call reaches through a value of the
     /// struct, and the struct's methods by bare name, on their own `self`.
     case methods(of: StructID, receiver: ParameterConvention)
+    /// The `deinit` of a struct, which no call reaches: destroying a value of the struct runs it.
+    case deinitializer(of: StructID)
 
     /// The struct whose body declares the function, or nil for a module's function.
     var owningStruct: StructID? {
@@ -18,17 +20,27 @@ enum FunctionNamespace: Equatable {
         case .module:
             nil
         case .staticMembers(let id),
-            .methods(let id, _):
+            .methods(let id, _),
+            .deinitializer(let id):
             id
         }
     }
 
-    /// How the function takes `self`, or nil where it is no method.
+    /// How the function takes `self`, or nil where it has none.
     var receiver: ParameterConvention? {
-        if case .methods(_, let receiver) = self {
-            receiver
-        } else {
+        selfKind?.parameterConvention
+    }
+
+    /// The kind of local that the body's `self` is, or nil where the function has none.
+    var selfKind: LocalKind? {
+        switch self {
+        case .module,
+            .staticMembers:
             nil
+        case .methods(_, let receiver):
+            .parameter(receiver)
+        case .deinitializer:
+            .deinitSelf
         }
     }
 
@@ -41,14 +53,16 @@ enum FunctionNamespace: Equatable {
             .staticFunction(of: id)
         case .methods(let id, _):
             .method(of: id)
+        case .deinitializer(let id):
+            .deinitializer(of: id)
         }
     }
 
-    /// The parameter that takes a method's receiver, as the checked program declares it: its first, labeled `self`. A
-    /// function of any other namespace has none.
+    /// The parameter that takes the value a method is called on, or a `deinit` destroys, as the checked program
+    /// declares it: the first, labeled `self`. A function without a `self` has none.
     var receiverParameter: [FunctionParameter] {
-        // Only a method takes a receiver.
-        guard case .methods(let owner, let receiver) = self else {
+        // Any other function takes only what it declares.
+        guard let owner = owningStruct, let receiver else {
             return []
         }
 
@@ -61,7 +75,8 @@ enum FunctionNamespace: Equatable {
     /// own bodies than its static functions are, and those nearer than the module's functions.
     var nearness: Int {
         switch self {
-        case .methods:
+        case .methods,
+            .deinitializer:
             0
         case .staticMembers:
             1
