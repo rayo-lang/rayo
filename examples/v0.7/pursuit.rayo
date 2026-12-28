@@ -13,12 +13,18 @@ func main() {
         .stride(.road, sprint: true),
     ]
 
-    Pursuit.begin(bounty: 50, gap: 15).run(along: route).report()
+    var pursuit = Pursuit.begin(bounty: 50, gap: 15)
+    pursuit.run(along: route)
+    pursuit.report()
+
+    // Disarm the snare, and run the pursuit again from the start.
     when mutable route[1] {
         .snare(armed) { armed = false }
         else {}
     }
-    Pursuit.begin(bounty: 50, gap: 15).run(along: route).report()
+    pursuit = Pursuit.begin(bounty: 50, gap: 15)
+    pursuit.run(along: route)
+    pursuit.report()
 }
 
 enum Terrain { case road, bridge, mud }
@@ -46,18 +52,17 @@ enum Pursuit {
         }
     }
 
-    // Closes the gap by `steps`. The guard inspects the gap before either arm takes the target.
-    consuming func advance(by steps: Int) -> Self {
-        when consume self {
-            .chasing(target, gap) where gap <= steps { .caught(consume target) }
-            .chasing(target, gap) { .chasing(consume target, gap: gap - steps) }
-            .caught(target) { .caught(consume target) }
+    // Closes the gap by `steps`, and catches the target where they reach it.
+    mutating func advance(by steps: Int) {
+        when mutable self {
+            .chasing(target, gap) where gap <= steps { self = .caught(Target(bounty: target.bounty)) }
+            .chasing(_, gap) { gap -= steps }
+            .caught(_) {}
         }
     }
 
     // Follows `route` until the target is caught or dusk falls, and prints the gap each stride leaves.
-    consuming func run(along route: &[7 of Event]) -> Self {
-        var state = consume self
+    mutating func run(along route: &[7 of Event]) {
         var trapped = false
         var i: UInt = 0
         while i < route.count {
@@ -73,12 +78,10 @@ enum Pursuit {
                 trapped = false
                 continue
             }
-            state = state.advance(by: steps)
-            let remaining = state.distance()
-            print(remaining)
-            if remaining == 0 { break }
+            advance(by: steps)
+            print(distance())
+            if distance() == 0 { break }
         }
-        return consume state
     }
 
     // Prints whether the hunter caught the target, then the bounty or the gap left.
