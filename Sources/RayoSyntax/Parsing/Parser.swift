@@ -70,6 +70,9 @@ struct Parser: ~Copyable {
         return depth != 0
     }()
 
+    /// The last search for the first item in a `static if`, from the outermost `static` to that item.
+    var searchedStaticIfs = 0..<0
+
     /// The index of the first arm of the last `when` found to lack its `{`. The subject before it ends there.
     var armsWithoutBrace: Int?
 

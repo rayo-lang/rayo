@@ -406,27 +406,93 @@ struct `A '}' too many` {
         }
     }
 
-    // No type holds a `static if`, so the functions in one below a type aren't its methods.
-    @Test(arguments: ["struct S(var x: Int)", "struct S {\n    func z() {}\n}", "enum S {\n    case a\n}"], [
+    // Who indents the statements of a function indents a type's methods too.
+    @Test(arguments: ["struct S(var x: Int)", "struct S"])
+    func `is found after an indented function that names 'self' in the column of a type`(type: String) {
+        for signature in ["func f()", "func f(x: Self) -> Self"] {
+            let source = "\(type)\n\(signature) {\n    if c { g(self) }\n    self.go()\n}\nfunc g() {}\n}"
+            let diagnostics = parseSource(source).diagnostics
+            #expect(diagnostics.map(\.code) == [.unmatchedBrace])
+            #expect(diagnostics.first?.range?.start.line == source.count(where: \.isNewline) + 1)
+        }
+
+        // Where the function lacks its own `{`, that is the error.
+        let lacking = parseSource("\(type)\nfunc f()\n    self.go()\n    x = 1\n}\nfunc g() {}").diagnostics
+        #expect(lacking.map(\.code) == [.missingBlock(found: .newline)])
+        #expect(lacking.first?.range?.start.line == 2)
+    }
+
+    @Test func `is found in a 'static if' that a function comes before, though it holds nothing first`() {
+        let source = "func f() {\n    x = 1\n}\nstatic if c {\n    static if d {\n}\n        func a() {}\n    }\n}"
+        let diagnostics = parseSource(source).diagnostics
+        #expect(diagnostics.map(\.code) == [.unmatchedBrace])
+        #expect(diagnostics.first?.range?.start.line == 9)
+    }
+
+    // A type that goes on past a function has its `}` before another type or a `static if` begins.
+    @Test(arguments: [
+        "struct T {\n    func a() {}\n}", "struct T", "enum T {\n    case a\n}", "static if c {\n    func a() {}\n}",
+    ])
+    func `is found past a type or a 'static if', though a function before it names 'self'`(next: String) {
+        for type in ["struct S(var x: Int)", "struct S {\nfunc z() {}\n}"] {
+            let source = "\(type)\nfunc f(x: Self) { g(self) }\n\(next)\nfunc g() {\n    if c {} }\n    h()\n}"
+            let diagnostics = parseSource(source).diagnostics
+            #expect(diagnostics.map(\.code) == [.unmatchedBrace])
+            #expect(diagnostics.first?.range?.start.line == source.count(where: \.isNewline) - 1)
+        }
+    }
+
+    @Test func `is found in a type whose methods and their statements stand in its own column`() {
+        let source = "struct S(var x: Int)\nfunc f() {\nself.go()\n}\nfunc g() {}\n}"
+        #expect(errors(source) == [.missingBlock(found: .newline)])
+
+        // The type's other methods show its style where it has a body.
+        let methods = "struct S {\nfunc z() {} }\nfunc f() {\n    self.go()\n}\nfunc g() {}\n}"
+        #expect(parseSource(methods).diagnostics.first?.range?.start.line == 2)
+    }
+
+    // No function or type holds a `static if` of declarations, so what one holds belongs to nothing above it.
+    @Test(arguments: [
+        "struct S(var x: Int)", "struct S {\n    func z() {}\n}", "enum S {\n    case a\n}", "func s() {\n    f(1)\n}",
+    ], [
         // A `{` is missing.
         ("static if c\n    func a() {}\n    func b() {}\n}", "{", 0),
         ("static if c {\n    func a() {}\n} else\n    func b() {}\n    func d() {}\n}", "{", 2),
-        ("static if c\n    static if d {\n        func a() {}\n    }\n    func b() {}\n}", "{", 0),
-        // A `}` is one too many, and is found where it leaves one without a `{`.
+        ("static if c\n    struct T(var x: Int)\n    func b() {}\n}", "{", 0),
+        // A `}` is missing, and the next declaration shows it.
+        ("static if c {\n    func a() {\n        if d {\n    }\n    func b() {}\n}", "", 4),
+        // A `}` is one too many, and is found where it leaves one without a `{`, at the end.
         ("static if c {\n    func a() {} }\n    func b() {}\n}", "}", 3),
         ("static if c {\n    mutating func a() {} }\n    static func b() {}\n}", "}", 3),
         ("static if c {\n    func a() { self } }\n    func b() { self }\n}", "}", 3),
-        ("static if c {\n    static if d {\n        func a() {} }\n        func b() {}\n    }\n}", "}", 5),
+        ("static if c {\n    func a() {}\n    struct T(var x: Int) }\n    func b() {}\n}", "}", 4),
     ])
-    func `is found in a 'static if' below a complete type`(
-        type: String,
+    func `is found in a 'static if' below a complete declaration, however deep it lies`(
+        above: String,
         conditional: (source: String, brace: String, line: Int),
     ) {
-        let expected = conditional.brace == "{" ? ErrorCode.missingBlock(found: .newline) : .unmatchedBrace
-        let before = "\(type)\n\n"
-        let diagnostics = parseSource("\(before)\(conditional.source)\nfunc main() {}").diagnostics
-        #expect(diagnostics.map(\.code) == [expected])
-        #expect(diagnostics.first?.range?.start.line == before.count(where: \.isNewline) + 1 + conditional.line)
+        for depth in 0...3 {
+            // Put the `static if` into others, indented in them.
+            var source = conditional.source
+            for _ in 0..<depth {
+                source = "static if w {\n    \(source.replacing("\n", with: "\n    "))\n}"
+            }
+            let start = "\(above)\n\n"
+            let diagnostics = parseSource("\(start)\(source)\nfunc main() {}").diagnostics
+
+            // Any `}` too many is found at the last one of the outermost.
+            let expected: ErrorCode = switch conditional.brace {
+            case "{":
+                .missingBlock(found: .newline)
+            case "}":
+                .unmatchedBrace
+            default:
+                .unclosedBlock(found: .token("func"))
+            }
+            #expect(diagnostics.map(\.code) == [expected], "\(depth)")
+            let line = conditional.line + (conditional.brace == "}" ? 2 * depth : depth)
+            #expect(diagnostics.first?.range?.start.line == start.count(where: \.isNewline) + 1 + line)
+        }
     }
 
     // A line in the type's column shows that the type has ended, though the line begins no declaration.

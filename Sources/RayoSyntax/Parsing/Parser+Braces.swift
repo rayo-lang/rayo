@@ -43,7 +43,21 @@ extension Parser {
         if file.tokens[keyword].beginsFunctionOrType {
             return keyword
         }
-        return file.tokens.span.beginsStaticIfOfDeclarations(at: position) ? position : nil
+        return file.tokens.span.startsStaticIf(at: position) && startsItem(at: position) ? position : nil
+    }
+
+    /// Whether the token at `index` starts a declaration, an enum's cases, or a `static if` of either, as its first
+    /// item shows.
+    private mutating func startsItem(at index: borrowing Int) -> Bool {
+        guard file.tokens.span.startsStaticIf(at: index) else {
+            return file.tokens[index].startsItem
+        }
+
+        // Each `static if` that the last search went through has the same first item, so none is searched twice.
+        if !searchedStaticIfs.contains(index) {
+            searchedStaticIfs = index..<file.tokens.span.firstItem(inStaticIfAt: index)
+        }
+        return file.tokens[searchedStaticIfs.upperBound].startsItem
     }
 
     /// Consumes the `{` that opens a block, or reports that it is missing. Where that leaves a `}` further on without a
@@ -186,7 +200,7 @@ extension Parser {
         let opening = position
         let body = try parseBlock()
         let next = file.tokens.span.firstToken(from: position)
-        guard !file.tokens.span.startsItem(at: next),
+        guard !startsItem(at: next),
               !file.tokens[next].isPunct(.rbrace),
               file.tokens[next].kind != .eof else {
             return body

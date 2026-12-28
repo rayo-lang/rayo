@@ -41,13 +41,21 @@ struct BlockEnds {
                 scan.readDeclaration(tokens[index], at: index, column: column)
             } else if tokens[index].isPunct(.rbrace) {
                 let next = ahead.item[index + 1]
-                let isBeforeStatement = !tokens.startsItem(at: next) && ahead.endsBeforeDeclaration[next]
+                let isStaticIfOutside = tokens.startsStaticIf(at: next) && tokens.startsLine(at: next)
+                    && !scan.isInFunction(at: tokens[next].location.start.column)
+                let isBeforeStatement = !isStaticIfOutside && !ahead.startsItem(at: next, in: tokens)
+                    && ahead.endsBeforeDeclaration[next]
                 scan.readClosingBrace(at: index, isBeforeStatement: isBeforeStatement && !tokens[next].isPunct(.rbrace))
             } else if tokens[index].isPunct(.lbrace) {
                 // A block that holds nothing counts as indented.
                 let content = tokens[ahead.item[index + 1]]
                 let contentColumn = content.isPunct(.rbrace) ? .max : content.location.start.column
-                scan.readOpeningBrace(at: index, isClosed: closers[index] != nil, contentColumn: contentColumn)
+                scan.readOpeningBrace(
+                    at: index,
+                    isClosed: closers[index] != nil,
+                    contentColumn: contentColumn,
+                    contentStartsLine: !content.isPunct(.rbrace) && tokens.startsLine(at: ahead.item[index + 1]),
+                )
             } else if tokens[index].endsStatement {
                 scan.readStatementEnd()
             }
@@ -63,9 +71,9 @@ struct BlockEnds {
             // A member of a type, or a `self`, outside any type shows that the last type ended too early. The
             // indentation of any other function tells whether it is a method.
             if tokens.beginsMember(at: index) {
-                scan.reopenType(isAtMember: true)
+                scan.reopenType()
             } else if tokens.namesType(at: index) {
-                scan.reopenType(isAtMember: false)
+                scan.readSelf()
             } else if tokens[index].isKeyword(.func), let column {
                 scan.readFunction(startingAt: column)
             }
@@ -99,8 +107,9 @@ struct BlockEnds {
 private struct BlockScan: ~Copyable {
     /// A declaration whose header is being read, so the next `{` opens its body.
     private enum Header {
-        /// A function or a `deinit`, by the column where it starts its line.
-        case function(column: Int?)
+        /// A function or a `deinit`, by the column where it starts its line. `namesType` says whether a `Self` is in
+        /// the header.
+        case function(column: Int?, namesType: Bool)
         /// A type outside any block, by the index of its keyword.
         case type(Int)
     }
@@ -136,11 +145,26 @@ private struct BlockScan: ~Copyable {
     private var typeBody: Int?
     /// The end of the last type outside any block, where no type follows it yet.
     private var lastTypeEnd: TypeEnd?
+    /// Whether a function since that end is a method by what it names, so that the type goes on up to a `}` without a
+    /// `{`, if one comes.
+    private var hasMethodAfterTypeEnd = false
     /// The column of the keyword of the last type outside any block, or nil once a line that isn't indented in the type
     /// follows it.
     private var typeColumn: Int?
-    /// Whether the last type outside any block has a body whose members, if any, are indented in it.
+    /// Whether the members of the last type outside any block are indented in it, if it has any. Where it has no body,
+    /// the statements of the functions below it show that.
     private var isTypeIndented = false
+
+    /// Whether the last type outside any block has ended with its header.
+    private var isLastTypeWithoutBody: Bool {
+        switch lastTypeEnd {
+        case .withoutBody:
+            true
+        case .brace,
+            nil:
+            false
+        }
+    }
 
     init(count: borrowing Int, strayCount: borrowing Int) {
         closing = Array(repeating: nil, count: copy count)
@@ -156,9 +180,10 @@ private struct BlockScan: ~Copyable {
 
         // Read the header.
         if keyword.isKeyword(.func) || keyword.isKeyword(.deinit) {
-            header = .function(column: copy column)
+            header = .function(column: copy column, namesType: false)
         } else if open.isEmpty, !keyword.isKeyword(.static) {
             header = .type(copy index)
+            forgetLastType()
             typeColumn = keyword.location.start.column
             isTypeIndented = false
         } else {
@@ -170,7 +195,7 @@ private struct BlockScan: ~Copyable {
     mutating func readStaticIf() {
         if open.isEmpty {
             header = nil
-            lastTypeEnd = nil
+            forgetLastType()
         }
     }
 
@@ -189,53 +214,82 @@ private struct BlockScan: ~Copyable {
     /// it is indented in the type, and nothing that isn't comes between them.
     mutating func readFunction(startingAt column: borrowing Int) {
         if open.isEmpty, column > typeColumn ?? .max {
-            reopenType(isAtMember: true)
+            reopenType()
+        }
+    }
+
+    /// Takes in a `self` or `Self`. In a function, it shows that the last type goes on around the function. In a
+    /// function's header, the body tells first how the function is indented.
+    mutating func readSelf() {
+        if case .function(let column, _) = header {
+            header = .function(column: column, namesType: true)
+        } else if !bodies.isEmpty {
+            readMethod()
+        }
+    }
+
+    /// Whether a line that starts at `column` is indented in the outermost function that is open, as far as its own
+    /// statements tell.
+    func isInFunction(at column: borrowing Int) -> Bool { column > bodyColumn ?? 0 }
+
+    /// Takes in that the outermost function, whose body is open or missing, names a type around it. Below a type whose
+    /// members are indented, once a line that isn't has followed it, that shows nothing.
+    private mutating func readMethod() {
+        if open.first == bodies.first, !isTypeIndented || typeColumn != nil {
+            hasMethodAfterTypeEnd = lastTypeEnd != nil
         }
     }
 
     /// Goes back into the last type outside any block, whose `}`, or whose header without a `{`, came too early. The
-    /// functions read since are its methods. `isAtMember` says whether a member shows it, and not a `self` in one.
-    mutating func reopenType(isAtMember: borrowing Bool) {
-        // Only a `self` may stand in a function. A member there is misplaced, and shows nothing. Nor does a `self`
-        // below a type whose members are indented, once a line that isn't has followed it.
-        let isBelowType = isTypeIndented && typeColumn == nil
-        let isInMember = copy isAtMember ? open.isEmpty : open.first == bodies.first && !isBelowType
-        guard strayCount > 0, isInMember, let end = lastTypeEnd else {
+    /// functions read since are its methods. In a block, a member is misplaced, and shows nothing.
+    mutating func reopenType() {
+        guard strayCount > 0, open.isEmpty, let end = lastTypeEnd else {
             return
         }
-        lastTypeEnd = nil
+        forgetLastType()
         strayCount -= 1
 
-        // The type's body lies around every block that is open now.
+        // The type's body is open again.
         switch end {
         case .withoutBody(let keyword):
             typesWithoutBrace.insert(keyword)
             typeBody = keyword
-            open.insert(keyword, at: 0)
+            open.append(keyword)
         case .brace(let brace, let opening):
             earlyEnds.insert(brace)
             typeBody = opening
-            open.insert(opening, at: 0)
+            open.append(opening)
         }
     }
 
-    /// Takes in the `{` at `index`. `isClosed` says whether some `}` closes it, and `contentColumn` where the first
-    /// token of what it holds starts.
+    /// Leaves the last type outside any block as it ended.
+    private mutating func forgetLastType() {
+        lastTypeEnd = nil
+        hasMethodAfterTypeEnd = false
+    }
+
+    /// Takes in the `{` at `index`. `isClosed` says whether some `}` closes it. `contentColumn` and `contentStartsLine`
+    /// say where the first token of what it holds starts.
     mutating func readOpeningBrace(
         at index: borrowing Int,
         isClosed: borrowing Bool,
         contentColumn: borrowing Int,
+        contentStartsLine: borrowing Bool,
     ) {
         // The first brace after a header opens the body.
+        var isMethod = false
         switch header {
-        case .function(let column):
+        case .function(let column, let namesType):
+            isMethod = namesType
             if bodies.isEmpty {
                 bodyColumn = contentColumn > column ?? .max ? column : nil
+            }
+            if copy contentStartsLine, open.isEmpty, bodyColumn != nil, isLastTypeWithoutBody {
+                isTypeIndented = true
             }
             bodies.append(copy index)
         case .type:
             typeBody = copy index
-            lastTypeEnd = nil
             isTypeIndented = contentColumn > typeColumn ?? 0
         case nil:
             break
@@ -243,24 +297,41 @@ private struct BlockScan: ~Copyable {
         header = nil
         open.append(copy index)
         unclosedCount += copy isClosed ? 0 : 1
+
+        // A function that names its type is a method.
+        if isMethod {
+            readMethod()
+        }
     }
 
     /// Takes in the end of a statement or a header. A declaration without a body ends there.
     mutating func readStatementEnd() {
-        if case .type(let keyword) = header {
-            lastTypeEnd = .withoutBody(keyword: keyword)
-        }
+        let ended = header
         header = nil
+        switch ended {
+        case .type(let keyword):
+            lastTypeEnd = .withoutBody(keyword: keyword)
+        case .function(_, namesType: true):
+            readMethod()
+        case .function,
+            nil:
+            break
+        }
     }
 
     /// Takes in the `}` at `index`, which closes the innermost block. `isBeforeStatement` says whether what follows is
     /// a statement of a block that another `}` ends.
     mutating func readClosingBrace(at index: borrowing Int, isBeforeStatement: borrowing Bool) {
-        // One that closes nothing is passed over, and no type goes on past it.
+        // One without a `{` closes the last type where that has a method since its end.
         header = nil
+        if open.isEmpty, hasMethodAfterTypeEnd {
+            reopenType()
+        }
+
+        // Any other that closes nothing is passed over, and no type goes on past it.
         guard let opening = open.last else {
             strayCount -= 1
-            lastTypeEnd = nil
+            forgetLastType()
             return
         }
 
@@ -316,7 +387,6 @@ private struct BlockScan: ~Copyable {
         // No type goes on past the declaration.
         endBlocks(from: body, before: index, isIndented: isIndented)
         typeBody = nil
-        lastTypeEnd = nil
         declarationsAfterOpenTypes.insert(copy index)
     }
 
@@ -366,35 +436,23 @@ extension Span<Token> {
         return index
     }
 
-    /// Whether the token at `index` starts a declaration, an enum's cases, or a `static if` of declarations.
-    func startsItem(at index: borrowing Int) -> Bool {
-        startsStaticIf(at: index) ? beginsStaticIfOfDeclarations(at: index) : self[index].startsItem
+    /// The index of the first item in the `static if` at `index`, however many it goes through whose first item is
+    /// another `static if`.
+    func firstItem(inStaticIfAt index: borrowing Int) -> Int {
+        var item = copy index
+        while startsStaticIf(at: item) {
+            // Find what the `{` of the branch holds.
+            var opening = item + 1
+            while !self[opening].isPunct(.lbrace), !self[opening].endsStatement {
+                opening += 1
+            }
+            item = firstToken(from: Swift.min(opening + 1, count - 1))
+        }
+        return item
     }
 
-    /// Whether the token at `index` is the `static` of a `static if` whose first branch starts with a declaration.
-    func beginsStaticIfOfDeclarations(at index: borrowing Int) -> Bool {
-        guard startsStaticIf(at: index) else {
-            return false
-        }
-
-        // Find what the `{` of the branch holds.
-        var opening = index + 1
-        while !self[opening].isPunct(.lbrace), !self[opening].endsStatement {
-            opening += 1
-        }
-        return beginsStaticIfOfDeclarations(at: index, holding: firstToken(from: Swift.min(opening + 1, count - 1)))
-    }
-
-    /// Whether the token at `index` is the `static` of a `static if` whose first branch starts with a declaration, at
-    /// `first`. A `static if` there may hold either.
-    func beginsStaticIfOfDeclarations(at index: borrowing Int, holding first: borrowing Int) -> Bool {
-        guard startsStaticIf(at: index), !startsStaticIf(at: first) else {
-            return false
-        }
-        return self[first].startsItem
-    }
-
-    fileprivate func startsStaticIf(at index: borrowing Int) -> Bool {
+    /// Whether the token at `index` is the `static` of a `static if`.
+    func startsStaticIf(at index: borrowing Int) -> Bool {
         self[index].isKeyword(.static) ? self[index + 1].isKeyword(.if) : false
     }
 

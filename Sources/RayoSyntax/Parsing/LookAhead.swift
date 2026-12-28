@@ -42,8 +42,9 @@ struct LookAhead {
                 item[index] = item[index + 1]
             }
             let branch = item[min(openingOrEnd[index] + 1, tokens.count - 1)]
-            beginsDeclarations[index] = tokens.beginsStaticIfOfDeclarations(at: index, holding: branch)
-                || tokens.beginsDeclaration(at: index)
+            beginsDeclarations[index] = tokens.startsStaticIf(at: index)
+                ? startsItem(at: branch, in: tokens)
+                : tokens.beginsDeclaration(at: index)
 
             // Pass over a bracket that is closed with all it holds. Any other list bracket cuts off the arms after it.
             if let closer = closers[index] {
@@ -64,6 +65,11 @@ struct LookAhead {
                 isArm[index] = tokens[next].isPunct(.lbrace) || isArm[next]
             }
         }
+    }
+
+    /// Whether the token at `index` of `tokens` starts a declaration, an enum's cases, or a `static if` of either.
+    func startsItem(at index: borrowing Int, in tokens: borrowing Span<Token>) -> Bool {
+        tokens.startsStaticIf(at: index) ? beginsDeclarations[index] : tokens[index].startsItem
     }
 }
 
