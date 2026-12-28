@@ -451,6 +451,8 @@ struct ExpressionChecker {
             reportSettlingErrors(of: values)
             return nil
         }
+
+        // The literal waits for its position to give it a type.
         return capped(ArrayLiteral(elements: checked, range: range)).map { .waiting(.arrayLiteral($0)) }
     }
 
