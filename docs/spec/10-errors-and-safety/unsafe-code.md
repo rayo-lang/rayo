@@ -116,10 +116,25 @@ The rules say what an allocation is, what each access through a raw pointer must
 
 **Raw accesses respect borrows and views.** `unsafe` code reads a place only where Rayo code could. It writes a place, moves its value out, as `p.move()` does, or destroys the value in it, only where Rayo code with exclusive access could. These rules apply the law of exclusivity ([01](../01-values-and-ownership/exclusivity.md#the-law-of-exclusivity)) to raw accesses:
 
-- **Under a mutable access.** While a mutable reference, a `ref var` or another mutable view is live, nothing touches the places it reaches except through it. So two `mutable &[T]`s made from one pointer never overlap while both are live, since one could write what the other still reads ([02](../02-views-and-dependencies/dependency-projection-and-results.md#mutable-views)). An assignment through a mutable reference destroys the old value while the reference is live ([01](../01-values-and-ownership/moves-copies-destruction.md#destruction)). So the `deinit` it runs can't reach the assigned place through a raw pointer. An assignment to a local that nothing borrows has no such reference, and there the `deinit` finds the new value.
+- **Under a mutable access.** While a mutable reference, a `ref var` or another mutable view is live, nothing touches the places it reaches except through it. So two `mutable &[T]`s made from one pointer never overlap while both are live, since one could write what the other still reads ([02](../02-views-and-dependencies/dependency-projection-and-results.md#mutable-views)).
 - **Under a borrow.** While a shared reference, a `ref let` or another shared view is live, nothing writes, moves out of or destroys the places it reads. The exception is the places inside a `Synchronized` value, which its own operations may write, move out of or destroy. Any other write could free what the borrow still reads, as appending to a `String` may move its text and free the buffer a view of it reads.
 - **Under narrowing.** While a place is narrowed, nothing makes it `nil` except the code that narrowed it, through one of the events that end the narrowing ([04](../04-types/enums.md#narrowing)). That code uses the payload without checking again.
 - **Immutable memory.** Nothing writes memory that Rayo treats as immutable: read-only data, which holds every `const`'s frozen data, and a `Frozen` value behind a `Shared` or a `LocalShared`. Rayo reads such memory without a mark ([08](../08-c-interop/c-contract-and-embedding.md#what-c-must-uphold)). Nothing writes memory that its provider made read-only either, such as a C object defined `const`, a string literal's bytes or a page mapped read-only.
+
+**An assignment through a mutable view destroys the old value while the view is live**, since it stores the new value first ([01](../01-values-and-ownership/moves-copies-destruction.md#destruction)). So the `deinit` it runs never reaches the assigned place through a raw pointer. That holds for `self = …` in a `mutating` method too. Where no view of the place is live, as when the code assigns to `p.pointee` or to a `var` that nothing borrows, the `deinit` finds the new value there:
+
+```rayo
+struct Watch(var id: Int, var home: *Int) {     // 'home' points to the 'id' of the place that holds the value
+    deinit { print(unsafe home.pointee) }
+}
+func renew(_ w: mutable &Watch) {
+    w = Watch(id: 2, home: w.home)              // undefined behavior: the 'deinit' reads 'w.id' while 'w' is live
+}
+
+var watch = Watch(id: 1, home: start)
+unsafe { watch.home = ptr(to: mutable watch.id) }
+watch = Watch(id: 2, home: watch.home)          // the old value's 'deinit' prints 2
+```
 
 **A live `&T` or `mutable &T` parameter counts as a shared or mutable borrow of its argument's place.** The compiler may assume that neither kind is aliased. It may also pass a `&T` argument as a copy of its bits, so the callee may see a copy rather than the caller's place ([01](../01-values-and-ownership/parameters.md#borrowed-arguments)).
 
