@@ -16,15 +16,14 @@ struct LivenessState: DataflowState {
 
     /// The reads that some code after the point makes, whatever path led to it.
     private var reads: LiveReads
-    /// The reads made through each reference that lowering added, indexed by the reference's `LocalID`, by the access
-    /// that finds the place they read. Each is made only on the paths on which that access gives the reference its
-    /// place. Blocks add reads through few references, so their states share the rest.
-    private var readsThroughBranches: PersistentArray<[AccessID: BranchReads]>
+    /// The reads made through each reference that lowering added, by the access that finds the place they read, for
+    /// each reference that later code reads through. Each read is made only on the paths on which that access gives the
+    /// reference its place. Code reads through few at once, so a store looks at few, however many the function has.
+    private var readsThroughBranches = PersistentMap<LocalID, [AccessID: BranchReads]>()
 
     /// The state at the end of `body`, after which no code reads any local.
     init(endOf body: borrowing IRBody) {
         reads = LiveReads(in: body)
-        readsThroughBranches = PersistentArray(Array(repeating: [:], count: body.locals.count))
     }
 
     func merged(with other: borrowing LivenessState) -> LivenessState {
@@ -47,8 +46,9 @@ struct LivenessState: DataflowState {
         }
 
         // Any other place is read on every path, or through a reference that may lead to it.
-        return reads.reach(place) || accesses.references(leadingTo: place.root.holder).contains { reference in
-            readsThroughBranches[reference.index].values.contains { $0.reach(place) }
+        let references = accesses.references(leadingTo: place.root.holder)
+        return reads.reach(place) || readsThroughBranches.entries(among: references).contains { _, branches in
+            branches.values.contains { $0.reach(place) }
         }
     }
 
@@ -97,7 +97,7 @@ struct LivenessState: DataflowState {
         case .declare(let local):
             forget(.local(local), in: function.accesses)
             forget(.referent(of: local), in: function.accesses)
-            readsThroughBranches[local.index] = [:]
+            readsThroughBranches[local] = nil
 
         // A retirement ends its local's life, and leaves the place a reference named to code that reads it whole by
         // another name.
@@ -171,10 +171,10 @@ struct LivenessState: DataflowState {
 
         // A read that later code makes already leaves the state sharing all it shares.
         let reference = root.holder
-        guard readsThroughBranches[reference.index][id]?.cover(place) != true else {
+        guard readsThroughBranches[reference]?[id]?.cover(place) != true else {
             return
         }
-        readsThroughBranches.change(at: reference.index) { [place] in
+        readsThroughBranches.change(at: reference, startingFrom: [:]) { [place] in
             $0[id, default: BranchReads()].addRead(of: place)
         }
     }
@@ -187,11 +187,10 @@ struct LivenessState: DataflowState {
         id: consuming AccessID,
         in accesses: borrowing BodyAccesses,
     ) {
-        let branches = readsThroughBranches[reference.index]
-        guard !branches.isEmpty else {
+        guard let branches = readsThroughBranches[reference] else {
             return
         }
-        readsThroughBranches[reference.index] = [:]
+        readsThroughBranches[reference] = nil
 
         // A place found through another such reference is the one that some branch gave that reference.
         var others: Set<AccessID> = []
@@ -201,8 +200,9 @@ struct LivenessState: DataflowState {
             }
         }
         guard others.isEmpty else {
-            readsThroughBranches[access.place.root.holder.index]
-                .merge(branches.filter { others.contains($0.key) }) { $0.merged(with: $1) }
+            readsThroughBranches.change(at: access.place.root.holder, startingFrom: [:]) {
+                $0.merge(branches.filter { others.contains($0.key) }) { $0.merged(with: $1) }
+            }
             return
         }
 
@@ -240,13 +240,13 @@ struct LivenessState: DataflowState {
         in accesses: borrowing BodyAccesses,
         _ change: borrowing (inout BranchReads) -> Void,
     ) {
-        for reference in accesses.references(leadingTo: root.holder) {
+        let references = accesses.references(leadingTo: root.holder)
+        for (reference, var branches) in readsThroughBranches.entries(among: references) {
             // Change the reads of each branch's place, and write them back at once.
-            var branches = readsThroughBranches[reference.index]
             for id in branches.keys {
                 change(&branches[id]!)
             }
-            readsThroughBranches[reference.index] = branches
+            readsThroughBranches[reference] = branches
         }
     }
 }

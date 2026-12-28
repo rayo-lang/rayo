@@ -45,7 +45,8 @@ public struct BodyAccesses {
     /// reference that leads to it.
     private var takenLocals: [LocalID: Set<LocalID>] = [:]
 
-    /// The references which lowering adds that may lead to each local, or to the place that it names.
+    /// The references which lowering adds that may lead to each local, or to the place that it names, in the order of
+    /// their IDs.
     private var leadingReferences: [LocalID: [LocalID]] = [:]
 
     /// Indexes every access begun in the body and records which locals have their addresses taken. A move through a
@@ -121,8 +122,8 @@ public struct BodyAccesses {
         takenLocals[reference] ?? []
     }
 
-    /// The references which lowering adds that may lead to a place in `local`, or in what `local` names. What code does
-    /// with such a place concerns only these, and most locals have none.
+    /// The references which lowering adds that may lead to a place in `local`, or in what `local` names, in the order
+    /// of their IDs. What code does with such a place concerns only these, and most locals have none.
     public func references(leadingTo local: borrowing LocalID) -> [LocalID] {
         leadingReferences[local] ?? []
     }
@@ -201,6 +202,11 @@ public struct BodyAccesses {
                     body.locals[$0.index].name != nil || followsTemporary($0)
                 }
             }
+        }
+
+        // Put the references that lead to each local in the order of their IDs.
+        for local in leadingReferences.keys {
+            leadingReferences[local]!.sort()
         }
     }
 
