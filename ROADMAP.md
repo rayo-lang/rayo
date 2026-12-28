@@ -1,6 +1,6 @@
 # Roadmap
 
-Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` builds it a small version at a time. Each version adds features of the spec end to end: a program that uses them parses, checks, compiles, links and runs. This file gives the feature set of the version being built, and after it the path to a standard library written in Rayo, a version to a line. The [release notes](docs/releases/) say what each released version added.
+Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` builds it a small version at a time. Each version adds features of the spec end to end: a program that uses them parses, checks, compiles, links and runs. This file gives the feature set of the version being built, once it is planned, and the path to a standard library written in Rayo, a version to a line. The [release notes](docs/releases/) say what each released version added.
 
 ## What a version is
 
@@ -12,31 +12,11 @@ Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` build
 
 **A version that builds part of a spec feature leaves the rest mapped in [Not yet planned](#not-yet-planned)**, so every feature of the spec is in a release, in a version here or in that list.
 
-**A finished version is tagged**, as `v0.8.0`, and the tag marks it done. Its section leaves this file for its release notes, `docs/releases/v0.N.md`. A version ships no binaries, and is built from source as [TOOLCHAIN.md](TOOLCHAIN.md) says.
-
-## v0.8: `for` loops and floating point
-
-A `for` loop runs its body once for each element of an inline array or each integer of a range, and its subject says what the loop does with the elements ([04](docs/spec/04-types/collections.md#iteration)). `Float` and `Double` are the IEEE 754 numbers of 32 and 64 bits ([04](docs/spec/04-types/numbers-and-math.md#floating-point)).
-
-v0.8 adds:
-
-- `for` loops over an inline array, written `for e in &a`, `for e in mutable a`, `for e in consume a` or over a value, such as a call's result ([04](docs/spec/04-types/collections.md#iteration));
-- a loop name as a `ref let` of each element under `&a`, a `ref var` of it under `mutable a`, and its owner under `consume a` or a value ([01](docs/spec/01-values-and-ownership/bindings.md#for-and-when-names));
-- the ranges `a..<b` and `a...b` of one integer type as a loop's subject, as `for i in 0..<n`, where `i` owns each integer ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays));
-- `_` in place of a loop's name, as `for _ in 0..<3`, where the body needs none;
-- a loop that holds its subject's place borrowed, shared or for change, until the loop ends, under the law of exclusivity;
-- a `where` clause, which runs the body only where its condition holds, and `break` and `continue` in a `for` loop;
-- the compile error for a subject that is a bare place of an array, which names the marks that fit;
-- the compile errors for a loop name assigned as a whole, and for a change through a `ref let` name, which names `mutable`;
-- the compile errors for `mutable` of a subject that isn't changeable, and for `consume` of one that can't be moved from ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from));
-- `Float` and `Double`, each implicitly copyable as `Int` is, with float and integer literals typed by context, and a float literal that nothing gives another type as a `Double` ([04](docs/spec/04-types/numbers-and-math.md#numbers));
-- the compile error for a float literal too large for its type ([04](docs/spec/04-types/collections.md#literals));
-- the arithmetic operators `+`, `-`, `*` and `/`, unary `-`, and the comparisons on two values of one floating-point type, each one IEEE 754 operation ([04](docs/spec/04-types/numbers-and-math.md#floating-point));
-- the conversions between a float and an integer, and between `Float` and `Double`, each written, as `Double(i)`, `Float(d)` and `Int(f)`, with the panics of a float that converts to no integer ([04](docs/spec/04-types/numbers-and-math.md#conversions), [04](docs/spec/04-types/numbers-and-math.md#float-to-integer-panics)).
+**A finished version is tagged**, as `v0.9.0`, and the tag marks it done. Its section leaves this file for its release notes, `docs/releases/v0.N.md`. A version ships no binaries, and is built from source as [TOOLCHAIN.md](TOOLCHAIN.md) says.
 
 ## The path to std in Rayo
 
-The versions after v0.8 lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, as the one above has its own, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
+The versions ahead lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, in a section of its own above this one, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
 
 - **v0.9: `deinit` and move-only structs.** A value runs code as it is destroyed, which everything that owns memory needs.
 - **v0.10: properties, subscripts, secondary initializers and extensions.** The rest of a type's members, which most of std's types are made of.
@@ -54,7 +34,7 @@ Concurrency, handles and objects, reflection and generated declarations, SIMD, `
 
 ## Not yet planned
 
-This list maps every feature of the spec that neither a release nor v0.8 builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
+This list maps every feature of the spec that no release builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
 
 Declarations and types:
 
