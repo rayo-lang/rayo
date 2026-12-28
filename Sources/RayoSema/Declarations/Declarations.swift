@@ -36,13 +36,21 @@ struct Declarations {
         let visible = prelude.functions.filter { isVisible($0.name) }
         functions = Dictionary(grouping: visible, by: \.name).mapValues { Overloads(ofPrelude: $0) }
         failedFunctions = prelude.failedFunctions.filter(isVisible)
+
+        // A use of a name that both a type and another declaration have might mean either.
+        failedFunctions.formUnion(resolver.contestedNames)
         self.resolver = resolver
     }
 
     /// Declares `signature`, a function of the module, unless another of the module's has its name, labels and
-    /// parameter types, and returns whether it did.
+    /// parameter types, and returns whether it did. Where another has them, a use of the name might mean either, so the
+    /// uses report nothing more.
     mutating func declare(_ signature: Signature) -> Bool {
-        functions[signature.name, default: Overloads(ofPrelude: [])].declare(signature)
+        let isDeclared = functions[signature.name, default: Overloads(ofPrelude: [])].declare(signature)
+        if !isDeclared {
+            declareFailedFunction(named: signature.name)
+        }
+        return isDeclared
     }
 
     /// Declares `enumCase` as a case of the enum `id`.

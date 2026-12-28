@@ -81,7 +81,7 @@ struct DeclarationChecker: ~Copyable {
         of ids: borrowing [TypeID?],
         in types: borrowing TypeTable,
     ) {
-        for case .structure(let id)? in copy ids where !declarations.types.hasFailed(named: id.name) {
+        for case .structure(let id)? in copy ids where declarations.types.isLaidOut(id) {
             // An enum has its cases in place of an initializer.
             let structure: StructType
             switch types[id] {
@@ -165,7 +165,7 @@ struct DeclarationChecker: ~Copyable {
             case .structure,
                 .enumeration:
                 // A type that can't be laid out has no value to call a method on, so it declares no member.
-                guard case .structure(let id)? = typeID, !declarations.types.hasFailed(named: id.name) else {
+                guard case .structure(let id)? = typeID, declarations.types.isLaidOut(id) else {
                     declareMembers(of: declaration, in: nil)
                     continue
                 }
@@ -488,15 +488,13 @@ struct DeclarationChecker: ~Copyable {
         }
     }
 
-    /// Declares the function `signature` describes, whose name the source writes at `nameRange`, and returns whether
-    /// calls can reach it by its name. Reports a function whose name belongs to a type, which calls still reach, and
-    /// one that takes arguments as a function before it does, which they don't.
+    /// Declares the function `signature` describes, whose name the source writes at `nameRange`, and returns whether it
+    /// is the first of its name to take its arguments. Reports one that isn't, and one whose name belongs to a type.
     private mutating func declare(_ signature: borrowing Signature, at nameRange: borrowing SourceLocation) -> Bool {
         // Declare the function, and report a name or a signature that is taken.
         let isDeclared = declarations.declare(signature)
         if declarations.kind(of: signature.name) == .type {
-            // A function whose name belongs to a type is reported, and still declared: a call looks up functions
-            // alone, so it still finds the function, and raises no error of its own.
+            // A function whose name belongs to a type is reported at each declaration, whatever its parameters.
             errors.report(.alreadyDeclared(name: signature.name), at: copy nameRange)
         } else if !isDeclared {
             // A function with the name, labels and parameter types of one before it is reported, since no call

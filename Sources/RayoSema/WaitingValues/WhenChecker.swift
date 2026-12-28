@@ -439,7 +439,7 @@ struct WhenChecker: ~Copyable {
               case .statics(let statics)? = declarations.typeMember(named: name, of: copy type),
               let found = statics.enumCase,
               arguments == nil || arguments?.count == found.declared.payload.count else {
-            reportInvalidPattern(at: syntax.location, naming: name, in: type)
+            reportInvalidPattern(syntax, naming: name, in: type)
             return nil
         }
 
@@ -477,18 +477,44 @@ struct WhenChecker: ~Copyable {
         return hasFailed ? nil : result
     }
 
-    /// Reports a pattern, written at `range`, that matches no case of `type`, unless it names a member whose
-    /// declaration failed, which was reported there.
+    /// Reports `pattern`, which names `name` and matches no case of `type`, unless a declaration of the name, or of the
+    /// type that the pattern writes before it, failed, which was reported there.
     private func reportInvalidPattern(
-        at range: borrowing SourceLocation,
+        _ pattern: borrowing Expr,
         naming name: borrowing String?,
         in type: borrowing RayoType,
     ) {
-        if let name = copy name, case .failed? = declarations.typeMember(named: name, of: copy type) {
+        // Look for a member of the name, and for the type before it.
+        let namesFailedMember = if let name = copy name,
+                                   case .failed? = declarations.typeMember(named: name, of: copy type) {
+            true
+        } else {
+            false
+        }
+        let namesFailedType = qualifier(of: pattern).map { names.isFailedName($0) } ?? false
+
+        // Neither error says more than the one at the declaration.
+        if namesFailedMember || namesFailedType {
             errors.taint()
         } else {
-            errors.report(.invalidPattern(type: declarations.typeName(of: type)), at: copy range)
+            errors.report(.invalidPattern(type: declarations.typeName(of: type)), at: pattern.location)
         }
+    }
+
+    /// The expression that `pattern` writes before the `.` of the case it names, or nil where it writes none.
+    private func qualifier(of pattern: borrowing Expr) -> Expr? {
+        // A pattern with a payload calls the case.
+        let callee = if case .call(let called, _) = pattern.unparenthesized.kind {
+            called
+        } else {
+            copy pattern
+        }
+
+        // The case may follow the enum's own name.
+        guard case .name(.explicit(let base), _) = callee.unparenthesized.kind else {
+            return nil
+        }
+        return base
     }
 
     /// Checks `part`, a part of a pattern, against the value of `type` in `place`, and adds the names it gives and the

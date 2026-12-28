@@ -17,12 +17,14 @@ struct DeclaredMembers {
     }
 
     /// Declares `signature` as the static function `name`, unless a call couldn't tell it apart from a case or
-    /// another static function of the name, and returns whether it did.
+    /// another static function of the name, and returns whether it did. Where one is there, the uses of the name report
+    /// nothing more.
     mutating func declareStatic(_ signature: consuming Signature, named name: borrowing String) -> Bool {
         // Look for one that takes the same arguments, a case among them.
         let others = staticFunctions[copy name, default: []]
         let taken = [cases[copy name]?.signature].compactMap(\.self) + others
         guard !taken.contains(where: { [signature] in $0.takesArguments(like: signature) }) else {
+            declareFailed(named: copy name)
             return false
         }
 
@@ -33,11 +35,12 @@ struct DeclaredMembers {
 
     /// Declares `signature` as the method `name`, and returns nil, unless a method declared already takes arguments
     /// with its labels and parameter types, which it returns, and which it isn't declared beside, whether or not the
-    /// two take `self` alike.
+    /// two take `self` alike. Where one is there, the uses of the name report nothing more.
     mutating func declareMethod(_ signature: consuming Signature, named name: borrowing String) -> Signature? {
         // Find a method that no call could tell apart from this one.
         let others = methods[copy name, default: []]
         if let clash = others.first(where: { [signature] in $0.takesArguments(like: signature) }) {
+            declareFailed(named: copy name)
             return clash
         }
 

@@ -39,6 +39,11 @@ struct TypeResolver<Types: TypeLookup> {
         names.kind(of: copy name)
     }
 
+    /// The names that a type of the module has beside another of its types or a function, whose uses may mean either.
+    var contestedNames: Set<String> {
+        names.contested
+    }
+
     /// The prelude type called `name`, one of C's integer aliases among them, or nil where no prelude type has the
     /// name or a type or a function of the module shadows it.
     func preludeType(named name: borrowing String) -> RayoType? {

@@ -19,6 +19,11 @@ struct NamedTypes {
         self.table = table
     }
 
+    /// Whether the struct or enum `id` can be laid out, and so has values, whether or not its name finds it.
+    func isLaidOut(_ id: borrowing StructID) -> Bool {
+        !unlaidOut.contains(.structure(copy id))
+    }
+
     /// Whether a value of `type`, which fits in memory, may lie on the stack.
     func fitsOnStack(_ type: borrowing RayoType) -> Bool {
         table.fitsOnStack(type)
@@ -82,13 +87,9 @@ extension NamedTypes: TypeLookup {
         names.type(named: name)
     }
 
-    /// Whether the type called `name` failed to parse, or can't be laid out.
+    /// Whether the declaration of `name` failed, as a second one of it does, or the type called so can't be laid out.
     func hasFailed(named name: borrowing String) -> Bool {
-        if let id = names.id(named: name) {
-            unlaidOut.contains(id)
-        } else {
-            names.hasFailed(named: name)
-        }
+        names.hasFailed(named: name) || names.id(named: name).map { unlaidOut.contains($0) } ?? false
     }
 
     func isRefused(_ name: borrowing String, inBodyOf owner: borrowing TypeID) -> Bool {

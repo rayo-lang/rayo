@@ -186,6 +186,24 @@ struct StaticIfTests {
         #expect(errors(mainSource(unsupported), for: target) == [.unsupportedStaticCondition])
     }
 
+    @Test(arguments: [
+        ("struct A", "func A() {}", "let q = A", ErrorCode.typeAsValue(name: "A")),
+        ("struct A", "func A() {}", "A = 3", .assignToType(name: "A")),
+        ("struct A { static func zero() -> Int { 0 } }", "func A() {}", "let b: Bool = A.zero()",
+            .typeMismatch(expected: "Bool", found: "Int")),
+        ("func A() {}", "struct A", "let q = A", .functionAsValue(name: "A")),
+        ("func A() {}", "struct A", "A = 3", .assignToFunction(name: "A")),
+    ])
+    func `a use of a kept name, other than a call, finds the kind that is kept, whatever a failed 'static if' declares`(
+        kept: String,
+        unresolved: String,
+        use: String,
+        expected: ErrorCode,
+    ) {
+        let source = "\(kept)\nstatic if true {\n\(unresolved)\n}\nfunc main() {\n\(use)\n}"
+        #expect(errors(source, for: macOS) == [.unsupportedStaticCondition, expected])
+    }
+
     @Test func `a top-level 'static if' whose condition fails keeps neither branch, and its names report nothing`() {
         let source = """
             static if true {
