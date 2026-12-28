@@ -3,7 +3,8 @@ protocol PersistentKey: Equatable, Sendable {
     /// A number that spreads the keys evenly, whatever keys a program gives rise to.
     var rank: UInt64 { get }
 
-    /// Where this key comes from `other` in the order of the keys.
+    /// Where this key comes from `other` in the one order of all keys, which puts two in the same place exactly where
+    /// they are equal.
     func order(from other: borrowing Self) -> KeyOrder
 }
 
@@ -93,6 +94,8 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
             guard self[key] != newValue else {
                 return
             }
+
+            // Hold the value, or forget the key where there is none.
             if let newValue {
                 put(newValue, at: key)
             } else {
@@ -176,6 +179,8 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         guard let first = first(where: { !isBefore($0) }), isInside(first.key) else {
             return
         }
+
+        // Join those that `isBefore` picks to the ones that come after the last that `isInside` picks.
         let (before, rest) = Self.split(root, where: isBefore)
         let (_, after) = Self.split(rest, where: isInside)
         root = Self.joined(before, after)
