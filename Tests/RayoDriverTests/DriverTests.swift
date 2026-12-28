@@ -119,10 +119,14 @@ struct DriverTests {
     #if !os(Windows)
     @Test func `a rayoc that can't start is reported with its path and the reason`() async throws {
         try await withTemporaryDirectory { directory in
-            // Make a script whose interpreter is missing.
+            // Write a script whose interpreter is missing.
+            let script = directory.appendingPathComponent("script")
+            try Data("#!/no/such/interpreter\n".utf8).write(to: script)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+
+            // Run a copy, since a process that another test starts may still hold the script open for writing.
             let compiler = directory.appendingPathComponent("rayoc")
-            try Data("#!/no/such/interpreter\n".utf8).write(to: compiler)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: compiler.path)
+            try copyExecutable(script, to: compiler)
 
             // The system says that there is no such file, though the script itself is there.
             #expect(await rayoInThisProcess(["check", "a.rayo"], compiler: compiler) == CommandResult(

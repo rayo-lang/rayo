@@ -343,6 +343,22 @@ struct LentValueTests {
         }
     }
 
+    @Test(arguments: [
+        "if c { a } else { enemy(2) }",
+        "if c { if c { a } else { copy a } } else { enemy(2) }",
+        "unsafe { a }",
+    ])
+    func `a branch can't give up a value in a place that another branch only lends it`(value: String) throws {
+        // The branch's value goes to a local, or to what an operation takes as it begins.
+        for (start, end) in [("let h = if c { ", "\n    look(h, 1)"), ("_ = State.struck(if c { ", ")")] {
+            let body = "    \(start)(\(value)).hit } else { Hit(damage: 3) }\(end)"
+            #expect(try errors(inMain: body) == [
+                "4:\(start.count + 5): error[E0330]: can't move a value out of a place that a branch only lends; "
+                    + "write 'copy' before the place to take a copy",
+            ])
+        }
+    }
+
     @Test(arguments: ["copy a", "enemy(3)"])
     func `a value can be moved out where every branch gives one of its own`(value: String) throws {
         for taken in [".hit", ".end()"] {

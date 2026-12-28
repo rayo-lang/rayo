@@ -34,6 +34,9 @@ public struct BodyAccesses {
     /// Where the place that each reference names may lie, for each that some path gives a place.
     private var referentHolders: [LocalID: PlaceHolders] = [:]
 
+    /// The accesses that find each reference which lowering adds its place, one for each path that gives it one.
+    private var locatingAccesses: [LocalID: [Access]] = [:]
+
     /// The places that each reference which lowering adds may lead to, one for each path that gives it one, and none of
     /// them through another such reference.
     private var locatedPlaces: [LocalID: [ReachedPlace]] = [:]
@@ -106,6 +109,12 @@ public struct BodyAccesses {
         }
     }
 
+    /// The accesses that find `reference` its place, one for each path that gives it one. The place of each may lie in
+    /// what another reference names, which `forEachReached` would follow on; none for a reference of the source.
+    public func accesses(locating reference: borrowing LocalID) -> [Access] {
+        locatingAccesses[reference] ?? []
+    }
+
     /// The locals of the source, and the temporaries followed too, that a move through `reference`, a taken one, may
     /// take a value out of; none for any other reference. Any other temporary that holds a branch's value is left out,
     /// since no code uses it after the move.
@@ -167,6 +176,9 @@ public struct BodyAccesses {
 
                 // Keep the place itself where the reference only leads to it.
                 if access.kind == .locate {
+                    locatingAccesses[reference, default: []].append(access)
+
+                    // Follow it to where the place lies.
                     var located = locatedPlaces[reference, default: []]
                     forEachReached(by: place, at: access.range) { reached in
                         let found = reached.foundBy ?? id
