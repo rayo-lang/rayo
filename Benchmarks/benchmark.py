@@ -365,10 +365,11 @@ def programs(sizes):
     """Each program a benchmark compiles at each of `sizes`, in order of size within each kind. A straight line has five
     turns for each copy of a loop, chains of structs five structs, and a struct whose fields are read five fields, since
     a turn, a struct and a field are far smaller than a copy. A list has 25 failed parameters for each copy, since
-    recovering from one costs so little. A sum, a nest and a chain of borrows have a level for every two copies, which
-    keeps them within how deep the compiler lets code nest at the default sizes, so a nest of loops and calls has a loop
-    and a call for every four, and a nest of `when`s, each with an arm in it, has a `when`. A nest over arrays has a
-    loop for every eight copies, since checking it takes time and memory that grow with the square of its depth."""
+    recovering from one costs so little. A sum, a nest and a chain of borrows or assignments have a level for every two
+    copies, which keeps them within how deep the compiler lets code nest at the default sizes, so a nest of loops and
+    calls has a loop and a call for every four, and a nest of `when`s, each with an arm in it, has a `when`. A nest over
+    arrays has a loop for every eight copies, since checking it takes time and memory that grow with the square of its
+    depth."""
     made = [(f'loops-{size}', loops(size)) for size in sizes]
     made += [(f'ref-let-loops-{size}', ref_let_loops(size)) for size in sizes]
     made += [(f'straight-line-{5 * size}', straight_line(5 * size)) for size in sizes]
