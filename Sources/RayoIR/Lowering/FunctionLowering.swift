@@ -29,6 +29,8 @@ struct FunctionLowering: ~Copyable {
     var scopes: [Scope] = []
     /// The index in `scopes` of the scope that declares each reference so far.
     var referenceScopes: [LocalID: Int] = [:]
+    /// The parts that the blocks around the code being lowered hand on through each reference, the innermost last.
+    var handedOnParts: [LocalID: [HandedOnPart]] = [:]
 
     /// Lowers into `builder`, where `pointers` says what each call may do through pointers, and `types` holds the
     /// program's types.

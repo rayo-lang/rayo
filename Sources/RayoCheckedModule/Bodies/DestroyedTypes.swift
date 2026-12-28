@@ -23,7 +23,7 @@ struct DestroyedTypes: ~Copyable {
     /// is destroyed there.
     mutating func add(madeBy expression: borrowing CheckedExpr) {
         let isKept = if case .place(_, let use) = expression.kind {
-            use != .move
+            use != .move && use != .handOn
         } else {
             expression.lendsPlace
         }

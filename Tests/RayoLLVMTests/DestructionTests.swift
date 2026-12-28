@@ -160,6 +160,7 @@ struct `Destroying a statement's temporaries` {
         // `unsafe` around one expression makes no block of its own.
         ("print(unsafe makeTorch(1).id * 10)\nprint(100)", "10 1 100"),
         ("print((unsafe { makeTorch(1).id }) * 10)\nprint(100)", "10 1 100"),
+        ("print((unsafe makePair(1, 2).a).isLit())\nprint(100)", "true 2 1 100"),
         // Taking a part leaves the others.
         ("take(makePair(1, 2).a)\nprint(100)", "1 2 100"),
         ("let a = makePair(1, 2).b\nprint(a.id * 10)", "1 20 2"),
@@ -296,6 +297,70 @@ struct `Destroying a statement's temporaries` {
             """
         let body = "let kept = makePair(4, 5)\nfor n in 1...2 {\n\(statement)\nprint(100)\n}\nprint(kept.a.id * 10)"
         #expect(try printed(body, adding: more) == "\(expected) 40 5 4")
+    }
+
+    // Each path hands the part on: a branch that lends what it lies in lends the part too, and one that makes it gives
+    // the part up, before the rest goes with the block whose last expression reads the part.
+    @Test(arguments: [
+        ("(if n == 1 { (if n == 2 { kept } else { makePair(n, 7) }).a } else { kept.b }).id * 10",
+         "7 10 1 100 50 100"),
+        ("(if n > 0 { (if n == 1 { kept } else { makePair(n, 7) }).b } else { makeTorch(9) }).isLit()",
+         "true 100 2 true 7 100"),
+        // The arms of a 'when' are branches too.
+        ("(if n > 0 { (when side(n) { .left { makePair(n, 7) } .right { kept } }).b } else { kept.a }).id * 10",
+         "1 70 7 100 50 100"),
+        ("(when side(n) { .left { (if n == 1 { makePair(n, 7) } else { kept }).a } .right { kept.b } }).id * 10",
+         "7 10 1 100 50 100"),
+        // A part of a part goes on through each block, which ends the rest of what it lies in.
+        ("(if true { (if true { (if n < 2 { camp } else { makeCamp(n) }).pair } else { kept }).a } else { kept.b }).id",
+         "8 100 22 12 2 2 100"),
+        ("(if n > 0 { (unsafe { (if n < 2 { camp } else { makeCamp(n) }).pair }).a } else { kept.b }).id",
+         "8 100 22 12 2 2 100"),
+        ("(unsafe { (if n < 2 { kept } else { makePair(n, 7) }).b }).isLit()", "true 100 true 7 2 100"),
+        ("(if n > 0 { (unsafe (if n < 2 { camp } else { makeCamp(n) }).pair).a } else { kept.b }).id",
+         "8 100 22 12 2 2 100"),
+        ("(if n > 0 { if n > 0 { (if n == 1 { camp } else { makeCamp(n) }).pair } else { kept } } else { kept }).a.id",
+         "8 100 22 2 12 2 100"),
+    ])
+    func `gives the code after a block a part of what one path makes and another path lends`(
+        value: String,
+        expected: String,
+    ) throws {
+        let more = """
+            struct Camp(var pair: Pair, var row: [1 of Torch])
+            func makeCamp(_ n: Int) -> Camp { Camp(pair: makePair(n, n + 10), row: [makeTorch(n + 20)]) }
+            enum Side { case left, right }
+            func side(_ n: Int) -> Side { if n == 1 { .left } else { .right } }
+            """
+        let kept = "let kept = makePair(4, 5)\nlet camp = makeCamp(8)"
+        let body = "\(kept)\nfor n in 1...2 {\nprint(\(value))\nprint(100)\n}\nprint(camp.pair.a.id * 10)"
+        #expect(try printed(body, adding: more) == "\(expected) 80 28 18 8 5 4")
+    }
+
+    // The locals of the branch that makes the value go first, then the rest of the value, then the block's own locals.
+    @Test(arguments: [("", "9 7 8 10 1 100 8 40 100"), ("print(60)", "60 9 7 8 10 1 100 60 8 40 100")])
+    func `ends the rest of what one path makes with the block that gives a part of it`(
+        inner: String,
+        expected: String,
+    ) throws {
+        let body = """
+            let kept = makePair(4, 5)
+            for n in 1...2 {
+                print((unsafe {
+                    let h = makeTorch(8)
+                    _ = h.id
+                    unsafe {
+                        \(inner)
+                        (if n == 2 { kept } else {
+                            let g = makeTorch(9)
+                            makePair(g.id - 9 + n, 7)
+                        }).a
+                    }
+                }).id * 10)
+                print(100)
+            }
+            """
+        #expect(try printed(body) == "\(expected) 5 4")
     }
 
     @Test func `reads an operand before a 'deinit' that a later operand runs changes it`() throws {

@@ -246,6 +246,8 @@ private extension EndedPlaceChecker {
                 .lendForChange,
                 .borrow:
                 lend(place)
+            case .handOn:
+                handOn(place)
             case .copy, .move:
                 visit(place)
                 given.append(.value)
@@ -386,6 +388,16 @@ private extension EndedPlaceChecker {
             take(pointer)
             given.append(.place(copy place, endDepth: 0))
         }
+        visitIndices(of: place)
+    }
+
+    /// Checks what naming `place` runs, and gives what each branch that the place starts from gives. A part of a place
+    /// that a branch lends ends with the place, and a part of a value that one makes leaves the block as a value.
+    mutating func handOn(_ place: borrowing CheckedPlace) {
+        guard case .temporary(let value) = place.root else {
+            preconditionFailure("a block hands on only a part of what its own branches give")
+        }
+        give(value)
         visitIndices(of: place)
     }
 

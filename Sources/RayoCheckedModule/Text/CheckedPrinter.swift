@@ -302,6 +302,8 @@ public struct CheckedPrinter: ~Copyable {
             "borrowed"
         case .lendForChange:
             "lent for change"
+        case .handOn:
+            "handed on"
         }
     }
 

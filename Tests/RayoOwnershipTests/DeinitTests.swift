@@ -71,6 +71,21 @@ struct `A part of a value whose type declares a 'deinit'` {
         ])
     }
 
+    @Test func `can't leave a block that reads it, where only one path makes the value`() throws {
+        let source = """
+            func f(_ moth: &Moth, _ c: Bool) {
+                let n = (if c { (if c { moth } else { makeMoth() }).hit } else { moth.hit }).damage
+                show(n)
+            }
+            struct Moth(var hit: Hit) { deinit { show(hit.damage) } }
+            func makeMoth() -> Moth { Moth(hit: Hit(damage: 1)) }
+            """
+        #expect(try messages(in: source, called: "let m = makeMoth()\nf(&m, true)") == [
+            "error[E0334]: can't move 'hit' out, since the 'deinit' of 'Moth' needs the whole value; "
+                + "give the value it lies in a name first, and copy it from there",
+        ])
+    }
+
     @Test func `moves out in the type's own 'deinit', and not from a value inside it with another`() throws {
         // The field's own value moves out whole.
         let own = "struct Moth(var torch: Torch) { deinit { take(consume torch) } }"

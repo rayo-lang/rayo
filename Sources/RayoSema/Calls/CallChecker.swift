@@ -664,6 +664,13 @@ struct CallChecker {
         // A `consuming` method takes the value: a temporary's whole, or the place's, copied or moved out. The ownership
         // checks refuse a move where the place can't be moved from, as one that a branch lends can't.
         case .owned:
+            // An `unsafe` around a part of a call's result gives the part up no more than the part alone does.
+            if place.partOfTemporary?.liesInOwnedTemporary == true {
+                errors.report(.temporaryPartReceiver, at: place.range)
+                return nil
+            }
+
+            // Take the value from where it lies.
             if place.steps.isEmpty, case .temporary(let value) = place.root, !value.lendsPlace {
                 return .owned(value)
             }

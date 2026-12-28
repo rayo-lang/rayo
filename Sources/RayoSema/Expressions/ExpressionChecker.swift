@@ -740,15 +740,7 @@ struct ExpressionChecker {
     /// copy and leaves the place whole.
     private func root(_ expr: borrowing Expr) -> TypedPlace? {
         // A value that failed was reported.
-        guard let value = check(expr, at: .operand) else {
-            return nil
-        }
-
-        // An `unsafe` around a part of a temporary leaves the part where it lies.
-        if case .place(let place, .lend) = value.kind, place.liesInOwnedTemporary {
-            return (place, value.type)
-        }
-        return temporary(holding: value)
+        check(expr, at: .operand).flatMap { temporary(holding: $0) }
     }
 
     /// The temporary that holds `value`, as a place, or nil after reporting a value too large for the stack, where a

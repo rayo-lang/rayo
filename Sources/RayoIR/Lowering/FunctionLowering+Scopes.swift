@@ -103,12 +103,14 @@ extension FunctionLowering {
     /// Adds a temporary for a value of `type`, which the source writes at `range`, and has `compute` store the value
     /// there. `reference`, where given, is the one that will name the temporary or a part of it.
     ///
-    /// Where there is something to destroy in the value, the statement around it holds the temporary from then on, or
-    /// the scope that declares the reference does. So it is destroyed before the temporaries that `compute` makes. Only
-    /// some paths may give it a value, so its life starts where that scope begins.
+    /// Where there is something to destroy in the value, a scope holds the temporary from then on: the one that
+    /// declares the reference, or the one at index `scope`, or otherwise the statement around it. So it is destroyed
+    /// before the temporaries that `compute` makes. Only some paths may give it a value, so its life starts where that
+    /// scope begins.
     mutating func newTemporary(
         _ type: consuming RayoType,
         at range: consuming SourceLocation,
+        endingWith scope: consuming Int? = nil,
         namedBy reference: consuming LocalID? = nil,
         compute: (inout FunctionLowering, consuming Destination) -> Void,
     ) -> LocalID {
@@ -120,7 +122,7 @@ extension FunctionLowering {
         }
 
         // Start its life in its scope, and compute its value.
-        let scope = reference.map { scope(declaring: $0) } ?? innermostStatement
+        let scope = reference.map { self.scope(declaring: $0) } ?? scope ?? innermostStatement
         let temporary = builder.newTemporary(type, startingIn: scopes[scope].start)
         let place = Place(root: .local(temporary))
         compute(&self, Destination(copy place, at: copy range))
@@ -221,7 +223,7 @@ extension FunctionLowering {
     }
 
     /// The scope of the innermost statement around the code being lowered, by its index.
-    private var innermostStatement: Int {
+    var innermostStatement: Int {
         guard let index = scopes.lastIndex(where: { $0.kind == .statement }) else {
             preconditionFailure("a statement computes every value")
         }

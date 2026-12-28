@@ -22,7 +22,9 @@ extension FunctionLowering {
 
         // Any other value is one operation, whose operands are computed first. A reference is given where it lies.
         default:
-            if let destination, let reference {
+            if let destination, let reference, case .place(let place, .handOn) = expr.kind {
+                handOn(place, of: expr.type, at: expr.range, through: reference, into: destination)
+            } else if let destination, let reference {
                 refer(reference, at: destination, to: expr)
             } else if let destination {
                 builder.emit(taking(rvalue(of: expr)), into: destination, range: expr.range)
@@ -64,7 +66,10 @@ extension FunctionLowering {
         to expr: borrowing CheckedExpr,
     ) {
         // Find the place, and what the source has a reference of its own do with it.
+        let parts = handedOnParts[reference] ?? []
         let (place, borrow): (Place, AccessKind) = switch expr.kind {
+        case _ where !parts.isEmpty:
+            (self.place(ofPartsHandedOn: parts, in: expr, namedBy: reference), .read)
         case .place(let place, .borrow),
             .place(let place, .lend):
             (self.place(of: place, namedBy: reference), .read)
@@ -79,7 +84,7 @@ extension FunctionLowering {
         // Have the reference refer to it. One that lowering adds only leads the code after the branches to the place,
         // which that code then borrows, reads or moves out of itself.
         let kind = builder.isTemporaryReference(reference) ? .locate : borrow
-        refer(destination, to: place, of: expr.type, lent: kind, at: expr.range)
+        refer(destination, to: place, of: parts.first?.type ?? expr.type, lent: kind, at: expr.range)
     }
 
     /// The place that a call moves a value of `type` out of through `reference`, for a branch that consumes `place` at
@@ -143,6 +148,9 @@ extension FunctionLowering {
             case .copy,
                 .lend:
                 .read(self.place(of: place), at: expr.range)
+            // A part that a block hands on is found on the path that ran.
+            case .handOn:
+                .read(self.place(holding: expr), at: expr.range)
             case .move:
                 .move(self.place(of: place), at: expr.range)
             case .borrow:
@@ -175,8 +183,9 @@ extension FunctionLowering {
             .filledArray,
             .block(_, nil):
             .read(place(holding: expr), at: expr.range)
-        // So is a value to destroy that a block makes, which outlives the block's own temporaries.
-        case .block(_, let value?) where ownsValue(value):
+        // So is a value to destroy that a block makes, and one that only some of its paths make, which outlives the
+        // block's own temporaries.
+        case .block(_, let value?) where ownsValue(value) || expr.lendsPlace && expr.mayLieInTemporary:
             .read(place(holding: expr), at: expr.range)
         // The value of any other block is its operand, after its statements, so a place it ends in is read where the
         // operation that uses the block reads it.
@@ -212,7 +221,7 @@ extension FunctionLowering {
     }
 
     /// Lowers `step`, computing the index of an element it steps into where the IR can't write it.
-    private mutating func step(_ step: borrowing CheckedPlaceStep) -> PlaceStep {
+    mutating func step(_ step: borrowing CheckedPlaceStep) -> PlaceStep {
         switch step {
         case .field(let index, _, _, _):
             .field(index)
@@ -274,14 +283,15 @@ extension FunctionLowering {
 
     /// Computes `expr` into a new temporary, or, for an `if` or a match, has the branch that runs compute its value
     /// there, and returns the temporary. `reference`, where given, is the one that will name the temporary or a part
-    /// of it.
+    /// of it, and `scope`, where given instead, is the index of the scope that ends it.
     mutating func temporary(
         holding expr: borrowing CheckedExpr,
+        endingWith scope: consuming Int? = nil,
         namedBy reference: consuming LocalID? = nil,
     ) -> LocalID {
         // Make the temporary.
         let expr = copy expr
-        return newTemporary(expr.type, at: expr.range, namedBy: reference) { lowering, destination in
+        return newTemporary(expr.type, at: expr.range, endingWith: scope, namedBy: reference) { lowering, destination in
             // Each branch computes its value on its own path. Any other value is one operation.
             switch expr.kind {
             case .if, .match:
