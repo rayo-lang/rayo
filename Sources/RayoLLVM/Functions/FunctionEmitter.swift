@@ -188,6 +188,10 @@ struct FunctionEmitter {
         case .retire(let local) where local != returned:
             endLife(of: places[local.index], with: program.builder)
 
+        // The compiler refuses each program that has something to destroy.
+        case .destroy:
+            preconditionFailure("no value that is destroyed reaches the emitter")
+
         // The local the function returns lies in its caller's slot, whose life the caller marks. The end of an access
         // emits nothing, since an access is only its place's address, and a dependence only keeps an access live for
         // the ownership checks, as keeping a local in use only does for them. A drop runs no code, since no type has

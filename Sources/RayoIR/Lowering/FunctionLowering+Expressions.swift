@@ -24,10 +24,26 @@ extension FunctionLowering {
         default:
             if let destination, let reference {
                 refer(reference, at: destination, to: expr)
+            } else if let destination {
+                builder.emit(taking(rvalue(of: expr)), into: destination, range: expr.range)
+            } else if ownsValue(expr) {
+                // The statement destroys what it drops as it ends.
+                _ = temporary(holding: expr)
             } else {
-                let value = rvalue(of: expr)
-                builder.emit(destination == nil ? value : taking(value), into: destination, range: expr.range)
+                builder.emit(rvalue(of: expr), into: nil, range: expr.range)
             }
+        }
+    }
+
+    /// Whether `expr` gives a value of its own that has something to destroy, and not one that its place keeps.
+    private func ownsValue(_ expr: borrowing CheckedExpr) -> Bool {
+        guard types.needsDestroying(expr.type) else {
+            return false
+        }
+        return if case .place(_, let use) = expr.kind {
+            use == .move
+        } else {
+            true
         }
     }
 
@@ -247,7 +263,7 @@ extension FunctionLowering {
         }
 
         // Any other is found through a reference.
-        let lent = builder.newReference(to: expr.type, namedBy: reference)
+        let lent = newReference(to: expr.type, namedBy: reference)
         compute(expr, into: Destination(Place(root: .local(lent)), at: expr.range))
         return Place(root: .referent(of: lent))
     }
@@ -382,11 +398,12 @@ extension FunctionLowering {
         case .consume(let place):
             return .move(self.place(of: place), at: value.range)
         case .block(let statements, let result?):
+            openScope(.block)
             lower(statements)
-            return taken(result, readBeforeChanges: changesFollow)
+            return closeScope(giving: taken(result, readBeforeChanges: changesFollow), of: result)
         case .if where value.endsInConsume,
             .match where value.endsInConsume:
-            let reference = builder.newTakenReference(to: value.type)
+            let reference = newTakenReference(to: value.type)
             lowerBranches(of: value, into: Destination(Place(root: .local(reference)), at: value.range))
             return .move(Place(root: .referent(of: reference)), at: value.range)
         default:
@@ -418,8 +435,9 @@ extension FunctionLowering {
         _ otherwise: consuming CheckedBranch,
         into destination: consuming Destination?,
     ) {
-        // Compute the condition, and make the blocks of the two branches and of the join after them.
-        let conditionValue = operand(of: condition)
+        // Compute the condition, whose temporaries end before a branch runs, and make the blocks of the two branches
+        // and of the join after them.
+        let conditionValue = self.condition(condition)
         let thenBlock = builder.newBlock()
         let elseBlock = builder.newBlock()
         let join = builder.newBlock()
@@ -430,6 +448,13 @@ extension FunctionLowering {
         builder.end(with: .goto(join), continuingIn: elseBlock)
         lower(otherwise, into: destination)
         builder.end(with: .goto(join), continuingIn: join)
+    }
+
+    /// Lowers `condition`, which is a full statement of its own, to the operand that holds its value once its
+    /// temporaries have ended.
+    mutating func condition(_ condition: borrowing CheckedExpr) -> Operand {
+        openScope(.statement)
+        return closeScope(giving: operand(of: condition), of: condition)
     }
 
     /// Lowers `branch`'s statements in a scope of their own, then computes its value, where it gives one, into
@@ -515,8 +540,9 @@ extension FunctionLowering {
         of value: borrowing CheckedExpr,
         after statements: consuming [CheckedStmt]
     ) -> Operand {
+        openScope(.block)
         lower(statements)
-        return operand(of: value)
+        return closeScope(giving: operand(of: value), of: value)
     }
 
     /// Lowers `left && right` or `left || right` into branches, and returns an operand that holds the result: `left`

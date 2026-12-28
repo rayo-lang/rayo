@@ -1,8 +1,18 @@
 import RayoCheckedModule
 import RayoSource
 
-/// Code whose end ends what it holds: a block of statements, or code that keeps the subject of a match or a loop.
+/// Code whose end ends what it holds: a block of statements, or a full statement, which ends its temporaries.
 struct Scope {
+    enum Kind {
+        /// Statements whose locals end after the last of them, or code that keeps the subject of a match or a loop.
+        case block
+        /// A statement, or a part of one that ends its own temporaries, such as an `if`'s condition.
+        case statement
+    }
+
+    let kind: Kind
+    /// The block that the scope begins in, which every path through the scope has run.
+    let start: BlockID
     /// What the scope holds so far, in the order it came to hold it.
     var held: [HeldValue] = []
 }
@@ -14,14 +24,19 @@ enum HeldValue {
     case place(Place, at: SourceLocation)
     /// What a loop has left in the array it owns, which the source writes at the range. It is dropped then.
     case remaining(RemainingElements, at: SourceLocation)
+    /// A value that the scope owns, which is destroyed then where nothing took it.
+    case owned(Destruction)
 
-    /// The hidden local that holds the subject, or the address of the place it is.
-    var subject: LocalID {
+    /// The hidden local that holds a statement's subject, or the address of the place it is; nil for a value that the
+    /// scope only destroys.
+    var subject: LocalID? {
         switch self {
         case .place(let place, _):
             place.root.holder
         case .remaining(let elements, _):
             elements.array
+        case .owned:
+            nil
         }
     }
 }
