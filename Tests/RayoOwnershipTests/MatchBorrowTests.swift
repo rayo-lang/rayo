@@ -4,6 +4,7 @@ import Testing
 private let declarations = """
     enum Mode { case off, on(Int) }
     func reset(_ m: mutable &Mode) -> Bool { m = .off; return true }
+    func read(_ m: &Mode) {}
     func add(_ a: mutable &Int, _ b: &Int) { a += b }
     """
 
@@ -64,6 +65,57 @@ struct MatchBorrowTests {
             "4:10: note: borrowed here",
             "6:52: error[E0314]: 'b' can't be moved while 'b' is borrowed",
             "5:24: note: borrowed here",
+        ])
+    }
+
+    @Test(arguments: [
+        ".off {} .on {}",
+        ".on(x) where x > 0 { show(x) } .on(x) { show(x) } .off {}",
+    ])
+    func `a match that consumes a borrowed subject gets one error, with a note for each borrow`(
+        arms: borrowing String,
+    ) throws {
+        let body = """
+                let m = Mode.on(1)
+                ref let r = &m
+                ref let q = &m
+                when consume m { \(arms) }
+                read(r)
+                read(q)
+            """
+        #expect(try errors(inMain: body) == [
+            "5:10: error[E0314]: 'm' can't be moved while 'm' is borrowed",
+            "3:17: note: borrowed here",
+            "4:17: note: borrowed here",
+        ])
+    }
+
+    @Test func `an arm's own borrow is noted beside those of the other arms, in the order of the source`() throws {
+        let body = """
+                let m = Mode.on(1)
+                ref let r = &m
+                ref let q = &m
+                when consume m { .off { read(q) } .on { read(r) } }
+            """
+        #expect(try errors(inMain: body) == [
+            "5:10: error[E0314]: 'm' can't be moved while 'm' is borrowed",
+            "3:17: note: borrowed here",
+            "4:17: note: borrowed here",
+        ])
+    }
+
+    @Test func `two moves that the source writes apart get an error each`() throws {
+        let body = """
+                let m = Mode.on(1)
+                ref let r = &m
+                if true { _ = consume m } else { _ = consume m }
+                read(r)
+            """
+        #expect(try errors(inMain: body) == [
+            "4:19: error[E0314]: 'm' can't be moved while 'm' is borrowed",
+            "3:17: note: borrowed here",
+            "4:42: error[E0314]: 'm' can't be moved while 'm' is borrowed",
+            "3:17: note: borrowed here",
         ])
     }
 
