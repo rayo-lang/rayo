@@ -84,7 +84,9 @@ struct AccessConflicts {
             .declare,
             .retire,
             .exit,
-            .keepInUse:
+            .keepInUse,
+            .destroy,
+            .displace:
             break
         }
     }

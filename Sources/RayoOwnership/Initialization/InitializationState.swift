@@ -25,6 +25,11 @@ struct InitializationState: DataflowState {
         foundLocals = PersistentArray(Array(repeating: nil, count: body.locals.count))
     }
 
+    /// What `local` holds, and each place moved out of it.
+    subscript(local: LocalID) -> LocalState {
+        locals[local.index]
+    }
+
     func merged(with other: borrowing InitializationState) -> InitializationState {
         var merged = self
         merged.locals = locals.merged(with: other.locals) { $0.joined(with: $1) }
@@ -99,6 +104,19 @@ struct InitializationState: DataflowState {
             .retire(let local):
             locals[local.index] = .declared
             foundLocals[local.index] = nil
+
+        // A destruction takes the place's value, if it holds one, and so uses none that may be missing.
+        case .destroy(let destruction):
+            if let local = destruction.place.local {
+                change(local, in: accesses) { $0.destroy(destruction.place) }
+            }
+
+        // The temporary takes what the place holds, whatever that is. The store that follows sees the place as it was,
+        // so that a second value for a `let` is still an error. A place that no local holds always has a value.
+        case .displace(let place, let temporary):
+            locals[temporary.index] = place.local.map { local in
+                locals[local.index].value(of: place, takenInto: temporary)
+            } ?? .initialized
 
         // Reaching a place through an access and ending one use only the value that the access's beginning used, and
         // leaving the function uses none. Nor does keeping a local in use: another target's code may assign the local

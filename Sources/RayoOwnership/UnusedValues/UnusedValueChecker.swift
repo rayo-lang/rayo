@@ -119,6 +119,10 @@ enum UnusedValueChecker {
         guard !uses.values.reads(destination.place, in: accesses), !holders.includePointee else {
             return nil
         }
+        // A `deinit` that runs on the value around the place may read it there.
+        guard !uses.values.isReadByDeinit(destination.place, in: places) else {
+            return nil
+        }
         // Lowering reads each temporary it writes, and a statement uses its subject whether or not its code reads it.
         // So only a local that the source names leaves a value unread.
         guard let name = places.sourceName(of: destination.place) else {

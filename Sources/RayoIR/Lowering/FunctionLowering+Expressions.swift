@@ -18,19 +18,32 @@ extension FunctionLowering {
 
         // A block that exits in its statements never writes a result.
         case .block(let statements, let value):
-            lower(statements)
-            if let value {
-                compute(value, into: destination)
-            }
+            lowerBlock(statements, endingIn: value, into: destination)
 
         // Any other value is one operation, whose operands are computed first. A reference is given where it lies.
         default:
             if let destination, let reference {
                 refer(reference, at: destination, to: expr)
+            } else if let destination {
+                builder.emit(taking(rvalue(of: expr)), into: destination, range: expr.range)
+            } else if ownsValue(expr) {
+                // The statement destroys what it drops as it ends.
+                _ = temporary(holding: expr)
             } else {
-                let value = rvalue(of: expr)
-                builder.emit(destination == nil ? value : taking(value), into: destination, range: expr.range)
+                builder.emit(rvalue(of: expr), into: nil, range: expr.range)
             }
+        }
+    }
+
+    /// Whether `expr` gives a value of its own that has something to destroy, and not one that its place keeps.
+    private func ownsValue(_ expr: borrowing CheckedExpr) -> Bool {
+        guard types.needsDestroying(expr.type) else {
+            return false
+        }
+        return if case .place(_, let use) = expr.kind {
+            use == .move
+        } else {
+            true
         }
     }
 
@@ -85,7 +98,7 @@ extension FunctionLowering {
         }
 
         // Move the value out of the branch's local, to where the reference may still lead once the branch ends.
-        let temporary = Place(root: .local(builder.newTemporary(type, namedBy: copy reference)))
+        let temporary = Place(root: .local(newTemporary(type, at: copy range, namedBy: copy reference)))
         let destination = Destination(temporary, at: copy range)
         builder.emit(.operand(.move(consumed, at: copy range)), into: destination, range: range)
         return temporary
@@ -250,7 +263,7 @@ extension FunctionLowering {
         }
 
         // Any other is found through a reference.
-        let lent = builder.newReference(to: expr.type, namedBy: reference)
+        let lent = newReference(to: expr.type, namedBy: reference)
         compute(expr, into: Destination(Place(root: .local(lent)), at: expr.range))
         return Place(root: .referent(of: lent))
     }
@@ -263,7 +276,7 @@ extension FunctionLowering {
         namedBy reference: consuming LocalID? = nil,
     ) -> LocalID {
         // Make the temporary.
-        let temporary = builder.newTemporary(expr.type, namedBy: reference)
+        let temporary = newTemporary(expr.type, at: expr.range, namedBy: reference)
         let destination = Destination(Place(root: .local(temporary)), at: expr.range)
 
         // Each branch computes its value on its own path. Any other value is one operation.
@@ -386,11 +399,12 @@ extension FunctionLowering {
         case .consume(let place):
             return .move(self.place(of: place), at: value.range)
         case .block(let statements, let result?):
+            openScope(.block)
             lower(statements)
-            return taken(result, readBeforeChanges: changesFollow)
+            return closeScope(giving: taken(result, readBeforeChanges: changesFollow), of: result)
         case .if where value.endsInConsume,
             .match where value.endsInConsume:
-            let reference = builder.newTakenReference(to: value.type)
+            let reference = newTakenReference(to: value.type)
             lowerBranches(of: value, into: Destination(Place(root: .local(reference)), at: value.range))
             return .move(Place(root: .referent(of: reference)), at: value.range)
         default:
@@ -422,8 +436,9 @@ extension FunctionLowering {
         _ otherwise: consuming CheckedBranch,
         into destination: consuming Destination?,
     ) {
-        // Compute the condition, and make the blocks of the two branches and of the join after them.
-        let conditionValue = operand(of: condition)
+        // Compute the condition, whose temporaries end before a branch runs, and make the blocks of the two branches
+        // and of the join after them.
+        let conditionValue = self.condition(condition)
         let thenBlock = builder.newBlock()
         let elseBlock = builder.newBlock()
         let join = builder.newBlock()
@@ -436,16 +451,38 @@ extension FunctionLowering {
         builder.end(with: .goto(join), continuingIn: join)
     }
 
-    /// Lowers `branch`'s statements, then computes its value, where it gives one, into `destination`.
-    mutating func lower(_ branch: borrowing CheckedBranch, into destination: consuming Destination?) {
-        // Run its statements.
-        lower(branch.statements)
+    /// Lowers `condition`, which is a full statement of its own, to the operand that holds its value once its
+    /// temporaries have ended.
+    mutating func condition(_ condition: borrowing CheckedExpr) -> Operand {
+        openScope(.statement)
+        return closeScope(giving: operand(of: condition), of: condition)
+    }
 
-        // A branch that gives no value computes none.
-        guard let value = branch.value else {
-            return
+    /// Lowers `branch`'s statements in a scope of their own, then computes its value, where it gives one, into
+    /// `destination`.
+    mutating func lower(_ branch: borrowing CheckedBranch, into destination: consuming Destination?) {
+        lowerBlock(branch.statements, endingIn: branch.value, into: destination)
+    }
+
+    /// Lowers `statements` in a scope of their own, then computes `value`, where the block ends in one, into
+    /// `destination`.
+    private mutating func lowerBlock(
+        _ statements: borrowing [CheckedStmt],
+        endingIn value: borrowing CheckedExpr?,
+        into destination: consuming Destination?,
+    ) {
+        openScope(.block)
+        lower(copy statements)
+
+        // The block may end in no value. One that it drops is a statement of its own.
+        if let value = copy value {
+            if destination == nil {
+                inScope(.statement) { $0.compute(value, into: nil) }
+            } else {
+                compute(value, into: destination)
+            }
         }
-        compute(value, into: destination)
+        closeScope()
     }
 
     /// Lowers `exprs`, evaluated left to right, to the operands that hold their values, for an operation that takes
@@ -503,7 +540,7 @@ extension FunctionLowering {
         guard operand.place != nil else {
             return operand
         }
-        let temporary = Place(root: .local(builder.newTemporary(type)))
+        let temporary = Place(root: .local(newTemporary(type, at: copy range)))
         builder.emit(.operand(taking(operand)), into: Destination(temporary, at: copy range), range: copy range)
         return .read(temporary, at: range)
     }
@@ -523,8 +560,9 @@ extension FunctionLowering {
         of value: borrowing CheckedExpr,
         after statements: consuming [CheckedStmt]
     ) -> Operand {
+        openScope(.block)
         lower(statements)
-        return operand(of: value)
+        return closeScope(giving: operand(of: value), of: value)
     }
 
     /// Lowers `left && right` or `left || right` into branches, and returns an operand that holds the result: `left`

@@ -79,6 +79,10 @@ struct ModuleEmitter: ~Copyable {
         let callTargets = Dictionary(uniqueKeysWithValues: program.functions.ids.map {
             ($0, target(of: $0, in: program, using: lowering, runtimeDeclarations: runtimeDeclarations))
         })
+        let destroyFunctions = DestroyFunctions(for: program)
+        let destroyTargets = Dictionary(uniqueKeysWithValues: destroyFunctions.bodies.map { type, _ in
+            (type, declareDestroyFunction(for: type, using: lowering))
+        })
 
         // Emit the bodies once every function is declared, so a body can call a function that comes after it.
         for (id, body) in program.definedFunctions {
@@ -97,12 +101,69 @@ struct ModuleEmitter: ~Copyable {
                 of: program.functions[id],
                 into: declared,
                 callTargets: callTargets,
+                destroyFunctions: destroyTargets,
                 types: lowering.types,
                 runtimeDeclarations: runtimeDeclarations,
                 in: self
             )
             emitter.emit(in: self)
         }
+
+        // The functions that destroy values call each other, and the program's `deinit`s.
+        emit(
+            destroyFunctions,
+            into: destroyTargets,
+            callTargets: callTargets,
+            types: lowering.types,
+            runtimeDeclarations: runtimeDeclarations,
+        )
+    }
+
+    /// Emits the body of each of `functions` into the function that the module declares for its type, one of `targets`,
+    /// as `emit(_:)` does the bodies of the program.
+    private func emit(
+        _ functions: borrowing DestroyFunctions,
+        into targets: borrowing [RayoType: DeclaredFunction],
+        callTargets: borrowing [FunctionID: CallTarget],
+        types: borrowing LLVMTypes,
+        runtimeDeclarations: borrowing RuntimeDeclarations,
+    ) {
+        for (type, body) in functions.bodies {
+            guard let declared = targets[type] else {
+                preconditionFailure("each function that destroys a value is declared above")
+            }
+            var emitter = FunctionEmitter(
+                body: body,
+                of: functions.declaration(destroying: type),
+                into: declared,
+                callTargets: copy callTargets,
+                destroyFunctions: copy targets,
+                types: copy types,
+                runtimeDeclarations: copy runtimeDeclarations,
+                in: self
+            )
+            emitter.emit(in: self)
+        }
+    }
+
+    /// Declares the function that destroys a value of `type` where it lies, by a symbol that is the type's own.
+    private func declareDestroyFunction(
+        for type: borrowing RayoType,
+        using lowering: borrowing SignatureLowering,
+    ) -> DeclaredFunction {
+        let signature = lowering.lower(
+            [DestroyFunctions.parameter(for: copy type)],
+            returning: .void,
+            keepingAddresses: false,
+            in: context,
+        )
+        let function = module.addFunction(
+            named: Mangler.symbol(destroying: type),
+            type: signature.type,
+            attributes: functionAttributes,
+            parameterAttributes: signature.parameterAttributes,
+        )
+        return DeclaredFunction(function: function, signature: signature)
     }
 
     /// What a call of the function `id` reaches: a function the module declares for it, or, for a primary

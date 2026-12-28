@@ -17,6 +17,29 @@ struct BodyEffects {
 
     /// The effects of `body`, and the orders of its blocks.
     init(_ body: borrowing IRBody) {
+        self.init(
+            body,
+            ofStatement: { $0.appendEffects(to: &$1) },
+            ofTerminator: { $0.appendEffects(to: &$1) },
+        )
+    }
+
+    /// The effects of `body` that `isKept` keeps, for an analysis that nothing else in the body concerns, and the
+    /// orders of its blocks.
+    init(_ body: borrowing IRBody, keeping isKept: (Effect) -> Bool) {
+        self.init(
+            body,
+            ofStatement: { $1 += $0.effects.filter(isKept) },
+            ofTerminator: { $1 += $0.effects.filter(isKept) },
+        )
+    }
+
+    /// The effects of `body` that `ofStatement` and `ofTerminator` append for each statement and terminator in turn.
+    private init(
+        _ body: borrowing IRBody,
+        ofStatement appendEffects: (borrowing Statement, inout [Effect]) -> Void,
+        ofTerminator appendTerminatorEffects: (borrowing Terminator, inout [Effect]) -> Void,
+    ) {
         var effects: [Effect] = []
         var crossingStarts: [Int] = []
         var blockStarts: [Int] = []
@@ -24,10 +47,10 @@ struct BodyEffects {
             blockStarts.append(crossingStarts.count)
             for statement in block.statements {
                 crossingStarts.append(effects.count)
-                statement.appendEffects(to: &effects)
+                appendEffects(statement, &effects)
             }
             crossingStarts.append(effects.count)
-            block.terminator.appendEffects(to: &effects)
+            appendTerminatorEffects(block.terminator, &effects)
         }
 
         // The end of the last crossing closes the last block, as the start of the next one closes each other block.
