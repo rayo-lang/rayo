@@ -30,6 +30,8 @@ If `GLOSSARY.md` or `docs/adr/` doesn't exist, **proceed silently**. Don't flag 
 │   ├── guide/
 │   │   ├── 01-basics.md                   ← the numbered guide chapters
 │   │   └── …
+│   ├── releases/
+│   │   └── v0.N.md                        ← what each released version added
 │   ├── spec/
 │   │   ├── 01-values-and-ownership.md     ← a numbered spec chapter
 │   │   ├── 02-views-and-dependencies.md   ← a chapter's landing page

@@ -5,7 +5,7 @@ Rayo is a general-purpose systems programming language. It gives the same contro
 Game development is one of Rayo's priorities: engines and gameplay code, of the kind written in C++ today and shipped on consoles.
 
 > [!NOTE]
-> **Rayo is in design.** The language is changing. The [language spec](#read-the-spec) describes the whole language, the [toolchain](TOOLCHAIN.md) builds it a version at a time, and the [roadmap](ROADMAP.md) says which features each version builds. This is a good time to question the design and to help build the compiler: see [Contribute](#contribute).
+> **Rayo is in design.** The language is changing. The [language spec](#read-the-spec) describes the whole language, the [toolchain](TOOLCHAIN.md) builds it a version at a time, and the [roadmap](ROADMAP.md) says which features come next. This is a good time to question the design and to help build the compiler: see [Contribute](#contribute).
 
 Source files use the `.rayo` extension.
 
@@ -91,6 +91,7 @@ The spec starts with an [Introduction](docs/spec/introduction.md), then has one 
 | [`docs/guide/`](docs/guide/) | The guide, which teaches the language chapter by chapter |
 | [`docs/spec/`](docs/spec/) | The complete language specification |
 | [`docs/validation/`](docs/validation/) | The safety argument and hard cases used to check the design |
+| [`docs/releases/`](docs/releases/) | The release notes, a file for each version |
 | [`docs/toolchain/`](docs/toolchain/) | How `rayoc` names what it writes, such as each function's [symbol](docs/toolchain/symbols.md) |
 | [`docs/`](docs/) | [Why Rayo](docs/why-rayo.md), and the [agent docs](docs/agents/) the project rules point to |
 | [`GLOSSARY.md`](GLOSSARY.md) | The spec's terms, each with a one-sentence description and a link to its definition |

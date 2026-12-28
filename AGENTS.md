@@ -24,7 +24,7 @@ GitHub Issues on `rayo-lang/rayo` (public); pass `-R rayo-lang/rayo` to `gh`. Se
 
 ### Roadmap
 
-`ROADMAP.md` gives each version's feature set, and says what the list holds and how a version is done. Read it before you choose or scope work, or edit it. A pull request that finishes a feature leaves the roadmap as it is. The README's `[!NOTE]` names no features and points to the roadmap for them, because a list of features in the README would churn with every change.
+`ROADMAP.md` gives the feature set of the version being built and the path after it, and says what a feature set holds and how a version is done. Read it before you choose or scope work, or edit it. A pull request that finishes a feature leaves the roadmap as it is. The pull request that releases a version moves its section to that version's release notes, `docs/releases/v0.N.md`, so the roadmap holds only what is ahead. The README's `[!NOTE]` names no features and points to the roadmap for them, because a list of features in the README would churn with every change.
 
 ### Triage labels
 
