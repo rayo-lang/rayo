@@ -148,17 +148,17 @@ struct EnumTests {
     }
 
     @Test(arguments: [
-        // The bracket left open takes the arm's brace, and the arm's body takes that of the `when`.
-        (".a { 1 ( }", [ErrorCode.unendedStatement(found: .token("(")), .missingExpression(found: .token("let"))]),
-        (".a { let x 5 + g(1 }", [.unendedStatement(found: .token("5")), .missingExpression(found: .token("let"))]),
-        ("else { 1 ( }", [.unendedStatement(found: .token("(")), .unclosedBlock(found: .token("let"))]),
+        (".a { 1 ( }", ErrorCode.unendedStatement(found: .token("("))),
+        (".a { let x 5 + g(1 }", .unendedStatement(found: .token("5"))),
+        (".a { [1 }", .unclosedArrayLiteral(found: .token("}"))),
+        ("else { 1 ( }", .unendedStatement(found: .token("("))),
     ])
-    func `an arm whose body runs past its 'when' ends the 'when' at the next statement`(
+    func `an arm's body ends at its own brace, though a bracket inside it is never closed`(
         arm: String,
-        expected: [ErrorCode],
+        expected: ErrorCode,
     ) {
-        let source = "func f() {\n    when m {\n        \(arm)\n    }\n    let y = 1\n}\nfunc g() {\n    copy\n}"
-        #expect(parseSource(source).diagnostics.map(\.code) == expected + [.missingCopiedName(found: .newline)])
+        let source = "func f() {\n    when m {\n        \(arm)\n    }\n    let y = 1\n    copy\n}"
+        #expect(parseSource(source).diagnostics.map(\.code) == [expected, .missingCopiedName(found: .newline)])
     }
 
     @Test func `a declaration's keyword used as a label ends no function`() {

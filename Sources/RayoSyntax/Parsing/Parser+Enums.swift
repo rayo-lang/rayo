@@ -119,20 +119,16 @@ extension Parser {
     /// Skips the rest of a case that failed, whose first token is at `start`, up to the comma before the next case.
     /// Where nothing closes its payload, no comma can be told to be outside it, so the rest of the line is skipped.
     private mutating func skipFailedCase(openedSince start: borrowing Int) {
-        // Outside a payload, the next comma starts another case.
-        let open = bracketsLeftOpen(since: start)
-        guard !open.isEmpty else {
-            recover(upTo: [.comma])
+        // A case goes on past its name only in its payload, whose `(` comes right after the name.
+        let payload = start + 1
+        guard payload >= position || closers[payload] != nil else {
+            recover()
             return
         }
 
-        // Inside one, only a comma past its closing parenthesis does. The outermost bracket left open after the
-        // payload's `(`, or the current token where there is none, is in the payload itself.
-        if closingParentheses[open.dropFirst().first ?? position] != nil {
-            recover(upTo: [.comma], insideBrackets: open.count)
-        } else {
-            recover()
-        }
+        // Outside the payload, the next comma starts another case.
+        leaveBrackets(openedSince: start)
+        recover(upTo: [.comma])
     }
 
     private mutating func parsePayload() throws(ParseFailure) -> [LabeledType] {

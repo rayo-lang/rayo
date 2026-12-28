@@ -3,7 +3,7 @@ struct ClosingBraces: ~Copyable {
     private var closing: [Int?]
     private var open: [Int] = []
 
-    /// Whether a keyword after the last token is a name: a label after a `(` or a `,`, or a member after a `.`.
+    /// Whether a keyword after the last token is a name.
     private var isAtName = false
     /// Whether the header of a function or a `deinit` is being read, so the next `{` opens its body.
     private var isInHeader = false
@@ -33,15 +33,16 @@ struct ClosingBraces: ~Copyable {
     private mutating func read(_ token: borrowing Token, at index: borrowing Int) {
         // Tell the next token whether it may be a name.
         let isName = isAtName
-        isAtName = token.isPunct(.lparen) || token.isPunct(.comma) || token.isPunct(.dot)
+        isAtName = if case .punct(let punct) = token.kind {
+            punct.precedesName
+        } else {
+            false
+        }
 
         // Take in what the token opens, closes or declares.
         switch token.kind {
         // A declaration stands in no function, so a function before it that is still open is never closed.
-        case .keyword(.func) where !isName,
-            .keyword(.deinit) where !isName,
-            .keyword(.struct) where !isName,
-            .keyword(.enum) where !isName:
+        case .keyword(let keyword) where keyword.declaresFunctionOrType && !isName:
             if let body, closing[body] == nil {
                 leaveOpen(body..<index)
             }

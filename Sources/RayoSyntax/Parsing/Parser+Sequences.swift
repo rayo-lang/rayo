@@ -93,13 +93,12 @@ extension Parser {
     /// Skips a malformed parameter or field up to the next comma or closing parenthesis.
     /// If the closing parenthesis is missing, the opening brace can start the declaration's body.
     private mutating func skipFailedItem(openedSince start: borrowing Int) {
-        // The item's outermost open bracket, or the current token where it left none open, is in the list itself.
-        let open = bracketsLeftOpen(since: start)
-        let listClosesAhead = closingParentheses[open.first ?? position] != nil
+        // Get back to the list itself.
+        leaveBrackets(openedSince: start)
 
         // Skip to the end of the item.
-        let stops: [Punct] = listClosesAhead ? [.comma, .rparen] : [.comma, .rparen, .lbrace]
-        recover(upTo: stops, insideBrackets: open.count)
+        let listClosesAhead = closingParentheses[position] != nil
+        recover(upTo: listClosesAhead ? [.comma, .rparen] : [.comma, .rparen, .lbrace])
     }
 
     /// Skips the rest of a declaration's header that failed, up to the `{` of a body. Where a `)` at this level comes
@@ -121,24 +120,33 @@ extension Parser {
     }
 
     /// Skips the rest of an item that failed, up to the newline or `;` that ends it, the `}` after it, the end of the
-    /// file, or one of `stops` or `keywords` outside the item's brackets. `open` counts those it opened before it
-    /// failed.
+    /// file, or one of `stops` or `keywords`, none of them inside a bracket that opens on the way.
     mutating func recover(
         upTo stops: borrowing [Punct] = [],
         orBefore keywords: borrowing [Keyword] = [],
-        insideBrackets open: consuming Int = 0,
     ) {
-        var depth = open
-        while !reachedEof {
-            // Outside the item's brackets, the end of its statement or one of the tokens to stop at ends it.
-            let isAtStop = stops.contains(where: current.isPunct) || keywords.contains(where: current.isKeyword)
-            if depth == 0, atStatementEnd || isAtStop {
+        while !atStatementEnd {
+            // One of the tokens to stop at ends the item.
+            if stops.contains(where: current.isPunct) || keywords.contains(where: current.isKeyword) {
                 return
             }
+            skipTokenOrBrackets()
+        }
+    }
 
-            // Every other token is skipped, a bracket with all it holds, and a stray closer on its own.
-            depth = current.bracketDepth(from: depth)
-            advance()
+    /// Moves past the current token, and where it opens a bracket that is closed, past all that the bracket holds.
+    mutating func skipTokenOrBrackets() {
+        advance(past: closers[position] ?? position)
+    }
+
+    /// Moves past the end of the outermost bracket that the tokens from the one at `start` opened and that closes at
+    /// the current token or after it. One that is never closed holds nothing, so the parser is already outside it.
+    mutating func leaveBrackets(openedSince start: borrowing Int) {
+        for index in start..<position {
+            if let closer = closers[index], closer >= position {
+                advance(past: closer)
+                return
+            }
         }
     }
 }
