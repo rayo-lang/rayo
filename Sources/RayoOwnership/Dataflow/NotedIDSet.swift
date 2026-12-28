@@ -17,19 +17,15 @@ struct NotedIDSet<ID: IndexedID>: Equatable {
     }
 
     mutating func insert(_ id: borrowing ID) {
-        guard !ids.contains(id) else {
-            return
+        if ids.insert(id) {
+            notes?.append(copy id)
         }
-        ids.insert(id)
-        notes?.append(copy id)
     }
 
     mutating func remove(_ id: borrowing ID) {
-        guard ids.contains(id) else {
-            return
+        if ids.remove(id) {
+            notes?.append(copy id)
         }
-        ids.remove(id)
-        notes?.append(copy id)
     }
 
     /// The IDs that this set or `other`, a set of the same function's IDs, holds, as a set that notes no changes.
@@ -45,9 +41,12 @@ struct NotedIDSet<ID: IndexedID>: Equatable {
     /// The IDs, in increasing order, that the set holds now and didn't after its first `seen` changes, or the other way
     /// round. Counts the changes since then into `seen`.
     func changes(after seen: inout Int) -> [ID] {
-        // Most points change one ID at most.
-        let new = (notes ?? [])[seen...]
-        seen += new.count
+        // Most effects change nothing, and most others one ID.
+        guard let notes, seen < notes.count else {
+            return []
+        }
+        let new = notes[seen...]
+        seen = notes.count
         guard new.count > 1 else {
             return Array(new)
         }
