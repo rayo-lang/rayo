@@ -349,12 +349,29 @@ struct WhenChecker: ~Copyable {
         }
 
         // The tests leave a value that moves out of a place where it lies.
-        if case .typed(let owned) = value, case .consume(let place) = owned.kind, !place.liesInTemporary {
+        if let (owned, place) = placeMove(in: value), !place.liesInTemporary {
             return subject(moving: owned, outOf: place)
         }
 
         // Hold what any other gives: a value, or a reference to a place the match borrows.
         return holder.subject(giving: value).map { Subject(held: $0, source: .held) }
+    }
+
+    /// The `consume` that `value` is, alone or inside `unsafe` blocks that run no statements, and the place it moves
+    /// the value out of. Nil for any other value.
+    private func placeMove(in value: borrowing CheckedValue) -> (owned: CheckedExpr, place: CheckedPlace)? {
+        switch copy value {
+        case .typed(let owned):
+            if case .consume(let place) = owned.kind {
+                (owned, place)
+            } else {
+                nil
+            }
+        case .waiting(.block(let block)) where block.statements.isEmpty:
+            placeMove(in: block.value).map { (block.block(giving: $0.owned), $0.place) }
+        case .waiting:
+            nil
+        }
     }
 
     /// The subject of a match that takes `owned`, which moves out of `place`. The value stays there while the arms are

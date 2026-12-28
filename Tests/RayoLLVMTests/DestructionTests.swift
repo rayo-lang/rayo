@@ -435,15 +435,18 @@ struct `Destroying an enum that declares a 'deinit'` {
         value: String,
         expected: String,
     ) throws {
-        let more = lamp(deinit: """
-            when consume self {
-                .lit(t) { print(t.id * 10) }
-                .dual(a, _) { print(a.id * 10) }
-                .dark { print(70) }
-            }
-            print(50)
-            """)
-        #expect(try printed("_ = \(value)", adding: more) == expected)
+        // An `unsafe` around the subject changes nothing.
+        for subject in ["consume self", "unsafe consume self", "(unsafe { consume self })"] {
+            let more = lamp(deinit: """
+                when \(subject) {
+                    .lit(t) { print(t.id * 10) }
+                    .dual(a, _) { print(a.id * 10) }
+                    .dark { print(70) }
+                }
+                print(50)
+                """)
+            #expect(try printed("_ = \(value)", adding: more) == expected)
+        }
     }
 
     @Test(arguments: [("lit(1)", "60 1"), ("lit(9)", "90 9"), ("dual(1, 2)", "60 2 1"), ("dual(9, 2)", "9 60 2")])
