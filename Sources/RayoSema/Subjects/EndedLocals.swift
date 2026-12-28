@@ -76,7 +76,7 @@ struct EndedLocals {
 
         // Each arm's body sees the names that its patterns give.
         return match.arms.contains { arm in
-            let names = arm.test.alternatives.flatMap(\.bodyNames)
+            let names = arm.test.alternatives.flatMap(\.entry)
             return ended.endingBlock(after: names).containsPlace(lentBy: arm.body)
         }
     }

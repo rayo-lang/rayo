@@ -18,10 +18,7 @@ extension FunctionLowering {
 
         // A block that exits in its statements never writes a result.
         case .block(let statements, let value):
-            lower(statements)
-            if let value {
-                compute(value, into: destination)
-            }
+            lowerBlock(statements, endingIn: value, into: destination)
 
         // Any other value is one operation, whose operands are computed first. A reference is given where it lies.
         default:
@@ -85,10 +82,10 @@ extension FunctionLowering {
         }
 
         // Move the value out of the branch's local, to where the reference may still lead once the branch ends.
-        let temporary = Place(root: .local(builder.newTemporary(type, namedBy: copy reference)))
-        let destination = Destination(temporary, at: copy range)
-        builder.emit(.operand(.move(consumed, at: copy range)), into: destination, range: range)
-        return temporary
+        let temporary = newTemporary(type, at: copy range, namedBy: copy reference) { [range = copy range] in
+            $0.builder.emit(.operand(.move(consumed, at: range)), into: $1, range: range)
+        }
+        return Place(root: .local(temporary))
     }
 
     /// Stores in `reference` the address of `place`, which holds a value of `type` and which the source names at
@@ -263,17 +260,16 @@ extension FunctionLowering {
         namedBy reference: consuming LocalID? = nil,
     ) -> LocalID {
         // Make the temporary.
-        let temporary = builder.newTemporary(expr.type, namedBy: reference)
-        let destination = Destination(Place(root: .local(temporary)), at: expr.range)
-
-        // Each branch computes its value on its own path. Any other value is one operation.
-        switch expr.kind {
-        case .if, .match:
-            lowerBranches(of: expr, into: destination)
-        default:
-            compute(expr, into: destination)
+        let expr = copy expr
+        return newTemporary(expr.type, at: expr.range, namedBy: reference) { lowering, destination in
+            // Each branch computes its value on its own path. Any other value is one operation.
+            switch expr.kind {
+            case .if, .match:
+                lowering.lowerBranches(of: expr, into: destination)
+            default:
+                lowering.compute(expr, into: destination)
+            }
         }
-        return temporary
     }
 
     /// Lowers `expr` to the operation that computes its value, computing its operands first.
@@ -436,16 +432,27 @@ extension FunctionLowering {
         builder.end(with: .goto(join), continuingIn: join)
     }
 
-    /// Lowers `branch`'s statements, then computes its value, where it gives one, into `destination`.
+    /// Lowers `branch`'s statements in a scope of their own, then computes its value, where it gives one, into
+    /// `destination`.
     mutating func lower(_ branch: borrowing CheckedBranch, into destination: consuming Destination?) {
-        // Run its statements.
-        lower(branch.statements)
+        lowerBlock(branch.statements, endingIn: branch.value, into: destination)
+    }
 
-        // A branch that gives no value computes none.
-        guard let value = branch.value else {
-            return
+    /// Lowers `statements` in a scope of their own, then computes `value`, where the block ends in one, into
+    /// `destination`.
+    private mutating func lowerBlock(
+        _ statements: borrowing [CheckedStmt],
+        endingIn value: borrowing CheckedExpr?,
+        into destination: consuming Destination?,
+    ) {
+        openScope()
+        lower(copy statements)
+
+        // The block may end in no value.
+        if let value = copy value {
+            compute(value, into: destination)
         }
-        compute(value, into: destination)
+        closeScope()
     }
 
     /// Lowers `exprs`, evaluated left to right, to the operands that hold their values, for an operation that takes
@@ -503,9 +510,11 @@ extension FunctionLowering {
         guard operand.place != nil else {
             return operand
         }
-        let temporary = Place(root: .local(builder.newTemporary(type)))
-        builder.emit(.operand(taking(operand)), into: Destination(temporary, at: copy range), range: copy range)
-        return .read(temporary, at: range)
+        let value = Rvalue.operand(taking(operand))
+        let temporary = newTemporary(type, at: copy range) { [range = copy range] in
+            $0.builder.emit(value, into: $1, range: range)
+        }
+        return .read(Place(root: .local(temporary)), at: range)
     }
 
     /// For each of `flags`, whether any flag after it is true.

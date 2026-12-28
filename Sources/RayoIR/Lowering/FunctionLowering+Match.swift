@@ -105,7 +105,7 @@ extension FunctionLowering {
         // Run each arm from its rows' blocks.
         for ((arm, entries), choice) in zip(zip(copy arms, entries), choices) {
             enter(arm, from: entries, noting: choice, otherwise: failed, on: subject)
-            lower(arm.body, into: exit.destination)
+            lowerBody(of: arm, into: exit.destination)
             builder.end(with: .goto(exit.join))
         }
 
@@ -113,6 +113,14 @@ extension FunctionLowering {
         if !isLast {
             builder.resume(in: failed)
         }
+    }
+
+    /// Lowers the body of `arm`, computing its value into `destination` as `compute(_:into:)` does. The names that the
+    /// arm's row gave the body end after it.
+    private mutating func lowerBody(of arm: borrowing MatchArm, into destination: consuming Destination?) {
+        openScope()
+        lower(arm.body, into: destination)
+        closeScope()
     }
 
     /// Goes on from `entries`, the blocks of the rows of `arm`, in one block where the arm's body can run. That
@@ -126,9 +134,8 @@ extension FunctionLowering {
         on subject: borrowing MatchSubject,
     ) {
         // Without a guard, the row alone selects the arm.
-        let bodyNames = arm.rows.map(\.bodyNames)
         guard let condition = arm.condition else {
-            declare(bodyNames, in: entries)
+            inEach(of: entries, reaching: arm.rows) { $0.takeParts(for: $1) }
             return
         }
 
@@ -136,7 +143,7 @@ extension FunctionLowering {
         if let choice {
             note(entries, in: choice, at: subject.range)
         }
-        declare(arm.rows.map(\.guardNames), in: entries)
+        inEach(of: entries, reaching: arm.rows) { $0.lower($1.guardNames) }
         let holds = value(ofGuard: condition, on: subject)
         let selected = builder.newBlock()
         builder.end(with: .branch(holds, then: selected, otherwise: copy failed))
@@ -144,10 +151,10 @@ extension FunctionLowering {
 
         // Declare the body's names, which go by the row where there are several.
         guard let choice else {
-            lower(bodyNames[0])
+            takeParts(for: arm.rows[0])
             return
         }
-        let blocks = bodyNames.map { _ in builder.newBlock() }
+        let blocks = arm.rows.map { _ in builder.newBlock() }
         let targets = blocks.dropLast().enumerated().map { SwitchTarget(value: Int128($0), block: $1) }
         let row = Operand.read(Place(root: .local(choice)), at: subject.range)
         select(
@@ -155,7 +162,7 @@ extension FunctionLowering {
             among: targets,
             otherwise: blocks[blocks.count - 1],
         )
-        declare(bodyNames, in: blocks)
+        inEach(of: blocks, reaching: arm.rows) { $0.takeParts(for: $1) }
     }
 
     /// Stores in `choice`, at the start of each of `entries`, the index of the row that the block belongs to.
@@ -171,23 +178,35 @@ extension FunctionLowering {
         }
     }
 
-    /// Declares the names of each row, `names`, in its block, one of `blocks`, and goes on in one block after them all.
-    private mutating func declare(_ names: borrowing [[CheckedStmt]], in blocks: borrowing [BlockID]) {
+    /// Has `declare` declare names of each of `rows` in the block that the row reaches, one of `blocks`, and goes on in
+    /// one block after them all.
+    private mutating func inEach(
+        of blocks: borrowing [BlockID],
+        reaching rows: borrowing [MatchArm.Row],
+        _ declare: (inout FunctionLowering, MatchArm.Row) -> Void,
+    ) {
         // A single row goes on in its own block.
         guard blocks.count > 1 else {
             builder.resume(in: blocks[0])
-            lower(names[0])
+            declare(&self, rows[0])
             return
         }
 
         // Several meet in a new one.
         let shared = builder.newBlock()
-        for (names, block) in zip(copy names, copy blocks) {
+        for (row, block) in zip(copy rows, copy blocks) {
             builder.resume(in: block)
-            lower(names)
+            declare(&self, row)
             builder.end(with: .goto(shared))
         }
         builder.resume(in: shared)
+    }
+
+    /// Declares the names that `row` gives its arm's body, whose parts a consumed subject gives up from the hidden
+    /// local that it moves to first.
+    private mutating func takeParts(for row: borrowing MatchArm.Row) {
+        lower(row.owner.map { [$0] } ?? [])
+        lower(row.bodyNames)
     }
 
     /// The value of the guard `condition`, which must leave `subject` as it is on every path out of it.
@@ -195,13 +214,11 @@ extension FunctionLowering {
         ofGuard condition: borrowing CheckedExpr,
         on subject: borrowing MatchSubject,
     ) -> Operand {
-        // A jump out of the guard keeps the subject too.
-        heldSubjects.append(.place(subject.place, at: subject.range))
+        // Use the subject after the guard, so nothing in the guard may change it, and a jump out of it neither.
+        openScope()
+        hold(.place(subject.place, at: subject.range))
         let holds = readNow(operand(of: condition), of: .bool, at: condition.range)
-        heldSubjects.removeLast()
-
-        // Use the subject after the guard, so nothing in the guard may change it.
-        keepAlive(subject.place, at: subject.range)
+        closeScope()
         return holds
     }
 

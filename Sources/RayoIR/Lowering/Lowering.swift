@@ -32,9 +32,8 @@ public enum Lowering {
         calling pointers: consuming PointerEffects,
     ) -> IRBody {
         let builder = FunctionBuilder(locals: body.locals.map(IRLocal.init))
-        var lowering = FunctionLowering(builder: builder, calling: pointers)
-        lowering.lower(body.statements)
-        return lowering.body(returning: result)
+        return FunctionLowering(builder: builder, calling: pointers)
+            .body(of: body.statements, returning: result)
     }
 }
 
