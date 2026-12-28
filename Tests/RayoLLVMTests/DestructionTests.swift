@@ -138,6 +138,7 @@ struct `Destroying a statement's temporaries` {
         ("when Slot.empty {\n.empty where makeTorch(1).isLit() { print(100) }\nelse {}\n}", "1 100"),
         // One that only some paths make goes only there, at the statement's end.
         ("for n in 0..<2 { print(n > 0 && makeTorch(n).isLit()) }", "false true 1"),
+        ("for n in 0..<2 { print(n > 0 || makeTorch(n).isLit()) }", "false 0 true"),
         ("for n in 0..<2 { print(if n > 0 { makeTorch(n).id * 10 } else { 5 }) }", "5 10 1"),
         // Taking a part leaves the others.
         ("take(makePair(1, 2).a)\nprint(100)", "1 2 100"),
@@ -146,6 +147,17 @@ struct `Destroying a statement's temporaries` {
     func `ends each where its full statement ends`(body: String, expected: String) throws {
         let output = try printed(body)
         #expect(output == expected)
+    }
+
+    @Test func `ends those that a match only works its subject out from before the arm's body`() throws {
+        let more = """
+            enum Side { case left, right }
+            struct Post(var torch: Torch) {
+                func side() -> Side { if torch.isLit() { .left } else { .right } }
+            }
+            """
+        let body = "when Post(torch: makeTorch(1)).side() {\n.left { print(100) }\n.right {}\n}\nprint(200)"
+        #expect(try printed(body, adding: more) == "1 100 200")
     }
 
     @Test(arguments: [
