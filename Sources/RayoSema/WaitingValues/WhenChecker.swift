@@ -558,7 +558,8 @@ struct WhenChecker: ~Copyable {
         let declared = declareNames(of: patterns, using: used) { name in
             holder.declare(name.name, forPartOf: held, holding: name.type, at: name.range)
         }
-        guard let locals = declared,
+        let unused = localsHolding(patterns[0].bindings.filter { !used.contains($0.name) }, of: held)
+        guard let locals = declared?.merging(unused, uniquingKeysWith: { used, _ in used }),
               let taken = take(patterns, as: locals, from: subject) else {
             return nil
         }
@@ -588,6 +589,24 @@ struct WhenChecker: ~Copyable {
         // Leave out what the guard reads and the body doesn't use.
         let uses = BranchUses(of: arm.body)
         return bound.subtracting(inGuard.subtracting(uses.read).subtracting(uses.assigned))
+    }
+
+    /// A hidden local for each of `parts`, by its name, whose value has something to destroy. The body reads none of
+    /// those names, but each still owns its part of `subject`, which is destroyed only as the arm ends.
+    private func localsHolding(
+        _ parts: borrowing [Binding],
+        of subject: borrowing HeldSubject,
+    ) -> [String: LocalID] {
+        // A name for a part of a borrowed subject owns nothing.
+        guard subject.partUse == .move else {
+            return [:]
+        }
+
+        // Any other part ends unseen.
+        let owned = (copy parts).filter { declarations.types.table.needsDestroying($0.type) }
+        return Dictionary(uniqueKeysWithValues: owned.map { part in
+            (part.name, names.addHidden(part.type, kind: .let, at: part.range))
+        })
     }
 
     /// What an arm takes of `subject` into `locals`, those of the names of `patterns`, each part as the subject gives

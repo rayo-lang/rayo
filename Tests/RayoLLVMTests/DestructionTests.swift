@@ -294,6 +294,24 @@ struct `Destroying the parts of a value` {
         #expect(try printed("_ = Holder(torch: makeTorch(1))\nprint(100)", adding: more) == "1 100")
     }
 
+    @Test func `runs the 'deinit' of a consuming method's 'self' as it ends, with the fields as it left them`() throws {
+        let more = """
+            struct Door(let id: Int, var isOpen: Bool) {
+                consuming func close() {
+                    print(id * 10)
+                    isOpen = false
+                }
+                consuming func drop() {
+                    consume self
+                    print(100)
+                }
+                deinit { print(if isOpen { id } else { 0 - id }) }
+            }
+            """
+        #expect(try printed("Door(id: 1, isOpen: true).close()\nprint(100)", adding: more) == "10 -1 100")
+        #expect(try printed("let d = Door(id: 2, isOpen: true)\nd.drop()", adding: more) == "2 100")
+    }
+
     @Test func `destroys values that take no memory, and ones too large for registers`() throws {
         // An empty value counts, and a large one is passed by its address.
         let more = """
@@ -381,6 +399,9 @@ struct `Destroying what a loop or a match takes apart` {
         (".full { print(50) }", "2 1 50 100"),
         (".full(a, b) { print((a.id + b.id) * 10) }", "30 2 1 100"),
         (".full(a, b) {\ntake(consume a)\nprint(b.id * 10)\n}", "1 20 2 100"),
+        // A name takes its part, though only the guard reads it.
+        (".full(a, b) where a.isLit() && b.isLit() { print(50) }", "50 2 1 100"),
+        (".one(a), .full(_, a) where a.isLit() { print(50) }", "1 50 2 100"),
         // A guard leaves the subject as it is.
         (".full(a, _) where a.id > 5 { print(a.id) }\n.full(_, b) where b.id > 0 { print(b.id * 10) }", "1 20 2 100"),
         // Patterns that name one part each leave the other.
