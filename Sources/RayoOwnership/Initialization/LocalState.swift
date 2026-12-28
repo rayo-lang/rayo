@@ -107,6 +107,14 @@ struct LocalState: Equatable {
         movedPart(inside: place)?.place
     }
 
+    /// A part that was moved out from inside `place` on every path, or nil where each path left every one there, or
+    /// took another.
+    func part(movedOnEveryPathFrom place: borrowing Place) -> Place? {
+        movedParts.first { [place = copy place] part, state in
+            part.steps.count > place.steps.count && place.mustContain(part) && !state.holdsValueOnSomePath
+        }?.key
+    }
+
     /// What `place`, a part of the local, holds. A part left out holds a value wherever what it lies in does, so it
     /// holds none where that holds none on any path.
     private func partState(of place: borrowing Place) -> PlaceState {

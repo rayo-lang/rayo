@@ -85,8 +85,27 @@ struct `The declaration of a 'deinit'` {
         ])
     }
 
-    @Test func `isn't supported in an enum yet`() {
-        #expect(errors("enum E {\n    case a\n    deinit {}\n}\nfunc main() {}") == [.unsupportedMember])
+    @Test func `makes an enum move-only, one whose cases hold nothing included`() {
+        let source = """
+            enum Door {
+                case open, shut
+                deinit { print(1) }
+            }
+            func f(_ d: &Door) { _ = copy d }
+            func g(_ d: Door) -> Door { d }
+            func main() {}
+            """
+        #expect(diagnostics(source).map(\.description) == [
+            "5:26: error[E0438]: can't copy a Door, since it declares a 'deinit'",
+            "6:29: error[E0297]: the function returns a Door; write 'consume d'",
+        ])
+    }
+
+    @Test func `is an error the second time in an enum too`() {
+        let source = "enum E {\n    case a\n    deinit {}\n    deinit {}\n}\nfunc main() {}"
+        let reported = diagnostics(source)
+        #expect(reported.map(\.description) == ["4:5: error[E0448]: 'E' declares more than one 'deinit'"])
+        #expect(reported.first?.notes.map(\.description) == ["3:5: note: first declared here"])
     }
 
     @Test func `keeps its type move-only where it fails to parse`() {
@@ -212,5 +231,92 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
 
     @Test func `can't be replaced through its name where an array keeps it`() {
         #expect(messages(inFunction: "when makeLamps()[0] { .lit(t) { t = Torch(id: 2) } else {} }").count == 1)
+    }
+}
+
+/// Enums with a `deinit`, one inside another type, beside functions that make and take their values.
+private let lamps = """
+    struct Torch(var id: Int) {
+        deinit { print(id) }
+        consuming func drop() {}
+    }
+    enum Lamp {
+        case lit(Torch), dark
+        deinit { print(0) }
+    }
+    enum Hook { case hung(Lamp, Torch), numbered(Lamp, Int), bare }
+    func take(_ torch: Torch) { consume torch }
+    func change(_ torch: mutable &Torch) { torch.id = 1 }
+    func main() {}
+    """
+
+/// What checking a function whose body is `body`, which is given a lamp `l` and a hook `h`, reports.
+private func messages(matching body: String) -> [String] {
+    diagnostics("func f(_ l: Lamp, _ h: Hook) {\n\(body)\n}\n\(lamps)").map {
+        "\($0.code.identifier): \($0.code.message)"
+    }
+}
+
+struct `The self of an enum's 'deinit'` {
+    @Test(arguments: [
+        ("when mutable self { .lit(t) { t.id = 1 } .dark {} }",
+         "E0451: 'self' can't change in a 'deinit', which is already destroying it"),
+        ("self = .dark", "E0451: 'self' can't change in a 'deinit', which is already destroying it"),
+    ])
+    func `can't change`(body: String, message: String) {
+        let source = lamps.replacing("deinit { print(0) }", with: "deinit { \(body) }")
+        #expect(diagnostics(source).map { "\($0.code.identifier): \($0.code.message)" } == [message])
+    }
+
+    @Test(arguments: [
+        "when consume self { .lit(t) { take(consume t) } .dark {} }",
+        "when consume self { .lit(t) {\nt.id += 1\nprint(t.id)\n} .dark {} }",
+        "when &self { .lit(t) { print(t.id) } .dark {} }",
+    ])
+    func `gives its parts to the names of a match`(body: String) {
+        #expect(errors(lamps.replacing("deinit { print(0) }", with: "deinit { \(body) }")) == [])
+    }
+}
+
+struct `A name in a match that keeps its subject whole` {
+    @Test(arguments: [
+        ("when consume l { .lit(t) { take(consume t) } .dark {} }", "t", "Lamp"),
+        ("when Lamp.lit(Torch(id: 1)) { .lit(t) { take(consume t) } .dark {} }", "t", "Lamp"),
+        ("when consume l { .lit(t) { take(t) } .dark {} }", "t", "Lamp"),
+        ("when consume l { .lit(t) { t.drop() } .dark {} }", "t", "Lamp"),
+        // Any type on the way to any part that the arm names keeps the whole subject.
+        ("when consume h { .hung(.lit(t), other) {\nprint(t.id)\ntake(consume other)\n} else {} }", "other", "Lamp"),
+    ])
+    func `can't be consumed, and the error names the type with the 'deinit'`(body: String, part: String, type: String) {
+        #expect(messages(matching: body).first
+            == "E0334: can't move '\(part)' out, since the 'deinit' of '\(type)' needs the whole value")
+    }
+
+    @Test(arguments: [
+        ("when consume h { .numbered(.lit(t), n) { print(t.id + consume n) } else {} }", "n"),
+        ("when consume l { .lit(t) { print(consume t.id) } .dark {} }", "t.id"),
+    ])
+    func `is copied instead, where its type is copyable`(body: String, part: String) {
+        #expect(messages(matching: body) == [
+            "E0334: can't move '\(part)' out, since the 'deinit' of 'Lamp' needs the whole value; "
+                + "write 'copy' before it to take a copy",
+        ])
+    }
+
+    @Test(arguments: ["t.id = 1", "t.id += 1", "change(mutable t)", "t = Torch(id: 2)"])
+    func `can't be changed`(change: String) {
+        #expect(messages(matching: "when consume l { .lit(t) { \(change) } .dark {} }") == [
+            "E0453: 't' can't change, since it names a part of a value kept whole for the 'deinit' of 'Lamp'",
+        ])
+    }
+
+    @Test(arguments: [
+        // Nothing on the way to `other` declares a `deinit`.
+        "when consume h { .hung(_, other) { take(consume other) } else {} }",
+        "when consume h { .hung(.lit(_), other) { take(consume other) } else {} }",
+        "when consume h { .hung(m, _) { consume m } else {} }",
+    ])
+    func `is free where no type on the way to it declares one`(body: String) {
+        #expect(messages(matching: body) == [])
     }
 }

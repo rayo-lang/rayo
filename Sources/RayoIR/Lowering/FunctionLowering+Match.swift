@@ -109,7 +109,7 @@ extension FunctionLowering {
         // Run each arm from its rows' blocks.
         for ((arm, entries), choice) in zip(zip(copy arms, entries), choices) {
             enter(arm, from: entries, noting: choice, otherwise: failed, on: subject)
-            lowerBody(of: arm, into: exit.destination)
+            lowerBody(of: arm, on: subject, into: exit.destination)
             builder.end(with: .goto(exit.join))
         }
 
@@ -120,10 +120,17 @@ extension FunctionLowering {
     }
 
     /// Lowers the body of `arm`, computing its value into `destination` as `compute(_:into:)` does. The names that the
-    /// arm's row gave the body end after it.
-    private mutating func lowerBody(of arm: borrowing MatchArm, into destination: consuming Destination?) {
+    /// arm's row gave the body end after it, and so does the value of `subject` where the arm keeps it.
+    private mutating func lowerBody(
+        of arm: borrowing MatchArm,
+        on subject: borrowing MatchSubject,
+        into destination: consuming Destination?,
+    ) {
         // Every row gives the same names, so the first stands for them all.
         openScope(.block)
+        if arm.keepsSubject, let owner = owner(of: arm.rows[0], from: subject) {
+            own(owner, at: subject.range)
+        }
         for case .binding(let local, let range, _) in arm.rows[0].bodyNames {
             own(local, at: range)
         }
@@ -146,7 +153,7 @@ extension FunctionLowering {
     ) {
         // Without a guard, the row alone selects the arm.
         guard let condition = arm.condition else {
-            inEach(of: entries, reaching: arm.rows) { $0.takeParts(for: $1, of: subject) }
+            inEach(of: entries, reaching: arm.rows) { $0.takeParts(for: $1, of: arm, from: subject) }
             return
         }
 
@@ -162,7 +169,7 @@ extension FunctionLowering {
 
         // Declare the body's names, which go by the row where there are several.
         guard let choice else {
-            takeParts(for: arm.rows[0], of: subject)
+            takeParts(for: arm.rows[0], of: arm, from: subject)
             return
         }
         let blocks = arm.rows.map { _ in builder.newBlock() }
@@ -173,7 +180,7 @@ extension FunctionLowering {
             among: targets,
             otherwise: blocks[blocks.count - 1],
         )
-        inEach(of: blocks, reaching: arm.rows) { $0.takeParts(for: $1, of: subject) }
+        inEach(of: blocks, reaching: arm.rows) { $0.takeParts(for: $1, of: arm, from: subject) }
     }
 
     /// Stores in `choice`, at the start of each of `entries`, the index of the row that the block belongs to.
@@ -220,27 +227,34 @@ extension FunctionLowering {
         }
     }
 
-    /// Declares the names that `row` gives its arm's body, and destroys the parts that none of them takes of a value
-    /// that the match owns: `subject`, or the one that the row's owner takes from the subject's place.
-    private mutating func takeParts(for row: borrowing MatchArm.Row, of subject: borrowing MatchSubject) {
+    /// Declares the names that `row` gives the body of `arm`, and destroys the parts that none of them takes of a value
+    /// that the match owns, unless the arm keeps the value.
+    private mutating func takeParts(
+        for row: borrowing MatchArm.Row,
+        of arm: borrowing MatchArm,
+        from subject: borrowing MatchSubject,
+    ) {
         // Take a consumed subject, and give each name its part.
         declare(row.owner.map { [$0] } ?? [])
         declare(row.bodyNames)
 
-        // Destroy what is left.
-        if case .binding(let owner, let range, _)? = row.owner {
-            destroyRest(of: owner, at: range)
-        }
-        if let owner = subject.owner {
-            destroyRest(of: owner, at: subject.range)
+        // Destroy what is left, where there is something to destroy in the value.
+        if !arm.keepsSubject, let owner = owner(of: row, from: subject),
+           types.needsDestroying(builder.local(owner).type) {
+            destroy(owner, at: subject.range)
         }
     }
 
-    /// Destroys what `owner`, a hidden local that the source writes at `range`, still holds, where there is something
-    /// to destroy in its value.
-    private mutating func destroyRest(of owner: consuming LocalID, at range: consuming SourceLocation) {
-        if types.needsDestroying(builder.local(owner).type) {
-            destroy(owner, at: range)
+    /// The hidden local that holds the value that the match owns once `row` is selected: the one that the row moves a
+    /// consumed subject into, or the one that holds `subject` itself. Nil where the match owns none.
+    private func owner(
+        of row: borrowing MatchArm.Row,
+        from subject: borrowing MatchSubject,
+    ) -> LocalID? {
+        if case .binding(let owner, _, _)? = row.owner {
+            owner
+        } else {
+            subject.owner
         }
     }
 

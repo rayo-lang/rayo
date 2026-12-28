@@ -605,50 +605,70 @@ struct ExpressionChecker {
         spelled: borrowing String,
         in range: consuming SourceLocation,
     ) -> CheckedExpr? {
-        // Two values of an enum compare by their tags where the enum has no payload to compare, or where one of them
-        // is written as a case without one.
+        // Two values of an enum may compare by their tags alone.
         let type = left.type
         if op == .comparison(.equal) || op == .comparison(.notEqual), type == right.type,
-           let enumeration = module.declarations.types.enumeration(type),
-           !enumeration.hasPayload || isEmptyCase(leftExpr, of: type) || isEmptyCase(rightExpr, of: type) {
-            guard let leftTag = tag(of: left, enumeration), let rightTag = tag(of: right, enumeration) else {
-                return nil
+           let enumeration = module.declarations.types.enumeration(type) {
+            // They do where the enum has no payload to compare, or where one is written as a case without one.
+            let leftCase = emptyCase(namedBy: leftExpr, of: type)
+            let rightCase = emptyCase(namedBy: rightExpr, of: type)
+            if !enumeration.hasPayload || leftCase != nil || rightCase != nil {
+                guard let leftTag = tag(of: left, writtenAs: leftCase, enumeration),
+                      let rightTag = tag(of: right, writtenAs: rightCase, enumeration)
+                else {
+                    return nil
+                }
+                return CheckedExpr(kind: .binary(op, leftTag, rightTag), type: .bool, range: range)
             }
-            return CheckedExpr(kind: .binary(op, leftTag, rightTag), type: .bool, range: range)
         }
 
         // Any other operands must be of the types that the operator takes.
         return binary(op, left, right, spelled: spelled, in: range)
     }
 
-    /// Whether `expression` names a case of the enum `type` that has no payload.
-    private func isEmptyCase(_ expression: borrowing Expr, of type: borrowing RayoType) -> Bool {
+    /// The index of the case of the enum `type` that `expression` names, or nil where it names none or one with a
+    /// payload.
+    private func emptyCase(namedBy expression: borrowing Expr, of type: borrowing RayoType) -> Int? {
         // Only a name can be a case's.
         guard case .name(let qualification, let identifier) = expression.unparenthesized.kind else {
-            return false
+            return nil
         }
 
         // A case can use the expected type or name its type explicitly.
         switch qualification {
         case .unqualified:
-            return false
+            return nil
         case .implicit:
             break
         case .explicit(let base):
             guard names.type(namedBy: base) != nil else {
-                return false
+                return nil
             }
         }
 
         // Find the member that the enum has of the name.
-        guard case .statics(let statics)? = module.declarations.typeMember(named: identifier.text, of: copy type) else {
-            return false
+        guard case .statics(let statics)? = module.declarations.typeMember(named: identifier.text, of: copy type),
+              let member = statics.enumCase,
+              member.isEmpty
+        else {
+            return nil
         }
-        return statics.enumCase?.isEmpty ?? false
+        return member.index
     }
 
-    /// The tag of `value`, an enum of `type`, or nil after reporting a value too large for the stack.
-    private func tag(of value: consuming CheckedExpr, _ type: borrowing EnumType) -> CheckedExpr? {
+    /// The tag of `value`, an enum of `type` that the source may name as the case at `index`, or nil after reporting a
+    /// value too large for the stack.
+    private func tag(
+        of value: consuming CheckedExpr,
+        writtenAs index: borrowing Int?,
+        _ type: borrowing EnumType,
+    ) -> CheckedExpr? {
+        // A case that the source names tells its tag, so the program makes no value that it would have to destroy.
+        if let index = copy index {
+            let known = CheckedExprKind.integerLiteral(Int128(index), type.tag)
+            return CheckedExpr(kind: known, type: .scalar(type.tag), range: value.range)
+        }
+
         // Read the tag where a lent value lies, and put any other value in a temporary first.
         let place: CheckedPlace? = if case .place(let source, .lend) = value.kind {
             source

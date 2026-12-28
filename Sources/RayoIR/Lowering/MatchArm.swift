@@ -17,6 +17,8 @@ struct MatchArm {
     let rows: [Row]
     /// The guard, which decides once a row is selected, where the arm has one.
     let condition: CheckedExpr?
+    /// Whether a value that the match owns stays whole until the body ends.
+    let keepsSubject: Bool
     let body: CheckedBranch
 
     /// The arm that `arm` checks.
@@ -24,7 +26,7 @@ struct MatchArm {
         // Tell the patterns apart only where the code after them does.
         let test = arm.test
         let namesParts = test.alternatives.contains {
-            !$0.bodyNames.isEmpty || !$0.guardNames.isEmpty
+            !$0.entry.isEmpty || !$0.guardNames.isEmpty
         }
         rows = if namesParts {
             test.alternatives.map {
@@ -36,6 +38,7 @@ struct MatchArm {
 
         // Keep what the arm asks and runs then.
         condition = test.condition
+        keepsSubject = test.keepsSubject
         body = arm.body
     }
 

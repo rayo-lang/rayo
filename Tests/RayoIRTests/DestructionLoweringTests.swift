@@ -312,6 +312,61 @@ struct `Where lowering destroys values` {
             """)
     }
 
+    @Test func `a match keeps a value whole until the arm ends, where a 'deinit' needs a part that a name refers to`()
+        throws {
+        let source = """
+            func main() { f(.dark) }
+            func f(_ lamp: Lamp) {
+                when consume lamp {
+                    .lit(t) { show(t.id) }
+                    .dark {}
+                }
+            }
+            enum Lamp {
+                case lit(Torch), dark
+                deinit { show(0) }
+            }
+            """
+        let found = try destructions(in: source)
+        #expect(found == """
+            bb0:
+            %1 = call builtin ptr(to: &Lamp)(a0)
+            branch read %5, bb4, bb3
+            bb1:
+            destroy %0 if held
+            return
+            bb2:
+            %2 = call builtin ptr(to: &Torch)(a1)
+            _ = call "main.show(_: Int)"(read *%2.0)
+            destroy %3 if held
+            goto bb1
+            bb3:
+            destroy %6 if held
+            goto bb1
+            bb4:
+            goto bb2
+            """)
+    }
+
+    @Test func `an enum's own 'deinit' destroys only the parts of its 'self', which a match in it takes in place`()
+        throws {
+        let source = """
+            enum Lamp {
+                case lit(Torch), dark
+                deinit {
+                    when consume self {
+                        .lit(t) { take(consume t) }
+                        .dark {}
+                    }
+                }
+            }
+            func main() { f(.dark) }
+            func f(_ lamp: Lamp) { consume lamp }
+            """
+        let text = IRPrinter.text(of: try lowered("\(source)\n\(declarations)"))
+        #expect(text.contains("destroy parts of %0 if held"))
+    }
+
     @Test func `an assignment destroys the old value once the new one is stored, and then its temporaries`() throws {
         let source = """
             func main() { f(torch(1)) }
