@@ -103,11 +103,13 @@ struct `A bracket that is never closed` {
 }
 
 struct `A declaration's keyword` {
-    @Test func `begins a declaration after a word that is no modifier, where a name follows it`() {
-        let source = "public struct S(\n    var a: Int,\n    var b: Int\nfunc h() { copy }"
-        #expect(errors(source) == [
-            .missingDeclaration(keywords: .inFile, found: .token("public")), .missingCopiedName(found: .token("}")),
-        ])
+    @Test(arguments: ["public", "private", "task", "alloc", "unsafe", "hidden"])
+    func `begins a declaration after a word that is no modifier, where a name follows it`(word: String) {
+        for declaration in ["struct S(\n    var a: Int,\n    var b: Int", "func f(\n    a: Int,\n    in b: Int"] {
+            #expect(errors("\(word) \(declaration)\nfunc h() { copy }") == [
+                .missingDeclaration(keywords: .inFile, found: .token(word)), .missingCopiedName(found: .token("}")),
+            ], "\(declaration)")
+        }
     }
 
     @Test func `begins a declaration in the line after a '[', where a name follows it`() {

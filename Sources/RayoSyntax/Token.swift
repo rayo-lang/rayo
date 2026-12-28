@@ -83,6 +83,20 @@ public enum Keyword: String, Sendable, CaseIterable {
         }
     }
 
+    /// Whether the keyword is a modifier of declarations that the parser doesn't read yet.
+    var isUnreadModifier: Bool {
+        switch self {
+        case .public,
+            .private,
+            .task,
+            .alloc,
+            .unsafe:
+            true
+        default:
+            false
+        }
+    }
+
     /// Whether an expression can start with the keyword, as `if` and `Self` can.
     var startsExpression: Bool {
         switch self {
