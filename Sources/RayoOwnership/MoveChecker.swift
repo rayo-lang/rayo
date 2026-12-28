@@ -54,15 +54,18 @@ enum MoveChecker {
         at range: consuming SourceLocation,
         in places: borrowing PlaceTypes,
     ) -> Diagnostic? {
-        // A place that can give its value up allows the move.
-        let remedy: CopyRemedy = places.types.copyability(of: places.type(of: place)) == .moveOnly ? .none : .copy
-        guard let root = places.namingLocal(of: place) else {
-            return Diagnostic(.moveFromPointee(remedy: remedy), at: range)
-        }
-
-        let source = MoveSource(holder: root.holder, liesInElement: place.steps.contains(where: \.isElement))
+        // A place that can give its value up allows the move. One that no local names lies at an address, and can't.
+        let namingLocal = places.namingLocal(of: place)
+        let holder = namingLocal?.holder ?? .pointee
+        let source = MoveSource(holder: holder, liesInElement: place.steps.contains(where: \.isElement))
         guard !source.allowsMove else {
             return nil
+        }
+
+        // The error says to copy a value that can be copied.
+        let remedy: CopyRemedy = places.types.copyability(of: places.type(of: place)) == .moveOnly ? .none : .copy
+        guard let root = namingLocal else {
+            return Diagnostic(.moveFromPointee(remedy: remedy), at: range)
         }
 
         // The error names an element by the array it lies in.

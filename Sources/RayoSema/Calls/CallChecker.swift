@@ -599,10 +599,12 @@ struct CallChecker {
             return nil
         }
 
-        // Report a value that can't be copied where the call copies it into each element of an array.
+        // A call that copies its value into each element of an array needs one that can be copied.
         if case .filledArray = target {
             let repeated = match.arguments[0]
-            expressions.requireCopyable(repeated.type, copiedAt: repeated.range)
+            guard expressions.canCopy(repeated.type, at: repeated.range) else {
+                return nil
+            }
         }
 
         // Give the value that the call makes.

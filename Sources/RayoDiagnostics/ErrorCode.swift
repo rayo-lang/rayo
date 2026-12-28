@@ -657,6 +657,13 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(443, error: "the statement names '{place}' and does nothing with it; remove it")
     case uselessPlace(place: String)
 
+    /// An array's element in a temporary, which only drops as a whole.
+    @Code(445, error: "the statement names '{place}' and does nothing with it; write '_ = {holder}' to drop it all")
+    case partOfUnusedValue(place: String, holder: String)
+
+    @Code(446, error: "the module's own type 'Copyable' hides the protocol here; rename the type to list it")
+    case hiddenCopyable
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")

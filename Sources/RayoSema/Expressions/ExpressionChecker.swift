@@ -145,9 +145,10 @@ struct ExpressionChecker {
 
         // A `copy` copies the value of the place it names, and covers the whole `copy place`.
         case .copy(let copied):
-            place(copied, as: .value).map {
-                requireCopyable($0.type, copiedAt: expr.location)
-                return .typed(CheckedExpr(kind: .copy($0.place), type: $0.type, range: expr.location))
+            place(copied, as: .value).flatMap {
+                canCopy($0.type, at: expr.location)
+                    ? .typed(CheckedExpr(kind: .copy($0.place), type: $0.type, range: expr.location))
+                    : nil
             }
 
         // A `consume` moves the value out of the place it names, and covers the whole `consume place`.

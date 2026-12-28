@@ -394,17 +394,26 @@ private enum PositionCase: CaseIterable {
         #expect(dropMark(of: boss(type, liesInElement: true)) == .copy)
     }
 
-    @Test func `is '_ =' alone for a place in a temporary`() {
+    @Test(arguments: [enemy, pair])
+    func `is missing for an element of a temporary, which only drops whole`(_ type: RayoType) {
+        #expect(dropMark(of: boss(type, in: .temporary, liesInElement: true)) == nil)
+    }
+
+    @Test func `is '_ =' alone for a place in a temporary, other than an array's element`() {
         #expect(dropMark(of: boss(enemy, in: .temporary)) == .bare)
     }
 
     @Test(arguments: [RayoType.int, enemy, pair])
-    func `is '_ =' alone just where '_ =' takes the place bare`(_ type: RayoType) {
+    func `is '_ =' alone just where '_ =' takes the place bare, by a copy or by a move that the place allows`(
+        _ type: RayoType,
+    ) {
         let holders: [MoveSource.Holder] = [.local(.let), .local(.parameter(.borrowed)), .temporary, .pointee]
         for holder in holders {
             for liesInElement in [false, true] {
                 let place = boss(type, in: holder, liesInElement: liesInElement)
-                #expect((dropMark(of: place) == .bare) == (Position.drop.taking(place).error == nil))
+                let isTakenBare = Position.drop.taking(place).error == nil
+                let givesItsValue = place.copyability == .implicit || place.source.allowsMove
+                #expect((dropMark(of: place) == .bare) == (isTakenBare && givesItsValue))
             }
         }
     }
@@ -462,6 +471,7 @@ private enum PositionCase: CaseIterable {
     private let unmovable = [
         boss(ticket, in: .local(.parameter(.borrowed)), holdsEnum: true),
         boss(ticket, liesInElement: true, holdsEnum: true),
+        boss(ticket, in: .temporary, liesInElement: true, holdsEnum: true),
         boss(ticket, in: .pointee, holdsEnum: true),
     ]
 }

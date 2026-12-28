@@ -108,9 +108,14 @@ struct `A type's list of protocols` {
         }
     }
 
-    @Test func `names the module's own type where one is called 'Copyable'`() {
-        let found = errors("func main() {}\nstruct Copyable\nstruct S(let a: Int): Copyable")
-        #expect(found == [.unsupportedConformance])
+    @Test(arguments: ["Copyable", "~Copyable"])
+    func `names the module's own type where one is called 'Copyable', and says that it hides the protocol`(
+        entry: String,
+    ) {
+        let source = "func main() {}\nstruct Copyable\nstruct S(let a: Int): \(entry)"
+        #expect(diagnostics(source).map(\.description) == [
+            "3:23: error[E0446]: the module's own type 'Copyable' hides the protocol here; rename the type to list it",
+        ])
     }
 }
 
@@ -146,6 +151,20 @@ struct `A move-only place written bare` {
     }
 
     @Test(arguments: [
+        ("[consume x][0]", "[consume x]"),
+        ("Wallet(slots: [consume x, Ticket(seat: 1)]).slots[1]", "Wallet(slots: [consume x, Ticket(seat: 1)])"),
+        ("[Point(x: x.seat)][0]", "[Point(x: x.seat)]"),
+    ])
+    func `as a statement that names an element of a temporary says to drop the whole value, as a copyable one does`(
+        statement: String,
+        holder: String,
+    ) {
+        #expect(errors(taking: "_ x: Ticket", in: "_ = 1\n\(statement)")
+            == [.partOfUnusedValue(place: statement, holder: holder)])
+        #expect(errors(taking: "_ x: Ticket", in: "_ = 1\n_ = \(holder)").isEmpty)
+    }
+
+    @Test(arguments: [
         ("if c { let y = x()\n&y } else { &z }",
          "'y' ends with its block before 'r' does; declare 'let' and write 'consume y'"),
         ("if c { let y = [x()]\n&y[0] } else { &z }",
@@ -160,7 +179,7 @@ struct `A move-only place written bare` {
 }
 
 struct `An array of move-only values` {
-    @Test(arguments: ["Ticket(seat: 1)", "consume x", "x"])
+    @Test(arguments: ["Ticket(seat: 1)", "consume x", "x", "copy x"])
     func `can't be made by '.init(repeating:)', which copies its value into each element`(value: String) {
         let source = "func main() {}\nfunc f(_ x: Ticket) {\nlet a: [2 of Ticket] = .init(repeating: \(value))\n}\n"
             + types

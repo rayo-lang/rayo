@@ -100,4 +100,3 @@ private let locals = """
     look(h.ticket)
 
     """
-

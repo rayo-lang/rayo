@@ -119,14 +119,18 @@ extension ExpressionChecker {
         return moveSource(of: place).dropMark(ofValueCopied: copyability)
     }
 
-    /// Reports a copy at `range` of a value of `type`, where the type is move-only, naming what makes it so.
-    func requireCopyable(_ type: borrowing RayoType, copiedAt range: borrowing SourceLocation) {
+    /// Whether a value of `type` can be copied, reporting the copy at `range` where the type is move-only, and naming
+    /// what makes it so.
+    func canCopy(_ type: borrowing RayoType, at range: borrowing SourceLocation) -> Bool {
         // A copyable type has no part to blame.
         guard let part = module.declarations.types.moveOnlyPart(of: type) else {
-            return
+            return true
         }
+
+        // Any other is reported with the part.
         let cause = MoveOnlyCause(path: part.path, type: typeName(of: .named(.structure(part.type))))
         errors.report(.copyOfMoveOnly(type: typeName(of: copy type), cause: cause), at: copy range)
+        return false
     }
 
     /// `lent`, a `&` of a place, as it stands where a position expects what `expected` names. The argument of a

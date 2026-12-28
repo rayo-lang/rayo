@@ -25,8 +25,8 @@ struct ConformanceChecker {
         var optOut: SourceLocation?
         for conformance in copy listed {
             // Only the prelude's protocol means anything here.
-            guard namesCopyable(conformance.type) else {
-                errors.report(.unsupportedConformance, at: conformance.location)
+            if let error = error(naming: conformance.type) {
+                errors.report(error, at: conformance.location)
                 continue
             }
 
@@ -55,11 +55,12 @@ struct ConformanceChecker {
         return ListedCopyability(optsOut: optOut != nil, confirmation: confirmation)
     }
 
-    /// Whether `type` names the prelude's `Copyable`, which a declaration of the module that has its name shadows.
-    private func namesCopyable(_ type: borrowing TypeExpr) -> Bool {
+    /// The error for an entry that names `type`, or nil where it names the prelude's `Copyable`. A declaration of the
+    /// module that has its name shadows it.
+    private func error(naming type: borrowing TypeExpr) -> ErrorCode? {
         guard case .named(Self.copyable, _) = copy type else {
-            return false
+            return .unsupportedConformance
         }
-        return resolver.kind(of: Self.copyable) == nil
+        return resolver.kind(of: Self.copyable) == nil ? nil : .hiddenCopyable
     }
 }
