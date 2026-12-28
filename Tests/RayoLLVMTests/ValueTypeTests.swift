@@ -14,7 +14,7 @@ struct ValueTypeTests {
     @Test func `an enum with a payload never splits into scalars, even where its tag and payload are only two`()
         throws {
         // Make an enum whose one case holds an Int.
-        let maybe = EnumType(name: "Maybe", cases: [EnumCase(name: "some", payload: [PayloadValue(type: .int)])])
+        let maybe = EnumType(name: "Maybe", cases: [EnumCase(name: "one", payload: [PayloadValue(type: .int)])])
         let type = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Maybe")))
 
         // An array of one Maybe holds it, and one of none holds nothing.
