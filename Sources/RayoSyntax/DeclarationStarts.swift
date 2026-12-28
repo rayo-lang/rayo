@@ -31,7 +31,9 @@ extension Span<Token> {
         let startsLine = self[previous].location.end.line < self[start].location.start.line
         return switch self[previous].kind {
         case .punct(.lbracket) where startsLine,
-            .identifier where !startsLine:
+            .identifier where !startsLine,
+            .keyword(.public) where !startsLine,
+            .keyword(.private) where !startsLine:
             isBeforeName(at: index)
         default:
             startsLine
