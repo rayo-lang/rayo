@@ -97,3 +97,99 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
         #expect(try messages(in: "func f(_ hero: Hero) {\nconsume hero\n\(body)\n}\n\(rooms)") == [])
     }
 }
+
+struct `A value that a 'deinit' may read` {
+    @Test(arguments: [
+        // The type's own `deinit` runs as the method ends, or where it drops `self`.
+        ("consuming func f() { isOpen = false }", "deinit { show(isOpen) }"),
+        ("consuming func f() {\nisOpen = false\nconsume self\n}", "deinit { show(isOpen) }"),
+        // A `deinit` that doesn't read the field may be changed to.
+        ("consuming func f() { isOpen = false }", "deinit {}"),
+    ])
+    func `counts as read in a field, on the way to the end of 'self'`(method: String, cleanup: String) throws {
+        let source = """
+            struct Door(var isOpen: Bool) {
+                \(method)
+                \(cleanup)
+            }
+            func show(_ b: Bool) { _ = b }
+            func main() { Door(isOpen: true).f() }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test func `counts as read in a field of a field, where any type around it declares the 'deinit'`() throws {
+        let source = """
+            struct Lock(var isOpen: Bool)
+            struct Door(var lock: Lock) { deinit {} }
+            struct House(var door: Door)
+            func f(_ house: House) {
+                var h = consume house
+                show(h.door.lock.isOpen)
+                h.door.lock.isOpen = false
+            }
+            func show(_ b: Bool) { _ = b }
+            func main() { f(House(door: Door(lock: Lock(isOpen: true)))) }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test(arguments: [
+        // Only a type around the place has a `deinit` that could read it.
+        ("var p = makePair()\nshow(p.count)\nshow(p.torch.id)\np.count = 2", "p.count"),
+        ("var p = makePair()\nshow(p.count)\nshow(p.torch.id)\np.torch = Torch(id: 3)", "p.torch"),
+        // A destruction reads no whole value of a local.
+        ("let t = Torch(id: 1)", "t"),
+        ("let h = makeHero()", "h"),
+        ("var t = Torch(id: 1)\nshow(t.id)\nt = Torch(id: 2)", "t"),
+        // A value that another replaces is destroyed unread.
+        ("var t = Torch(id: 1)\nt = Torch(id: 2)\nshow(t.id)", "t"),
+        // So is one in a field, where the `deinit` finds the later value.
+        ("var p = Post(id: 1)\nshow(p.id)\np.id = 3\np.id = 4", "p.id"),
+        // The `deinit` of a value around a part doesn't run as another value takes the part's place.
+        ("var h = makeHero()\nshow(h.torch.id)\nh.torch = Torch(id: 2)\nh.torch = Torch(id: 3)", "h.torch"),
+        ("var h = House(pair: makePair())\nshow(h.pair.count)\nh.pair.count = 2\nh.pair = makePair()", "h.pair.count"),
+    ])
+    func `is never read where no 'deinit' around it runs before another value takes its place`(
+        body: String,
+        place: String,
+    ) throws {
+        let source = """
+            func f() {
+                \(body)
+            }
+            struct Pair(var torch: Torch, var count: Int)
+            func makePair() -> Pair { Pair(torch: Torch(id: 1), count: 1) }
+            struct Post(var id: Int) { deinit { show(id) } }
+            struct House(var pair: Pair) { deinit { show(pair.count) } }
+            """
+        #expect(try messages(in: source, called: "f()")
+            == ["error[E0308]: the value assigned to '\(place)' is never read"])
+    }
+
+    @Test func `is never read in a part of a borrowed value, before another value takes the part's place`() throws {
+        let source = """
+            func f(_ h: mutable &Hero) {
+                show(h.torch.id)
+                h.torch = Torch(id: 2)
+                h.torch = Torch(id: 3)
+            }
+            """
+        #expect(try messages(in: source, called: "var h = makeHero()\nf(mutable h)")
+            == ["error[E0308]: the value assigned to 'h.torch' is never read"])
+    }
+
+    @Test func `leaves a second value for a 'let' the error it is, though it would destroy the first`() throws {
+        let source = """
+            func f() {
+                let t = Torch(id: 1)
+                show(t.id)
+                t = Torch(id: 2)
+                show(t.id)
+            }
+            """
+        #expect(try messages(in: source, called: "f()") == [
+            "error[E0306]: 't' is a 'let', so it can't be assigned again",
+        ])
+    }
+}

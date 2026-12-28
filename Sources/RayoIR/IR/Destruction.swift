@@ -23,8 +23,23 @@ public struct Destruction: Equatable, Sendable {
         case flagged(LocalID)
     }
 
+    /// An enum that holds a case.
+    public struct HeldCase: Equatable, Sendable {
+        public let place: Place
+        public let variant: EnumCaseID
+
+        public init(_ variant: consuming EnumCaseID, in place: consuming Place) {
+            self.place = place
+            self.variant = variant
+        }
+    }
+
     public var place: Place
     public var extent: Extent
+    /// The cases that enums must hold for `place`, which lies in their payloads, to be there at all, the outermost
+    /// enum first. The program tests the tag of each as it runs, and `condition` holds only where they all match. Empty
+    /// where every path has settled the cases already.
+    public var cases: [HeldCase]
     public var condition: Condition
     /// Where the source declares what holds the value, or writes the value where nothing names it.
     public let range: SourceLocation
@@ -32,11 +47,13 @@ public struct Destruction: Equatable, Sendable {
     public init(
         of place: consuming Place,
         extent: consuming Extent = .value,
+        inside cases: consuming [HeldCase] = [],
         when condition: consuming Condition = .held,
         at range: consuming SourceLocation,
     ) {
         self.place = place
         self.extent = extent
+        self.cases = cases
         self.condition = condition
         self.range = range
     }

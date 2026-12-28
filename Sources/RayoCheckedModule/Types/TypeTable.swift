@@ -193,6 +193,15 @@ public struct TypeTable: Equatable, Sendable {
         preconditionFailure("'\(type.name)' is move-only, and not by itself, so it holds a move-only value")
     }
 
+    /// Whether `type` itself declares a `deinit`, whatever a value of it holds.
+    public func declaresDeinit(_ type: borrowing RayoType) -> Bool {
+        if case .named(.structure(let id)) = copy type {
+            self[id].declaresDeinit
+        } else {
+            false
+        }
+    }
+
     /// Whether destroying a value of `type` runs a `deinit`: its own type's, or that of a type it holds by value at any
     /// depth. A pointer owns nothing, so destroying one runs none.
     public func needsDestroying(_ type: borrowing RayoType) -> Bool {

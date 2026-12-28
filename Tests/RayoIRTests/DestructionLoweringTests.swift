@@ -27,7 +27,7 @@ private func destructions(in source: String) throws -> String {
 
     // Keep what shows where each value ends.
     return lines[start...].prefix { $0 != "}" }.filter {
-        $0.contains(/destroy|drop|call|return|goto|branch|^bb/)
+        $0.contains(/destroy|displace|drop|call|return|goto|branch|^bb/)
     }.map { $0.trimmingPrefix("  ") }.joined(separator: "\n")
 }
 
@@ -312,6 +312,86 @@ struct `Where lowering destroys values` {
             """)
     }
 
+    @Test func `a match keeps a value whole until the arm ends, where a 'deinit' needs a part that a name refers to`()
+        throws {
+        let source = """
+            func main() { f(.dark) }
+            func f(_ lamp: Lamp) {
+                when consume lamp {
+                    .lit(t) { show(t.id) }
+                    .dark {}
+                }
+            }
+            enum Lamp {
+                case lit(Torch), dark
+                deinit { show(0) }
+            }
+            """
+        let found = try destructions(in: source)
+        #expect(found == """
+            bb0:
+            %1 = call builtin ptr(to: &Lamp)(a0)
+            branch read %5, bb4, bb3
+            bb1:
+            destroy %0 if held
+            return
+            bb2:
+            %2 = call builtin ptr(to: &Torch)(a1)
+            _ = call "main.show(_: Int)"(read *%2.0)
+            destroy %3 if held
+            goto bb1
+            bb3:
+            destroy %6 if held
+            goto bb1
+            bb4:
+            goto bb2
+            """)
+    }
+
+    @Test func `an enum's own 'deinit' destroys only the parts of its 'self', which a match in it takes in place`()
+        throws {
+        let source = """
+            enum Lamp {
+                case lit(Torch), dark
+                deinit {
+                    when consume self {
+                        .lit(t) { take(consume t) }
+                        .dark {}
+                    }
+                }
+            }
+            func main() { f(.dark) }
+            func f(_ lamp: Lamp) { consume lamp }
+            """
+        let text = IRPrinter.text(of: try lowered("\(source)\n\(declarations)"))
+        #expect(text.contains("destroy parts of %0 if held"))
+    }
+
+    @Test func `an assignment destroys the old value once the new one is stored, and then its temporaries`() throws {
+        let source = """
+            func main() { f(torch(1)) }
+            func f(_ t: Torch) {
+                var u = consume t
+                show(u.id)
+                u = torch(2)
+                show(u.id)
+            }
+            """
+        let found = try destructions(in: source)
+        #expect(found == """
+            bb0:
+            _ = call "main.show(_: Int)"(read %1.0)
+            %2 = call "main.torch(_: Int)"(2)
+            displace %1 into %3
+            destroy %3 if held
+            destroy %2 if held
+            _ = call "main.show(_: Int)"(read %1.0)
+            destroy %1 if held
+            destroy %0 if held
+            return
+            """)
+    }
+
     @Test func `a type's own 'deinit' destroys only the parts of its 'self'`() throws {
         let source = """
             func main() { f(Lamp(torch: torch(1))) }
@@ -335,6 +415,6 @@ struct `Where lowering destroys values` {
             }
             """
         let found = try destructions(in: source)
-        #expect(!found.contains("destroy"))
+        #expect(!found.contains("destroy") && !found.contains("displace"))
     }
 }

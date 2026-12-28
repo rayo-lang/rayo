@@ -82,7 +82,7 @@ struct StaticIfTests {
     @Test(arguments: [
         ("static struct S", [ErrorCode.missingStaticIf(found: .token("struct"))]),
         ("func f() {\n    static let x = 1\n}", [.missingStaticIf(found: .token("let"))]),
-        ("static if a {\n    let x = 1\n}", [.missingDeclaration(found: .token("let"))]),
+        ("static if a {\n    let x = 1\n}", [.missingDeclaration(keywords: .inFile, found: .token("let"))]),
         ("static if a {} else if b {}", [.missingBlock(found: .token("if"))]),
         // The braces of a declaration after a missing `{` hold no branch.
         ("static if a func f() { g() }", [.missingBlock(found: .token("func"))]),

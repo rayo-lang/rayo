@@ -230,6 +230,44 @@ log("\(hits.count)")            // fine
 
 If `hits` isn't used again, there's nothing to fix. The compiler still places the code that destroys the list at the end of the block. Which path ran is known only when the program runs, so that code checks then whether there's a list left to destroy.
 
+## Your own clean-up
+
+A list frees its memory when it's destroyed. A type of your own can also have work to do then. Say a fight should end with a line in the log, whichever way the code leaves it. A `struct` declares that work as its **`deinit`**, in a body after its fields:
+
+```rayo
+struct Fight(let number: Int, var hits: List<Int>) {
+    deinit {
+        log("fight \(number): \(hits.count) hits")
+    }
+}
+
+func fightBoss() {
+    var fight = Fight(number: 1, hits: alloc List<Int>())
+    fight.hits.append(12)
+    fight.hits.append(30)
+    log("the boss is down")
+}                               // logs "fight 1: 2 hits"
+```
+
+Nothing calls the `deinit` by name. It runs whenever a `Fight` is destroyed, so it follows the rules you've already seen: at the end of the block that owns the fight, or when its variable is assigned another one. If the fight moves, its `deinit` runs where its last owner lets it go, and only there. After the `deinit`, the fields are destroyed as well, so the list still frees its own memory.
+
+That is why a type with a `deinit` can't be copied: each copy would run it, and the log would show one fight twice. So a `Fight` always moves:
+
+```rayo
+let first = Fight(number: 2, hits: alloc List<Int>())
+let again = copy first          // error: can't copy a Fight, since it declares a 'deinit'
+```
+
+An `enum` can declare a `deinit` too. It runs whichever case the value holds, and what the case holds is destroyed after it.
+
+To end a value before its block does, write `consume` and its name as a statement:
+
+```rayo
+let fight = Fight(number: 3, hits: alloc List<Int>())
+consume fight                   // logs "fight 3: 0 hits"
+log("back to town")
+```
+
 ## In the spec
 
 - [01 Moves](../spec/01-values-and-ownership/moves-copies-destruction.md#moves): what a move does.
@@ -239,5 +277,6 @@ If `hits` isn't used again, there's nothing to fix. The compiler still places th
 - [01 Copies](../spec/01-values-and-ownership/moves-copies-destruction.md#copies): `copy` and `clone()`, which types are copyable, and which copy with nothing written.
 - [01 Bindings](../spec/01-values-and-ownership/bindings.md#bindings): what `let`, `var`, `ref let` and `ref var` each do with what they're given.
 - [01 Destruction](../spec/01-values-and-ownership/moves-copies-destruction.md#destruction): when a value is destroyed, and in what order.
+- [04 Structs](../spec/04-types/structs.md#initializers): where a `deinit` is declared.
 - [01 Places that hold no value](../spec/01-values-and-ownership/moving-values-out.md#places-that-hold-no-value): how the compiler tracks what each variable holds on every path.
 - [04 Collections and strings](../spec/04-types/collections.md#collections-and-strings): `List` and the other collections.

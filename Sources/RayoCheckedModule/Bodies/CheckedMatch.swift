@@ -35,10 +35,18 @@ public struct CheckedArmTest: Sendable {
     public let alternatives: [CheckedAlternative]
     /// The guard, a Bool, where the arm has one. The first of the patterns that takes the value names its parts.
     public let condition: CheckedExpr?
+    /// Whether a subject that the match owns stays whole until the arm's body ends, since the `deinit` of a type on the
+    /// way to a part that a name takes needs the whole value. The body's names then borrow their parts of it.
+    public let keepsSubject: Bool
 
-    public init(alternatives: consuming [CheckedAlternative], condition: consuming CheckedExpr?) {
+    public init(
+        alternatives: consuming [CheckedAlternative],
+        condition: consuming CheckedExpr?,
+        keepsSubject: consuming Bool = false,
+    ) {
         self.alternatives = alternatives
         self.condition = condition
+        self.keepsSubject = keepsSubject
     }
 }
 

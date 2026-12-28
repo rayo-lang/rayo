@@ -24,13 +24,16 @@ public enum OwnershipChecker {
     }
 
     /// Throws the first category of errors in priority order, starting with invalid moves.
-    private static func check(_ places: consuming PlaceTypes) throws(OwnershipErrors) -> IRBody {
+    private static func check(_ lowered: borrowing PlaceTypes) throws(OwnershipErrors) -> IRBody {
         // Reject illegal moves before tracking which places still have a value.
-        let accesses = BodyAccesses(places.body)
-        let moves = MoveChecker.errors(in: places, accesses: accesses)
+        let accesses = BodyAccesses(lowered.body)
+        let moves = MoveChecker.errors(in: lowered, accesses: accesses)
         guard moves.isEmpty else {
             throw OwnershipErrors(moves)
         }
+
+        // Work out what each destruction destroys, which the checks after this one take as the body has it.
+        let places = PlaceTypes(body: DestructionResolver.resolved(lowered), types: lowered.types)
 
         // Share the original body's access information and backward analysis.
         let effects = BodyEffects(places.body)

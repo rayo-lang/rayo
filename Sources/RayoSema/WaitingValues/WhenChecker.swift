@@ -12,11 +12,28 @@ struct WhenChecker: ~Copyable {
     private var errors: BodyErrors { expressions.errors }
     private var holder: SubjectHolder { SubjectHolder(expressions: expressions, position: Position.matchSubject) }
 
-    /// What the match inspects, held while its arms are tested, and how a selected arm takes its parts.
+    /// What the match inspects, held while its arms are tested, and where a selected arm finds its parts.
     private struct Subject {
         var held: HeldSubject
-        /// The move of a consumed place's value into the arm that is selected, which the tests leave where it lies.
-        var move: CheckedExpr?
+        var source: PartSource
+    }
+
+    /// Where the names of a selected arm find their parts of the subject.
+    private enum PartSource {
+        /// In what the match holds.
+        case held
+        /// In the value of a consumed place, which the expression moves into the arm. The tests leave it where it lies.
+        case moved(CheckedExpr)
+        /// In the `self` of a `deinit` that takes it apart. The rest of its parts stay there until the `deinit` ends.
+        case selfOfDeinit(CheckedPlace)
+    }
+
+    /// How an arm takes the subject once it is selected.
+    private struct Selection {
+        let subject: HeldSubject
+        let source: PartSource
+        /// Whether the value of a subject that the match owns stays whole until the arm ends.
+        let keepsWhole: Bool
     }
 
     /// A name introduced by a payload pattern.
@@ -52,6 +69,7 @@ struct WhenChecker: ~Copyable {
         let owner: CheckedStmt?
         let names: [[CheckedStmt]]
         let branch: BranchedValue.Branch
+        let keepsSubject: Bool
     }
 
     func statement(_ match: borrowing WhenExpr) -> CheckedStmt? {
@@ -122,7 +140,7 @@ struct WhenChecker: ~Copyable {
         let alternatives = test.alternatives.map {
             CheckedAlternative(pattern: $0.pattern, guardNames: [], owner: $0.owner, bodyNames: $0.bodyNames)
         }
-        return CheckedArmTest(alternatives: alternatives, condition: nil)
+        return CheckedArmTest(alternatives: alternatives, condition: nil, keepsSubject: test.keepsSubject)
     }
 
     /// The subject that `syntax` gives and the cases of its enum, reporting a subject of any other type.
@@ -187,7 +205,7 @@ struct WhenChecker: ~Copyable {
                 result.hasFailed = true
                 return
             }
-            if let move = subject.move {
+            if case .moved(let move) = subject.source {
                 branch.statements.insert(.expression(move), at: 0)
             }
             result.tests.append(CheckedArmTest(alternatives: [], condition: nil))
@@ -225,7 +243,11 @@ struct WhenChecker: ~Copyable {
                 bodyNames: selected.names[index],
             )
         }
-        result.tests.append(CheckedArmTest(alternatives: alternatives, condition: asked.condition))
+        result.tests.append(CheckedArmTest(
+            alternatives: alternatives,
+            condition: asked.condition,
+            keepsSubject: selected.keepsSubject,
+        ))
         result.branches.append(selected.branch)
     }
 
@@ -332,7 +354,7 @@ struct WhenChecker: ~Copyable {
         }
 
         // Hold what any other gives: a value, or a reference to a place the match borrows.
-        return holder.subject(giving: value).map { Subject(held: $0, move: nil) }
+        return holder.subject(giving: value).map { Subject(held: $0, source: .held) }
     }
 
     /// The subject of a match that takes `owned`, which moves out of `place`. The value stays there while the arms are
@@ -344,14 +366,22 @@ struct WhenChecker: ~Copyable {
         }
 
         // Test the value where it lies.
-        let read = CheckedExpr(kind: .place(place, .borrow), type: owned.type, range: owned.range)
+        let read = CheckedExpr(kind: .place(copy place, .borrow), type: owned.type, range: owned.range)
         guard var held = holder.held(consume read, kind: .refLet) else {
             return nil
         }
 
-        // The selected arm then owns what it takes from the value.
+        // The selected arm then owns what it takes from the value, which a running `deinit` keeps in its `self`.
         held.partUse = .move
-        return Subject(held: held, move: owned)
+        return Subject(held: held, source: isSelfOfDeinit(place) ? .selfOfDeinit(place) : .moved(owned))
+    }
+
+    /// Whether `place` is the whole value that a running `deinit` is destroying.
+    private func isSelfOfDeinit(_ place: borrowing CheckedPlace) -> Bool {
+        guard case .local(let local, _) = place.root, place.steps.isEmpty else {
+            return false
+        }
+        return names[local].kind == .deinitSelf
     }
 
     private func decoded(_ syntax: consuming Expr, of type: borrowing RayoType) -> (String?, [Argument]?) {
@@ -549,17 +579,19 @@ struct WhenChecker: ~Copyable {
         guardReads: borrowing Set<String>,
     ) -> SelectedArm? {
         // Declare the names in one scope with the body.
+        let selection = selection(of: subject, by: patterns)
         let used = namesTaken(byBodyOf: arm, from: patterns[0], guardReads: guardReads)
         names.enterBlock()
         defer {
             names.leaveBlock()
         }
-        let held = subject.held
+        let held = selection.subject
         let declared = declareNames(of: patterns, using: used) { name in
             holder.declare(name.name, forPartOf: held, holding: name.type, at: name.range)
         }
-        guard let locals = declared,
-              let taken = take(patterns, as: locals, from: subject) else {
+        let unused = localsHolding(patterns[0].bindings.filter { !used.contains($0.name) }, of: held)
+        guard let locals = declared?.merging(unused, uniquingKeysWith: { used, _ in used }),
+              let taken = take(patterns, as: locals, from: selection) else {
             return nil
         }
 
@@ -568,7 +600,57 @@ struct WhenChecker: ~Copyable {
             return nil
         }
         branch.statements = taken.shared + branch.statements
-        return SelectedArm(owner: taken.owner, names: taken.names, branch: branch)
+        return SelectedArm(
+            owner: taken.owner,
+            names: taken.names,
+            branch: branch,
+            keepsSubject: selection.keepsWhole,
+        )
+    }
+
+    /// How an arm with `patterns` takes `subject`. Its names own their parts of a value that the match owns, unless one
+    /// of the patterns goes through a type whose `deinit` needs the whole value on the way to a part it names.
+    private func selection(of subject: borrowing Subject, by patterns: borrowing [Pattern]) -> Selection {
+        // Names for parts of a borrowed subject take nothing out of it.
+        var held = subject.held
+        guard held.partUse == .move, let type = typeKeeping(subject, whole: patterns) else {
+            return Selection(subject: held, source: subject.source, keepsWhole: false)
+        }
+
+        // Name the parts where they lie, inside the whole value.
+        held.partUse = .borrow
+        held.keeper = .deinitOf(type)
+        return Selection(subject: held, source: subject.source, keepsWhole: true)
+    }
+
+    /// The type whose `deinit` needs `subject`, a value that the match owns, whole while the names of `patterns` are
+    /// used: the first on the way to a part that one of them names. Nil where there is none.
+    private func typeKeeping(
+        _ subject: borrowing Subject,
+        whole patterns: borrowing [Pattern],
+    ) -> StructID? {
+        // Most programs declare no `deinit`.
+        let (types, type) = (declarations.types.table, subject.held.type)
+        guard types.declareDeinits else {
+            return nil
+        }
+
+        // The `deinit` that is running keeps nothing whole for its own sake.
+        let owner: LocalKind = if case .selfOfDeinit = subject.source {
+            .deinitSelf
+        } else {
+            .let
+        }
+
+        // Ask about each name as about a move of its part.
+        for name in patterns.flatMap(\.bindings) {
+            let entered = types.enteredTypes(by: name.place.steps, from: type)
+            let source = MoveSource(holder: .local(owner), enteredTypes: entered, among: types)
+            if case .partOfDestroyed(let keeping) = source.position {
+                return keeping
+            }
+        }
+        return nil
     }
 
     /// The names that `pattern` gives to the body of `arm`: each but those that only the guard uses, which it bound in
@@ -590,25 +672,50 @@ struct WhenChecker: ~Copyable {
         return bound.subtracting(inGuard.subtracting(uses.read).subtracting(uses.assigned))
     }
 
-    /// What an arm takes of `subject` into `locals`, those of the names of `patterns`, each part as the subject gives
-    /// it. Returns nil where a consumed subject failed to be held.
+    /// A hidden local for each of `parts`, by its name, whose value has something to destroy. The body reads none of
+    /// those names, but each still owns its part of `subject`, which is destroyed only as the arm ends.
+    private func localsHolding(
+        _ parts: borrowing [Binding],
+        of subject: borrowing HeldSubject,
+    ) -> [String: LocalID] {
+        // A name for a part of a borrowed subject owns nothing.
+        guard subject.partUse == .move else {
+            return [:]
+        }
+
+        // Any other part ends unseen.
+        let owned = (copy parts).filter { declarations.types.table.needsDestroying($0.type) }
+        return Dictionary(uniqueKeysWithValues: owned.map { part in
+            (part.name, names.addHidden(part.type, kind: .let, at: part.range))
+        })
+    }
+
+    /// What an arm takes as `selection` says into `locals`, those of the names of `patterns`. Returns nil where a
+    /// consumed subject failed to be held.
     private func take(
         _ patterns: borrowing [Pattern],
         as locals: borrowing [String: LocalID],
-        from subject: borrowing Subject,
+        from selection: borrowing Selection,
     ) -> Taking? {
-        // An arm that uses no part still takes a consumed subject.
-        guard !locals.isEmpty else {
-            return Taking(names: patterns.map { _ in [] }, shared: subject.move.map { [.expression($0)] } ?? [])
-        }
-
         // Take each part from where the subject holds it.
-        let use = subject.held.partUse.placeUse
-        guard let move = subject.move else {
+        let use = selection.subject.partUse.placeUse
+        let move: CheckedExpr
+        switch selection.source {
+        case .held:
             return Taking(names: patterns.map { bindings(of: $0, to: locals, by: use) })
+        case .selfOfDeinit(let place):
+            return Taking(names: patterns.map { bindings(of: $0, to: locals, by: use, from: place.root) })
+        case .moved(let moved):
+            move = moved
         }
 
-        // The tests only read a consumed subject, so move it into a local of the arm's, and the parts out of that.
+        // An arm that uses no part still takes a consumed subject, and destroys it unless it keeps it.
+        guard !locals.isEmpty || selection.keepsWhole else {
+            return Taking(names: patterns.map { _ in [] }, shared: [.expression(move)])
+        }
+
+        // The tests only read a consumed subject, so move it into a local of the arm's, where the names find their
+        // parts.
         guard let owner = holder.held(move, kind: .let) else {
             return nil
         }

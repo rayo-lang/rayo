@@ -467,6 +467,7 @@ struct StructChecker {
                 name: type.id.name,
                 cases: cases.map(\.declared),
                 optsOutOfCopying: type.listed.optsOut,
+                declaresDeinit: type.declaresDeinit,
             ))
         }
     }

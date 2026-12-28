@@ -34,6 +34,16 @@ struct `A 'deinit'` {
         #expect(!member.declaresType)
     }
 
+    @Test func `is among what the error says to begin a declaration with in a type's body alone`() {
+        #expect(members(of: "struct Torch {\n    let id = 1\n}").errors == [
+            "2:5: error[E0104]: expected 'func', 'deinit', 'struct', 'enum' or 'extern' to begin a declaration, "
+                + "found 'let'",
+        ])
+        #expect(members(of: "let id = 1").errors == [
+            "1:1: error[E0104]: expected 'func', 'struct', 'enum' or 'extern' to begin a declaration, found 'let'",
+        ])
+    }
+
     @Test(arguments: [
         ("deinit() { print(1) }", "2:11: error[E0154]: a 'deinit' takes no parameters; remove the parentheses"),
         ("deinit(x: Int, y) { print(1) }",

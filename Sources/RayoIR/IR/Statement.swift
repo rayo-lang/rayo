@@ -29,6 +29,9 @@ public enum Statement: Equatable, Sendable {
     case drop(RemainingElements, at: SourceLocation)
     /// Destroys what a place holds.
     case destroy(Destruction)
+    /// Takes what the place holds, if anything, into the local, a temporary, before the next statement stores a new
+    /// value in the place. The old value is then destroyed there. The range is where the source names the place.
+    case displace(Place, into: LocalID, at: SourceLocation)
 }
 
 /// The operation a statement makes its value with, from its operands.

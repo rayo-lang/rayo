@@ -277,7 +277,8 @@ private struct EvaluatedOperands: DataflowState {
             .retire,
             .exit,
             .keepInUse,
-            .destroy:
+            .destroy,
+            .displace:
             break
         }
     }

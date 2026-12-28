@@ -12,7 +12,9 @@ import RayoSource
 ///
 /// `destroy %0` runs the `deinit`s of the value in `%0`, on every path to it, and `destroy %0 if %4` runs them where
 /// the flag `%4` is true. Before the ownership stage, each reads `destroy %0 if held`, or `destroy parts of %0 if held`
-/// where the value's own `deinit` is what runs.
+/// where the value's own `deinit` is what runs. `destroy %0.some[0] if %0 is .some` tests first which case the enum in
+/// `%0` holds. `displace %0 into %3` takes out the value that the next statement replaces, so that it is destroyed
+/// after that.
 ///
 /// ```
 /// struct Pair {
@@ -118,21 +120,29 @@ public enum IRPrinter {
             "drop \(text(of: elements)) \(range.dumpText)"
         case .destroy(let destruction):
             text(of: destruction)
+        case .displace(let place, let temporary, let range):
+            "displace \(text(of: place)) \(range.dumpText) into %\(temporary.index)"
         }
     }
 
-    /// A destruction, such as `destroy %0 @2:3-2:6`, `destroy %0 if %4 @2:3-2:6` where a flag decides it, or `destroy
-    /// parts of %0 if held @2:3-2:6` before the ownership stage works out what is held.
+    /// A destruction, such as `destroy %0 @2:3-2:6`, `destroy %0 if %4 @2:3-2:6` where a flag decides it, `destroy
+    /// %0.some[0] if %0 is .some @2:3-2:6` where the enum's case does, or `destroy parts of %0 if held @2:3-2:6` before
+    /// the ownership stage works out what is held.
     private static func text(of destruction: borrowing Destruction) -> String {
-        let extent = destruction.extent == .parts ? "parts of " : ""
-        let condition = switch destruction.condition {
+        // Write what decides it, in the order that the program asks.
+        var conditions = destruction.cases.map { "\(text(of: $0.place)) is .\($0.variant.name)" }
+        switch destruction.condition {
         case .held:
-            " if held"
+            conditions.append("held")
         case .always:
-            ""
+            break
         case .flagged(let flag):
-            " if %\(flag.index)"
+            conditions.append("%\(flag.index)")
         }
+
+        // Write it after what is destroyed.
+        let extent = destruction.extent == .parts ? "parts of " : ""
+        let condition = conditions.isEmpty ? "" : " if \(conditions.joined(separator: " and "))"
         return "destroy \(extent)\(text(of: destruction.place))\(condition) \(destruction.range.dumpText)"
     }
 

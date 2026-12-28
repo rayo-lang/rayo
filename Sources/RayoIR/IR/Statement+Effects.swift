@@ -44,6 +44,9 @@ extension Statement {
             }
             destruction.place.forEachFindingRead(at: destruction.range, visit)
             visit(.destroy(destruction.place))
+        case .displace(let place, let temporary, let range):
+            place.forEachFindingRead(at: range, visit)
+            visit(.displace(place, into: temporary))
         }
     }
 
