@@ -1,4 +1,4 @@
-// A hero shoots a troll until the arrows run out, then finishes it off by hand.
+// A hero shoots a troll until the arrows run out, then fights on with bare fists.
 // The program prints the hero's hp, then the troll's after each attack.
 
 func main() {
@@ -9,26 +9,23 @@ func main() {
 
     var troll = 15
     while troll > 0 {
-        troll -= hero.weapon.attack()
+        troll -= hero.attack()
         print(troll)
     }
 }
 
-enum Weapon {
-    case fists
-    case sword(damage: Int)
-    case bow(damage: Int, arrows: Int)
+struct Hero(var hp: Int, var weapon: Weapon) {
+    mutating func pickUp(_ item: Item) {
+        when consume item {
+            .potion(heals) { hp += heals }
+            .weapon(found) { weapon = consume found }
+        }
+    }
 
     // Attacks once, and gives the damage done.
     mutating func attack() -> Int {
-        when mutable self {
-            .sword(damage) { damage }
-            .bow(damage, arrows) where arrows > 0 {
-                arrows -= 1
-                damage
-            }
-            else { 1 }
-        }
+        if weapon.isOutOfArrows() { weapon = .fists }
+        return weapon.use()
     }
 }
 
@@ -37,11 +34,27 @@ enum Item {
     case weapon(Weapon)
 }
 
-struct Hero(var hp: Int, var weapon: Weapon) {
-    mutating func pickUp(_ item: Item) {
-        when consume item {
-            .potion(heals) { hp += heals }
-            .weapon(found) { weapon = consume found }
+enum Weapon {
+    case fists
+    case sword(damage: Int)
+    case bow(damage: Int, arrows: Int)
+
+    func isOutOfArrows() -> Bool {
+        when &self {
+            .bow(_, 0) { true }
+            else { false }
+        }
+    }
+
+    // Uses the weapon once, and gives the damage done.
+    mutating func use() -> Int {
+        when mutable self {
+            .fists { 1 }
+            .sword(damage) { damage }
+            .bow(damage, arrows) {
+                arrows -= 1
+                damage
+            }
         }
     }
 }
