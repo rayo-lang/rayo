@@ -235,6 +235,27 @@ struct ReceiverErrorTests {
         ])
     }
 
+    // What an `unsafe` gives is a value whole, wherever it lies, so a plain method borrows it. A `consuming` one would
+    // take the part out of the value around it.
+    @Test(arguments: ["Pair(e: makeEnemy())", "(if c { p } else { q })", "(if c { p } else { Pair(e: makeEnemy()) })"])
+    func `a field that an 'unsafe' gives is a receiver of a plain method`(pair: String) {
+        let locals = "let p = Pair(e: makeEnemy())\nlet q = Pair(e: makeEnemy())\nlet c = p.e.hp > q.e.hp"
+        let calls = "_ = (unsafe { \(pair).e }).isAlive()\n_ = (unsafe \(pair).e).isAlive()"
+        let source = "func main() {\n\(locals)\nif c {}\n\(calls)\n}\nstruct Pair(var e: Enemy)\n\(enemy)"
+        #expect(diagnostics(source).map(\.description) == [])
+    }
+
+    @Test(arguments: ["(unsafe { Pair(e: makeEnemy()).e })", "(unsafe Pair(e: makeEnemy()).e)"])
+    func `a field of a value that no local holds is no receiver of a 'consuming' method through an 'unsafe'`(
+        receiver: String,
+    ) {
+        let lines = errorLines(inMain: "_ = \(receiver).loot()", beside: "struct Pair(var e: Enemy)\n" + enemy)
+        #expect(lines.map { $0.drop { $0 != "e" } } == [
+            "error[E0425]: calling a method on part of a value that no local holds isn't supported; "
+                + "put the value in a 'let' first",
+        ])
+    }
+
     @Test func `a call of a method the struct doesn't declare names the method and the struct`() {
         #expect(errorLines(inMain: "let e = Enemy.grunt()\ne.vanish()", beside: enemy) == [
             "3:3: error[E0270]: Enemy has no member 'vanish'",

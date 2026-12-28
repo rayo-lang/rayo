@@ -61,9 +61,26 @@ public struct CheckedPlace: Sendable {
         }
     }
 
-    /// The place that `step` leads to from this one.
+    /// The part of a temporary that this place is the whole of, where an `unsafe` around the part gives it, as the one
+    /// in `(unsafe makePair().a).hp` does; nil for any other place.
+    public var partOfTemporary: CheckedPlace? {
+        guard steps.isEmpty,
+              case .temporary(let value) = root,
+              case .place(let part, .lend) = value.kind,
+              part.liesInTemporary
+        else {
+            return nil
+        }
+        return part
+    }
+
+    /// The place that `step` leads to from this one. An `unsafe` around a part of a temporary leaves the part where it
+    /// lies, so a step from there goes on in the same temporary.
     public func appending(_ step: consuming CheckedPlaceStep) -> CheckedPlace {
-        CheckedPlace(root: root, steps: steps + [step])
+        if let part = partOfTemporary {
+            return part.appending(step)
+        }
+        return CheckedPlace(root: root, steps: steps + [step])
     }
 }
 

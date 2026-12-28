@@ -160,6 +160,7 @@ struct `Destroying a statement's temporaries` {
         // `unsafe` around one expression makes no block of its own.
         ("print(unsafe makeTorch(1).id * 10)\nprint(100)", "10 1 100"),
         ("print((unsafe { makeTorch(1).id }) * 10)\nprint(100)", "10 1 100"),
+        ("print((unsafe makePair(1, 2).a).isLit())\nprint(100)", "true 2 1 100"),
         // Taking a part leaves the others.
         ("take(makePair(1, 2).a)\nprint(100)", "1 2 100"),
         ("let a = makePair(1, 2).b\nprint(a.id * 10)", "1 20 2"),
@@ -315,6 +316,7 @@ struct `Destroying a statement's temporaries` {
          "8 100 22 12 2 2 100"),
         ("(if n > 0 { (unsafe { (if n < 2 { camp } else { makeCamp(n) }).pair }).a } else { kept.b }).id",
          "8 100 22 12 2 2 100"),
+        ("(unsafe { (if n < 2 { kept } else { makePair(n, 7) }).b }).isLit()", "true 100 true 7 2 100"),
         ("(if n > 0 { (unsafe (if n < 2 { camp } else { makeCamp(n) }).pair).a } else { kept.b }).id",
          "8 100 22 12 2 2 100"),
         ("(if n > 0 { if n > 0 { (if n == 1 { camp } else { makeCamp(n) }).pair } else { kept } } else { kept }).a.id",
