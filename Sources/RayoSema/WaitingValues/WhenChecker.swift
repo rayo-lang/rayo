@@ -349,7 +349,7 @@ struct WhenChecker: ~Copyable {
         }
 
         // The tests leave a value that moves out of a place where it lies.
-        if let owned = placeMove(in: value), case .consume(let place) = owned.kind, !place.liesInTemporary {
+        if let (owned, place) = placeMove(in: value), !place.liesInTemporary {
             return subject(moving: owned, outOf: place)
         }
 
@@ -357,18 +357,18 @@ struct WhenChecker: ~Copyable {
         return holder.subject(giving: value).map { Subject(held: $0, source: .held) }
     }
 
-    /// The `consume` that `value` is, which an `unsafe` that runs no statements first may stand around, or nil for any
-    /// other value.
-    private func placeMove(in value: borrowing CheckedValue) -> CheckedExpr? {
+    /// The `consume` that `value` is, alone or inside `unsafe` blocks that run no statements, and the place it moves
+    /// the value out of. Nil for any other value.
+    private func placeMove(in value: borrowing CheckedValue) -> (owned: CheckedExpr, place: CheckedPlace)? {
         switch copy value {
         case .typed(let owned):
-            if case .consume = owned.kind {
-                owned
+            if case .consume(let place) = owned.kind {
+                (owned, place)
             } else {
                 nil
             }
         case .waiting(.block(let block)) where block.statements.isEmpty:
-            placeMove(in: block.value).map(block.block(giving:))
+            placeMove(in: block.value).map { (block.block(giving: $0.owned), $0.place) }
         case .waiting:
             nil
         }

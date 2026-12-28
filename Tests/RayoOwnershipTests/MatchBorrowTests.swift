@@ -68,16 +68,19 @@ struct MatchBorrowTests {
     }
 
     @Test(arguments: [
-        (".on where if true { _ = reset(mutable m); return } else { true } {}", 47),
-        (".on(x) where reset(mutable m) { show(x) }", 36),
+        ("consume m", ".on where if true { _ = reset(mutable m); return } else { true } {}", 47),
+        ("consume m", ".on(x) where reset(mutable m) { show(x) }", 36),
+        ("unsafe consume m", ".on where if true { _ = reset(mutable m); return } else { true } {}", 47),
+        ("unsafe consume m", ".on(x) where reset(mutable m) { show(x) }", 36),
     ])
     func `a guard can't change the subject of a match that consumes it`(
+        subject: borrowing String,
         arm: borrowing String,
         column: borrowing Int,
     ) throws {
         let body = """
                 var m = Mode.on(1)
-                when consume m {
+                when \(subject) {
                     \(arm)
                     else {}
                 }
@@ -86,6 +89,18 @@ struct MatchBorrowTests {
             "4:\(column): error[E0313]: 'm' can't change while 'm' is borrowed",
             "3:10: note: borrowed here",
         ])
+    }
+
+    @Test(arguments: ["consume m", "unsafe consume m", "(unsafe { consume m })"])
+    func `a guard can read the subject of a match that consumes it`(subject: borrowing String) throws {
+        let body = """
+                let m = Mode.on(1)
+                when \(subject) {
+                    .on where m == .off {}
+                    else {}
+                }
+            """
+        #expect(try errors(inMain: body) == [])
     }
 
     @Test func `a mutable payload keeps its whole enum exclusive until its last use`() throws {
