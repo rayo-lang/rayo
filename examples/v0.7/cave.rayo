@@ -10,14 +10,14 @@ func main() {
     var cave: [5 of Room] = [
         .trap(damage: 8),
         .chest(.lantern),
-        .monster(Monster(hp: 12, attack: 5)),
+        .monster(Monster(hp: 12, attack: 5, gold: 5)),
         .chest(.potion(heals: 10)),
         .chest(.gold(50)),
     ]
 
-    // Walk in, as far as the last room.
+    // Walk in, as far as the last room or one whose first blow would fell the hero.
     var room: UInt = 0
-    while room < cave.count && hero.isAlive() {
+    while room < cave.count && cave[room].danger() < hero.hp {
         hero.enter(mutable cave[room])
         print(hero.hp)
         room += 1
@@ -47,13 +47,28 @@ enum Item {
     case gold(Int)
 }
 
-struct Monster(var hp: Int, let attack: Int)
+struct Monster(var hp: Int, let attack: Int, let gold: Int)
 
 enum Room {
     case empty
     case trap(damage: Int)
     case chest(Item)
     case monster(Monster)
+
+    // The hp that one blow from the room takes.
+    func danger() -> Int {
+        when &self {
+            .empty, .chest(_) { 0 }
+            .trap(damage) { damage }
+            .monster(monster) { monster.attack }
+        }
+    }
+}
+
+// How a fight ends for the hero.
+enum Fight {
+    case won(gold: Int)
+    case lost
 }
 
 struct Hero(var hp: Int, let attack: Int, var gold: Int, var hasLantern: Bool) {
@@ -70,8 +85,13 @@ struct Hero(var hp: Int, let attack: Int, var gold: Int, var hasLantern: Bool) {
                 room = .empty
             }
             .monster(monster) {
-                fight(mutable monster)
-                if monster.hp <= 0 { room = .empty }
+                when fight(mutable monster) {
+                    .won(spoils) {
+                        gold += spoils
+                        room = .empty
+                    }
+                    .lost {}
+                }
             }
         }
     }
@@ -85,11 +105,12 @@ struct Hero(var hp: Int, let attack: Int, var gold: Int, var hasLantern: Bool) {
     }
 
     // Trades blows with `monster`, the hero's first, until one of them falls.
-    mutating func fight(_ monster: mutable &Monster) {
+    mutating func fight(_ monster: mutable &Monster) -> Fight {
         while isAlive() {
             monster.hp -= attack
-            if monster.hp <= 0 { break }
+            if monster.hp <= 0 { return .won(gold: monster.gold) }
             hp -= monster.attack
         }
+        return .lost
     }
 }
