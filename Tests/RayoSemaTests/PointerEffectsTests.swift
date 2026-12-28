@@ -22,7 +22,7 @@ struct PointerEffectsTests {
         ("p.pointee = 1", "Int"), ("p.pointee += 1", "Int"), ("p.pointee.b = 1", "Pair"), ("p[1] = 1", "Int"),
         ("set(mutable p.pointee)", "Int"), ("p.pointee.clear()", "Pair"),
         ("for n in mutable p.pointee { n = 1 }", "[2 of Int]"),
-        ("when mutable p.pointee {\n.some(n) { n = 1 }\n.none {}\n}", "Maybe"),
+        ("when mutable p.pointee {\n.one(n) { n = 1 }\n.none {}\n}", "Maybe"),
         ("if true { p.pointee = 1 }", "Int"), ("while false { p.pointee = 1 }", "Int"),
         ("for i in 0..<2 where i > 0 { p.pointee = i }", "Int"),
         ("_ = [if true {\np.pointee = 1\n0\n} else { 0 }]", "Int"),
@@ -35,7 +35,7 @@ struct PointerEffectsTests {
             struct Pair(var a: Int, var b: Int) {
                 mutating func clear() { a = 0 }
             }
-            enum Maybe { case some(Int), none }
+            enum Maybe { case one(Int), none }
             func set(_ x: mutable &Int) { x = 1 }
             func f(_ p: *\(pointee)) {
                 unsafe {
@@ -62,12 +62,12 @@ struct PointerEffectsTests {
     @Test(arguments: [
         "ptr(to: e)", "ptr(to: mutable e.a)", "ptr(to: all[0])", "ptr(to: o)", "ptr(to: if o.a > 0 { &e } else { &o })",
         "{ ref let r = &e.a\nptr(to: r) }",
-        "{ let own = 1\nwhen mutable m {\n.some(n) { ptr(to: mutable n) }\n.none { ptr(to: own) }\n} }",
+        "{ let own = 1\nwhen mutable m {\n.one(n) { ptr(to: mutable n) }\n.none { ptr(to: own) }\n} }",
     ])
     func `a function that takes the address of a place it is lent may keep it`(address: String) throws {
         let source = """
             struct Pair(var a: Int, var b: Int)
-            enum Maybe { case some(Int), none }
+            enum Maybe { case one(Int), none }
             func f(_ e: mutable &Pair, _ m: mutable &Maybe, _ all: &[2 of Int], _ o: Pair) {
                 _ = o.a
                 _ = unsafe \(address)

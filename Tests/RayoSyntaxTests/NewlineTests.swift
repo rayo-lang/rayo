@@ -77,13 +77,14 @@ struct NewlineTests {
     }
 
     @Test(arguments: [
-        "Self", "self", "true", "false", "copy", "consume", "mutable", "unsafe", "if", "when",
+        "Self", "self", "true", "false", "nil", "copy", "consume", "mutable", "unsafe", "try", "await", "alloc",
+        "if", "when",
     ])
     func `a list goes on after ',' with an item that starts with a keyword`(keyword: String) {
         #expect(tokens("a,\n\(keyword)") == ["a", ",", keyword])
     }
 
-    @Test(arguments: ["let", "var", "ref", "case", "func", "struct", "return", "for"])
+    @Test(arguments: ["let", "var", "ref", "case", "func", "struct", "return", "for", "guard", "defer", "import"])
     func `a line that starts a declaration or a statement goes on with no list`(keyword: String) {
         #expect(tokens("a,\n\(keyword)") == ["a", ",", "⏎", keyword])
     }
