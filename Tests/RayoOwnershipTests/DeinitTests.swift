@@ -16,6 +16,13 @@ private func messages(in function: String, called call: String = "f(makeHero())"
     }
 }
 
+/// The errors of a program that destroys a `Lamp`, an enum of one case with a payload and one without, whose `deinit`
+/// has the body `body`.
+private func messages(inLampDeinit body: String) throws -> [String] {
+    let type = "enum Lamp {\ncase lit(Torch), dark\ndeinit {\n\(body)\n}\n}"
+    return try messages(in: type, called: "_ = Lamp.lit(Torch(id: 1))")
+}
+
 struct `A part of a value whose type declares a 'deinit'` {
     @Test(arguments: [
         ("func f(_ hero: Hero) { take(consume hero.torch) }", "hero.torch"),
@@ -95,6 +102,39 @@ struct `The 'self' of a 'deinit'` {
             repeating: "error[E0335]: can't move 'self' in its own 'deinit', which is already destroying it",
             count: moves,
         ))
+    }
+
+    @Test(arguments: [
+        "if self == .dark {}",
+        "if .dark == self {}",
+        "if self != .dark {}",
+        "when &self { .lit {} .dark {} }",
+    ])
+    func `can't be compared or matched on once a match may have taken its payload`(use: String) throws {
+        #expect(try messages(inLampDeinit: "when consume self { .lit(t) { take(consume t) } .dark {} }\n\(use)") == [
+            "error[E0310]: 'self.lit[0]' may have been moved out of 'self', so 'self' can't be used as a whole",
+            "note: moved here",
+        ])
+    }
+
+    @Test(arguments: [
+        "if self == .dark {}",
+        "when &self { .lit {} .dark {} }",
+    ])
+    func `can't be compared or matched on in the arm that takes its payload`(use: String) throws {
+        #expect(try messages(inLampDeinit: "when consume self { .lit(t) { take(consume t)\n\(use) } .dark {} }") == [
+            "error[E0309]: 'self.lit[0]' was moved out of 'self', so 'self' can't be used as a whole",
+            "note: moved here",
+        ])
+    }
+
+    @Test(arguments: [
+        "if self == .dark {}\nwhen consume self { .lit(t) { take(consume t) } .dark {} }",
+        "when consume self { .lit(t) { take(consume t) } .dark { if self == .dark {} } }",
+        "when consume self { .lit(t) { take(consume t); return } .dark {} }\nif self == .dark {}",
+    ])
+    func `can be compared wherever its payload hasn't moved out`(body: String) throws {
+        #expect(try messages(inLampDeinit: body) == [])
     }
 }
 
