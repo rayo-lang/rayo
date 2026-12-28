@@ -55,13 +55,13 @@ enum UnusedValueChecker {
             unread = body.locals.indices.compactMap { index in
                 // Keep only a parameter whose stored value no code reads.
                 let place = Place(root: .local(LocalID(index: index)))
-                guard case .source(let name, .parameter(let convention), let type, let range) = body.locals[index],
-                      convention.isStoredAtEntry, !state.values.reads(place, in: accesses) else {
+                guard case .source(let name, let kind, let type, let range) = body.locals[index],
+                      kind.parameterConvention?.isStoredAtEntry == true, !state.values.reads(place, in: accesses) else {
                     return nil
                 }
 
                 // Name the statement that drops the value.
-                let source = MoveSource(holder: .local(.parameter(convention)), liesInElement: false)
+                let source = MoveSource(holder: .local(kind), enteredTypes: [], among: types)
                 guard let mark = source.dropMark(ofValueCopied: types.copyability(of: type)) else {
                     preconditionFailure("a parameter whose value the entry stores owns it, so '\(name)' can give it up")
                 }

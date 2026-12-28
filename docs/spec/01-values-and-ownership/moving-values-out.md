@@ -45,6 +45,17 @@ These moves leave the rest of the value to be destroyed:
 - **Moving a field out of a temporary**, as above, destroys the other fields at the end of the statement.
 - **A `deinit` that consumes some fields and parts leaves the rest to be destroyed after it**, last declared first.
 
+**`self` in a `deinit` is a `let` that owns its value.** The body reads it, calls its plain methods and moves its parts out, and changes nothing in it. To change a part while it cleans up, the body moves the part into a `var` first:
+
+```rayo
+deinit {
+    var rest = consume items       // 'items.removeAll()' would change a 'let'
+    rest.removeAll()
+}
+```
+
+It never moves `self` as a whole, whether by `consume self` or by a call of a `consuming` method, since that would destroy the value a second time.
+
 **A `consuming` method can't skip its type's `deinit`**, which runs as the method's `self` is destroyed. So a method that does the work of the `deinit` itself leaves `self` with nothing for it to do. It may say so in a field that the `deinit` reads, as `close()` does below, or put another value in the place of the one it takes, as `intoItems()` does:
 
 ```rayo

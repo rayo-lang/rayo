@@ -95,3 +95,36 @@ struct `The declaration of a 'deinit'` {
         #expect(errors(source) == [.missingBlock(found: .newline), .copyOfMoveOnly(type: "S", cause: cause)])
     }
 }
+
+struct `A 'deinit' that the source names` {
+    @Test(arguments: [
+        ("_ torch: Torch", "torch.deinit()", "'consume torch'"),
+        ("_ pouch: Pouch", "pouch.deinit()", "'consume pouch'"),
+        ("_ torch: Torch", "Torch(id: 1).deinit()", "'_ = Torch(id: 1)'"),
+        ("_ torch: Torch", "torch.deinit(1)", "'consume torch'"),
+    ])
+    func `is an error that says how to destroy the value`(parameter: String, statement: String, drop: String) {
+        let source = "\(declarations.replacing("DEINIT", with: ""))\nfunc f(\(parameter)) { \(statement) }"
+        #expect(diagnostics(source).map(\.code.message) == [
+            "a 'deinit' is never called by name; write \(drop) to destroy the value",
+        ])
+    }
+
+    @Test(arguments: [
+        ("_ torch: &Torch", "torch.deinit()"),
+        ("_ torches: [2 of Torch]", "torches[0].deinit()"),
+        ("_ pouch: Pouch", "pouch.torch.deinit()"),
+        ("_ torch: &Torch", "Torch.deinit(torch)"),
+        ("_ torch: &Torch", "print(torch.deinit)"),
+    ])
+    func `names no remedy where nothing there can destroy the value`(parameter: String, statement: String) {
+        let source = "\(declarations.replacing("DEINIT", with: ""))\nfunc f(\(parameter)) { \(statement) }"
+        #expect(diagnostics(source).map(\.code) == [.namedDeinit])
+    }
+
+    @Test func `is no member of a type that declares none`() {
+        #expect(errors("struct S(let a: Int)\nfunc f(_ s: S) { s.deinit() }\nfunc main() {}") == [
+            .noSuchMember(type: "S", name: "deinit"),
+        ])
+    }
+}
