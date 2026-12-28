@@ -106,18 +106,23 @@ struct BodyChecker {
         switch jumps.result {
         case .type(let type),
             .tooLargeForStack(let type):
-            return expressions.check(expr, expecting: type, at: .returned)
+            expressions.check(expr, expecting: type, at: .returned)
         // The value gives the function its result type, so it settles to one of its own.
         case .givenByBody:
-            return expressions.check(expr, at: .returned)
-        // A written type that failed was reported there, and leaves the value no type to settle to.
+            expressions.check(expr, at: .returned)
         case .failed:
-            errors.taint()
-            if let value = expressions.value(of: expr) {
-                expressions.reportMistakes(in: value, at: .returned)
-            }
-            return nil
+            returnedAsFailedType(expr)
         }
+    }
+
+    /// Reports the mistakes in `expr`, which a function returns whose written result type failed. The type was reported
+    /// there, and leaves the value none to settle to.
+    private func returnedAsFailedType(_ expr: borrowing Expr) -> CheckedExpr? {
+        errors.taint()
+        if let value = expressions.value(of: copy expr) {
+            expressions.reportMistakes(in: value, at: .returned)
+        }
+        return nil
     }
 
     /// Checks `statement`, giving a checked statement for each binding of a declaration, those `checkStaticIf` gives
