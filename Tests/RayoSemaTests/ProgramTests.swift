@@ -27,7 +27,7 @@ struct ProgramTests {
     }
 
     @Test(arguments: [
-        ("class C {}", ErrorCode.missingDeclaration(found: .token("class"))),
+        ("class C {}", ErrorCode.missingDeclaration(keywords: .inFile, found: .token("class"))),
         ("func 1() {}", .missingFunctionName(found: .token("1"))),
         ("func main(x) {}", .missingParameterType(found: .token(")"))),
         ("func f(1: Int) {}", .missingParameterName(found: .token("1"))),

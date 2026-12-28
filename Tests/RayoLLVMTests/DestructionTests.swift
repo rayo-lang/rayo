@@ -148,6 +148,32 @@ struct `Destroying a statement's temporaries` {
         #expect(output == expected)
     }
 
+    @Test(arguments: [
+        ("take(unsafe { let t = makeTorch(n); consume t })", "1 100 2 100"),
+        ("let h = Hero(id: 9, torch: unsafe { let t = makeTorch(n); consume t })\nprint(h.id * 10)",
+         "90 100 9 1 90 100 9 2"),
+        ("take(unsafe { let p = makePair(n, 5); consume p.a })", "5 1 100 5 2 100"),
+        ("take(unsafe { let t = makeTorch(n); unsafe { consume t } })", "1 100 2 100"),
+        // Only the branch that runs takes the local.
+        ("take(unsafe { let t = makeTorch(n); if n == 1 { consume t } else { makeTorch(7) } })", "1 100 2 7 100"),
+        ("take(unsafe { let t = makeTorch(n); when side(n) { .left { consume t } .right { makeTorch(7) } } })",
+         "1 100 2 7 100"),
+        ("let u = makeTorch(3)\nboth(unsafe { let t = makeTorch(n); if n < 2 { consume t } else { consume u } }, u.id)",
+         "40 1 100 3 2 60 3 100"),
+    ])
+    func `ends a block's locals before a call, but for the value it takes from them`(
+        statements: String,
+        expected: String,
+    ) throws {
+        let more = """
+            enum Side { case left, right }
+            func side(_ n: Int) -> Side { if n == 1 { .left } else { .right } }
+            func both(_ t: Torch, _ n: Int) { print((t.id + n) * 10) }
+            """
+        let output = try printed("for n in 1...2 {\n\(statements)\nprint(100)\n}", adding: more)
+        #expect(output == expected)
+    }
+
     @Test func `keeps what a match or a loop borrows until it ends`() throws {
         let more = """
             func makeSlot() -> Slot { .one(makeTorch(1)) }
@@ -294,6 +320,24 @@ struct `Destroying the parts of a value` {
         #expect(try printed("_ = Holder(torch: makeTorch(1))\nprint(100)", adding: more) == "1 100")
     }
 
+    @Test func `runs the 'deinit' of a consuming method's 'self' as it ends, with the fields as it left them`() throws {
+        let more = """
+            struct Door(let id: Int, var isOpen: Bool) {
+                consuming func close() {
+                    print(id * 10)
+                    isOpen = false
+                }
+                consuming func drop() {
+                    consume self
+                    print(100)
+                }
+                deinit { print(if isOpen { id } else { 0 - id }) }
+            }
+            """
+        #expect(try printed("Door(id: 1, isOpen: true).close()\nprint(100)", adding: more) == "10 -1 100")
+        #expect(try printed("let d = Door(id: 2, isOpen: true)\nd.drop()", adding: more) == "2 100")
+    }
+
     @Test func `finds what the 'deinit' of a part destroyed before it stored in it through a pointer`() throws {
         let more = """
             struct Reset(let place: *Int) { deinit { unsafe { place.pointee = 7 } } }
@@ -409,6 +453,9 @@ struct `Destroying what a loop or a match takes apart` {
         (".full { print(50) }", "2 1 50 100"),
         (".full(a, b) { print((a.id + b.id) * 10) }", "30 2 1 100"),
         (".full(a, b) {\ntake(consume a)\nprint(b.id * 10)\n}", "1 20 2 100"),
+        // A name takes its part, though only the guard reads it.
+        (".full(a, b) where a.isLit() && b.isLit() { print(50) }", "50 2 1 100"),
+        (".one(a), .full(_, a) where a.isLit() { print(50) }", "1 50 2 100"),
         // A guard leaves the subject as it is.
         (".full(a, _) where a.id > 5 { print(a.id) }\n.full(_, b) where b.id > 0 { print(b.id * 10) }", "1 20 2 100"),
         // Patterns that name one part each leave the other.
