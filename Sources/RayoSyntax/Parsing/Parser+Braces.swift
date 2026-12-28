@@ -41,6 +41,32 @@ extension Parser {
         blockEnds.strayCount -= 1
     }
 
+    /// At the subject of a `when`: finds the first arm where the `{` before it is missing. The arm starts a line with a
+    /// `.` or an `else`, so it joins the subject's line, and a `.` would read as a member of the subject.
+    mutating func findArmsWithoutBrace() {
+        // The file has a `}` too many where a `{` is missing.
+        guard hasStrayBrace, blockEnds.strayCount > 0 else {
+            return
+        }
+
+        // The last line to start so, up to the first `{`, may be the arm.
+        let ahead = blockEnds.ahead
+        if let arm = ahead.arm[position], arm > position, isArmBody(from: ahead.openingOrEnd[arm]) {
+            armsWithoutBrace = arm
+        }
+    }
+
+    /// Whether a `{` that is closed stands at `opening`, and opens the body of an arm, not the arms of a `when`.
+    /// Another arm follows the body, or the `}` of the `when`.
+    private mutating func isArmBody(from opening: borrowing Int) -> Bool {
+        guard let closing = closers[opening] else {
+            return false
+        }
+        let next = file.tokens[blockEnds.ahead.item[closing + 1]]
+        let holdsArms = file.tokens[blockEnds.ahead.item[opening + 1]].startsArm
+        return next.startsArm || next.isPunct(.rbrace) && !holdsArms
+    }
+
     /// At an `unsafe`: whether a block follows it, whose `{` may be missing at the end of the line.
     mutating func isAtUnsafeBlock() -> Bool {
         // Most `unsafe`s have a `{` or an expression after them.
@@ -55,8 +81,9 @@ extension Parser {
         from start: borrowing Int,
         holdsDeclarations: borrowing Bool = false,
     ) -> Bool {
-        // A `{` further on in the line opens the block, after something that doesn't belong there.
-        if file.tokens[blockEnds.ahead.openingOrEnd[start]].isPunct(.lbrace) {
+        // A `{` further on in the line opens the block, after something that doesn't belong there. The arms of a `when`
+        // have blocks of their own.
+        if copy start != armsWithoutBrace, file.tokens[blockEnds.ahead.openingOrEnd[start]].isPunct(.lbrace) {
             return false
         }
 

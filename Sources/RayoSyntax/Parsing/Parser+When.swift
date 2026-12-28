@@ -16,6 +16,7 @@ extension Parser {
     private mutating func parseWhen() throws(ParseFailure) -> WhenExpr {
         try measuringDepth { parser throws(ParseFailure) in
             // Read the subject and the arms.
+            parser.findArmsWithoutBrace()
             let subject = try parser.parseExpression()
             let (arms, hasFailedArm) = try parser.parseWhenArms()
 

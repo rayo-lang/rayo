@@ -52,8 +52,8 @@ struct Parser: ~Copyable {
         return BlockEnds(file.tokens.span, closers: closers.span)
     }()
 
-    /// Whether some `}` has no `{` before it. Found once, at the end of the file's first type, in place of `blockEnds`,
-    /// which takes longer to find.
+    /// Whether some `}` has no `{` before it. Found once, at the file's first `when` or the end of its first type, in
+    /// place of `blockEnds`, which takes longer to find.
     private(set) lazy var hasStrayBrace = {
         let tokens = file.tokens.span
         var depth = 0
@@ -62,6 +62,9 @@ struct Parser: ~Copyable {
         }
         return depth < 0
     }()
+
+    /// The index of the first arm of the last `when` found to lack its `{`. The subject before it ends there.
+    var armsWithoutBrace: Int?
 
     fileprivate var diagnostics: [Diagnostic] = []
 
