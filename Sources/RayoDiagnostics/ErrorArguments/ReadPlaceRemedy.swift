@@ -6,6 +6,8 @@ public enum ReadPlaceRemedy: Sendable, Hashable, CustomStringConvertible {
     case unsafeCall
     /// No `unsafe`, since the change needs none there.
     case withoutUnsafe
+    /// The change inside the block that names the place, after the statements it runs first.
+    case insideBlock
     /// The change inside the branch that names the place.
     case insideBranch
 
@@ -17,6 +19,8 @@ public enum ReadPlaceRemedy: Sendable, Hashable, CustomStringConvertible {
             "put the whole call or statement in 'unsafe { … }' instead"
         case .withoutUnsafe:
             "leave the 'unsafe' out"
+        case .insideBlock:
+            "change it inside the block instead"
         case .insideBranch:
             "change it inside the branch instead"
         }

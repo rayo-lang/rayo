@@ -20,101 +20,102 @@ struct EndedLocals {
         return ended
     }
 
-    /// Whether `place` ends with the blocks, or may, where only one of the branches that lend it ends it.
+    /// Whether `place` ends with the blocks.
     func contains(_ place: borrowing CheckedPlace) -> Bool {
-        end(of: place).endsOnSomePath
+        switch place.root {
+        case .local(let local, _):
+            locals.contains(local)
+        case .temporary(let value):
+            containsPlace(lentBy: value)
+        // Nothing the compiler tracks holds a pointer's place, so no block ends it.
+        case .pointee:
+            false
+        }
     }
 
-    /// Whether `value` names a place that outlives the blocks, which it lends or, where the place's type is implicitly
-    /// copyable, copies. It may, where only one of its branches names such a place.
-    func leavesPlace(namedBy value: borrowing CheckedExpr) -> Bool {
-        end(ofPlaceGivenBy: value).lastsOnSomePath
+    /// The places that `value` names and that outlive the blocks, one for each of its branches that names such a place.
+    /// The value lends the place or, where its type is implicitly copyable, copies it.
+    func placesLeft(by value: borrowing CheckedExpr) -> [CheckedPlace] {
+        switch value.kind {
+        case .place(let place, _):
+            leaves(place) ? [place] : []
+        case .block(let statements, let value):
+            placesLeft(by: CheckedBranch(statements: statements, value: value))
+        case .if(_, let then, let otherwise):
+            placesLeft(by: then) + placesLeft(by: otherwise)
+        case .match(let match):
+            endingBranches(of: match).flatMap { $0.locals.placesLeft(by: $0.body) }
+        default:
+            []
+        }
+    }
+
+    /// The places that `branch` ends in and that outlive the blocks. A branch that gives no value names none.
+    private func placesLeft(by branch: borrowing CheckedBranch) -> [CheckedPlace] {
+        guard let value = branch.value else {
+            return []
+        }
+        return endingBlock(after: branch.statements).placesLeft(by: value)
+    }
+
+    /// Whether `place` outlives the blocks, on some path at least.
+    private func leaves(_ place: borrowing CheckedPlace) -> Bool {
+        if case .temporary(let value) = place.root {
+            !placesLeft(by: value).isEmpty
+        } else {
+            !contains(place)
+        }
     }
 
     /// Adds `local`, which `value` gives its value or the place it refers to, unless that place outlives the blocks.
     private mutating func endLocal(_ local: consuming LocalID, givenBy value: borrowing CheckedExpr?) {
-        if names[local].kind.refersToPlace, let value = copy value, !end(ofPlaceGivenBy: value).endsOnSomePath {
+        if names[local].kind.refersToPlace, let value = copy value, !containsPlace(lentBy: value) {
             return
         }
         locals.insert(local)
     }
 
-    /// What becomes of `place` once the blocks end.
-    private func end(of place: borrowing CheckedPlace) -> PlaceEnd {
-        switch place.root {
-        case .local(let local, _):
-            locals.contains(local) ? .ends : .lasts
-        case .temporary(let value):
-            end(ofPlaceGivenBy: value)
-        // Nothing the compiler tracks holds a pointer's place, so no block ends it.
-        case .pointee:
-            .lasts
-        }
-    }
-
-    /// What becomes of the place that `value` gives once the blocks end: the one it lends, or the temporary that holds
-    /// a value of its own, which ends with them.
-    private func end(ofPlaceGivenBy value: borrowing CheckedExpr) -> PlaceEnd {
+    /// Whether the place that `value` lends ends with the blocks, or may, where only one of its branches lends such a
+    /// place. A value of its own lies in a temporary, which ends with them.
+    private func containsPlace(lentBy value: borrowing CheckedExpr) -> Bool {
         switch value.kind {
         case .place(let place, .borrow),
             .place(let place, .lend),
             .place(let place, .lendForChange):
-            end(of: place)
-
-        // A copy ends with the blocks, though the place it was made of may last.
-        case .place(let place, .copy),
-            .place(let place, .move):
-            end(of: place).joined(with: .ends)
-
-        // A block or a branch gives what it ends in.
+            contains(place)
         case .block(let statements, let value):
-            end(ofPlaceGivenBy: CheckedBranch(statements: statements, value: value))
+            containsPlace(lentBy: CheckedBranch(statements: statements, value: value))
         case .if(_, let then, let otherwise):
-            end(ofPlaceGivenBy: then).joined(with: end(ofPlaceGivenBy: otherwise))
+            containsPlace(lentBy: then) || containsPlace(lentBy: otherwise)
         case .match(let match):
-            end(ofPlaceGivenBy: match)
+            containsPlace(lentBy: match)
         default:
-            .ends
+            true
         }
     }
 
-    /// What becomes of the place that `branch` ends in. A branch that gives no value gives no place.
-    private func end(ofPlaceGivenBy branch: borrowing CheckedBranch) -> PlaceEnd {
+    /// Whether the place that `branch` ends in ends with the blocks. A branch that gives no value lends none.
+    private func containsPlace(lentBy branch: borrowing CheckedBranch) -> Bool {
         guard let value = branch.value else {
-            return .none
+            return false
         }
-        return endingBlock(after: branch.statements).end(ofPlaceGivenBy: value)
+        return endingBlock(after: branch.statements).containsPlace(lentBy: value)
     }
 
-    /// What becomes of the places that the arms of `match` end in.
-    private func end(ofPlaceGivenBy match: borrowing CheckedMatch) -> PlaceEnd {
+    /// Whether the place that some arm of `match` ends in ends with the blocks.
+    private func containsPlace(lentBy match: borrowing CheckedMatch) -> Bool {
+        endingBranches(of: match).contains { $0.locals.containsPlace(lentBy: $0.body) }
+    }
+
+    /// The body of each arm of `match`, with these locals and those that end with the match, which its body names.
+    private func endingBranches(of match: borrowing CheckedMatch) -> [(locals: EndedLocals, body: CheckedBranch)] {
         // The arms' names refer to parts of the subject.
         var ended = self
         ended.endLocal(match.subject, givenBy: match.value)
 
         // Each arm's body sees the names that its patterns give.
-        return match.arms.reduce(.none) { end, arm in
-            let names = arm.test.alternatives.flatMap(\.entry)
-            return end.joined(with: ended.endingBlock(after: names).end(ofPlaceGivenBy: arm.body))
+        return match.arms.map { [ended] arm in
+            (ended.endingBlock(after: arm.test.alternatives.flatMap(\.entry)), arm.body)
         }
-    }
-}
-
-/// What becomes of the place that a value gives, which may be another on each path, once the blocks around it end.
-private struct PlaceEnd {
-    var endsOnSomePath: Bool
-    var lastsOnSomePath: Bool
-
-    static let ends = PlaceEnd(endsOnSomePath: true, lastsOnSomePath: false)
-    static let lasts = PlaceEnd(endsOnSomePath: false, lastsOnSomePath: true)
-    /// No path gives a place.
-    static let none = PlaceEnd(endsOnSomePath: false, lastsOnSomePath: false)
-
-    /// What becomes of the place where the value may give either's.
-    func joined(with other: consuming PlaceEnd) -> PlaceEnd {
-        PlaceEnd(
-            endsOnSomePath: endsOnSomePath || other.endsOnSomePath,
-            lastsOnSomePath: lastsOnSomePath || other.lastsOnSomePath,
-        )
     }
 }

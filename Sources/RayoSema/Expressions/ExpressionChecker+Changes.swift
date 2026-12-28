@@ -129,8 +129,9 @@ extension ExpressionChecker {
         }
 
         // A place that something else holds, on some path at least, doesn't end with the statement.
-        if EndedLocals(names: names).leavesPlace(namedBy: temporary) {
-            return refusal(of: change, to: steps, readBy: temporary)
+        let named = EndedLocals(names: names).placesLeft(by: temporary)
+        if !named.isEmpty {
+            return refusal(of: change, to: steps, ofPlaces: named, readBy: temporary)
         }
 
         // Any other temporary ends with its statement, so a change does nothing, and an address would outlive it.
@@ -142,46 +143,48 @@ extension ExpressionChecker {
     }
 
     /// Why code may not change, as `change` says, the place that `steps` lead to from the one that `reader`, the value
-    /// of an `unsafe` block or of a branch, names.
+    /// of an `unsafe` block or of a branch, names: one of `places`, by the path that the code takes.
     private func refusal(
         of change: borrowing PlaceChange,
         to steps: borrowing [CheckedPlaceStep],
+        ofPlaces places: borrowing [CheckedPlace],
         readBy reader: borrowing CheckedExpr,
     ) -> ChangeRefusal {
-        // Only code inside a branch can change the place that it names.
-        let text = module.diagnosticText(at: reader.range)
-        guard let named = reader.placeNamedInBlocks else {
-            return ChangeRefusal(
-                error: .changeOfReadPlace(reader: text, remedy: .insideBranch),
-                range: reader.range,
-            )
+        // A place that couldn't change where the reader names it either has a reason of its own.
+        let changed = places.map { [steps = copy steps] in CheckedPlace(root: $0.root, steps: $0.steps + steps) }
+        for place in changed {
+            if let refusal = refusal(of: change, to: place) {
+                return refusal
+            }
         }
 
-        // A place that couldn't change without the `unsafe` either has a reason of its own.
-        let changed = CheckedPlace(root: named.place.root, steps: named.place.steps + copy steps)
-        if let refusal = refusal(of: change, to: changed) {
-            return refusal
+        // Code that runs before the reader names the place, or that chooses it, has to stay before the change. Any
+        // other reader names one place, whose change takes the `unsafe` around it only where something in it needs one.
+        let needsUnsafe = enclosingUnsafe == nil && zip(places, changed).contains { named, changed in
+            unsafeOperations.needsUnsafe(at: changed.range, withoutThoseAround: named.range)
         }
-
-        // The change takes the `unsafe` around it where the place needs one, or where the block runs statements first.
-        let needsUnsafe = named.runsStatements || changed.local == nil && !isInsideUnsafe
         let around: ReadPlaceRemedy = change == .store ? .unsafeStatement : .unsafeCall
+        let remedy = reader.remedyInside ?? (needsUnsafe ? around : .withoutUnsafe)
+
+        // Name the reader, which the change goes through.
         return ChangeRefusal(
-            error: .changeOfReadPlace(reader: text, remedy: needsUnsafe ? around : .withoutUnsafe),
+            error: .changeOfReadPlace(reader: module.diagnosticText(at: reader.range), remedy: remedy),
             range: reader.range,
         )
     }
 }
 
 private extension CheckedExpr {
-    /// The place that the source writes on its own as the value, or at the end of the `unsafe` blocks that give it, and
-    /// whether any of the blocks runs statements first. Nil for the value of a branch, and for any other.
-    var placeNamedInBlocks: (place: CheckedPlace, runsStatements: Bool)? {
+    /// The change inside the branch, or inside the block that runs statements first, that names the place the value
+    /// gives. Nil where the source writes the place alone, with nothing but `unsafe` around it.
+    var remedyInside: ReadPlaceRemedy? {
         switch kind {
-        case .place(let place, _):
-            (place, false)
-        case .block(let statements, let value):
-            value?.placeNamedInBlocks.map { ($0.place, $0.runsStatements || !statements.isEmpty) }
+        case .if,
+            .match:
+            .insideBranch
+        // A branch at the block's end lies in the block too.
+        case .block(_, let value):
+            value?.remedyInside ?? .insideBlock
         default:
             nil
         }
