@@ -3,10 +3,20 @@ import RayoSource
 
 /// Lowers statements, the loops and jumps among them included.
 extension FunctionLowering {
-    /// Lowers `statements`, the whole of a block, in a scope of their own.
-    mutating func lowerBlock(_ statements: consuming [CheckedStmt]) {
+    /// Lowers `statements`, the whole of a block, in a scope of their own. Then computes `value`, where the block ends
+    /// in one, into `destination`.
+    mutating func lowerBlock(
+        _ statements: borrowing [CheckedStmt],
+        endingIn value: borrowing CheckedExpr? = nil,
+        into destination: consuming Destination? = nil,
+    ) {
         openScope()
-        lower(statements)
+        lower(copy statements)
+
+        // The block may end in no value.
+        if let value = copy value {
+            compute(value, into: destination)
+        }
         closeScope()
     }
 

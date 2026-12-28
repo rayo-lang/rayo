@@ -115,8 +115,8 @@ extension FunctionLowering {
         }
     }
 
-    /// Lowers the body of `arm`, computing its value into `destination` as `compute(_:into:)` does. The names that the
-    /// arm's row gave the body end after it.
+    /// Lowers the body of `arm` in a scope of its own, computing its value into `destination` as `compute(_:into:)`
+    /// does.
     private mutating func lowerBody(of arm: borrowing MatchArm, into destination: consuming Destination?) {
         openScope()
         lower(arm.body, into: destination)

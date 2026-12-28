@@ -438,23 +438,6 @@ extension FunctionLowering {
         lowerBlock(branch.statements, endingIn: branch.value, into: destination)
     }
 
-    /// Lowers `statements` in a scope of their own, then computes `value`, where the block ends in one, into
-    /// `destination`.
-    private mutating func lowerBlock(
-        _ statements: borrowing [CheckedStmt],
-        endingIn value: borrowing CheckedExpr?,
-        into destination: consuming Destination?,
-    ) {
-        openScope()
-        lower(copy statements)
-
-        // The block may end in no value.
-        if let value = copy value {
-            compute(value, into: destination)
-        }
-        closeScope()
-    }
-
     /// Lowers `exprs`, evaluated left to right, to the operands that hold their values, for an operation that takes
     /// them.
     private mutating func operands(of exprs: borrowing [CheckedExpr]) -> [Operand] {
