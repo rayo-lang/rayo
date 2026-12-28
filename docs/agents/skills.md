@@ -30,7 +30,7 @@ These edits bring the copies in line with the project rules in `AGENTS.md` and `
 - `implement/SKILL.md`: the work goes up as a pull request that a fresh reviewer reviews, round after round, until it approves, and then hands back for the merge with the Mac run's result and what is still unchecked, and a rebase that changes no commit goes back with only CI and the Mac run on its new head (the rules in `docs/agents/pull-requests.md`).
 - `implement/SKILL.md`: the run at the end tests what the change reaches, not the whole suite (the running-the-tests rule in `AGENTS.md`).
 - `implement/SKILL.md` and `implement/agents/openai.yaml`: the skill is model-invoked, so that `implement-epic`'s subagents can run it.
-- `implement-spec/SKILL.md`: a fresh reviewer reviews the integration branch, round after round, until it approves, in place of the `code-review` skill, and the report says what is still unchecked (the rules in `docs/agents/pull-requests.md`).
+- `implement-spec/SKILL.md`: the tickets go up as a stack of pull requests, in place of one integration branch with one pull request, and a fresh reviewer reviews each, round after round, until it approves, in place of the `code-review` skill. The report says what is still unchecked (the rules in `docs/agents/pull-requests.md`).
 - `retro/SKILL.md`: the review agent explores the code and runs it, and doesn't only read a diff (the rules in `docs/agents/pull-requests.md`).
 - `tdd/SKILL.md`: refactoring is part of the loop and ends each cycle, in place of waiting for the review (the test-driven rule in `AGENTS.md`).
 

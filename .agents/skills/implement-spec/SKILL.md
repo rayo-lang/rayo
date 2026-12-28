@@ -8,7 +8,7 @@ You have been provided a spec. This spec should have tickets associated with it,
 
 The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
-The goal is the entire spec implemented on a single **integration branch**, with every ticket resolved the way the issue tracker closes work.
+The goal is the entire spec implemented as one **stack** of pull requests, with every ticket resolved the way the issue tracker closes work. `docs/agents/pull-requests.md` says how large each pull request and the stack may be, and how a stack is kept.
 
 The tickets are not a list of steps. They are a **task graph** with blocking relationships between them. This means there is always a **frontier** of tickets which are ready to be grabbed.
 
@@ -22,19 +22,19 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
 2. (optional) Use an **exploration subagent** to conduct any exploration required by the tickets - relevant codebase files or external documentation. Ensure the exploration subagent can save files - it should save its markdown notes in a directory outside the repo, accessible by all future subagents. This lets **implementer subagents** focus on implementation rather than exploration.
 
-3. Create the integration branch. If the issue tracker closes work through PRs, or the user asks for one, open a draft PR after the first merge in step 5 (a branch with no commits ahead of main can't open one), marked as closing the spec and tickets.
+3. Start from the main branch. The **top of the stack** is the main branch until the first ticket's branch goes on it in step 5, and then the last branch added.
 
 4. Use **implementer subagents** to implement each ticket, each in its own worktree on its own branch. Each implementer subagent:
-   - confirms its worktree is based on the integration branch before starting, and resets onto it if not;
+   - confirms its worktree is based on the top of the stack before starting, and resets onto it if not;
    - calls the Skill tool with `tdd` to build the ticket;
-   - merges the integration branch tip into its own branch before reporting done
+   - splits its work into several branches, each on the one before, where it is larger than one pull request may be
 
-5. Once an **implementer subagent** completes, merge its work to the integration branch with a **merger subagent**.
+5. Once an **implementer subagent** completes, rebase its branches onto the top of the stack with a **merger subagent**, one implementer's at a time. Open a pull request for each, the last of which closes the ticket.
 
 6. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
 
-7. Once all tickets are complete, have a fresh agent review the integration branch against its base, as `docs/agents/pull-requests.md` says. Fix the findings in a single **implementer subagent**, and send each round of fixes back to the same reviewer until it approves.
+7. Have a fresh agent review each pull request once it opens, as `docs/agents/pull-requests.md` says. Fix its findings in the **implementer subagent** that built it, and send each round of fixes back to the same reviewer until it approves.
 
-8. If a draft PR exists, mark it ready for review. Otherwise, resolve each ticket the way the issue tracker closes work, and report the integration branch. Either way, report what is still unchecked after the review.
+8. Report the stack, and what is still unchecked after the reviews.
 
 9. Clean up all **implementer subagent** worktrees.

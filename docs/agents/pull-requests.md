@@ -19,7 +19,7 @@ How a change reaches `main` on `rayo-lang/rayo`: the branch it is made on, its c
 
 **Each pull request is one change that a reviewer can judge, and `main` can take, on its own.** A part of a change that could be judged and taken without the rest is a pull request of its own, stacked on the one it builds on ([below](#stacked-pull-requests)).
 
-**A pull request changes at most 1,000 lines**, with the lines it adds and those it removes counted together, tests and docs included. A larger change is split into a [stack](#stacked-pull-requests). Where `main` can't take a feature that is only partly built, the compiler goes on refusing the feature until the last pull request of its stack turns it on.
+**A pull request changes at most 1,000 lines**, with the lines it adds and those it removes counted together, tests and docs included. A larger change is split into a [stack](#stacked-pull-requests). Where `main` can't take a feature that is only partly built, the compiler goes on refusing the feature until the last pull request of its stack turns it on. A step that no split keeps passing its tests, such as one that changes the text of many snapshots, goes in a pull request of its own, with nothing else in it. Before it opens, ask the user whether it may pass the limit, and say in its description that it does and why.
 
 **Pull requests follow the `create-pr` skill.**
 
