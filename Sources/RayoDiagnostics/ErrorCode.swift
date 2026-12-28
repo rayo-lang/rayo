@@ -704,6 +704,15 @@ public enum ErrorCode: Sendable, Hashable {
     )
     case changeOfKeptPart(name: String, type: String)
 
+    /// A name of a `when` or a `for` whose subject lies in an element of a temporary's array, which only drops as a
+    /// whole.
+    @Code(
+        454,
+        error:
+        "'{name}' can't change, since it's part of '{temporary}', which is dropped right after; store that in a 'var'"
+    )
+    case changeOfPartOfTemporary(name: String, temporary: String)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")

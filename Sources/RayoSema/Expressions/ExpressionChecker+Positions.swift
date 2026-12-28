@@ -88,20 +88,31 @@ extension ExpressionChecker {
     }
 
     /// Whether code may move the value of `type` out of `place`, as far as the names in it say, reporting at `range` a
-    /// part of a value that a `when` or a `for` keeps whole for a `deinit`. The ownership checks report any other place
-    /// that can't give its value up.
+    /// part of a value that a `when` or a `for` keeps whole. The ownership checks report any other place that can't
+    /// give its value up.
     private func mayMove(
         _ place: borrowing CheckedPlace,
         holding type: borrowing RayoType,
         at range: borrowing SourceLocation,
     ) -> Bool {
-        guard let local = place.local, case .deinitOf(let keeping)? = names.keeper(ofPartIn: local) else {
+        // Look up what keeps the place's value whole, if anything does.
+        guard let local = place.local, let keeper = names.keeper(ofPartIn: local) else {
             return true
         }
+
+        // Name the part, and say how code can still use its value.
         let part = module.diagnosticText(at: place.range)
         let isMoveOnly = module.declarations.types.copyability(of: type) == .moveOnly
         let remedy: CopyRemedy = isMoveOnly ? .none : .copy
-        errors.report(.moveOutOfDestroyed(part: part, type: keeping.name, remedy: remedy), at: copy range)
+
+        // Report the move with what keeps the part.
+        let error: ErrorCode = switch keeper {
+        case .deinitOf(let keeping):
+            .moveOutOfDestroyed(part: part, type: keeping.name, remedy: remedy)
+        case .array:
+            .moveFromElement(part: ElementPart(.named(part), of: nil), remedy: remedy)
+        }
+        errors.report(error, at: copy range)
         return false
     }
 

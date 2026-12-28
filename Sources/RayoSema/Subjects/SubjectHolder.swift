@@ -148,7 +148,7 @@ struct SubjectHolder {
         case .partOfDestroyed(let id):
             .deinitOf(id)
         case .element:
-            .array
+            .array(temporary: expressions.module.diagnosticText(at: bare.place.root.range))
         case .whole,
             .part:
             nil
