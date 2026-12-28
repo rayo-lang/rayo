@@ -138,9 +138,9 @@ struct SubjectHolder {
     }
 
     /// What keeps `bare`, a part of a value that a temporary owns, from moving out of it, or nil where it may move,
-    /// where it is copied implicitly, and for any other place, such as one that a branch only lends.
+    /// where it is copied implicitly, and for any other place, such as a local that a branch only lends.
     private func keeper(ofPart bare: borrowing BarePlace) -> SubjectKeeper? {
-        guard case .temporary(let holder) = bare.place.root, !holder.lendsPlace,
+        guard case .temporary(let holder) = bare.place.root, !holder.lendsHeldPlace,
               expressions.module.declarations.types.copyability(of: bare.placeType) != .implicit else {
             return nil
         }

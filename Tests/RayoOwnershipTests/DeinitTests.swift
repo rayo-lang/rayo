@@ -92,6 +92,8 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
         }
         func makeHouse() -> House { House(lamp: .dark, look: .far, torches: [Torch(id: 1), Torch(id: 2)]) }
         func makeLamps() -> [2 of Lamp] { [.dark, .dark] }
+        struct Street(var house: House, var lamps: [2 of Lamp])
+        func makeStreet() -> Street { Street(house: makeHouse(), lamps: makeLamps()) }
         """
 
     @Test(arguments: [
@@ -99,6 +101,13 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
         "when makeHouse().look { .near(n) { show(n) } .far {} }",
         "for t in makeHouse().torches { show(t.id) }",
         "when makeLamps()[0] { .lit(t) { show(t.id) } .dark {} }",
+        // Each branch may make the value, or give a part of a temporary of its own.
+        "when (if true { makeHouse() } else { makeHouse() }).lamp { .lit(t) { show(t.id) } .dark {} }",
+        "when (if true { makeLamps() } else { makeLamps() })[0] { .lit(t) { show(t.id) } .dark {} }",
+        "when (if true { makeStreet().house } else { makeHouse() }).lamp { .lit(t) { show(t.id) } .dark {} }",
+        "for t in (if true { makeStreet().house } else { makeStreet().house }).torches { show(t.id) }",
+        "when (unsafe { makeStreet().lamps })[0] { .lit(t) { show(t.id) } .dark {} }",
+        "when (unsafe { (if true { makeStreet() } else { makeStreet() }).lamps })[0] { .lit {} .dark {} }",
     ])
     func `stays in the value that keeps it, so nothing moves out`(body: String) throws {
         #expect(try messages(in: "func f(_ hero: Hero) {\nconsume hero\n\(body)\n}\n\(rooms)") == [])
@@ -116,6 +125,10 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
          "E0334]: can't move 'lamp' out, since the 'deinit' of 'House' needs the whole value"),
         ("when (unsafe { l })[0] { .lit(t) { show(t.id) } .dark {} }",
          "E0315]: can't move an element out of an array"),
+        ("when (if c { makeStreet().lamps } else { l })[0] { .lit(t) { show(t.id) } .dark {} }",
+         "E0315]: can't move an element out of an array"),
+        ("for t in (if c { (unsafe { a }) } else { makeStreet().house }).torches { show(t.id) }",
+         "E0334]: can't move 'torches' out, since the 'deinit' of 'House' needs the whole value"),
     ])
     func `can't be named in a place that a branch only lends`(body: String, error: String) throws {
         let function = """
