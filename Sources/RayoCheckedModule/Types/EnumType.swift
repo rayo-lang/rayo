@@ -9,13 +9,21 @@ public struct EnumType: Equatable, Sendable {
     public let hasPayload: Bool
     /// Whether the enum lists `~Copyable`, so its values are never copied, whatever its payloads.
     public let optsOutOfCopying: Bool
+    /// Whether the enum declares a `deinit`, which runs as a value of it is destroyed, whichever case it holds.
+    public let declaresDeinit: Bool
 
-    public init(name: consuming String, cases: consuming [EnumCase], optsOutOfCopying: consuming Bool = false) {
+    public init(
+        name: consuming String,
+        cases: consuming [EnumCase],
+        optsOutOfCopying: consuming Bool = false,
+        declaresDeinit: consuming Bool = false,
+    ) {
         tag = Self.tagType(forCount: cases.count)
         hasPayload = cases.contains { !$0.payload.isEmpty }
         self.name = name
         self.cases = cases
         self.optsOutOfCopying = optsOutOfCopying
+        self.declaresDeinit = declaresDeinit
     }
 
     /// The narrowest type that holds the index of each of `count` cases.

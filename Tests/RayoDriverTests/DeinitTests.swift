@@ -99,4 +99,38 @@ struct DeinitTests {
             """
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "-3\n21\n", errors: ""))
     }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `an enum's 'deinit' runs once for each value, before what its case holds is destroyed`(mode: [String]) {
+        // The first match keeps its lamp whole, and the 'deinit' takes the torch of each lit one.
+        let source = """
+            enum Lamp {
+                case lit(Torch), dark
+                func isDark() -> Bool { when &self { .lit { false } .dark { true } } }
+                deinit {
+                    when consume self {
+                        .lit(t) { take(consume t) }
+                        .dark { print(0) }
+                    }
+                    print(7)
+                }
+            }
+            func main() {
+                var lamp = Lamp.lit(Torch(id: 1))
+                when consume lamp {
+                    .lit(t) { print(t.id * 10) }
+                    .dark {}
+                }
+                lamp = .dark
+                if lamp.isDark() { print(9) }
+                lamp = .lit(Torch(id: 2))
+                when &lamp {
+                    .lit(t) { print(t.isLit()) }
+                    .dark {}
+                }
+            }
+            """ + torches
+        let output = "10\n1\n7\n9\n0\n7\ntrue\n2\n7\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: output, errors: ""))
+    }
 }

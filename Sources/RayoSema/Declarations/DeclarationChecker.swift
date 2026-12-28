@@ -197,12 +197,8 @@ struct DeclarationChecker: ~Copyable {
                     _ = declareWritten(function, in: namespace(of: function, in: id))
                 }
 
-            // A type has one `deinit` at most, and an enum can't declare one yet.
+            // A type has one `deinit` at most.
             case .deinitializer(let deinitializer):
-                guard case .structure = declaration.kind else {
-                    errors.report(.unsupportedMember, at: deinitializer.keyword)
-                    continue
-                }
                 declareDeinit(deinitializer, following: firstDeinit, in: id)
                 firstDeinit = firstDeinit ?? deinitializer
 

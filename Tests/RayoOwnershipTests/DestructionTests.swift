@@ -92,6 +92,72 @@ struct `What a destruction destroys` {
     }
 }
 
+/// The destructions that the ownership stage leaves in the `deinit` of an enum whose body is `body`, as the IR's text
+/// writes them. The enum holds one torch, a slot beside a torch, or nothing.
+private func destructions(inEnumDeinit body: String) throws -> [String] {
+    let source = """
+        enum Net {
+            case one(Torch), tied(Slot, Torch), loose
+            deinit {
+                \(body)
+            }
+        }
+        func main() { _ = Net.loose }
+        \(declarations)
+        """
+    return try ended("Net.deinit", in: source).split(separator: "\n")
+        .filter { $0.contains("destroy") }.map { String($0.trimmingPrefix("  ")) }
+}
+
+struct `What the end of an enum's 'deinit' destroys` {
+    @Test func `is the payload of the case that a test finds there, where no part moved out`() throws {
+        let found = try destructions(inEnumDeinit: "use(1)")
+        #expect(found == [
+            "destroy %0.one[0] if %0 is .one",
+            "destroy %0.tied[1] if %0 is .tied",
+            "destroy %0.tied[0] if %0 is .tied",
+        ])
+    }
+
+    @Test func `is what the parts taken on some paths leave, in the enums inside it too`() throws {
+        let found = try destructions(inEnumDeinit: """
+            when consume self {
+                .tied(.full(a, _), _) { use(a.id) }
+                else {}
+            }
+            """)
+        // The arm's own block comes last in the text, and destroys the part it took.
+        #expect(found == [
+            "destroy %0.one[0] if %0 is .one",
+            "destroy %0.tied[1] if %0 is .tied",
+            "destroy %0.tied[0].full[1] if %0 is .tied and %0.tied[0] is .full",
+            "destroy %0.tied[0].full[0] if %0 is .tied and %0.tied[0] is .full and %7",
+            "destroy %2",
+        ])
+    }
+
+    @Test func `asks for no case that every path to it has settled`() throws {
+        let found = try destructions(inEnumDeinit: """
+            when consume self {
+                .tied(.full(a, _), _) {
+                    use(a.id)
+                    return
+                }
+                else {}
+            }
+            use(1)
+            """)
+        #expect(found == [
+            "destroy %0.one[0] if %0 is .one",
+            "destroy %0.tied[1] if %0 is .tied",
+            "destroy %0.tied[0] if %0 is .tied",
+            "destroy %2",
+            "destroy %0.tied[1]",
+            "destroy %0.tied[0].full[1]",
+        ])
+    }
+}
+
 /// The lines of the function `f` of `source`, as the ownership stage leaves it, that speak of the local `flag`.
 private func lines(about flag: String, in source: String) throws -> [String] {
     let text = try ended("f(_: Bool, _: Torch, _: Torch)", in: "\(source)\n\(declarations)")

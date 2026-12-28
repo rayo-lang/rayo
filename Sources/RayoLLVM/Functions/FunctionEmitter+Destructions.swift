@@ -5,30 +5,67 @@ import RayoIR
 /// Destructions, each a call of the function that destroys values of the type.
 extension FunctionEmitter {
     /// Emits `destruction`, whose place holds its whole value wherever it is destroyed, as the ownership stage leaves
-    /// each. A flag that decides it is asked first.
+    /// each. The cases of enums and the flag that decide it are asked first.
     func destroy(_ destruction: borrowing Destruction, in program: borrowing ModuleEmitter) {
+        // One that nothing decides goes on in the same block.
+        let conditions = destruction.cases.map(DestructionTest.holds) + flagTest(of: destruction)
+        guard !conditions.isEmpty else {
+            destroy(at: address(of: destruction.place, with: program.builder), with: program.builder)
+            return
+        }
+
+        // Go around the call as soon as one of them says that the place holds nothing. An enum's tag means something
+        // only where the enum around it holds the case that it lies in.
+        let end = program.context.appendBlock(named: "destroy.end", to: llvmFunction)
+        for condition in conditions {
+            let held = program.context.appendBlock(named: "destroy.held", to: llvmFunction)
+            program.builder.branch(if: value(of: condition, with: program.builder), then: held, else: end)
+            program.builder.position(atEndOf: held)
+        }
+
+        // Destroy the value where it holds one.
+        destroy(at: address(of: destruction.place, with: program.builder), with: program.builder)
+        program.builder.branch(to: end)
+        program.builder.position(atEndOf: end)
+    }
+
+    /// What a destruction asks as the program runs.
+    private enum DestructionTest {
+        /// Whether an enum holds the case.
+        case holds(Destruction.HeldCase)
+        /// Whether the flag, a Bool local, is true.
+        case flag(LocalID)
+    }
+
+    /// The test of the flag of `destruction`, where it has one.
+    private func flagTest(of destruction: borrowing Destruction) -> [DestructionTest] {
         switch destruction.condition {
         case .always:
-            destroy(at: address(of: destruction.place, with: program.builder), with: program.builder)
-
+            []
         case .flagged(let flag):
-            // Go around the call where the flag says that the place holds nothing.
-            let flagAddress = address(of: Place(root: .local(flag)), with: program.builder)
-            guard let condition = Condition(whole(.place(flagAddress), with: program.builder)) else {
-                preconditionFailure("a destruction's flag is a Bool")
-            }
-            let held = program.context.appendBlock(named: "destroy.held", to: llvmFunction)
-            let end = program.context.appendBlock(named: "destroy.end", to: llvmFunction)
-            program.builder.branch(if: condition, then: held, else: end)
-
-            // Destroy the value where it holds one.
-            program.builder.position(atEndOf: held)
-            destroy(at: address(of: destruction.place, with: program.builder), with: program.builder)
-            program.builder.branch(to: end)
-            program.builder.position(atEndOf: end)
-
+            [.flag(flag)]
         case .held:
             preconditionFailure("the ownership stage works out what every destruction destroys")
+        }
+    }
+
+    /// Whether `test` holds where the builder stands.
+    private func value(of test: borrowing DestructionTest, with builder: borrowing Builder) -> Condition {
+        switch copy test {
+        case .holds(let held):
+            let tag = address(of: held.place.appending(.discriminant), with: builder)
+            guard case .scalar(let scalar) = tag.type else {
+                preconditionFailure("an enum's tag is an integer")
+            }
+            let format = types.format(of: scalar)
+            let value = format.value(whole(.place(tag), with: builder))
+            return builder.compare(.equal, value, format.constant(Int128(held.variant.index)))
+        case .flag(let flag):
+            let address = address(of: Place(root: .local(flag)), with: builder)
+            guard let condition = Condition(whole(.place(address), with: builder)) else {
+                preconditionFailure("a destruction's flag is a Bool")
+            }
+            return condition
         }
     }
 

@@ -29,8 +29,8 @@ public enum NamedType: Equatable, Sendable {
         switch self {
         case .structure(let type):
             type.declaresDeinit
-        case .enumeration:
-            false
+        case .enumeration(let type):
+            type.declaresDeinit
         }
     }
 

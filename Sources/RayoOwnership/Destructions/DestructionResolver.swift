@@ -100,7 +100,7 @@ struct DestructionResolver {
         holding state: borrowing LocalState,
     ) -> [Destruction] {
         // Destroy a value that gave up no part at once, wherever it is held.
-        let (place, range) = (destruction.place, destruction.range)
+        let (place, cases, range) = (destruction.place, destruction.cases, destruction.range)
         if destruction.extent == .value, state.firstPart(movedFrom: place) == nil {
             let (holder, held) = state.state(of: place)
             guard held.holdsValueOnSomePath else {
@@ -108,33 +108,54 @@ struct DestructionResolver {
             }
             let condition: Destruction.Condition =
                 held.isInitialized ? .always : .flagged(flags.flag(for: holder, at: range, in: places.body))
-            return [Destruction(of: place, when: condition, at: range)]
+            return [Destruction(of: place, inside: cases, when: condition, at: range)]
         }
 
         // Go through the parts of any other, last declared first.
-        let parts = parts(of: place, holding: state).filter { places.types.needsDestroying(places.type(of: $0)) }
-        return parts.reversed().flatMap { part in
-            destructions(of: Destruction(of: part, at: range), holding: state)
+        return parts(of: place, holding: state).flatMap { heldCase, parts in
+            let destroyable = parts.filter { places.types.needsDestroying(places.type(of: $0)) }
+            return destroyable.reversed().flatMap { part in
+                let inside = cases + (heldCase.map { [$0] } ?? [])
+                return destructions(of: Destruction(of: part, inside: inside, at: range), holding: state)
+            }
         }
     }
 
-    /// The parts of the value in `place`, in the order of their declarations: a struct's fields, or the payload of the
-    /// case that an enum holds, which the parts that moved out of it tell, as `state` has them.
-    private func parts(of place: borrowing Place, holding state: borrowing LocalState) -> [Place] {
+    /// The parts of the value in `place`, in the order of their declarations: a struct's fields, or the payload of each
+    /// case that an enum may hold, beside the case that the program must find there first. A part that moved out on
+    /// every path, as `state` has them, tells the only case, which then needs no test.
+    private func parts(
+        of place: borrowing Place,
+        holding state: borrowing LocalState,
+    ) -> [(heldCase: Destruction.HeldCase?, parts: [Place])] {
         guard case .named(.structure(let id)) = places.type(of: place) else {
             preconditionFailure("only a struct or an enum gives up a part of its value")
         }
         switch places.types[id] {
         case .structure(let structure):
-            return structure.fields.indices.map { [place = copy place] in place.appending(.field($0)) }
+            return [(nil, structure.fields.indices.map { [place = copy place] in place.appending(.field($0)) })]
         case .enumeration(let enumeration):
-            guard let moved = state.firstPart(movedFrom: place),
-                  case .payload(let variant, _) = moved.steps[place.steps.count] else {
-                preconditionFailure("an enum gives up its parts from the payload of one case")
+            guard let moved = state.part(movedOnEveryPathFrom: place) else {
+                return enumeration.cases.enumerated().map { [place = copy place] index, item in
+                    let variant = EnumCaseID(index: index, name: item.name)
+                    return (Destruction.HeldCase(variant, in: place), payload(of: variant, in: enumeration, at: place))
+                }
             }
-            return enumeration.cases[variant.index].payload.indices.map { [place = copy place] in
-                place.appending(.payload(variant, $0))
+            guard case .payload(let variant, _) = moved.steps[place.steps.count] else {
+                preconditionFailure("an enum gives up only parts of its payload")
             }
+            return [(nil, payload(of: variant, in: enumeration, at: place))]
+        }
+    }
+
+    /// The parts of the payload that the case `variant` of `enumeration`, which lies at `place`, holds.
+    private func payload(
+        of variant: borrowing EnumCaseID,
+        in enumeration: borrowing EnumType,
+        at place: borrowing Place,
+    ) -> [Place] {
+        enumeration.cases[variant.index].payload.indices.map { [variant = copy variant, place = copy place] in
+            place.appending(.payload(variant, $0))
         }
     }
 }

@@ -329,6 +329,195 @@ struct `Destroying the parts of a value` {
     }
 }
 
+/// An enum with a `deinit` whose body is `body`, and functions that make and read its values.
+private func lamp(deinit body: String) -> String {
+    """
+    enum Lamp {
+        case lit(Torch), dual(Torch, Torch), dark
+        deinit {
+            \(body)
+        }
+        func count() -> Int { when &self { .lit { 1 } .dual { 2 } .dark { 0 } } }
+    }
+    func lit(_ id: Int) -> Lamp { .lit(makeTorch(id)) }
+    func dual(_ a: Int, _ b: Int) -> Lamp { .dual(makeTorch(a), makeTorch(b)) }
+    """
+}
+
+struct `Destroying an enum that declares a 'deinit'` {
+    @Test(arguments: [
+        ("lit(1)", "10 50 1"), ("dual(1, 2)", "20 50 2 1"), ("Lamp.dark", "0 50"),
+    ])
+    func `runs it whichever case the value holds, and then destroys that case's payload`(
+        value: String,
+        expected: String,
+    ) throws {
+        let more = lamp(deinit: "print(50)")
+        #expect(try printed("let e = \(value)\nprint(e.count() * 10)", adding: more) == expected)
+        #expect(try printed("print(\(value).count() * 10)", adding: more) == expected)
+    }
+
+    @Test(arguments: [("lit(1)", "10 1 50"), ("dual(1, 2)", "10 1 50 2"), ("Lamp.dark", "70 50")])
+    func `leaves the parts that its 'deinit' takes no name for until that ends`(
+        value: String,
+        expected: String,
+    ) throws {
+        let more = lamp(deinit: """
+            when consume self {
+                .lit(t) { print(t.id * 10) }
+                .dual(a, _) { print(a.id * 10) }
+                .dark { print(70) }
+            }
+            print(50)
+            """)
+        #expect(try printed("_ = \(value)", adding: more) == expected)
+    }
+
+    @Test(arguments: [("lit(1)", "60 1"), ("lit(9)", "90 9"), ("dual(1, 2)", "60 2 1"), ("dual(9, 2)", "9 60 2")])
+    func `leaves what only some of its paths take`(value: String, expected: String) throws {
+        // An early return leaves what the arm before it took.
+        let more = lamp(deinit: """
+            when consume self {
+                .lit(t) where t.id > 5 {
+                    print(t.id * 10)
+                    return
+                }
+                .dual(a, _) where a.id > 5 { take(consume a) }
+                else {}
+            }
+            print(60)
+            """)
+        #expect(try printed("_ = \(value)", adding: more) == expected)
+    }
+
+    @Test(arguments: [
+        ("pair(9, 2)", "90 9 50 3 2"), ("pair(1, 2)", "50 3 2 1"), ("Knot.one(makeTorch(4))", "50 3 4"),
+    ])
+    func `leaves what its paths take out of an enum inside it`(knot: String, expected: String) throws {
+        let more = """
+            enum Knot { case pair(Torch, Torch), one(Torch) }
+            func pair(_ a: Int, _ b: Int) -> Knot { .pair(makeTorch(a), makeTorch(b)) }
+            enum Net {
+                case tied(Knot, Torch), loose
+                deinit {
+                    when consume self {
+                        .tied(.pair(a, _), _) where a.id > 5 { print(a.id * 10) }
+                        else {}
+                    }
+                    print(50)
+                }
+            }
+            """
+        #expect(try printed("_ = Net.tied(\(knot), makeTorch(3))", adding: more) == expected)
+    }
+}
+
+struct `A match on a value whose 'deinit' needs it whole` {
+    @Test(arguments: [
+        // The names read their parts where they lie, and the whole value goes as the arm ends.
+        ("lit(1)", ".lit(t) { print(t.id * 10) }", "10 50 1 100"),
+        ("dual(1, 2)", ".dual(a, _) { print(a.id * 10) }", "10 50 2 1 100"),
+        ("dual(1, 2)", ".lit(a), .dual(_, a) { print(a.id * 10) }", "20 50 2 1 100"),
+        ("dual(1, 2)", ".lit(a), .dual(_, a) where a.isLit() { print(a.id * 10) }", "20 50 2 1 100"),
+        ("lit(1)", ".lit(t) {\nlet u = makeTorch(3)\nprint((t.id + u.id) * 10)\n}", "40 3 50 1 100"),
+        // So it does where only the guard reads a name.
+        ("lit(1)", ".lit(t) where t.isLit() { print(5) }", "5 50 1 100"),
+        // An arm that names no part leaves nothing to reach, so the value goes before its body.
+        ("lit(1)", ".lit(_) { print(5) }", "50 1 5 100"),
+        ("lit(1)", ".lit { print(5) }", "50 1 5 100"),
+        ("Lamp.dark", ".dark { print(5) }", "50 5 100"),
+        ("lit(1)", ".dark {}", "50 1 60 100"),
+    ])
+    func `keeps it until the arm ends, where a name of the arm stands for a part of it`(
+        value: String,
+        arm: String,
+        expected: String,
+    ) throws {
+        let more = lamp(deinit: "print(50)")
+        let rest = "\nelse { print(60) }\n}\nprint(100)"
+        #expect(try printed("let e = \(value)\nwhen consume e {\n\(arm)\(rest)", adding: more) == expected)
+        #expect(try printed("when \(value) {\n\(arm)\(rest)", adding: more) == expected)
+    }
+
+    @Test(arguments: [
+        (".hung(.lit(t), other) { print(t.id * 10 + other.id * 10) }", "40 3 50 1 100"),
+        // Nothing on the way to `other` needs the hook whole.
+        (".hung(_, other) {\ntake(consume other)\nprint(5)\n}", "50 1 3 5 100"),
+        (".hung(.lit(_), other) {\ntake(consume other)\nprint(5)\n}", "50 1 3 5 100"),
+        (".hung(l, _) { print(l.count() * 10) }", "3 10 50 1 100"),
+    ])
+    func `keeps the enum around it too`(arm: String, expected: String) throws {
+        let more = """
+            enum Hook { case hung(Lamp, Torch), bare }
+            \(lamp(deinit: "print(50)"))
+            """
+        let body = "let h = Hook.hung(lit(1), makeTorch(3))\nwhen consume h {\n\(arm)\nelse {}\n}\nprint(100)"
+        #expect(try printed(body, adding: more) == expected)
+    }
+
+    @Test func `destroys it on each way out of the arm, and leaves its place free`() throws {
+        let more = lamp(deinit: "print(50)")
+        let leaving = """
+            for n in 1...2 {
+                let e = lit(n)
+                when consume e {
+                    .lit(t) {
+                        if t.id == 1 { continue }
+                        return
+                    }
+                    else {}
+                }
+                print(60)
+            }
+            """
+        #expect(try printed(leaving, adding: more) == "50 1 50 2")
+
+        // The arm gives the place another value while it holds the first.
+        let filling = """
+            var e = lit(1)
+            when consume e {
+                .lit(t) {
+                    e = lit(2)
+                    print(t.id * 10)
+                }
+                else { e = .dark }
+            }
+            print(e.count() * 100)
+            """
+        #expect(try printed(filling, adding: more) == "10 50 1 100 50 2")
+    }
+
+    @Test func `leaves it in 'self' in the 'deinit' of an enum around it`() throws {
+        let more = """
+            enum Hook {
+                case hung(Lamp, Torch), bare
+                deinit {
+                    when consume self {
+                        .hung(.lit(t), other) { print(t.id * 10 + other.id * 10) }
+                        else {}
+                    }
+                    print(70)
+                }
+            }
+            \(lamp(deinit: "print(50)"))
+            """
+        #expect(try printed("_ = Hook.hung(lit(1), makeTorch(3))", adding: more) == "40 70 3 50 1")
+    }
+
+    @Test(arguments: [
+        ("house().lamp", "10 60 50 1 100"), ("[lit(1), lit(2)][0]", "10 50 2 50 1 100"),
+    ])
+    func `keeps the temporary around it, where it can't move out of that`(subject: String, expected: String) throws {
+        let more = """
+            struct House(var lamp: Lamp) { deinit { print(60) } }
+            func house() -> House { House(lamp: lit(1)) }
+            \(lamp(deinit: "print(50)"))
+            """
+        let body = "when \(subject) {\n.lit(t) { print(t.id * 10) }\nelse {}\n}\nprint(100)"
+        #expect(try printed(body, adding: more) == expected)
+    }
+}
+
 struct `A panic while values are held` {
     @Test(arguments: [
         // No `deinit` of the code around the panic runs.
