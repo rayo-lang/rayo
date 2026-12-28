@@ -3,11 +3,11 @@ struct ClosingBraces: ~Copyable {
     private var closing: [Int?]
     private var open: [Int] = []
 
-    /// Whether the last token is a `(` or a `,`, after which a keyword labels an argument or a parameter.
-    private var isAtLabel = false
-    /// Whether a function's header is being read, so the next `{` opens its body.
+    /// Whether a keyword after the last token is a name: a label after a `(` or a `,`, or a member after a `.`.
+    private var isAtName = false
+    /// Whether the header of a function or a `deinit` is being read, so the next `{` opens its body.
     private var isInHeader = false
-    /// The `{` of the last function that has a body.
+    /// The `{` of the last function or `deinit` that has a body.
     private var body: Int?
 
     /// Gives, at the index of each `{`, the index of its `}`. Every other token has nil, and so has each `{` in a
@@ -31,21 +31,22 @@ struct ClosingBraces: ~Copyable {
     }
 
     private mutating func read(_ token: borrowing Token, at index: borrowing Int) {
-        // Tell the next token whether it may be a label.
-        let isLabel = isAtLabel
-        isAtLabel = token.isPunct(.lparen) || token.isPunct(.comma)
+        // Tell the next token whether it may be a name.
+        let isName = isAtName
+        isAtName = token.isPunct(.lparen) || token.isPunct(.comma) || token.isPunct(.dot)
 
         // Take in what the token opens, closes or declares.
         switch token.kind {
         // A declaration stands in no function, so a function before it that is still open is never closed.
-        case .keyword(.func) where !isLabel,
-            .keyword(.struct) where !isLabel,
-            .keyword(.enum) where !isLabel:
+        case .keyword(.func) where !isName,
+            .keyword(.deinit) where !isName,
+            .keyword(.struct) where !isName,
+            .keyword(.enum) where !isName:
             if let body, closing[body] == nil {
                 leaveOpen(body..<index)
             }
             body = nil
-            isInHeader = token.isKeyword(.func)
+            isInHeader = token.isKeyword(.func) || token.isKeyword(.deinit)
 
         // The first brace after a function's header opens its body.
         case .punct(.lbrace):

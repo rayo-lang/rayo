@@ -32,8 +32,7 @@ let old = replace(mutable player.inventory, with: alloc List())     // the way t
 - a parameter that owns its argument, and an owned capture inside a `consuming` closure;
 - a temporary, such as a call result passed to a parameter that owns it;
 - a field of one of those, through stored fields only, named or reached by reflection ([09](../09-compile-time/reflection.md#what-reflection-can-read)), when no type along the path declares a `deinit`, since a `deinit` takes the whole value;
-- a stored field of `self`, or a part of an enum `self`'s payload through a pattern of `when consume self`, in that type's own `deinit`;
-- the same, in a `consuming` method declared in the type's own module, when every path that moves one out then reaches `discard self` (below).
+- a stored field of `self`, or a part of an enum `self`'s payload through a pattern of `when consume self`, in that type's own `deinit`.
 
 **The condition on a field covers a temporary's fields and an enum's payload**, and a `when` name takes an enum's payload under the same condition ([`for` and `when` names](bindings.md#for-and-when-names)):
 
@@ -45,14 +44,20 @@ These moves leave the rest of the value to be destroyed:
 
 - **Moving a field out of a temporary**, as above, destroys the other fields at the end of the statement.
 - **A `deinit` that consumes some fields and parts leaves the rest to be destroyed after it**, last declared first.
-- **`discard self` ends `self` without its `deinit`**, destroying the fields and parts it hasn't consumed, last declared first. So a `consuming` method can end its value without running the `deinit`, as the two below do.
+
+**A `consuming` method can't skip its type's `deinit`**, which runs as the method's `self` is destroyed. So a method that does the work of the `deinit` itself leaves `self` with nothing for it to do. It may say so in a field that the `deinit` reads, as `close()` does below, or put another value in the place of the one it takes, as `intoItems()` does:
 
 ```rayo
+struct File(let raw: CInt, var isOpen: Bool) {
+    deinit { if isOpen { closeRaw(raw) } }
+}
 extension File {
-    consuming func close() -> Void!IoError { … }   // File's deinit closes it: this closes it, then 'discard self', so it closes once
+    consuming func close() -> Void!IoError { … }    // closes the file and sets 'isOpen' to false, so the deinit doesn't close it again
 }
 extension Bag {
-    consuming func intoItems() -> List<T> { … }    // Bag has a deinit: this moves 'items' out, then 'discard self'
+    consuming func intoItems() -> List<T> {
+        replace(mutable items, with: alloc List())  // Bag's deinit then finds an empty list
+    }
 }
 ```
 
