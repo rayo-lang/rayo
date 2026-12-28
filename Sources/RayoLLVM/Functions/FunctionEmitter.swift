@@ -79,6 +79,8 @@ struct FunctionEmitter {
     let signature: LoweredSignature
     /// What a call of each of the program's functions reaches.
     let callTargets: [FunctionID: CallTarget]
+    /// The function that destroys a value of each type whose values the program destroys.
+    let destroyFunctions: [RayoType: DeclaredFunction]
     /// The LLVM types of the program's values.
     let types: LLVMTypes
     /// The panics the body emits, each a call of the runtime's panic.
@@ -107,6 +109,7 @@ struct FunctionEmitter {
         of declaration: consuming FunctionDeclaration,
         into declared: borrowing DeclaredFunction,
         callTargets: consuming [FunctionID: CallTarget],
+        destroyFunctions: consuming [RayoType: DeclaredFunction],
         types: consuming LLVMTypes,
         runtimeDeclarations: consuming RuntimeDeclarations,
         in program: borrowing ModuleEmitter,
@@ -118,6 +121,7 @@ struct FunctionEmitter {
         signature = declared.signature
         returned = Self.returnedLocal(of: body, declaredAs: declaration, passing: declared.signature.result)
         self.callTargets = callTargets
+        self.destroyFunctions = destroyFunctions
         self.types = types
         panics = PanicEmitter(into: declared.function, runtimeDeclarations: runtimeDeclarations, types: copy types)
         operators = OperatorEmitter(types: copy types, panics: panics)
@@ -188,20 +192,29 @@ struct FunctionEmitter {
         case .retire(let local) where local != returned:
             endLife(of: places[local.index], with: program.builder)
 
-        // The compiler refuses each program that has something to destroy.
-        case .destroy,
-            .displace:
-            preconditionFailure("no value that is destroyed reaches the emitter")
+        // A destruction calls the function that destroys values of the type.
+        case .destroy(let destruction):
+            destroy(destruction, in: program)
+        case .drop(let elements, _):
+            drop(elements, in: program)
+
+        // A displaced value is copied out before a store writes over it. Where its place holds none, the bytes that
+        // are copied mean nothing, and no code reads them.
+        case .displace(let place, let temporary, let range):
+            copyValue(
+                of: .move(place, at: range),
+                into: Place(root: .local(temporary)),
+                with: program.builder,
+            )
 
         // The local the function returns lies in its caller's slot, whose life the caller marks. The end of an access
         // emits nothing, since an access is only its place's address, and a dependence only keeps an access live for
-        // the ownership checks, as keeping a local in use only does for them. A drop has nothing to destroy, as above.
+        // the ownership checks, as keeping a local in use only does for them.
         case .declare,
             .retire,
             .end,
             .depend,
-            .keepInUse,
-            .drop:
+            .keepInUse:
             break
         }
     }

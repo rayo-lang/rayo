@@ -78,6 +78,7 @@ private let signatures = """
         let float: Float = 1
         h(float)
         h(1.5)
+        _ = Torch()
     }
     struct Pair(var a: Int, var b: Int) {
         static func make() {}
@@ -86,6 +87,9 @@ private let signatures = """
         static func add(_ x: &Pair) {}
         func make() {}
         mutating func take(_ x: Int) {}
+    }
+    struct Torch {
+        deinit {}
     }
     struct Other {
         static func make() {}
@@ -232,12 +236,45 @@ struct MangledSymbolTests {
         ("main.Pair.add(_: &Pair)", ".YN4main4PairES3add0RB_E"),
         // A method's receiver is its first parameter, which refers back to its struct.
         ("main.Pair.take(self: mutable &Pair, _: Int)", ".YN4main4PairEM4take4selfWB_0N3std3IntEE"),
+        // A type has one `deinit`, which a letter names.
+        ("main.Torch.deinit", ".YN4main5TorchED"),
     ])
     func `a function's symbol spells its module, name and parameters, and demangles to its qualified name`(
         qualifiedName: String, symbol expected: String,
     ) throws {
         #expect(try symbol(of: qualifiedName) == expected)
         #expect(Demangler.qualifiedName(of: expected) == qualifiedName)
+    }
+
+    @Test func `the functions that destroy values are spelled after their type, and demangle to its name and theirs`()
+        throws {
+        // Each type that has something to destroy has a function for it, and a type's `deinit` is one of its own.
+        let source = """
+            struct Torch(let id: Int) { deinit { print(id) } }
+            struct Pair(var a: Torch, var b: Torch)
+            enum Slot { case full(Torch), empty }
+            func main() {
+                _ = Pair(a: Torch(id: 1), b: Torch(id: 2))
+                _ = Slot.full(Torch(id: 3))
+                _ = [[Torch(id: 4), Torch(id: 5)]]
+            }
+            """
+        let expected = [
+            ".YN4main5TorchED": "main.Torch.deinit",
+            ".YN4main5TorchEX": "main.Torch.destroy",
+            ".YN4main4PairEX": "main.Pair.destroy",
+            ".YN4main4SlotEX": "main.Slot.destroy",
+            ".YN3std5ArrayIN4main5TorchEK2_EEX": "std.[2 of Torch].destroy",
+            ".YN3std5ArrayINB0_5ArrayIN4main5TorchEK2_EEK1_EEX": "std.[1 of [2 of Torch]].destroy",
+        ]
+        try withEmitted(try executable(source)) { module in
+            let ending = module.functions.map(\.name).filter { $0.hasPrefix(".YN") }
+            #expect(Set(ending) == Set(expected.keys))
+            #expect(ending.count == expected.count)
+        }
+        for (symbol, name) in expected {
+            #expect(Demangler.qualifiedName(of: symbol) == name)
+        }
     }
 
     @Test func `back-references outside the symbol are rejected before adjusting their offsets`() {
@@ -255,6 +292,8 @@ struct MangledSymbolTests {
         // A module's own function follows `F`, and a static function its struct and `S`, as a method follows its
         // struct and `M`.
         ".YN4main4PairEF1fE", ".Y4mainS1fE", ".Y4mainM1fE",
+        // What destroys values follows a type and ends the symbol.
+        ".Y4mainD", ".Y4mainX", ".YN4main4PairEDE", ".YN4main4PairEX0E", ".YN4main4PairE",
     ])
     func `a name that isn't a symbol the scheme gives demangles to nothing`(name: String) {
         #expect(Demangler.qualifiedName(of: name) == nil)

@@ -3,6 +3,14 @@ import RayoCheckedModule
 /// Reads a symbol of Rayo's scheme back into the qualified name of the function it names, as the program's text
 /// writes it, such as `main.f(_: Int)` for `.Y4mainF1f0N3std3IntEE`.
 struct Demangler {
+    /// What a function is declared in, or what the function that destroys a value belongs to.
+    private struct Owner {
+        /// The module that declares the function, or its type.
+        let module: String
+        /// The type, as the program's text writes it, or nil for a module's own function.
+        let type: String?
+    }
+
     /// The most back-references a reading follows one inside another, a guard beside the fence each one sets.
     private static let backReferenceDepthLimit = 64
 
@@ -28,9 +36,34 @@ struct Demangler {
         return demangler.function()
     }
 
-    /// Reads the whole symbol: the prefix, the function's owner and name, then its parameters up to `E`.
+    /// Reads the whole symbol: the prefix, the function's owner, then what the function is of it.
     private mutating func function() -> String? {
-        guard skip(Mangler.prefix), let (module, base, isStatic) = ownerAndName() else {
+        guard skip(Mangler.prefix), let owner = owner() else {
+            return nil
+        }
+        guard let type = owner.type else {
+            return skip("F") ? signature(after: "", in: owner.module, isStatic: false) : nil
+        }
+
+        // A type has one `deinit`, and one function that destroys a value of it, so a letter names either.
+        if let name = destroyer() {
+            return position == end ? ModuleName(owner.module).qualifying("\(type).\(name)") : nil
+        }
+        let isStatic = skip("S")
+        guard isStatic || skip("M") else {
+            return nil
+        }
+        return signature(after: "\(type).", in: owner.module, isStatic: isStatic)
+    }
+
+    /// Reads the function's name and its parameters up to the `E` that ends the symbol, and gives the qualified name of
+    /// the function of `module`, whose own name follows `prefix`.
+    private mutating func signature(
+        after prefix: borrowing String,
+        in module: borrowing String,
+        isStatic: borrowing Bool,
+    ) -> String? {
+        guard let name = name() else {
             return nil
         }
 
@@ -47,9 +80,21 @@ struct Demangler {
             return nil
         }
 
-        let name = FunctionDeclaration.name(base, parameters: parameters)
-        let firstLabel = isStatic ? parameters.first?.label : nil
-        return ModuleName(module).qualifying(name, staticFirstLabel: firstLabel)
+        let full = FunctionDeclaration.name("\(prefix)\(name)", parameters: parameters)
+        let firstLabel = copy isStatic ? parameters.first?.label : nil
+        return ModuleName(copy module).qualifying(full, staticFirstLabel: firstLabel)
+    }
+
+    /// Reads the letter that stands for a type's `deinit` or for the function that destroys a value of it, and gives
+    /// that function's name.
+    private mutating func destroyer() -> String? {
+        if skip(Mangler.deinitializerCode) {
+            Mangler.deinitializerName
+        } else if skip(Mangler.destroyCode) {
+            Mangler.destroyName
+        } else {
+            nil
+        }
     }
 
     /// Reads a parameter: its label, how it takes its argument, and its type, spelled as `&Int` is.
@@ -74,25 +119,13 @@ struct Demangler {
         return .owned
     }
 
-    /// Reads the module, the function's name and whether the function is a static member.
-    private mutating func ownerAndName() -> (module: String, name: String, isStatic: Bool)? {
-        // A module starts with its name's length, and a struct's type with `N`.
+    /// Reads what the function is declared in: a module, which starts with its name's length, or a type.
+    private mutating func owner() -> Owner? {
         if position < end, Self.isDigit(bytes[position]) {
-            guard let module = module(), skip("F"), let name = name() else {
-                return nil
-            }
-            return (module, name, false)
+            module().map { Owner(module: $0, type: nil) }
+        } else {
+            declaredType().map { Owner(module: $0.module, type: $0.spelling) }
         }
-
-        guard skip("N"), let module = module(), let owner = name(), skip("E") else {
-            return nil
-        }
-
-        let isStatic = skip("S")
-        guard isStatic || skip("M"), let name = name() else {
-            return nil
-        }
-        return (module, "\(owner).\(name)", isStatic)
     }
 
     /// Reads a module: its name, or a back-reference to one.
@@ -103,12 +136,17 @@ struct Demangler {
         return name()
     }
 
-    /// Reads a type, `N` with its module, its name and its generic arguments, or a back-reference to one, and spells
-    /// it as the program's text does, such as `[3 of Int]` for std's `Array<Int, 3>`.
+    /// Reads a type, or a back-reference to one, and spells it as the program's text does.
     private mutating func type() -> String? {
         if skip("B") {
             return backReference { $0.type() }
         }
+        return declaredType()?.spelling
+    }
+
+    /// Reads a type that the symbol spells there, `N` with its module, its name and its generic arguments, and gives
+    /// the module and the type as the program's text writes it, such as `[3 of Int]` for std's `Array<Int, 3>`.
+    private mutating func declaredType() -> (module: String, spelling: String)? {
         guard skip("N"), let module = module(), let name = name() else {
             return nil
         }
@@ -129,7 +167,7 @@ struct Demangler {
         guard skip("E") else {
             return nil
         }
-        return Self.spelling(of: name, in: module, arguments: arguments)
+        return (module, Self.spelling(of: name, in: module, arguments: arguments))
     }
 
     /// Reads a generic argument: a type, or a value as `K`, the number and `_`.
