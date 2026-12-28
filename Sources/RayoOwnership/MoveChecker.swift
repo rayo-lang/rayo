@@ -57,7 +57,8 @@ enum MoveChecker {
         // A place that can give its value up allows the move. One that no local names lies at an address, and can't.
         let namingLocal = places.namingLocal(of: place)
         let holder = namingLocal?.holder ?? .pointee
-        let source = MoveSource(holder: holder, liesInElement: place.steps.contains(where: \.isElement))
+        let entered = places.enteredTypes(by: place)
+        let source = MoveSource(holder: holder, enteredTypes: entered, among: places.types)
         guard !source.allowsMove else {
             return nil
         }
@@ -68,10 +69,22 @@ enum MoveChecker {
             return Diagnostic(.moveFromPointee(remedy: remedy), at: range)
         }
 
-        // The error names an element by the array it lies in.
-        if let innermost = place.steps.lastIndex(where: \.isElement) {
+        // The error names what keeps the part, or the array that an element lies in.
+        switch source.position {
+        case .partOfDestroyed(let id):
+            let part = places.shownName(of: place)
+            return Diagnostic(.moveOutOfDestroyed(part: part, type: id.name, remedy: remedy), at: range)
+        case .element:
+            guard let innermost = place.steps.lastIndex(where: \.isElement) else {
+                preconditionFailure("only a step into an array leads to an element")
+            }
             let part = part(of: place, innermostElementAt: innermost, in: places)
             return Diagnostic(.moveFromElement(part: part, remedy: remedy), at: range)
+        case .whole where holder == .local(.deinitSelf):
+            return Diagnostic(.moveOfSelfInDeinit, at: range)
+        case .whole,
+            .part:
+            break
         }
 
         // A place that a branch lends has no name here, since the source names it only in the branch.
@@ -109,8 +122,9 @@ enum MoveChecker {
                 ?? .moveFromReference(name: local, remedy: remedy)
         case .let,
             .var,
-            .ownedPart:
-            preconditionFailure("a 'let' or a 'var' owns its value")
+            .ownedPart,
+            .deinitSelf:
+            preconditionFailure("a local that owns its value gives it up")
         }
     }
 

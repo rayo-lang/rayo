@@ -182,6 +182,15 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(153, error: "'{spelling}' has whitespace on one side only; write it on both sides or on neither")
     case unevenRangeSpacing(spelling: String)
 
+    @Code(154, error: "a 'deinit' takes no parameters; remove the parentheses")
+    case deinitParameters
+
+    @Code(155, error: "a 'deinit' returns nothing; remove the '->' and its type")
+    case deinitResult
+
+    @Code(156, error: "a 'deinit' takes no modifier; remove '{modifier}'")
+    case deinitModifier(modifier: String)
+
     // MARK: Checking
 
     // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership
@@ -668,6 +677,26 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(446, error: "the module's own 'Copyable' hides the protocol here; rename it to list the protocol")
     case hiddenCopyable
 
+    @Code(447, error: "a 'deinit' belongs in a type's body, since it says what destroying a value of the type does")
+    case deinitOutsideType
+
+    @Code(448, error: "'{type}' declares more than one 'deinit'")
+    case deinitDeclaredTwice(type: String)
+
+    /// A `deinit` that the source names, as in `torch.deinit()`, where `consume` or `_ =` destroys the value.
+    @Code(449, error: "a 'deinit' is never called by name; write {drop} to destroy the value")
+    case calledDeinit(drop: DropStatement)
+
+    /// A `deinit` that the source names on a value that its place can't give up.
+    @Code(450, error: "a 'deinit' is never called by name; it runs when the value is destroyed")
+    case namedDeinit
+
+    @Code(451, error: "'self' can't change in a 'deinit', which is already destroying it")
+    case changeOfSelfInDeinit
+
+    @Code(452, error: "'{field}' can't change in a 'deinit'; move it into a 'var' first")
+    case changeOfFieldInDeinit(field: String)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")
@@ -729,6 +758,12 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(330, error: "can't move a value out of a place that a branch only lends{remedy.beforePlace}")
     case moveFromLentPlace(remedy: CopyRemedy)
+
+    @Code(334, error: "can't move '{part}' out, since the 'deinit' of '{type}' needs the whole value{remedy.beforeIt}")
+    case moveOutOfDestroyed(part: String, type: String, remedy: CopyRemedy)
+
+    @Code(335, error: "can't move 'self' in its own 'deinit', which is already destroying it")
+    case moveOfSelfInDeinit
 
     // MARK: Object code
 

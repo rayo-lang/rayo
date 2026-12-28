@@ -24,16 +24,21 @@ extension CheckedModule {
         functions.ids.filter { functions[$0].module == name }
     }
 
-    /// Follows calls across module boundaries, visiting each body once.
+    /// Follows calls, and the `deinit`s that destroy the values of a body, across module boundaries, visiting each body
+    /// once.
     private func functions(reachedFrom roots: consuming [FunctionID]) -> Set<FunctionID> {
-        // Take each function that waits, and add those its body calls.
+        // Take each function that waits, and add those its body calls or destroys its values with.
         var reached: Set<FunctionID> = []
-        var called = CalledFunctions(unvisited: consume roots)
+        var called = CalledFunctions(unvisited: consume roots, deinits: ReachedDeinits(among: functions, of: types))
         while let id = called.unvisited.popLast() {
-            guard reached.insert(id).inserted else {
+            guard reached.insert(id).inserted, let body = bodies[id] else {
                 continue
             }
-            bodies[id]?.walk(&called)
+            for local in body.locals {
+                called.deinits.add(destroying: local.type)
+            }
+            body.walk(&called)
+            called.unvisited += called.deinits.takeFound()
         }
         return reached
     }
@@ -47,13 +52,16 @@ extension CheckedModule {
     }
 }
 
-/// The functions that the calls in each walked body reach, leaving out built-ins, until their own bodies are walked.
+/// The functions that each walked body reaches, leaving out built-ins, until their own bodies are walked.
 private struct CalledFunctions: BodyVisitor, ~Copyable {
     var unvisited: [FunctionID]
+    /// Those that destroy the values the bodies hold.
+    var deinits: ReachedDeinits
 
     mutating func visit(_ statement: borrowing CheckedStmt) {}
 
     mutating func visit(_ expression: borrowing CheckedExpr) {
+        deinits.add(destroying: expression.type)
         if case .call(.function(let id), _) = expression.kind {
             unvisited.append(id)
         }

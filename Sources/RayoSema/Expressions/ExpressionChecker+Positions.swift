@@ -1,6 +1,7 @@
 import RayoCheckedModule
 import RayoDiagnostics
 import RayoSource
+import RayoSyntax
 
 extension ExpressionChecker {
     /// The value of `place`, which the source writes at `range`, as an operand takes it: a temporary's own value, or
@@ -74,25 +75,23 @@ extension ExpressionChecker {
 
     /// What decides whether code may move the value out of `place`.
     private func moveSource(of place: borrowing CheckedPlace) -> MoveSource {
-        let liesInElement = place.steps.contains {
-            if case .element = $0 {
-                true
-            } else {
-                false
-            }
-        }
-        return MoveSource(holder: holder(of: place), liesInElement: liesInElement)
+        let (holder, type) = holder(of: place)
+        let types = module.declarations.types.table
+        return MoveSource(holder: holder, enteredTypes: types.enteredTypes(by: place.steps, from: type), among: types)
     }
 
-    /// What holds `place`, which decides, with whether it lies in an element, whether code may move its value out.
-    private func holder(of place: borrowing CheckedPlace) -> MoveSource.Holder {
+    /// What holds `place`, and the type of the value it holds.
+    private func holder(of place: borrowing CheckedPlace) -> (MoveSource.Holder, RayoType) {
         switch place.root {
         case .local(let local, _):
-            .local(names[local].kind)
-        case .temporary:
-            .temporary
-        case .pointee:
-            .pointee
+            return (.local(names[local].kind), names[local].type)
+        case .temporary(let value):
+            return (.temporary, value.type)
+        case .pointee(let pointer, _):
+            guard case .pointer(let pointee) = pointer.type else {
+                preconditionFailure("only a pointer leads to a pointee")
+            }
+            return (.pointee, pointee)
         }
     }
 
@@ -115,7 +114,34 @@ extension ExpressionChecker {
         }
 
         // A place needs the mark that fits what holds it.
-        let copyability = module.declarations.types.copyability(of: value.type)
+        return dropMark(ofValueAt: place, value.type)
+    }
+
+    /// The error for a name that no member of a value of `type` has, or `otherwise` where the name isn't `deinit` or
+    /// the type declares none. No code calls a `deinit` by its name, so the error says how to destroy the value at
+    /// `place` instead, where a statement can.
+    func missingMember(
+        named name: borrowing String,
+        of type: borrowing RayoType,
+        at place: borrowing CheckedPlace?,
+        otherwise: consuming ErrorCode,
+    ) -> ErrorCode {
+        // Only a type that declares a `deinit` gives the name a meaning.
+        guard copy name == Keyword.deinit.rawValue, module.declarations.types.declaresDeinit(type) else {
+            return otherwise
+        }
+
+        // Name the statement that destroys the value, unless its place can't give it up.
+        guard let place = copy place, let mark = dropMark(ofValueAt: place, type) else {
+            return .namedDeinit
+        }
+        return .calledDeinit(drop: DropStatement(mark, dropping: module.diagnosticText(at: place.range)))
+    }
+
+    /// What a statement writes before `place`, which holds a value of `type`, to drop the value, or nil where the place
+    /// can't give it up.
+    private func dropMark(ofValueAt place: borrowing CheckedPlace, _ type: borrowing RayoType) -> DropMark? {
+        let copyability = module.declarations.types.copyability(of: type)
         return moveSource(of: place).dropMark(ofValueCopied: copyability)
     }
 
@@ -128,7 +154,8 @@ extension ExpressionChecker {
         }
 
         // Any other is reported with the part.
-        let cause = MoveOnlyCause(path: part.path, type: typeName(of: .named(.structure(part.type))))
+        let blamed = typeName(of: .named(.structure(part.type)))
+        let cause = MoveOnlyCause(path: part.path, type: blamed, reason: part.reason)
         errors.report(.copyOfMoveOnly(type: typeName(of: copy type), cause: cause), at: copy range)
         return false
     }

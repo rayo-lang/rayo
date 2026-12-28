@@ -16,4 +16,6 @@ public struct MoveOnlyPart: Equatable, Sendable {
     public var path: PartPath
     /// The type of the part.
     public var type: StructID
+    /// What in the type's declaration makes it move-only.
+    public var reason: MoveOnlyCause.Reason
 }

@@ -188,7 +188,8 @@ struct CallChecker {
         } else {
             .noSuchMember(type: typeName, name: name)
         }
-        return reachingNothing(reporting: code, at: nameRange, passing: arguments)
+        let error = expressions.missingMember(named: name, of: type, at: nil, otherwise: code)
+        return reachingNothing(reporting: error, at: nameRange, passing: arguments)
     }
 
     /// Checks a call of one of `candidates`, whose name the source writes as `written` at `nameRange`, that passes
@@ -316,7 +317,8 @@ struct CallChecker {
         let typeName = expressions.typeName(of: type)
         guard case .statics? = declarations.typeMember(named: name, of: type) else {
             let code = ErrorCode.noSuchMember(type: typeName, name: copy name)
-            return reachingNothing(reporting: code, at: nameRange, passing: arguments)
+            let error = expressions.missingMember(named: name, of: type, at: receiver.place, otherwise: code)
+            return reachingNothing(reporting: error, at: nameRange, passing: arguments)
         }
         let code = ErrorCode.staticMemberThroughValue(name: copy name, type: typeName)
         return reachingNothing(reporting: code, at: calleeRange, passing: arguments)

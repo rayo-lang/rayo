@@ -40,6 +40,11 @@ struct NamedTypes {
         table.moveOnlyPart(of: type)
     }
 
+    /// Whether `type` is one whose own declaration has a `deinit`.
+    func declaresDeinit(_ type: borrowing RayoType) -> Bool {
+        declared(type)?.declaresDeinit ?? false
+    }
+
     /// The struct that `type` is, or nil where it is any other type, or can't be laid out.
     func structure(_ type: borrowing RayoType) -> StructType? {
         if case .structure(let structure)? = declared(type) {

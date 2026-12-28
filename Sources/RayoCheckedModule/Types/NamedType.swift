@@ -1,3 +1,5 @@
+public import RayoDiagnostics
+
 /// A type the program declares by name.
 public enum NamedType: Equatable, Sendable {
     case structure(StructType)
@@ -19,6 +21,27 @@ public enum NamedType: Equatable, Sendable {
             type.optsOutOfCopying
         case .enumeration(let type):
             type.optsOutOfCopying
+        }
+    }
+
+    /// Whether the type declares a `deinit`, which runs as a value of it is destroyed.
+    public var declaresDeinit: Bool {
+        switch self {
+        case .structure(let type):
+            type.declaresDeinit
+        case .enumeration:
+            false
+        }
+    }
+
+    /// What in the type's own declaration makes it move-only, or nil where only what it holds may.
+    public var moveOnlyReason: MoveOnlyCause.Reason? {
+        if optsOutOfCopying {
+            .optsOut
+        } else if declaresDeinit {
+            .declaresDeinit
+        } else {
+            nil
         }
     }
 

@@ -7,12 +7,12 @@ import RayoSyntax
 struct BodyChecker {
     private let expressions: ExpressionChecker
 
-    /// A checker of the body of `function`, which `signature` declares, with a method's `self` and the parameters as
+    /// A checker of `body`, of the function that `signature` declares, with the function's `self` and its parameters as
     /// its first locals, reporting what in them can't be declared to `errors`, the body's own. `functions` checks the
     /// bodies of the module's functions, for the calls in this one.
     init(
         functions: consuming FunctionChecker,
-        function: consuming FuncDecl,
+        body: consuming WrittenBody,
         declaredAs signature: consuming Signature,
         reporting errors: borrowing BodyErrors,
     ) {
@@ -32,19 +32,19 @@ struct BodyChecker {
         )
         self.init(expressions: expressions)
 
-        // Declare a method's `self`, then the parameters, in the scope around the body's blocks.
-        if case .methods(let owner, let receiver) = signature.namespace {
-            names.declareSelf(of: owner, takenAs: receiver, at: function.identifier.location)
+        // Declare the function's `self`, then the parameters, in the scope around the body's blocks.
+        if let owner = signature.namespace.owningStruct, let kind = signature.namespace.selfKind {
+            names.declareSelf(of: owner, as: kind, at: body.nameRange)
         }
-        bindingChecker.declare(function.parameters, declaredAs: signature.parameters)
+        bindingChecker.declare(body.parameters, declaredAs: signature.parameters)
     }
 
-    /// The statement that uses a `consuming` method's `self` as its body begins, which takes nothing from it. The word
-    /// `consuming` says the method ends the value, so a method that never reads `self` still uses it. Any other body
-    /// has none.
+    /// The statement that uses the `self` of a `consuming` method or a `deinit` as its body begins, which takes nothing
+    /// from it. The declaration says that the body ends the value, so one that never reads `self` still uses it. Any
+    /// other body has none.
     var receiverUse: [CheckedStmt] {
         let names = expressions.names
-        guard let selfParameter = names.selfParameter, names[selfParameter].kind == .parameter(.owned) else {
+        guard let selfParameter = names.selfParameter, names[selfParameter].kind.parameterConvention == .owned else {
             return []
         }
         let local = names[selfParameter]

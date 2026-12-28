@@ -1,0 +1,127 @@
+import RayoDiagnostics
+import Testing
+
+/// Types that the tests' bodies use, one with a `deinit`, beside functions that take values of them.
+private let declarations = """
+    struct Torch(let id: Int) { deinit { print(id) } }
+    struct Pouch(var count: Int, var slots: [2 of Int], var torch: Torch) {
+        func total() -> Int { count }
+        mutating func add() { count += 1 }
+        consuming func spill() {}
+        deinit { DEINIT }
+    }
+    func bump(_ n: mutable &Int) { n += 1 }
+    func refill(_ pouch: mutable &Pouch) { pouch.count += 1 }
+    func take(_ torch: Torch) { consume torch }
+    func main() {}
+    """
+
+/// What checking a `deinit` of a struct `Pouch` whose body is `body` reports.
+private func messages(inDeinit body: String) -> [String] {
+    diagnostics(declarations.replacing("DEINIT", with: body)).map { "\($0.code.identifier): \($0.code.message)" }
+}
+
+struct `The body of a 'deinit'` {
+    @Test(arguments: [
+        "print(count)\nprint(self.count)",
+        "print(total())\nprint(self.total())",
+        "print(slots[0])",
+        "var held = consume torch\nprint(held.id)\nheld = Torch(id: 2)\nprint(held.id)",
+        "take(consume torch)",
+        "consume torch",
+        "if count > 0 { return }\nprint(count)",
+        "",
+    ])
+    func `reads 'self', calls its plain methods, moves its fields out and returns early`(body: String) {
+        #expect(messages(inDeinit: body).isEmpty)
+    }
+
+    @Test(arguments: [
+        ("count = 1", "E0452: 'count' can't change in a 'deinit'; move it into a 'var' first"),
+        ("self.count += 1", "E0452: 'count' can't change in a 'deinit'; move it into a 'var' first"),
+        ("slots[0] = 1", "E0452: 'slots' can't change in a 'deinit'; move it into a 'var' first"),
+        ("bump(mutable count)", "E0452: 'count' can't change in a 'deinit'; move it into a 'var' first"),
+        ("self = Pouch(count: 1, slots: [1, 2], torch: Torch(id: 1))",
+         "E0451: 'self' can't change in a 'deinit', which is already destroying it"),
+        ("refill(mutable self)", "E0451: 'self' can't change in a 'deinit', which is already destroying it"),
+        ("add()", "E0451: 'self' can't change in a 'deinit', which is already destroying it"),
+        ("self.add()", "E0451: 'self' can't change in a 'deinit', which is already destroying it"),
+        ("torch.id = 1", "E0252: 'id' is a 'let' field, so it can't change"),
+    ])
+    func `can't change 'self' or a field of it`(body: String, message: String) {
+        #expect(messages(inDeinit: body) == [message])
+    }
+
+    @Test(arguments: ["return 1", "if count > 0 { return count }"])
+    func `returns no value`(body: String) {
+        #expect(messages(inDeinit: body).count == 1)
+    }
+
+    @Test func `is checked whether or not 'main' reaches the type`() {
+        #expect(messages(inDeinit: "print(lost)") == ["E0206: 'lost' isn't declared"])
+    }
+}
+
+struct `The declaration of a 'deinit'` {
+    @Test func `is an error the second time in one type, and points to the first`() throws {
+        let source = "struct S {\n    deinit {}\n    deinit { lost() }\n    func f() { gone() }\n}\nfunc main() {}"
+        let reported = diagnostics(source)
+        #expect(reported.map(\.description) == [
+            "3:5: error[E0448]: 'S' declares more than one 'deinit'",
+            "3:14: error[E0206]: 'lost' isn't declared",
+            "4:16: error[E0206]: 'gone' isn't declared",
+        ])
+        #expect(reported.first?.notes.map(\.description) == ["2:5: note: first declared here"])
+    }
+
+    @Test func `is an error outside a type's body, and the code after it is still checked`() {
+        #expect(diagnostics("deinit { print(1) }\nfunc main() { lost() }").map(\.description) == [
+            "1:1: error[E0447]: a 'deinit' belongs in a type's body, "
+                + "since it says what destroying a value of the type does",
+            "2:15: error[E0206]: 'lost' isn't declared",
+        ])
+    }
+
+    @Test func `isn't supported in an enum yet`() {
+        #expect(errors("enum E {\n    case a\n    deinit {}\n}\nfunc main() {}") == [.unsupportedMember])
+    }
+
+    @Test func `keeps its type move-only where it fails to parse`() {
+        let source = "struct S {\n    deinit\n}\nfunc f(_ s: &S) { _ = copy s }\nfunc main() {}"
+        let cause = MoveOnlyCause(path: PartPath(), type: "S", reason: .declaresDeinit)
+        #expect(errors(source) == [.missingBlock(found: .newline), .copyOfMoveOnly(type: "S", cause: cause)])
+    }
+}
+
+struct `A 'deinit' that the source names` {
+    @Test(arguments: [
+        ("_ torch: Torch", "torch.deinit()", "'consume torch'"),
+        ("_ pouch: Pouch", "pouch.deinit()", "'consume pouch'"),
+        ("_ torch: Torch", "Torch(id: 1).deinit()", "'_ = Torch(id: 1)'"),
+        ("_ torch: Torch", "torch.deinit(1)", "'consume torch'"),
+    ])
+    func `is an error that says how to destroy the value`(parameter: String, statement: String, drop: String) {
+        let source = "\(declarations.replacing("DEINIT", with: ""))\nfunc f(\(parameter)) { \(statement) }"
+        #expect(diagnostics(source).map(\.code.message) == [
+            "a 'deinit' is never called by name; write \(drop) to destroy the value",
+        ])
+    }
+
+    @Test(arguments: [
+        ("_ torch: &Torch", "torch.deinit()"),
+        ("_ torches: [2 of Torch]", "torches[0].deinit()"),
+        ("_ pouch: Pouch", "pouch.torch.deinit()"),
+        ("_ torch: &Torch", "Torch.deinit(torch)"),
+        ("_ torch: &Torch", "print(torch.deinit)"),
+    ])
+    func `names no remedy where nothing there can destroy the value`(parameter: String, statement: String) {
+        let source = "\(declarations.replacing("DEINIT", with: ""))\nfunc f(\(parameter)) { \(statement) }"
+        #expect(diagnostics(source).map(\.code) == [.namedDeinit])
+    }
+
+    @Test func `is no member of a type that declares none`() {
+        #expect(errors("struct S(let a: Int)\nfunc f(_ s: S) { s.deinit() }\nfunc main() {}") == [
+            .noSuchMember(type: "S", name: "deinit"),
+        ])
+    }
+}

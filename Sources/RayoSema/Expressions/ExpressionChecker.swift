@@ -884,7 +884,7 @@ struct ExpressionChecker {
 
         // The type has no member of the name.
         case nil:
-            reportNoProperty(named: name, at: nameRange, of: holder.type)
+            reportNoProperty(named: name, at: nameRange, of: holder)
             return nil
         }
     }
@@ -981,12 +981,13 @@ struct ExpressionChecker {
         return (CheckedPlace(root: .pointee(of: address, range: copy range)), copy pointee)
     }
 
-    /// Reports that a value of `type` has no property called `name`, which the source writes at `nameRange`.
+    /// Reports that the value at `holder` has no property called `name`, which the source writes at `nameRange`.
     private func reportNoProperty(
         named name: borrowing String,
         at nameRange: borrowing SourceLocation,
-        of type: borrowing RayoType,
+        of holder: consuming TypedPlace,
     ) {
+        let (place, type) = holder
         let code: ErrorCode = switch type {
         // An array has its count besides fields, and a pointer its pointee and its methods, so the error names the
         // property a member.
@@ -996,7 +997,7 @@ struct ExpressionChecker {
         case .scalar, .void, .named:
             .noSuchField(type: typeName(of: type), field: copy name)
         }
-        errors.report(code, at: copy nameRange)
+        errors.report(missingMember(named: name, of: type, at: place, otherwise: code), at: copy nameRange)
     }
 
     /// Checks `left op right`, where the source `spelled` the operator as written, such as `+=` for a

@@ -359,21 +359,20 @@ private extension EndedPlaceChecker {
         of place: borrowing CheckedPlace,
         holdingValueCopied copyability: borrowing Copyability,
     ) -> PlaceMarks {
-        // The value moves only out of a local that owns it, and never out of an element.
-        let isInElement = place.steps.contains { step in
-            if case .element = step {
-                true
-            } else {
-                false
-            }
+        // The value moves only out of a local that owns it, and never out of a value that keeps it.
+        let source: MoveSource? = place.local.map { [place = copy place] local in
+            let types = module.declarations.types.table
+            return MoveSource(
+                holder: .local(locals[local.index].kind),
+                enteredTypes: types.enteredTypes(by: place.steps, from: locals[local.index].type),
+                among: types,
+            )
         }
-        let holder = place.local.map { MoveSource.Holder.local(locals[$0.index].kind) } ?? .pointee
-        let source = MoveSource(holder: holder, liesInElement: isInElement)
 
         // Spell the place as the source does.
         return PlaceMarks(
             module.diagnosticText(at: place.range),
-            mayMove: source.allowsMove,
+            mayMove: source?.allowsMove ?? false,
             mayCopy: copyability != .moveOnly,
             mayLend: false,
         )

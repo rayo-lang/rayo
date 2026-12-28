@@ -29,7 +29,7 @@ private func boss(
     return GivenPlace(
         copyability: types.copyability(of: type),
         holdsEnum: holdsEnum,
-        source: MoveSource(holder: holder, liesInElement: liesInElement),
+        source: MoveSource(holder: holder, enteredTypes: liesInElement ? [pair] : [], among: types),
         spelling: { "boss" },
         typeName: { typeName },
     )

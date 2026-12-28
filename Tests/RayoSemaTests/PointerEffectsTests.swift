@@ -166,6 +166,30 @@ struct PointerEffectsTests {
         try expectEffects(in: source, seeing: prelude, changing: ["put", "print", "shows"], keeping: ["keep", "keeps"])
     }
 
+    @Test func `a function that destroys a value does what the value's 'deinit's may`() throws {
+        // The 'deinit' of `Dark` follows no pointer, and nothing destroys what a pointer leads to.
+        let source = """
+            extern(c) func tick()
+            struct Torch(let id: Int) { deinit { unsafe tick() } }
+            struct Lamp(let torch: Torch)
+            struct Dark(let id: Int) { deinit {} }
+            func takes(_ torch: Torch) { consume torch }
+            func holds() {
+                let lamps = [Lamp(torch: Torch(id: 1))]
+                _ = lamps[0].torch.id
+            }
+            func drops() { _ = Lamp(torch: Torch(id: 1)).torch.id }
+            func calls() { holds() }
+            func dark(_ dark: Dark) { consume dark }
+            func points(_ torch: *Torch) -> Int { unsafe torch.pointee.id }
+            """
+        try expectEffects(
+            in: source,
+            changing: ["tick", "deinit", "takes", "holds", "drops", "calls"],
+            keeping: [],
+        )
+    }
+
     @Test func `a function whose body can't be asked may do both, and so may its callers`() throws {
         // `broken` fails to check, so the program holds no body for it.
         let source = """
