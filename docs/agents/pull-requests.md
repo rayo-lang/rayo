@@ -23,6 +23,10 @@ How a change reaches `main` on `rayo-lang/rayo`: the branch it is made on, its c
 
 **Pull requests follow the `create-pr` skill.**
 
+**A pull request is a draft until its review approves**, through every round, since CI runs only on one that is ready for review, and a run on a change that is still moving is wasted. In a stack, it stays a draft until those below it are approved too, since a fix to one of them gives every pull request above it a new head. Then `gh pr ready <N> -R rayo-lang/rayo` marks it ready.
+
+**Before you push a change that needs a [round](#reviewing)** to one that is ready, turn it and those above it in its stack back into drafts, each with `gh pr ready <N> -R rayo-lang/rayo --undo`.
+
 ## Stacked pull requests
 
 A change that builds on an open pull request is **stacked** on it: its base is the branch below it, and the stack's branches are kept with `gh stack` (`gh extension install github/gh-stack`), so that a change in one reaches every branch above it. `gh stack <command> --help` says what each command does; this is what it doesn't:
