@@ -12,37 +12,11 @@ Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` build
 
 **A version that builds part of a spec feature leaves the rest mapped in [Not yet planned](#not-yet-planned)**, so every feature of the spec is in a release, in a version here or in that list.
 
-**A finished version is tagged**, as `v0.9.0`, and the tag marks it done. Its section leaves this file for its release notes, `docs/releases/v0.N.md`. A version ships no binaries, and is built from source as [TOOLCHAIN.md](TOOLCHAIN.md) says.
-
-## v0.9: `deinit` and move-only types
-
-A type's `deinit` runs each time a value of the type is destroyed, such as at the end of its owner's scope ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#destruction)). A type that declares one, or holds a move-only value, is move-only: its values move from owner to owner and are never copied ([01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#copyable-types)).
-
-v0.9 adds:
-
-- `deinit` in the body of a struct or an enum, which runs before the value's parts are destroyed, last declared first ([04](docs/spec/04-types/structs.md#initializers), [01](docs/spec/01-values-and-ownership/moves-copies-destruction.md#destruction));
-- the destruction of a scope's locals where it ends, last declared first, on every path that leaves it, a `break`, a `continue` and a `return` included, with the parameters that own their arguments and a `consuming` method's `self` after them;
-- the destruction of a statement's temporaries where it ends, last made first, where a condition, a `when` subject, a `where` guard and the expression that a block ends in each count as a statement ([02](docs/spec/02-views-and-dependencies/dependency-projection-and-results.md#temporaries));
-- a temporary that is a `when` subject lent with `&` kept until its arm ends, and a loop's subject kept until the loop does ([02](docs/spec/02-views-and-dependencies/dependency-projection-and-results.md#temporaries));
-- an assignment that stores the new value and then destroys the old one, in a local, a field, an element, a place lent with `mutable` or a pointer's pointee;
-- the destruction of a place that holds a value on only some paths, exactly where it holds one, and of only the fields left in a value that others were moved out of ([01](docs/spec/01-values-and-ownership/moving-values-out.md#places-that-hold-no-value));
-- the destruction of each element that a loop owns as its pass ends, and of those left in the array as the loop ends ([04](docs/spec/04-types/collections.md#iteration));
-- `consume x` as a statement, which destroys the value there, with no `_ =` before it ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#unused-values));
-- `: ~Copyable` on a struct or an enum, which makes it move-only without a `deinit`, and `: Copyable`, which has the compiler confirm that it is copyable;
-- the compile errors for `copy` and `.init(repeating:)` of a move-only value, and for a `: Copyable` type that isn't copyable, each of which names what makes the type move-only;
-- the compile error for a bare place of a move-only type where a position owns its value, which names `consume` and not `copy`;
-- the compile errors for `Copyable` and `~Copyable` together, for either written twice, and for any other name after the `:`;
-- a field or a payload's part moved out of `self` in its type's own `deinit` ([01](docs/spec/01-values-and-ownership/moving-values-out.md#what-can-be-moved-from));
-- the compile error for a part moved out of a value anywhere else, where a type on the path to it declares a `deinit`;
-- the rule that a `when` that owns its subject keeps it whole until the arm ends where a type on the path to a part declares a `deinit` ([01](docs/spec/01-values-and-ownership/bindings.md#for-and-when-names));
-- the compile errors for a second `deinit`, for one outside a type's body, for one with parameters, a result type or a modifier, and for a `deinit` called by name;
-- `self` in a `deinit` as a `let` that owns its value, with the compile errors for changing it there and for moving it whole.
-
-A panic still ends the program at once, and runs no `deinit`, until unwinding is built.
+**A finished version is tagged**, as `v0.10.0`, and the tag marks it done. Its section leaves this file for its release notes, `docs/releases/v0.N.md`. A version ships no binaries, and is built from source as [TOOLCHAIN.md](TOOLCHAIN.md) says.
 
 ## The path to std in Rayo
 
-The versions after v0.9 lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, as the one above has its own, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
+The versions ahead lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, in a section of its own above this one, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
 
 - **v0.10: properties, subscripts, secondary initializers and extensions.** The rest of a type's members, which most of std's types are made of.
 - **v0.11: references held as values.** `ref var` bindings, a temporary lent to a `&T`, and the dependencies that check every view.
@@ -59,7 +33,7 @@ Concurrency, handles and objects, reflection and generated declarations, SIMD, `
 
 ## Not yet planned
 
-This list maps every feature of the spec that neither a release nor v0.9 builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
+This list maps every feature of the spec that no release builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
 
 Declarations and types:
 
