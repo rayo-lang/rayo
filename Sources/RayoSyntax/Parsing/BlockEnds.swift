@@ -8,6 +8,10 @@ struct BlockEnds {
     /// function that lacks a `}`. A declaration stands in no function, so the function ends before it.
     let declarationsInOpenFunctions: Set<Int>
 
+    /// The keyword, or `static if`, by its index, of each declaration outside any type before which a type that lacks
+    /// its `}` ends.
+    let declarationsAfterOpenTypes: Set<Int>
+
     /// Each `}`, by its index, that would end a function or a type before its last statements or members, since a `}`
     /// in it or this one is one too many. `closing` gives the `}` that ends it.
     let earlyEnds: Set<Int>
@@ -26,14 +30,15 @@ struct BlockEnds {
     /// bracket.
     init(_ tokens: borrowing Span<Token>, closers: borrowing Span<Int?>) {
         ahead = LookAhead(tokens, closers: closers)
-        strayCount = Self.countStrayBraces(tokens, closers: closers)
+        let unmatchedCount = Self.countStrayBraces(tokens, closers: closers)
 
         // Match each brace, in source order.
-        var scan = BlockScan(count: tokens.count, strayCount: strayCount)
+        var scan = BlockScan(count: tokens.count, strayCount: unmatchedCount)
         for index in tokens.indices {
             // Take in what the token begins, opens or closes.
+            let column = ahead.beginsDeclarations[index] ? tokens.declarationColumn(at: index) : nil
             if ahead.beginsDeclarations[index] {
-                scan.readDeclaration(tokens[index], at: index)
+                scan.readDeclaration(tokens[index], at: index, column: column)
             } else if tokens[index].isPunct(.rbrace) {
                 let next = ahead.item[index + 1]
                 let isBeforeStatement = !tokens.startsItem(at: next) && ahead.endsBeforeDeclaration[next]
@@ -41,19 +46,19 @@ struct BlockEnds {
             } else if tokens[index].isPunct(.lbrace) {
                 // A block that holds nothing counts as indented.
                 let content = tokens[ahead.item[index + 1]]
-                let column = content.isPunct(.rbrace) ? .max : content.location.start.column
-                scan.readOpeningBrace(at: index, isClosed: closers[index] != nil, contentColumn: column)
+                let contentColumn = content.isPunct(.rbrace) ? .max : content.location.start.column
+                scan.readOpeningBrace(at: index, isClosed: closers[index] != nil, contentColumn: contentColumn)
             } else if tokens[index].endsStatement {
                 scan.readStatementEnd()
             }
 
-            // A member of a type, or a `self`, outside any type shows that the last type ended too early. The indentation
-            // of any other function tells whether it is a method.
+            // A member of a type, or a `self`, outside any type shows that the last type ended too early. The
+            // indentation of any other function tells whether it is a method.
             if tokens.beginsMember(at: index) {
                 scan.reopenType(isAtMember: true)
             } else if tokens.namesType(at: index) {
                 scan.reopenType(isAtMember: false)
-            } else if let column = tokens.functionColumn(at: index) {
+            } else if tokens[index].isKeyword(.func), let column {
                 scan.readFunction(startingAt: column)
             }
         }
@@ -61,7 +66,9 @@ struct BlockEnds {
 
         // Keep what it found.
         closing = scan.closing
+        strayCount = unmatchedCount + scan.freedCount
         declarationsInOpenFunctions = scan.declarationsInOpenFunctions
+        declarationsAfterOpenTypes = scan.declarationsAfterOpenTypes
         earlyEnds = scan.earlyEnds
         typesWithoutBrace = scan.typesWithoutBrace
     }
@@ -84,7 +91,8 @@ struct BlockEnds {
 private struct BlockScan: ~Copyable {
     /// A declaration whose header is being read, so the next `{` opens its body.
     private enum Header {
-        case function
+        /// A function or a `deinit`, by the column where it starts its line.
+        case function(column: Int?)
         /// A type outside any block, by the index of its keyword.
         case type(Int)
     }
@@ -97,6 +105,7 @@ private struct BlockScan: ~Copyable {
 
     var closing: [Int?]
     var declarationsInOpenFunctions: Set<Int> = []
+    var declarationsAfterOpenTypes: Set<Int> = []
     var earlyEnds: Set<Int> = []
     var typesWithoutBrace: Set<Int> = []
 
@@ -108,8 +117,13 @@ private struct BlockScan: ~Copyable {
     private var unclosedCount = 0
     /// How many `}`s have no `{`, less those whose place is found.
     private var strayCount: Int
+    /// How many `}`s lose their `{`, since the block it opens ends before them, at a declaration.
+    private(set) var freedCount = 0
 
     private var header: Header?
+    /// The column of the outermost function that is open, where it starts its line and its statements are indented in
+    /// it.
+    private var bodyColumn: Int?
     /// The body of the type that is open outside any other block.
     private var typeBody: Int?
     /// The end of the last type outside any block, where no type follows it yet.
@@ -125,11 +139,16 @@ private struct BlockScan: ~Copyable {
         self.strayCount = copy strayCount
     }
 
-    /// Takes in `keyword`, at `index`, which begins a declaration.
-    mutating func readDeclaration(_ keyword: borrowing Token, at index: borrowing Int) {
-        endOpenFunctions(before: index)
+    /// Takes in `keyword`, at `index`, which begins a declaration that starts its line at `column`, or in the middle
+    /// of a line.
+    mutating func readDeclaration(_ keyword: borrowing Token, at index: borrowing Int, column: borrowing Int?) {
+        // End what lacks a `}` before the declaration.
+        endOpenFunctions(before: index, column: column)
+        endOpenType(before: index, column: column)
+
+        // Read the header.
         if keyword.isKeyword(.func) || keyword.isKeyword(.deinit) {
-            header = .function
+            header = .function(column: copy column)
         } else if open.isEmpty, !keyword.isKeyword(.static) {
             header = .type(copy index)
             typeColumn = keyword.location.start.column
@@ -155,8 +174,8 @@ private struct BlockScan: ~Copyable {
     /// Goes back into the last type outside any block, whose `}`, or whose header without a `{`, came too early. The
     /// functions read since are its methods. `isAtMember` says whether a member shows it, and not a `self` in one.
     mutating func reopenType(isAtMember: borrowing Bool) {
-        // Only a `self` may stand in a function. A member there is misplaced, and shows nothing. Nor does a `self` below
-        // a type whose members are indented, once a function that isn't has followed it.
+        // Only a `self` may stand in a function. A member there is misplaced, and shows nothing. Nor does a `self`
+        // below a type whose members are indented, once a function that isn't has followed it.
         let isBelowType = isTypeIndented && typeColumn == nil
         let isInMember = copy isAtMember ? open.isEmpty : open.first == bodies.first && !isBelowType
         guard strayCount > 0, isInMember, let end = lastTypeEnd else {
@@ -187,7 +206,10 @@ private struct BlockScan: ~Copyable {
     ) {
         // The first brace after a header opens the body.
         switch header {
-        case .function:
+        case .function(let column):
+            if bodies.isEmpty {
+                bodyColumn = contentColumn > column ?? .max ? column : nil
+            }
             bodies.append(copy index)
         case .type:
             typeBody = copy index
@@ -246,21 +268,46 @@ private struct BlockScan: ~Copyable {
         }
     }
 
-    /// Ends the functions still open at the declaration at `index`, where a `{` before it is never closed. Where each
-    /// one is closed, the declaration is misplaced, and the function goes on after it.
-    private mutating func endOpenFunctions(before index: borrowing Int) {
-        guard let body = bodies.first, unclosedCount > 0 else {
+    /// Ends the functions still open at the declaration at `index`, where a `{` before it is never closed, or the
+    /// declaration starts its line at a `column` that isn't indented in them. Any other declaration is misplaced, and
+    /// the function goes on after it.
+    private mutating func endOpenFunctions(before index: borrowing Int, column: borrowing Int?) {
+        let isIndented = copy column ?? .max > bodyColumn ?? 0
+        guard let body = bodies.first, unclosedCount > 0 || !isIndented else {
             return
         }
 
-        // Each block that the functions leave open accounts for a `{`.
-        let count = open.count
-        leaveOpen(body..<index)
-        unclosedCount -= min(count - open.count, unclosedCount)
-
         // None of the functions is open any more.
+        endBlocks(from: body, before: index)
         bodies.removeAll()
         declarationsInOpenFunctions.insert(copy index)
+    }
+
+    /// Ends the type that is open at the declaration at `index`, where a `{` before it is never closed and the type's
+    /// members are indented in it, but the declaration, which starts its line at `column`, isn't.
+    private mutating func endOpenType(before index: borrowing Int, column: borrowing Int?) {
+        let isIndented = copy column ?? .max > typeColumn ?? 0
+        guard let body = typeBody, open == [body], isTypeIndented, !isIndented, unclosedCount > 0 else {
+            return
+        }
+
+        // No type goes on past the declaration.
+        endBlocks(from: body, before: index)
+        typeBody = nil
+        lastTypeEnd = nil
+        declarationsAfterOpenTypes.insert(copy index)
+    }
+
+    /// Ends the block that opens at `opening`, and those still open in it, before the token at `index`. Each accounts
+    /// for a `{` that is never closed. Where there are fewer of those, some later `}` has no `{`.
+    private mutating func endBlocks(from opening: borrowing Int, before index: borrowing Int) {
+        let count = open.count
+        leaveOpen(opening..<index)
+        let endedCount = count - open.count
+        let foundCount = min(endedCount, unclosedCount)
+        unclosedCount -= foundCount
+        strayCount += endedCount - foundCount
+        freedCount += endedCount - foundCount
     }
 
     /// Gives up on the blocks that open among `tokens`, the first of which is never closed.
@@ -319,14 +366,9 @@ extension Span<Token> {
         self[index].isKeyword(.static) ? self[index + 1].isKeyword(.if) : false
     }
 
-    /// The column where a function starts, whose `func` is at `index`, its modifiers included. Any other token has nil,
-    /// and so has a function that something else comes before in its line.
-    fileprivate func functionColumn(at index: borrowing Int) -> Int? {
-        guard self[index].isKeyword(.func), beginsDeclaration(at: index) else {
-            return nil
-        }
-
-        // The function starts its line where the token before it is in an earlier one.
+    /// The column where the declaration starts whose keyword is at `index`, its modifiers included, or nil where
+    /// something else comes before it in its line.
+    fileprivate func declarationColumn(at index: borrowing Int) -> Int? {
         let start = declarationStart(at: index)
         let location = self[start].location
         let startsLine = start == 0 || self[start - 1].location.start.line < location.start.line

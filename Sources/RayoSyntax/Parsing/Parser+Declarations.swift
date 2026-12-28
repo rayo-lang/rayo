@@ -30,9 +30,13 @@ extension Parser {
         }
     }
 
-    /// Parses declarations, one to a line, up to the end of the file or a `}`.
+    /// Parses a type's declarations, one to a line, up to the end of the file or a `}`. Where the type lacks its `}`,
+    /// they end before the next declaration that isn't indented in it.
     private mutating func parseDeclarations() -> [Declaration] {
-        parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(DeclarationFailure) in
+        parseLines(
+            until: { parser in parser.isAtDeclarationAfterOpenType() },
+            ifUnended: ErrorCode.unendedDeclaration,
+        ) { parser throws(DeclarationFailure) in
             try parser.parseDeclaration(beganBy: .inType)
         } ifFailed: { failure, location in
             Self.failedDeclaration(failure, covering: location)

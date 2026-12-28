@@ -29,7 +29,7 @@ extension Parser {
                 // An item that failed is skipped, up to its end, and kept as `failed` says. One that lacks a `}` ends
                 // before the next declaration. The item covers at least its first token, which it either read or the
                 // skipping did.
-                if position == first || !isAtDeclarationInOpenFunction() {
+                if position == first || !isAtDeclarationInOpenFunction() && !isAtDeclarationAfterOpenType() {
                     recover()
                 }
                 if let kept = failed(error, location(from: start)) {

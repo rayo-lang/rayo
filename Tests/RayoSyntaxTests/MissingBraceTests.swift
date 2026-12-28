@@ -60,6 +60,52 @@ struct `A '}' that is missing` {
         ])
     }
 
+    // Every `{` in the file has a `}` then, so only the indentation shows where the function ends.
+    @Test(arguments: [
+        ("func g() {\n    if c {\n        print(1)\n}", "g"),
+        ("struct S {\n    func a() {\n        if c {\n    }\n    static func b() {}\n}", "S"),
+    ], ["func z() {\n    if c { x = 1 } }\n    print(2)\n}", "func z() {}\n}"])
+    func `is one error at the next declaration in the function's column, though a later '}' is one too many`(
+        unclosed: (declaration: String, name: String),
+        extra: String,
+    ) {
+        let (file, diagnostics) = parseSource("\(unclosed.declaration)\n\(later)\n\(extra)")
+        let found = unclosed.name == "S" ? "static" : "func"
+        #expect(diagnostics.map(\.code) == [.unclosedBlock(found: .token(found)), laterError, .unmatchedBrace])
+        #expect(file.declarations.map(\.name) == [unclosed.name] + laterNames + ["z"])
+    }
+
+    // The `}` of the type ends its last method, so the type goes on up to a declaration in its own column.
+    @Test(arguments: [
+        "static if x {\n    func p() {}\n}\nfunc m() {}\nstatic if y {\n    func q() {}\n}", "func p() {}",
+        "extern(c) func p()", "struct T(var x: Int)",
+    ])
+    func `in a type's last method is one error, at the next declaration in the type's column`(next: String) {
+        let found = FoundToken.token(String(next.prefix { $0.isLetter }))
+        for (type, expected) in [
+            ("struct S {\n    func a() {}", ErrorCode.unclosedStructBody(found: found)),
+            ("enum S {\n    case a", .unclosedBlock(found: found)),
+        ] {
+            let before = "\(type)\n    func b() {\n        if c {\n        }\n}\n"
+            let (file, diagnostics) = parseSource("\(before)\(next)\n\(later)")
+            #expect(diagnostics.map(\.code) == [expected, laterError])
+            #expect(diagnostics.first?.range?.start.line == before.count(where: \.isNewline) + 1)
+            #expect(file.items.count == 1 + parseSource("\(next)\n\(later)").file.items.count)
+        }
+    }
+
+    @Test func `isn't found in a type that is closed around a member in the type's column`() {
+        let source = "struct S {\n    func a() {}\nfunc b() {}\n}\nfunc c() {\n    if d {\n}\nfunc e() {}"
+        #expect(errors(source) == [.unclosedBlock(found: .token("func"))])
+        #expect(memberNames(source) == ["a", "b"])
+    }
+
+    @Test func `isn't found where the function's own statements aren't indented`() {
+        #expect(errors("func a() {\nfunc b() {}\nprint(1)\n}\n\(later)") == [
+            .missingExpression(found: .token("func")), laterError,
+        ])
+    }
+
     @Test func `in the last function is reported at the end of the file`() {
         #expect(errors("func a() {}\nfunc b() {\n    if c {\n}") == [.unclosedBlock(found: .endOfFile)])
     }
@@ -337,7 +383,8 @@ struct `A '}' too many` {
 
     // The members of these types are indented, or there are none, so a function in the type's column is no method.
     @Test(arguments: [
-        "enum E {\n    case a\n}", "struct S(var x: Int) {\n    func a() {}\n}", "struct S { func a() {} }", "struct S {\n}",
+        "enum E {\n    case a\n}", "struct S(var x: Int) {\n    func a() {}\n}", "struct S { func a() {} }",
+        "struct S {\n}",
     ])
     func `is found after a function that names 'self' below a complete type`(type: String) {
         let before = "\(type)\nfunc f() { print(self) }\nfunc g() -> Self {\n"

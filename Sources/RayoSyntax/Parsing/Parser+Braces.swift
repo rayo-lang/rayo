@@ -3,11 +3,34 @@ internal import RayoSource
 
 /// Recovers from a brace that is missing or is one too many, so that it gives no error at each line after it.
 extension Parser {
-    /// Whether the current token begins a declaration inside a function that lacks a `}`, which so ends before it.
+    /// Whether the current token begins a declaration before which a function that lacks a `}` ends.
     mutating func isAtDeclarationInOpenFunction() -> Bool {
+        // Look up only what begins a declaration, since finding the blocks' ends takes a pass of its own.
+        guard let declaration = currentDeclaration(),
+              blockEnds.declarationsInOpenFunctions.contains(declaration) else {
+            return false
+        }
+
+        // The `}` further on that would close the function is one too many, though each brace has its pair.
+        hasUnpairedBrace = true
+        return true
+    }
+
+    /// Whether the current token begins a declaration before which a type that lacks a `}` ends.
+    mutating func isAtDeclarationAfterOpenType() -> Bool {
+        // Most files have a pair for each brace.
+        guard hasUnpairedBrace, let declaration = currentDeclaration() else {
+            return false
+        }
+        return blockEnds.declarationsAfterOpenTypes.contains(declaration)
+    }
+
+    /// The index of the keyword of the declaration that the current token begins, or of the `static` of a `static if`
+    /// of declarations. Any other token has nil.
+    private mutating func currentDeclaration() -> Int? {
         // Most lines start with nothing that begins a declaration.
         guard current.startsItem else {
-            return false
+            return nil
         }
 
         // Find the keyword after the declaration's modifiers. An `extern` has its language between them.
@@ -16,12 +39,11 @@ extension Parser {
             keyword = modifier == .extern ? (closers[keyword + 1] ?? keyword) + 1 : keyword + 1
         }
 
-        // Look up only what begins a declaration, since finding the blocks' ends takes a pass of its own.
-        let isAtStaticIf = file.tokens.span.beginsStaticIfOfDeclarations(at: position)
-        guard isAtStaticIf || file.tokens[keyword].beginsFunctionOrType else {
-            return false
+        // A `static if` may hold statements.
+        if file.tokens[keyword].beginsFunctionOrType {
+            return keyword
         }
-        return blockEnds.declarationsInOpenFunctions.contains(isAtStaticIf ? position : keyword)
+        return file.tokens.span.beginsStaticIfOfDeclarations(at: position) ? position : nil
     }
 
     /// Consumes the `{` that opens a block, or reports that it is missing. Where that leaves a `}` further on without a
@@ -45,7 +67,7 @@ extension Parser {
     /// `.` or an `else`, so it joins the subject's line, and a `.` would read as a member of the subject.
     mutating func findArmsWithoutBrace() {
         // The file has a `}` too many where a `{` is missing.
-        guard hasStrayBrace, blockEnds.strayCount > 0 else {
+        guard hasUnpairedBrace, blockEnds.strayCount > 0 else {
             return
         }
 
@@ -182,7 +204,7 @@ extension Parser {
     /// Where the current token is a `}` that would end a type before the last of its members: reports it, moves past
     /// it, and gives true.
     mutating func skipEarlyTypeEnd() -> Bool {
-        guard hasStrayBrace, current.isPunct(.rbrace), blockEnds.earlyEnds.contains(position) else {
+        guard hasUnpairedBrace, current.isPunct(.rbrace), blockEnds.earlyEnds.contains(position) else {
             return false
         }
         skipStrayBrace()
@@ -191,7 +213,7 @@ extension Parser {
 
     /// Whether the type whose keyword is at `keyword` has members, but lacks the `{` before them.
     mutating func isTypeWithoutBrace(at keyword: borrowing Int) -> Bool {
-        guard hasStrayBrace else {
+        guard hasUnpairedBrace else {
             return false
         }
         return blockEnds.typesWithoutBrace.contains(copy keyword)

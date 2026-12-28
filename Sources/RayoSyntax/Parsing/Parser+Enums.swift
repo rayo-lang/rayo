@@ -56,7 +56,10 @@ extension Parser {
         // Read its items, one to a line, and keep a member that fails as a failed declaration.
         var items: [EnumItem] = []
         repeat {
-            items += parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(DeclarationFailure) in
+            items += parseLines(
+                until: { parser in parser.isAtDeclarationAfterOpenType() },
+                ifUnended: ErrorCode.unendedDeclaration,
+            ) { parser throws(DeclarationFailure) in
                 try parser.parseEnumItem()
             } ifFailed: { failure, location in
                 Self.failedDeclaration(failure, covering: location).map(EnumItem.member)
