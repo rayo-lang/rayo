@@ -466,6 +466,7 @@ struct ErrorContainmentTests {
         ("if true {} }\n        print(1)\n        print(2)\n    }", [.unmatchedBrace]),
         ("let y = 1 }\n        print(y)\n    }\n    mutating func c() { x = 2 }", [.unmatchedBrace]),
         ("if true {} } }\n    mutating func c() { x = 2 }", [.unmatchedBrace]),
+        ("if true {} } }\n    func c() -> Int { x }\n    func d() -> Int { x + 1 }", [.unmatchedBrace]),
     ])
     func `a brace that is missing or too many in a method leaves its type the methods after it, which are checked`(
         body: String,

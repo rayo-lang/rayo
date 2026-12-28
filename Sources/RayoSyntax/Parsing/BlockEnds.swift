@@ -42,11 +42,14 @@ struct BlockEnds {
                 scan.read(tokens[index], at: index, isClosed: closers[index] != nil)
             }
 
-            // A member of a type, or a `self`, outside any type shows that the last type ended too early.
+            // A member of a type, or a `self`, outside any type shows that the last type ended too early. The indentation
+            // of any other function tells whether it is a method.
             if tokens.beginsMember(at: index) {
                 scan.reopenType(isAtMember: true)
             } else if tokens.namesType(at: index) {
                 scan.reopenType(isAtMember: false)
+            } else if let column = tokens.functionColumn(at: index) {
+                scan.readFunction(startingAt: column)
             }
         }
         scan.finish()
@@ -106,6 +109,9 @@ private struct BlockScan: ~Copyable {
     private var typeBody: Int?
     /// The end of the last type outside any block, where no type follows it yet.
     private var lastTypeEnd: TypeEnd?
+    /// The column of the keyword of the last type outside any block, or nil once a function that isn't indented in the
+    /// type follows it.
+    private var typeColumn: Int?
 
     init(count: borrowing Int, strayCount: borrowing Int) {
         closing = Array(repeating: nil, count: copy count)
@@ -117,8 +123,24 @@ private struct BlockScan: ~Copyable {
         endOpenFunctions(before: index)
         if keyword.isKeyword(.func) || keyword.isKeyword(.deinit) {
             header = .function
+        } else if open.isEmpty, !keyword.isKeyword(.static) {
+            header = .type(copy index)
+            typeColumn = keyword.location.start.column
         } else {
-            header = open.isEmpty && !keyword.isKeyword(.static) ? .type(copy index) : nil
+            header = nil
+        }
+    }
+
+    /// Takes in a function that starts its line at `column`. Outside any block, it is a method of the last type where
+    /// it is indented in the type, and shows that the type has ended where it isn't.
+    mutating func readFunction(startingAt column: borrowing Int) {
+        guard open.isEmpty, let typeColumn else {
+            return
+        }
+        if column > typeColumn {
+            reopenType(isAtMember: true)
+        } else {
+            self.typeColumn = nil
         }
     }
 
@@ -280,6 +302,20 @@ extension Span<Token> {
 
     private func startsStaticIf(at index: borrowing Int) -> Bool {
         self[index].isKeyword(.static) ? self[index + 1].isKeyword(.if) : false
+    }
+
+    /// The column where a function starts, whose `func` is at `index`, its modifiers included. Any other token has nil,
+    /// and so has a function that something else comes before in its line.
+    fileprivate func functionColumn(at index: borrowing Int) -> Int? {
+        guard self[index].isKeyword(.func), beginsDeclaration(at: index) else {
+            return nil
+        }
+
+        // The function starts its line where the token before it is in an earlier one.
+        let start = declarationStart(at: index)
+        let location = self[start].location
+        let startsLine = start == 0 || self[start - 1].location.start.line < location.start.line
+        return startsLine ? location.start.column : nil
     }
 
     /// Whether the token at `index` begins what only a type holds, aside from its modifiers: a `deinit`, a method that

@@ -197,9 +197,11 @@ struct `A '{' that is missing` {
         ("struct S {\n    func a()\n        print(1)\n        print(2)\n    }\n    func b() {}\n}", "S"),
         ("struct S {\n    deinit\n        print(1)\n        print(2)\n    }\n    func b() {}\n}", "S"),
         ("enum E\n    case a, b\n    case c\n    func f() {}\n}", "E"),
-        // A struct may leave its body out, so what shows that one is there can stand only in a type.
-        ("struct S(var x: Int)\n    func a() {}\n    mutating func b() { x = 1 }\n    func c() {}\n}", "S"),
-        ("struct S: ~Copyable\n    func a() { f(self) }\n}", "S"), ("struct S\n    deinit { f() }\n}", "S"),
+        // A struct may leave its body out, so what shows that one is there is indented, or can stand only in a type.
+        ("struct S(var x: Int)\n    func a() {}\n    func b() {}\n}", "S"),
+        ("struct S\n    extern(c) func a()\n}", "S"),
+        ("struct S(var x: Int)\nfunc a() {}\nmutating func b() { x = 1 }\nfunc c() {}\n}", "S"),
+        ("struct S: ~Copyable\nfunc a() { f(self) }\n}", "S"), ("struct S\ndeinit { f() }\n}", "S"),
     ])
     func `in a type is one error, and the type holds the members after it`(type: String, name: String) {
         let (file, diagnostics) = parseSource("\(type)\n\(later)")
@@ -259,9 +261,44 @@ struct `A '}' too many` {
         "func b() -> Self { x }",
     ])
     func `after a method's own leaves the methods after it in their type`(method: String) {
-        let source = "struct S {\n    func a() {} }\n    func c() {}\n    \(method)\n}\n\(later)"
+        let source = "struct S {\nfunc a() {} }\nfunc c() {}\n\(method)\n}\n\(later)"
         #expect(errors(source) == [.unmatchedBrace, laterError])
         #expect(memberNames(source) == ["a", "c", "b"])
+    }
+
+    @Test(arguments: ["func b() {}", "extern(c) func b()"], [1, 2, 20])
+    func `leaves the methods after it in their type where they are indented in it`(method: String, count: Int) {
+        // The `}` stands on a line of its own, or after a method's.
+        let methods = String(repeating: "    \(method)\n", count: count)
+        for start in ["struct S {\n    func a() {}\n    }\n", "  struct S {\n    func a() {} }\n"] {
+            let (file, diagnostics) = parseSource("\(start)\(methods)}\n\(later)")
+            #expect(diagnostics.map(\.code) == [.unmatchedBrace, laterError])
+            #expect(diagnostics.first?.range?.start.line == (start.hasSuffix("    }\n") ? 3 : 2))
+            #expect(file.declarations.map(\.name) == ["S"] + laterNames)
+        }
+    }
+
+    @Test(arguments: [
+        // A function in the type's column shows that the type has ended, whatever comes after it.
+        ("func g() {}", ["g"]), ("func g() {}\n    func n() {}", ["g", "n"]),
+        // A function that starts no line, or stands in a block, isn't indented in the type.
+        ("func g() {}; func n() {}", ["g", "n"]), ("static if a {\n    func n() {}\n}", [nil]),
+    ])
+    func `leaves a function out of a type that it isn't indented in`(functions: String, names: [String?]) {
+        for type in ["struct S(var x: Int)", "struct S {\n    func a() {}\n}"] {
+            let (file, diagnostics) = parseSource("\(type)\n\(functions)\n}\n\(later)")
+            #expect(diagnostics.map(\.code) == [.unmatchedBrace, laterError])
+            #expect(file.items.count == 1 + names.count + laterNames.count)
+            #expect(file.declarations.map(\.name) == ["S"] + names.compactMap(\.self) + laterNames)
+        }
+    }
+
+    @Test func `is what makes the indentation count`() {
+        // The last function's missing body makes the parser look at the file's braces, which all have their pairs.
+        let source = "struct S(var x: Int)\n    func a() {}\nstruct T {\n}\n    func b() {}\nfunc c()"
+        let (file, diagnostics) = parseSource(source)
+        #expect(diagnostics.map(\.code) == [.missingBlock(found: .endOfFile)])
+        #expect(file.declarations.map(\.name) == ["S", "a", "T", "b", "c"])
     }
 
     @Test func `in an enum leaves the cases after it in the enum`() {
