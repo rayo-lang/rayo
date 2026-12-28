@@ -12,7 +12,7 @@ struct LiveReads: Equatable {
     /// reads that a place left out has.
     private var referents: PersistentArray<RootReads?>
     /// The references whose own values some code reads later. Only a reference's value depends on an access.
-    private(set) var readReferences: NotedIDSet<LocalID>
+    private(set) var readReferences: LocalSet
     /// Whether each local is a reference, indexed by `LocalID`.
     private let isReference: [Bool]
     /// Whether some path from the point leaves the function, which ends every reference still in use. The place that a
@@ -23,7 +23,7 @@ struct LiveReads: Equatable {
     init(in body: borrowing IRBody) {
         locals = PersistentArray(Array(repeating: .none, count: body.locals.count))
         referents = PersistentArray(Array(repeating: nil, count: body.locals.count))
-        readReferences = NotedIDSet(count: body.locals.count)
+        readReferences = LocalSet(count: body.locals.count)
         isReference = body.locals.map(\.isReference)
     }
 
@@ -45,11 +45,6 @@ struct LiveReads: Equatable {
             return (leaves || otherLeaves ? both.isWhole : both.isEmpty) ? nil : both
         }
         return merged
-    }
-
-    /// Notes which references come to be read, and which no longer are, from here on.
-    mutating func noteChanges() {
-        readReferences.noteChanges()
     }
 
     /// Whether some read may reach the value that a store to `place`, a place at no pointer's address, leaves there.
@@ -197,10 +192,10 @@ struct BranchReads: Equatable {
 struct RootReads: Equatable {
     /// Whether some read is of all of the root, which covers the reads of its parts. Most locals are read so.
     private(set) var isWhole = false
-    /// The other reads, by the steps from the root to the place each reads; none where the root is read whole. Each is
-    /// of every part of its place but the elements it holds here, of the array at the place, whose values stores
-    /// replace before the read.
-    private var skippedElements = PartMap<Set<UInt64>>()
+    /// The other reads, by the steps from the root to the place each reads; none where the root is read whole. A read
+    /// is of every part of its place but some elements of the array there, whose values stores replace before the
+    /// read. The map holds the indices of those.
+    private var partReads = PartMap<Set<UInt64>>()
 
     /// No reads.
     static var none: RootReads { RootReads() }
@@ -208,7 +203,7 @@ struct RootReads: Equatable {
     static var whole: RootReads { RootReads(isWhole: true) }
 
     /// Whether there are no reads.
-    var isEmpty: Bool { !isWhole && skippedElements.isEmpty }
+    var isEmpty: Bool { !isWhole && partReads.isEmpty }
 
     /// The reads that these or `other` hold.
     func merged(with other: borrowing RootReads) -> RootReads {
@@ -220,31 +215,31 @@ struct RootReads: Equatable {
         // An element stays skipped only where both skip it, since a store must replace it before each of two reads of
         // a place to leave its value unread.
         var merged = self
-        merged.skippedElements = skippedElements.merged(with: other.skippedElements) { $0.intersection($1) }
-        return merged.skippedElements[[]]?.isEmpty == true ? .whole : merged
+        merged.partReads = partReads.merged(with: other.partReads) { $0.intersection($1) }
+        return merged.partReads[[]]?.isEmpty == true ? .whole : merged
     }
 
     /// Whether adding a read of the value at `place`, a place from the root, changes nothing.
     func cover(_ place: borrowing Place) -> Bool {
-        isWhole || skippedElements[place.steps]?.isEmpty == true
+        isWhole || partReads[place.steps]?.isEmpty == true
     }
 
     /// Whether some read may reach the value that a store to `place`, a place from the root, leaves there.
     func reach(_ place: borrowing Place) -> Bool {
-        isWhole || !skippedElements.isEmpty && reach(place.steps, through: [])
+        isWhole || !partReads.isEmpty && reach(place.steps, through: [])
     }
 
     /// Whether some read may reach the value that a store to the place at `stored` leaves there, of the reads of the
     /// place at `start`, which may overlap one that holds the stored place, and of those of its parts.
     private func reach(_ stored: borrowing [PlaceStep], through start: borrowing [PlaceStep]) -> Bool {
         // A read of the place at `start` reaches the value, unless it skips the element that the value lies in.
-        if let skipped = skippedElements[copy start], !skips(stored, in: start, but: skipped) {
+        if let skipped = partReads[copy start], !skips(stored, in: start, but: skipped) {
             return true
         }
 
         // The reads of the parts of the stored place all reach it.
         guard start.count < stored.count else {
-            return skippedElements.firstPart(inside: start) != nil
+            return partReads.firstPart(inside: start) != nil
         }
 
         // Go on to the reads of each part that may overlap the next one on the way to the value.
@@ -280,7 +275,7 @@ struct RootReads: Equatable {
         after last: consuming PlaceStep?,
         where matches: borrowing (PlaceStep) -> Bool,
     ) -> Bool {
-        while let next = skippedElements.step(leadingOnFrom: start, after: last) {
+        while let next = partReads.step(leadingOnFrom: start, after: last) {
             if matches(next) {
                 return true
             }
@@ -315,7 +310,7 @@ struct RootReads: Equatable {
         }
 
         // A read of the same place already there comes to cover both, and skips only the elements that both skip.
-        let both = if !skipped.isEmpty, let known = skippedElements[copy steps] {
+        let both = if !skipped.isEmpty, let known = partReads[copy steps] {
             known.intersection(skipped)
         } else {
             skipped
@@ -323,7 +318,7 @@ struct RootReads: Equatable {
         if steps.isEmpty, both.isEmpty {
             self = .whole
         } else {
-            skippedElements.put(both, at: copy steps)
+            partReads.put(both, at: copy steps)
         }
     }
 
@@ -347,11 +342,11 @@ struct RootReads: Equatable {
         // A read of all of the root is one that a store to a part narrows.
         if isWhole {
             isWhole = false
-            skippedElements[[]] = []
+            partReads[[]] = []
         }
 
         // The store replaces the place's value, and the values of the parts inside it.
-        skippedElements.removeParts(from: stored.steps)
+        partReads.removeParts(from: stored.steps)
         narrowHolders(of: stored, in: places)
     }
 
@@ -362,7 +357,7 @@ struct RootReads: Equatable {
         var holders: [(place: Place, skipped: Set<UInt64>)] = []
         for depth in stored.steps.indices {
             let holder = stored.prefix(depth)
-            if let skipped = skippedElements[holder.steps], !skips(stored.steps, in: holder.steps, but: skipped) {
+            if let skipped = partReads[holder.steps], !skips(stored.steps, in: holder.steps, but: skipped) {
                 holders.append((holder, skipped))
             }
         }
@@ -370,14 +365,14 @@ struct RootReads: Equatable {
         // Every holder leaves before any narrowed read joins the read live at its place, since a holder still live
         // there would cover the elements the narrowed read skips.
         for holder in holders {
-            skippedElements[holder.place.steps] = nil
+            partReads[holder.place.steps] = nil
         }
 
         // Each holder keeps what it reads beside the path, and so does each level below it, read whole until now.
         for holder in holders {
-            let depth = holder.place.steps.count
-            keepParts(of: holder.place, skipping: holder.skipped, besides: stored.steps[depth], in: places)
-            for depth in (depth + 1)..<stored.steps.count {
+            let start = holder.place.steps.count
+            keepParts(of: holder.place, skipping: holder.skipped, besides: stored.steps[start], in: places)
+            for depth in (start + 1)..<stored.steps.count {
                 keepParts(of: stored.prefix(depth), skipping: [], besides: stored.steps[depth], in: places)
             }
         }
