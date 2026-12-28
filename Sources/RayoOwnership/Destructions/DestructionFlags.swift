@@ -7,7 +7,7 @@ import RayoSource
 /// gives the place a value, and false again once one takes the value.
 struct DestructionFlags {
     /// A Bool temporary, and where the source writes what holds the value it speaks of.
-    private struct Flag {
+    private struct Flag: Equatable {
         let local: LocalID
         let range: SourceLocation
 
@@ -42,9 +42,9 @@ struct DestructionFlags {
         let wasLed: Flag
     }
 
-    /// The flags of the places in each local, in the order they were added. A statement changes those of the locals it
-    /// names alone, so the work for each doesn't grow with the flags of the others.
-    private var flags: [LocalID: [(place: Place, flag: Flag)]] = [:]
+    /// The flags of the places in each local, by the steps that lead to each. A statement changes those of the places
+    /// it names alone, so the work for each doesn't grow with the flags of the others.
+    private var flags: [LocalID: PartMap<Flag>] = [:]
     /// The displacements that take a value out of a local's storage.
     private var displacements: [Displacement] = []
     /// The locals that the flags add to the body, after those it has.
@@ -63,7 +63,7 @@ struct DestructionFlags {
             return flag.local
         }
         let local = newBool(in: body)
-        flags[holder, default: []].append((copy place, Flag(local: local, range: copy range)))
+        flags[holder, default: PartMap()][place.steps] = Flag(local: local, range: copy range)
         return local
     }
 
@@ -101,7 +101,7 @@ struct DestructionFlags {
 
         // A parameter holds its argument from the start.
         let parameters = body.locals.indices.filter { body.locals[$0].parameterConvention != nil }
-        let starts = parameters.flatMap { flags[LocalID(index: $0)] ?? [] }.flatMap { $0.flag.starting(as: true) }
+        let starts = parameters.flatMap { flagged(in: LocalID(index: $0)) }.flatMap { $0.flag.starting(as: true) }
         written.blocks[0].statements.insert(contentsOf: starts, at: 0)
         written.locals += added
         return written
@@ -111,7 +111,7 @@ struct DestructionFlags {
     private mutating func flagsHandedOver(in body: borrowing IRBody) -> [LocalID: LocalID] {
         var handedOver: [LocalID: LocalID] = [:]
         for displacement in displacements {
-            for (part, flag) in flags[displacement.temporary] ?? [] {
+            for (part, flag) in flagged(in: displacement.temporary) {
                 // The part of the temporary lies at the same steps in the place, and holds a value as that part does.
                 let place = displacement.place
                 let source = Place(root: place.root, steps: place.steps + part.steps)
@@ -158,7 +158,7 @@ struct DestructionFlags {
             switch effect {
             // A local starts its life with no value, and a reference with no place.
             case .declare(let local):
-                updates += (flags[local] ?? []).flatMap { $0.flag.starting(as: false) }
+                updates += flagged(in: local).flatMap { $0.flag.starting(as: false) }
                 updates += (takings[local] ?? []).flatMap { $0.wasLed.starting(as: false) }
 
             // A place's value comes and goes with that of what the place lies in.
@@ -173,7 +173,7 @@ struct DestructionFlags {
 
             // A temporary holds what its place did.
             case .displace(_, let temporary):
-                updates += (flags[temporary] ?? []).compactMap { _, flag in
+                updates += flagged(in: temporary).compactMap { _, flag in
                     handedOver[flag.local].map { flag.set(to: .read(Place(root: .local($0)), at: flag.range)) }
                 }
 
@@ -216,13 +216,22 @@ struct DestructionFlags {
 
     /// The flag of `place`, or nil where it has none.
     private func flag(of place: borrowing Place) -> Flag? {
-        flagged(in: place).first { [place = copy place] in $0.place == place }?.flag
+        place.local.flatMap { [steps = place.steps] in flags[$0]?[steps] }
     }
 
-    /// Each place with a flag that is `place` or lies in it, and its flag, in the order they were added.
+    /// Each place in `local` with a flag, the local itself included, and its flag, in the order of their steps.
+    private func flagged(in local: consuming LocalID) -> [(place: Place, flag: Flag)] {
+        flagged(in: Place(root: .local(local)))
+    }
+
+    /// Each place with a flag that is `place` or lies in it, and its flag, in the order of their steps.
     private func flagged(in place: borrowing Place) -> [(place: Place, flag: Flag)] {
-        let held = place.local.flatMap { flags[$0] } ?? []
-        return held.filter { [place = copy place] in place.mustContain($0.place) }
+        guard let local = place.local, let held = flags[local] else {
+            return []
+        }
+        let own = held[place.steps].map { [place = copy place] in (place, $0) }
+        let inside = held.parts(inside: place.steps).map { (Place(root: .local(local), steps: $0.steps), $0.value) }
+        return (own.map { [$0] } ?? []) + inside
     }
 
     /// Adds a Bool temporary to the locals of `body`.

@@ -88,6 +88,8 @@ PROGRAM_DESCRIPTIONS = [
     'deinit: 9 lines',
     'moved-fields-N: a main that moves each of the N fields of one struct into a call of its own, each field of a type '
     'with a deinit: N + 9 lines',
+    'branch-moves-N: a main that moves each of the N fields of one struct into a call in an if of its own, each field '
+    'of a type with a deinit, so the end of main destroys each only if it still holds its value: N + 10 lines',
     'destroyed-locals-M: a main of M lets, each holding a value with a deinit that an if of its own may consume, so '
     'the end of main destroys each one only if it still holds its value: 2 M + 7 lines',
     'assigned-values-M: a main of M ifs in a row, each giving another value to a var whose type has a deinit: '
@@ -378,6 +380,15 @@ def moved_fields(count):
             f'func take(_ torch: Torch) {{ consume torch }}\nstruct Rack({fields})\n{TORCH}')
 
 
+def branch_moves(count):
+    """A `main` that moves each of the `count` fields of one struct into a call in an `if` of its own. The type of the
+    fields has a `deinit`, so the end of `main` destroys each field only if it still holds its value."""
+    fields, values = torch_fields(count)
+    moves = ''.join(f'    if seed > {n} {{ take(consume rack.torch{n}) }}\n' for n in range(count))
+    return (f'func main() {{\n    let seed = 3\n    let rack = Rack({values})\n{moves}}}\n\n'
+            f'func take(_ torch: Torch) {{ consume torch }}\nstruct Rack({fields})\n{TORCH}')
+
+
 def destroyed_locals(count):
     """A `main` of `count` `let`s, each holding a value with a `deinit` that an `if` of its own may consume. All of them
     are in scope at the end of `main`, which destroys each only if it still holds its value."""
@@ -447,6 +458,7 @@ def programs(sizes):
     made += [(f'nested-structs-{5 * size}', nested_structs(5 * size)) for size in sizes]
     made += [(f'wide-deinit-{5 * size}', wide_deinit(5 * size)) for size in sizes]
     made += [(f'moved-fields-{5 * size}', moved_fields(5 * size)) for size in sizes]
+    made += [(f'branch-moves-{size}', branch_moves(size)) for size in sizes]
     made += [(f'destroyed-locals-{size}', destroyed_locals(size)) for size in sizes]
     made += [(f'assigned-values-{size}', assigned_values(size)) for size in sizes]
     made += [(f'wide-values-{size}', wide_values(size)) for size in sizes]
