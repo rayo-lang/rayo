@@ -1,0 +1,309 @@
+import RayoIR
+
+/// What an analysis holds for some of the parts of one value, by the steps that lead to each. Copies share what none of
+/// them changed. So finding or changing a part takes only a path to it, and merging or comparing copies takes only what
+/// differs between them.
+///
+/// The parts lie in a binary tree in the order of their steps, which puts those inside a part right after it. Each part
+/// has a rank that its steps alone decide, and lies above every part of a lower rank. So one set of parts always forms
+/// one tree, whatever the order it came in, and that tree is about as shallow as a balanced one.
+struct PartMap<Value: Equatable & Sendable>: Equatable {
+    /// A part and what the map holds for it; a class, since copies share it.
+    private final class Node: Sendable {
+        let steps: [PlaceStep]
+        let value: Value
+        let rank: UInt64
+        /// The parts under this one that come before it, and those that come after it.
+        let before: Node?
+        let after: Node?
+
+        init(
+            _ steps: consuming [PlaceStep],
+            _ value: consuming Value,
+            rank: consuming UInt64,
+            before: consuming Node?,
+            after: consuming Node?,
+        ) {
+            self.steps = steps
+            self.value = value
+            self.rank = rank
+            self.before = before
+            self.after = after
+        }
+
+        /// The same part with `value`, over other parts; the node itself where nothing changes.
+        func with(_ value: consuming Value, before: consuming Node?, after: consuming Node?) -> Node {
+            if before === self.before, after === self.after, value == self.value {
+                return self
+            }
+            return Node(steps, value, rank: rank, before: before, after: after)
+        }
+
+        /// Whether this part lies above `other` in a tree that holds both.
+        func outranks(_ other: borrowing Node) -> Bool {
+            rank == other.rank ? steps.lexicographicallyPrecedes(other.steps) : rank > other.rank
+        }
+    }
+
+    private var root: Node?
+
+    /// A map that holds nothing.
+    init() {}
+
+    var isEmpty: Bool { root == nil }
+
+    /// What the map holds for the part that `steps` lead to, or nil where it holds nothing.
+    subscript(steps: [PlaceStep]) -> Value? {
+        get {
+            var next = root
+            while let node = next {
+                if node.steps == steps {
+                    return node.value
+                }
+                next = steps.lexicographicallyPrecedes(node.steps) ? node.before : node.after
+            }
+            return nil
+        }
+        set {
+            // Take the tree apart around the part, and put it together with the part's new value.
+            let (before, held, after) = Self.split(root, around: steps)
+            guard held?.value != newValue else {
+                return
+            }
+            let node = newValue.map { Node(steps, $0, rank: Self.rank(of: steps), before: nil, after: nil) }
+            root = Self.joined(Self.joined(before, node), after)
+        }
+    }
+
+    /// Forgets the part that `steps` lead to, and each part inside it.
+    mutating func removeParts(from steps: borrowing [PlaceStep]) {
+        // A map that holds none of them goes on sharing all it shares.
+        guard self[copy steps] != nil || firstPart(inside: steps) != nil else {
+            return
+        }
+
+        // They lie together, between those before the part and the first that its steps don't lead to.
+        let (before, rest) = Self.split(root) { [steps = copy steps] in $0.lexicographicallyPrecedes(steps) }
+        let (_, after) = Self.split(rest) { [steps = copy steps] in $0.starts(with: steps) }
+        root = Self.joined(before, after)
+    }
+
+    /// The first part, in the order of steps, that the map holds something for inside the one that `steps` lead to.
+    func firstPart(inside steps: borrowing [PlaceStep]) -> (steps: [PlaceStep], value: Value)? {
+        // Find the first part after the one that `steps` lead to.
+        var first: Node?
+        var next = root
+        while let node = next {
+            if steps.lexicographicallyPrecedes(node.steps) {
+                first = node
+                next = node.before
+            } else {
+                next = node.after
+            }
+        }
+
+        // It lies inside, or no part does.
+        guard let first, first.steps.starts(with: steps) else {
+            return nil
+        }
+        return (first.steps, first.value)
+    }
+
+    /// Each part that the map holds something for inside the one that `steps` lead to, in the order of steps.
+    func parts(inside steps: borrowing [PlaceStep]) -> [(steps: [PlaceStep], value: Value)] {
+        var parts: [(steps: [PlaceStep], value: Value)] = []
+        Self.addParts(under: root, inside: steps, to: &parts)
+        return parts
+    }
+
+    /// Combines what two maps hold: `both` combines the values of a part that each holds, and the others give what the
+    /// merged map holds for a part that only one side does. Parts the two share are kept as they are, so `both(x, x)`
+    /// must be `x`.
+    func merged(
+        with other: borrowing Self,
+        both: borrowing (Value, Value) -> Value,
+        onlyInFirst: borrowing ([PlaceStep], Value) -> Value,
+        onlyInSecond: borrowing ([PlaceStep], Value) -> Value,
+    ) -> Self {
+        var merged = self
+        merged.root = Self.merged(root, other.root, both: both, onlyInFirst: onlyInFirst, onlyInSecond: onlyInSecond)
+        return merged
+    }
+
+    static func == (first: borrowing Self, second: borrowing Self) -> Bool {
+        equal(first.root, second.root)
+    }
+
+    /// A number that the steps to a part decide, spread evenly, whatever parts a program names.
+    private static func rank(of steps: borrowing [PlaceStep]) -> UInt64 {
+        steps.reduce(0) { rank, step in
+            // Tell the kinds of steps apart, and the parts that each kind leads to.
+            let (kind, index): (UInt64, UInt64) = switch step {
+            case .field(let index):
+                (1, UInt64(index))
+            case .discriminant:
+                (2, 0)
+            case .payload(let variant, let position):
+                (3, UInt64(variant.index) << 32 ^ UInt64(position))
+            case .element(let index):
+                (4, index)
+            case .elementAt(let local):
+                (5, UInt64(local.index))
+            }
+
+            // Mix each bit of them into all of the rank, as SplitMix64 does.
+            var mixed = (rank ^ index) &* 0x9E37_79B9_7F4A_7C15 &+ kind
+            mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
+            return mixed ^ (mixed >> 31)
+        }
+    }
+
+    /// The parts of the tree under `node` that `isBefore` picks, and the others. It picks each part that comes before
+    /// one it picks.
+    private static func split(
+        _ node: consuming Node?,
+        where isBefore: borrowing ([PlaceStep]) -> Bool,
+    ) -> (before: Node?, after: Node?) {
+        guard let node else {
+            return (nil, nil)
+        }
+        if isBefore(node.steps) {
+            let (before, after) = split(node.after, where: isBefore)
+            return (node.with(node.value, before: node.before, after: before), after)
+        }
+        let (before, after) = split(node.before, where: isBefore)
+        return (before, node.with(node.value, before: after, after: node.after))
+    }
+
+    /// The parts of the tree under `node` before the one that `steps` lead to, that part where the tree holds it, and
+    /// the parts after it.
+    private static func split(
+        _ node: consuming Node?,
+        around steps: borrowing [PlaceStep],
+    ) -> (before: Node?, part: Node?, after: Node?) {
+        guard let node else {
+            return (nil, nil, nil)
+        }
+        if node.steps == steps {
+            return (node.before, node, node.after)
+        }
+        if steps.lexicographicallyPrecedes(node.steps) {
+            let (before, part, after) = split(node.before, around: steps)
+            return (before, part, node.with(node.value, before: after, after: node.after))
+        }
+        let (before, part, after) = split(node.after, around: steps)
+        return (node.with(node.value, before: node.before, after: before), part, after)
+    }
+
+    /// The tree of the parts under `first` and those under `second`, which all come after them.
+    private static func joined(_ first: consuming Node?, _ second: consuming Node?) -> Node? {
+        guard let first else {
+            return second
+        }
+        guard let second else {
+            return first
+        }
+        return if first.outranks(second) {
+            first.with(first.value, before: first.before, after: joined(first.after, second))
+        } else {
+            second.with(second.value, before: joined(first, second.before), after: second.after)
+        }
+    }
+
+    /// The tree that merges the parts under `first` and those under `second`, or one of the two where it holds the
+    /// same.
+    private static func merged(
+        _ first: consuming Node?,
+        _ second: consuming Node?,
+        both: borrowing (Value, Value) -> Value,
+        onlyInFirst: borrowing ([PlaceStep], Value) -> Value,
+        onlyInSecond: borrowing ([PlaceStep], Value) -> Value,
+    ) -> Node? {
+        // Parts that the two share stay as they are, and those that only one side holds follow its rule.
+        guard first !== second else {
+            return first
+        }
+        guard let first else {
+            return second.map { changed($0, onlyInSecond) }
+        }
+        guard let second else {
+            return changed(first, onlyInFirst)
+        }
+
+        // The part of the highest rank lies above all the others, and tells which of them come before it.
+        if first.steps == second.steps || first.outranks(second) {
+            let other = split(second, around: first.steps)
+            let value = other.part.map { both(first.value, $0.value) } ?? onlyInFirst(first.steps, first.value)
+            let before = merged(
+                first.before, other.before, both: both, onlyInFirst: onlyInFirst, onlyInSecond: onlyInSecond
+            )
+            let after = merged(
+                first.after, other.after, both: both, onlyInFirst: onlyInFirst, onlyInSecond: onlyInSecond
+            )
+
+            // Keep the second side's node where the first side adds nothing to it.
+            let merged = first.with(value, before: before, after: after)
+            return if merged !== first, let part = other.part {
+                part.with(value, before: before, after: after)
+            } else {
+                merged
+            }
+        }
+        let other = split(first, around: second.steps)
+        return second.with(
+            onlyInSecond(second.steps, second.value),
+            before: merged(
+                other.before, second.before, both: both, onlyInFirst: onlyInFirst, onlyInSecond: onlyInSecond
+            ),
+            after: merged(
+                other.after, second.after, both: both, onlyInFirst: onlyInFirst, onlyInSecond: onlyInSecond
+            ),
+        )
+    }
+
+    /// The tree under `node` with what `change` gives for each part in place of its value.
+    private static func changed(_ node: consuming Node, _ change: borrowing ([PlaceStep], Value) -> Value) -> Node {
+        node.with(
+            change(node.steps, node.value),
+            before: node.before.map { changed($0, change) },
+            after: node.after.map { changed($0, change) },
+        )
+    }
+
+    /// Adds to `parts` those under `node` that lie inside the one that `steps` lead to, in the order of steps.
+    private static func addParts(
+        under node: consuming Node?,
+        inside steps: borrowing [PlaceStep],
+        to parts: inout [(steps: [PlaceStep], value: Value)],
+    ) {
+        guard let node else {
+            return
+        }
+
+        // Every part before this one comes too early where this one does, and every part after it too late.
+        let isAfter = steps.lexicographicallyPrecedes(node.steps)
+        let isInside = isAfter && node.steps.starts(with: steps)
+        if isAfter {
+            addParts(under: node.before, inside: steps, to: &parts)
+        }
+        if isInside {
+            parts.append((node.steps, node.value))
+        }
+        if isInside || !isAfter {
+            addParts(under: node.after, inside: steps, to: &parts)
+        }
+    }
+
+    /// Whether the trees under `first` and `second` hold the same for the same parts, and so have one shape.
+    private static func equal(_ first: consuming Node?, _ second: consuming Node?) -> Bool {
+        if first === second {
+            return true
+        }
+        guard let first, let second else {
+            return false
+        }
+        return first.steps == second.steps && first.value == second.value
+            && equal(first.before, second.before) && equal(first.after, second.after)
+    }
+}
