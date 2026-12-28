@@ -245,6 +245,23 @@ struct EnumTests {
         #expect(errors(source) == [copy expected] + (1...4).map { .notDeclared(name: "nope\($0)") })
     }
 
+    @Test(arguments: [
+        (".on()", [ErrorCode.emptyCasePattern]),
+        (".off()", [.emptyCasePattern]),
+        (".held(.on())", [.emptyCasePattern]),
+        // A list that names some values, but not as many as the case has, matches nothing.
+        (".pair(_)", [.invalidPattern(type: "E")]),
+        (".off(_)", [.invalidPattern(type: "E")]),
+    ])
+    func `a pattern with an empty payload list has that error alone`(pattern: String, expected: [ErrorCode]) {
+        let source = """
+            enum F { case on(Int) }
+            enum E { case off, on(Int), pair(Int, Int), held(F) }
+            func f(_ e: &E) { when &e { \(pattern) {} else {} } }
+            """
+        #expect(errors(source) == expected)
+    }
+
     @Test(arguments: failedPatterns)
     func `a name that a failed pattern binds is reported by no use of it`(
         pattern: borrowing String,
