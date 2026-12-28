@@ -219,9 +219,9 @@ public struct CheckedPrinter: ~Copyable {
                 line("guard names", depth + 1)
                 write(alternative.guardNames, depth: depth + 2)
             }
-            if !alternative.bodyNames.isEmpty {
+            if !alternative.entry.isEmpty {
                 line("body names", depth + 1)
-                write(alternative.bodyNames, depth: depth + 2)
+                write(alternative.entry, depth: depth + 2)
             }
         }
 

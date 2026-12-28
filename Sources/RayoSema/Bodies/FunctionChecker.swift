@@ -148,47 +148,32 @@ struct FunctionChecker {
     /// How many levels deep the code of the function `id`'s body nests, the body itself included, or none where it
     /// writes no body.
     private func levels(ofBody id: borrowing FunctionID) -> Int {
-        guard case .function(let declaration) = module[copy id].kind,
-              case .body(let block) = declaration.implementation else {
-            return 0
-        }
-        return block.levels + 1
+        module[copy id].kind.writtenBody.map { $0.block.levels + 1 } ?? 0
     }
 
-    /// Checks the body of the function `id`.
+    /// Checks the body of the function `id`. One that writes none has only the result it declares.
     private func checkBody(of id: borrowing FunctionID) -> BodyCheck {
         let function = module[copy id]
-        return switch function.kind {
-        case .function(let declaration):
-            switch declaration.implementation {
-            case .body(let block):
-                checkBody(block, of: declaration, as: function.signature)
-            case .external:
-                BodyCheck(result: function.signature.result.type, body: nil)
-            }
-        case .primaryInitializer(let id),
-            .enumCase(let id, _):
-            BodyCheck(result: .named(.structure(id)), body: nil)
+        guard let written = function.kind.writtenBody else {
+            return BodyCheck(result: function.signature.result.type, body: nil)
         }
+        return checkBody(written, as: function.signature)
     }
 
-    /// Checks the body that `function` writes, with its parameters as its first locals, as the body of the function
-    /// that `signature` declares.
-    private func checkBody(
-        _ block: borrowing Block,
-        of function: borrowing FuncDecl,
-        as signature: borrowing Signature,
-    ) -> BodyCheck {
+    /// Checks `written`, with its parameters as its first locals, as the body of the function that `signature`
+    /// declares.
+    private func checkBody(_ written: borrowing WrittenBody, as signature: borrowing Signature) -> BodyCheck {
         // Give the body a checker and errors of its own.
         let errors = BodyErrors(reportingTo: errors)
         let body = BodyChecker(
             functions: self,
-            function: copy function,
+            body: copy written,
             declaredAs: copy signature,
             reporting: errors,
         )
 
         // Check an implicit return against the function's result type.
+        let block = written.block
         if signature.result.type != .void, let value = block.implicitReturn(following: body.reachability) {
             let returned = body.returned(value).flatMap {
                 fittingWhereGivenByBody($0, of: signature, reporting: errors)

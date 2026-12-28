@@ -27,6 +27,9 @@ struct Mangler {
     /// with its module and `F`.
     private mutating func spell(_ function: borrowing FunctionDeclaration) {
         switch function.owner {
+        // The compiler refuses each program that declares one.
+        case .deinitializer:
+            preconditionFailure("no 'deinit' reaches the emitter")
         case .module:
             spell(function.module)
             spelled += "F"

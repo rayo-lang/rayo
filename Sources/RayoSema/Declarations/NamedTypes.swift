@@ -29,10 +29,20 @@ struct NamedTypes {
         table.layout(of: type).size > 0
     }
 
-    /// Whether `type` is implicitly copyable, so that a position copies a value of it from a place with no `copy`
-    /// written.
-    func isImplicitlyCopyable(_ type: borrowing RayoType) -> Bool {
-        table.isImplicitlyCopyable(type)
+    /// How code may copy a value of `type`.
+    func copyability(of type: borrowing RayoType) -> Copyability {
+        table.copyability(of: type)
+    }
+
+    /// The first part of a value of `type` that is move-only by its own type's declaration, or nil where `type` is
+    /// copyable.
+    func moveOnlyPart(of type: borrowing RayoType) -> MoveOnlyPart? {
+        table.moveOnlyPart(of: type)
+    }
+
+    /// Whether `type` is one whose own declaration has a `deinit`.
+    func declaresDeinit(_ type: borrowing RayoType) -> Bool {
+        declared(type)?.declaresDeinit ?? false
     }
 
     /// The struct that `type` is, or nil where it is any other type, or can't be laid out.

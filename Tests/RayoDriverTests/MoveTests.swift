@@ -153,4 +153,34 @@ struct MoveTests {
         let output = (consumed + made).map { "\($0)\n" }.joined()
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: output, errors: ""))
     }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `values that are never copied move through calls, arrays, matches and comparisons`(mode: [String]) {
+        let source = """
+            struct Ticket(let seat: Int): ~Copyable {
+                consuming func punched() -> Ticket { Ticket(seat: seat + 100) }
+            }
+            enum Seal: ~Copyable { case whole, broken }
+            enum Fare: ~Copyable { case free, paid(ticket: Ticket, Seal) }
+            func seat(of ticket: Ticket) -> Int { ticket.seat }
+            func main() {
+                let first = Ticket(seat: 1)
+                let row = [first.punched(), Ticket(seat: 2)]
+                for ticket in consume row { print(seat(of: consume ticket)) }
+                let seal = Seal.broken
+                print(seal == .broken)
+                let fare = Fare.paid(ticket: Ticket(seat: 3), consume seal)
+                print(fare == .free)
+                when consume fare {
+                    .paid(ticket, stamp) {
+                        print(ticket.seat)
+                        print(stamp != .whole)
+                    }
+                    .free { print(0) }
+                }
+            }
+            """
+        let output = "101\n2\ntrue\nfalse\n3\ntrue\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: output, errors: ""))
+    }
 }

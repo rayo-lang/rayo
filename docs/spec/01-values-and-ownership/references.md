@@ -129,7 +129,7 @@ let run: [Int] = hits.span          // error: '[Int]' is unsized; declare 'run' 
 - an initializer's argument, and an enum case's payload;
 - a loop's or a `when`'s subject;
 - the initializer of a declaration or of a condition's binding;
-- the right side of `=`, as in `_ = consume g`;
+- the right side of `=`, as in `held = consume g`;
 - the operand of `return`, `throw`, `await`, `try`, `try?` or `try!`;
 - an element of a tuple, array or dictionary literal.
 

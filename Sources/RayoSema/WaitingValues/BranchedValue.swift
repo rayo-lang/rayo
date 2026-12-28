@@ -18,6 +18,8 @@ struct BranchedValue {
     /// The fewest levels of nested arrays and pointers that any type the whole settles to has: as many as its deepest
     /// branch.
     let typeLevels: Int
+    /// Whether any branch ends in a missing result.
+    let endsInMissingResult: Bool
 
     /// The `if` or `when` that the source gives at `range`, which picks one of `branches` by `choice`. The branches
     /// agree on a type only where each can take it, as `declarations` gives the members an implicit member names.
@@ -45,6 +47,7 @@ struct BranchedValue {
         agreedType = areAgreed ? ruledType : nil
         fixesType = ends.contains { $0.type != nil }
         typeLevels = ends.map(\.typeLevels).max() ?? 0
+        endsInMissingResult = ends.contains { $0.value?.endsInMissingResult == true }
     }
 
     /// How each branch ends.

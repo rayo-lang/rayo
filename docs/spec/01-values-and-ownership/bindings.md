@@ -38,7 +38,7 @@ let all = consume enemies            // a move: 'enemies' can't be used until it
 | `let x = &place`, `let x: &T = place`, `var x = mutable place` | | The binding holds a reference to `place`, which borrows it as a `ref` binding would, and a `var` may later point it elsewhere ([below](#bindings-that-own-a-value)) | The reference's own bytes ([References](references.md#layout)) |
 | `let x = consume place`, `var x = consume place` | `_ x: T` | A **move** from a place the code owns ([What can be moved from](moving-values-out.md#what-can-be-moved-from)): `place` can't be used until it gets a new value | A `memcpy` at most |
 | `let x = copy place`, `var x = copy place` | | An independent **copy** of a copyable value; a move-only one is copied with `alloc place.clone()` | A `memcpy` |
-| `let x = f()`, `var x = f()` | | The binding owns the value, even a move-only scoped value such as a `mutable &[T]` or a lock guard ([02](../02-views-and-dependencies/scoped-values.md#scoped-values)); `_ = consume x` ends it early | None |
+| `let x = f()`, `var x = f()` | | The binding owns the value, even a move-only scoped value such as a `mutable &[T]` or a lock guard ([02](../02-views-and-dependencies/scoped-values.md#scoped-values)); `consume x` as a statement ends it early | None |
 | `let x = place`, `var x = place`, of an implicitly copyable type | | An independent **copy**, with nothing written ([Implicit copies](moves-copies-destruction.md#implicit-copies)) | A `memcpy` |
 | `let x = place`, `var x = place`, of any other type | | A compile error that names the marks that fit, with the exceptions that [References](references.md#places-given-to-a-position) lists | |
 
@@ -271,6 +271,7 @@ when &state {
 - **A `ref var` name writes through to its element or part**, as a `ref var` binding does, so `r *= 2` below changes `shape`.
 - **A `ref` name can't be consumed**, since what it names has another owner. A name that owns its value can be, as a `let` can.
 - **A `when` name takes its part out of a value subject only once its arm is chosen**, since patterns and guards run under a borrow of the subject until then ([04](../04-types/enums.md#matching-with-when-and-choosing-with-if)).
+- **The parts of a value subject that no name takes are destroyed before the arm's body runs**, last declared first, since nothing in the arm can reach them. Two subjects are exceptions: one that is kept whole (below), and `self` in its type's own `deinit`, whose other parts stay in `self` until the `deinit` ends.
 - **A `deinit` on the path keeps a value subject whole.** This holds in an arm where any of its patterns has, on the path to a part, a type that declares a `deinit`, whichever pattern matched. The value stays whole in a hidden local until the arm ends, as a `for` loop's sequence does. The arm's names then name its parts, read-only, or for change where the subject is a mutable reference. So the `deinit` runs on the changed value, and nothing moves out of it.
 - **A temporary subject lent with `&` is kept whole the same way**, as a loop keeps `&makeEnemies()` ([04](../04-types/collections.md#iteration)), so its names name its parts until the arm ends.
 - **In a type's own `deinit`, that type's `deinit` keeps nothing whole**, since it is already running. So `when consume self` takes an enum `self`'s payload apart there ([What can be moved from](moving-values-out.md#what-can-be-moved-from)).
@@ -314,7 +315,7 @@ for _ in 0..<3 { spawn(.grunt) }          // fine: a loop's name writes no word
 
 **Code that binds nothing has a form without `let` or `var`:**
 
-- `_ = consume x` drops a value on purpose, and so does `_ = x` of an implicitly copyable one ([05](../05-protocols-generics-and-closures/functions-and-closures.md#unused-values));
+- `consume x` as a statement destroys the value of `x`, and `_ = f()` drops a value that no place holds ([05](../05-protocols-generics-and-closures/functions-and-closures.md#unused-values));
 - `x != nil` tests whether an optional holds a value ([04](../04-types/enums.md#optionals));
 - `is E` matches a value of type `E` without binding it ([04](../04-types/enums.md#matching-with-when-and-choosing-with-if));
 - a `_` on its own matches any part of a payload without binding it, as in `.pair(a, _)` ([12](../12-grammar/constructs.md#patterns)).
@@ -396,14 +397,14 @@ var d: &any Drawable = sprite               // refers to 'sprite', and may later
 - a `var`;
 - the place a `ref var` names: a `ref var` binding, a `mutable &T` parameter, `self` in a `mutating` method, or a `for` or `when` name whose subject is a mutable reference;
 - a `for` or `when` name that owns its value, which is never assigned as a whole ([above](#for-and-when-names));
-- a parameter that owns its argument, or `self` in a `consuming` method, a `deinit` or an initializer;
+- a parameter that owns its argument, or `self` in a `consuming` method or an initializer;
 - an owned capture of a `mutating` or `consuming` closure;
 - the place a `mutable &T` refers to, reached through a changeable place or a temporary that holds the reference ([References](references.md#forwarding-through-a-reference));
 - the place a place property's `mutate` hands out of a temporary exclusive view, such as a lock guard's `value` ([below](#temporaries-are-read-only));
 - a copy the language writes back once the change ends: the copy a value property's `get` returns where its `set` takes it back ([02](../02-views-and-dependencies/place-and-value-properties.md#value-properties-get-and-set)), or an aligned temporary ([04](../04-types/structs.md#packed-structs-and-under-aligned-places));
 - a `var` field, an element, or a property with a `mutate` or a `set` ([02](../02-views-and-dependencies/place-and-value-properties.md#place-and-value-properties)), of a changeable place.
 
-**Everything else is read-only, and so is whatever is reached through it**: a `let`, a `ref let`, a `&T` parameter, `self` in a plain method, a `let` field, a `const`, a global `let` and a temporary ([below](#temporaries-are-read-only)). So is a `for` or `when` name whose subject is a shared reference, or that holds a copy, and the place any shared reference refers to. So is the place a `let` reaches through a reference it holds ([References](references.md#forwarding-through-a-reference)).
+**Everything else is read-only, and so is whatever is reached through it**: a `let`, a `ref let`, a `&T` parameter, `self` in a plain method or a `deinit`, a `let` field, a `const`, a global `let` and a temporary ([below](#temporaries-are-read-only)). So is a `for` or `when` name whose subject is a shared reference, or that holds a copy, and the place any shared reference refers to. So is the place a `let` reaches through a reference it holds ([References](references.md#forwarding-through-a-reference)).
 
 ```rayo
 let x = makeEnemy()

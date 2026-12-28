@@ -16,6 +16,8 @@ struct SubjectHolder {
         let kind: LocalKind
         /// What the subject lends with `&`, or nil for any other.
         var shared: SharedSubject?
+        /// What keeps the subject in the temporary it is a part of, or nil where it is no such part.
+        var keeper: SubjectKeeper?
     }
 
     /// Holds what `value`, a subject checked on its own, gives: the value itself, or a reference to a place it lends.
@@ -29,6 +31,7 @@ struct SubjectHolder {
         // Hold it, and say what the names refer to parts of.
         var subject = held(given.value, kind: given.kind)
         subject?.shared = given.shared
+        subject?.keeper = given.keeper
         return subject
     }
 
@@ -44,7 +47,8 @@ struct SubjectHolder {
         case .let,
             .var,
             .ownedPart,
-            .parameter:
+            .parameter,
+            .deinitSelf:
             .move
         }
 
@@ -74,9 +78,12 @@ struct SubjectHolder {
             return nil
         }
 
-        // Keep what a `&` lends, for the error on a change through the name.
+        // Keep what a `&` lends, or what keeps the subject whole, for the error on a change through the name or a move.
         if let shared = subject.shared {
             names.noteSubject(shared, lentTo: local)
+        }
+        if let keeper = subject.keeper {
+            names.noteKeeper(keeper, ofPartIn: local)
         }
         return local
     }
@@ -103,13 +110,19 @@ struct SubjectHolder {
         case .lentPlace(let borrow):
             return given(borrowing: borrow, after: ended)
         case .barePlace(let bare):
+            // A part that its temporary can't give up is named where it lies, and the temporary lives as long as the
+            // names.
+            if let keeper = keeper(ofPart: bare) {
+                let value = CheckedExpr(kind: .place(bare.place, .borrow), type: bare.placeType, range: bare.range)
+                return Given(value: value, kind: .refLet, keeper: keeper)
+            }
             let owned = expressions.given(bare, to: position(borrowAllowed(for: bare.place, after: ended)))
             return owned.map { Given(value: $0, kind: .let) }
 
         // An `unsafe` block gives what it ends in, after its statements.
         case .block(let block):
             return given(by: block.value, after: ended.endingBlock(after: block.statements)).map {
-                Given(value: block.block(giving: $0.value), kind: $0.kind, shared: $0.shared)
+                Given(value: block.block(giving: $0.value), kind: $0.kind, shared: $0.shared, keeper: $0.keeper)
             }
 
         // The rest make a value of their own.
@@ -117,9 +130,28 @@ struct SubjectHolder {
             .operation,
             .arrayLiteral,
             .implicitMember,
+            .missingResult,
             .branched:
             let settled = waiting.settled(toward: nil, at: position(.none), by: expressions)
             return settled.map { Given(value: $0, kind: .let) }
+        }
+    }
+
+    /// What keeps `bare`, a part of a temporary, from moving out of it, or nil where it may move, where it is copied
+    /// implicitly, and for any other place.
+    private func keeper(ofPart bare: borrowing BarePlace) -> SubjectKeeper? {
+        guard bare.place.liesInTemporary,
+              expressions.module.declarations.types.copyability(of: bare.placeType) != .implicit else {
+            return nil
+        }
+        return switch expressions.moveSource(of: bare.place).position {
+        case .partOfDestroyed(let id):
+            .deinitOf(id)
+        case .element:
+            .array
+        case .whole,
+            .part:
+            nil
         }
     }
 

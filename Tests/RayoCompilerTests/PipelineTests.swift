@@ -231,7 +231,10 @@ struct PipelineTests {
                 let flag: Bool = 1
             }
             """
-        #expect(errors(source) == [.moveFromParameter(name: "x"), .typeMismatch(expected: "Bool", found: "Int")])
+        #expect(errors(source) == [
+            .moveFromParameter(name: "x", remedy: .copy),
+            .typeMismatch(expected: "Bool", found: "Int"),
+        ])
     }
 
     @Test func `an ownership error in a function of the prelude that the module doesn't call isn't reported`() {

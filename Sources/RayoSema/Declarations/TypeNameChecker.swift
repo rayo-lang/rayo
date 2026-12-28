@@ -122,8 +122,9 @@ private extension TypeID {
             case .enumeration(let type):
                 return nextID(named: type.name)
 
-            // A function declares no type.
+            // No other declaration makes a type.
             case .function,
+                .deinitializer,
                 .failed:
                 return nil
             }

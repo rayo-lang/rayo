@@ -125,7 +125,7 @@ enemies.forEachInParallel { e in
 
 var g = deaths.lock()                    // a MutexGuard<List<Vec3>>
 g.value.append(boss.pos)
-_ = consume g                            // unlocks now; otherwise the end of the scope does
+consume g                                // unlocks now; otherwise the end of the scope does
 
 deaths.lock { _ in
     deaths.lock { _ in }                 // panics: this thread already holds 'deaths'
@@ -142,7 +142,7 @@ nav.write { grid in grid.block(cellOf(crate.pos)) }                       // one
 
 **Locking doesn't make a closure `mutating`.** `lock` is a non-`mutating` method, so a body that only locks `deaths` still runs on many threads at once.
 
-**The guard form returns a guard, which holds the lock for as long as it lives.** `_ = consume g` releases it early, and shows where the lock ends. `g` is a `var`, since appending writes through the guard. Writing through any view, a guard as much as a `mutable &[T]`, takes a binding that may change, such as a `var` ([Views](04-views.md#views)).
+**The guard form returns a guard, which holds the lock for as long as it lives.** `consume g` on a line of its own destroys the guard, so it releases the lock early, and shows where the lock ends. `g` is a `var`, since appending writes through the guard. Writing through any view, a guard as much as a `mutable &[T]`, takes a binding that may change, such as a `var` ([Views](04-views.md#views)).
 
 **`_ =` drops a value on purpose.** Rayo rejects any value that code never uses, unless its type is `Void`, because an ignored result is usually a bug, such as an error nobody handled. So code that has no use for a value, such as the `Thread` that `Thread.start` returns below, drops it with `_ =` ([05](../spec/05-protocols-generics-and-closures/functions-and-closures.md#unused-values)).
 
@@ -261,7 +261,7 @@ while running {
     step(mutable world)
     _ = tx.send(alloc Shared(world.snapshot()))  // '_ =': if the render thread is gone, the snapshot is dropped
 }
-_ = consume tx                                   // drops the sender: the render loop ends
+consume tx                                       // drops the sender: the render loop ends
 render.join()                                    // waits for the last frame
 ```
 

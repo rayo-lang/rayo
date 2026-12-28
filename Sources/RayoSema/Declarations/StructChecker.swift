@@ -12,6 +12,9 @@ struct StructChecker {
         var body: CheckedBody
         /// Whether no name it gives a part is `_`, or another's of its kind.
         var hasValidNames: Bool
+        var listed: ListedCopyability
+        /// Whether its body declares a `deinit`, one that failed to parse included.
+        var declaresDeinit: Bool
     }
 
     /// What checking a type's fields or cases found, in declaration order.
@@ -96,12 +99,31 @@ struct StructChecker {
         let tooLarge = tooLargeTypes(among: declared, besides: failed)
         let unlaidOut = failed.union(tooLarge)
 
-        // Lay out the others.
+        // Lay out the others, which tell whether each that lists 'Copyable' is.
+        let table = table(of: declared, besides: unlaidOut)
+        confirmCopyable(declared.filter { !unlaidOut.contains($0.id) }, laidOutIn: table)
         return NamedTypes(
             names: resolver.types,
             unlaidOut: Set(unlaidOut.map(TypeID.structure)),
-            table: table(of: declared, besides: unlaidOut),
+            table: table,
         )
+    }
+
+    /// Reports each of `types`, laid out in `table`, that lists `Copyable` and holds what makes it move-only.
+    private func confirmCopyable(_ types: borrowing [DeclaredType], laidOutIn table: borrowing TypeTable) {
+        for type in copy types {
+            // A type that doesn't list the protocol asks for no confirmation.
+            guard let confirmation = type.listed.confirmation,
+                  let part = table.moveOnlyPart(of: .named(.structure(type.id))) else {
+                continue
+            }
+
+            // Name the type to blame.
+            let name = resolver.typeName(of: .named(.structure(type.id)))
+            let blamed = resolver.typeName(of: .named(.structure(part.type)))
+            let cause = MoveOnlyCause(path: part.path, type: blamed, reason: part.reason)
+            errors.report(.listedCopyableIsMoveOnly(type: name, cause: cause), at: confirmation)
+        }
     }
 
     /// Checks what every struct and enum declares, and returns each that has an ID, with what checking it found. `ids`
@@ -113,19 +135,25 @@ struct StructChecker {
         // Check each declaration of a struct or an enum.
         var declared: [DeclaredType] = []
         for (declaration, typeID) in zip(copy topLevel, copy ids) {
-            // Check what the type holds, by its kind. No other declaration makes a type.
+            // Check what the type lists and holds, by its kind. No other declaration makes a type.
             let id: StructID? = if case .structure(let id)? = typeID {
                 id
             } else {
                 nil
             }
+            let conformances = ConformanceChecker(errors: errors, resolver: resolver)
+            let listed: ListedCopyability
             let checked: (body: CheckedBody, hasValidNames: Bool)
             switch declaration.kind {
             case .structure(let type):
                 checked = checkStruct(type, id: id)
+                listed = conformances.check(type.conformances)
             case .enumeration(let type):
+                listed = conformances.check(type.conformances)
                 checked = checkEnum(type, id: id)
-            case .function, .failed:
+            case .function,
+                .deinitializer,
+                .failed:
                 continue
             }
 
@@ -141,6 +169,8 @@ struct StructChecker {
                 nameRange: identifier.location,
                 body: checked.body,
                 hasValidNames: checked.hasValidNames,
+                listed: listed,
+                declaresDeinit: declaration.members.contains(where: \.isDeinit),
             ))
         }
         return declared
@@ -426,9 +456,34 @@ struct StructChecker {
     private func namedType(of type: borrowing DeclaredType) -> NamedType {
         switch type.body {
         case .structure(let fields):
-            .structure(StructType(name: type.id.name, fields: fields.map(\.declared)))
+            .structure(StructType(
+                name: type.id.name,
+                fields: fields.map(\.declared),
+                optsOutOfCopying: type.listed.optsOut,
+                declaresDeinit: type.declaresDeinit,
+            ))
         case .enumeration(let cases):
-            .enumeration(EnumType(name: type.id.name, cases: cases.map(\.declared)))
+            .enumeration(EnumType(
+                name: type.id.name,
+                cases: cases.map(\.declared),
+                optsOutOfCopying: type.listed.optsOut,
+            ))
+        }
+    }
+}
+
+private extension Declaration {
+    /// Whether the declaration is a `deinit`, also one that failed to parse.
+    var isDeinit: Bool {
+        switch kind {
+        case .deinitializer:
+            true
+        case .failed(let failed):
+            failed.kind == .deinitializer
+        case .function,
+            .structure,
+            .enumeration:
+            false
         }
     }
 }

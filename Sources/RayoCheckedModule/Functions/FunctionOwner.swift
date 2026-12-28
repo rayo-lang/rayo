@@ -6,6 +6,8 @@ public enum FunctionOwner: Equatable, Sendable {
     case staticFunction(of: StructID)
     /// A method takes the instance as its first argument, `self`.
     case method(of: StructID)
+    /// The type's `deinit`, which takes the value being destroyed as its only argument, `self`.
+    case deinitializer(of: StructID)
 
     /// `name`, a function's own, after the name of the type that declares it where one does, such as `Enemy.boss`.
     public func qualifying(_ name: borrowing String) -> String {
@@ -13,7 +15,8 @@ public enum FunctionOwner: Equatable, Sendable {
         case .module:
             copy name
         case .staticFunction(let id),
-            .method(let id):
+            .method(let id),
+            .deinitializer(let id):
             "\(id.name).\(name)"
         }
     }

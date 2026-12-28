@@ -113,9 +113,11 @@ struct LivenessState: DataflowState {
                 keepReads(through: reference, of: access, id: id, in: function.accesses)
             }
 
-        // Reaching a place through an access reads it through the access's beginning.
+        // Reaching a place through an access reads it through the access's beginning, and destroying a value is no use
+        // of it.
         case .use,
-            .end:
+            .end,
+            .destroy:
             break
         }
     }

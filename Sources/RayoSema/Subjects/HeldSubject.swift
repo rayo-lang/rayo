@@ -10,6 +10,8 @@ struct HeldSubject {
     var partUse: PartUse
     /// What the statement lends with `&`, or nil for any other subject.
     var shared: SharedSubject?
+    /// What keeps the subject whole though the statement owns it, or nil where its parts may move out.
+    var keeper: SubjectKeeper?
 
     var type: RayoType {
         value.type
@@ -43,4 +45,13 @@ struct SharedSubject {
     let text: String
     /// Whether `mutable` could lend it in place of the `&`, so that its parts could change.
     let canLendForChange: Bool
+}
+
+/// What keeps the value that a statement owns whole for as long as the names of its parts are used, so that the names
+/// only refer to their parts.
+enum SubjectKeeper {
+    /// The `deinit` of the type, which needs the whole value.
+    case deinitOf(StructID)
+    /// The array that the subject is an element of.
+    case array
 }
