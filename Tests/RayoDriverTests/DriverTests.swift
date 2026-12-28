@@ -124,7 +124,8 @@ struct DriverTests {
             try Data("#!/no/such/interpreter\n".utf8).write(to: script)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
 
-            // Run a copy, since a process that another test starts may still hold the script open for writing.
+            // Copy it to where the compiler goes. Linux wouldn't run the script itself while a process that another
+            // test started holds it open for writing.
             let compiler = directory.appendingPathComponent("rayoc")
             try copyExecutable(script, to: compiler)
 
