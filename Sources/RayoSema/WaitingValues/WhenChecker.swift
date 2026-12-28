@@ -401,11 +401,13 @@ struct WhenChecker: ~Copyable {
         return names[local].kind == .deinitSelf
     }
 
+    /// The case that `syntax`, a pattern for a value of `type`, names, or nil where it names none, and the patterns it
+    /// writes for the case's payload, or nil where it leaves them out.
     private func decoded(_ syntax: consuming Expr, of type: borrowing RayoType) -> (String?, [Argument]?) {
-        // Separate the payload's patterns from the case.
+        // Separate the payload's patterns from the case. An empty list, which the parser reported, stands for none.
         let (callee, arguments): (Expr, [Argument]?) = switch syntax.unparenthesized.kind {
         case .call(let called, let parts):
-            (called, parts)
+            (called, parts.isEmpty ? nil : parts)
         default:
             (syntax, nil)
         }
