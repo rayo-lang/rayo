@@ -30,6 +30,10 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
 
     /// A key and what the map holds for it; a class, since copies share it. Only a node that nothing else shares
     /// changes, as the storage of an array does, so maps that share one may lie in different threads.
+    ///
+    /// A step that goes on under a node takes the keys there out of it until the step is over. No code then runs while
+    /// a property of the node changes, so the compiler leaves out the check that nothing else reads it meanwhile, which
+    /// would cost each search and each change of the tree.
     private final class Node: @unchecked Sendable {
         let key: Key
         let rank: UInt64
@@ -243,9 +247,13 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         case .same:
             node.value = entry.value
         case .before:
-            put(entry, under: &node.before)
+            var before = node.before.take()
+            put(entry, under: &before)
+            node.before = before
         case .after:
-            put(entry, under: &node.after)
+            var after = node.after.take()
+            put(entry, under: &after)
+            node.after = after
         }
         root = node
     }
@@ -266,9 +274,13 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         case .same:
             change(&node.value)
         case .before:
-            Self.change(key, under: &node.before, change)
+            var before = node.before.take()
+            Self.change(key, under: &before, change)
+            node.before = before
         case .after:
-            Self.change(key, under: &node.after, change)
+            var after = node.after.take()
+            Self.change(key, under: &after, change)
+            node.after = after
         }
         root = node
     }
@@ -286,10 +298,14 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
             return
         case .before:
             makeUnique(&node)
-            remove(key, under: &node.before)
+            var before = node.before.take()
+            remove(key, under: &before)
+            node.before = before
         case .after:
             makeUnique(&node)
-            remove(key, under: &node.after)
+            var after = node.after.take()
+            remove(key, under: &after)
+            node.after = after
         }
         root = node
     }
