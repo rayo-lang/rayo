@@ -3,7 +3,7 @@ internal import CLLVM
 /// LLVM's code generator for a target, the host's unless it was made for another, which optimises modules and writes
 /// their object code.
 public struct TargetMachine: ~Copyable {
-    private let ref: LLVMTargetMachineRef
+    let ref: LLVMTargetMachineRef
     /// The triple that names what the machine compiles for, which is the host's unless the machine was made for
     /// another.
     public let triple: String
@@ -72,6 +72,9 @@ public struct TargetMachine: ~Copyable {
 
     /// Runs over `module` the optimisations a C compiler runs at -O2.
     public func optimize(_ module: borrowing Module) throws(LLVMError) {
+        // Keep inlining from filling a frame that the machine limits.
+        keepLargeFramesApart(in: module)
+
         // Run clang's -O2 pipeline, which reads the host's details from this machine.
         let earlierErrors = module.reportedErrorCount
         let options = LLVMCreatePassBuilderOptions()
@@ -84,8 +87,12 @@ public struct TargetMachine: ~Copyable {
                            reportedAfter: earlierErrors)
     }
 
-    /// Writes the object code of `module`, and returns it.
+    /// Writes the object code of `module`, whose optimisation is over, and returns it. On a machine that limits a
+    /// function's frame, the module's functions are changed first, to allocate the slots that don't fit as they run.
     public func objectCode(of module: borrowing Module) throws(LLVMError) -> [UInt8] {
+        // Keep each function's frame within what the machine allows, past which LLVM ends the process.
+        fitFrames(of: module)
+
         // Have LLVM write the object code into a buffer of its own, and fail with its report where it can't.
         let earlierErrors = module.reportedErrorCount
         var buffer: LLVMMemoryBufferRef?

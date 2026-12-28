@@ -8,6 +8,9 @@ public enum FunctionAttribute: Equatable {
     /// `"probe-stack"="inline-asm"`: as the function makes its frame, it touches each page of the frame in turn from
     /// the top, so a frame larger than the stack faults on the stack's guard page instead of skipping past it.
     case inlineStackProbes
+    /// `noinline`: every call of the function stays a call, so the function has a frame of its own, which goes as it
+    /// returns.
+    case neverInlined
 
     /// How LLVM spells an attribute: as a kind it knows by name, holding a number, or as a string key, holding a
     /// string.
@@ -21,6 +24,8 @@ public enum FunctionAttribute: Equatable {
         // `uwtable` holds the kind of table, and one right at every instruction, which LLVM calls asynchronous, is 2.
         case .unwindTable: .known("uwtable", 2)
         case .inlineStackProbes: .string("probe-stack", "inline-asm")
+        case .neverInlined:
+            .known("noinline", 0)
         }
     }
 

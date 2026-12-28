@@ -14,7 +14,7 @@ struct StackSlotTests {
     @Test func `the results of calls that replace one array share one slot, in a release build`() throws {
         // `a` and one result live at once, never more.
         let (run, stackBytes) = try runMeasuringStack(replacingOneArray, in: .release)
-        #expect(run == InProcessJIT.Run(printed: "2\n", panic: nil))
+        #expect(run == InProcessJIT.Run(printed: "8\n", panic: nil))
         #expect(stackBytes <= 2 * largeArrayBytes + smallFrameBytes)
     }
 
@@ -178,23 +178,22 @@ private let slotsOfEveryKind = """
     }
     """ + programStructs
 
-/// A program that replaces `a` four times a pass with what `bump` returns. `bump` reads `a`, so each result goes to a
-/// slot of its own before it is copied into `a`. The loop goes on while `a[1]` is under 2, which only running the
-/// passes works out, so optimising leaves them in the code. It prints 2.
+/// A program that replaces `a` four times a pass with what `refilled` returns. `refilled` reads `a`, so each result
+/// goes to a slot of its own before it is copied into `a`. It holds no array itself, so the stack is the same whether
+/// or not optimising inlines it. The loop goes on while `a[1]` is under 8, which only running the passes works out, so
+/// optimising leaves them in the code. It prints 8.
 private let replacingOneArray = """
-    func bump(_ a: &[100000 of Int], _ i: UInt) -> [100000 of Int] {
-        var b = copy a
-        b[i] += 1
-        return consume b
+    func refilled(_ a: &[100000 of Int], _ i: UInt) -> [100000 of Int] {
+        .init(repeating: a[i] + 1)
     }
     func main() {
         var a: [100000 of Int] = .init(repeating: 0)
         var i: UInt = 0
-        while a[1] < 2 {
-            a = bump(&a, i)
-            a = bump(&a, i + 1)
-            a = bump(&a, i + 2)
-            a = bump(&a, i + 3)
+        while a[1] < 8 {
+            a = refilled(&a, i)
+            a = refilled(&a, i + 1)
+            a = refilled(&a, i + 2)
+            a = refilled(&a, i + 3)
             i += 1
         }
         print(a[2])
