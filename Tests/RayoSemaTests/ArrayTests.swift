@@ -139,6 +139,33 @@ struct ArrayLiteralTests {
         #expect(errorLines(inMain: body, beside: declarations) == [expected])
     }
 
+    @Test(arguments: [
+        ("_ = [nothing()]", 1),
+        ("let a = [nothing(), nothing()]", 1),
+        ("let a: [1 of Int] = [nothing()]", 1),
+        ("[nothing()]", 1),
+        ("_ = [[nothing()]]", 1),
+        ("_ = [nothing()][0]", 1),
+        ("print([nothing()].count)", 1),
+        ("for x in [nothing()] {}", 1),
+        ("_ = [1, nothing()]", 1),
+        ("_ = [unsafe { nothing() }]", 1),
+        // Each branch's literal has an error of its own, and an empty one beside it none.
+        ("_ = if c { [nothing()] } else { [nothing()] }", 2),
+        ("_ = if c { [] } else { [nothing()] }", 1),
+        ("_ = when m { .on { [1] } .off { [nothing()] } }", 1),
+    ])
+    func `no element of a literal is Void, wherever the literal stands`(statement: String, count: Int) {
+        let source = "func main() {}\nfunc nothing() {}\nenum Mode { case on, off }\n"
+            + "func f(_ c: Bool, _ m: Mode) {\n\(statement)\n}"
+        #expect(errors(source) == Array(repeating: .voidElement(type: "Void"), count: count))
+    }
+
+    @Test func `the error about a literal's Void elements covers the first of them`() {
+        let source = "func main() {\n_ = [1, nothing(), other()]\n}\nfunc nothing() {}\nfunc other() {}"
+        #expect(coveredText(diagnostics(source), in: source) == ["nothing()"])
+    }
+
     @Test func `a literal returned from a function needs as many elements as the function's result type`() {
         #expect(errors("func main() {}\nfunc made() -> [2 of Int] { return [1] }") == [
             .arrayLiteralCount(type: "[2 of Int]", needs: 2, found: 1),

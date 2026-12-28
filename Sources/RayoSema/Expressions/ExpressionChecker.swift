@@ -444,6 +444,13 @@ struct ExpressionChecker {
             reportSettlingErrors(of: values)
             return nil
         }
+
+        // No element holds a Void value, whatever type the literal's position asks for.
+        if let index = checked.firstIndex(where: \.isVoid) {
+            errors.report(.voidElement(type: typeName(of: .void)), at: elements[index].location)
+            reportSettlingErrors(of: values)
+            return nil
+        }
         return capped(ArrayLiteral(elements: checked, range: range)).map { .waiting(.arrayLiteral($0)) }
     }
 

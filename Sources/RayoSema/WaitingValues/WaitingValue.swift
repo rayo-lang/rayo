@@ -206,6 +206,29 @@ extension WaitingValue {
         }
     }
 
+    /// Whether the value has type Void, whatever position it stands in. No answer looks into an array, so asking it of
+    /// each literal of a nest costs the same at any depth.
+    var isVoid: Bool {
+        switch self {
+        // A block has the type of the value it ends in, and an `if` or a `when` worked out its own when it was made.
+        case .block(let block):
+            block.value.isVoid
+        case .branched(let branched):
+            branched.type == .void
+
+        // A missing result has an error of its own, and no other form gives Void.
+        case .numberLiteral,
+            .operation,
+            .arrayLiteral,
+            .implicitMember,
+            .missingResult,
+            .barePlace,
+            .lentPlace,
+            .mutablyLentPlace:
+            false
+        }
+    }
+
     /// Whether the value is a missing result, or ends in one in a branch or an element.
     var endsInMissingResult: Bool {
         switch self {
