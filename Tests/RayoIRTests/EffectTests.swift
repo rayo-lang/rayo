@@ -217,7 +217,7 @@ private let statementEffects = [
         main: "let t = Torch(id: 1)\n_ = t.id",
         effects: ["destroy %0"],
     ),
-    // The store follows, and then the end of the old value and that of the array.
+    // The store follows, and then the ends of the old value, of the temporary that held the new one, and of the array.
     StatementEffects(
         testDescription: "a displacement reads the local at its place's index, then takes out what the place holds",
         main: """
@@ -226,7 +226,7 @@ private let statementEffects = [
             all[i] = Torch(id: 3)
             _ = all[0].id
             """,
-        fromEnd: 4,
+        fromEnd: 5,
         effects: ["read %4 @8:5-8:11", "displace %0[%4] into %6"],
     ),
 ]

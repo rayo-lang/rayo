@@ -91,14 +91,14 @@ extension FunctionLowering {
             return
         }
 
-        // Compute the new value while the place keeps the old one.
-        let new = Place(root: .local(builder.newTemporary(value.type)))
-        compute(value, into: Destination(new, at: value.range))
+        // Compute the new value while the place keeps the old one. The statement holds it like any other temporary.
+        let new = newTemporary(value.type, at: value.range) { [value = copy value] in $0.compute(value, into: $1) }
 
         // Take the old value out, and store the new one.
         let old = builder.newTemporary(value.type)
         builder.emit(.displace(destination.place, into: old, at: target.range))
-        builder.emit(.operand(.move(new, at: value.range)), into: destination, range: value.range)
+        let moved = Operand.move(Place(root: .local(new)), at: value.range)
+        builder.emit(.operand(moved), into: destination, range: value.range)
 
         // Destroy the old value once the place holds the new one.
         destroy(old, at: target.range)

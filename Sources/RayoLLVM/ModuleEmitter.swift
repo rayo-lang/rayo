@@ -151,12 +151,7 @@ struct ModuleEmitter: ~Copyable {
         for type: borrowing RayoType,
         using lowering: borrowing SignatureLowering,
     ) -> DeclaredFunction {
-        let signature = lowering.lower(
-            [DestroyFunctions.parameter(for: copy type)],
-            returning: .void,
-            keepingAddresses: false,
-            in: context,
-        )
+        let signature = lowering.lowerDestruction(of: copy type, in: context)
         let function = module.addFunction(
             named: Mangler.symbol(destroying: type),
             type: signature.type,
