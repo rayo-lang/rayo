@@ -36,6 +36,24 @@ struct WhenChecker: ~Copyable {
         var parts: [PatternCoverage] = []
     }
 
+    /// What an arm takes of the subject once it is selected.
+    private struct Taking {
+        /// Moves a consumed subject into a hidden local, where the names take their parts out of it, or nil where they
+        /// take none, or take them from the subject itself.
+        var owner: CheckedStmt?
+        /// The declarations of the names that the body uses, those of each pattern apart.
+        var names: [[CheckedStmt]]
+        /// What the body runs before its own statements, whichever pattern selects it.
+        var shared: [CheckedStmt] = []
+    }
+
+    /// An arm's body, and what it takes of the subject.
+    private struct SelectedArm {
+        let owner: CheckedStmt?
+        let names: [[CheckedStmt]]
+        let branch: BranchedValue.Branch
+    }
+
     func statement(_ match: borrowing WhenExpr) -> CheckedStmt? {
         // Check the arms, whose values a statement leaves unused.
         guard let value = check(match, asStatement: true) else {
@@ -102,7 +120,7 @@ struct WhenChecker: ~Copyable {
     private func withoutGuard(_ test: borrowing CheckedArmTest) -> CheckedArmTest {
         // Keep each pattern and what it names for the body.
         let alternatives = test.alternatives.map {
-            CheckedAlternative(pattern: $0.pattern, guardNames: [], bodyNames: $0.bodyNames)
+            CheckedAlternative(pattern: $0.pattern, guardNames: [], owner: $0.owner, bodyNames: $0.bodyNames)
         }
         return CheckedArmTest(alternatives: alternatives, condition: nil)
     }
@@ -203,6 +221,7 @@ struct WhenChecker: ~Copyable {
             CheckedAlternative(
                 pattern: patterns[index].taken,
                 guardNames: asked.names[index],
+                owner: selected.owner,
                 bodyNames: selected.names[index],
             )
         }
@@ -528,7 +547,7 @@ struct WhenChecker: ~Copyable {
         _ subject: borrowing Subject,
         _ statement: borrowing Bool,
         guardReads: borrowing Set<String>,
-    ) -> (names: [[CheckedStmt]], branch: BranchedValue.Branch)? {
+    ) -> SelectedArm? {
         // Declare the names in one scope with the body.
         let used = namesTaken(byBodyOf: arm, from: patterns[0], guardReads: guardReads)
         names.enterBlock()
@@ -539,7 +558,8 @@ struct WhenChecker: ~Copyable {
         let declared = declareNames(of: patterns, using: used) { name in
             holder.declare(name.name, forPartOf: held, holding: name.type, at: name.range)
         }
-        guard let locals = declared,
+        let unused = localsHolding(patterns[0].bindings.filter { !used.contains($0.name) }, of: held)
+        guard let locals = declared?.merging(unused, uniquingKeysWith: { used, _ in used }),
               let taken = take(patterns, as: locals, from: subject) else {
             return nil
         }
@@ -549,7 +569,7 @@ struct WhenChecker: ~Copyable {
             return nil
         }
         branch.statements = taken.shared + branch.statements
-        return (taken.names, branch)
+        return SelectedArm(owner: taken.owner, names: taken.names, branch: branch)
     }
 
     /// The names that `pattern` gives to the body of `arm`: each but those that only the guard uses, which it bound in
@@ -571,31 +591,48 @@ struct WhenChecker: ~Copyable {
         return bound.subtracting(inGuard.subtracting(uses.read).subtracting(uses.assigned))
     }
 
-    /// The statements that take what an arm uses of `subject` into `locals`, each part as the subject gives it: those
-    /// of each of `patterns` apart, and those that all of them share. Returns nil where a consumed subject failed to be
-    /// held.
+    /// A hidden local for each of `parts`, by its name, whose value has something to destroy. The body reads none of
+    /// those names, but each still owns its part of `subject`, which is destroyed only as the arm ends.
+    private func localsHolding(
+        _ parts: borrowing [Binding],
+        of subject: borrowing HeldSubject,
+    ) -> [String: LocalID] {
+        // A name for a part of a borrowed subject owns nothing.
+        guard subject.partUse == .move else {
+            return [:]
+        }
+
+        // Any other part ends unseen.
+        let owned = (copy parts).filter { declarations.types.table.needsDestroying($0.type) }
+        return Dictionary(uniqueKeysWithValues: owned.map { part in
+            (part.name, names.addHidden(part.type, kind: .let, at: part.range))
+        })
+    }
+
+    /// What an arm takes of `subject` into `locals`, those of the names of `patterns`, each part as the subject gives
+    /// it. Returns nil where a consumed subject failed to be held.
     private func take(
         _ patterns: borrowing [Pattern],
         as locals: borrowing [String: LocalID],
         from subject: borrowing Subject,
-    ) -> (names: [[CheckedStmt]], shared: [CheckedStmt])? {
+    ) -> Taking? {
         // An arm that uses no part still takes a consumed subject.
         guard !locals.isEmpty else {
-            return (patterns.map { _ in [] }, subject.move.map { [.expression($0)] } ?? [])
+            return Taking(names: patterns.map { _ in [] }, shared: subject.move.map { [.expression($0)] } ?? [])
         }
 
         // Take each part from where the subject holds it.
         let use = subject.held.partUse.placeUse
         guard let move = subject.move else {
-            return (patterns.map { bindings(of: $0, to: locals, by: use) }, [])
+            return Taking(names: patterns.map { bindings(of: $0, to: locals, by: use) })
         }
 
         // The tests only read a consumed subject, so move it into a local of the arm's, and the parts out of that.
         guard let owner = holder.held(move, kind: .let) else {
             return nil
         }
-        let names = patterns.map { [owner.declaration] + bindings(of: $0, to: locals, by: use, from: owner.place.root) }
-        return (names, [])
+        let names = patterns.map { bindings(of: $0, to: locals, by: use, from: owner.place.root) }
+        return Taking(owner: owner.declaration, names: names)
     }
 
     /// Has `declare` declare every name that `patterns` give, and returns the locals of those `used`, or nil where one

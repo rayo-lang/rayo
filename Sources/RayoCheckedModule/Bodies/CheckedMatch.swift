@@ -48,17 +48,28 @@ public struct CheckedAlternative: Sendable {
     public let pattern: CheckedPattern
     /// Declares the names that the guard reads, which borrow their parts.
     public let guardNames: [CheckedStmt]
+    /// Moves the value of a consumed subject into a hidden local, where the body's names take parts out of it. Nil
+    /// where they take their parts from the subject itself, or take none.
+    public let owner: CheckedStmt?
     /// Declares the names that the body uses, which take their parts as the match takes its subject.
     public let bodyNames: [CheckedStmt]
 
     public init(
         pattern: consuming CheckedPattern,
         guardNames: consuming [CheckedStmt],
+        owner: consuming CheckedStmt?,
         bodyNames: consuming [CheckedStmt],
     ) {
         self.pattern = pattern
         self.guardNames = guardNames
+        self.owner = owner
         self.bodyNames = bodyNames
+    }
+
+    /// What runs once the pattern selects its arm, before the arm's body: the subject moves out where the arm takes it,
+    /// and then the names take their parts.
+    public var entry: [CheckedStmt] {
+        (owner.map { [$0] } ?? []) + bodyNames
     }
 }
 

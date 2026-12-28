@@ -371,6 +371,9 @@ struct `Destroying what a loop or a match takes apart` {
         (".full { print(50) }", "2 1 50 100"),
         (".full(a, b) { print((a.id + b.id) * 10) }", "30 2 1 100"),
         (".full(a, b) {\ntake(consume a)\nprint(b.id * 10)\n}", "1 20 2 100"),
+        // A name takes its part, though only the guard reads it.
+        (".full(a, b) where a.isLit() && b.isLit() { print(50) }", "50 2 1 100"),
+        (".one(a), .full(_, a) where a.isLit() { print(50) }", "1 50 2 100"),
         // A guard leaves the subject as it is.
         (".full(a, _) where a.id > 5 { print(a.id) }\n.full(_, b) where b.id > 0 { print(b.id * 10) }", "1 20 2 100"),
         // Patterns that name one part each leave the other.

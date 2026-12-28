@@ -260,7 +260,7 @@ private extension EndedPlaceChecker {
             }
             depth += 1
             for alternative in arm.test.alternatives {
-                check(alternative.bodyNames)
+                check(alternative.entry)
             }
             give(arm.body)
             depth -= 1

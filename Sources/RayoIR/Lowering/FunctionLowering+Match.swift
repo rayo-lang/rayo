@@ -124,7 +124,7 @@ extension FunctionLowering {
     private mutating func lowerBody(of arm: borrowing MatchArm, into destination: consuming Destination?) {
         // Every row gives the same names, so the first stands for them all.
         openScope(.block)
-        for case .binding(let local, let range, _) in arm.rows[0].bodyNames where !builder.isTemporary(local) {
+        for case .binding(let local, let range, _) in arm.rows[0].bodyNames {
             own(local, at: range)
         }
 
@@ -145,9 +145,8 @@ extension FunctionLowering {
         on subject: borrowing MatchSubject,
     ) {
         // Without a guard, the row alone selects the arm.
-        let bodyNames = arm.rows.map(\.bodyNames)
         guard let condition = arm.condition else {
-            inEach(of: entries, with: bodyNames) { $0.take($1, from: subject) }
+            inEach(of: entries, reaching: arm.rows) { $0.takeParts(for: $1, of: subject) }
             return
         }
 
@@ -155,7 +154,7 @@ extension FunctionLowering {
         if let choice {
             note(entries, in: choice, at: subject.range)
         }
-        inEach(of: entries, with: arm.rows.map(\.guardNames)) { $0.declare($1) }
+        inEach(of: entries, reaching: arm.rows) { $0.declare($1.guardNames) }
         let holds = value(ofGuard: condition, on: subject)
         let selected = builder.newBlock()
         builder.end(with: .branch(holds, then: selected, otherwise: copy failed))
@@ -163,10 +162,10 @@ extension FunctionLowering {
 
         // Declare the body's names, which go by the row where there are several.
         guard let choice else {
-            take(bodyNames[0], from: subject)
+            takeParts(for: arm.rows[0], of: subject)
             return
         }
-        let blocks = bodyNames.map { _ in builder.newBlock() }
+        let blocks = arm.rows.map { _ in builder.newBlock() }
         let targets = blocks.dropLast().enumerated().map { SwitchTarget(value: Int128($0), block: $1) }
         let row = Operand.read(Place(root: .local(choice)), at: subject.range)
         select(
@@ -174,7 +173,7 @@ extension FunctionLowering {
             among: targets,
             otherwise: blocks[blocks.count - 1],
         )
-        inEach(of: blocks, with: bodyNames) { $0.take($1, from: subject) }
+        inEach(of: blocks, reaching: arm.rows) { $0.takeParts(for: $1, of: subject) }
     }
 
     /// Stores in `choice`, at the start of each of `entries`, the index of the row that the block belongs to.
@@ -190,25 +189,25 @@ extension FunctionLowering {
         }
     }
 
-    /// Has `declare` declare the names of each row, `names`, in its block, one of `blocks`, and goes on in one block
-    /// after them all.
+    /// Has `declare` declare names of each of `rows` in the block that the row reaches, one of `blocks`, and goes on in
+    /// one block after them all.
     private mutating func inEach(
         of blocks: borrowing [BlockID],
-        with names: borrowing [[CheckedStmt]],
-        _ declare: (inout FunctionLowering, [CheckedStmt]) -> Void,
+        reaching rows: borrowing [MatchArm.Row],
+        _ declare: (inout FunctionLowering, MatchArm.Row) -> Void,
     ) {
         // A single row goes on in its own block.
         guard blocks.count > 1 else {
             builder.resume(in: blocks[0])
-            declare(&self, names[0])
+            declare(&self, rows[0])
             return
         }
 
         // Several meet in a new one.
         let shared = builder.newBlock()
-        for (names, block) in zip(copy names, copy blocks) {
+        for (row, block) in zip(copy rows, copy blocks) {
             builder.resume(in: block)
-            declare(&self, names)
+            declare(&self, row)
             builder.end(with: .goto(shared))
         }
         builder.resume(in: shared)
@@ -221,15 +220,16 @@ extension FunctionLowering {
         }
     }
 
-    /// Declares `names`, those of a selected arm's body, and destroys the parts that none of them takes of a value that
-    /// the match owns: `subject`, or the one that a hidden local among the names took from the subject's place.
-    private mutating func take(_ names: borrowing [CheckedStmt], from subject: borrowing MatchSubject) {
-        // Give each name its part.
-        declare(names)
+    /// Declares the names that `row` gives its arm's body, and destroys the parts that none of them takes of a value
+    /// that the match owns: `subject`, or the one that the row's owner takes from the subject's place.
+    private mutating func takeParts(for row: borrowing MatchArm.Row, of subject: borrowing MatchSubject) {
+        // Take a consumed subject, and give each name its part.
+        declare(row.owner.map { [$0] } ?? [])
+        declare(row.bodyNames)
 
         // Destroy what is left.
-        for case .binding(let local, let range, _) in copy names where builder.isTemporary(local) {
-            destroyRest(of: local, at: range)
+        if case .binding(let owner, let range, _)? = row.owner {
+            destroyRest(of: owner, at: range)
         }
         if let owner = subject.owner {
             destroyRest(of: owner, at: subject.range)
