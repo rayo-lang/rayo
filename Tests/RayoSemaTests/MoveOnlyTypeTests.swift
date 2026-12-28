@@ -108,13 +108,14 @@ struct `A type's list of protocols` {
         }
     }
 
-    @Test(arguments: ["Copyable", "~Copyable"])
-    func `names the module's own type where one is called 'Copyable', and says that it hides the protocol`(
+    @Test(arguments: ["struct Copyable", "func Copyable() {}"], ["Copyable", "~Copyable"])
+    func `names the module's own declaration where one is called 'Copyable', and says that it hides the protocol`(
+        declaration: String,
         entry: String,
     ) {
-        let source = "func main() {}\nstruct Copyable\nstruct S(let a: Int): \(entry)"
+        let source = "func main() {}\n\(declaration)\nstruct S(let a: Int): \(entry)"
         #expect(diagnostics(source).map(\.description) == [
-            "3:23: error[E0446]: the module's own type 'Copyable' hides the protocol here; rename the type to list it",
+            "3:23: error[E0446]: the module's own 'Copyable' hides the protocol here; rename it to list the protocol",
         ])
     }
 }
@@ -162,6 +163,12 @@ struct `A move-only place written bare` {
         #expect(errors(taking: "_ x: Ticket", in: "_ = 1\n\(statement)")
             == [.partOfUnusedValue(place: statement, holder: holder)])
         #expect(errors(taking: "_ x: Ticket", in: "_ = 1\n_ = \(holder)").isEmpty)
+    }
+
+    @Test func `as a statement that names an element of a lent place says to remove it, since nothing there can drop`() {
+        let element = "(if c { a } else { b })[0]"
+        let reported = errors(taking: "_ a: &[2 of Ticket], _ b: &[2 of Ticket], _ c: Bool", in: "_ = 1\n\(element)")
+        #expect(reported == [.uselessPlace(place: element)])
     }
 
     @Test(arguments: [

@@ -661,7 +661,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(445, error: "the statement names '{place}' and does nothing with it; write '_ = {holder}' to drop it all")
     case partOfUnusedValue(place: String, holder: String)
 
-    @Code(446, error: "the module's own type 'Copyable' hides the protocol here; rename the type to list it")
+    @Code(446, error: "the module's own 'Copyable' hides the protocol here; rename it to list the protocol")
     case hiddenCopyable
 
     // MARK: Ownership
