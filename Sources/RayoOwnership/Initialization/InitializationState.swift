@@ -233,6 +233,8 @@ struct InitializationState: DataflowState {
         in accesses: borrowing BodyAccesses,
         use: borrowing UseVisitor,
     ) {
+        // Look at all that the use needs in place.
+        let place = place.neededWhole
         switch place.root {
         // A place that holds its whole value on every path leaves nothing to hand on.
         case .local(let local):
@@ -254,5 +256,13 @@ struct InitializationState: DataflowState {
         case .pointee:
             break
         }
+    }
+}
+
+private extension Place {
+    /// The place that must hold its whole value where code uses this one: the enum around a tag, since a type's layout
+    /// may keep the tag in bits that the payload leaves spare, and otherwise the place itself.
+    var neededWhole: Place {
+        steps.last == .discriminant ? prefix(steps.count - 1) : self
     }
 }
