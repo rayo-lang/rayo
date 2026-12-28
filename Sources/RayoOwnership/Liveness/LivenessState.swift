@@ -53,9 +53,14 @@ struct LivenessState: DataflowState {
     }
 
     /// The references whose own values some code reads later, whatever path led to it.
-    var readReferences: LocalSet { reads.readReferences }
+    var readReferences: NotedIDSet<LocalID> { reads.readReferences }
 
     var direction: DataflowDirection { .backward }
+
+    /// Notes which references come to be read, and which no longer are, from here on.
+    mutating func noteChanges() {
+        reads.noteChanges()
+    }
 
     /// Takes the state across `effect`, an effect in `function`.
     mutating func apply(_ effect: consuming Effect, in function: borrowing Function) {

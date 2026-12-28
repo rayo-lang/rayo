@@ -44,24 +44,30 @@ struct IDSet<ID: IndexedID>: Equatable {
         word(at: Self.word(of: id)) & Self.bit(of: id) != 0
     }
 
-    mutating func insert(_ id: borrowing ID) {
+    /// Inserts `id`, and returns whether the set didn't hold it before.
+    @discardableResult
+    mutating func insert(_ id: borrowing ID) -> Bool {
         let index = Self.word(of: id)
         let word = word(at: index)
         // An ID already in the set leaves it as it is, without the second walk down the array a write takes.
         guard word & Self.bit(of: id) == 0 else {
-            return
+            return false
         }
         setWord(word | Self.bit(of: id), at: index)
+        return true
     }
 
-    mutating func remove(_ id: borrowing ID) {
+    /// Removes `id`, and returns whether the set held it.
+    @discardableResult
+    mutating func remove(_ id: borrowing ID) -> Bool {
         let index = Self.word(of: id)
         let word = word(at: index)
         // An ID not in the set leaves it as it is, without the second walk down the array a write takes.
         guard word & Self.bit(of: id) != 0 else {
-            return
+            return false
         }
         setWord(word & ~Self.bit(of: id), at: index)
+        return true
     }
 
     /// Removes `id` where the set holds it, and otherwise inserts it. Returns whether the set holds it now.
