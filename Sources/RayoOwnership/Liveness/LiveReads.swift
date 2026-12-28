@@ -315,7 +315,7 @@ struct RootReads: Equatable {
         }
 
         // A read of the same place already there comes to cover both, and skips only the elements that both skip.
-        let both = if let known = skippedElements[copy steps] {
+        let both = if !skipped.isEmpty, let known = skippedElements[copy steps] {
             known.intersection(skipped)
         } else {
             skipped

@@ -11,14 +11,15 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
     /// What a merged map holds for a part that only one side holds, by the steps that lead to it and that side's value.
     typealias LoneRule = ([PlaceStep], Value) -> Value
 
-    /// A part and what the map holds for it; a class, since copies share it.
-    private final class Node: Sendable {
+    /// A part and what the map holds for it; a class, since copies share it. Only a node that nothing else shares
+    /// changes, as the storage of an array does, so maps that share one may lie in different threads.
+    private final class Node: @unchecked Sendable {
         let steps: [PlaceStep]
-        let value: Value
         let rank: UInt64
+        var value: Value
         /// The parts under this one that come before it, and those that come after it.
-        let before: Node?
-        let after: Node?
+        var before: Node?
+        var after: Node?
 
         init(
             _ steps: consuming [PlaceStep],
@@ -60,18 +61,27 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
         get {
             var next = root
             while let node = next {
-                if node.steps == steps {
+                switch StepOrder(of: steps, from: node.steps) {
+                case .same:
                     return node.value
+                case .before:
+                    next = node.before
+                case .after:
+                    next = node.after
                 }
-                next = steps.lexicographicallyPrecedes(node.steps) ? node.before : node.after
             }
             return nil
         }
         set {
-            root = if let newValue {
-                Self.tree(root, with: Node(steps, newValue, rank: Self.rank(of: steps), before: nil, after: nil))
+            // A write that changes nothing leaves the map sharing all it shares.
+            guard self[steps] != newValue else {
+                return
+            }
+            if let newValue {
+                let part = Node(steps, newValue, rank: Self.rank(of: steps), before: nil, after: nil)
+                Self.put(part, under: &root)
             } else {
-                Self.tree(root, without: steps)
+                Self.remove(steps, under: &root)
             }
         }
     }
@@ -178,41 +188,63 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
         }
     }
 
-    /// The tree under `node` with `part`, a node over no others, in place of the one for the same part where there is
-    /// one.
-    private static func tree(_ node: consuming Node?, with part: consuming Node) -> Node {
-        guard let node else {
-            return part
-        }
-        if node.steps == part.steps {
-            return node.with(part.value, before: node.before, after: node.after)
+    /// Puts `part`, a node over no others, in the tree under `root`, in place of the one for the same part where there
+    /// is one.
+    private static func put(_ part: consuming Node, under root: inout Node?) {
+        guard var node = root.take() else {
+            root = part
+            return
         }
 
         // The part goes above the first node on the way to its place that it outranks, and in none of the tree under
         // that node, which holds only parts of lower ranks.
-        if part.outranks(node) {
+        let order = StepOrder(of: part.steps, from: node.steps)
+        if order != .same, part.outranks(node) {
             let (before, _, after) = split(node, around: part.steps)
-            return part.with(part.value, before: before, after: after)
+            part.before = before
+            part.after = after
+            root = part
+            return
         }
-        return if part.steps.lexicographicallyPrecedes(node.steps) {
-            node.with(node.value, before: tree(node.before, with: part), after: node.after)
-        } else {
-            node.with(node.value, before: node.before, after: tree(node.after, with: part))
+
+        // A node on the way changes to lead to the part.
+        makeUnique(&node)
+        switch order {
+        case .same:
+            node.value = part.value
+        case .before:
+            put(part, under: &node.before)
+        case .after:
+            put(part, under: &node.after)
         }
+        root = node
     }
 
-    /// The tree under `node` without the part that `steps` lead to.
-    private static func tree(_ node: consuming Node?, without steps: borrowing [PlaceStep]) -> Node? {
-        guard let node else {
-            return nil
+    /// Takes the part that `steps` lead to, which the tree under `root` holds, out of the tree.
+    private static func remove(_ steps: borrowing [PlaceStep], under root: inout Node?) {
+        guard var node = root.take() else {
+            preconditionFailure("only a part that a tree holds is taken out of it")
         }
-        if node.steps == steps {
-            return joined(node.before, node.after)
+
+        // A node on the way changes to lead to the rest.
+        switch StepOrder(of: steps, from: node.steps) {
+        case .same:
+            root = joined(node.before, node.after)
+            return
+        case .before:
+            makeUnique(&node)
+            remove(steps, under: &node.before)
+        case .after:
+            makeUnique(&node)
+            remove(steps, under: &node.after)
         }
-        return if steps.lexicographicallyPrecedes(node.steps) {
-            node.with(node.value, before: tree(node.before, without: steps), after: node.after)
-        } else {
-            node.with(node.value, before: node.before, after: tree(node.after, without: steps))
+        root = node
+    }
+
+    /// Copies `node` where something else shares it, so that a change to it reaches this map alone.
+    private static func makeUnique(_ node: inout Node) {
+        if !isKnownUniquelyReferenced(&node) {
+            node = Node(node.steps, node.value, rank: node.rank, before: node.before, after: node.after)
         }
     }
 
@@ -242,15 +274,16 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
         guard let node else {
             return (nil, nil, nil)
         }
-        if node.steps == steps {
+        switch StepOrder(of: steps, from: node.steps) {
+        case .same:
             return (node.before, node, node.after)
-        }
-        if steps.lexicographicallyPrecedes(node.steps) {
+        case .before:
             let (before, part, after) = split(node.before, around: steps)
             return (before, part, node.with(node.value, before: after, after: node.after))
+        case .after:
+            let (before, part, after) = split(node.after, around: steps)
+            return (node.with(node.value, before: node.before, after: before), part, after)
         }
-        let (before, part, after) = split(node.after, around: steps)
-        return (node.with(node.value, before: node.before, after: before), part, after)
     }
 
     /// The tree of the parts under `first` and those under `second`, which all come after them.
@@ -370,5 +403,34 @@ struct PartMap<Value: Equatable & Sendable>: Equatable {
         }
         return first.steps == second.steps && first.value == second.value
             && equal(first.before, second.before) && equal(first.after, second.after)
+    }
+}
+
+/// Where the part that some steps lead to comes from another in the order of their steps, found in one walk.
+private enum StepOrder {
+    case before
+    case same
+    case after
+
+    init(of steps: borrowing [PlaceStep], from other: borrowing [PlaceStep]) {
+        // The first step at which the two part ways decides. Most lead to fields, whose indices are quick to compare.
+        for depth in 0..<min(steps.count, other.count) {
+            if case .field(let index) = steps[depth], case .field(let otherIndex) = other[depth] {
+                guard index == otherIndex else {
+                    self = index < otherIndex ? .before : .after
+                    return
+                }
+            } else if steps[depth] != other[depth] {
+                self = steps[depth] < other[depth] ? .before : .after
+                return
+            }
+        }
+
+        // A part comes right before those inside it.
+        self = if steps.count == other.count {
+            .same
+        } else {
+            steps.count < other.count ? .before : .after
+        }
     }
 }
