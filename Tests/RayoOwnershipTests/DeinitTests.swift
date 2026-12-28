@@ -103,6 +103,33 @@ struct `A part of a temporary that a 'when' or a 'for' inspects` {
     func `stays in the value that keeps it, so nothing moves out`(body: String) throws {
         #expect(try messages(in: "func f(_ hero: Hero) {\nconsume hero\n\(body)\n}\n\(rooms)") == [])
     }
+
+    @Test(arguments: [
+        ("when (if c { a } else { b }).lamp { .lit(t) { show(t.id) } .dark {} }",
+         "E0334]: can't move 'lamp' out, since the 'deinit' of 'House' needs the whole value"),
+        ("for t in (if c { a } else { b }).torches { show(t.id) }",
+         "E0334]: can't move 'torches' out, since the 'deinit' of 'House' needs the whole value"),
+        ("when (if c { l } else { l })[0] { .lit(t) { show(t.id) } .dark {} }",
+         "E0315]: can't move an element out of an array"),
+        // One branch that lends its place is enough, and an `unsafe` block lends one too.
+        ("when (if c { a } else { makeHouse() }).lamp { .lit(t) { show(t.id) } .dark {} }",
+         "E0334]: can't move 'lamp' out, since the 'deinit' of 'House' needs the whole value"),
+        ("when (unsafe { l })[0] { .lit(t) { show(t.id) } .dark {} }",
+         "E0315]: can't move an element out of an array"),
+    ])
+    func `can't be named in a place that a branch only lends`(body: String, error: String) throws {
+        let function = """
+            func f(_ c: Bool, _ a: &House, _ b: &House, _ l: &[2 of Lamp]) {
+                show(a.torches[0].id)
+                show(b.torches[0].id)
+                when &l[0] { .lit(t) { show(t.id) } .dark {} }
+                if c {}
+                \(body)
+            }
+            """
+        let call = "let h = makeHouse()\nlet l = makeLamps()\nf(true, h, h, l)"
+        #expect(try messages(in: "\(function)\n\(rooms)", called: call) == ["error[\(error)"])
+    }
 }
 
 struct `A value that a 'deinit' may read` {
