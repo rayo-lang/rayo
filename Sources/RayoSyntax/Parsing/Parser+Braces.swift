@@ -3,7 +3,8 @@ internal import RayoSource
 
 /// Recovers from a brace that is missing or is one too many, so that it gives no error at each line after it.
 extension Parser {
-    /// Whether the current token begins a declaration before which a function that lacks a `}` ends.
+    /// Whether the current token begins a declaration before which a function that lacks a `}` ends. Where it does,
+    /// this records that such a function was found.
     mutating func isAtDeclarationInOpenFunction() -> Bool {
         // Look up only what begins a declaration, since finding the blocks' ends takes a pass of its own.
         guard let declaration = currentDeclaration(),
@@ -11,15 +12,14 @@ extension Parser {
             return false
         }
 
-        // The `}` further on that would close the function is one too many, though each brace has its pair.
-        hasUnpairedBrace = true
+        foundOpenFunction = true
         return true
     }
 
     /// Whether the current token begins a declaration before which a type that lacks a `}` ends.
     mutating func isAtDeclarationAfterOpenType() -> Bool {
-        // Most files have a pair for each brace.
-        guard hasUnpairedBrace, let declaration = currentDeclaration() else {
+        // Most files have no brace out of place.
+        guard hasMisplacedBrace, let declaration = currentDeclaration() else {
             return false
         }
         return blockEnds.declarationsAfterOpenTypes.contains(declaration)
@@ -67,7 +67,7 @@ extension Parser {
     /// `.` or an `else`, so it joins the subject's line, and a `.` would read as a member of the subject.
     mutating func findArmsWithoutBrace() {
         // The file has a `}` too many where a `{` is missing.
-        guard hasUnpairedBrace, blockEnds.strayCount > 0 else {
+        guard hasMisplacedBrace, blockEnds.strayCount > 0 else {
             return
         }
 
@@ -204,7 +204,7 @@ extension Parser {
     /// Where the current token is a `}` that would end a type before the last of its members: reports it, moves past
     /// it, and gives true.
     mutating func skipEarlyTypeEnd() -> Bool {
-        guard hasUnpairedBrace, current.isPunct(.rbrace), blockEnds.earlyEnds.contains(position) else {
+        guard hasMisplacedBrace, current.isPunct(.rbrace), blockEnds.earlyEnds.contains(position) else {
             return false
         }
         skipStrayBrace()
@@ -213,7 +213,7 @@ extension Parser {
 
     /// Whether the type whose keyword is at `keyword` has members, but lacks the `{` before them.
     mutating func isTypeWithoutBrace(at keyword: borrowing Int) -> Bool {
-        guard hasUnpairedBrace else {
+        guard hasMisplacedBrace else {
             return false
         }
         return blockEnds.typesWithoutBrace.contains(copy keyword)

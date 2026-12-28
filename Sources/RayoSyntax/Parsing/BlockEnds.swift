@@ -52,6 +52,14 @@ struct BlockEnds {
                 scan.readStatementEnd()
             }
 
+            // A `static if` or a line in the type's own column shows that the last type has ended.
+            if tokens.startsStaticIf(at: index) {
+                scan.readStaticIf()
+            }
+            if tokens.startsLine(at: index), !tokens[index].endsStatement {
+                scan.readLine(startingAt: tokens[index].location.start.column)
+            }
+
             // A member of a type, or a `self`, outside any type shows that the last type ended too early. The
             // indentation of any other function tells whether it is a method.
             if tokens.beginsMember(at: index) {
@@ -128,8 +136,8 @@ private struct BlockScan: ~Copyable {
     private var typeBody: Int?
     /// The end of the last type outside any block, where no type follows it yet.
     private var lastTypeEnd: TypeEnd?
-    /// The column of the keyword of the last type outside any block, or nil once a function that isn't indented in the
-    /// type follows it.
+    /// The column of the keyword of the last type outside any block, or nil once a line that isn't indented in the type
+    /// follows it.
     private var typeColumn: Int?
     /// Whether the last type outside any block has a body whose members, if any, are indented in it.
     private var isTypeIndented = false
@@ -158,16 +166,30 @@ private struct BlockScan: ~Copyable {
         }
     }
 
-    /// Takes in a function that starts its line at `column`. Outside any block, it is a method of the last type where
-    /// it is indented in the type, and shows that the type has ended where it isn't.
-    mutating func readFunction(startingAt column: borrowing Int) {
-        guard open.isEmpty, let typeColumn else {
+    /// Takes in a `static if`. No type holds one, so the last type outside any block has ended before it.
+    mutating func readStaticIf() {
+        if open.isEmpty {
+            header = nil
+            lastTypeEnd = nil
+        }
+    }
+
+    /// Takes in a line that starts at `column` with something other than a `}`. Outside any block, it shows that the
+    /// last type has ended where it isn't indented in the type, unless the type's header goes on in it.
+    mutating func readLine(startingAt column: borrowing Int) {
+        if case .type = header {
             return
         }
-        if column > typeColumn {
+        if open.isEmpty, column <= typeColumn ?? 0 {
+            typeColumn = nil
+        }
+    }
+
+    /// Takes in a function that starts its line at `column`. Outside any block, it is a method of the last type where
+    /// it is indented in the type, and nothing that isn't comes between them.
+    mutating func readFunction(startingAt column: borrowing Int) {
+        if open.isEmpty, column > typeColumn ?? .max {
             reopenType(isAtMember: true)
-        } else {
-            self.typeColumn = nil
         }
     }
 
@@ -175,7 +197,7 @@ private struct BlockScan: ~Copyable {
     /// functions read since are its methods. `isAtMember` says whether a member shows it, and not a `self` in one.
     mutating func reopenType(isAtMember: borrowing Bool) {
         // Only a `self` may stand in a function. A member there is misplaced, and shows nothing. Nor does a `self`
-        // below a type whose members are indented, once a function that isn't has followed it.
+        // below a type whose members are indented, once a line that isn't has followed it.
         let isBelowType = isTypeIndented && typeColumn == nil
         let isInMember = copy isAtMember ? open.isEmpty : open.first == bodies.first && !isBelowType
         guard strayCount > 0, isInMember, let end = lastTypeEnd else {
@@ -278,7 +300,7 @@ private struct BlockScan: ~Copyable {
         }
 
         // None of the functions is open any more.
-        endBlocks(from: body, before: index)
+        endBlocks(from: body, before: index, isIndented: isIndented)
         bodies.removeAll()
         declarationsInOpenFunctions.insert(copy index)
     }
@@ -292,22 +314,32 @@ private struct BlockScan: ~Copyable {
         }
 
         // No type goes on past the declaration.
-        endBlocks(from: body, before: index)
+        endBlocks(from: body, before: index, isIndented: isIndented)
         typeBody = nil
         lastTypeEnd = nil
         declarationsAfterOpenTypes.insert(copy index)
     }
 
-    /// Ends the block that opens at `opening`, and those still open in it, before the token at `index`. Each accounts
-    /// for a `{` that is never closed. Where there are fewer of those, some later `}` has no `{`.
-    private mutating func endBlocks(from opening: borrowing Int, before index: borrowing Int) {
+    /// Ends the block that opens at `opening`, and those still open in it, before the declaration at `index`.
+    /// `isIndented` says whether the declaration is indented in the first of them, or starts no line.
+    private mutating func endBlocks(
+        from opening: borrowing Int,
+        before index: borrowing Int,
+        isIndented: borrowing Bool,
+    ) {
+        // Each block accounts for a `{` that is never closed.
         let count = open.count
         leaveOpen(opening..<index)
         let endedCount = count - open.count
         let foundCount = min(endedCount, unclosedCount)
         unclosedCount -= foundCount
-        strayCount += endedCount - foundCount
-        freedCount += endedCount - foundCount
+
+        // Where there are fewer of those, some later `}` has no `{`. An indented declaration may stand in one of the
+        // blocks, which that `}` closes.
+        if !isIndented {
+            strayCount += endedCount - foundCount
+            freedCount += endedCount - foundCount
+        }
     }
 
     /// Gives up on the blocks that open among `tokens`, the first of which is never closed.
@@ -362,7 +394,7 @@ extension Span<Token> {
         return self[first].startsItem
     }
 
-    private func startsStaticIf(at index: borrowing Int) -> Bool {
+    fileprivate func startsStaticIf(at index: borrowing Int) -> Bool {
         self[index].isKeyword(.static) ? self[index + 1].isKeyword(.if) : false
     }
 
@@ -370,9 +402,13 @@ extension Span<Token> {
     /// something else comes before it in its line.
     fileprivate func declarationColumn(at index: borrowing Int) -> Int? {
         let start = declarationStart(at: index)
-        let location = self[start].location
-        let startsLine = start == 0 || self[start - 1].location.start.line < location.start.line
-        return startsLine ? location.start.column : nil
+        return startsLine(at: start) ? self[start].location.start.column : nil
+    }
+
+    /// Whether the token at `index` is the first in its line.
+    fileprivate func startsLine(at index: borrowing Int) -> Bool {
+        let previous = self[Swift.max(index - 1, 0)]
+        return index == 0 ? true : previous.location.start.line < self[index].location.start.line
     }
 
     /// Whether the token at `index` begins what only a type holds, aside from its modifiers: a `deinit`, a method that

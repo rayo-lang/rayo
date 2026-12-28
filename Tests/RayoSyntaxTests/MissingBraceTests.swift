@@ -94,6 +94,15 @@ struct `A '}' that is missing` {
         }
     }
 
+    // Only the struct in both `static if`s is seen to begin outside the function, whose braces all have their pairs.
+    @Test func `leaves the declarations after it alone, where a 'static if' in another comes first`() {
+        let match = "when e {\n        E.a { when f {\n        if c {\n        }\n    }"
+        let function = "func g() {\n    let r = \(match)\n    x = 1\n}"
+        let conditional = "static if c {\n    static if d {\n        struct S\n    }\n}"
+        let (_, diagnostics) = parseSource("\(function)\n\(conditional)\nfunc z() {}")
+        #expect(diagnostics.allSatisfy { $0.range.map { $0.start.line <= 8 } ?? false })
+    }
+
     @Test func `isn't found in a type that is closed around a member in the type's column`() {
         let source = "struct S {\n    func a() {}\nfunc b() {}\n}\nfunc c() {\n    if d {\n}\nfunc e() {}"
         #expect(errors(source) == [.unclosedBlock(found: .token("func"))])
@@ -394,6 +403,43 @@ struct `A '}' too many` {
             let diagnostics = parseSource("\(before)\(line)\nf()\n}").diagnostics
             #expect(diagnostics.map(\.code) == [expected])
             #expect(diagnostics.first?.range?.start.line == before.count(where: \.isNewline) + 1)
+        }
+    }
+
+    // No type holds a `static if`, so the functions in one below a type aren't its methods.
+    @Test(arguments: ["struct S(var x: Int)", "struct S {\n    func z() {}\n}", "enum S {\n    case a\n}"], [
+        // A `{` is missing.
+        ("static if c\n    func a() {}\n    func b() {}\n}", "{", 0),
+        ("static if c {\n    func a() {}\n} else\n    func b() {}\n    func d() {}\n}", "{", 2),
+        ("static if c\n    static if d {\n        func a() {}\n    }\n    func b() {}\n}", "{", 0),
+        // A `}` is one too many, and is found where it leaves one without a `{`.
+        ("static if c {\n    func a() {} }\n    func b() {}\n}", "}", 3),
+        ("static if c {\n    mutating func a() {} }\n    static func b() {}\n}", "}", 3),
+        ("static if c {\n    func a() { self } }\n    func b() { self }\n}", "}", 3),
+        ("static if c {\n    static if d {\n        func a() {} }\n        func b() {}\n    }\n}", "}", 5),
+    ])
+    func `is found in a 'static if' below a complete type`(
+        type: String,
+        conditional: (source: String, brace: String, line: Int),
+    ) {
+        let expected = conditional.brace == "{" ? ErrorCode.missingBlock(found: .newline) : .unmatchedBrace
+        let before = "\(type)\n\n"
+        let diagnostics = parseSource("\(before)\(conditional.source)\nfunc main() {}").diagnostics
+        #expect(diagnostics.map(\.code) == [expected])
+        #expect(diagnostics.first?.range?.start.line == before.count(where: \.isNewline) + 1 + conditional.line)
+    }
+
+    // A line in the type's column shows that the type has ended, though the line begins no declaration.
+    @Test(arguments: ["protocol P {", "extension S {", "let x = 1", "import C"])
+    func `is found below a line that isn't indented in the type above it`(line: String) {
+        for type in ["struct S(var x: Int)", "struct S {\n    func z() {}\n}"] {
+            let source = "\(type)\n\(line)\n    func a() {} \(line.hasSuffix("{") ? "}" : "")\n    func b() {}\n}"
+            let diagnostics = parseSource(source).diagnostics
+            let word = String(line.prefix { $0.isLetter })
+            #expect(diagnostics.map(\.code) == [
+                .missingDeclaration(keywords: .inFile, found: .token(word)), .unmatchedBrace,
+            ])
+            #expect(diagnostics.last?.range?.start.line == source.count(where: \.isNewline) + 1)
         }
     }
 

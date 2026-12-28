@@ -52,9 +52,16 @@ struct Parser: ~Copyable {
         return BlockEnds(file.tokens.span, closers: closers.span)
     }()
 
-    /// Whether some `{` has no `}`, or some `}` no `{` before it. Found once, at the file's first `when` or type body,
-    /// in place of `blockEnds`, which takes longer to find.
-    lazy var hasUnpairedBrace = {
+    /// Whether a brace is known to be missing or one too many. Asked before `blockEnds`, which takes longer to find.
+    var hasMisplacedBrace: Bool {
+        mutating get { foundOpenFunction ? true : hasUnpairedBrace }
+    }
+
+    /// Whether some function so far was found to lack its `}`. A later `}` is one too many where each brace has a pair.
+    var foundOpenFunction = false
+
+    /// Whether some `{` has no `}`, or some `}` no `{` before it. Found once, at the file's first `when` or type body.
+    private lazy var hasUnpairedBrace = {
         let tokens = file.tokens.span
         var depth = 0
         for index in tokens.indices where depth >= 0 {
