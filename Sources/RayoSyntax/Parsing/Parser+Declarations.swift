@@ -94,7 +94,7 @@ extension Parser {
     }
 
     /// `'{' item* '}'`: a branch of a `static if` at a file's top level, a level deeper than the items around it. Adds
-    /// its items to `itemsRead` too, whether or not the branch ends as it should.
+    /// its items to `itemsRead` too.
     private mutating func parseFileBranch(
         recordingIn itemsRead: inout [FileItem],
     ) throws(ParseFailure) -> [FileItem] {

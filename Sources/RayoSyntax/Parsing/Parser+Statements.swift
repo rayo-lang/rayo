@@ -124,7 +124,7 @@ extension Parser {
 
     /// An expression, or an assignment to one.
     private mutating func parseExpressionStatement() throws(ParseFailure) -> StmtKind {
-        // A keyword that starts no expression starts no statement either, so its block may lack a `}`.
+        // The keywords that start other statements are read already, so one that starts no expression is out of place.
         if case .keyword(let keyword) = current.kind, !keyword.startsExpression {
             throw fail(ErrorCode.missingStatement)
         }
