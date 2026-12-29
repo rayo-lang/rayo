@@ -8,10 +8,7 @@ bb0:
   %0 @2:5-2:6 = operand 1 @2:9-2:10
   declare %1
   %1 @3:5-3:6 = operand 2 @3:9-3:10
-  fork_on_other_targets reading %0 %1; other: same; other: same; end: goto bb1
   _ = call "std.print(_: Int)"(read %0 @8:11-8:12) @8:5-8:13
-  goto bb1
-bb1:
   return
 }
 

@@ -142,7 +142,18 @@ func store<T>(_ value: &T, into w: mutable &Writer) {
 }
 ```
 
-**The branch a `static if` doesn't take is parsed but not type-checked**, so it can mention symbols that only exist on another platform. Conditions must be `const`.
+**A `static if` generates code, so a branch that it doesn't take is no part of the program.** The compiler checks each build as the program with the taken branch in place of the `static if`, or with nothing there where no branch is taken. So a branch that isn't taken can mention symbols that only exist on another platform, and nothing in it affects the code around it. A value that only such a branch reads is unused in that build ([05](../05-protocols-generics-and-closures/functions-and-closures.md#unused-values)):
+
+```rayo
+func endFrame(_ frame: &Frame) {
+    let summary = frame.summary()                               // error, except on Linux: no code reads 'summary'
+    static if target.platform == .linux { print(summary) }
+}
+```
+
+The function can compute the summary inside the branch instead, or drop it with `_ = summary`.
+
+**A mistake in the `static if` itself is an error whichever branch it takes.** Every branch is parsed, so a syntax error in any of them is reported. Every condition of its `else static if` chain is tested, so a misspelled platform in any of them is reported too. Conditions must be `const`.
 
 **At the top level, `static if` can include or exclude declarations and whole `import` and `import(c)` statements.** A condition that guards an import reads only these, so which modules a file imports never depends on what an import provides or on the module's own declarations:
 

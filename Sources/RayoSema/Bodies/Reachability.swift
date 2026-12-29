@@ -123,10 +123,11 @@ final class Reachability {
     private func takenStatements(of staticIf: StaticIf<Block>) -> [Stmt]? {
         // The body's checker reports a condition that fails, so reachability, which only follows the body's runs,
         // reports nothing.
-        guard let branches = try? target.branches(of: staticIf) else {
+        do {
+            return try target.takenBranch(of: staticIf)?.statements ?? []
+        } catch {
             return nil
         }
-        return branches.taken?.statements ?? []
     }
 
     /// Whether a `break` in `block`, outside any loop nested in it, leaves the loop the block belongs to.

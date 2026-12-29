@@ -1,8 +1,4 @@
-import RayoIR
-import RayoLoweringTestSupport
-import RayoSema
 import RayoSemaTestSupport
-import SnapshotTesting
 import Testing
 
 @Suite("Lowering statements")
@@ -28,8 +24,7 @@ struct StatementLoweringTests {
         try expectLowering(ofMain: body, toMatch: "several-bindings", seeing: standInPrelude)
     }
 
-    @Test func `a 'static if' marks each local its untaken branches read, before the statements of the taken one`()
-        throws {
+    @Test func `a 'static if' lowers to the statements of the taken branch alone`() throws {
         // No target meets the condition, so the snapshot is the same on every host.
         let body = """
             let x = 1
@@ -41,26 +36,7 @@ struct StatementLoweringTests {
                 print(x)
             }
             """
-        try expectLowering(ofMain: body, toMatch: "other-target-reads", seeing: standInPrelude)
-    }
-
-    // Linux takes the branch, and Windows none, as the target does.
-    @Test func `a 'static if' marks where the other platforms' runs part, and where each jump of theirs goes`() throws {
-        let source = """
-            struct Item(var n: Int) { deinit {} }
-            func main() {
-                var item = Item(n: 3)
-                while true {
-                    static if target.platform == .linux {
-                        if true { break }
-                        item.n = 4
-                        return
-                    }
-                }
-            }
-            """
-        let program = try lowered(source, for: Target(platform: .macOS, architecture: .arm64))
-        Snapshot("other-target-fork.ir").expect(IRPrinter.text(of: program))
+        try expectLowering(ofMain: body, toMatch: "static-if", seeing: standInPrelude)
     }
 
     @Test func `an assignment stores its value in the local`() throws {

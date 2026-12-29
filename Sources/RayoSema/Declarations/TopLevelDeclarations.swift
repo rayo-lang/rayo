@@ -48,11 +48,12 @@ struct TopLevelDeclarations {
 
             // A `static if` keeps the branch the target takes, and one with a condition that fails keeps none.
             case .staticIf(let staticIf):
-                guard let branches = target.branches(of: staticIf, reporting: errors) else {
+                do {
+                    keep(try target.takenBranch(of: staticIf) ?? [], for: target, reporting: errors)
+                } catch {
+                    error.report(to: errors)
                     leaveUnresolved([item])
-                    continue
                 }
-                keep(branches.taken ?? [], for: target, reporting: errors)
 
             // One that failed to parse doesn't say which branch the target takes.
             case .failedStaticIf:
