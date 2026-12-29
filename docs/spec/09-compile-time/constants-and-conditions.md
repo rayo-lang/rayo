@@ -142,7 +142,20 @@ func store<T>(_ value: &T, into w: mutable &Writer) {
 }
 ```
 
-**The branch a `static if` doesn't take is parsed but not type-checked**, so it can mention symbols that only exist on another platform. Conditions must be `const`.
+**A `static if` generates code, so a branch that it doesn't take is no part of the program.** The compiler checks each build as the program with the taken branch in place of the `static if`, or with nothing there where no branch is taken. So a branch that isn't taken can mention symbols that only exist on another platform, and nothing in it affects the code around it. A value that only such a branch reads is unused in that build ([05](../05-protocols-generics-and-closures/functions-and-closures.md#unused-values)):
+
+```rayo
+func endFrame(_ frame: &Frame) {
+    let summary = frame.summary()                               // error, except on Linux: no code reads 'summary'
+    static if target.platform == .linux { print(summary) }
+}
+```
+
+The function can compute the summary inside the branch instead, or drop it with `_ = summary`.
+
+**In a function's body, a `static if` is still a statement, and its branch is a block.** So a name that the branch declares ends with it. A `static if` gives no value, whether as a body's single expression or as the last statement of a block.
+
+**A mistake in the `static if` itself is an error whichever branch it takes.** Every branch is parsed, so a syntax error in any of them is reported. Every condition of its `else static if` chain is tested, so a misspelled platform in any of them is reported too. Conditions must be `const`.
 
 **At the top level, `static if` can include or exclude declarations and whole `import` and `import(c)` statements.** A condition that guards an import reads only these, so which modules a file imports never depends on what an import provides or on the module's own declarations:
 
@@ -152,7 +165,7 @@ func store<T>(_ value: &T, into w: mutable &Writer) {
 
 No `import` goes inside a `static for`, at any depth.
 
-**In generic code, a branch is checked only for the instantiations whose condition holds** ([05](../05-protocols-generics-and-closures/protocols-and-generics.md#checking-generic-code)). That lets `store` call `w.bytes(of:)`, which accepts only a padding-free `Pod` type ([04](../04-types/data-layout.md#plain-data-pod-and-bit-casts)). `T.isPaddingFree` is a reflection query ([What reflection can read](reflection.md#what-reflection-can-read)).
+**In generic code, each instantiation takes its own branches**, and a branch is checked only for the instantiations whose condition holds ([05](../05-protocols-generics-and-closures/protocols-and-generics.md#checking-generic-code)). That lets `store` call `w.bytes(of:)`, which accepts only a padding-free `Pod` type ([04](../04-types/data-layout.md#plain-data-pod-and-bit-casts)). `T.isPaddingFree` is a reflection query ([What reflection can read](reflection.md#what-reflection-can-read)). A value is unused in an instantiation where only a branch that it doesn't take reads the value, as in a build.
 
 **`static error("…")` refuses an instantiation or a build.** It turns a branch that must not be instantiated or built into a compile error with that message, as the complete serializer does ([Static reflection](reflection.md#static-reflection)). It stands where a statement, a member, a field or a top-level declaration can, as the `sse4` check above does at the top level.
 

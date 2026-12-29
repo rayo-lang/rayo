@@ -95,8 +95,18 @@ final class NameScopes {
             return selfOutsideMethod(at: copy range)
         }
 
-        // Find any other name in the levels that the use picks.
-        let found = match(for: name, use: use)
+        // Find any other name in the levels that the use picks. A level is searched only where the levels before it
+        // lack the name, since most names a body uses are its own locals.
+        let inScope = entries[name].map { NameMatch.inScope($0) }
+        let found = switch use {
+        // A call skips what can't be called, and no local or field can be, so a function or a type wins even over a
+        // local whose declaration failed.
+        case .call:
+            functionMatch(for: name) ?? inScope ?? instanceField(named: name)
+        // Any other use finds the nearest declaration, whatever its kind.
+        case .ordinary:
+            ordinaryMatch(for: name)
+        }
 
         // Where nothing else has the name, it may be an instance member that the use can't have.
         let unusable = found == nil ? unusableMember(named: name, for: use) : nil
@@ -110,47 +120,6 @@ final class NameScopes {
             errors.taint()
         }
         return match
-    }
-
-    /// The part of a local that a bare `name` stands for where `use` uses it, without reporting or tainting: the local
-    /// it names, the field of `self` it names, or the whole of `self` for a method called on it. Gives nil where the
-    /// name reaches no local.
-    func localPart(namedBy name: String, for use: NameUse) -> LocalPart? {
-        switch match(for: name, use: use) {
-        case .inScope(.local(let local))?:
-            LocalPart(local: local)
-        case .instanceField(let selfParameter, _, let field)?:
-            LocalPart(local: selfParameter, fields: [field.name])
-        // The call may choose a method where one is among the functions.
-        case .functions(let candidates)? where candidates.functions.contains { $0.namespace.receiver != nil }:
-            selfParameter.map { LocalPart(local: $0) }
-        // The declaration that failed may have been a member's.
-        case .failed?:
-            selfParameter.map { LocalPart(local: $0) }
-        case .inScope(.failed)?,
-            .functions?,
-            .method?,
-            .type?,
-            .addressBuiltin?,
-            nil:
-            nil
-        }
-    }
-
-    /// What `name` finds in the levels that `use` picks, or nil where none of them has it. A level is searched only
-    /// where the levels before it lack the name, since most names a body uses are its own locals.
-    private func match(for name: String, use: NameUse) -> NameMatch? {
-        switch use {
-        // A call skips what can't be called, and no local or field can be, so a function or a type wins even over a
-        // local whose declaration failed.
-        case .call:
-            functionMatch(for: name)
-                ?? entries[name].map { NameMatch.inScope($0) }
-                ?? instanceField(named: name)
-        // Any other use finds the nearest declaration, whatever its kind.
-        case .ordinary:
-            ordinaryMatch(for: name)
-        }
     }
 
     /// What a use of `name` other than a call finds. A local or parameter shadows the fields of `self`, which shadow

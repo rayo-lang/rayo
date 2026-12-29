@@ -34,44 +34,6 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == ["2:9: error[E0308]: the value assigned to 'k' is never read"])
     }
 
-    @Test func `a value that another target reads counts as read, and it may assign the value first`() throws {
-        // Whichever branch the host compiles, only one of the two reads the value.
-        let read = """
-            func main() {
-                let k = 1
-                static if target.platform == .macOS {
-                } else {
-                    show(k)
-                }
-            }
-            """
-        #expect(try errors(in: read) == [])
-
-        let unassigned = """
-            func main() {
-                var k: Int
-                static if target.platform == .macOS {
-                } else {
-                    k = 1
-                    show(k)
-                }
-            }
-            """
-        #expect(try errors(in: unassigned) == [])
-    }
-
-    @Test func `a loop's name in another target's branch reads no local of the same name around the branch`() throws {
-        let source = """
-            func main() {
-                let i = 1
-                static if target.platform == .macOS && target.platform == .linux {
-                    for i in 0..<3 where i > 1 { show(i) }
-                }
-            }
-            """
-        #expect(try errors(in: source) == ["2:9: error[E0308]: the value assigned to 'i' is never read"])
-    }
-
     @Test
     func `a value that an assignment overwrites before any code reads it is reported, and the new one isn't`() throws {
         let source = """

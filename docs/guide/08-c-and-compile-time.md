@@ -293,7 +293,7 @@ func endFrame(_ game: &Game) {
 
 **`static if` keeps or drops code at compile time, by a condition that must be `const`** ([09](../spec/09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation)).
 
-**The branch it doesn't take is parsed, but never type-checked.** So that branch can name what exists only on another platform, or only in some builds.
+**The branch it doesn't take is parsed, but is no part of the program.** So that branch can name what exists only on another platform, or only in some builds. A value that only that branch reads is unused in every other build, so compute it inside the branch.
 
 **At the top level, `static if` can keep or drop declarations, and whole imports.** A condition that guards an import reads only literals, `target` and the `const`s of modules imported outside any `static if`. So which modules a file imports never depends on what an import provides.
 

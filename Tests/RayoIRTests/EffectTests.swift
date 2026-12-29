@@ -182,14 +182,11 @@ private let statementEffects = [
         fromEnd: 2,
         effects: ["declare %0"],
     ),
-    // No target is both, so the `else` branch is the one taken, and the other marks what it reads.
+    // The inner loop's header is block 4.
     StatementEffects(
-        testDescription: "a read on another target marks its local, and nothing more",
-        main: """
-            let x = 1
-            static if target.platform == .macOS && target.platform == .linux { _ = x } else { _ = x }
-            """,
-        fromEnd: 1,
+        testDescription: "a loop that never ends keeps the array that a loop around it holds in use, and reads nothing",
+        main: "for _ in [1, 2] { while true {} }",
+        block: 4,
         effects: ["keep_in_use %0 as read"],
     ),
     // A loop's first pass is block 1, and the code after the loop block 3.

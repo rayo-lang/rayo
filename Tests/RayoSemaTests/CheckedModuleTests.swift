@@ -12,12 +12,11 @@ private func expectChecking(
     of source: String,
     toMatch name: String,
     seeing prelude: ParsedFile = emptyPrelude,
-    for target: Target = .host,
     sourceLocation: Testing.SourceLocation = #_sourceLocation,
 ) throws {
     let (file, syntaxErrors) = parseSource(source)
     try #require(syntaxErrors.isEmpty, "\(syntaxErrors)", sourceLocation: sourceLocation)
-    let (program, checkErrors) = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: target)
+    let (program, checkErrors) = Checker.check(.init([file]), seeing: .init([prelude], named: .std), for: .host)
     try #require(checkErrors.isEmpty, "\(checkErrors)", sourceLocation: sourceLocation)
     let executable = program.withoutUnreachedFunctions()
     Snapshot("\(name).checked").expect(CheckedPrinter.text(of: executable), sourceLocation: sourceLocation)
@@ -296,7 +295,7 @@ struct CheckedModuleTests {
             """, toMatch: "counts", seeing: standInPrelude)
     }
 
-    @Test func `a 'static if' holds the taken branch's statements, beside the locals that the others read`() throws {
+    @Test func `a 'static if' gives the taken branch as a scope, and nothing of the others`() throws {
         // No target meets the condition, so the snapshot is the same on every host.
         let source = """
             func main() {
@@ -311,29 +310,6 @@ struct CheckedModuleTests {
             }
             """
         try expectChecking(of: source, toMatch: "static-if", seeing: standInPrelude)
-    }
-
-    // Linux takes the first branch in place of the target's, and Windows takes none.
-    @Test func `a 'static if' holds the steps that each other platform's run takes`() throws {
-        let source = """
-            struct Pair(var a: Int, var b: [2 of Int])
-            func main() {
-                var pair = Pair(a: 1, b: [2, 3])
-                let i: UInt = 1
-                while true {
-                    static if target.platform == .linux {
-                        if pair.a == 1 { break }
-                        while pair.a == 2 { pair.b[i] = 5 }
-                        pair.b[1] = 4
-                        return
-                    } else static if target.platform == .macOS {
-                        pair.a = 6
-                    }
-                }
-            }
-            """
-        let target = Target(platform: .macOS, architecture: .arm64)
-        try expectChecking(of: source, toMatch: "static-if-steps", for: target)
     }
 
     @Test func `an 'unsafe' block that is a statement is a scope, which ends before the statements after it`() throws {

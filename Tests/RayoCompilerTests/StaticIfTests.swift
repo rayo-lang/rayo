@@ -5,23 +5,150 @@ import RayoSema
 
 struct StaticIfTests {
     @Test(arguments: targets)
-    func `a local or a parameter that only one platform's branch reads is read on every target`(target: Target) {
+    func `a value that only one platform's branch reads is unread on the others`(target: Target) {
+        let source = mainSource("""
+            let x = 1
+            static if target.platform == .windows {
+            } else static if target.platform == .linux {
+                print(x)
+            }
+            """)
+        #expect(errors(source, for: target) == (target.platform == .linux ? [] : [.unreadValue(name: "x")]))
+    }
+
+    @Test(arguments: targets)
+    func `a value that only one platform reads through a pointer is unread on the others`(target: Target) {
+        // Linux alone points q at n, and reads the 5 through it.
+        let source = mainSource("""
+            var o = 3
+            var n = 0
+            var q = unsafe ptr(to: mutable o)
+            print(n)
+            print(unsafe q.pointee)
+            static if target.platform == .linux { q = unsafe ptr(to: mutable n) }
+            n = 5
+            static if target.platform == .linux {
+                print(unsafe q.pointee)
+                n = 8
+                print(n)
+            }
+            n = 6
+            print(n)
+            print(unsafe q.pointee)
+            """)
+        #expect(errors(source, for: target) == (target.platform == .linux ? [] : [.unreadValue(name: "n")]))
+    }
+
+    @Test(arguments: targets, [Target.Platform.macOS, .linux, .windows])
+    func `a value is read through a pointer only where the branch that takes its address is the target's`(
+        target: Target,
+        platform: Target.Platform,
+    ) {
+        let source = mainSource("""
+            var n = 0
+            var q = 5
+            var p = unsafe ptr(to: mutable q)
+            print(unsafe p.pointee)
+            static if target.platform == .\(platform.rawValue) {
+                p = unsafe ptr(to: mutable n)
+            }
+            n = 1
+            print(unsafe p.pointee)
+            """)
+        let unread = [ErrorCode.unreadValue(name: "n"), .unreadValue(name: "n")]
+        #expect(errors(source, for: target) == (target.platform == platform ? [] : unread))
+    }
+
+    @Test(arguments: targets)
+    func `a place may change once only another platform's branch uses a name for it`(target: Target) {
+        let source = mainSource("""
+            var n = 1
+            ref let r = &n
+            print(r)
+            n = 2
+            static if target.platform == .windows { print(r) }
+            print(n)
+            """)
+        let borrowed = ErrorCode.changedWhileBorrowed(name: "n", borrowed: "n")
+        #expect(errors(source, for: target) == (target.platform == .windows ? [borrowed] : []))
+    }
+
+    @Test(arguments: targets)
+    func `a guard uses a name only where the target takes the branch that does`(target: Target) {
         let source = """
-            func show(_ n: Int) {
-                static if target.platform == .windows {
-                    print(n)
+            enum E { case a(Int), b }
+            func main() {
+                let e = E.a(1)
+                when &e {
+                    .a(n) where unsafe {
+                        static if target.platform == .windows { print(n) }
+                        true
+                    } {}
+                    else {}
                 }
             }
+            """
+        #expect(errors(source, for: target) == (target.platform == .windows ? [] : [.unreadValue(name: "n")]))
+    }
+
+    // A name that the guard alone uses needs no read in the body, and one that the body uses does.
+    @Test(arguments: targets.filter { $0.platform != .windows }, [
+        "unsafe { static if target.platform == .windows { print(n) }\ntrue } { print(n) }",
+        "n > 0 { static if target.platform == .windows { print(n) } }",
+    ])
+    func `a name that only another platform's branch uses beside a guard is no error`(target: Target, arm: String) {
+        let source = """
+            enum E { case a(Int), b }
             func main() {
-                let x = 1
-                static if target.platform == .linux {
-                } else static if target.platform == .macOS {
-                    print(x)
+                let e = E.a(1)
+                when &e {
+                    .a(n) where \(arm)
+                    else {}
                 }
-                show(2)
             }
             """
         #expect(errors(source, for: target) == [])
+    }
+
+    // Each branch could change what a rule finds in the code around it: by what it reads, assigns, borrows, moves and
+    // declares, or by where it leaves.
+    @Test(arguments: targets, [
+        "print(n)",
+        "n = 3",
+        "n += 3",
+        "n = 3\nprint(n)",
+        "if c { n = 3 }",
+        "return",
+        "if c { return }",
+        "break",
+        "if c { continue }",
+        "while c { n = 3\nbreak }",
+        "for n in 0..<3 { print(n) }",
+        "when &e { .a(n) where n > 1 { print(n) } else { n = 4 } }",
+        "unsafe { let n = 4\nprint(n) }",
+        "print(r)",
+        "item = Item(n: 3)",
+        "item.n = 3",
+        "_ = consume item",
+        "unsafe { p.pointee = 3 }",
+        "p = unsafe ptr(to: mutable n)",
+        "undeclared(n)",
+        "static if target.platform == .linux { print(n) } else { return }",
+    ])
+    func `a build is judged as the program with the taken branch in place of the 'static if'`(
+        target: Target,
+        branch: String,
+    ) {
+        // The program itself has only the errors of the two values that it stores over unread.
+        #expect(errors(loopSource(""), for: target) == [.unreadValue(name: "n"), .unreadValue(name: "item.n")])
+
+        let isWindows = target.platform == .windows
+        for (staticIf, taken) in [
+            ("static if target.platform == .windows {\n\(branch)\n}", isWindows ? branch : ""),
+            ("static if target.platform != .windows {\nn = 7\n} else {\n\(branch)\n}", isWindows ? branch : "n = 7"),
+        ] {
+            #expect(errors(loopSource(staticIf), for: target) == errors(loopSource(taken), for: target), "\(staticIf)")
+        }
     }
 
     @Test(arguments: targets)
@@ -36,66 +163,6 @@ struct StaticIfTests {
             }
             """)
         #expect(errors(source, for: target) == [.unreadValue(name: "x")])
-    }
-
-    @Test
-    func `the place an untaken branch assigns isn't read, but a compound assignment's place and an index are`() {
-        let source = mainSource("""
-            var assigned = 1
-            var added = 1
-            var array = [1, 2]
-            let index: UInt = 0
-            static if target.platform == .windows {
-                assigned = 2
-                added += 1
-                array[index] = 3
-            }
-            """)
-        #expect(errors(source, for: targets[0]) == [.unreadValue(name: "assigned"), .unreadValue(name: "array")])
-    }
-
-    @Test
-    func `a name an untaken branch declares is its own local after the declaration, the outer one before`() {
-        let declaredFirst = mainSource("""
-            let y = 3
-            static if target.platform == .windows {
-                let y = 4
-                if true {
-                    print(y)
-                }
-            }
-            """)
-        #expect(errors(declaredFirst, for: targets[0]) == [.unreadValue(name: "y")])
-
-        let readFirst = mainSource("""
-            let y = 3
-            static if target.platform == .windows {
-                print(y)
-                let y = 4
-                print(y)
-            }
-            """)
-        #expect(errors(readFirst, for: targets[0]) == [])
-    }
-
-    @Test(arguments: targets, [
-        (store: "hp = 1", use: "print(hp)"),
-        (store: "hp = 1", use: "print(self.hp)"),
-        (store: "hits = [1, 2]", use: "print(hits[0])"),
-        (store: "hits = [1, 2]", use: "print(self.hits[0])"),
-        (store: "hp = 1", use: "show()"),
-        (store: "hp = 1", use: "self.show()"),
-    ])
-    func `a member of 'self' that one platform's branch uses reads it on every target, bare or after 'self.'`(
-        target: Target,
-        code: (store: String, use: String),
-    ) {
-        let source = boxSource("""
-            \(code.store)
-            static if target.platform == .windows { \(code.use) }
-            self = Box(hp: 3, hits: [3, 4])
-            """)
-        #expect(errors(source, for: target) == [])
     }
 
     @Test(arguments: targets, [
@@ -117,20 +184,6 @@ struct StaticIfTests {
     }
 
     @Test(arguments: targets)
-    func `a method that a branch calls under the name of the branch's own local uses 'self'`(target: Target) {
-        let source = boxSource("""
-            hp = 1
-            static if target.platform == .windows {
-                let show = 4
-                print(show)
-                show()
-            }
-            hp = 2
-            """)
-        #expect(errors(source, for: target) == [])
-    }
-
-    @Test(arguments: targets)
     func `a function that a branch calls under the name of a local around it is no use of the local`(target: Target) {
         let source = """
             func show() {}
@@ -140,31 +193,6 @@ struct StaticIfTests {
             }
             """
         #expect(errors(source, for: target) == [.unreadValue(name: "show")])
-    }
-
-    @Test(arguments: targets, ["bad()", "self.bad()"])
-    func `a method whose declaration failed may use 'self', so a branch's call of it reports nothing more`(
-        target: Target,
-        call: String,
-    ) {
-        let source = """
-            struct Box(var hp: Int) {
-                func bad(_ x: Missing) {}
-                mutating func change() {
-                    hp = 1
-                    static if target.platform == .windows { \(call) }
-                    hp = 2
-                }
-            }
-            func main() {
-                var box = Box(hp: 0)
-                box.change()
-                print(box.hp)
-            }
-            """
-        let reported = errors(source, for: target)
-        #expect(!reported.isEmpty)
-        #expect(!reported.contains(.unreadValue(name: "self.hp")))
     }
 
     @Test(arguments: targets)
@@ -267,55 +295,6 @@ struct StaticIfTests {
         #expect(errors(source, for: target) == [.unreadValue(name: code.place)])
     }
 
-    @Test(arguments: targets, [
-        "while c { break }",
-        "while c { if c { continue } }",
-        "for i in 0..<3 { if i > 1 { break } }",
-        "for i in 0..<3 where (if c { break } else { true }) { print(i) }",
-        "while c { for i in 0..<3 { print(i) }\nbreak }",
-    ])
-    func `a jump inside a branch's own loop leaves the assignment after the loop to run`(
-        target: Target,
-        loop: String,
-    ) {
-        let source = """
-            func change(_ n: mutable &Int, _ c: Bool) {
-                n = 1
-                static if target.platform == .windows {
-                    \(loop)
-                    n = 3
-                } else {
-                    _ = c
-                    n = 2
-                }
-            }
-            func main() {
-                var n = 0
-                change(mutable n, true)
-                print(n)
-            }
-            """
-        #expect(errors(source, for: target) == [.unreadValue(name: "n")])
-    }
-
-    @Test(arguments: targets)
-    func `a value that ends with the function is never read where a branch returns before it assigns`(target: Target) {
-        let source = """
-            func change(_ c: Bool) {
-                var n = 1
-                static if target.platform == .windows {
-                    if c { return }
-                    n = 3
-                } else {
-                    n = 2
-                }
-                print(n)
-            }
-            func main() { change(true) }
-            """
-        #expect(errors(source, for: target) == [.unreadValue(name: "n")])
-    }
-
     @Test(arguments: targets, ["break", "continue", "return"])
     func `a value that ends with a loop's pass is never read where a branch leaves the pass before it assigns`(
         target: Target,
@@ -337,27 +316,6 @@ struct StaticIfTests {
             func main() { change(true) }
             """
         #expect(errors(source, for: target) == [.unreadValue(name: "n")])
-    }
-
-    @Test(arguments: targets)
-    func `a struct that ends with the function is never read where a branch returns, though it has a 'deinit'`(
-        target: Target,
-    ) {
-        let source = """
-            struct Item(var n: Int) { deinit { print(n) } }
-            func change(_ c: Bool) {
-                var item = Item(n: 1)
-                static if target.platform == .windows {
-                    if c { return }
-                    item = Item(n: 3)
-                } else {
-                    item = Item(n: 2)
-                }
-                print(item.n)
-            }
-            func main() { change(true) }
-            """
-        #expect(errors(source, for: target) == [.unreadValue(name: "item")])
     }
 
     @Test(arguments: targets)
@@ -433,36 +391,6 @@ struct StaticIfTests {
         #expect(errors(source, for: target) == [])
     }
 
-    @Test(arguments: [
-        (assignment: "s.pointee = 2", unread: ["s"]),
-        // The struct has no such field, so what the assignment means is an error for the other platform to report.
-        (assignment: "s.missing = 2", unread: []),
-    ])
-    func `a struct's field that an untaken branch assigns isn't read, whatever its name`(
-        code: (assignment: String, unread: [String]),
-    ) {
-        let source = """
-            struct Cell(var pointee: Int)
-            func main() {
-                var s = Cell(pointee: 1)
-                static if target.platform == .windows { \(code.assignment) }
-            }
-            """
-        #expect(errors(source, for: targets[0]) == code.unread.map { .unreadValue(name: $0) })
-    }
-
-    @Test(arguments: ["p.pointee = 2", "p[0] = 2"])
-    func `a pointer that an untaken branch assigns through is read`(assignment: String) {
-        let source = mainSource("""
-            var x = 1
-            let p = unsafe ptr(to: mutable x)
-            static if target.platform == .windows {
-                unsafe { \(assignment) }
-            }
-            """)
-        #expect(errors(source, for: targets[0]) == [])
-    }
-
     @Test func `an untaken branch's read is no use of the value, so the local needs none there`() {
         let source = mainSource("""
             let x: Int
@@ -481,6 +409,39 @@ struct StaticIfTests {
 /// The source of a program whose `main` runs `body`.
 private func mainSource(_ body: String) -> String {
     "func main() {\n\(body)\n}"
+}
+
+/// The source of a program that runs `body` in a loop, where each value that the pass stores before `body` is one that
+/// `body` may read, replace or leave with, before the pass stores over it. The body may read `c` and `e`.
+private func loopSource(_ body: String) -> String {
+    """
+    enum E { case a(Int), b }
+    struct Item(var n: Int) { deinit { print(n) } }
+    func run(_ c: Bool, _ e: &E) {
+        when &e { .a(x) { print(x) } .b {} }
+        var n = 0
+        var k = 0
+        var m = 0
+        var item = Item(n: 0)
+        var p = unsafe ptr(to: mutable m)
+        print(n + item.n)
+        while c {
+            ref let r = &k
+            print(r)
+            k = 1
+            n = 1
+            item.n = 1
+    \(body)
+            n = 2
+            item.n = 2
+            print(unsafe p.pointee + n + k)
+        }
+    }
+    func main() {
+        let e = E.a(1)
+        run(true, e)
+    }
+    """
 }
 
 /// The source of a program that runs `body` as a method that may change its `self`, whose fields `main` reads after.

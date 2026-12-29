@@ -22,16 +22,16 @@ struct NamedPlace: Equatable {
     var isOnlyFound = false
 }
 
-/// What code does with the names in scope around it, found from its syntax alone, so that code which no check reaches
-/// on this target still counts. What each name stands for is left to a lookup.
+/// What a guard or an arm's body does with the names in scope around it, found from its syntax alone, since a match
+/// binds its names before it checks the code. What each name stands for is left to a lookup.
 ///
 /// A name that the code declares names its own local from its declaration to the end of the block that declares it, so
 /// its uses there are of nothing around the code.
 struct NameUses {
     /// The steps that a run may take through the code, in order.
     private(set) var steps: [RunStep<NamedPlace>] = []
-    /// The target whose runs the steps are of, or nil for a run on any target.
-    private let target: Target?
+    /// The target whose branch of a `static if` the code holds.
+    private let target: Target
 
     /// The names that the code uses.
     var names: Set<String> {
@@ -50,15 +50,14 @@ struct NameUses {
         return names
     }
 
-    /// What `branch` does where it runs on `target`, or on any target where that is nil.
-    init(of branch: borrowing Block, on target: consuming Target? = nil) {
+    init(of guardCondition: borrowing Expr, for target: consuming Target) {
         self.target = target
-        add(copy branch, hiding: [])
+        add(copy guardCondition, hiding: [])
     }
 
-    init(of condition: borrowing Expr) {
-        target = nil
-        add(copy condition, hiding: [])
+    init(of body: borrowing Block, for target: consuming Target) {
+        self.target = target
+        add(copy body, hiding: [])
     }
 
     /// The steps that `add` adds, which the code after doesn't always take.
@@ -111,8 +110,12 @@ private extension NameUses {
                 steps.append(assignment == .assign ? .assign(place, at: range) : .read(place, at: range))
             }
 
+        // The branch taken is all that the code holds of a `static if`. The body's checker reports a condition that
+        // fails.
         case .staticIf(let staticIf):
-            addTaken(staticIf, hiding: hidden)
+            if let taken = try? target.takenBranch(of: staticIf) {
+                add(taken, hiding: hidden)
+            }
         case .forStmt(let loop):
             add(loop, hiding: hidden)
         case .whileStmt(let condition, let body):
@@ -135,19 +138,6 @@ private extension NameUses {
             for child in statement.children {
                 add(child, hiding: hidden)
             }
-        }
-    }
-
-    /// Adds what the branch of `staticIf` that the target takes does, or any branch where no target is given or a
-    /// condition can't be tested. The conditions read the target, and never a local.
-    mutating func addTaken(_ staticIf: StaticIf<Block>, hiding hidden: Set<String>) {
-        guard let target, let branches = try? target.branches(of: staticIf) else {
-            let ways = staticIf.branches.map { branch in gathering { $0.add(branch, hiding: hidden) } }
-            steps.append(.choice(ways + [[]]))
-            return
-        }
-        if let taken = branches.taken {
-            add(taken, hiding: hidden)
         }
     }
 

@@ -152,7 +152,7 @@ func bad<T: Copyable>(_ xs: &[T]) -> T { xs[0] }                          // err
 - a static closure;
 - a reflective projection: `value[f]`, `value[fields:]` or `value[case:]`.
 
-**The checks that run on the expanded body are those of moves, initialization, borrows, dependencies, the places that place properties hand out, and `self.init` calls.** So a move in a `static for` body moves once per element ([09](../09-compile-time/reflection.md#static-reflection)).
+**The checks that run on the expanded body are those of moves, initialization, borrows, dependencies, the places that place properties hand out, and `self.init` calls.** So a move in a `static for` body moves once per element ([09](../09-compile-time/reflection.md#static-reflection)). Where the body holds a `static if`, the check for unused values runs on the expanded body too, since only the branch taken can read one ([09](../09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation)).
 
 ## Type parameters stand for sized types
 
