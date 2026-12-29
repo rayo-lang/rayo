@@ -141,7 +141,7 @@ struct Parser: ~Copyable {
             // The lexer already reported this error.
             break
         case .unexpected(let character):
-            reportError(.unexpectedCharacter(character: character))
+            reportError(.unexpectedCharacter(character: SourceCharacter(character)))
         case .newline:
             reportError(error(.newline))
         case .eof:

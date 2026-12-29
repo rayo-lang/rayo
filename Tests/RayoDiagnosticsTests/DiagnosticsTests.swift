@@ -158,6 +158,27 @@ struct ErrorCodeTests {
         #expect(found.description == text)
     }
 
+    @Test(arguments: [
+        ("$" as SourceCharacter, "'$'"), ("é", "'é'"), ("猫", "'猫'"), ("🐈", "'🐈'"), ("’", "'’'"),
+        ("\u{2801}", "'\u{2801}'"),
+        // Spaces and line breaks.
+        ("\u{A0}", "U+00A0"), ("\u{3000}", "U+3000"), ("\u{2028}", "U+2028"), ("\u{2029}", "U+2029"),
+        // Control characters, a DEL among them.
+        ("\0", "U+0000"), ("\u{1B}", "U+001B"), ("\u{7F}", "U+007F"), ("\u{85}", "U+0085"),
+        // Characters that act on the text beside them: joiners, marks, and those that turn its direction.
+        ("\u{FEFF}", "U+FEFF"), ("\u{200B}", "U+200B"), ("\u{202E}", "U+202E"), ("\u{301}", "U+0301"),
+        ("\u{FE0F}", "U+FE0F"), ("\u{E0041}", "U+E0041"),
+        // A blank letter, two blank symbols, and characters that Unicode gives no look.
+        ("\u{3164}", "U+3164"), ("\u{2800}", "U+2800"), ("\u{1D159}", "U+1D159"), ("\u{E000}", "U+E000"),
+        ("\u{10FFFF}", "U+10FFFF"),
+    ])
+    func `a character is shown where it can be seen, and named by its code point elsewhere`(
+        character: SourceCharacter,
+        text: String,
+    ) {
+        #expect(character.description == text)
+    }
+
     @Test(arguments: [(TypeName.named("Int"), "Int"), ("Shot", "Shot"), (.shadowedPrelude("Int"), "the prelude's Int")])
     func `a type is named by its name, or as the prelude's when a declaration of the file shadows it`(
         type: TypeName,

@@ -313,7 +313,7 @@ public enum TokenKind: Sendable, Hashable {
     /// Text the lexer reported an error for, which needs no second report.
     case invalid
     /// A character no token starts with, which the lexer leaves for the parser to report.
-    case unexpected(String)
+    case unexpected(Unicode.Scalar)
 }
 
 public struct Token: Sendable, Hashable, CustomStringConvertible {
@@ -344,7 +344,7 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
         case .invalid:
             "invalid token"
         case .unexpected(let character):
-            character
+            String(character)
         }
     }
 
