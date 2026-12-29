@@ -54,10 +54,10 @@ A change that builds on an open pull request is **stacked** on it: its base is t
 
 ## Merging
 
-**A pull request merges as one squashed commit, once CI and the Mac run pass on the head its reviewer approved.** Pull requests of a stack that merge together need one Mac run, on the top one's head ([below](#merging)). CI's macOS job is turned off, so the Mac run does its work: the author, or whoever merges the pull request, runs these on a Mac, on the exact head that will merge, and reports the result with that head.
+**A pull request merges as one squashed commit, once CI and the Mac run pass on the head its reviewer approved.** Pull requests of a stack that merge together need one Mac run, on the top one's head ([below](#merging)). CI's macOS job is turned off, so the Mac run does its work: the author, or whoever merges the pull request, runs these on a Mac, on the exact head that will merge, and reports the result with that head. `git diff --name-only --no-renames origin/main... | python3 scripts/select_jobs.py` prints which of the two the change needs.
 
-- **The tests:** `python3 scripts/run_affected_tests.py`, where the change has CI run its test jobs.
-- **The install:** the steps of `.github/actions/install-toolchain/action.yml`, where the change touches a path that `install_paths` in `.github/workflows/ci.yml` matches. Hide the LLVM the toolchain was built against and leave only the toolchain's `bin` on the search path, as those steps do, since a toolchain that lacks a tool or library of its own would otherwise find that LLVM's.
+- **The tests:** `python3 scripts/run_affected_tests.py`, where it prints `code=true`.
+- **The install:** the steps of `.github/actions/install-toolchain/action.yml`, where it prints `install=true`. Hide the LLVM the toolchain was built against and leave only the toolchain's `bin` on the search path, as those steps do, since a toolchain that lacks a tool or library of its own would otherwise find that LLVM's.
 
 As soon as the review approves, the Mac run passes, and the author has checked what it can of what the reviewer couldn't, turn on auto-merge for that head, so GitHub merges it when CI passes and no one waits on CI:
 
