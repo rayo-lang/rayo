@@ -9,12 +9,12 @@ from unittest import mock
 
 from run_proof_programs import main
 
-# A stand-in for `rayo`: it logs its arguments, its search path and its folder, prints the output that stands beside
+# A stand-in for `rayo`: it logs its arguments, its environment and its folder, prints the output that stands beside
 # the program, and then runs the line of Python that the test gives it.
 RAYO = '''#!{python}
 import json, os, sys
 with open({log!r}, 'a') as log:
-    log.write(json.dumps([sys.argv[1:], os.environ['PATH'], os.getcwd()]) + '\\n')
+    log.write(json.dumps([sys.argv[1:], dict(os.environ), os.getcwd()]) + '\\n')
 expected = sys.argv[-1].replace('.rayo', '.out')
 print(open(expected).read() if os.path.exists(expected) else '', end='', flush=True)
 {then}
@@ -42,30 +42,43 @@ class RunProofProgramsTests(unittest.TestCase):
             file.write(text)
         return full
 
-    def run_script(self, then='', github=False):
+    def run_script(self, then='', **variables):
         rayo = self.write(os.path.join(self.bin, 'rayo'), RAYO.format(python=sys.executable, log=self.log, then=then))
         os.chmod(rayo, 0o755)
         environment = {name: value for name, value in os.environ.items() if name != 'GITHUB_ACTIONS'}
-        if github:
-            environment['GITHUB_ACTIONS'] = 'true'
+        environment.update(variables)
         output, errors = io.StringIO(), io.StringIO()
         with mock.patch.dict(os.environ, environment, clear=True), contextlib.redirect_stdout(output), \
                 contextlib.redirect_stderr(errors):
             status = main(self.root, ['--bin', self.bin])
         return status, output.getvalue(), errors.getvalue()
 
+    def runs(self):
+        with open(self.log, encoding='utf-8') as log:
+            return [json.loads(line) for line in log]
+
     def test_it_runs_each_versions_program_in_both_builds_with_the_toolchain_alone_on_the_search_path(self):
         status, output, errors = self.run_script()
 
         self.assertEqual((status, errors), (0, ''))
-        with open(self.log, encoding='utf-8') as log:
-            runs = [json.loads(line) for line in log]
-        self.assertEqual(runs, [[['run', build, program], self.bin, self.root]
-                                for program in [HELLO, LOOPS] for build in ['--debug', '--release']])
+        self.assertEqual([(arguments, environment['PATH'], folder) for arguments, environment, folder in self.runs()],
+                         [(['run', build, program], self.bin, self.root)
+                          for program in [HELLO, LOOPS] for build in ['--debug', '--release']])
         self.assertEqual(output.count('passed'), 4)
 
+    def test_no_variable_stands_in_for_a_part_the_toolchain_lacks(self):
+        foreign = dict.fromkeys(['SDKROOT', 'CPATH', 'C_INCLUDE_PATH', 'LIBRARY_PATH', 'COMPILER_PATH',
+                                 'LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH', 'DYLD_FALLBACK_LIBRARY_PATH', 'RAYOC'],
+                                '/elsewhere')
+
+        self.assertEqual(self.run_script(KEPT='kept', **foreign)[0], 0)
+
+        for _, environment, _ in self.runs():
+            self.assertEqual(environment['KEPT'], 'kept')
+            self.assertEqual(foreign.keys() & environment.keys(), set())
+
     def test_a_run_that_goes_wrong_in_any_way_fails_and_the_others_still_run(self):
-        for then, said in [('print("more")', 'more'), ('print("a warning", file=sys.stderr)', 'a warning'),
+        for then, said in [('print("more")', '+more'), ('print("a warning", file=sys.stderr)', 'a warning'),
                            ('sys.exit(3)', 'exited with 3')]:
             with self.subTest(then=then):
                 wrong = f'if "--debug" in sys.argv and "hello" in sys.argv[-1]: {then}'
@@ -85,6 +98,13 @@ class RunProofProgramsTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn(f'{LOOPS}: its debug build has no expected output', errors)
 
+    def test_a_folder_that_holds_no_rayo_is_a_failure_in_the_scripts_own_words(self):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            status = main(self.root, ['--bin', self.root])
+
+        self.assertEqual((status, errors.getvalue()), (1, f"run_proof_programs.py: {self.root} holds no 'rayo'\n"))
+
     def test_no_program_to_run_is_a_failure(self):
         os.rename(os.path.join(self.root, 'examples'), os.path.join(self.root, 'moved'))
 
@@ -94,7 +114,7 @@ class RunProofProgramsTests(unittest.TestCase):
         self.assertIn('no proof program', errors)
 
     def test_github_shows_each_failure_beside_its_program(self):
-        errors = self.run_script('sys.exit(3)', github=True)[2]
+        errors = self.run_script('sys.exit(3)', GITHUB_ACTIONS='true')[2]
 
         self.assertIn(f'::error file={HELLO}::{HELLO}: its debug build exited with 3\n', errors)
 
