@@ -225,7 +225,7 @@ struct WhenChecker: ~Copyable {
         }
 
         // Any other arm runs where one of its patterns and its guard hold. Check its body even where the guard failed.
-        let reads = arm.condition.map { BranchUses(of: $0).read } ?? []
+        let reads = arm.condition.map { BranchUses(of: $0).readOrCalled } ?? []
         let asked = asked(of: arm, selectedBy: patterns, reading: reads)
         let selected = selected(arm, by: patterns, subject, asStatement, guardReads: reads)
         guard let asked, let selected else {
@@ -714,7 +714,8 @@ struct WhenChecker: ~Copyable {
 
         // Leave out what the guard reads and the body doesn't use.
         let uses = BranchUses(of: arm.body)
-        return bound.subtracting(inGuard.subtracting(uses.read).subtracting(uses.assigned))
+        let usedByBody = uses.readOrCalled.union(uses.assigned.map(\.name))
+        return bound.subtracting(inGuard.subtracting(usedByBody))
     }
 
     /// A hidden local for each of `parts`, by its name, whose value has something to destroy. The body reads none of

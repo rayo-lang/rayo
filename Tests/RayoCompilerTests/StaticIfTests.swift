@@ -120,6 +120,109 @@ struct StaticIfTests {
         }
     }
 
+    @Test(arguments: targets, ["macOS", "linux", "windows"])
+    func `a field that one platform's branch assigns over is read where the others keep it, bare or after 'self.'`(
+        target: Target,
+        platform: String,
+    ) {
+        for field in ["hp", "self.hp", "hits[0]", "self.hits[0]"] {
+            let source = boxSource("""
+                \(field) = 1
+                static if target.platform == .\(platform) {
+                    \(field) = 2
+                }
+                """)
+            #expect(errors(source, for: target) == [], "\(field) on \(platform)")
+        }
+    }
+
+    @Test(arguments: targets, [
+        (store: "hp = 1", use: "print(hp)"),
+        (store: "hp = 1", use: "print(self.hp)"),
+        (store: "hits = [1, 2]", use: "print(hits[0])"),
+        (store: "hits = [1, 2]", use: "print(self.hits[0])"),
+        (store: "hp = 1", use: "show()"),
+        (store: "hp = 1", use: "self.show()"),
+    ])
+    func `a member of 'self' that one platform's branch uses reads it on every target, bare or after 'self.'`(
+        target: Target,
+        code: (store: String, use: String),
+    ) {
+        let source = boxSource("""
+            \(code.store)
+            static if target.platform == .windows { \(code.use) }
+            self = Box(hp: 3, hits: [3, 4])
+            """)
+        #expect(errors(source, for: target) == [])
+    }
+
+    @Test(arguments: targets, [
+        "let hp = 4\nprint(hp)",
+        "for hp in 0..<3 { print(hp) }",
+        "let show = 4\nprint(show)",
+        "label()",
+        "Box.label()",
+    ])
+    func `a branch's own local or a static function that it names is no use of 'self'`(target: Target, use: String) {
+        let source = boxSource("""
+            hp = 1
+            static if target.platform == .windows { \(use) }
+            hp = 2
+            """)
+        #expect(errors(source, for: target) == [.unreadValue(name: "self.hp")])
+    }
+
+    @Test(arguments: targets)
+    func `a method that a branch calls under the name of the branch's own local uses 'self'`(target: Target) {
+        let source = boxSource("""
+            hp = 1
+            static if target.platform == .windows {
+                let show = 4
+                print(show)
+                show()
+            }
+            hp = 2
+            """)
+        #expect(errors(source, for: target) == [])
+    }
+
+    @Test(arguments: targets)
+    func `a function that a branch calls under the name of a local around it is no use of the local`(target: Target) {
+        let source = """
+            func show() {}
+            func main() {
+                let show = 1
+                static if target.platform == .windows { show() }
+            }
+            """
+        #expect(errors(source, for: target) == [.unreadValue(name: "show")])
+    }
+
+    @Test(arguments: targets, ["bad()", "self.bad()"])
+    func `a method whose declaration failed may use 'self', so a branch's call of it reports nothing more`(
+        target: Target,
+        call: String,
+    ) {
+        let source = """
+            struct Box(var hp: Int) {
+                func bad(_ x: Missing) {}
+                mutating func change() {
+                    hp = 1
+                    static if target.platform == .windows { \(call) }
+                    hp = 2
+                }
+            }
+            func main() {
+                var box = Box(hp: 0)
+                box.change()
+                print(box.hp)
+            }
+            """
+        let reported = errors(source, for: target)
+        #expect(!reported.isEmpty)
+        #expect(!reported.contains(.unreadValue(name: "self.hp")))
+    }
+
     @Test(arguments: targets)
     func `a value that every platform's branch assigns over is never read`(target: Target) {
         let source = mainSource("""
@@ -134,6 +237,58 @@ struct StaticIfTests {
             print(x)
             """)
         #expect(errors(source, for: target) == [.unreadValue(name: "x")])
+    }
+
+    @Test(arguments: targets, [
+        ["hp = 2", "hp = 3", "hp = 4"],
+        ["self.hp = 2", "self.hp = 3", "self.hp = 4"],
+        ["hp = 2", "self.hp = 3", "hp = 4"],
+    ])
+    func `a field that every platform's branch assigns over is never read, bare or after 'self.'`(
+        target: Target,
+        assignments: [String],
+    ) {
+        let source = boxSource("""
+            hp = 1
+            static if target.platform == .macOS {
+                \(assignments[0])
+            } else static if target.platform == .linux {
+                \(assignments[1])
+            } else {
+                \(assignments[2])
+            }
+            """)
+        #expect(errors(source, for: target) == [.unreadValue(name: "self.hp")])
+    }
+
+    @Test(arguments: ["hp", "self.hp"])
+    func `a field is never read where the other platforms assign over the struct that holds it`(field: String) {
+        let source = boxSource("""
+            hp = 1
+            static if target.platform == .macOS {
+                \(field) = 2
+            } else {
+                self = Box(hp: 3, hits: [0, 0])
+            }
+            """)
+        #expect(errors(source, for: targets[0]) == [.unreadValue(name: "self.hp")])
+    }
+
+    // The other platforms leave the first field, or the first element, as it was.
+    @Test(arguments: targets, [
+        (store: "hp = 1", assignment: "self = Box(hp: 2, hits: [3, 4])", other: "hits = [5, 6]"),
+        (store: "hits = [1, 2]", assignment: "hits = [3, 4]", other: "hits[1] = 5"),
+        (store: "hits = [1, 2]", assignment: "self.hits = [3, 4]", other: "self.hits[1] = 5"),
+    ])
+    func `a value is read where another platform's branch assigns only a different part of it`(
+        target: Target,
+        code: (store: String, assignment: String, other: String),
+    ) {
+        let source = boxSource("""
+            \(code.store)
+            static if target.platform == .windows { \(code.assignment) } else { \(code.other) }
+            """)
+        #expect(errors(source, for: target) == [])
     }
 
     @Test(arguments: targets, [
@@ -458,4 +613,23 @@ struct StaticIfTests {
 /// The source of a program whose `main` runs `body`.
 private func mainSource(_ body: String) -> String {
     "func main() {\n\(body)\n}"
+}
+
+/// The source of a program that runs `body` as a method that may change its `self`, whose fields `main` reads after.
+private func boxSource(_ body: String) -> String {
+    """
+    struct Box(var hp: Int, var hits: [2 of Int]) {
+        mutating func change() {
+    \(body)
+        }
+        func show() { print(hp + hits[0]) }
+        static func label() {}
+    }
+    func main() {
+        var box = Box(hp: 0, hits: [0, 0])
+        box.change()
+        print(box.hp)
+        print(box.hits[0])
+    }
+    """
 }

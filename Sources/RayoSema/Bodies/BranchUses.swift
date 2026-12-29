@@ -1,12 +1,20 @@
 import RayoSyntax
 
-/// What a branch of a `static if` does with the locals in scope around it, found from its syntax alone, so that code
-/// no check reaches on this target still counts: the names it may read, those it assigns, and those it assigns whole
-/// on every run through it.
+/// A place that a `=` assigns, as its syntax names it.
+struct AssignedPlace: Hashable {
+    /// The bare name that the place starts from.
+    let name: String
+    /// The names of the fields that lead from there to the place, the outermost first.
+    var fields: [String] = []
+}
+
+/// What a branch of a `static if` does with the names in scope around it, found from its syntax alone, so that code
+/// no check reaches on this target still counts: the names it may read, those it calls, and the places it assigns,
+/// on some run or on every run through it. What each name stands for is left to a lookup.
 ///
-/// A name is read wherever it stands but as the local a `=` assigns, or the local the assigned field or element lies
-/// in, which the assignment stores to without reading. A name the branch declares names its own local from its
-/// declaration to the end of the block that declares it, so its uses there are of no local around the branch.
+/// A name is read wherever it stands but as a call's callee, or as the start of the place a `=` assigns, which the
+/// assignment stores to without reading. A name the branch declares names its own local from its declaration to the
+/// end of the block that declares it, so its uses there are of nothing around the branch.
 struct BranchUses {
     /// A way that a run leaves the branch before its end.
     enum Exit {
@@ -16,17 +24,23 @@ struct BranchUses {
         case pass
     }
 
-    /// The names of locals around the branch that it may read.
+    /// The names from around the branch that it may read.
     private(set) var read: Set<String> = []
-    /// The names of locals around the branch that a `=` in it assigns, whole or in part, on some run through it.
-    private(set) var assigned: Set<String> = []
-    /// Those of `assigned` of which some `=` assigns only a field or an element.
-    private(set) var assignedInPart: Set<String> = []
-    /// The names of locals around the branch that a `=` assigns whole on every run that doesn't leave the branch
-    /// first, each with the exits by which one may: a `=` among the branch's own statements, or those of an `unsafe`
-    /// block among them. One inside an `if`, a loop or a `static if` is taken to run on some runs only, whatever its
-    /// condition.
-    private(set) var overwritten: [String: Set<Exit>] = [:]
+    /// The bare names that the branch may call. A call skips locals to find a function, so one counts even where the
+    /// branch declares a local of the name.
+    private(set) var called: Set<String> = []
+    /// The places around the branch that a `=` in it assigns, whole or in part, on some run through it. An element
+    /// counts as the array that holds it.
+    private(set) var assigned: Set<AssignedPlace> = []
+    /// The places around the branch that a `=` assigns whole on every run that doesn't leave the branch first, each
+    /// with the exits by which one may: a `=` among the branch's own statements, or those of an `unsafe` block among
+    /// them. One inside an `if`, a loop or a `static if` is taken to run on some runs only, whatever its condition.
+    private(set) var overwritten: [AssignedPlace: Set<Exit>] = [:]
+
+    /// The names that the code reads or calls.
+    var readOrCalled: Set<String> {
+        read.union(called)
+    }
 
     /// The exits that the code added so far holds, by which a run may leave the branch before it reaches the code
     /// added next.
@@ -71,18 +85,13 @@ struct BranchUses {
         switch statement.kind {
         case .assign(let target, .assign, let value):
             add(value, hiding: hidden)
-            guard let local = addFinding(assigned: target, hiding: hidden), !hidden.contains(local) else {
+            guard let found = addFinding(assigned: target, hiding: hidden), !hidden.contains(found.place.name) else {
                 return
             }
-            assigned.insert(local)
-            let isWhole = target.unparenthesized.unqualifiedName != nil
-            if !isWhole {
-                assignedInPart.insert(local)
-            }
-
+            assigned.insert(found.place)
             // The first assignment has the fewest exits before it.
-            if runsWhole, isWhole, overwritten[local] == nil {
-                overwritten[local] = exits
+            if runsWhole, found.isWhole, overwritten[found.place] == nil {
+                overwritten[found.place] = exits
             }
 
         // An `unsafe` block's statements run wherever the block does.
@@ -146,13 +155,25 @@ struct BranchUses {
 
     /// Adds what `expr` does, where `hidden` holds the names the branch declares there.
     private mutating func add(_ expression: Expr, hiding hidden: Set<String>) {
+        // A call finds its callee's name as no other use does.
         let expr = expression.unparenthesized
-        if let name = expr.unqualifiedName?.text, !hidden.contains(name) {
-            read.insert(name)
-        }
+        switch expr.kind {
+        case .call(let callee, let arguments) where callee.unqualifiedName != nil:
+            if let name = callee.unqualifiedName?.text {
+                called.insert(name)
+            }
+            for argument in arguments {
+                add(argument.value, hiding: hidden)
+            }
+        case .name(.unqualified, let identifier):
+            if !hidden.contains(identifier.text) {
+                read.insert(identifier.text)
+            }
 
-        for child in expr.children {
-            add(child, hiding: hidden)
+        default:
+            for child in expr.children {
+                add(child, hiding: hidden)
+            }
         }
     }
 
@@ -167,22 +188,32 @@ struct BranchUses {
         }
     }
 
-    /// Adds what finding `place`, the target of a `=`, reads: each index along it, but not the local it starts from.
-    /// Gives the name of that local, or nil where the place lies in none, as the place a pointer points to doesn't.
-    private mutating func addFinding(assigned place: Expr, hiding hidden: Set<String>) -> String? {
-        switch place.unparenthesized.kind {
+    /// Adds what finding `target`, which a `=` assigns, reads: each index along it, but not the name it starts from.
+    /// Gives the place it assigns, and whether it assigns the place whole or only an element of it. Gives nil where
+    /// the target starts from no name, as the place a pointer points to doesn't.
+    private mutating func addFinding(
+        assigned target: Expr,
+        hiding hidden: Set<String>,
+    ) -> (place: AssignedPlace, isWhole: Bool)? {
+        switch target.unparenthesized.kind {
         case .name(.unqualified, let identifier):
-            return identifier.text
-        // A field lies in the local its base starts from. A `pointee` may be the place a pointer points to instead,
-        // which reads the pointer to find it.
+            return (AssignedPlace(name: identifier.text), isWhole: true)
+        // A field lies in its base, and a field of an element in the array that holds the element. A `pointee` may be
+        // the place a pointer points to instead, which reads the pointer to find it.
         case .name(.explicit(let base), let identifier) where identifier.text != "pointee":
-            return addFinding(assigned: base, hiding: hidden)
+            guard var found = addFinding(assigned: base, hiding: hidden) else {
+                return nil
+            }
+            if found.isWhole {
+                found.place.fields.append(identifier.text)
+            }
+            return found
         case .element(let base, let index):
             add(index, hiding: hidden)
-            return addFinding(assigned: base, hiding: hidden)
+            return addFinding(assigned: base, hiding: hidden).map { ($0.place, isWhole: false) }
         // Any other target reads what it names.
         default:
-            add(place, hiding: hidden)
+            add(target, hiding: hidden)
             return nil
         }
     }
