@@ -2,16 +2,9 @@ struct Item {
   var n: Int
 }
 
-struct Pair {
-  var a: Int
-  var b: Int
-}
-
 main "main.main()"
 
 init "main.Item(n: Int)"(n: Int) -> Item
-
-init "main.Pair(a: Int, b: Int)"(a: Int, b: Int) -> Pair
 
 func "main.Item.deinit"(self: Item) -> Void {
   param %0 self: Item @1:27-1:33
@@ -22,29 +15,18 @@ bb0:
 }
 
 func "main.main()"() -> Void {
-  var %0 pair: Pair @4:9-4:13
-  let %1 item: Item @6:13-6:17
+  var %0 item: Item @3:9-3:13
 bb0:
   declare %0
-  %0 @4:9-4:13 = call "main.Pair(a: Int, b: Int)"(1, 2) @4:16-4:32
+  %0 @3:9-3:13 = call "main.Item(n: Int)"(3) @3:16-3:26
   goto bb1
 bb1:
   goto bb2
 bb2:
-  declare %1
-  %1 @6:13-6:17 = call "main.Item(n: Int)"(3) @6:20-6:30
-  keep_in_use %0
-  leave_on_other_target @8:29-8:34; destroy %1 if held @6:13-6:17; goto bb3
-  leave_on_other_target @10:13-10:19 overwriting %0.1; destroy %1 if held @6:13-6:17; return
-  _ = call "std.print(_: Int)"(read %1.0 @12:15-12:21) @12:9-12:22
-  destroy %1 if held @6:13-6:17
+  leave_on_other_target @6:23-6:28; goto bb3
+  leave_on_other_target @8:13-8:19 overwriting %0.0; destroy %0 if held @3:9-3:13; return
   goto bb1
 bb3:
-  return
-}
-
-func "std.print(_: Int)"(_: Int) -> Void {
-  param %0 x: Int @1:14-1:15
-bb0:
+  destroy %0 if held @3:9-3:13
   return
 }

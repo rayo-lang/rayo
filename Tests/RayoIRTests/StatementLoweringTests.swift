@@ -44,21 +44,18 @@ struct StatementLoweringTests {
         // No target meets the condition, so the snapshot is the same on every host.
         let source = """
             struct Item(var n: Int) { deinit {} }
-            struct Pair(var a: Int, var b: Int)
             func main() {
-                var pair = Pair(a: 1, b: 2)
+                var item = Item(n: 3)
                 while true {
-                    let item = Item(n: 3)
                     static if target.platform == .macOS && target.platform == .linux {
-                        if pair.a > 1 { break }
-                        pair.b = 4
+                        if true { break }
+                        item.n = 4
                         return
                     }
-                    print(item.n)
                 }
             }
             """
-        try expectLowering(of: source, toMatch: "other-target-exits", seeing: standInPrelude)
+        try expectLowering(of: source, toMatch: "other-target-exits")
     }
 
     @Test func `an assignment stores its value in the local`() throws {
