@@ -79,14 +79,14 @@ class Commands:
         if self.signal is not None:
             raise Stopped()
 
-    def run(self, arguments, folder, environment):
+    def run(self, arguments, folder):
         """Runs a command in `folder`, and returns its exit status."""
         self.check_for_stop()
 
         # The command leads a process group, which a stop ends whole. It holds the worktree's lock as the run does, so
         # where the run is killed, no other starts until the command has ended too.
-        self.process = subprocess.Popen(arguments, cwd=folder, env=environment, stdin=subprocess.DEVNULL,
-                                        start_new_session=True, pass_fds=[self.lock])
+        self.process = subprocess.Popen(arguments, cwd=folder, stdin=subprocess.DEVNULL, start_new_session=True,
+                                        pass_fds=[self.lock])
         # A signal that came before the process was known here hasn't ended it.
         if self.signal is not None:
             self.end_process()
@@ -108,11 +108,13 @@ def main(root, arguments, system):
         for name in [name for name in os.environ if name.startswith(FOREIGN_VARIABLES)]:
             del os.environ[name]
         folder = os.path.join(root, '.build', 'mac-run')
-        with worktree_lock(root, folder) as lock:
+        with worktree_lock(root, folder) as lock, tempfile.TemporaryDirectory(prefix='rayo-mac-run-') as temporary:
+            # What the run starts, all of which ends before it does, puts its temporary files there too.
+            os.environ['TMPDIR'] = temporary
             commands = Commands(lock)
             commands.watch_signals()
             try:
-                return record_run(root, os.path.join(folder, 'tree'), commands)
+                return record_run(root, os.path.join(folder, 'tree'), temporary, commands)
             except (Stopped, Failure) as failure:
                 # Ctrl-C reaches git too, which then fails because of it.
                 if commands.signal is None:
@@ -145,7 +147,7 @@ def worktree_lock(root, folder):
             fcntl.flock(lock, fcntl.LOCK_UN)
 
 
-def record_run(root, tree, commands):
+def record_run(root, tree, temporary, commands):
     """Tests the commit checked out in the worktree, sets its status, and returns the status to exit with."""
     # Decide what the commit needs, from a worktree that holds nothing else.
     commit = clean_commit(root)
@@ -163,14 +165,13 @@ def record_run(root, tree, commands):
     set_status(commit, 'pending', 'A run on a Mac is under way')
     state, description = 'error', 'The run on a Mac stopped before it finished'
     try:
-        with tempfile.TemporaryDirectory(prefix='rayo-mac-run-') as temporary:
-            check_out(root, commit, tree)
+        check_out(root, commit, tree)
 
-            # The install runs even where a test failed, so one run reports both.
-            tested = None if everything else changed
-            results = [test_tree(tree, tested, temporary, commands) if test else (True, 'no test ran'),
-                       install_tree(tree, temporary, commands) if install else (True, 'no install needed'),
-                       *changes_to_tree(tree)]
+        # The install runs even where a test failed, so one run reports both.
+        tested = None if everything else changed
+        results = [test_tree(tree, tested, commands) if test else (True, 'no test ran'),
+                   install_tree(tree, temporary, commands) if install else (True, 'no install needed'),
+                   *changes_to_tree(tree)]
         passed = all(result for result, _ in results)
         state = 'success' if passed else 'failure'
         description = f'macOS {platform.mac_ver()[0]}, Swift {swift}: ' + '; '.join(words for _, words in results)
@@ -191,7 +192,10 @@ def clean_commit(root):
 def checked_swift(root):
     """The version of the Swift on the search path, which has to be of the release that CI tests with."""
     with open(os.path.join(root, '.github', 'workflows', 'ci.yml'), encoding='utf-8') as file:
-        release = re.search(r'^ +SWIFT_RELEASE: "(.+)"$', file.read(), re.MULTILINE).group(1)
+        named = re.search(r'^ +SWIFT_RELEASE: "(.+)"$', file.read(), re.MULTILINE)
+    if named is None:
+        raise Failure('ci.yml names no SWIFT_RELEASE in the form this script reads, SWIFT_RELEASE: "<release>"')
+    release = named.group(1)
     said = subprocess.run(['swift', '--version'], capture_output=True, text=True).stdout
     version = re.search(r'Swift version ((\d+\.\d+)[\d.]*)', said)
     if version is None or version.group(2) != release:
@@ -260,7 +264,7 @@ def changes_to_tree(tree):
     return [(False, 'the run changed the files it tests')]
 
 
-def test_tree(tree, changed, temporary, commands):
+def test_tree(tree, changed, commands):
     """Runs the tests that the changed paths reach, or every test for None. Returns whether they passed, and what to
     say of them."""
     # Select the test targets as a local run of the affected tests does.
@@ -275,7 +279,7 @@ def test_tree(tree, changed, temporary, commands):
     message, command = plan(selected, every, SWIFTPM_ARGUMENTS, [])
     print(message, flush=True)
 
-    passed = commands.run(command, tree, dict(os.environ, TMPDIR=temporary)) == 0
+    passed = commands.run(command, tree) == 0
     if not selected:
         return passed, 'no test ran, and the tests ' + ('built' if passed else "didn't build")
     if not passed:
@@ -295,10 +299,9 @@ def install_tree(tree, temporary, commands):
 
     # A run that was killed may have left LLVM hidden.
     put_back(llvm, hidden_llvm)
-    environment = dict(os.environ, TMPDIR=temporary)
     steps = [['-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_install_toolchain.py'],
              ['scripts/install_toolchain.py', '--prefix', home, '--build-folder', build_folder]]
-    if any(commands.run([sys.executable, *step], tree, environment) != 0 for step in steps):
+    if any(commands.run([sys.executable, *step], tree) != 0 for step in steps):
         return False, 'the install failed'
 
     # The toolchain's `rayoc` would load the LLVM it was built against where its own were missing, so that LLVM is
@@ -306,7 +309,7 @@ def install_tree(tree, temporary, commands):
     os.rename(llvm, hidden_llvm)
     try:
         proof = [sys.executable, 'scripts/run_proof_programs.py', '--bin', os.path.join(home, 'bin')]
-        passed = commands.run(proof, tree, environment) == 0
+        passed = commands.run(proof, tree) == 0
     finally:
         put_back(llvm, hidden_llvm)
     return passed, 'the install passed' if passed else 'the install failed'

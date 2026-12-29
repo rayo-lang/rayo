@@ -33,8 +33,10 @@ def log(name, **facts):
         file.write(json.dumps(dict(facts, name=name, arguments=sys.argv[1:], directory=os.getcwd())) + '\\n')
 '''
 
-# `swift` prints the package for `dump-package`. Otherwise it runs the line of Python that the test gives it.
+# `swift` leaves a file in the temporary folder, as the real one does. It prints the package for `dump-package`.
+# Otherwise it runs the line of Python that the test gives it.
 SWIFT = LOG + '''
+open(os.path.join(os.environ['TMPDIR'], 'left'), 'w').close()
 if sys.argv[1:] == ['--version']:
     print('Apple Swift version ' + os.environ.get('STAND_IN_RELEASE', '6.4.4') + ' (swiftlang-6.4.4.3.6)')
     sys.exit(0)
@@ -321,6 +323,16 @@ class MacRunTests(unittest.TestCase):
         self.assertIn('Swift 6.4', errors)
         self.assertEqual(self.run_script()[0], 0)
         self.assertIn('Swift 6.4.4', self.statuses()[-1][2])
+
+    def test_a_swift_release_that_ci_does_not_name_readably_stops_the_run(self):
+        self.write('.github/workflows/ci.yml', 'env: {}\n', mode='w')
+        self.change()
+
+        status, errors = self.run_script()
+
+        self.assertEqual((status, self.statuses()), (2, []))
+        self.assertIn('SWIFT_RELEASE', errors)
+        self.assertNotIn('Traceback', errors)
 
     # The tree a run tests.
 

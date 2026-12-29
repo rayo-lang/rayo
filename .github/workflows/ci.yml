@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # The Swift release every platform tests with. The Linux job's container is named from it, and each test job
-  # checks that its Swift is this release.
+  # checks that its Swift is this release, as `scripts/mac_run.py` does for a run on a Mac, which reads it here.
   SWIFT_RELEASE: "6.4"
   # The exact Swift build the Windows jobs install, of SWIFT_RELEASE; Swift's Windows installer names one.
   SWIFT_BUILD: 6.4.2
