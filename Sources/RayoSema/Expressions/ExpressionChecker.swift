@@ -25,14 +25,15 @@ struct ExpressionChecker {
         borrow { functions.module }
     }
 
-    /// A checker of the expressions in the body of a loop that the code being checked holds.
+    /// A checker of the expressions in the pass of a loop that the code being checked holds, taken before the pass
+    /// declares any local.
     var insideLoop: ExpressionChecker {
         ExpressionChecker(
             functions: functions,
             errors: errors,
             names: names,
             reachability: reachability,
-            jumps: jumps.insideLoop,
+            jumps: jumps.insideLoop(after: names.locals.count),
             unsafeOperations: unsafeOperations,
             enclosingUnsafe: enclosingUnsafe,
         )

@@ -237,15 +237,49 @@ struct BodyChecker {
     /// branch, or the lack of one, doesn't assign whole. On that platform the value from before the `static if` goes
     /// on past it, where later code may read it.
     private func namesKeptElsewhere(assignedBy taken: Block?, in staticIf: StaticIf<Block>) -> Set<String> {
+        // Only what the taken branch assigns differs from what another platform keeps.
         guard let taken else {
             return []
         }
+
+        // Find what each other platform assigns whole.
         let overwrittenElsewhere = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
-            branch.map { BranchUses(of: $0).overwritten } ?? []
+            branch.map { BranchUses(of: $0).overwritten } ?? [:]
         }
-        return BranchUses(of: taken).assigned.filter { name in
-            overwrittenElsewhere.contains { !$0.contains(name) }
+
+        // Keep each name that one of them leaves as it was on some run whose later code may read it.
+        let uses = BranchUses(of: taken)
+        return uses.assigned.filter { name in
+            overwrittenElsewhere.contains { overwritten in
+                guard let exits = overwritten[name] else {
+                    return true
+                }
+                return exits.contains { mayBeRead(name, assignedInPart: uses.assignedInPart.contains(name), after: $0) }
+            }
         }
+    }
+
+    /// Whether code that runs after a run leaves by `exit` may read what the local called `name` holds then, or a part
+    /// of it where `isAssignedInPart` says that the target's branch assigns one. A name that no local has holds nothing
+    /// to read.
+    private func mayBeRead(_ name: String, assignedInPart isAssignedInPart: Bool, after exit: BranchUses.Exit) -> Bool {
+        guard let local = expressions.names.local(named: name) else {
+            return false
+        }
+
+        // A pass leaves the locals declared before its loop to the next pass and to the code after the loop.
+        if exit == .pass, let declaredBefore = jumps.localsBeforeLoop, local.index < declaredBefore {
+            return true
+        }
+
+        // Any other local ends at the exit, but what it only names lives on.
+        let ending = expressions.names[local]
+        guard ending.kind.ownsValue else {
+            return true
+        }
+
+        // A `deinit` that runs as the local ends may read a part of it, but is no use of the whole.
+        return isAssignedInPart && expressions.module.declarations.types.table.needsDestroying(ending.type)
     }
 
     /// The statement that marks the locals in scope that `names` name, or nil where they name none. Each is marked
@@ -327,7 +361,7 @@ struct BodyChecker {
     /// Whether a loop encloses the `keyword` statement, reporting it when none does.
     private func isInsideLoop(_ keyword: String, at range: SourceLocation) -> Bool {
         // Inside a loop, `break` and `continue` have a loop to leave or go on with.
-        if jumps.loops > 0 {
+        if jumps.localsBeforeLoop != nil {
             return true
         }
         errors.report(.outsideLoop(keyword: keyword), at: range)
