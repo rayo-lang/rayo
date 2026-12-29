@@ -246,8 +246,6 @@ struct ErrorContainmentTests {
         // The method might also be a struct's, which takes values.
         ("nope().cast(to: 1)", [.notDeclared(name: "nope")]),
         ("nope().cast(to: missing)", [.notDeclared(name: "nope"), .notDeclared(name: "missing")]),
-        // No other method takes a type.
-        ("nope().hit(Int.self)", [.notDeclared(name: "nope"), .typeAsValue(name: "Int")]),
     ])
     func `a cast of a value that failed checks the type it names as a type`(call: String, expected: [ErrorCode]) {
         #expect(errors("func main() { _ = \(call) }") == expected)

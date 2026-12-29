@@ -137,7 +137,7 @@ struct CallChecker {
         // A struct's primary initializer is made from its fields' values.
         case .primary(let id, let structure):
             InitializerChecker(expressions: expressions)
-                .checkCall(making: id, declaredAs: structure, passing: arguments, in: range)
+                .checkCall(making: id, declaredAs: structure, passing: refusingTypes(among: arguments), in: range)
 
         // Any other initializers are the call's candidates.
         case .overloads(let candidates):
@@ -323,10 +323,11 @@ struct CallChecker {
         return reachingNothing(reporting: code, at: calleeRange, passing: arguments)
     }
 
-    /// Reports the errors of each of `arguments`, which a call passes to the method `name` of a value that failed. The
-    /// value might have been a pointer, whose cast takes a type, so a type that such a call passes is checked as one.
+    /// Reports the errors of each of `arguments`, which a failed call passes to the method `name`. A method called
+    /// `cast` is a pointer's or, where the value it is called on failed, may be one, so a type passed to it is resolved
+    /// as a cast's target.
     private func reportErrors(of arguments: borrowing [Argument], passedToMethod name: borrowing String) {
-        // Only a cast takes a type.
+        // Check each argument on its own, a cast's types as targets.
         let isCast = copy name == PointerMethod.cast.name
         for argument in copy arguments {
             if isCast, Self.typeName(writtenAs: argument.value) != nil {
@@ -429,11 +430,9 @@ struct CallChecker {
         let method = PointerMethod.cast
         guard arguments.count == 1 else {
             let code = ErrorCode.argumentCount(name: method.name, takes: ArgumentCount(1), passes: arguments.count)
-
-            // Of the arguments of a call that passes too many or too few, those that aren't a type are values, which
-            // are still checked.
-            let values = (copy arguments).filter { Self.typeName(writtenAs: $0.value) == nil }
-            return reachingNothing(reporting: code, at: range, passing: checked(values))
+            errors.report(code, at: copy range)
+            reportErrors(of: arguments, passedToMethod: method.name)
+            return nil
         }
 
         // A label other than `to` is reported, and fails the call once the type is checked.
@@ -550,9 +549,39 @@ struct CallChecker {
         return call(among: forms, named: Builtin.addressName, passing: checked, in: range)
     }
 
-    /// `arguments`, each with its value checked on its own.
+    /// `arguments`, each with its value checked on its own, but for a type, which waits for the function that the call
+    /// reaches.
     private func checked(_ arguments: borrowing [Argument]) -> [CallArgument] {
-        checked(arguments, by: expressions.value(of:))
+        checked(arguments) { value in
+            isType(value) ? .waiting(.typeValue(TypeValue(expression: value))) : expressions.value(of: value)
+        }
+    }
+
+    /// Whether `expr` is `T.self`, where `T` names a type.
+    private func isType(_ expr: borrowing Expr) -> Bool {
+        // Any other expression is a value, or fails as one.
+        guard Self.typeName(writtenAs: expr) != nil,
+              case .name(.explicit(let base), _) = expr.unparenthesized.kind else {
+            return false
+        }
+
+        // A name before `.self` may be a local's, or nothing's.
+        return expressions.names.type(namedBy: base) != nil
+    }
+
+    /// `arguments`, which a call passes to a function whose parameters take values, with each type among them reported
+    /// and left without a value.
+    private func refusingTypes(among arguments: borrowing [CallArgument]) -> [CallArgument] {
+        arguments.map { argument in
+            // Any other argument stays as it is.
+            guard case .waiting(.typeValue(let type))? = argument.value else {
+                return argument
+            }
+
+            // Report the type, which fails the argument.
+            type.report(by: expressions)
+            return CallArgument(label: argument.label, location: argument.location, value: nil)
+        }
     }
 
     /// `arguments`, each with its value checked by `check`.
@@ -598,7 +627,8 @@ struct CallChecker {
         }
 
         // A call whose arguments fit no candidate was reported.
-        guard let match = match(arguments, among: candidates, named: name, in: range) else {
+        let values = refusingTypes(among: arguments)
+        guard let match = match(values, among: candidates, named: name, in: range) else {
             return nil
         }
 
@@ -981,6 +1011,7 @@ struct CallChecker {
             .arrayLiteral,
             .implicitMember,
             .missingResult,
+            .typeValue,
             .lentPlace,
             .mutablyLentPlace:
             false
