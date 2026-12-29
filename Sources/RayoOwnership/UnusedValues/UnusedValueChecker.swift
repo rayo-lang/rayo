@@ -45,12 +45,16 @@ enum UnusedValueChecker {
                 knowing: copy accesses
             )
 
-        // Report the stores that neither a `deinit` nor a pointer may read.
-        return parameters + stores.indices.flatMap { index in
+        // Find the stores that neither a `deinit` nor a pointer may read.
+        let storeErrors = stores.indices.flatMap { index in
             let block = BlockID(index: index)
             let unread = withoutReadsByDeinits(stores[index], in: block, of: places, destroyed: destroyedAfter)
             return errors(of: unread, in: block, addressed: addressedAt)
         }
+
+        // Report each assignment once. A `ref let` has a store in each branch that gives it a place, and the same code
+        // runs after them all, so it reads every one of them or none.
+        return parameters + storeErrors.joinedByUse()
     }
 
     /// The parameters whose values the function's entry stores and no code reads, each reported where the source

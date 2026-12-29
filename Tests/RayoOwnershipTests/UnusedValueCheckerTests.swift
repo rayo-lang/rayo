@@ -380,6 +380,76 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == [])
     }
 
+    @Test(arguments: [
+        "if c { &x } else { &y }",
+        "when &d { .north { &x } .south { &y } .east, .west { &x } }",
+        "when &d { .north { &x } .south { if c { &x } else { &y } } .east { &y } .west { &x } }",
+    ])
+    func `a 'ref let' that no code reads is reported once, however many branches give it a place`(
+        value: borrowing String,
+    ) throws {
+        let source = """
+            enum Direction { case north, south, east, west }
+            func f(_ c: &Bool, _ d: &Direction) {
+                let x = 1
+                let y = 2
+                ref let r = \(value)
+            }
+            func main() {
+                let c = true
+                let d = Direction.north
+                f(c, d)
+            }
+            """
+        #expect(try errors(in: source) == ["5:13: error[E0308]: the value assigned to 'r' is never read"])
+    }
+
+    @Test func `a 'ref let' that branches give a place is read where only one path after them reads it`() throws {
+        let source = """
+            func main() {
+                let c = true
+                let x = 1
+                let y = 2
+                ref let r = if c { &x } else { &y }
+                if c { show(r) }
+            }
+            """
+        #expect(try errors(in: source) == [])
+    }
+
+    @Test func `each of two 'ref let's that no code reads is reported`() throws {
+        let source = """
+            func main() {
+                let c = true
+                let x = 1
+                let y = 2
+                ref let r = if c { &x } else { &y }
+                ref let s = if c { &x } else { &y }
+            }
+            """
+        #expect(try errors(in: source) == [
+            "5:13: error[E0308]: the value assigned to 'r' is never read",
+            "6:13: error[E0308]: the value assigned to 's' is never read",
+        ])
+    }
+
+    @Test func `a name that two patterns of an arm give is reported at each where no code reads it`() throws {
+        let source = """
+            enum Event { case hit(Int), missed(Int), none }
+            func main() {
+                let e = Event.hit(1)
+                when &e {
+                    .hit(n), .missed(n) {}
+                    .none {}
+                }
+            }
+            """
+        #expect(try errors(in: source) == [
+            "5:14: error[E0308]: the value assigned to 'n' is never read",
+            "5:26: error[E0308]: the value assigned to 'n' is never read",
+        ])
+    }
+
     @Test func `a value beside the part a 'ref let' names may be read through a pointer to that part`() throws {
         let source = """
             func main() {
