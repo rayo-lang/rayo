@@ -59,8 +59,8 @@ extension Parser {
         }
         advance()
 
-        // `of` is a word only here, so it lexes as an identifier.
-        guard current.kind == .identifier("of") else {
+        // `of` is a keyword only here, so it lexes as an identifier, as it does in backticks, where it is no keyword.
+        guard file.source.text(at: current.location) == ContextualKeyword.of.rawValue else {
             throw fail(ErrorCode.missingArrayOf)
         }
         advance()

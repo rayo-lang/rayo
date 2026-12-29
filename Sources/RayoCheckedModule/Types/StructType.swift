@@ -43,4 +43,11 @@ public struct StructType: Equatable, Sendable {
         }
         return fields.firstIndex { [name = copy name] in $0.name == name }
     }
+
+    /// The index in `fields` of the field that an argument with `label` gives its value, or nil where the struct has
+    /// none.
+    public func fieldIndex(labeled label: borrowing String) -> Int? {
+        // A field named by a keyword has the word in backticks, which its label lacks.
+        fieldIndex(named: label) ?? fieldIndex(named: "`\(label)`")
+    }
 }

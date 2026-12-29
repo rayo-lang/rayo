@@ -28,7 +28,23 @@ comment      = '//' to-end-of-line | '/*' nested-comment '*/' ;
 
 **A `-` is always an operator.** 04 says when a prefix one is checked with its literal as one value, so that `-128` fits an `Int8` ([04](../04-types/collections.md#literals)).
 
-**`any-keyword` is any keyword or contextual keyword below**, so either kind, written in backticks, is an identifier.
+**`any-keyword` is any keyword or contextual keyword below**, so either kind, written in backticks, is an identifier. Its name is the word without the backticks, so a program can declare a C function that C calls `alloc`:
+
+```rayo
+extern(c) func `alloc`(_ size: UInt) -> *UInt8
+```
+
+Backticks around anything else are a compile error, and so is a backtick that no other closes on its line.
+
+**A keyword in backticks is never the keyword.** Inside a method, `` `self` `` is a parameter or a local of that name, not the receiver. After a `.`, `init`, `deinit` and `self` have a meaning of their own, and so does `alloc` after a value ([Notes](notes.md#operators-and-punctuation)), so a member with one of those names takes the backticks there too. Any other keyword names the member with them or without:
+
+```rayo
+enum Slot {
+    case `nil`, full(Item)
+    static func `init`() -> Slot { .nil }     // .nil and .`nil` are the same case
+}
+let slot = Slot.`init`()                      // the static function; Slot.init would name an initializer
+```
 
 **A multi-line string holds the lines between its delimiters**, each with the closing `"""` line's indentation removed, and joined by `\n`. The newlines after the opening `"""` and before the closing one aren't part of it:
 

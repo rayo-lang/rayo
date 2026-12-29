@@ -23,7 +23,7 @@ struct DeclaredFunction {
                 case .body:
                     .written
                 case .external:
-                    .external(symbol: declaration.name)
+                    .external(symbol: declaration.name.withoutBackticks)
                 }
             case .deinitializer:
                 .written

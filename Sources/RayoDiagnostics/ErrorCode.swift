@@ -21,6 +21,12 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(6, error: "a '_' goes only between two digits")
     case misplacedDigitSeparator
 
+    @Code(7, error: "backticks go only around a keyword")
+    case quotedNonkeyword
+
+    @Code(8, error: "the '`' has no closing '`' on its line")
+    case unclosedBacktick
+
     // MARK: Parsing
 
     /// The literal is an array's count. Any other one takes a type, and the error names that.

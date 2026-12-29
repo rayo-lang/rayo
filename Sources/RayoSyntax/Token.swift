@@ -70,6 +70,26 @@ public enum Keyword: String, Sendable, CaseIterable {
 
     static let spellings = SpellingIndex<Keyword>()
 
+    /// The name that the keyword is in backticks, which it keeps as part of its text, apart from the keyword itself.
+    var quotedName: String { "`\(rawValue)`" }
+
+    /// Whether the keyword after a `.` names a member that a program declares by that name. `hasBase` says whether a
+    /// value or a type comes before the `.`.
+    func namesMember(hasBase: borrowing Bool) -> Bool {
+        switch self {
+        // These are a type's initializers, its `deinit` and the type itself.
+        case .`init`,
+            .deinit,
+            .`self`:
+            false
+        // An `alloc` after a base begins an allocation.
+        case .alloc:
+            !hasBase
+        default:
+            true
+        }
+    }
+
     /// Whether the keyword begins a function, a `deinit` or a type, where it isn't a name.
     var declaresFunctionOrType: Bool {
         switch self {
@@ -162,6 +182,22 @@ public enum Keyword: String, Sendable, CaseIterable {
             false
         }
     }
+}
+
+/// Words that are keywords only in some places, and names anywhere else. Each lexes as an identifier.
+enum ContextualKeyword: String, CaseIterable {
+    case mutate
+    case get
+    case set
+    case move
+    case of
+    case error
+    case prefix
+    case union
+    case borrows
+    case outlives
+
+    static let spellings = SpellingIndex<ContextualKeyword>()
 }
 
 /// Punctuation and operators. The lexer takes the longest match.
@@ -300,6 +336,7 @@ public enum Punct: String, Sendable, CaseIterable {
 }
 
 public enum TokenKind: Sendable, Hashable {
+    /// A name, as `Identifier.text` holds it.
     case identifier(String)
     case keyword(Keyword)
     /// The digits' value. A `-` in front is a separate token.
@@ -351,22 +388,38 @@ public struct Token: Sendable, Hashable, CustomStringConvertible {
     public func isPunct(_ punct: borrowing Punct) -> Bool { kind == .punct(copy punct) }
     public func isKeyword(_ keyword: borrowing Keyword) -> Bool { kind == .keyword(copy keyword) }
 
-    /// Whether the token is a name a place starts from: an identifier, or `self`.
-    var startsPlaceName: Bool {
-        switch kind {
-        case .identifier,
-            .keyword(.`self`):
-            true
-        default:
-            false
-        }
-    }
-
-    /// How the token is spelled as an argument label, when it can be one: any identifier or keyword is one.
-    var labelSpelling: String? {
+    /// The name that a place starts from, when the token is one: an identifier, or `self`.
+    var placeName: String? {
         switch kind {
         case .identifier(let name):
             name
+        case .keyword(.`self`):
+            Keyword.`self`.rawValue
+        default:
+            nil
+        }
+    }
+
+    /// The name of a member that the token is after a `.`, when it can be one: any identifier or keyword is one.
+    /// `hasBase` says whether a value or a type comes before the `.`.
+    func memberName(hasBase: borrowing Bool) -> String? {
+        switch kind {
+        case .identifier(let name):
+            name
+        // A keyword is the name that it is in backticks, unless it has a meaning of its own there. Its word alone is
+        // then no name.
+        case .keyword(let keyword):
+            keyword.namesMember(hasBase: hasBase) ? keyword.quotedName : keyword.rawValue
+        default:
+            nil
+        }
+    }
+
+    /// The argument label that the token is, when it can be one: the word of any identifier or keyword.
+    var label: String? {
+        switch kind {
+        case .identifier(let name):
+            name.withoutBackticks
         case .keyword(let keyword):
             keyword.rawValue
         default:

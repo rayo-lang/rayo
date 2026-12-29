@@ -83,13 +83,13 @@ struct InitializerChecker {
         var taken: Set<Int> = []
         for (index, argument) in arguments.enumerated() {
             // An argument without a label, or with one that names no field, is matched below.
-            guard let label = argument.label, let field = structure.fieldIndex(named: label) else {
+            guard let label = argument.label, let field = structure.fieldIndex(labeled: label) else {
                 continue
             }
 
             // A field that an argument before gave is reported, and this argument gives none.
             guard taken.insert(field).inserted else {
-                errors.report(.fieldGivenTwice(field: label), at: argument.location)
+                errors.report(.fieldGivenTwice(field: structure.fields[field].name), at: argument.location)
                 given[index] = GivenField.noField
                 continue
             }
@@ -109,7 +109,7 @@ struct InitializerChecker {
             }
 
             // Report the label, which isn't the field's.
-            let expected = ArgumentLabel(structure.fields[index].name)
+            let expected = ArgumentLabel(structure.fields[index].label)
             let found = ArgumentLabel(argument.label)
             errors.report(.argumentLabel(expected: expected, found: found), at: argument.location)
             given[index] = .mislabeled(index)

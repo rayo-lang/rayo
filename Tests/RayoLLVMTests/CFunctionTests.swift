@@ -22,6 +22,19 @@ struct CFunctionTests {
         }
     }
 
+    @Test func `a C function named by a keyword is declared by the word alone`() throws {
+        let source = """
+            extern(c) func `alloc`(_ size: UInt) -> *UInt8
+            func main() {
+                _ = unsafe `alloc`(1)
+            }
+            """
+        try withEmitted(try executable(source)) { module in
+            let declared = try function(named: "alloc", in: module)
+            #expect(declared.text == "declare ptr @alloc(i64)\n")
+        }
+    }
+
     @Test func `the caller extends an integer or a Bool narrower than C's 'int', as C takes it`() throws {
         let source = """
             extern(c) func f(_ a: Int8, _ b: UInt16, _ c: Bool, _ d: Int64, _ e: *Int) -> Int8

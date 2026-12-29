@@ -239,7 +239,7 @@ struct StructChecker {
                 // Keep its type, which must hold a value.
                 let type = checkPayloadType(part.type, ofCase: item.name, declaredIn: id)
                 let value = HeldValue(writtenType: part.type, type: type)
-                payload.append(CheckedPayloadValue(label: part.label?.text, value: value))
+                payload.append(CheckedPayloadValue(label: part.label?.text.withoutBackticks, value: value))
             }
             cases.append(CheckedCase(name: item.name, payload: payload))
         }

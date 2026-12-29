@@ -25,4 +25,22 @@ struct FunctionTests {
         #expect(run(source) == CommandResult(exitCode: ProgramRuntime.panicExitCode, output: "10\n",
                                              errors: "main.rayo:3:11: panic: division by zero\n"))
     }
+
+    @Test func `a keyword in backticks names a type, a field, a case, a function and a local of a program that runs`() {
+        let source = """
+            struct `protocol`(var `in`: Int) {
+                static func `init`(`for`: Int) -> `protocol` { `protocol`(in: `for` * 2) }
+                func `self`(plus `self`: Int) -> Int { self.in + `self` }
+            }
+            enum `try` { case `nil`, `some`(`protocol`) }
+            func main() {
+                let `let` = `try`.some(`protocol`.`init`(for: 20))
+                when &`let` {
+                    .nil { print(0) }
+                    .some(`catch`) { print(`catch`.`self`(plus: 2)) }
+                }
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "42\n", errors: ""))
+    }
 }

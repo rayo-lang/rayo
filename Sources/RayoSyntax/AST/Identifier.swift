@@ -2,6 +2,8 @@ public import RayoSource
 
 /// A name and the location of its token.
 public struct Identifier: SyntaxNode {
+    /// The name as the source has to write it: in backticks where its word is a keyword, so that it is told apart from
+    /// the keyword, and an error can show it as it is.
     public let text: String
     public let location: SourceLocation
 }
