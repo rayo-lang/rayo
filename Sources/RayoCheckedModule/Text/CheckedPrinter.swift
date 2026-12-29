@@ -112,6 +112,8 @@ public struct CheckedPrinter: ~Copyable {
             write(statements, depth: depth + 1)
         case .otherTargetReads(let locals):
             line((["other-target-reads"] + locals.map { "%\($0.index)" }).joined(separator: " "), depth)
+        case .otherTargetExit(let exit):
+            line(text(of: exit), depth)
         case .breakStmt:
             line("break", depth)
         case .continueStmt:
@@ -122,6 +124,25 @@ public struct CheckedPrinter: ~Copyable {
                 write(value, depth: depth + 1)
             }
         }
+    }
+
+    /// `exit` as what it leaves, then the parts it overwrites and the locals it hands on, such as `other-target-exit
+    /// pass overwriting %0.1 handing-on %0 %2`, each only where there are any.
+    private func text(of exit: borrowing OtherTargetExit) -> String {
+        // Write what each list holds.
+        let overwritten = exit.overwritten.map { part in
+            "%\(part.local.index)" + part.fields.map { ".\($0)" }.joined()
+        }
+        let handedOn = exit.handedOn.map { "%\($0.index)" }
+
+        // Name each after the scope it leaves.
+        return [
+            ["other-target-exit \(exit.scope)"],
+            overwritten.isEmpty ? [] : ["overwriting"] + overwritten,
+            handedOn.isEmpty ? [] : ["handing-on"] + handedOn,
+        ]
+        .joined()
+        .joined(separator: " ")
     }
 
     /// Writes a line that names the local that `loop` declares, then its subject, its condition and its body.

@@ -45,6 +45,17 @@ final class NameScopes {
         locals[local.index]
     }
 
+    /// The locals and parameters that some name in scope stands for, in the order the body declares them.
+    var localsInScope: [LocalID] {
+        entries.values.compactMap { entry in
+            guard case .local(let local) = entry else {
+                return nil
+            }
+            return local
+        }
+        .sorted()
+    }
+
     /// Notes that `local` names a part of `subject`.
     func noteSubject(_ subject: consuming SharedSubject, lentTo local: consuming LocalID) {
         sharedSubjects[local] = subject

@@ -78,6 +78,17 @@ struct LivenessState: DataflowState {
                 reads.addRead(of: Place(root: .referent(of: local)))
             }
 
+        // A run that leaves on another target hands its values to later code, but for those it replaces first.
+        case .leaveOnOtherTarget(let path):
+            var later = BranchReads()
+            for place in path.handedOn {
+                later.addRead(of: place)
+            }
+            for place in path.overwritten.reversed() {
+                later.assign(place, in: function.places)
+            }
+            reads.add(later)
+
         // An access that only finds its place leaves the value there to what reaches it later.
         case .begin(_, let access) where access.kind == .locate:
             break

@@ -196,6 +196,7 @@ struct DestructionFlags {
                 .retire,
                 .exit,
                 .keepInUse,
+                .leaveOnOtherTarget,
                 .destroy:
                 break
             }

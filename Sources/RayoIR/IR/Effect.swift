@@ -33,6 +33,10 @@ public enum Effect: Equatable, Sendable {
     /// Keeps in use the local, and the place it names where it is a reference. What each holds stays alive and counts
     /// as read, as a read would have it, but nothing reads it, so it may be missing or borrowed for change.
     case keepInUse(LocalID)
+    /// Lets a run on another target take a path of its own from here. A value that the path leaves to later code counts
+    /// as read, and one that it destroys may be read by a `deinit`, but nothing on this target reads, moves or changes
+    /// any place here, and no reference to one is used.
+    case leaveOnOtherTarget(OtherTargetPath)
     /// Destroys what the place holds, if anything, which then holds no value. The code that runs may read each part of
     /// a value whose type declares a `deinit`, but a value that is only destroyed counts as unread.
     case destroy(Place)
@@ -60,7 +64,8 @@ public enum Effect: Equatable, Sendable {
             .declare,
             .retire,
             .exit,
-            .keepInUse:
+            .keepInUse,
+            .leaveOnOtherTarget:
             nil
         }
     }

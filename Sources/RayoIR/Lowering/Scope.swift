@@ -40,4 +40,16 @@ enum HeldValue {
             nil
         }
     }
+
+    /// The place whose value is destroyed where nothing took it; nil for what outlives the scope, and for the elements
+    /// that a loop has left, which have no names.
+    var destroyedPlace: Place? {
+        switch self {
+        case .owned(let destruction):
+            destruction.place
+        case .place,
+            .remaining:
+            nil
+        }
+    }
 }

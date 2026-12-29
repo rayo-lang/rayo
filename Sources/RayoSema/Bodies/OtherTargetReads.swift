@@ -1,16 +1,19 @@
 import RayoCheckedModule
 import RayoSyntax
 
-/// Finds the locals in scope at a `static if` whose values a run on another platform may read, though the branch the
-/// target takes doesn't. A value that a local holds there counts as used, so a program isn't refused on one platform
-/// for a value that it needs on another.
+/// Finds the values of the locals in scope at a `static if` that a run on another platform may read, in its branch or
+/// after it leaves early, though the branch the target takes doesn't. Such a value counts as used, so a program isn't
+/// refused on one platform for a value that it needs on another.
 struct OtherTargetReads {
-    /// What a branch assigns, by the parts of locals that its places stand for.
+    /// What a branch assigns, by the parts of locals that its places stand for, each with how many assignments stand
+    /// before its first in the branch.
     private struct Assignments {
-        /// The parts it assigns, on some run through it, each with how many assignments stand before its first.
+        /// The parts it assigns, on some run through it.
         var assigned: [(part: LocalPart, order: Int)] = []
-        /// The parts it assigns whole on every run that doesn't leave it first.
-        var overwritten: [(part: LocalPart, overwrite: BranchUses.Overwrite)] = []
+        /// The parts it assigns whole on every run that comes to its end.
+        var overwritten: [(part: LocalPart, order: Int)] = []
+        /// Whether some run may come to its end.
+        var reachesEnd = true
     }
 
     let expressions: ExpressionChecker
@@ -18,20 +21,67 @@ struct OtherTargetReads {
     private var names: NameScopes { expressions.names }
     private var types: NamedTypes { expressions.module.declarations.types }
 
-    /// The locals that other platforms read at `staticIf`, in the order the body declares them, where `taken` is the
-    /// branch the target takes, or nil where it takes none, and `untaken` are the others.
-    func locals(at staticIf: StaticIf<Block>, taken: Block?, untaken: [Block]) -> [LocalID] {
+    /// The marks of what other platforms read at `staticIf`, where `taken` is the branch the target takes, or nil where
+    /// it takes none, and `untaken` are the others: the locals they read, in the order the body declares them, then
+    /// each way that one of their runs leaves early.
+    func marks(at staticIf: StaticIf<Block>, taken: Block?, untaken: [Block]) -> [CheckedStmt] {
+        // Find the locals that the other branches read, and those whose values go on past them.
+        let uses = untaken.map { BranchUses(of: $0) }
         let kept = taken.map { localsKept(assignedBy: $0, in: staticIf) } ?? []
-        return localsRead(by: untaken).union(kept).sorted()
+        let locals = localsRead(by: uses).union(kept).sorted()
+
+        // Mark them, where there are any, and each exit. A `break` or a `continue` outside every loop is a mistake on
+        // the platform that compiles it, and leaves nothing.
+        let reads = locals.isEmpty ? [] : [CheckedStmt.otherTargetReads(locals)]
+        let exits = uses.flatMap(\.exits).filter { $0.scope == .function || expressions.jumps.localsBeforeLoop != nil }
+        return reads + exits.map { .otherTargetExit(checked($0)) }
     }
 
-    /// The locals that `untaken`, the branches the target doesn't take, may read.
-    private func localsRead(by untaken: [Block]) -> Set<LocalID> {
-        untaken.reduce(into: []) { locals, branch in
-            let uses = BranchUses(of: branch)
+    /// The locals that the branches of `untaken`, those the target doesn't take, may read.
+    private func localsRead(by untaken: [BranchUses]) -> Set<LocalID> {
+        untaken.reduce(into: []) { locals, uses in
             let read = uses.read.compactMap { names.localPart(namedBy: $0, for: .ordinary) }
             let called = uses.called.compactMap { names.localPart(namedBy: $0, for: .call) }
             locals.formUnion((read + called).map(\.local))
+        }
+    }
+
+    /// `exit`, with the parts of locals that its assignments' places stand for, and the locals in scope whose values
+    /// outlive it.
+    private func checked(_ exit: BranchUses.Exit) -> OtherTargetExit {
+        // Leave out a place that lies in no local, or in a field that its struct lacks.
+        let overwritten = exit.overwritten.sorted { $0.value < $1.value }.compactMap { place, _ in
+            localPart(at: place).flatMap { checked($0) }
+        }
+        let handedOn = names.localsInScope.filter { outlives(exit.scope, $0) }
+        return OtherTargetExit(from: exit.scope, overwriting: overwritten, handingOn: handedOn)
+    }
+
+    /// `part`, with its fields found in their structs, or nil where a struct lacks one.
+    private func checked(_ part: LocalPart) -> OtherTargetExit.Part? {
+        let fields = fields(of: part)
+        guard fields.count == part.fields.count else {
+            return nil
+        }
+        return OtherTargetExit.Part(of: part.local, at: fields.map(\.index))
+    }
+
+    /// Whether code that runs after a run leaves `scope` may read a value that `local`, or the place it names, holds
+    /// then.
+    private func outlives(_ scope: OtherTargetExit.Scope, _ local: LocalID) -> Bool {
+        // A local that names a place leaves the value there to whatever owns it. No code assigns through a shared
+        // reference, so one leaves no value that the code before the exit gave the place.
+        let kind = names[local].kind
+        guard kind.ownsValue else {
+            return !kind.holdsSharedReference
+        }
+
+        // A pass leaves the locals declared before its loop to the next pass and to the code after the loop.
+        switch scope {
+        case .function:
+            return false
+        case .pass:
+            return local.index < expressions.jumps.localsBeforeLoop ?? 0
         }
     }
 
@@ -59,9 +109,8 @@ struct OtherTargetReads {
         let uses = BranchUses(of: branch)
         return Assignments(
             assigned: uses.assigned.compactMap { place, order in localPart(at: place).map { ($0, order) } },
-            overwritten: uses.overwritten.compactMap { place, overwrite in
-                localPart(at: place).map { ($0, overwrite) }
-            },
+            overwritten: uses.overwritten.compactMap { place, order in localPart(at: place).map { ($0, order) } },
+            reachesEnd: uses.reachesEnd,
         )
     }
 
@@ -75,33 +124,22 @@ struct OtherTargetReads {
         return part
     }
 
-    /// Whether every run of the branch that makes `assignments` ends the value that `part`, or an element of it where
-    /// `isWhole` is false, holds before the branch, with no code to read it.
+    /// Whether no run of the branch that makes `assignments` comes to its end with the value that `part`, or an element
+    /// of it where `isWhole` is false, holds before the branch, or destroys that value where a `deinit` reads it.
     private func isReplaced(_ part: LocalPart, assignedWhole isWhole: Bool, by assignments: Assignments) -> Bool {
         // Find the first assignment that destroys the value where a `deinit` may read it.
         let firstRead = assignments.assigned
             .filter { $0.part.contains(part) && deinitMayRead(part, assignedWhole: isWhole, inDestroying: $0.part) }
             .map(\.order)
-            .min() ?? .max
+            .min()
 
-        // An assignment before that one replaces the value, but on a run that leaves first and keeps it.
-        return assignments.overwritten.contains { other in
-            other.part.contains(part) && other.overwrite.order < firstRead
-                && !other.overwrite.exits.contains { mayBeRead(part, assignedWhole: isWhole, after: $0) }
+        // Find the first assignment that replaces the value on every run. Where each run leaves the branch early, none
+        // comes to the end with the value.
+        let firstOverwrite = assignments.overwritten.filter { $0.part.contains(part) }.map(\.order).min()
+        guard let replaced = firstOverwrite ?? (assignments.reachesEnd ? nil : .max) else {
+            return false
         }
-    }
-
-    /// Whether code that runs after a run leaves by `exit` may read what `part`, or an element of it where `isWhole`
-    /// is false, holds then.
-    private func mayBeRead(_ part: LocalPart, assignedWhole isWhole: Bool, after exit: BranchUses.Exit) -> Bool {
-        // A pass leaves the locals declared before its loop to the next pass and to the code after the loop.
-        if exit == .pass, let declaredBefore = expressions.jumps.localsBeforeLoop, part.local.index < declaredBefore {
-            return true
-        }
-
-        // Any other local ends at the exit, and what it holds with it, but what it only names lives on.
-        return !names[part.local].kind.ownsValue
-            || deinitMayRead(part, assignedWhole: isWhole, inDestroying: LocalPart(local: part.local))
+        return firstRead.map { replaced < $0 } ?? true
     }
 
     /// Whether destroying `holder`, which holds `part`, runs a `deinit` that may read the value of `part`, or of an
@@ -123,14 +161,21 @@ struct OtherTargetReads {
     /// The types of the values that the path to `part` leads through, the whole local's first and its own last. The
     /// path ends early at a field that its struct lacks.
     private func enteredTypes(by part: LocalPart) -> [RayoType] {
-        var entered = [names[part.local].type]
-        for field in part.fields {
-            guard let structure = types.structure(entered[entered.count - 1]),
-                  let index = structure.fieldIndex(named: field) else {
+        [names[part.local].type] + fields(of: part).map(\.type)
+    }
+
+    /// The fields that the path to `part` leads through, each by its place in its struct's declaration, and its type.
+    /// The path ends early at a field that its struct lacks.
+    private func fields(of part: LocalPart) -> [(index: Int, type: RayoType)] {
+        var fields: [(index: Int, type: RayoType)] = []
+        var holder = names[part.local].type
+        for name in part.fields {
+            guard let structure = types.structure(holder), let index = structure.fieldIndex(named: name) else {
                 break
             }
-            entered.append(structure.fields[index].type)
+            holder = structure.fields[index].type
+            fields.append((index, holder))
         }
-        return entered
+        return fields
     }
 }

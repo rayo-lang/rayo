@@ -209,8 +209,8 @@ struct BodyChecker {
 
     /// Checks the branch of `staticIf` that the target takes, whose statements run where it stands, in a scope of their
     /// own. The other branches aren't checked, so they may name what only another target declares, but what they do
-    /// with the locals in scope counts where the `static if` stands. Gives the mark of those uses and the scope of the
-    /// branch taken, each only where there is one.
+    /// with the locals in scope counts where the `static if` stands. Gives the marks of those uses, then the scope of
+    /// the branch taken, where there is one.
     private func checkStaticIf(_ staticIf: borrowing StaticIf<Block>) -> [CheckedStmt?] {
         // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
         guard let branches = expressions.module.target.branches(of: staticIf, reporting: errors) else {
@@ -218,14 +218,12 @@ struct BodyChecker {
             return [nil]
         }
 
-        // Find the locals that only another target reads, before the taken branch declares its own.
-        let locals = OtherTargetReads(expressions: expressions)
-            .locals(at: staticIf, taken: branches.taken, untaken: branches.untaken)
+        // Find what only another target reads, before the taken branch declares its own locals.
+        let reads = OtherTargetReads(expressions: expressions)
+            .marks(at: staticIf, taken: branches.taken, untaken: branches.untaken)
 
         // Count those reads first, since another platform's run reaches them in place of the branch taken, then run it.
-        let reads = locals.isEmpty ? nil : CheckedStmt.otherTargetReads(locals)
-        let taken = branches.taken.map { CheckedStmt.scope(check($0)) }
-        return [reads, taken].filter { $0 != nil }
+        return reads + (branches.taken.map { [.scope(check($0))] } ?? [])
     }
 
     private func checkWhile(_ condition: Expr, body: Block) -> CheckedStmt? {

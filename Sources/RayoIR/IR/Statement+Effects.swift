@@ -33,6 +33,8 @@ extension Statement {
             visit(.retire(local))
         case .keepInUse(let local):
             visit(.keepInUse(local))
+        case .leaveOnOtherTarget(let path):
+            visit(.leaveOnOtherTarget(path))
         // A drop finds the elements left, and takes what the array still holds.
         case .drop(let elements, let range):
             elements.next.forEachFindingRead(at: range, visit)

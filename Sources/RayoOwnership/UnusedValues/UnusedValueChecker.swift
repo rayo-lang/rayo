@@ -28,8 +28,8 @@ enum UnusedValueChecker {
             return parameters
         }
 
-        // Follow what a `deinit` may read, where the body destroys any value.
-        let destroyedAfter = !body.destroysValues ? nil
+        // Follow what a `deinit` may read, where the body destroys any value, on this target or another.
+        let destroyedAfter = !body.destroysValues && !body.leavesOnOtherTarget ? nil
             : DataflowSolver.solve(
                 from: DestroyedValueState(endOf: body),
                 through: body,
@@ -213,6 +213,21 @@ enum UnusedValueChecker {
             }
         }
         return errors
+    }
+}
+
+private extension IRBody {
+    /// Whether a run on another target may leave the body, or a pass of a loop in it, where this target's doesn't.
+    var leavesOnOtherTarget: Bool {
+        blocks.contains { block in
+            block.statements.contains { statement in
+                if case .leaveOnOtherTarget = statement {
+                    true
+                } else {
+                    false
+                }
+            }
+        }
     }
 }
 

@@ -188,6 +188,7 @@ private extension Statement {
             .end,
             .depend,
             .keepInUse,
+            .leaveOnOtherTarget,
             .drop:
             false
         }
@@ -241,7 +242,8 @@ private extension Effect {
             .use,
             .end,
             .exit,
-            .keepInUse:
+            .keepInUse,
+            .leaveOnOtherTarget:
             false
         }
     }

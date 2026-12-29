@@ -310,6 +310,32 @@ struct CheckedModuleTests {
         try expectChecking(of: source, toMatch: "static-if", seeing: standInPrelude)
     }
 
+    @Test func `a 'static if' marks each exit of its untaken branches, with what outlives it`() throws {
+        // No target meets the condition, so the snapshot is the same on every host.
+        let source = """
+            struct Pair(var a: Int, var b: Int)
+            func change(_ n: mutable &Int, _ c: Bool) {
+                var pair = Pair(a: 1, b: 2)
+                while c {
+                    let x = 3
+                    static if target.platform == .macOS && target.platform == .linux {
+                        if c { break }
+                        pair.b = 4
+                        return
+                    }
+                    print(x)
+                }
+                print(pair.a)
+                n = 5
+            }
+            func main() {
+                var n = 0
+                change(mutable n, true)
+            }
+            """
+        try expectChecking(of: source, toMatch: "static-if-exits", seeing: standInPrelude)
+    }
+
     @Test func `an 'unsafe' block that is a statement is a scope, which ends before the statements after it`() throws {
         let source = """
             func main() {

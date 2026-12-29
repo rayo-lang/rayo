@@ -1,0 +1,50 @@
+struct Item {
+  var n: Int
+}
+
+struct Pair {
+  var a: Int
+  var b: Int
+}
+
+main "main.main()"
+
+init "main.Item(n: Int)"(n: Int) -> Item
+
+init "main.Pair(a: Int, b: Int)"(a: Int, b: Int) -> Pair
+
+func "main.Item.deinit"(self: Item) -> Void {
+  param %0 self: Item @1:27-1:33
+bb0:
+  _ = operand read %0 @1:27-1:33 @1:27-1:33
+  destroy parts of %0 if held @1:27-1:33
+  return
+}
+
+func "main.main()"() -> Void {
+  var %0 pair: Pair @4:9-4:13
+  let %1 item: Item @6:13-6:17
+bb0:
+  declare %0
+  %0 @4:9-4:13 = call "main.Pair(a: Int, b: Int)"(1, 2) @4:16-4:32
+  goto bb1
+bb1:
+  goto bb2
+bb2:
+  declare %1
+  %1 @6:13-6:17 = call "main.Item(n: Int)"(3) @6:20-6:30
+  keep_in_use %0
+  leave_on_other_target handing on %0 destroying %1
+  leave_on_other_target overwriting %0.1 destroying %1
+  _ = call "std.print(_: Int)"(read %1.0 @12:15-12:21) @12:9-12:22
+  destroy %1 if held @6:13-6:17
+  goto bb1
+bb3:
+  return
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}

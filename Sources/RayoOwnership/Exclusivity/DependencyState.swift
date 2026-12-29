@@ -83,6 +83,7 @@ struct DependencyState: DataflowState {
             .end,
             .exit,
             .keepInUse,
+            .leaveOnOtherTarget,
             .destroy,
             .displace:
             break

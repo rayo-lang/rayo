@@ -96,6 +96,7 @@ private extension EndedPlaceChecker {
                 take(value)
             }
         case .otherTargetReads,
+            .otherTargetExit,
             .breakStmt,
             .continueStmt:
             break

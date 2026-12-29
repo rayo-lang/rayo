@@ -116,6 +116,8 @@ public enum IRPrinter {
             "depend \(text(of: place)) on \(text(of: id))"
         case .keepInUse(let local):
             "keep_in_use %\(local.index)"
+        case .leaveOnOtherTarget(let path):
+            text(of: path)
         case .drop(let elements, let range):
             "drop \(text(of: elements)) \(range.dumpText)"
         case .destroy(let destruction):
@@ -123,6 +125,16 @@ public enum IRPrinter {
         case .displace(let place, let temporary, let range):
             "displace \(text(of: place)) \(range.dumpText) into %\(temporary.index)"
         }
+    }
+
+    /// What a run on another target does as it leaves, such as `leave_on_other_target overwriting %0.1 handing on %0,
+    /// %2 destroying %3`, with each part only where it has places.
+    private static func text(of path: borrowing OtherTargetPath) -> String {
+        let parts = [("overwriting", path.overwritten), ("handing on", path.handedOn), ("destroying", path.destroyed)]
+        let written = parts.filter { !$0.1.isEmpty }.map { word, places in
+            "\(word) \(places.map { text(of: $0) }.joined(separator: ", "))"
+        }
+        return (["leave_on_other_target"] + written).joined(separator: " ")
     }
 
     /// A destruction, such as `destroy %0 @2:3-2:6`, `destroy %0 if %4 @2:3-2:6` where a flag decides it, `destroy

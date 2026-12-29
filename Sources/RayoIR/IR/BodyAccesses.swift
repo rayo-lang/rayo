@@ -250,6 +250,12 @@ public struct BodyAccesses {
         case .keepInUse(let local):
             forEachLocal(holding: Place(root: .local(local)), visit)
 
+        // So is one whose value another target's run still has as it leaves.
+        case .leaveOnOtherTarget(let path):
+            for place in path.handedOn + path.destroyed {
+                forEachLocal(holding: place, visit)
+            }
+
         case .declare,
             .retire,
             .exit:
