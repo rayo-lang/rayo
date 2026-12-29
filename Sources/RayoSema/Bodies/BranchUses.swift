@@ -26,23 +26,34 @@ struct BranchUses {
         case pass
     }
 
+    /// An assignment that every run of the branch makes, but for one that leaves the branch first.
+    struct Overwrite {
+        /// How many assignments stand before it in the branch.
+        let order: Int
+        /// The exits that stand before it, by which a run may leave the branch first.
+        let exits: Set<Exit>
+    }
+
     /// The names from around the branch that it may read.
     private(set) var read: Set<String> = []
     /// The bare names that the branch may call. A call skips locals to find a function, so one counts even where the
     /// branch declares a local of the name.
     private(set) var called: Set<String> = []
-    /// The places around the branch that a `=` in it assigns, on some run through it.
-    private(set) var assigned: Set<AssignedPlace> = []
+    /// The places around the branch that a `=` in it assigns, on some run through it, each with how many assignments
+    /// stand before its first in the branch.
+    private(set) var assigned: [AssignedPlace: Int] = [:]
     /// The places around the branch that a `=` assigns whole on every run that doesn't leave the branch first, each
-    /// with the exits by which one may: a `=` among the branch's own statements, or those of an `unsafe` block among
-    /// them. One inside an `if`, a loop or a `static if` is taken to run on some runs only, whatever its condition.
-    private(set) var overwritten: [AssignedPlace: Set<Exit>] = [:]
+    /// with the first such `=`: one among the branch's own statements, or those of an `unsafe` block among them. One
+    /// inside an `if`, a loop or a `static if` is taken to run on some runs only, whatever its condition.
+    private(set) var overwritten: [AssignedPlace: Overwrite] = [:]
 
     /// The names that the code reads or calls.
     var readOrCalled: Set<String> {
         read.union(called)
     }
 
+    /// How many assignments the code added so far makes to places around the branch.
+    private var assignmentCount = 0
     /// The exits that the code added so far holds, by which a run may leave the branch before it reaches the code
     /// added next.
     private var exits: Set<Exit> = []
@@ -89,11 +100,7 @@ struct BranchUses {
             guard let place = addFinding(assigned: target, hiding: hidden), !hidden.contains(place.name) else {
                 return
             }
-            assigned.insert(place)
-            // The first assignment has the fewest exits before it.
-            if runsWhole, place.isWhole, overwritten[place] == nil {
-                overwritten[place] = exits
-            }
+            addAssignment(to: place, onEveryRun: runsWhole)
 
         // An `unsafe` block's statements run wherever the block does.
         case .expression(let expression):
@@ -136,6 +143,19 @@ struct BranchUses {
                 add(child, hiding: hidden)
             }
         }
+    }
+
+    /// Adds an assignment to `place`, where `runsAlways` says whether every run through the branch that doesn't leave
+    /// it first makes the assignment. The first assignment to a place has the fewest exits and assignments before it.
+    private mutating func addAssignment(to place: AssignedPlace, onEveryRun runsAlways: Bool) {
+        // Note where the place is first assigned.
+        assigned[place] = assigned[place] ?? assignmentCount
+
+        // Note where it is first assigned whole on every run.
+        if runsAlways, place.isWhole, overwritten[place] == nil {
+            overwritten[place] = Overwrite(order: assignmentCount, exits: exits)
+        }
+        assignmentCount += 1
     }
 
     /// Adds what a pass of one of the branch's own loops does, which runs `body` where `condition`, if it has one,

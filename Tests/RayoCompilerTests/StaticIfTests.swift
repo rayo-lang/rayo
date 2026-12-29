@@ -297,6 +297,27 @@ struct StaticIfTests {
         }
     }
 
+    // The 'deinit' of the pair that the other branch replaces reads the value first.
+    @Test(arguments: targets, [
+        "pair = Pair(a: 3, b: 4)\npair.a = 5",
+        "self.pair = Pair(a: 3, b: 4)\nself.pair.a = 5",
+        "if c { pair = Pair(a: 3, b: 4) }\nself.pair.a = 5",
+    ])
+    func `a field is read where another platform destroys the value around it before it assigns the field`(
+        target: Target,
+        branch: String,
+    ) {
+        #expect(errors(pairSource(elsewhere: branch), for: target) == [])
+    }
+
+    @Test(arguments: [
+        "pair.a = 5\npair = Pair(a: 3, b: 4)",
+        "if c { pair.a = 6 }\npair.a = 5\nself.pair = Pair(a: 3, b: 4)",
+    ])
+    func `a field that another platform assigns before it destroys the value around it is never read`(branch: String) {
+        #expect(errors(pairSource(elsewhere: branch), for: targets[2]) == [.unreadValue(name: "self.pair.a")])
+    }
+
     @Test(arguments: targets)
     func `a struct that every platform's branch assigns over is never read, though it has a 'deinit'`(target: Target) {
         let source = shelfSource("""
@@ -713,6 +734,30 @@ private func shelfSource(_ body: String) -> String {
         var shelf = Shelf(item: Item(hp: 0), items: [Item(hp: 0)])
         shelf.change()
         print(shelf.item.hp + shelf.items[0].hp)
+    }
+    """
+}
+
+/// The source of a program that assigns a field of a pair with a `deinit`, and then again on Windows, where the other
+/// platforms run `branch`, which may read `c`.
+private func pairSource(elsewhere branch: String) -> String {
+    """
+    struct Pair(var a: Int, var b: Int) { deinit { print(a + b) } }
+    struct Holder(var pair: Pair) {
+        mutating func change(_ c: Bool) {
+            _ = c
+            self.pair.a = 1
+            static if target.platform == .windows {
+                self.pair.a = 2
+            } else {
+                \(branch)
+            }
+        }
+    }
+    func main() {
+        var holder = Holder(pair: Pair(a: 0, b: 0))
+        holder.change(true)
+        print(holder.pair.a + holder.pair.b)
     }
     """
 }

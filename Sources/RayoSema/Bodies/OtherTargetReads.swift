@@ -5,9 +5,13 @@ import RayoSyntax
 /// target takes doesn't. A value that a local holds there counts as used, so a program isn't refused on one platform
 /// for a value that it needs on another.
 struct OtherTargetReads {
-    /// A part of a local that a branch assigns whole, with the exits by which a run may leave the branch before it
-    /// does.
-    private typealias Overwritten = (part: LocalPart, exits: Set<BranchUses.Exit>)
+    /// What a branch assigns, by the parts of locals that its places stand for.
+    private struct Assignments {
+        /// The parts it assigns, on some run through it, each with how many assignments stand before its first.
+        var assigned: [(part: LocalPart, order: Int)] = []
+        /// The parts it assigns whole on every run that doesn't leave it first.
+        var overwritten: [(part: LocalPart, overwrite: BranchUses.Overwrite)] = []
+    }
 
     let expressions: ExpressionChecker
 
@@ -35,28 +39,30 @@ struct OtherTargetReads {
     /// the `static if` some other platform's run may read: one that goes on past its branch, or the lack of one,
     /// with the value, or one whose branch destroys the value where a `deinit` reads it.
     private func localsKept(assignedBy taken: Block, in staticIf: StaticIf<Block>) -> Set<LocalID> {
-        // Find what each other platform assigns whole.
-        let overwrittenElsewhere = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
-            branch.map { overwrittenParts(by: $0) } ?? []
+        // Find what each other platform assigns, nothing where it takes no branch.
+        let assignedElsewhere = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
+            branch.map { assignments(in: $0) } ?? Assignments()
         }
 
         // Keep the local of each part that one of them doesn't replace unread.
-        return Set(BranchUses(of: taken).assigned.compactMap { place in
+        return Set(BranchUses(of: taken).assigned.keys.compactMap { place in
             guard let part = localPart(at: place) else {
                 return nil
             }
-            let isKept = overwrittenElsewhere.contains { overwritten in
-                !overwritten.contains { replaces(part, assignedWhole: place.isWhole, unreadBy: $0) }
-            }
-            return isKept ? part.local : nil
+            let isUnread = assignedElsewhere.allSatisfy { isReplaced(part, assignedWhole: place.isWhole, by: $0) }
+            return isUnread ? nil : part.local
         })
     }
 
-    /// The parts of locals that `branch` assigns whole.
-    private func overwrittenParts(by branch: Block) -> [Overwritten] {
-        BranchUses(of: branch).overwritten.compactMap { place, exits in
-            localPart(at: place).map { ($0, exits) }
-        }
+    /// What `branch` assigns, leaving out each place that lies in no local.
+    private func assignments(in branch: Block) -> Assignments {
+        let uses = BranchUses(of: branch)
+        return Assignments(
+            assigned: uses.assigned.compactMap { place, order in localPart(at: place).map { ($0, order) } },
+            overwritten: uses.overwritten.compactMap { place, overwrite in
+                localPart(at: place).map { ($0, overwrite) }
+            },
+        )
     }
 
     /// The part of a local that lies at `place`, or nil where the place lies in none.
@@ -69,21 +75,20 @@ struct OtherTargetReads {
         return part
     }
 
-    /// Whether every run of a branch that assigns `overwritten` ends the value that `part`, or an element of it where
+    /// Whether every run of the branch that makes `assignments` ends the value that `part`, or an element of it where
     /// `isWhole` is false, holds before the branch, with no code to read it.
-    private func replaces(
-        _ part: LocalPart,
-        assignedWhole isWhole: Bool,
-        unreadBy overwritten: Overwritten,
-    ) -> Bool {
-        // The assignment destroys all that its place holds.
-        guard overwritten.part.contains(part),
-              !deinitMayRead(part, assignedWhole: isWhole, inDestroying: overwritten.part) else {
-            return false
-        }
+    private func isReplaced(_ part: LocalPart, assignedWhole isWhole: Bool, by assignments: Assignments) -> Bool {
+        // Find the first assignment that destroys the value where a `deinit` may read it.
+        let firstRead = assignments.assigned
+            .filter { $0.part.contains(part) && deinitMayRead(part, assignedWhole: isWhole, inDestroying: $0.part) }
+            .map(\.order)
+            .min() ?? .max
 
-        // A run that leaves before the assignment keeps the value.
-        return !overwritten.exits.contains { mayBeRead(part, assignedWhole: isWhole, after: $0) }
+        // An assignment before that one replaces the value, but on a run that leaves first and keeps it.
+        return assignments.overwritten.contains { other in
+            other.part.contains(part) && other.overwrite.order < firstRead
+                && !other.overwrite.exits.contains { mayBeRead(part, assignedWhole: isWhole, after: $0) }
+        }
     }
 
     /// Whether code that runs after a run leaves by `exit` may read what `part`, or an element of it where `isWhole`

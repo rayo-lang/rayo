@@ -714,7 +714,7 @@ struct WhenChecker: ~Copyable {
 
         // Leave out what the guard reads and the body doesn't use.
         let uses = BranchUses(of: arm.body)
-        let usedByBody = uses.readOrCalled.union(uses.assigned.map(\.name))
+        let usedByBody = uses.readOrCalled.union(uses.assigned.keys.map(\.name))
         return bound.subtracting(inGuard.subtracting(usedByBody))
     }
 
