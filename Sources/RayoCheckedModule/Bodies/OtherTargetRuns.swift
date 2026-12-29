@@ -1,7 +1,7 @@
 /// What the runs on other targets do at a `static if`, in code that this target doesn't compile.
 public struct OtherTargetRuns: Equatable, Sendable {
-    /// The locals that some branch which the target doesn't take may read, or whose values another target may keep, in
-    /// the order the body declares them. What each holds at the `static if` counts as read here too.
+    /// The locals that some branch which the target doesn't take may read, in the order the body declares them. Each
+    /// stays in use until the `static if` here too, as a borrow does where the local is a reference.
     public let readLocals: [LocalID]
     /// The steps that a run on each other platform takes in place of the branch that the target takes, or nil where it
     /// takes that branch too. Every `static if` lists the platforms in the same order.

@@ -247,7 +247,7 @@ public struct BodyAccesses {
             visit(temporary)
 
         // A local kept in use is alive, as one that is read is.
-        case .keepInUse(let local):
+        case .keepInUse(let local, _):
             forEachLocal(holding: Place(root: .local(local)), visit)
 
         case .declare,

@@ -34,12 +34,13 @@ struct UnusedValueCheckerTests {
         #expect(try errors(in: source) == ["2:9: error[E0308]: the value assigned to 'k' is never read"])
     }
 
-    @Test func `a value that another target reads counts as read, though that target may assign it first`() throws {
-        // No target meets the condition, so every host compiles the same branch.
+    @Test func `a value that another target reads counts as read, and it may assign the value first`() throws {
+        // Whichever branch the host compiles, only one of the two reads the value.
         let read = """
             func main() {
                 let k = 1
-                static if target.platform == .macOS && target.platform == .linux {
+                static if target.platform == .macOS {
+                } else {
                     show(k)
                 }
             }
@@ -49,7 +50,8 @@ struct UnusedValueCheckerTests {
         let unassigned = """
             func main() {
                 var k: Int
-                static if target.platform == .macOS && target.platform == .linux {
+                static if target.platform == .macOS {
+                } else {
                     k = 1
                     show(k)
                 }

@@ -635,8 +635,10 @@ struct StaticIfTests {
     func `a value that one platform's branch assigns, and no code reads after, is reported on every target`(
         target: Target,
     ) {
+        // Linux assigns the 2 over the 1, which the others leave as it is, and no code reads either.
         let source = mainSource("var x = 1\nstatic if target.platform == .linux {\n    x = 2\n}")
-        #expect(errors(source, for: target) == [.unreadValue(name: "x")])
+        let unread = target.platform == .linux ? ["x", "x"] : ["x"]
+        #expect(errors(source, for: target) == unread.map { .unreadValue(name: $0) })
     }
 
     @Test(arguments: targets)

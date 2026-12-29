@@ -284,8 +284,8 @@ private func effectText(_ effect: consuming Effect) -> String {
         "retire %\(local.index)"
     case .exit:
         "exit"
-    case .keepInUse(let local):
-        "keep_in_use %\(local.index)"
+    case .keepInUse(let local, let countsAsRead):
+        "keep_in_use %\(local.index)\(countsAsRead ? " as read" : "")"
     case .destroy(let place):
         "destroy \(placeText(place))"
     case .displace(let place, let temporary):

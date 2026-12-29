@@ -219,8 +219,7 @@ struct BodyChecker {
         }
 
         // Find what the runs on other targets do, before the taken branch declares its own locals.
-        let elsewhere = OtherTargetRunsFinder(expressions: expressions)
-            .runs(at: staticIf, taken: branches.taken, untaken: branches.untaken)
+        let elsewhere = OtherTargetRunsFinder(expressions: expressions).runs(at: staticIf, untaken: branches.untaken)
         let taken = branches.taken.map { check($0) }
 
         // The branch runs as a scope, beside what they do in its place.
