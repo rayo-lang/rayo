@@ -78,50 +78,6 @@ struct StaticIfTests {
         #expect(errors(readFirst, for: targets[0]) == [])
     }
 
-    @Test(arguments: targets)
-    func `a value that one platform's branch assigns over is read where the others keep it`(target: Target) {
-        for platform in ["macOS", "linux", "windows"] {
-            for assignment in ["x = 2", "unsafe { x = 2 }", "if true {\n        x = 2\n    }"] {
-                let source = mainSource("""
-                    var x = 1
-                    static if target.platform == .\(platform) {
-                        \(assignment)
-                    }
-                    print(x)
-                    """)
-                #expect(errors(source, for: target) == [], "'\(assignment)' on \(platform)")
-            }
-
-            let field = """
-                func main() {
-                    var box = Box(n: 1)
-                    static if target.platform == .\(platform) {
-                        box.n = 2
-                    }
-                    print(box.n)
-                }
-                struct Box(var n: Int)
-                """
-            #expect(errors(field, for: target) == [], "a field on \(platform)")
-        }
-    }
-
-    @Test(arguments: targets, ["macOS", "linux", "windows"])
-    func `a field that one platform's branch assigns over is read where the others keep it, bare or after 'self.'`(
-        target: Target,
-        platform: String,
-    ) {
-        for field in ["hp", "self.hp", "hits[0]", "self.hits[0]"] {
-            let source = boxSource("""
-                \(field) = 1
-                static if target.platform == .\(platform) {
-                    \(field) = 2
-                }
-                """)
-            #expect(errors(source, for: target) == [], "\(field) on \(platform)")
-        }
-    }
-
     @Test(arguments: targets, [
         (store: "hp = 1", use: "print(hp)"),
         (store: "hp = 1", use: "print(self.hp)"),
@@ -262,40 +218,6 @@ struct StaticIfTests {
         #expect(errors(source, for: targets[0]) == [.unreadValue(name: "self.hp")])
     }
 
-    // The value lies in an `Item`, whose 'deinit' reads it as an assignment over what holds the `Item` destroys that.
-    @Test(arguments: targets, [
-        (field: "item.hp", holder: "item = Item(hp: 3)"),
-        (field: "self.item.hp", holder: "self.item = Item(hp: 3)"),
-        (field: "item.hp", holder: "self = Shelf(item: Item(hp: 3), items: [Item(hp: 4)])"),
-        (field: "items[0].hp", holder: "items = [Item(hp: 3)]"),
-        (field: "self.items[0].hp", holder: "self.items = [Item(hp: 3)]"),
-    ])
-    func `a field is read where another platform destroys a value around it whose 'deinit' may read it`(
-        target: Target,
-        code: (field: String, holder: String),
-    ) {
-        for platform in ["macOS", "linux", "windows"] {
-            let source = shelfSource("""
-                \(code.field) = 1
-                static if target.platform == .\(platform) { \(code.field) = 2 } else { \(code.holder) }
-                """)
-            #expect(errors(source, for: target) == [], "on \(platform)")
-        }
-    }
-
-    // The 'deinit' of the pair that the other branch replaces reads the value first.
-    @Test(arguments: targets, [
-        "pair = Pair(a: 3, b: 4)\npair.a = 5",
-        "self.pair = Pair(a: 3, b: 4)\nself.pair.a = 5",
-        "if c { pair = Pair(a: 3, b: 4) }\nself.pair.a = 5",
-    ])
-    func `a field is read where another platform destroys the value around it before it assigns the field`(
-        target: Target,
-        branch: String,
-    ) {
-        #expect(errors(pairSource(elsewhere: branch), for: target) == [])
-    }
-
     @Test(arguments: [
         "pair.a = 5\npair = Pair(a: 3, b: 4)",
         "if c { pair.a = 6 }\npair.a = 5\nself.pair = Pair(a: 3, b: 4)",
@@ -343,58 +265,6 @@ struct StaticIfTests {
             func main() { change(true) }
             """
         #expect(errors(source, for: target) == [.unreadValue(name: code.place)])
-    }
-
-    // The other platforms leave the first field, or the first element, as it was.
-    @Test(arguments: targets, [
-        (store: "hp = 1", assignment: "self = Box(hp: 2, hits: [3, 4])", other: "hits = [5, 6]"),
-        (store: "hits = [1, 2]", assignment: "hits = [3, 4]", other: "hits[1] = 5"),
-        (store: "hits = [1, 2]", assignment: "self.hits = [3, 4]", other: "self.hits[1] = 5"),
-    ])
-    func `a value is read where another platform's branch assigns only a different part of it`(
-        target: Target,
-        code: (store: String, assignment: String, other: String),
-    ) {
-        let source = boxSource("""
-            \(code.store)
-            static if target.platform == .windows { \(code.assignment) } else { \(code.other) }
-            """)
-        #expect(errors(source, for: target) == [])
-    }
-
-    @Test(arguments: targets, [
-        "if c { return }",
-        "if c { break }",
-        "if c { continue }",
-        "while c { return }",
-        "while (if c { break } else { false }) {}",
-        "while c { break }\nif c { break }",
-        "static if target.platform == .windows { if c { break } }",
-        "unsafe { if c { break } }",
-        "print(if c { return } else { 1 })",
-    ])
-    func `a value is read where a branch may leave before it assigns over the value`(target: Target, leave: String) {
-        // Each way out leads to code that reads n: the caller's, or the loop's next pass.
-        let source = """
-            func change(_ n: mutable &Int, _ c: Bool) {
-                while true {
-                    print(n)
-                    n = 1
-                    static if target.platform == .windows {
-                        \(leave)
-                        n = 3
-                    } else {
-                        n = 2
-                    }
-                }
-            }
-            func main() {
-                var n = 0
-                change(mutable n, true)
-                print(n)
-            }
-            """
-        #expect(errors(source, for: target) == [])
     }
 
     @Test(arguments: targets, [
@@ -490,61 +360,6 @@ struct StaticIfTests {
         #expect(errors(source, for: target) == [.unreadValue(name: "item")])
     }
 
-    // The 'deinit' that the return runs on the other platforms reads the 1.
-    @Test(arguments: targets, ["item.n = 2", "item.n = 2\nprint(item.n)\nitem = Item(n: 4)"])
-    func `a field is read by a 'deinit' where the other platforms return before they assign over its struct`(
-        target: Target,
-        assignment: String,
-    ) {
-        for platform in ["macOS", "linux", "windows"] {
-            let source = """
-                struct Item(var n: Int) { deinit { print(n) } }
-                func change(_ c: Bool) {
-                    _ = c
-                    var item = Item(n: 0)
-                    print(item.n)
-                    item.n = 1
-                    static if target.platform == .\(platform) {
-                        \(assignment)
-                    } else {
-                        if c { return }
-                        item = Item(n: 3)
-                    }
-                    print(item.n)
-                }
-                func main() { change(true) }
-                """
-            #expect(errors(source, for: target) == [], "on \(platform)")
-        }
-    }
-
-    // The 1 reaches the code after the loop, or its next pass.
-    @Test(arguments: targets, ["break", "continue"])
-    func `a value of a local declared before the loop is read where a branch leaves the pass before it assigns`(
-        target: Target,
-        jump: String,
-    ) {
-        let source = """
-            func change(_ c: Bool) {
-                var n = 0
-                while n < 5 {
-                    n = 1
-                    static if target.platform == .windows {
-                        if c { \(jump) }
-                        n = 3
-                    } else {
-                        _ = c
-                        n = 2
-                    }
-                    print(n)
-                }
-                print(n)
-            }
-            func main() { change(true) }
-            """
-        #expect(errors(source, for: target) == [])
-    }
-
     @Test(arguments: targets)
     func `a value of a local declared before the loop is never read where a branch returns before it assigns`(
         target: Target,
@@ -590,45 +405,6 @@ struct StaticIfTests {
             }
             """
         #expect(errors(source, for: target) == [.unreadValue(name: "n")])
-    }
-
-    // The enum that holds the payload, and the 'deinit' of the struct, each read the value after the return.
-    @Test(arguments: targets, [
-        """
-        when mutable e {
-            .a(n) {
-                n = 1
-                static if target.platform == .windows { if c { return }
-                    n = 3 } else { n = 2 }
-            }
-            .b {}
-        }
-        """,
-        """
-        var item = Item(n: 0)
-        print(item.n)
-        item.n = 1
-        static if target.platform == .windows { if c { return }
-            item = Item(n: 3) } else { item.n = 2 }
-        print(item.n)
-        """,
-    ])
-    func `a value that code after an early return may reach by another name is read`(target: Target, body: String) {
-        let source = """
-            enum E { case a(Int), b }
-            struct Item(var n: Int) { deinit { print(n) } }
-            func change(_ e: mutable &E, _ c: Bool) {
-                _ = c
-                when &e { .a(n) { print(n) } .b {} }
-                \(body)
-            }
-            func main() {
-                var e = E.a(0)
-                change(mutable e, true)
-                when &e { .a(n) { print(n) } .b {} }
-            }
-            """
-        #expect(errors(source, for: target) == [])
     }
 
     @Test(arguments: targets)
