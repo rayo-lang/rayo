@@ -134,7 +134,7 @@ struct WhenChecker: ~Copyable {
         )
     }
 
-    /// `test` with neither its guard nor the names that only the guard reads.
+    /// `test` with neither its guard nor the names that only the guard uses.
     private func withoutGuard(_ test: borrowing CheckedArmTest) -> CheckedArmTest {
         // Keep each pattern and what it names for the body.
         let alternatives = test.alternatives.map {
@@ -225,9 +225,9 @@ struct WhenChecker: ~Copyable {
         }
 
         // Any other arm runs where one of its patterns and its guard hold. Check its body even where the guard failed.
-        let reads = arm.condition.map { BranchUses(of: $0).readOrCalled } ?? []
-        let asked = asked(of: arm, selectedBy: patterns, reading: reads)
-        let selected = selected(arm, by: patterns, subject, asStatement, guardReads: reads)
+        let used = arm.condition.map { NameUses(of: $0).names } ?? []
+        let asked = asked(of: arm, selectedBy: patterns, declaring: used)
+        let selected = selected(arm, by: patterns, subject, asStatement, guardUses: used)
         guard let asked, let selected else {
             result.hasFailed = true
             expressions.reportSettlingErrors(of: [selected?.branch.end.value])
@@ -587,12 +587,12 @@ struct WhenChecker: ~Copyable {
         }
     }
 
-    /// Checks the guard of `arm`, and gives it with the declarations of the names it `reads`, those of each of
+    /// Checks the guard of `arm`, and gives it with the declarations of the names it `uses`, those of each of
     /// `patterns` apart, or nil where it failed. An arm without a guard asks nothing and declares nothing.
     private func asked(
         of arm: borrowing WhenExpr.Arm,
         selectedBy patterns: borrowing [Pattern],
-        reading reads: borrowing Set<String>,
+        declaring uses: borrowing Set<String>,
     ) -> (names: [[CheckedStmt]], condition: CheckedExpr?)? {
         // An arm with no guard runs wherever one of its patterns matches.
         guard let condition = arm.condition else {
@@ -604,7 +604,7 @@ struct WhenChecker: ~Copyable {
         defer {
             names.leaveBlock()
         }
-        let declared = declareNames(of: patterns, using: reads) { name in
+        let declared = declareNames(of: patterns, using: uses) { name in
             names.declare(name.name, type: name.type, kind: .refLet, at: name.range)
         }
         guard let locals = declared,
@@ -615,17 +615,17 @@ struct WhenChecker: ~Copyable {
     }
 
     /// Checks the body of `arm`, and gives it with the declarations of the names it uses, those of each of `patterns`
-    /// apart, or nil where it failed. `guardReads` holds the names that the guard reads.
+    /// apart, or nil where it failed. `guardUses` holds the names that the guard uses.
     private func selected(
         _ arm: borrowing WhenExpr.Arm,
         by patterns: borrowing [Pattern],
         _ subject: borrowing Subject,
         _ statement: borrowing Bool,
-        guardReads: borrowing Set<String>,
+        guardUses: borrowing Set<String>,
     ) -> SelectedArm? {
         // Declare the names in one scope with the body.
         let selection = selection(of: subject, by: patterns)
-        let used = namesTaken(byBodyOf: arm, from: patterns[0], guardReads: guardReads)
+        let used = namesTaken(byBodyOf: arm, from: patterns[0], guardUses: guardUses)
         names.enterBlock()
         defer {
             names.leaveBlock()
@@ -699,23 +699,21 @@ struct WhenChecker: ~Copyable {
     }
 
     /// The names that `pattern` gives to the body of `arm`: each but those that only the guard uses, which it bound in
-    /// its own scope. `guardReads` holds the names that the guard reads.
+    /// its own scope. `guardUses` holds the names that the guard uses.
     private func namesTaken(
         byBodyOf arm: borrowing WhenExpr.Arm,
         from pattern: borrowing Pattern,
-        guardReads: borrowing Set<String>,
+        guardUses: borrowing Set<String>,
     ) -> Set<String> {
-        // Every name is the body's where the guard reads none, which leaves the body unread here.
+        // Every name is the body's where the guard uses none, which leaves the body unread here.
         let bound = Set(pattern.bindings.map(\.name))
-        let inGuard = bound.intersection(copy guardReads)
+        let inGuard = bound.intersection(copy guardUses)
         guard !inGuard.isEmpty else {
             return bound
         }
 
-        // Leave out what the guard reads and the body doesn't use.
-        let uses = BranchUses(of: arm.body)
-        let usedByBody = uses.readOrCalled.union(uses.assigned.keys.map(\.name))
-        return bound.subtracting(inGuard.subtracting(usedByBody))
+        // Leave out what the guard uses and the body doesn't use.
+        return bound.subtracting(inGuard.subtracting(NameUses(of: arm.body).names))
     }
 
     /// A hidden local for each of `parts`, by its name, whose value has something to destroy. The body reads none of
