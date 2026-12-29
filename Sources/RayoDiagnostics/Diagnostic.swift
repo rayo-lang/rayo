@@ -26,11 +26,12 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
     }
 
     public let code: ErrorCode
-    public let severity: Severity
     /// Compiler failures that affect the whole build have no source location.
     public let range: SourceLocation?
     /// The other places that explain the diagnostic, in the order a reader goes through them.
     public let notes: [Note]
+
+    public var severity: Severity { code.severity }
 
     /// Supply a range when the diagnostic refers to a specific part of the source.
     public init(
@@ -38,19 +39,7 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
         at range: consuming SourceLocation? = nil,
         notes: consuming [Note] = [],
     ) {
-        let severity = code.severity
-        self.init(consume code, severity: severity, at: consume range, notes: consume notes)
-    }
-
-    /// Override the default severity while retaining the code's message.
-    init(
-        _ code: consuming ErrorCode,
-        severity: consuming Severity,
-        at range: consuming SourceLocation?,
-        notes: consuming [Note] = [],
-    ) {
         self.code = code
-        self.severity = severity
         self.range = range
         self.notes = notes
     }
@@ -69,6 +58,11 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
 }
 
 extension Array where Element == Diagnostic {
+    /// Whether any of them is an error, which keeps the program from being built.
+    public var containsError: Bool {
+        contains { $0.severity == .error }
+    }
+
     /// Sort by file and position, keeping compiler failures last and ties in reporting order.
     public var inSourceOrder: [Diagnostic] {
         enumerated().sorted { a, b in

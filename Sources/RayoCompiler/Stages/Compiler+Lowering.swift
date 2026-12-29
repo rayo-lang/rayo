@@ -8,26 +8,22 @@ extension Compiler {
     /// has reported an error.
     static func lowerAndCheckOwnership(
         _ checked: borrowing CheckedModule,
-        errors: inout [Diagnostic],
+        diagnostics: inout [Diagnostic],
     ) -> OwnershipCheckedModule? {
         // Make the module's control flow explicit for ownership checking.
         let ir = Lowering.lower(checked)
 
-        // End each access at its last use and collect errors from every function.
-        do {
-            var owned = try OwnershipChecker.check(ir)
+        // End each access at its last use and collect errors and warnings from every function.
+        let (owned, found) = OwnershipChecker.check(ir)
+        diagnostics += found
 
-            // A recoverable error of an earlier stage can leave functions without their bodies.
-            guard !errors.contains(where: { $0.severity == .error }) else {
-                return nil
-            }
-
-            // Drop the functions that only the checks needed.
-            owned.keep(only: checked.reachedFunctions)
-            return owned
-        } catch {
-            errors += error.diagnostics
+        // A recoverable error of an earlier stage can leave functions without their bodies.
+        guard var owned, !diagnostics.containsError else {
             return nil
         }
+
+        // Drop the functions that only the checks needed.
+        owned.keep(only: checked.reachedFunctions)
+        return owned
     }
 }

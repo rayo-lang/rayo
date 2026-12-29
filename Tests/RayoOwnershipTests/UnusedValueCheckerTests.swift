@@ -759,7 +759,7 @@ struct UnusedValueCheckerTests {
         ("[2 of Int]", "[1, 2]", "'consume n'"),
         ("Hit", "Hit(damage: 1)", "'consume n'"),
     ])
-    func `an owned parameter that no code reads is reported where it is declared, with the drop that fits its type`(
+    func `an owned parameter that no code reads is a warning where it is declared, with the drop that fits its type`(
         type: borrowing String,
         argument: borrowing String,
         drop: borrowing String,
@@ -771,8 +771,11 @@ struct UnusedValueCheckerTests {
             func f(_ n: \(type)) {}
             """
         #expect(try errors(in: source) == [
-            "4:10: error[E0318]: the parameter 'n' is never read; write \(drop) to drop it",
+            "4:10: warning[E0318]: the parameter 'n' is never read; write \(drop) to drop it",
         ])
+
+        // The module is as good as one with nothing unread, so the stage hands it on.
+        _ = try checked(source)
     }
 
     @Test func `a borrowed parameter that no code reads is not reported`() throws {

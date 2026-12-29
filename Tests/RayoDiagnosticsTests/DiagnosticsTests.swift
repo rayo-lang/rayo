@@ -95,9 +95,18 @@ struct DiagnosticTests {
 
     @Test func `a diagnostic is shown as its position, its severity, its code and its message`() {
         let error = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5))
-        let warning = Diagnostic(.usedAfterMove(name: "x"), severity: .warning, at: range(3, 5))
+        let warning = Diagnostic(.unreadParameter(drop: DropStatement(.bare, dropping: "x")), at: range(3, 5))
         #expect(error.description == "3:5: error[E0302]: 'x' was moved")
-        #expect(warning.description == "3:5: warning[E0302]: 'x' was moved")
+        #expect(warning.description
+            == "3:5: warning[E0318]: the parameter 'x' is never read; write '_ = x' to drop it")
+    }
+
+    @Test func `a list of diagnostics contains an error where any of them is one, and a warning is none`() {
+        let error = Diagnostic(.usedAfterMove(name: "x"), at: range(3, 5))
+        let warning = Diagnostic(.unreadParameter(drop: DropStatement(.bare, dropping: "x")), at: range(3, 5))
+        #expect(![Diagnostic]().containsError)
+        #expect(![warning].containsError)
+        #expect([warning, error].containsError)
     }
 
     @Test(arguments: [

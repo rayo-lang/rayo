@@ -2,7 +2,7 @@ import Testing
 import LLVM
 import RayoLLVM
 import RayoCheckedModule
-@testable import RayoDiagnostics
+import RayoDiagnostics
 @testable import RayoCompiler
 import RayoOwnership
 import RayoSema
@@ -14,10 +14,13 @@ private func error(on line: Int) -> Diagnostic {
     return Diagnostic(.noMain, at: RayoSource.SourceLocation(start, start))
 }
 
-/// A warning at `line` of the file. No code is a warning, so it takes an error's code.
+/// The code of a warning, for a parameter `x` that no code reads.
+private let warningCode = ErrorCode.unreadParameter(drop: DropStatement(.bare, dropping: "x"))
+
+/// A warning at `line` of the file.
 private func warning(on line: Int) -> Diagnostic {
     let start = SourceCoordinate(line: line, column: 1, offset: line * 10)
-    return Diagnostic(.noMain, severity: .warning, at: RayoSource.SourceLocation(start, start))
+    return Diagnostic(warningCode, at: RayoSource.SourceLocation(start, start))
 }
 
 private let emptyMain = Array("func main() {}".utf8)
@@ -61,11 +64,11 @@ struct PipelineTests {
             .objectFile(at: "a.o", build: .debug, as: .executable, paths: paths, using: FailingEmitter.self)
 
         // The failure belongs to the stage result before any file access.
-        #expect(output.diagnostics.map(\.code) == [.noMain, .emissionFailed(reason: "target unavailable")])
+        #expect(output.diagnostics.map(\.code) == [warningCode, .emissionFailed(reason: "target unavailable")])
         let result = output.finish(paths: paths, files: &files)
         #expect(result.exitCode == 1)
         #expect(result.diagnostics.last?.range == nil)
-        #expect(result.errors.hasPrefix("a.rayo:2:1: warning[E0201]"))
+        #expect(result.errors.hasPrefix("a.rayo:2:1: warning[E0318]"))
         #expect(result.errors.hasSuffix("\nrayoc: error[E0901]: object code generation failed: target unavailable\n"))
         #expect(files.written.isEmpty)
     }
@@ -151,8 +154,7 @@ struct PipelineTests {
         #expect(result.exitCode == 0)
         #expect(result.diagnostics == [warning(on: 1)])
         #expect(result.errors == """
-            a.rayo:1:1: warning[E0201]: the module has no 'main' function, so it can't be built into an \
-            executable or run
+            a.rayo:1:1: warning[E0318]: the parameter 'x' is never read; write '_ = x' to drop it
 
             """)
     }
@@ -165,7 +167,7 @@ struct PipelineTests {
             .finish(paths: Compiler.sourcePaths(compiling: ["a.rayo"]), files: &files)
         #expect(files.readPaths.isEmpty)
         #expect(result.exitCode == 1)
-        #expect(result.errors.hasPrefix("a.rayo:2:1: warning[E0201]: "))
+        #expect(result.errors.hasPrefix("a.rayo:2:1: warning[E0318]: "))
         #expect(result.errors.hasSuffix("\nrayoc: can't write 'a.o'\n"))
     }
 

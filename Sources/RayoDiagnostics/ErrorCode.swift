@@ -792,7 +792,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(317, error: "can't move '{field}' out of '{local}', which refers to a place{remedy.beforeIt}")
     case moveFieldFromReference(field: String, local: String, remedy: CopyRemedy)
 
-    @Code(318, error: "the parameter '{drop.place}' is never read; write {drop} to drop it")
+    @Code(318, warning: "the parameter '{drop.place}' is never read; write {drop} to drop it")
     case unreadParameter(drop: DropStatement)
 
     @Code(319, error: "can't move a value out of the place a pointer points to{remedy.beforeIt}")
