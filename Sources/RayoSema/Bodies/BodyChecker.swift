@@ -218,80 +218,14 @@ struct BodyChecker {
             return [nil]
         }
 
-        // Find the locals that only another target's branch uses, before the taken branch declares its own.
-        let locals = localsReadElsewhere(untaken: branches.untaken)
-            .union(localsKeptElsewhere(assignedBy: branches.taken, in: staticIf))
+        // Find the locals that only another target reads, before the taken branch declares its own.
+        let locals = OtherTargetReads(expressions: expressions)
+            .locals(at: staticIf, taken: branches.taken, untaken: branches.untaken)
 
-        // Count those uses first, since another platform's run reaches them in place of the branch taken, then run it.
-        let reads = locals.isEmpty ? nil : CheckedStmt.otherTargetReads(locals.sorted())
+        // Count those reads first, since another platform's run reaches them in place of the branch taken, then run it.
+        let reads = locals.isEmpty ? nil : CheckedStmt.otherTargetReads(locals)
         let taken = branches.taken.map { CheckedStmt.scope(check($0)) }
         return [reads, taken].filter { $0 != nil }
-    }
-
-    /// The locals in scope that `untaken`, the branches the target doesn't take, may read.
-    private func localsReadElsewhere(untaken: [Block]) -> Set<LocalID> {
-        untaken.reduce(into: []) { locals, branch in
-            let uses = BranchUses(of: branch)
-            let read = uses.read.compactMap { expressions.names.localPart(namedBy: $0, for: .ordinary) }
-            let called = uses.called.compactMap { expressions.names.localPart(namedBy: $0, for: .call) }
-            locals.formUnion((read + called).map(\.local))
-        }
-    }
-
-    /// The locals of which `taken`, the branch of `staticIf` the target takes, assigns a part that some other
-    /// platform's branch, or the lack of one, doesn't assign whole. On that platform the value from before the
-    /// `static if` goes on past it, where later code may read it.
-    private func localsKeptElsewhere(assignedBy taken: Block?, in staticIf: StaticIf<Block>) -> Set<LocalID> {
-        // Only what the taken branch assigns differs from what another platform keeps.
-        guard let taken else {
-            return []
-        }
-
-        // Find what each other platform assigns whole.
-        let overwrittenElsewhere = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
-            branch.map { overwrittenParts(by: $0) } ?? []
-        }
-
-        // Keep each part that one of them leaves as it was on some run whose later code may read it.
-        let kept = BranchUses(of: taken).assigned.compactMap { localPart(at: $0) }.filter { part in
-            overwrittenElsewhere.contains { overwritten in
-                !overwritten.contains { other in
-                    other.part.contains(part) && !other.exits.contains { mayBeRead(part, after: $0) }
-                }
-            }
-        }
-        return Set(kept.map(\.local))
-    }
-
-    /// The parts of the locals in scope that `branch` assigns whole, each with the exits by which a run may leave the
-    /// branch before it does.
-    private func overwrittenParts(by branch: Block) -> [(part: LocalPart, exits: Set<BranchUses.Exit>)] {
-        BranchUses(of: branch).overwritten.compactMap { place, exits in
-            localPart(at: place).map { ($0, exits) }
-        }
-    }
-
-    /// The part of a local in scope that lies at `place`, or nil where the place lies in none.
-    private func localPart(at place: AssignedPlace) -> LocalPart? {
-        // Go on from what the name stands for to the field that the place leads to.
-        guard var part = expressions.names.localPart(namedBy: place.name, for: .ordinary) else {
-            return nil
-        }
-        part.fields += place.fields
-        return part
-    }
-
-    /// Whether code that runs after a run leaves by `exit` may read what `part` holds then.
-    private func mayBeRead(_ part: LocalPart, after exit: BranchUses.Exit) -> Bool {
-        // A pass leaves the locals declared before its loop to the next pass and to the code after the loop.
-        if exit == .pass, let declaredBefore = jumps.localsBeforeLoop, part.local.index < declaredBefore {
-            return true
-        }
-
-        // Any other local ends at the exit. What it names lives on where another holds it, and a `deinit` may read
-        // what it holds as it ends.
-        let ending = expressions.names[part.local]
-        return !ending.kind.ownsValue || expressions.module.declarations.types.table.needsDestroying(ending.type)
     }
 
     private func checkWhile(_ condition: Expr, body: Block) -> CheckedStmt? {

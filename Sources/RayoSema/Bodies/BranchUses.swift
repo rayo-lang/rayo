@@ -6,6 +6,8 @@ struct AssignedPlace: Hashable {
     let name: String
     /// The names of the fields that lead from there to the place, the outermost first.
     var fields: [String] = []
+    /// Whether the assignment replaces all that the place holds, rather than only an element of it or a part of one.
+    var isWhole = true
 }
 
 /// What a branch of a `static if` does with the names in scope around it, found from its syntax alone, so that code
@@ -29,8 +31,7 @@ struct BranchUses {
     /// The bare names that the branch may call. A call skips locals to find a function, so one counts even where the
     /// branch declares a local of the name.
     private(set) var called: Set<String> = []
-    /// The places around the branch that a `=` in it assigns, whole or in part, on some run through it. An element
-    /// counts as the array that holds it.
+    /// The places around the branch that a `=` in it assigns, on some run through it.
     private(set) var assigned: Set<AssignedPlace> = []
     /// The places around the branch that a `=` assigns whole on every run that doesn't leave the branch first, each
     /// with the exits by which one may: a `=` among the branch's own statements, or those of an `unsafe` block among
@@ -85,13 +86,13 @@ struct BranchUses {
         switch statement.kind {
         case .assign(let target, .assign, let value):
             add(value, hiding: hidden)
-            guard let found = addFinding(assigned: target, hiding: hidden), !hidden.contains(found.place.name) else {
+            guard let place = addFinding(assigned: target, hiding: hidden), !hidden.contains(place.name) else {
                 return
             }
-            assigned.insert(found.place)
+            assigned.insert(place)
             // The first assignment has the fewest exits before it.
-            if runsWhole, found.isWhole, overwritten[found.place] == nil {
-                overwritten[found.place] = exits
+            if runsWhole, place.isWhole, overwritten[place] == nil {
+                overwritten[place] = exits
             }
 
         // An `unsafe` block's statements run wherever the block does.
@@ -169,12 +170,34 @@ struct BranchUses {
             if !hidden.contains(identifier.text) {
                 read.insert(identifier.text)
             }
+        case .when(let match):
+            add(match.subject, hiding: hidden)
+            for arm in match.arms {
+                add(arm, hiding: hidden)
+            }
 
         default:
             for child in expr.children {
                 add(child, hiding: hidden)
             }
         }
+    }
+
+    /// Adds what `arm` of a `when` does, where `hidden` holds the names the branch declares there. The arm's patterns
+    /// bind their names for its guard and its body.
+    private mutating func add(_ arm: WhenExpr.Arm, hiding hidden: Set<String>) {
+        // Hide the names that the patterns bind.
+        let bound = arm.patterns.flatMap { $0.patternNames() }.filter(\.isBound).map(\.identifier.text)
+        let inside = hidden.union(bound)
+
+        // Add each part of the arm in source order.
+        for pattern in arm.patterns {
+            add(pattern, hiding: inside)
+        }
+        if let condition = arm.condition {
+            add(condition, hiding: inside)
+        }
+        add(arm.body, hiding: inside, runsWhole: false)
     }
 
     /// Adds what `child` does, where `hidden` holds the names the branch declares there. A block that an expression or
@@ -189,28 +212,29 @@ struct BranchUses {
     }
 
     /// Adds what finding `target`, which a `=` assigns, reads: each index along it, but not the name it starts from.
-    /// Gives the place it assigns, and whether it assigns the place whole or only an element of it. Gives nil where
-    /// the target starts from no name, as the place a pointer points to doesn't.
-    private mutating func addFinding(
-        assigned target: Expr,
-        hiding hidden: Set<String>,
-    ) -> (place: AssignedPlace, isWhole: Bool)? {
+    /// Gives the place it assigns, the array where it assigns an element or a part of one. Gives nil where the target
+    /// starts from no name, as the place a pointer points to doesn't.
+    private mutating func addFinding(assigned target: Expr, hiding hidden: Set<String>) -> AssignedPlace? {
         switch target.unparenthesized.kind {
         case .name(.unqualified, let identifier):
-            return (AssignedPlace(name: identifier.text), isWhole: true)
+            return AssignedPlace(name: identifier.text)
         // A field lies in its base, and a field of an element in the array that holds the element. A `pointee` may be
         // the place a pointer points to instead, which reads the pointer to find it.
         case .name(.explicit(let base), let identifier) where identifier.text != "pointee":
-            guard var found = addFinding(assigned: base, hiding: hidden) else {
+            guard var place = addFinding(assigned: base, hiding: hidden) else {
                 return nil
             }
-            if found.isWhole {
-                found.place.fields.append(identifier.text)
+            if place.isWhole {
+                place.fields.append(identifier.text)
             }
-            return found
+            return place
         case .element(let base, let index):
             add(index, hiding: hidden)
-            return addFinding(assigned: base, hiding: hidden).map { ($0.place, isWhole: false) }
+            guard var array = addFinding(assigned: base, hiding: hidden) else {
+                return nil
+            }
+            array.isWhole = false
+            return array
         // Any other target reads what it names.
         default:
             add(target, hiding: hidden)

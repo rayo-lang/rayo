@@ -159,6 +159,8 @@ struct StaticIfTests {
     @Test(arguments: targets, [
         "let hp = 4\nprint(hp)",
         "for hp in 0..<3 { print(hp) }",
+        "when E.a(4) { .a(hp) { print(hp) } .b {} }",
+        "when E.a(4) { .a(hp) where hp > 1 { print(hp) } else {} }",
         "let show = 4\nprint(show)",
         "label()",
         "Box.label()",
@@ -272,6 +274,68 @@ struct StaticIfTests {
             }
             """)
         #expect(errors(source, for: targets[0]) == [.unreadValue(name: "self.hp")])
+    }
+
+    // The value lies in an `Item`, whose 'deinit' reads it as an assignment over what holds the `Item` destroys that.
+    @Test(arguments: targets, [
+        (field: "item.hp", holder: "item = Item(hp: 3)"),
+        (field: "self.item.hp", holder: "self.item = Item(hp: 3)"),
+        (field: "item.hp", holder: "self = Shelf(item: Item(hp: 3), items: [Item(hp: 4)])"),
+        (field: "items[0].hp", holder: "items = [Item(hp: 3)]"),
+        (field: "self.items[0].hp", holder: "self.items = [Item(hp: 3)]"),
+    ])
+    func `a field is read where another platform destroys a value around it whose 'deinit' may read it`(
+        target: Target,
+        code: (field: String, holder: String),
+    ) {
+        for platform in ["macOS", "linux", "windows"] {
+            let source = shelfSource("""
+                \(code.field) = 1
+                static if target.platform == .\(platform) { \(code.field) = 2 } else { \(code.holder) }
+                """)
+            #expect(errors(source, for: target) == [], "on \(platform)")
+        }
+    }
+
+    @Test(arguments: targets)
+    func `a struct that every platform's branch assigns over is never read, though it has a 'deinit'`(target: Target) {
+        let source = shelfSource("""
+            item = Item(hp: 1)
+            static if target.platform == .windows { self.item = Item(hp: 2) } else { item = Item(hp: 3) }
+            """)
+        #expect(errors(source, for: target) == [.unreadValue(name: "self.item")])
+    }
+
+    // A 'return' ends the local, whose own 'deinit' is no code that reads it, as where the function's end destroys it.
+    @Test(arguments: targets, [
+        (declaration: "var box = Box(hp: 0, hits: [0, 0])", place: "box.hp", value: "1"),
+        (declaration: "var item = Item(hp: 0)", place: "item", value: "Item(hp: 1)"),
+    ])
+    func `a part of a local that ends with the function is never read where a branch returns before it assigns`(
+        target: Target,
+        code: (declaration: String, place: String, value: String),
+    ) {
+        let source = """
+            struct Box(var hp: Int, var hits: [2 of Int])
+            struct Item(var hp: Int) { deinit { print(hp) } }
+            func show(_ box: &Box) { print(box.hp + box.hits[0]) }
+            func show(_ item: &Item) { print(item.hp) }
+            func change(_ c: Bool) {
+                \(code.declaration)
+                show(\(code.place.prefix { $0 != "." }))
+                \(code.place) = \(code.value)
+                static if target.platform == .windows {
+                    if c { return }
+                    \(code.place) = \(code.value)
+                } else {
+                    _ = c
+                    \(code.place) = \(code.value)
+                }
+                show(\(code.place.prefix { $0 != "." }))
+            }
+            func main() { change(true) }
+            """
+        #expect(errors(source, for: target) == [.unreadValue(name: code.place)])
     }
 
     // The other platforms leave the first field, or the first element, as it was.
@@ -625,11 +689,30 @@ private func boxSource(_ body: String) -> String {
         func show() { print(hp + hits[0]) }
         static func label() {}
     }
+    enum E { case a(Int), b }
     func main() {
         var box = Box(hp: 0, hits: [0, 0])
         box.change()
         print(box.hp)
         print(box.hits[0])
+    }
+    """
+}
+
+/// The source of a program that runs `body` as a method that may change its `self`, whose fields hold values with a
+/// `deinit`, and which `main` reads after.
+private func shelfSource(_ body: String) -> String {
+    """
+    struct Item(var hp: Int) { deinit { print(hp) } }
+    struct Shelf(var item: Item, var items: [1 of Item]) {
+        mutating func change() {
+    \(body)
+        }
+    }
+    func main() {
+        var shelf = Shelf(item: Item(hp: 0), items: [Item(hp: 0)])
+        shelf.change()
+        print(shelf.item.hp + shelf.items[0].hp)
     }
     """
 }
