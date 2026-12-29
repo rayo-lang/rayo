@@ -70,6 +70,7 @@ private extension Statement {
             .depend,
             .keepInUse,
             .leaveOnOtherTarget,
+            .forkOnOtherTargets,
             .displace:
             nil
         }
