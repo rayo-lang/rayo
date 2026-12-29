@@ -13,20 +13,22 @@ class SelectJobsTests(unittest.TestCase):
                 self.assertTrue(needs_code_jobs(['README.md', path]))
 
     def test_the_scripts_that_the_code_jobs_run_need_them(self):
-        for path in ['scripts/select_tests.py', 'scripts/select_jobs.py', 'scripts/run_affected_tests.py',
-                     'scripts/check_imports.py', 'scripts/check_style.py', 'scripts/style/rules.py']:
+        for path in ['scripts/select_tests.py', 'scripts/run_affected_tests.py', 'scripts/check_imports.py',
+                     'scripts/check_style.py', 'scripts/style/rules.py']:
             with self.subTest(path=path):
                 self.assertTrue(needs_code_jobs([path]))
 
     def test_the_docs_and_the_other_scripts_need_no_code_job(self):
         self.assertFalse(needs_code_jobs(['README.md', 'docs/spec/README.md', 'scripts/check_docs.py',
-                                          'scripts/test_select_tests.py', 'examples/README.md']))
+                                          'scripts/select_jobs.py', 'scripts/test_select_tests.py',
+                                          'examples/README.md']))
         self.assertFalse(needs_code_jobs([]))
 
     def test_a_path_that_the_install_reads_needs_the_install(self):
-        for path in ['Sources/rayo/main.swift', 'examples/v0.1/hello.out', 'Package.resolved', 'llvm-release.json',
-                     '.gitattributes', 'scripts/install_toolchain.py', 'scripts/test_install_toolchain.py',
-                     '.github/workflows/ci.yml', '.github/actions/install-toolchain/action.yml']:
+        for path in ['Sources/rayo/main.swift', 'examples/v0.1/hello.out', 'Package.swift', 'Package.resolved',
+                     'llvm-release.json', '.gitattributes', 'scripts/install_toolchain.py',
+                     'scripts/test_install_toolchain.py', '.github/workflows/ci.yml',
+                     '.github/actions/install-toolchain/action.yml']:
             with self.subTest(path=path):
                 self.assertTrue(needs_install(['README.md', path]))
 

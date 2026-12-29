@@ -12,8 +12,7 @@ import sys
 from select_tests import can_change_tests
 
 # The scripts the test jobs run, whose change needs those jobs even where it reaches no test.
-CODE_SCRIPTS = re.compile(r'^scripts/((select_tests|select_jobs|run_affected_tests|check_imports|check_style)\.py$'
-                          r'|style/)')
+CODE_SCRIPTS = re.compile(r'^scripts/((select_tests|run_affected_tests|check_imports|check_style)\.py$|style/)')
 
 # The install builds the release `rayo` and `rayoc` from the sources and the manifest, against the LLVM the pin names,
 # with the install script and the version it installs, in a job that the workflow and its own actions set up. It then
