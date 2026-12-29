@@ -13,7 +13,8 @@ private func compiled(_ source: String, to output: CompilerInvocation.Output) ->
 struct UnreadParameterTests {
     @Test(arguments: [(CompilerInvocation.Output.check, false), (objectFile, true)])
     func `a parameter that no code reads is a warning, and the module compiles`(
-        output: CompilerInvocation.Output, writes: Bool,
+        output: CompilerInvocation.Output,
+        writes: Bool,
     ) {
         let (result, wrote) = compiled("func main() { f(1) }\nfunc f(_ x: Int) { }", to: output)
         #expect(result.exitCode == 0)
@@ -43,7 +44,8 @@ struct UnreadParameterTests {
             """),
     ])
     func `a module with an error beside the warning shows both in source order, and writes nothing`(
-        functions: String, shown: String,
+        functions: String,
+        shown: String,
     ) {
         let (result, wrote) = compiled("func main() { f(1) }\n" + functions, to: objectFile)
         #expect(result.exitCode == 1)

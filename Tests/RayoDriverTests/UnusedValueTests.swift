@@ -69,7 +69,8 @@ struct UnusedValueTests {
 
     @Test(arguments: [("check", ""), ("build", ""), ("run", "1\n")])
     func `a parameter that no code reads is a warning, with which 'rayo' checks, builds and runs the program`(
-        command: String, output: String,
+        command: String,
+        output: String,
     ) throws {
         // The warning goes to standard error, apart from what the program prints.
         let source = "func main() {\n    log(5)\n    print(1)\n}\nfunc log(_ line: Int) { }"
