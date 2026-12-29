@@ -60,8 +60,7 @@ Declarations and types:
 - the wrapping, saturating, bitwise and shift operators ([04](docs/spec/04-types/numbers-and-math.md#integer-overflow-division-and-shifts));
 - SIMD vectors ([04](docs/spec/04-types/numbers-and-math.md#simd-and-math));
 - text ([04](docs/spec/04-types/collections.md#strings));
-- `print` of any `Formattable` but an `Int`, a `UInt` or a `Bool`, such as text, an interpolated literal, an `Int8` or a `Float` ([04](docs/spec/04-types/collections.md#printing));
-- backtick identifiers ([12](docs/spec/12-grammar/lexical.md#lexical)).
+- `print` of any `Formattable` but an `Int`, a `UInt` or a `Bool`, such as text, an interpolated literal, an `Int8` or a `Float` ([04](docs/spec/04-types/collections.md#printing)).
 
 Statements and control flow:
 
