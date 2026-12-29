@@ -736,6 +736,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(458, error: "'{type}.init' isn't supported yet; call the initializer by the type's name, as '{type}(…)'")
     case initializerThroughType(type: TypeName)
 
+    @Code(459, error: "a value of a case can't have the label '_'; leave the label out")
+    case underscoreCaseLabel
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")

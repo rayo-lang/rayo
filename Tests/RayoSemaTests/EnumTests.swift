@@ -30,6 +30,10 @@ private let failedPatterns: [(pattern: String, expected: [ErrorCode])] = [
     ("x", [.invalidPattern(type: "E")]),
 ]
 
+/// The error at a value of a payload labeled `_`, as an error line shows it after its place.
+private let labeledUnderscore =
+    "error[E0459]: a value of a case can't have the label '_'; leave the label out"
+
 struct EnumTests {
     @Test func `a duplicate payload label highlights the second label`() {
         let source = "enum E { case pair(x: Int, x: Bool) }"
@@ -38,6 +42,47 @@ struct EnumTests {
         #expect(issues.map(\.code) == [.alreadyDeclared(name: "x")])
         #expect(coveredText(issues, in: source) == ["x"])
         #expect(issues.first?.range?.start.column == 28)
+    }
+
+    @Test(arguments: [
+        ("a(_: Int)", ["1:17: \(labeledUnderscore)"]),
+        ("a(_: Int, _: Bool)", ["1:17: \(labeledUnderscore)", "1:25: \(labeledUnderscore)"]),
+        ("a(_: Int), b(n: Int, _: Int)", ["1:17: \(labeledUnderscore)", "1:36: \(labeledUnderscore)"]),
+        // What is wrong with the rest of the payload is still reported.
+        ("a(_: Nope)", ["1:17: \(labeledUnderscore)", "1:20: error[E0205]: 'Nope' isn't a type"]),
+        (
+            "a(n: Int, _: Int, n: Int)",
+            ["1:25: \(labeledUnderscore)", "1:33: error[E0207]: 'n' is already declared"]
+        ),
+    ])
+    func `each value of a payload labeled '_' is reported once, at its label`(
+        cases: borrowing String,
+        expected: borrowing [String],
+    ) {
+        #expect(diagnostics("enum E { case \(cases) }").map(\.description) == copy expected)
+    }
+
+    @Test(arguments: [
+        "let e = E.a(1); _ = e",
+        "let e = E.a(_: 1); _ = e",
+        "let e: E = .a(1); _ = e",
+        "let e: E = .a(_: 1); _ = e",
+        "_ = E.pair(n: 1, 2)",
+        "let e = E.off; when &e { .a(x) { print(x) } .pair(_, y) { print(y) } .off {} }",
+        "let e = E.off; when &e { .a(_: x) { print(x) } .pair(n: 1, _: y) { print(y) } else {} }",
+        "let h = Holder(e: .a(1)); when &h.e { .a {} else {} }",
+        "take(.a(1)); take(.a(_: 1))",
+    ])
+    func `a use of a case with a value labeled '_' reports nothing more`(use: borrowing String) {
+        let source = """
+            enum E { case off, a(_: Int), pair(n: Int, _: Int) }
+            struct Holder(var e: E)
+            func take(_ e: E) { when &e { .a(n) { print(n) } else {} } }
+            func main() { \(copy use) }
+            """
+        #expect(diagnostics(source).map(\.description) == [
+            "1:22: \(labeledUnderscore)", "1:44: \(labeledUnderscore)",
+        ])
     }
 
     @Test func `a nested match can borrow or copy a mutable payload but cannot consume it`() {

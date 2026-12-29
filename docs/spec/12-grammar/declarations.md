@@ -75,7 +75,7 @@ fields        = field (',' field)* ','? ;
 union-decl    = 'union' identifier generic-params? inheritance? where-clause? '{' member* '}' ;   (* stored members overlap (04) *)
 enum-decl     = 'enum' identifier generic-params? inheritance? where-clause? '{' (enum-case | member)* '}' ;
 enum-case     = attribute* 'case' case-item (',' case-item)* ;
-case-item     = identifier ('(' tuple-type-elems ')' | '=' expression)? ;   (* a raw value only in an enum without payloads (04) *)
+case-item     = identifier ('(' tuple-type-elems ')' | '=' expression)? ;   (* a raw value only in an enum without payloads, and no payload label '_' (04) *)
 protocol-decl = 'protocol' identifier inheritance? where-clause? '{' protocol-member* '}' ;   (* 'unsafe protocol P': every conformance is ': unsafe P' (05) *)
 protocol-member = 'associatedtype' identifier inheritance? ('=' type)?
               | attribute* modifier* 'func' func-name generic-params? param-clause ('->' type)? where-clause?
