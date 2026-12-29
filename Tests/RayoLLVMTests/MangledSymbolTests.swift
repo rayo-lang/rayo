@@ -266,6 +266,10 @@ struct MangledSymbolTests {
                 ".YN4main6structEX",
             ]), "\(symbols)")
         }
+
+        // A symbol reads back as the word that it holds.
+        let method = ".YN4main6structEM6deinit4selfRB_3forN3std3IntEE"
+        #expect(Demangler.qualifiedName(of: method) == "main.struct.deinit(self: &struct, for: Int)")
     }
 
     @Test func `the functions that destroy values are spelled after their type, and demangle to its name and theirs`()

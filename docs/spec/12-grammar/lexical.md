@@ -36,7 +36,7 @@ extern(c) func `alloc`(_ size: UInt) -> *UInt8
 
 Backticks around anything else are a compile error, and so is a backtick that no other closes on its line.
 
-**A keyword in backticks is never the keyword.** Inside a method, `` `self` `` is a parameter or a local of that name, not the receiver. After a `.`, `init`, `deinit` and `self` have a meaning of their own, and so does `alloc` after a value ([Notes](notes.md#operators-and-punctuation)), so a member with one of those names takes the backticks there too. Any other keyword names the member with them or without:
+**A keyword in backticks is never the keyword.** Inside a method, `` `self` `` is a parameter or a local of that name, not the receiver. After a `.`, `init`, `deinit` and `self` have a meaning of their own, and so does `alloc` after a value or a type ([Notes](notes.md#operators-and-punctuation)), so a member with one of those names takes the backticks there too. Any other keyword names the member with them or without:
 
 ```rayo
 enum Slot {
