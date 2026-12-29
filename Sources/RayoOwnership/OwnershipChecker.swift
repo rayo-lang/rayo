@@ -61,10 +61,37 @@ public enum OwnershipChecker {
 
         // Look for unread values last, in a body with no other mistake.
         let unread = unreadValues(in: places, retiredAs: retired, effects: effects, uses: uses, accesses: accesses)
-        guard unread.isEmpty else {
-            throw OwnershipErrors(unread)
+        let unreadEverywhere = withoutReadsOnOtherTargets(unread, in: places, accesses: accesses)
+        guard unreadEverywhere.isEmpty else {
+            throw OwnershipErrors(unreadEverywhere)
         }
         return retired
+    }
+
+    /// Leaves out each of `errors` whose value a run on another target reads. The errors are for the values that no run
+    /// on this target reads in the body of `places`. A run that leaves early elsewhere may go on to code that reads a
+    /// value which this target's run replaces first.
+    private static func withoutReadsOnOtherTargets(
+        _ errors: consuming [Diagnostic],
+        in places: borrowing PlaceTypes,
+        accesses: borrowing BodyAccesses,
+    ) -> [Diagnostic] {
+        // Most bodies leave no value unread, and few have a path of another target.
+        guard !errors.isEmpty, let body = places.body.runningOtherTargetPaths(types: places.types) else {
+            return errors
+        }
+
+        // Check the body again with the other targets' paths among its own.
+        let running = PlaceTypes(body: body, types: places.types)
+        let effects = BodyEffects(body)
+        let unread = Set(unreadValues(
+            in: running,
+            retiredAs: LocalRetirements.written(into: body, accesses: copy accesses),
+            effects: effects,
+            uses: laterUses(in: running, effects: effects, accesses: accesses),
+            accesses: accesses
+        ))
+        return errors.filter { unread.contains($0) }
     }
 
     /// The errors for the values that no code reads in the body of `places`, whose `effects` and later `uses` are

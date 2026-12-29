@@ -1,3 +1,5 @@
+import RayoCheckedModule
+import RayoSource
 import RayoSyntax
 
 /// A place that a `=` assigns, as its syntax names it.
@@ -18,20 +20,22 @@ struct AssignedPlace: Hashable {
 /// assignment stores to without reading. A name the branch declares names its own local from its declaration to the
 /// end of the block that declares it, so its uses there are of nothing around the branch.
 struct BranchUses {
-    /// A way that a run leaves the branch before its end.
-    enum Exit {
-        /// A `return`, which leaves the function.
-        case function
-        /// A `break` or a `continue` of a loop around the branch, which leaves the loop's pass.
-        case pass
+    /// A place in the branch where a run leaves it before its end.
+    struct Exit {
+        let jump: OtherTargetExit.Jump
+        /// Where the source writes the jump.
+        let range: SourceLocation
+        /// The places that a `=` assigns whole on every run that comes to the exit, as `overwritten` holds them.
+        let overwritten: [AssignedPlace: Int]
     }
 
-    /// An assignment that every run of the branch makes, but for one that leaves the branch first.
-    struct Overwrite {
-        /// How many assignments stand before it in the branch.
-        let order: Int
-        /// The exits that stand before it, by which a run may leave the branch first.
-        let exits: Set<Exit>
+    /// What holds of every run that comes to a point of the branch.
+    private struct Path {
+        /// The places around the branch that a `=` assigns whole on the way, each with how many assignments stand
+        /// before its first in the branch.
+        var overwritten: [AssignedPlace: Int] = [:]
+        /// Whether a `return`, a `break` or a `continue` leaves the branch on the way, so that no run comes here.
+        var hasLeft = false
     }
 
     /// The names from around the branch that it may read.
@@ -42,10 +46,21 @@ struct BranchUses {
     /// The places around the branch that a `=` in it assigns, on some run through it, each with how many assignments
     /// stand before its first in the branch.
     private(set) var assigned: [AssignedPlace: Int] = [:]
-    /// The places around the branch that a `=` assigns whole on every run that doesn't leave the branch first, each
-    /// with the first such `=`: one among the branch's own statements, or those of an `unsafe` block among them. One
-    /// inside an `if`, a loop or a `static if` is taken to run on some runs only, whatever its condition.
-    private(set) var overwritten: [AssignedPlace: Overwrite] = [:]
+    /// Where runs leave the branch before its end. An exit is left out where an earlier one that jumps to the same code
+    /// hands on all that it does.
+    private(set) var exits: [Exit] = []
+
+    /// The places around the branch that a `=` assigns whole on every run that comes to its end, each with how many
+    /// assignments stand before its first in the branch. A `=` inside an `if`, a loop or a `static if` is taken to run
+    /// on some runs only, whatever the condition.
+    var overwritten: [AssignedPlace: Int] {
+        path.overwritten
+    }
+
+    /// Whether some run may come to the branch's end.
+    var reachesEnd: Bool {
+        !path.hasLeft
+    }
 
     /// The names that the code reads or calls.
     var readOrCalled: Set<String> {
@@ -54,24 +69,32 @@ struct BranchUses {
 
     /// How many assignments the code added so far makes to places around the branch.
     private var assignmentCount = 0
-    /// The exits that the code added so far holds, by which a run may leave the branch before it reaches the code
-    /// added next.
-    private var exits: Set<Exit> = []
+    /// What holds of every run that comes to the code added next.
+    private var path = Path()
     /// How many of the branch's own loops hold the code being added. A `break` or a `continue` in one of them stays in
     /// the branch.
     private var ownLoopDepth = 0
 
     init(of branch: Block) {
-        add(branch, hiding: [], runsWhole: true)
+        add(branch, hiding: [])
     }
 
     init(of condition: borrowing Expr) {
         add(copy condition, hiding: [])
     }
 
-    /// Adds what `block` does, where `hidden` holds the names that blocks around it, inside the branch, declare, and
-    /// `runsWhole` says whether every run through the branch runs the whole block.
-    private mutating func add(_ block: Block, hiding hidden: Set<String>, runsWhole: Bool) {
+    /// Adds what `block`, which only some of the runs that come to it run, does, where `hidden` holds the names that
+    /// blocks around it, inside the branch, declare.
+    private mutating func addSometimesRun(_ block: Block, hiding hidden: Set<String>) {
+        // What holds inside the block doesn't hold of the runs that skip it.
+        let pathAround = path
+        add(block, hiding: hidden)
+        path = pathAround
+    }
+
+    /// Adds what `block`, which every run that comes to it runs, does, where `hidden` holds the names that blocks
+    /// around it, inside the branch, declare.
+    private mutating func add(_ block: Block, hiding hidden: Set<String>) {
         var hidden = hidden
         for statement in block.statements {
             switch statement.kind {
@@ -86,26 +109,25 @@ struct BranchUses {
             case .error(let boundNames):
                 hidden.formUnion(boundNames)
             default:
-                add(statement, hiding: hidden, runsWhole: runsWhole)
+                add(statement, hiding: hidden)
             }
         }
     }
 
-    /// Adds what `statement`, which declares nothing, does, where `hidden` holds the names the branch declares there,
-    /// and `runsWhole` says whether every run through the branch runs the statement.
-    private mutating func add(_ statement: Stmt, hiding hidden: Set<String>, runsWhole: Bool) {
+    /// Adds what `statement`, which declares nothing, does, where `hidden` holds the names the branch declares there.
+    private mutating func add(_ statement: Stmt, hiding hidden: Set<String>) {
         switch statement.kind {
         case .assign(let target, .assign, let value):
             add(value, hiding: hidden)
             guard let place = addFinding(assigned: target, hiding: hidden), !hidden.contains(place.name) else {
                 return
             }
-            addAssignment(to: place, onEveryRun: runsWhole)
+            addAssignment(to: place)
 
         // An `unsafe` block's statements run wherever the block does.
         case .expression(let expression):
             if case .unsafeBlock(let unsafeBlock) = expression.kind {
-                add(unsafeBlock.block, hiding: hidden, runsWhole: runsWhole)
+                add(unsafeBlock.block, hiding: hidden)
             } else {
                 add(expression, hiding: hidden)
             }
@@ -113,7 +135,7 @@ struct BranchUses {
         // A `static if`'s conditions read the target, and never a local.
         case .staticIf(let staticIf):
             for branch in staticIf.branches {
-                add(branch, hiding: hidden, runsWhole: false)
+                addSometimesRun(branch, hiding: hidden)
             }
 
         // A `for` loop declares its name for its condition and its body.
@@ -131,11 +153,14 @@ struct BranchUses {
             if let value {
                 add(value, hiding: hidden)
             }
-            exits.insert(.function)
-        case .breakStmt,
-            .continueStmt:
+            addExit(by: .return, at: statement.location)
+        case .breakStmt:
             if ownLoopDepth == 0 {
-                exits.insert(.pass)
+                addExit(by: .break, at: statement.location)
+            }
+        case .continueStmt:
+            if ownLoopDepth == 0 {
+                addExit(by: .continue, at: statement.location)
             }
 
         default:
@@ -145,17 +170,31 @@ struct BranchUses {
         }
     }
 
-    /// Adds an assignment to `place`, where `runsAlways` says whether every run through the branch that doesn't leave
-    /// it first makes the assignment. The first assignment to a place has the fewest exits and assignments before it.
-    private mutating func addAssignment(to place: AssignedPlace, onEveryRun runsAlways: Bool) {
+    /// Adds an assignment to `place`.
+    private mutating func addAssignment(to place: AssignedPlace) {
         // Note where the place is first assigned.
         assigned[place] = assigned[place] ?? assignmentCount
 
-        // Note where it is first assigned whole on every run.
-        if runsAlways, place.isWhole, overwritten[place] == nil {
-            overwritten[place] = Overwrite(order: assignmentCount, exits: exits)
+        // Note where it is first assigned whole on the way to the code after.
+        if place.isWhole, path.overwritten[place] == nil {
+            path.overwritten[place] = assignmentCount
         }
         assignmentCount += 1
+    }
+
+    /// Adds `jump`, which the source writes at `range` and which leaves the branch.
+    private mutating func addExit(by jump: OtherTargetExit.Jump, at range: SourceLocation) {
+        // An earlier exit hands on all that this one does where each assignment on its way is on the way here too.
+        let overwritten = path.overwritten
+        let isCovered = path.hasLeft || exits.contains { earlier in
+            earlier.jump == jump && earlier.overwritten.allSatisfy { overwritten[$0.key] == $0.value }
+        }
+        if !isCovered {
+            exits.append(Exit(jump: jump, range: range, overwritten: overwritten))
+        }
+
+        // No run comes to the code after.
+        path.hasLeft = true
     }
 
     /// Adds what a pass of one of the branch's own loops does, which runs `body` where `condition`, if it has one,
@@ -171,7 +210,7 @@ struct BranchUses {
         if let condition {
             add(condition, hiding: hidden)
         }
-        add(body, hiding: hidden, runsWhole: false)
+        addSometimesRun(body, hiding: hidden)
     }
 
     /// Adds what `expr` does, where `hidden` holds the names the branch declares there.
@@ -217,7 +256,7 @@ struct BranchUses {
         if let condition = arm.condition {
             add(condition, hiding: inside)
         }
-        add(arm.body, hiding: inside, runsWhole: false)
+        addSometimesRun(arm.body, hiding: inside)
     }
 
     /// Adds what `child` does, where `hidden` holds the names the branch declares there. A block that an expression or
@@ -227,7 +266,7 @@ struct BranchUses {
         case .expression(let expr):
             add(expr, hiding: hidden)
         case .block(let block):
-            add(block, hiding: hidden, runsWhole: false)
+            addSometimesRun(block, hiding: hidden)
         }
     }
 

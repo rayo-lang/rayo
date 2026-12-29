@@ -188,6 +188,7 @@ private extension Statement {
             .end,
             .depend,
             .keepInUse,
+            .leaveOnOtherTarget,
             .drop:
             false
         }

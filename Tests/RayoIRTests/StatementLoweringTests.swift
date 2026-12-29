@@ -40,6 +40,24 @@ struct StatementLoweringTests {
         try expectLowering(ofMain: body, toMatch: "other-target-reads", seeing: standInPrelude)
     }
 
+    @Test func `a 'static if' marks the path that each exit of its untaken branches takes`() throws {
+        // No target meets the condition, so the snapshot is the same on every host.
+        let source = """
+            struct Item(var n: Int) { deinit {} }
+            func main() {
+                var item = Item(n: 3)
+                while true {
+                    static if target.platform == .macOS && target.platform == .linux {
+                        if true { break }
+                        item.n = 4
+                        return
+                    }
+                }
+            }
+            """
+        try expectLowering(of: source, toMatch: "other-target-exits")
+    }
+
     @Test func `an assignment stores its value in the local`() throws {
         try expectLowering(ofMain: "var x = 1\nx = 2", toMatch: "assignment")
     }

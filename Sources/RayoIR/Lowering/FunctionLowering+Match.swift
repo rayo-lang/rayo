@@ -38,7 +38,7 @@ extension FunctionLowering {
         let place = Place(root: isReference ? .referent(of: local) : .local(local))
         let owner = isReference ? nil : copy local
         guard arms.count > 1 || arms[0].rows.count > 1 else {
-            keepAlive(place, at: copy range)
+            builder.emit(keepingAlive(place, at: copy range))
             return MatchSubject(place: place, owner: owner, range: range, tag: nil)
         }
 

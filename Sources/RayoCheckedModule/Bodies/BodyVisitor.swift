@@ -39,6 +39,7 @@ private extension CheckedStmt {
         case .returnStmt(nil),
             .binding(_, _, nil),
             .otherTargetReads,
+            .otherTargetExit,
             .breakStmt,
             .continueStmt:
             break

@@ -24,6 +24,9 @@ public enum Statement: Equatable, Sendable {
     /// Another target's code may read them, or a match or a loop around a loop that never ends still holds them. It
     /// does nothing when it runs.
     case keepInUse(LocalID)
+    /// Marks where a run on another target takes a path of its own, so that the checks for unread values can follow it.
+    /// It does nothing when it runs, and has no effects.
+    case leaveOnOtherTarget(OtherTargetPath)
     /// Drops the elements left in a loop's array, which the source writes at the range, where a path leaves the loop:
     /// destroys each that has something to destroy, last first.
     case drop(RemainingElements, at: SourceLocation)

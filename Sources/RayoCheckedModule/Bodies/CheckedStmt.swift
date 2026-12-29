@@ -18,6 +18,9 @@ public enum CheckedStmt: Sendable {
     /// Marks the locals whose values here another target may read, where code only it compiles runs in place of this
     /// target's, so those values count as read. It does nothing when it runs.
     case otherTargetReads([LocalID])
+    /// Marks where a run on another target may leave the function or a loop's pass, in code that only it compiles. A
+    /// value here counts as read where the code after that jump reads it. The mark does nothing when it runs.
+    case otherTargetExit(OtherTargetExit)
     case breakStmt
     case continueStmt
     /// Evaluates the value, when there is one, and leaves the function with it as the result.

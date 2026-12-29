@@ -3,20 +3,6 @@ import Testing
 import RayoDiagnostics
 import RayoSema
 
-/// A target of each platform `rayoc` builds for.
-private let targets = [
-    Target(platform: .macOS, architecture: .arm64), Target(platform: .linux, architecture: .x86_64),
-    Target(platform: .windows, architecture: .x86_64),
-]
-
-/// The errors the compiler's front end reports for `source` where it compiles for `target`, in source order. The
-/// program sees std's prelude, whose own `static if` takes each target's branch too.
-private func errors(_ source: String, for target: Target) -> [ErrorCode] {
-    let compiled = Compiler.parse([Array(source.utf8)])
-        .validate(for: target)
-    return compiled.diagnostics.inSourceOrder.map(\.code)
-}
-
 struct StaticIfTests {
     @Test(arguments: targets)
     func `a local or a parameter that only one platform's branch reads is read on every target`(target: Target) {
