@@ -1,7 +1,6 @@
 import RayoCheckedModule
 import RayoDiagnostics
 import RayoIR
-import RayoSource
 
 /// Checks that some code reads each value a program assigns to a local, or to a field inside one, and each value the
 /// function's entry stores in a parameter. Once some path has lent a local to a call that may keep its address, code
@@ -56,19 +55,6 @@ enum UnusedValueChecker {
         // Report each assignment once. A `ref let` has a store in each branch that gives it a place, and the same code
         // runs after them all, so it reads every one of them or none.
         return parameters + storeErrors.joinedByUse()
-    }
-
-    /// Where the source writes each place that some run through `body`, whose effects are `effects`, stores a value in,
-    /// for the places that the source names.
-    static func storeRanges(in body: borrowing IRBody, effects: borrowing BodyEffects) -> Set<SourceLocation> {
-        var ranges: Set<SourceLocation> = []
-        for block in effects.orders.postorder {
-            for case .store(let destination) in effects[block].all
-                where body.locals[destination.place.root.holder.index].name != nil {
-                ranges.insert(destination.range)
-            }
-        }
-        return ranges
     }
 
     /// The parameters whose values the function's entry stores and no code reads, each reported where the source

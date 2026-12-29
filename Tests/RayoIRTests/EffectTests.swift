@@ -190,7 +190,7 @@ private let statementEffects = [
             static if target.platform == .macOS && target.platform == .linux { _ = x } else { _ = x }
             """,
         fromEnd: 1,
-        effects: ["keep_in_use %0"],
+        effects: ["keep_in_use %0 as read"],
     ),
     // A loop's first pass is block 1, and the code after the loop block 3.
     StatementEffects(
