@@ -186,7 +186,8 @@ def temporary_folder():
 
 def clean_commit(root):
     """The commit checked out in the worktree, which must hold no local change to it."""
-    changes = git(root, 'status', '--porcelain', '--untracked-files=all')
+    # Reading the status takes no lock, so it is in the way of no other git command in the worktree.
+    changes = git(root, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all')
     if changes:
         raise Failure(f'the worktree has changes that its commit lacks; commit or remove them first:\n{changes}')
     return git(root, 'rev-parse', 'HEAD').strip()
