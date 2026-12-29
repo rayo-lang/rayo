@@ -50,7 +50,7 @@ statement     = declaration | ref-decl | expression | assignment | guard-stmt
               | 'defer' block | 'unsafe' block | 'unchecked' block
               | attribute+ do-stmt                                      (* only @checks(…) applies to a block (10) *)
               | static-if-stmt | static-for-stmt
-              | '_' '=' expression                                      (* drops a value on purpose, which an unused one would otherwise make an error (05) *)
+              | '_' '=' expression                                      (* drops a value on purpose, which an unused one would otherwise make an error or a warning (05) *)
               | static-error
               | label ':' (for-stmt | while-stmt | repeat-stmt) ;
 

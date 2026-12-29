@@ -30,6 +30,28 @@ struct StaticIfTests {
         #expect(errors(source, for: target) == (target.platform == .linux ? [] : [.unreadValue(name: "x")]))
     }
 
+    // A local can move into the branch that reads it, and a parameter can't, so the program is good on every platform.
+    @Test(arguments: targets)
+    func `a parameter that only one platform's branch reads is a warning on the others, and builds on each`(
+        target: Target,
+    ) throws {
+        // Check the program, which must give a module to build.
+        let source = """
+            func main() { log(1) }
+            func log(_ line: Int) {
+                static if target.platform == .linux { print(line) }
+            }
+            """
+        var found: [Diagnostic] = []
+        _ = try Compiler.parse([Array(source.utf8)])
+            .validate(for: target, as: .executable)
+            .value(reporting: &found)
+
+        // Linux alone reads the parameter.
+        let warning = "2:12: warning[E0318]: the parameter 'line' is never read; write '_ = line' to drop it"
+        #expect(found.map(\.description) == (target.platform == .linux ? [] : [warning]))
+    }
+
     @Test(arguments: targets)
     func `a value that only one platform reads through a pointer is unread on the others`(target: Target) {
         // Linux alone points q at n, and reads the 5 through it.

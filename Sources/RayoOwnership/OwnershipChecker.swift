@@ -4,32 +4,36 @@ import RayoIR
 
 /// Checks moves, initialization, conflicting accesses and unread values in lowered functions.
 public enum OwnershipChecker {
-    /// Inserts lifetime ends into every body of a valid module. Throws the errors of all invalid bodies.
-    public static func check(_ program: consuming IRModule) throws(OwnershipErrors) -> OwnershipCheckedModule {
-        // Replace each body with its checked version, and go on past an error to find those of the other functions.
-        var errors: [Diagnostic] = []
+    /// Inserts lifetime ends into every body of a valid module, and returns it with the errors and warnings of all
+    /// bodies in source order. Where any of them is an error, there is no module.
+    public static func check(
+        _ program: consuming IRModule,
+    ) -> (module: OwnershipCheckedModule?, diagnostics: [Diagnostic]) {
+        // Replace each valid body with its checked version, and go on past an error to find those of the others.
+        var diagnostics: [Diagnostic] = []
         for (id, body) in program.definedFunctions {
-            do {
-                program.bodies[id] = try check(PlaceTypes(body: body, types: program.types))
-            } catch {
-                errors += error.diagnostics
+            let checked = check(PlaceTypes(body: body, types: program.types))
+            diagnostics += checked.diagnostics
+            if let body = checked.body {
+                program.bodies[id] = body
             }
         }
 
-        // Refuse the module if any body failed, with the errors of all of them in source order.
-        guard errors.isEmpty else {
-            throw OwnershipErrors(errors.inSourceOrder)
+        // Refuse the module if any body failed. A warning leaves every body checked.
+        guard !diagnostics.containsError else {
+            return (nil, diagnostics.inSourceOrder)
         }
-        return OwnershipCheckedModule(ir: consume program)
+        return (OwnershipCheckedModule(ir: consume program), diagnostics.inSourceOrder)
     }
 
-    /// Throws the first category of errors in priority order, starting with invalid moves.
-    private static func check(_ lowered: borrowing PlaceTypes) throws(OwnershipErrors) -> IRBody {
+    /// The body with its lifetime ends and the warnings about it, or no body and the first category of errors in
+    /// priority order, starting with invalid moves. Unread values come last, errors and warnings together.
+    private static func check(_ lowered: borrowing PlaceTypes) -> (body: IRBody?, diagnostics: [Diagnostic]) {
         // Reject illegal moves before tracking which places still have a value.
         let accesses = BodyAccesses(lowered.body)
         let moves = MoveChecker.errors(in: lowered, accesses: accesses)
         guard moves.isEmpty else {
-            throw OwnershipErrors(moves)
+            return (nil, moves)
         }
 
         // Work out what each destruction destroys, which the checks after this one take as the body has it.
@@ -50,25 +54,23 @@ public enum OwnershipChecker {
             accesses: accesses,
         )
         guard missing.isEmpty else {
-            throw OwnershipErrors(missing)
+            return (nil, missing)
         }
 
         // Look for conflicts only where initialization has no error, so one misused local isn't reported twice.
         let conflicts = exclusivity.conflicts()
         guard conflicts.isEmpty else {
-            throw OwnershipErrors(conflicts)
+            return (nil, conflicts)
         }
 
-        // Look for unread values last, in a body with no other mistake.
+        // Look for unread values last, in a body with no other mistake. An unread parameter is only a warning, so a
+        // body with nothing else unread passes.
         let unread = unreadValues(in: places, retiredAs: retired, effects: effects, uses: uses, accesses: accesses)
-        guard unread.isEmpty else {
-            throw OwnershipErrors(unread)
-        }
-        return retired
+        return (unread.containsError ? nil : retired, unread)
     }
 
-    /// The errors for the values that no code reads in the body of `places`, whose `effects` and later `uses` are
-    /// given, where `retired` is the same body with the end of each access and local written in.
+    /// The errors and warnings for the values that no code reads in the body of `places`, whose `effects` and later
+    /// `uses` are given, where `retired` is the same body with the end of each access and local written in.
     private static func unreadValues(
         in places: consuming PlaceTypes,
         retiredAs retired: consuming IRBody,

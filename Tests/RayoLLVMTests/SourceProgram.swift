@@ -22,7 +22,9 @@ func ownedProgram(
     _ source: borrowing String,
     preludeAdding preludeDeclarations: borrowing String = "",
 ) throws -> OwnershipCheckedModule {
-    try OwnershipChecker.check(lowered(source, seeing: cPrintingPrelude(adding: preludeDeclarations)))
+    let program = try lowered(source, seeing: cPrintingPrelude(adding: preludeDeclarations))
+    let (module, diagnostics) = OwnershipChecker.check(program)
+    return try #require(module, "the checks report \(diagnostics)")
 }
 
 /// The ID of the function of `program` whose qualified name is `name`, such as `main.f(_: Int)`.

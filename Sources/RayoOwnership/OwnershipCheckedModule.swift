@@ -1,5 +1,4 @@
 import RayoCheckedModule
-import RayoDiagnostics
 import RayoIR
 
 /// A module in which no body has an ownership error, with the end of each access and local written into its IR.
@@ -14,14 +13,5 @@ public struct OwnershipCheckedModule: Sendable {
     /// Drops every function but those of `kept`, which must hold each function that the body of another of them calls.
     public mutating func keep(only kept: borrowing Set<FunctionID>) {
         ir.keep(only: kept)
-    }
-}
-
-/// The errors that keep a module or one of its bodies from passing the ownership checks.
-public struct OwnershipErrors: Error {
-    public let diagnostics: [Diagnostic]
-
-    init(_ diagnostics: consuming [Diagnostic]) {
-        self.diagnostics = consume diagnostics
     }
 }

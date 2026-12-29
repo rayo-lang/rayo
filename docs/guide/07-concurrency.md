@@ -144,7 +144,7 @@ nav.write { grid in grid.block(cellOf(crate.pos)) }                       // one
 
 **The guard form returns a guard, which holds the lock for as long as it lives.** `consume g` on a line of its own destroys the guard, so it releases the lock early, and shows where the lock ends. `g` is a `var`, since appending writes through the guard. Writing through any view, a guard as much as a `mutable &[T]`, takes a binding that may change, such as a `var` ([Views](04-views.md#views)).
 
-**`_ =` drops a value on purpose.** Rayo rejects any value that code never uses, unless its type is `Void`, because an ignored result is usually a bug, such as an error nobody handled. So code that has no use for a value, such as the `Thread` that `Thread.start` returns below, drops it with `_ =` ([05](../spec/05-protocols-generics-and-closures/functions-and-closures.md#unused-values)).
+**`_ =` drops a value on purpose.** Rayo rejects any value that code never uses, unless its type is `Void`, because an ignored result is usually a bug, such as an error nobody handled. Only a parameter that no code reads gets a warning instead, and the program still builds. So code that has no use for a value, such as the `Thread` that `Thread.start` returns below, drops it with `_ =` ([05](../spec/05-protocols-generics-and-closures/functions-and-closures.md#unused-values)).
 
 **A guard is scoped.** It can't be stored in a global or an object, returned past the mutex it came from, or held across an `await` ([below](#tasks)).
 

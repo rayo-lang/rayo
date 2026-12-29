@@ -228,7 +228,7 @@ alloc scores.sorted()             // error: a sorted copy, never used; 'scores.s
 let saved = save(level)           // error if no code reads 'saved': its error would be lost
 ```
 
-**A value whose type isn't `Void` or `Never` must be used, or it is a compile error.** A value nobody uses is usually a bug: an error dropped, or `alloc x.sorted()` written where `x.sort()` was meant. The rule covers every type, so it also catches an error however deeply a value holds it ([10](../10-errors-and-safety/typed-errors.md#keeping-an-error-as-a-value)). `Void` carries nothing, and an expression of type `Never` never finishes, so neither is checked. A call that returns `Void!Never` has type `Void` ([10](../10-errors-and-safety/typed-errors.md#what-a-failure-type-names)), so it is exempt too.
+**A value whose type isn't `Void` or `Never` must be used, or it is a compile error**, or a warning where it is an argument that the function called never reads (below). A value nobody uses is usually a bug: an error dropped, or `alloc x.sorted()` written where `x.sort()` was meant. The rule covers every type, so it also catches an error however deeply a value holds it ([10](../10-errors-and-safety/typed-errors.md#keeping-an-error-as-a-value)). `Void` carries nothing, and an expression of type `Never` never finishes, so neither is checked. A call that returns `Void!Never` has type `Void` ([10](../10-errors-and-safety/typed-errors.md#what-a-failure-type-names)), so it is exempt too.
 
 **A value is unused when it is:**
 
@@ -236,7 +236,8 @@ let saved = save(level)           // error if no code reads 'saved': its error w
 - the value of a `when` or `if` arm, where the `when` or `if` is a statement ([04](../04-types/enums.md#matching-with-when-and-choosing-with-if));
 - the single expression of a body whose result type is `Void`;
 - held in a parameter that owns its argument, which no code reads, other than a `consuming` method's `self` (below);
-- assigned to a local, by its declaration or a later assignment, where no path from there reads it before an assignment overwrites it or the local's scope ends.
+- assigned to a local, by its declaration or a later assignment, where no path from there reads it before an assignment overwrites it or the local's scope ends;
+- assigned in the body to a parameter that owns its argument, where no path from there reads it in the same way.
 
 In the first three, a `consume x` is no unused value but a statement that destroys one (below).
 
@@ -245,6 +246,23 @@ var r = save(a)                   // error: the next line overwrites it before a
 r = save(b)
 check(r)
 r = save(c)                       // error: no code reads it before the scope ends
+```
+
+**A parameter that owns its argument, and that no code reads, is a warning, not a compile error** ([11](../11-compilation-model.md#compile-errors-and-warnings)). Whether any code reads it may depend on the build, as where only one branch of a `static if` does ([09](../09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation)). A local can be declared inside that branch. A parameter can't, since the function has the same parameters in every build:
+
+```rayo
+func log(_ line: Int) {           // warning, except on Linux: no code reads 'line'
+    static if target.platform == .linux { print(line) }
+}
+```
+
+The argument is destroyed as the function ends, as any that its parameter still holds then is. A value that the body assigns to a parameter, and that no code reads, is still an error:
+
+```rayo
+func countDown(_ n: Int) {
+    print(n)
+    n = 0                         // error: no code reads it before the function ends
+}
 ```
 
 **A `consuming` method's `self` is used, whether or not its body reads it.** The word `consuming` already says the method ends the value, and a method that only marks the end, as `ticket.use()` does, has nothing to read:
@@ -280,7 +298,7 @@ func adopt(_ item: Item) {
 
 **A local kept only for what its `deinit` does is ended with `consume x` where its effect should stop.** That statement uses the local, so it isn't unused, and the code shows where a lock is released or a zone ends. Any later borrow, call or move also uses it. Its destruction doesn't: that it uses what the value borrows is a matter of dependencies ([02](../02-views-and-dependencies/dependency-lifetimes.md#when-destroying-a-value-counts-as-using-it)), not of this rule.
 
-**A parameter that owns its argument, and that the body doesn't need, is destroyed with `consume x`.** A parameter always has a name, since `_` before it is only its argument label.
+**`consume x` drops an argument that the body has no use for, and so does `_ = x` where its type is implicitly copyable.** Either one uses the parameter, so it gets no warning, and `consume x` destroys the argument there, before the function ends. A parameter always has a name, since `_` before it is only its argument label.
 
 **In generic code, a value whose type is a type parameter or an associated type must be used too.** That follows from checking generic code once: the check knows only that the type may not be `Void` ([Checking generic code](protocols-and-generics.md#checking-generic-code)).
 

@@ -31,7 +31,7 @@ struct Compilation<Value>: ~Copyable {
     /// Report all diagnostics in source order and return the value if compilation succeeded.
     consuming func value(reporting errors: inout [Diagnostic]) throws(CompilationError) -> Value {
         errors = (errors + diagnostics).inSourceOrder
-        guard let value, !errors.contains(where: { $0.severity == .error }) else {
+        guard let value, !errors.containsError else {
             throw .rejected(errors)
         }
         return consume value
