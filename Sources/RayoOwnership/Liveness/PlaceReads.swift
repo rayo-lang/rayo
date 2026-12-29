@@ -1,7 +1,8 @@
 import RayoCheckedModule
 import RayoIR
 
-/// The later reads of one place: which of the values in it some code reads, whatever path leads to the read.
+/// The later reads of one place, but for those through an index that a local holds: which of the values in it some code
+/// reads, whatever path leads to the read.
 ///
 /// The reads of the place's parts form a tree by the steps that lead into them. Once some code reads all of the place,
 /// only the parts that stores replace before that have reads of their own. So a read or a store changes only what lies
@@ -9,9 +10,7 @@ import RayoIR
 struct PlaceReads: Equatable, Sendable {
     /// Whether some code reads all of each part that has no reads of its own.
     private var readsOtherParts = false
-    /// The reads of the parts that have their own, by the step into each. Under `anyElement` lie those of an element at
-    /// an index that a local holds, beside those of each element at an index the IR writes. A part may have reads of
-    /// its own that are none.
+    /// The reads of the parts that have their own, by the step into each. A part's own reads may be none.
     private var parts = SummarizedMap<PlaceStep, PlaceReads, SomeReads>()
 
     /// No reads.
@@ -83,7 +82,6 @@ struct PlaceReads: Equatable, Sendable {
         // read of its other elements counts as one of this element.
         case .element:
             return self[step].reach(stored, enteredAt: depth + 1)
-                || parts[.anyElement]?.reach(stored, enteredAt: depth + 1) == true
                 || readsOtherParts && !stored.prefix(depth).indexLocals.isEmpty
         case .elementAt:
             return readsOtherParts || parts.contains { $1.reach(stored, enteredAt: depth + 1) }
@@ -104,7 +102,7 @@ struct PlaceReads: Equatable, Sendable {
             return
         }
         part.addRead(of: place, enteredAt: depth + 1)
-        parts.put(part, at: step.toRead)
+        parts.put(part, at: step)
     }
 
     /// Leaves what `stored`, whose first `depth` steps lead to this place and which steps into no element at an index
@@ -146,7 +144,7 @@ struct PlaceReads: Equatable, Sendable {
 
     /// The reads of the part that `step` leads to.
     private subscript(step: PlaceStep) -> PlaceReads {
-        parts[step.toRead] ?? (readsOtherParts ? .whole : .none)
+        parts[step] ?? (readsOtherParts ? .whole : .none)
     }
 
     /// Has the part that `step` leads to be read as `reads` say.
@@ -197,21 +195,6 @@ private extension PlaceTypes {
             count
         } else {
             UInt64(fields(ofStructAt: place).count)
-        }
-    }
-}
-
-private extension PlaceStep {
-    /// The step into an element at any index of its array. Code may store another index in a local before a read
-    /// through it, so a read keeps no local, and one local stands for them all.
-    static var anyElement: PlaceStep { .elementAt(LocalID(index: 0)) }
-
-    /// The step that the reads of the part this one leads to lie under.
-    var toRead: PlaceStep {
-        if case .elementAt = self {
-            .anyElement
-        } else {
-            self
         }
     }
 }

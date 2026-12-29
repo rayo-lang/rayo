@@ -289,7 +289,7 @@ struct PartReads: Equatable {
     fileprivate(set) var certain = PlaceReads.none
     /// The reads of places inside an element at an index that a local holds. A store to one element of the array
     /// leaves them live, since the read may be of another.
-    private var throughIndexLocals = PlaceReads.none
+    private var throughIndexLocals = IndexedReads()
 
     init(certain: consuming PlaceReads = .none) {
         self.certain = certain
@@ -328,6 +328,6 @@ struct PartReads: Equatable {
     /// Leaves what `stored` held before a store to it unread by any code after the store.
     mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
         certain.assign(stored, in: places)
-        throughIndexLocals.assign(stored, in: places)
+        throughIndexLocals.assign(stored)
     }
 }
