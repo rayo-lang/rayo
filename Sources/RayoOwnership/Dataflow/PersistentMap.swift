@@ -15,6 +15,31 @@ enum KeyOrder {
     case after
 }
 
+/// What a persistent map says of all of the values it holds together.
+///
+/// The map puts it together from parts of any size, so neither how they are grouped nor their order may change it.
+protocol MapSummary<Value>: Sendable {
+    associatedtype Value
+
+    /// The summary of `value` alone.
+    init(of value: borrowing Value)
+
+    /// The summary of the values of this one and of those of `other`.
+    func joined(with other: borrowing Self) -> Self
+}
+
+/// Says nothing of a map's values.
+struct NoSummary<Value>: MapSummary {
+    init(of value: borrowing Value) {}
+
+    func joined(with other: borrowing NoSummary) -> NoSummary {
+        copy other
+    }
+}
+
+/// A persistent map that says nothing of all of its values together.
+typealias PersistentMap<Key: PersistentKey, Value: Equatable & Sendable> = SummarizedMap<Key, Value, NoSummary<Value>>
+
 /// What an analysis holds for some of the keys it may meet, in the order of the keys. Copies share what none of them
 /// changed. So finding or changing what a key has takes only a path to it, and merging or comparing copies takes only
 /// what differs between them.
@@ -22,7 +47,9 @@ enum KeyOrder {
 /// The keys lie in a binary tree in their order. Each has a rank that it alone decides, and lies above every key of a
 /// lower rank. So one set of keys always forms one tree, whatever the order it came in, and that tree is about as
 /// shallow as a balanced one.
-struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable {
+///
+/// Each node also keeps the summary of the values under it, so the map gives that of all of them at once.
+struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: MapSummary<Value>>: Equatable {
     /// A key and what the map holds for it.
     typealias Entry = (key: Key, value: Value)
     /// What a merged map holds for a key that only one side holds, by the key and that side's value; nil to leave the
@@ -42,7 +69,9 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         private(set) var before: Node?
         private(set) var after: Node?
         /// How many keys the tree under this node holds, its own included.
-        private(set) var count = 1
+        private(set) var count: Int
+        /// What the values that the tree under this node holds, its own included, come to.
+        private(set) var summary: Summary
 
         init(
             _ key: consuming Key,
@@ -51,17 +80,51 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
             before: consuming Node?,
             after: consuming Node?,
         ) {
+            (count, summary) = Self.total(of: value, before: before, after: after)
             self.key = key
             self.value = value
             self.rank = rank
-            hold(before: before, after: after)
+            self.before = before
+            self.after = after
+        }
+
+        /// A copy of `node`, over the same keys.
+        init(copying node: borrowing Node) {
+            key = node.key
+            value = node.value
+            rank = node.rank
+            before = node.before
+            after = node.after
+            count = node.count
+            summary = node.summary
         }
 
         /// Puts the keys that come before this one, and those that come after it, under it.
         func hold(before: consuming Node?, after: consuming Node?) {
-            count = 1 + (before?.count ?? 0) + (after?.count ?? 0)
             self.before = before
             self.after = after
+            summarize()
+        }
+
+        /// Brings what the node says of the tree under it level with a change to its value or its keys.
+        func summarize() {
+            (count, summary) = Self.total(of: value, before: before, after: after)
+        }
+
+        /// How many keys a node with `value` over other keys holds, and what their values come to.
+        private static func total(
+            of value: borrowing Value,
+            before: borrowing Node?,
+            after: borrowing Node?,
+        ) -> (count: Int, summary: Summary) {
+            var total = (count: 1, summary: Summary(of: value))
+            if let before = copy before {
+                total = (total.count + before.count, total.summary.joined(with: before.summary))
+            }
+            if let after = copy after {
+                total = (total.count + after.count, total.summary.joined(with: after.summary))
+            }
+            return total
         }
 
         /// The same key with `value`, over other keys; the node itself where nothing changes.
@@ -101,6 +164,9 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
 
     /// How many keys the map holds something for.
     var count: Int { root?.count ?? 0 }
+
+    /// What all of the values come to, or nil where the map holds none.
+    var summary: Summary? { root?.summary }
 
     /// What the map holds for `key`, or nil where it holds nothing.
     subscript(key: Key) -> Value? {
@@ -220,13 +286,6 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         Self.contains(under: root, where: matches)
     }
 
-    /// The map that holds what `change` gives for each key in place of its value, and leaves out a key it gives nil.
-    func mapped(_ change: borrowing LoneRule) -> Self {
-        var mapped = self
-        mapped.root = Self.mapped(root, change)
-        return mapped
-    }
-
     /// Combines what two maps hold: `both` combines the values of a key that each holds, and the others give what the
     /// merged map holds for a key that only one side does, which stays as it is where its side has no rule. Keys the
     /// two share are kept as they are, so `both(x, x)` must be `x`.
@@ -282,6 +341,7 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         switch order {
         case .same:
             node.value = entry.value
+            node.summarize()
         case .before:
             node.changeBefore { [entry] before in put(entry, under: &before) }
         case .after:
@@ -305,6 +365,7 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         switch key.order(from: node.key) {
         case .same:
             change(&node.value)
+            node.summarize()
         case .before:
             node.changeBefore { [key = copy key] before in Self.change(key, under: &before, change) }
         case .after:
@@ -337,7 +398,7 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
     /// Copies `node` where something else shares it, so that a change to it reaches this map alone.
     private static func makeUnique(_ node: inout Node) {
         if !isKnownUniquelyReferenced(&node) {
-            node = Node(node.key, node.value, rank: node.rank, before: node.before, after: node.after)
+            node = Node(copying: node)
         }
     }
 

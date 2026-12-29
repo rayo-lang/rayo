@@ -70,7 +70,7 @@ struct PersistentMapTests {
         #expect(PersistentMap<LocalID, Int>().count == 0)
     }
 
-    @Test func `a key whose rule gives nothing is left out of a merge, and of a map that is changed`() {
+    @Test func `a key whose rule gives nothing is left out of a merge`() {
         let even = map(of: stride(from: 0, to: 100, by: 2))
         let merged = even.merged(
             with: map(of: stride(from: 0, to: 100, by: 3)),
@@ -83,11 +83,40 @@ struct PersistentMapTests {
         }
         #expect(locals(0..<100).map { merged[$0] } == expected)
         #expect(merged.count == expected.count { $0 != nil })
+    }
 
-        // Change every key by a rule.
-        let changed = even.mapped { local, value in local.index < 10 ? value + 1 : nil }
-        #expect(locals(0..<100).filter { changed[$0] != nil } == locals([0, 2, 4, 6, 8]))
-        #expect(changed[LocalID(index: 4)] == 41 && changed.count == 5)
+    @Test func `a map keeps the summary of its values through every change`() {
+        /// The largest value.
+        struct Largest: MapSummary {
+            let value: Int
+
+            init(of value: borrowing Int) {
+                self.value = copy value
+            }
+
+            func joined(with other: borrowing Largest) -> Largest {
+                value < other.value ? copy other : self
+            }
+        }
+
+        // Add the values, and change the largest.
+        var map = SummarizedMap<LocalID, Int, Largest>()
+        #expect(map.summary == nil)
+        for local in locals(0..<100) {
+            map.put(local.index, at: local)
+        }
+        let first = map
+        map.change(at: LocalID(index: 99), startingFrom: 0) { $0 = 5 }
+        #expect(map.summary?.value == 98 && first.summary?.value == 99)
+        map.put(1, at: LocalID(index: 98))
+        #expect(map.summary?.value == 97)
+
+        // Merge copies, and take the largest values out.
+        #expect(map.merged(with: first) { max($0, $1) }.summary?.value == 99)
+        map[LocalID(index: 97)] = nil
+        #expect(map.summary?.value == 96)
+        map.removeAll(after: { $0.index < 50 }, while: { _ in true })
+        #expect(map.summary?.value == 49)
     }
 
     @Test func `a search picks a key by itself and by what the map holds for it`() {

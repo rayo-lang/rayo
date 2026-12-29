@@ -4,7 +4,7 @@ import RayoIR
 /// puts the parts inside a part right after it.
 typealias PartMap<Value: Equatable & Sendable> = PersistentMap<[PlaceStep], Value>
 
-extension PersistentMap where Key == [PlaceStep] {
+extension SummarizedMap where Key == [PlaceStep] {
     /// Forgets the part that `steps` lead to, and each part inside it.
     mutating func removeParts(from steps: borrowing [PlaceStep]) {
         removeAll(

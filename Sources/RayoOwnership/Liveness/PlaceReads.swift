@@ -10,8 +10,9 @@ struct PlaceReads: Equatable, Sendable {
     /// Whether some code reads all of each part that has no reads of its own.
     private var readsOtherParts = false
     /// The reads of the parts that have their own, by the step into each. Under `anyElement` lie those of an element at
-    /// an index that a local holds, beside those of each element at an index the IR writes.
-    private var parts = PersistentMap<PlaceStep, PlaceReads>()
+    /// an index that a local holds, beside those of each element at an index the IR writes. A part may have reads of
+    /// its own that are none.
+    private var parts = SummarizedMap<PlaceStep, PlaceReads, SomeReads>()
 
     /// No reads.
     static var none: PlaceReads { PlaceReads() }
@@ -21,7 +22,7 @@ struct PlaceReads: Equatable, Sendable {
     /// Whether some read is of all of the place, which covers the reads of its parts.
     var isWhole: Bool { readsOtherParts && parts.isEmpty }
     /// Whether there are no reads.
-    var isEmpty: Bool { !readsOtherParts && parts.isEmpty }
+    var isEmpty: Bool { !readsOtherParts && parts.summary?.areSome != true }
 
     /// The reads that these or `other` hold.
     func merged(with other: borrowing PlaceReads) -> PlaceReads {
@@ -137,7 +138,9 @@ struct PlaceReads: Equatable, Sendable {
         // Once every part has reads of its own, the read of the others is of none.
         if readsOtherParts, UInt64(parts.count) == places.partCount(of: stored.prefix(depth)) {
             readsOtherParts = false
-            parts = parts.mapped { $1.isEmpty ? nil : $1 }
+        }
+        if isEmpty {
+            self = .none
         }
     }
 
@@ -163,6 +166,19 @@ struct PlaceReads: Equatable, Sendable {
         } else {
             .whole
         }
+    }
+}
+
+/// Whether any of the parts of a place has some reads.
+private struct SomeReads: MapSummary {
+    let areSome: Bool
+
+    init(of reads: borrowing PlaceReads) {
+        areSome = !reads.isEmpty
+    }
+
+    func joined(with other: borrowing SomeReads) -> SomeReads {
+        areSome ? self : copy other
     }
 }
 
