@@ -11,8 +11,9 @@ struct LiveReads: Equatable {
     /// The reads of places in what each reference names, indexed by the reference's `LocalID`; nil where they are the
     /// reads that a place left out has.
     private var referents: PersistentArray<RootReads?>
-    /// The references whose own values some code reads later. Only a reference's value depends on an access.
-    private(set) var readReferences: NotedIDSet<LocalID>
+    /// The references whose own values some code reads later or keeps in use. Only a reference's value depends on an
+    /// access.
+    private(set) var usedReferences: NotedIDSet<LocalID>
     /// Whether each local is a reference, indexed by `LocalID`.
     private let isReference: [Bool]
     /// Whether some path from the point leaves the function, which ends every reference still in use. The place that a
@@ -23,7 +24,7 @@ struct LiveReads: Equatable {
     init(in body: borrowing IRBody) {
         locals = PersistentArray(Array(repeating: .none, count: body.locals.count))
         referents = PersistentArray(Array(repeating: nil, count: body.locals.count))
-        readReferences = NotedIDSet(count: body.locals.count)
+        usedReferences = NotedIDSet(count: body.locals.count)
         isReference = body.locals.map(\.isReference)
     }
 
@@ -31,7 +32,7 @@ struct LiveReads: Equatable {
         // What one side reads of a local joins what the other does.
         var merged = self
         merged.leavesFunction = leavesFunction || other.leavesFunction
-        merged.readReferences = readReferences.union(other.readReferences)
+        merged.usedReferences = usedReferences.union(other.usedReferences)
         merged.locals = locals.merged(with: other.locals) { $0.merged(with: $1) }
 
         // Either side may leave out a place that a reference names and still read it.
@@ -47,9 +48,9 @@ struct LiveReads: Equatable {
         return merged
     }
 
-    /// Notes which references come to be read, and which no longer are, from here on.
+    /// Notes which references come to be used, and which no longer are, from here on.
     mutating func noteChanges() {
-        readReferences.noteChanges()
+        usedReferences.noteChanges()
     }
 
     /// Whether some read may reach the value that a store to `place`, a place at no pointer's address, leaves there.
@@ -71,6 +72,11 @@ struct LiveReads: Equatable {
         change(place.root) { [place = copy place] in $0.addRead(of: place) }
     }
 
+    /// Keeps `reference` in use, which reads neither its value nor the place it names.
+    mutating func keepInUse(_ reference: consuming LocalID) {
+        usedReferences.insert(reference)
+    }
+
     /// Adds `reads`, those of the place that one branch gave a reference.
     mutating func add(_ reads: borrowing BranchReads) {
         for (root, added) in reads.byRoot {
@@ -88,7 +94,7 @@ struct LiveReads: Equatable {
         switch root {
         case .local(let local):
             locals[local.index] = .none
-            readReferences.remove(local)
+            usedReferences.remove(local)
         case .referent(let reference):
             referents[reference.index] = nil
         case .pointee:
@@ -98,6 +104,10 @@ struct LiveReads: Equatable {
 
     /// Leaves what `stored` held before a store to it unread by any code after the store.
     mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
+        // No code before the store uses the reference's new value.
+        if case .local(let local) = stored.root, isReference[local.index] {
+            usedReferences.remove(local)
+        }
         guard reads(from: stored.root).areNarrowed(by: stored) else {
             return
         }
@@ -121,16 +131,16 @@ struct LiveReads: Equatable {
     /// state tracks no value at a pointer's address.
     private mutating func change(_ root: borrowing PlaceRoot, _ change: borrowing (inout RootReads) -> Void) {
         switch copy root {
-        // Note whether a reference is still read.
+        // Note whether code still uses a reference.
         case .local(let local):
             locals.change(at: local.index) { change(&$0) }
             guard isReference[local.index] else {
                 break
             }
             if locals[local.index].isEmpty {
-                readReferences.remove(local)
+                usedReferences.remove(local)
             } else {
-                readReferences.insert(local)
+                usedReferences.insert(local)
             }
 
         // Leave out a place that is read as one left out is.

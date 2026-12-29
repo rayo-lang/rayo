@@ -52,12 +52,12 @@ struct LivenessState: DataflowState {
         }
     }
 
-    /// The references whose own values some code reads later, whatever path led to it.
-    var readReferences: NotedIDSet<LocalID> { reads.readReferences }
+    /// The references whose own values some code reads later or keeps in use, whatever path led to it.
+    var usedReferences: NotedIDSet<LocalID> { reads.usedReferences }
 
     var direction: DataflowDirection { .backward }
 
-    /// Notes which references come to be read, and which no longer are, from here on.
+    /// Notes which references come to be used, and which no longer are, from here on.
     mutating func noteChanges() {
         reads.noteChanges()
     }
@@ -71,11 +71,17 @@ struct LivenessState: DataflowState {
             .moveNext(let place, let range):
             read(place, at: range, in: function.accesses)
 
-        // Every part of a local kept in use counts as read, and so does every part of the place it names.
-        case .keepInUse(let local):
-            reads.addRead(of: Place(root: .local(local)))
-            if function.places.body.locals[local.index].isReference {
-                reads.addRead(of: Place(root: .referent(of: local)))
+        // Every part of a local kept in use counts as read where the effect says so, and so does every part of the
+        // place it names. Where it doesn't, a reference still keeps the borrow it holds.
+        case .keepInUse(let local, let countsAsRead):
+            let isReference = function.places.body.locals[local.index].isReference
+            if countsAsRead {
+                reads.addRead(of: Place(root: .local(local)))
+                if isReference {
+                    reads.addRead(of: Place(root: .referent(of: local)))
+                }
+            } else if isReference {
+                reads.keepInUse(local)
             }
 
         // An access that only finds its place leaves the value there to what reaches it later.

@@ -19,15 +19,11 @@ struct OtherTargetRunsFinder {
     private var names: NameScopes { expressions.names }
     private var types: NamedTypes { expressions.module.declarations.types }
 
-    /// What the runs on the other platforms do at `staticIf`, where `taken` is the branch that the target takes, or nil
-    /// where it takes none, and `untaken` are the others. Gives nil where those runs do as the target's does and need
-    /// no local's value there.
-    func runs(at staticIf: StaticIf<Block>, taken: Block?, untaken: [Block]) -> OtherTargetRuns? {
-        // Find the locals that some branch reads, whether or not a platform takes it, and those whose values go on.
-        let read = untaken.flatMap { localsRead(in: $0) }
-        let keeping = OtherTargetReads(expressions: expressions)
-        let kept = taken.map { keeping.localsKept(assignedBy: $0, in: staticIf) } ?? []
-        let readLocals = kept.union(read).sorted()
+    /// What the runs on the other platforms do at `staticIf`, or nil where they do as the target's run does and no
+    /// branch that the target doesn't take reads a local. `untaken` holds those branches.
+    func runs(at staticIf: StaticIf<Block>, untaken: [Block]) -> OtherTargetRuns? {
+        // Find the locals that some branch reads, whether or not a platform takes it.
+        let readLocals = Set(untaken.flatMap { localsRead(in: $0) }).sorted()
 
         // Follow a run on each other platform through the branch that it takes, or past them all.
         let runs = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { other in
