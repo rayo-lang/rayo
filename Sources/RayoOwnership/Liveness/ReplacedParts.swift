@@ -3,14 +3,17 @@ import RayoIR
 /// Which of the values in one place stores have replaced, at indices that the IR writes.
 ///
 /// The replaced parts form a tree by the steps that lead into them, and a place whose every part is replaced is
-/// replaced itself.
+/// replaced itself. An array also keeps what is replaced in every element alike, so what a read of an element at any
+/// index still reaches takes no walk through the elements.
 struct ReplacedParts: Equatable, Sendable {
     /// Whether all of the place is replaced.
     private(set) var isWhole = false
     /// The indices of the fields, or of the elements, that are replaced whole, where not all of the place is.
     private var wholeParts = SparseIndexSet()
     /// The other parts of the place in which something is replaced, by the step into each.
-    private var parts = SummarizedMap<PlaceStep, ReplacedParts, ReplacedCount>()
+    private var parts = SummarizedMap<PlaceStep, ReplacedPart, ReplacedAlike>()
+    /// Whether something is replaced in each part that the place has.
+    private var reachesEveryPart = false
 
     /// Nothing replaced.
     static var none: ReplacedParts { ReplacedParts() }
@@ -24,13 +27,21 @@ struct ReplacedParts: Equatable, Sendable {
     /// In how many parts of the place something is replaced, where not all of it is.
     var partCount: Int { wholeParts.count + parts.count }
 
-    /// What is replaced in the part that `step` leads to. An element at an index that a local holds may be any, so
-    /// nothing counts as replaced in it.
+    /// What is replaced in every element of the place, an array.
+    var inEveryElement: ReplacedParts {
+        if isWhole {
+            return .whole
+        }
+        // An element that is replaced whole takes nothing from what the others have alike.
+        return reachesEveryPart ? parts.summary?.inEach ?? .whole : .none
+    }
+
+    /// What is replaced in the part that `step`, which leads to one certain part, leads to.
     func inPart(at step: borrowing PlaceStep) -> ReplacedParts {
         if isWhole || step.index.map(wholeParts.contains) == true {
             return .whole
         }
-        return parts[copy step] ?? .none
+        return parts[copy step]?.replaced ?? .none
     }
 
     /// What is replaced both here and in `other`.
@@ -45,9 +56,9 @@ struct ReplacedParts: Equatable, Sendable {
         // A part that is replaced whole on one side is replaced as far as it is on the other.
         var common = ReplacedParts()
         common.wholeParts = wholeParts.intersection(other.wholeParts)
-        let both: (ReplacedParts, ReplacedParts) -> ReplacedParts? = { first, second in
-            let both = first.common(with: second)
-            return both.isEmpty ? nil : both
+        let both: (ReplacedPart, ReplacedPart) -> ReplacedPart? = { first, second in
+            let both = first.replaced.common(with: second.replaced)
+            return both.isEmpty ? nil : ReplacedPart(replaced: both, isElement: first.isElement)
         }
         common.parts = if wholeParts.isEmpty, other.wholeParts.isEmpty {
             parts.common(with: other.parts, both: both)
@@ -59,6 +70,10 @@ struct ReplacedParts: Equatable, Sendable {
                 onlyInSecond: { [wholeParts] in $0.index.map(wholeParts.contains) == true ? $1 : nil },
             )
         }
+
+        // Something is replaced in each part where it is in as many as a side that reaches each of them has.
+        common.reachesEveryPart = reachesEveryPart && common.partCount == partCount
+            || other.reachesEveryPart && common.partCount == other.partCount
         return common
     }
 
@@ -81,6 +96,7 @@ struct ReplacedParts: Equatable, Sendable {
         guard !part.isWhole else {
             return
         }
+        let isKnown = !part.isEmpty
         part.add(stored, enteredAt: depth + 1, in: places)
 
         // Hold the part by its index alone once it is replaced whole. An enum's parts are never all replaced, since no
@@ -88,26 +104,44 @@ struct ReplacedParts: Equatable, Sendable {
         if part.isWhole, let index = step.index {
             wholeParts.insert(index)
             parts[step] = nil
+        } else if isKnown {
+            let changed = ReplacedPart(replaced: part, isElement: step.isIntoElement)
+            parts.replace(at: step, with: changed) { [stored = copy stored, places = copy places] old, changed, rest in
+                old.adding(stored, enteredAt: depth + 1, changing: changed, besides: rest, in: places)
+            }
         } else {
-            parts.put(part, at: step)
+            parts.put(ReplacedPart(replaced: part, isElement: step.isIntoElement), at: step)
         }
         guard step.index != nil else {
             return
         }
 
         // The place is replaced whole with the last of its parts.
-        if UInt64(wholeParts.count) == places.partCount(of: stored.prefix(depth)) {
+        let count = places.partCount(of: stored.prefix(depth))
+        reachesEveryPart = UInt64(partCount) == count
+        if UInt64(wholeParts.count) == count {
             self = .whole
         }
     }
 
-    /// Whether all of the place at `steps`, whose first `depth` lead to this one, is replaced. One inside an element at
-    /// an index that a local holds is only where all of the array is.
+    /// Whether these are a copy of `other` that nothing has changed. Two that aren't may still hold the same.
+    func isCopy(of other: borrowing ReplacedParts) -> Bool {
+        isWhole == other.isWhole && parts.isCopy(of: other.parts) && wholeParts == other.wholeParts
+    }
+
+    /// Whether all of the place at `steps`, whose first `depth` lead to this one, is replaced, whichever element a step
+    /// at an index that a local holds leads to.
     func cover(_ steps: borrowing [PlaceStep], enteredAt depth: consuming Int) -> Bool {
         guard !isEmpty, !isWhole, depth < steps.count else {
             return isWhole
         }
-        return inPart(at: steps[depth]).cover(steps, enteredAt: depth + 1)
+        let step = steps[depth]
+        let part = if case .elementAt = step {
+            inEveryElement
+        } else {
+            inPart(at: step)
+        }
+        return part.cover(steps, enteredAt: depth + 1)
     }
 
     /// Whether something is replaced in the place at `steps`, whose first `depth` lead to this one, in some element
@@ -119,22 +153,66 @@ struct ReplacedParts: Equatable, Sendable {
         let step = steps[depth]
         if case .elementAt = step {
             return !wholeParts.isEmpty
-                || parts.contains { [steps = copy steps] in $1.overlap(steps, enteredAt: depth + 1) }
+                || parts.contains { [steps = copy steps] in $1.replaced.overlap(steps, enteredAt: depth + 1) }
         }
         return inPart(at: step).overlap(steps, enteredAt: depth + 1)
     }
 }
 
-/// How many places are replaced in some of the parts of one place together.
-private struct ReplacedCount: MapSummary {
+/// What is replaced in one part of a place.
+private struct ReplacedPart: Equatable, Sendable {
+    var replaced: ReplacedParts
+    /// Whether the part is an element of an array.
+    let isElement: Bool
+}
+
+/// What is replaced in some of the parts of one place together.
+private struct ReplacedAlike: MapSummary {
+    /// What is replaced in each of the parts, where they are elements of an array. The parts of any other place differ
+    /// in type, so nothing is alike in them.
+    private(set) var inEach: ReplacedParts
+    /// How many places are replaced in all of the parts.
     private(set) var count: Int
 
-    init(of part: borrowing ReplacedParts) {
-        count = part.count
+    init(of part: borrowing ReplacedPart) {
+        inEach = part.isElement ? part.replaced : .none
+        count = part.replaced.count
     }
 
-    func joined(with other: borrowing ReplacedCount) -> ReplacedCount {
+    /// What is replaced once a store to `stored`, a place whose first `depth` steps lead to one of the parts, comes to
+    /// replace that place too. That changes what some of the parts come to as `changed` says, and `rest` says what the
+    /// others do.
+    func adding(
+        _ stored: borrowing Place,
+        enteredAt depth: Int,
+        changing changed: (from: ReplacedAlike, to: ReplacedAlike),
+        besides rest: [ReplacedAlike],
+        in places: borrowing PlaceTypes,
+    ) -> ReplacedAlike {
+        var sum = self
+        sum.count += changed.to.count - changed.from.count
+
+        // Only what the store replaces may come to be replaced in each part, and it does where it is in all of them.
+        let steps = stored.steps
+        let now = changed.to.inEach
+        let isInRest = rest.allSatisfy { $0.inEach.overlap(steps, enteredAt: depth) }
+        guard isInRest, now.overlap(steps, enteredAt: depth) else {
+            return sum
+        }
+        let coversRest = rest.allSatisfy { $0.inEach.cover(steps, enteredAt: depth) }
+        if coversRest, inEach.isCopy(of: changed.from.inEach) {
+            sum.inEach = now
+        } else if coversRest, now.cover(steps, enteredAt: depth) {
+            sum.inEach.add(stored, enteredAt: depth, in: places)
+        } else {
+            sum.inEach = rest.reduce(now) { $0.common(with: $1.inEach) }
+        }
+        return sum
+    }
+
+    func joined(with other: borrowing ReplacedAlike) -> ReplacedAlike {
         var joined = self
+        joined.inEach = inEach.common(with: other.inEach)
         joined.count += other.count
         return joined
     }
@@ -152,6 +230,15 @@ private extension PlaceStep {
             .payload,
             .elementAt:
             nil
+        }
+    }
+
+    /// Whether the step leads into an element of an array.
+    var isIntoElement: Bool {
+        if case .element = self {
+            true
+        } else {
+            false
         }
     }
 }

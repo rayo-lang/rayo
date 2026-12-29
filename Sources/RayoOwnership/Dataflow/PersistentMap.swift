@@ -56,6 +56,10 @@ struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: M
     /// key out.
     typealias LoneRule = (Key, Value) -> Value?
 
+    /// Gives the summary of some values once one of them has changed, from what it was before, from what that value
+    /// alone or with others came to before the change and comes to now, and from the summaries of the rest.
+    typealias SummaryUpdate = (_ old: Summary, _ changed: (from: Summary, to: Summary), _ rest: [Summary]) -> Summary
+
     /// A key and what the map holds for it; a class, since copies share it. Only a node that nothing else shares
     /// changes, as the storage of an array does, so maps that share one may lie in different threads.
     ///
@@ -111,6 +115,18 @@ struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: M
             (count, summary) = Self.total(of: value, before: before, after: after)
         }
 
+        /// Brings the summary level with a change to the value of one key under the node, which took the summary of the
+        /// part that the key lies in from `old` to `new`, where `rest` holds those of the node's other parts. `update`
+        /// gives the summary.
+        func summarize(
+            updating update: borrowing SummaryUpdate,
+            from old: borrowing Summary,
+            to new: borrowing Summary,
+            besides rest: borrowing [Summary?],
+        ) {
+            summary = update(summary, (from: copy old, to: copy new), rest.compactMap(\.self))
+        }
+
         /// How many keys a node with `value` over other keys holds, and what their values come to.
         private static func total(
             of value: borrowing Value,
@@ -140,6 +156,32 @@ struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: M
             var keys = before.take()
             change(&keys)
             hold(before: keys, after: after)
+        }
+
+        /// Lends `change` the keys that come before this one, as `changeBefore` does, to change the value of one of
+        /// them, and has `update` give the summary.
+        func changeValueBefore(updating update: borrowing SummaryUpdate, _ change: borrowing (inout Node?) -> Void) {
+            guard let old = before?.summary else {
+                preconditionFailure("only a value that a tree holds is replaced in it")
+            }
+            var keys = before.take()
+            change(&keys)
+            before = keys
+            let rest = [Summary(of: value), after?.summary]
+            summarize(updating: update, from: old, to: keys?.summary ?? old, besides: rest)
+        }
+
+        /// Lends `change` the keys that come after this one, as `changeAfter` does, to change the value of one of them,
+        /// and has `update` give the summary.
+        func changeValueAfter(updating update: borrowing SummaryUpdate, _ change: borrowing (inout Node?) -> Void) {
+            guard let old = after?.summary else {
+                preconditionFailure("only a value that a tree holds is replaced in it")
+            }
+            var keys = after.take()
+            change(&keys)
+            after = keys
+            let rest = [Summary(of: value), before?.summary]
+            summarize(updating: update, from: old, to: keys?.summary ?? old, besides: rest)
         }
 
         /// Lends `change` the keys that come after this one, which the node doesn't hold meanwhile.
@@ -221,6 +263,16 @@ struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: M
         Self.change(key, under: &root, change)
     }
 
+    /// Holds `value` for `key`, which the map holds something for already. `update` gives the summaries that change,
+    /// for a caller that can tell what the new value adds to one without joining them all again.
+    mutating func replace(
+        at key: borrowing Key,
+        with value: consuming Value,
+        updating update: borrowing SummaryUpdate,
+    ) {
+        Self.replace(key, with: value, under: &root, updating: update)
+    }
+
     /// The first key, in their order, and what the map holds for it.
     var first: Entry? {
         var first = root
@@ -228,6 +280,14 @@ struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: M
             first = before
         }
         return first.map { ($0.key, $0.value) }
+    }
+
+    /// The keys, in their order.
+    var keys: [Key] { entries(after: { _ in false }, while: { _ in true }).map(\.key) }
+
+    /// Whether the two maps are copies of one that neither changed. Two that aren't may still hold the same.
+    func isCopy(of other: borrowing Self) -> Bool {
+        root === other.root
     }
 
     /// The first key, in their order, that `isPast` picks, and what the map holds for it. It picks each key that comes
@@ -395,6 +455,38 @@ struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: M
             node.changeBefore { [key = copy key] before in Self.change(key, under: &before, change) }
         case .after:
             node.changeAfter { [key = copy key] after in Self.change(key, under: &after, change) }
+        }
+        root = node
+    }
+
+    /// Puts `value` in place of the one for `key`, which the tree under `root` holds, with the summaries that `update`
+    /// gives.
+    private static func replace(
+        _ key: borrowing Key,
+        with value: consuming Value,
+        under root: inout Node?,
+        updating update: borrowing SummaryUpdate,
+    ) {
+        guard var node = root.take() else {
+            preconditionFailure("only a value that a tree holds is replaced in it")
+        }
+
+        // A node on the way changes to lead to the value.
+        makeUnique(&node)
+        switch key.order(from: node.key) {
+        case .same:
+            let old = Summary(of: node.value)
+            node.value = value
+            let new = Summary(of: node.value)
+            node.summarize(updating: update, from: old, to: new, besides: [node.before?.summary, node.after?.summary])
+        case .before:
+            node.changeValueBefore(updating: update) { [key = copy key, value] in
+                replace(key, with: value, under: &$0, updating: update)
+            }
+        case .after:
+            node.changeValueAfter(updating: update) { [key = copy key, value] in
+                replace(key, with: value, under: &$0, updating: update)
+            }
         }
         root = node
     }

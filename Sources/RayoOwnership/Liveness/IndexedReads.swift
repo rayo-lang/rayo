@@ -2,7 +2,7 @@ import RayoCheckedModule
 import RayoIR
 
 /// The later reads of places inside an element at an index that a local holds, from one root. Such a read may be of any
-/// element, so it reaches a value in one unless a store after the value's own replaces it there.
+/// element, so it reaches a value unless stores after the value's own replace that place in each element it may be in.
 ///
 /// A read is held once, however many elements stores replace, in a group of the reads that have the same places
 /// replaced before them. A store goes through the groups, which are few, since a read joins one in which nothing it
@@ -250,7 +250,7 @@ private extension PlaceSet {
         // The store may be to any element, the one of a read among them.
         case .elementAt:
             return parts.contains { [stored = copy stored, depth = copy depth, replaced = copy replaced] next, places in
-                places.reach(stored, enteredAt: depth + 1, replaced: replaced.inPart(at: next))
+                places.reach(stored, enteredAt: depth + 1, replaced: replaced.inReadPart(at: next))
             }
         }
     }
@@ -260,12 +260,13 @@ private extension PlaceSet {
         guard !replaced.isWhole, !replaced.isEmpty, !holdsPlace else {
             return !replaced.isWhole && !isEmpty
         }
-        // Where the reads are of more parts than have something replaced, some part has nothing replaced.
-        if parts.count > replaced.partCount {
+        // Where the reads are of more certain parts than have something replaced, some part has nothing replaced.
+        let certainCount = parts.count - (parts[.anyElement] == nil ? 0 : 1)
+        if certainCount > replaced.partCount {
             return true
         }
         return parts.contains { [replaced = copy replaced] step, places in
-            places.isSomeLeft(replaced: replaced.inPart(at: step))
+            places.isSomeLeft(replaced: replaced.inReadPart(at: step))
         }
     }
 
@@ -281,13 +282,31 @@ private extension PlaceSet {
             return
         }
 
-        // Go on along the way to the stored place.
-        guard depth < stored.count, parts[stored[depth]] != nil else {
+        // Go on along the way to the stored place, or to each part of it in which something is replaced.
+        guard !replaced.isEmpty else {
             return
         }
-        change(at: stored[depth]) { [stored = copy stored, depth = copy depth, replaced = copy replaced] in
-            $0.removeReplaced(at: stored, enteredAt: depth + 1, by: replaced.inPart(at: stored[depth]))
+        let steps = depth < stored.count ? [stored[depth]] : parts.keys.filter { $0 != .anyElement }
+        for step in steps where parts[step] != nil {
+            change(at: step) { [stored = copy stored, depth = copy depth, replaced = copy replaced] in
+                $0.removeReplaced(at: stored, enteredAt: depth + 1, by: replaced.inPart(at: step))
+            }
         }
+
+        // The store may be the last to one of the elements that a read at any index may be of.
+        let inEveryElement = replaced.inEveryElement
+        if !inEveryElement.isEmpty, parts[.anyElement] != nil {
+            change(at: .anyElement) { [stored = copy stored, depth = copy depth] in
+                $0.removeReplaced(at: stored, enteredAt: depth + 1, by: inEveryElement)
+            }
+        }
+    }
+}
+
+private extension ReplacedParts {
+    /// What is replaced in the part that `step`, a step of a read, leads to, whichever element it may be.
+    func inReadPart(at step: borrowing PlaceStep) -> ReplacedParts {
+        copy step == .anyElement ? inEveryElement : inPart(at: step)
     }
 }
 

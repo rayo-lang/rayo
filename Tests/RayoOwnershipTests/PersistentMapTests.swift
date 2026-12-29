@@ -119,10 +119,31 @@ struct PersistentMapTests {
         #expect(map.summary?.value == 49)
     }
 
+    @Test func `a value that is replaced changes the summary as its caller says`() {
+        var map = SummarizedMap<LocalID, Int, Largest>()
+        for local in locals(0..<100) {
+            map.put(local.index, at: local)
+        }
+        let first = map
+
+        // A larger value may only raise what it is part of. The path to a key is a few dozen keys long.
+        var updated = 0
+        for value in [40, 200] {
+            map.replace(at: LocalID(index: 7), with: value) { old, changed, rest in
+                updated += 1
+                #expect(rest.reduce(changed.from) { $0.joined(with: $1) }.value == old.value)
+                return old.joined(with: changed.to)
+            }
+        }
+        #expect(map.summary?.value == 200 && map[LocalID(index: 7)] == 200 && map.count == 100)
+        #expect(first.summary?.value == 99 && first[LocalID(index: 7)] == 7)
+        #expect(updated < 100)
+    }
+
     @Test func `the common keys of two maps are those that both hold and that the rule keeps`() {
         let even = map(of: stride(from: 0, to: 100, by: 2))
         let common = even.common(with: map(of: stride(from: 0, to: 100, by: 3))) { first, _ in first }
-        #expect(locals(0..<100).filter { common[$0] != nil } == locals(stride(from: 0, to: 100, by: 6)))
+        #expect(common.keys == locals(0..<100).filter { $0.index % 6 == 0 })
 
         // The rule sees only the keys whose values differ.
         var changed = even
@@ -136,14 +157,14 @@ struct PersistentMapTests {
     @Test func `a map without the keys of another keeps the rest, and what the rule gives where the two differ`() {
         let all = map(of: 0..<100)
         let odd = all.subtracting(map(of: stride(from: 0, to: 100, by: 2))) { _, _ in nil }
-        #expect(locals(0..<100).filter { odd[$0] != nil } == locals(stride(from: 1, to: 100, by: 2)))
+        #expect(odd.keys == locals(0..<100).filter { $0.index % 2 == 1 })
         #expect(all.subtracting(all) { _, _ in nil }.isEmpty)
         #expect(all.subtracting(PersistentMap()) { _, _ in nil } == all)
 
         var changed = all
         changed[LocalID(index: 4)] = 1
         let rest = all.subtracting(changed) { first, second in first == second ? nil : first - second }
-        #expect(rest.count == 1 && rest[LocalID(index: 4)] == 39)
+        #expect(rest.keys == locals([4]) && rest[LocalID(index: 4)] == 39)
     }
 
     @Test func `a search picks a key by itself and by what the map holds for it`() {

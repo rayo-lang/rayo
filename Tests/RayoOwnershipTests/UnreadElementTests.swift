@@ -43,6 +43,14 @@ struct `A value stored in an array's element` {
         ("var a = [[1, 2], [3, 4]]\nshow(a[i][j])", "a[1][0] = 7", "a[1][0] = 5\nshow(a[i][j])", "a[1][0]"),
         ("var a = [[1, 2], [3, 4]]\nshow(a[i][j])", "a[1][0] = 7", "a[1] = [5, 6]\nshow(a[i][j])", "a[1][0]"),
         // Stores to each element of an array replace what a store to any of them left.
+        ("var a = [[1, 2], [3, 4]]\nshow(a[i][j])", "a[i][0] = 7", "a[0][0] = 5\na[1][0] = 6\nshow(a[i][j])", "a"),
+        ("var a = [Shot(range: 1, hit: Hit(damage: 2)), Shot(range: 3, hit: Hit(damage: 4))]\nshow(a[i])",
+         "a[i].range = 7", "a[1].range = 5\na[0].range = 6\nshow(a[i])", "a"),
+        ("var a = [[1, 2], [3, 4]]\nshow(a[i][j])", "a[i][j] = 7",
+         "a[0][1] = 5\na[1][0] = 6\na[0][0] = 7\na[1][1] = 8\nshow(a[i][j])", "a"),
+        // The paths replace the same part of each element in other ways.
+        ("var a = [[1, 2], [3, 4]]\nshow(a[i][j])", "a[i][0] = 7",
+         "if c {\na[0] = [5, 6]\na[1][0] = 7\n} else {\na[1][0] = 8\na[0][0] = 9\n}\nshow(a[i][0])", "a"),
         ("var a = [[1, 2], [3, 4]]\nshow(a[i][j])", "a[1][i] = 7", "a[1][0] = 5\na[1][1] = 6\nshow(a[1][i])", "a[1]"),
         // One element is replaced whole, and the other a part at a time.
         ("var a = [Shot(range: 1, hit: Hit(damage: 2)), Shot(range: 3, hit: Hit(damage: 4))]\nshow(a[i])",
@@ -88,6 +96,7 @@ struct `A value stored in an array's element` {
         "a[0] = 7\nif c { a[0] = 5 }\nshow(a[i])",
         "a[0] = 7\nif c { a[0] = 5 } else { a[1] = 6 }\nshow(a[i])",
         "a[0] = 7\nwhile c { a[0] = 5 }\nshow(a[i])",
+        "a[i] = 7\na[2] = 5\nif c { a[0] = 6 } else { a[1] = 8 }\nshow(a[i])",
         "a[i] = 7\nif c { a[0] = 5\na[1] = 6 } else { a[1] = 5\na[2] = 6 }\nshow(a[i])",
         // Another read comes before the store that replaces the element.
         "a[0] = 7\nshow(a[j])\na[0] = 5\nshow(a[i])",
