@@ -49,7 +49,7 @@ The versions after v0.9 lead to a standard library written in Rayo and compiled 
 - **v0.12: protocols, conformances and user-declared operators**, on concrete types, so `==` and `<` work on a struct.
 - **v0.13: generics, and optionals.** `T?` is std's `Optional<T>`, the first type of std that the language itself leans on.
 - **v0.14: runs, text and the iteration protocol.** `[T]` and `Text` behind a reference, string literals, ranges and tuples as values, and a `for` loop over any type that conforms.
-- **v0.15: `const`, globals and the rest of `static if`.** std's constants and its code for each target. `static if`, `static for` and `static error` are renamed to `meta if`, `meta for` and `meta error`, since `static` is also the word for a type's static members and for data that lives as long as the program.
+- **v0.15: `const`, globals and the rest of `static if`.** std's constants and its code for each target. The compile-time `static` is renamed to `meta`, as in `meta if`, `meta for`, `meta error` and the closure `{ meta field in … }`, since `static` is also the word for a type's static members and for data that lives as long as the program. The version also adds `meta func` to the spec and to `rayoc`. It declares a function that runs only at compile time. A regular function can't call a meta function, and a meta function can't call a regular one.
 - **v0.16: allocators and heap storage.** `alloc`, the raw-memory operations, `Box` and `List`.
 - **v0.17: typed errors and strings.** `throw`, `try`, `defer` and `Result`, with the unwinding of a panic, which leaves a scope as a `throw` does, then `String`, `Formattable` and `print` of any value.
 - **v0.18: closures and function values**, which `map`, `filter` and `sort(by:)` take.
