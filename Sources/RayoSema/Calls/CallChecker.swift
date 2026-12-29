@@ -36,8 +36,8 @@ struct CallChecker {
             call(named: name, at: callee.location, arguments, in: range).map { .typed($0) }
 
         case .explicit(let base):
-            if case .named(.structure(let id))? = expressions.names.type(namedBy: base) {
-                staticCall(named: name, at: identifier.location, of: id, passing: checked(arguments), in: range)
+            if let type = expressions.names.type(namedBy: base) {
+                staticCall(named: name, at: identifier.location, of: type, passing: checked(arguments), in: range)
                     .map { .typed($0) }
             } else {
                 memberCall(
@@ -146,19 +146,21 @@ struct CallChecker {
     }
 
     /// Checks `Type.name(arguments)`, written at `range`, with `name` at `nameRange`: a call of the static function
-    /// `name` of the struct `id`.
+    /// `name` of `type`.
     private func staticCall(
         named name: consuming String,
         at nameRange: borrowing SourceLocation,
-        of id: consuming StructID,
+        of type: borrowing RayoType,
         passing arguments: borrowing [CallArgument],
         in range: borrowing SourceLocation,
     ) -> CheckedExpr? {
         // Look the name up among the type's own members.
-        let type = RayoType.named(.structure(id))
-        switch declarations.typeMember(named: name, of: type) {
+        switch declarations.typeMember(named: name, of: copy type) {
         // The call chooses among the cases and static functions of the name.
         case .statics(let statics)?:
+            guard case .named(.structure(let id)) = copy type else {
+                preconditionFailure("only a struct or an enum declares static members")
+            }
             let calledName = FunctionOwner.staticFunction(of: id).qualifying(name)
             return call(
                 among: statics.candidates,
@@ -178,18 +180,9 @@ struct CallChecker {
         // A type's name calls its initializers, and the type has no static member of the name.
         case .initializers?,
             nil:
-            break
+            let error = expressions.missingTypeMember(named: name, of: type)
+            return reachingNothing(reporting: error, at: nameRange, passing: arguments)
         }
-
-        // A method is called on a value of the type, which has no other member of the name.
-        let typeName = expressions.typeName(of: type)
-        let code: ErrorCode = if case .methods? = declarations.instanceMember(named: name, of: type, for: .call) {
-            .methodThroughType(name: name, type: typeName)
-        } else {
-            .noSuchMember(type: typeName, name: name)
-        }
-        let error = expressions.missingMember(named: name, of: type, at: nil, otherwise: code)
-        return reachingNothing(reporting: error, at: nameRange, passing: arguments)
     }
 
     /// Checks a call of one of `candidates`, whose name the source writes as `written` at `nameRange`, that passes

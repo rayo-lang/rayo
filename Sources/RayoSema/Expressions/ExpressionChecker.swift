@@ -258,24 +258,18 @@ struct ExpressionChecker {
         return .waiting(.implicitMember(consume reference))
     }
 
-    /// A qualified name can select an enum case or access a property on a value.
+    /// A qualified name can select a member of a type or access a property on a value.
     private func qualifiedMember(
         _ identifier: borrowing Identifier,
         of base: consuming Expr,
         in location: consuming SourceLocation,
     ) -> CheckedValue? {
-        // A case, or a member that failed, settles toward the type that the base names.
-        if let type = type(ofCase: identifier.text, on: base) {
-            let reference = ImplicitMember(
-                name: identifier.text,
-                nameRange: identifier.location,
-                arguments: nil,
-                range: consume location,
-            )
-            return reference.settled(toward: type, by: self).map { .typed($0) }
+        // A base that names a type gives a member of the type.
+        if let type = names.type(namedBy: base) {
+            return typeMember(identifier, of: type, namedBy: base, in: location, as: .value).map { .typed($0) }
         }
 
-        // Any other name is a member of the base's value.
+        // Any other base gives a member of its value.
         return member(
             named: identifier.text,
             at: identifier.location,
@@ -708,10 +702,12 @@ struct ExpressionChecker {
     /// a mistake in any of them. Whether code may change the place is for `refusal(of:to:)` to say.
     func place(_ expr: borrowing Expr, as role: borrowing PlaceRole) -> TypedPlace? {
         switch expr.unparenthesized.kind {
-        // A member names a field of the place its base names, or a value property, whose value a temporary holds.
+        // A member of a type gives a value, which a temporary holds. Any other names a field of the place its base
+        // names, or a value property, whose value a temporary holds too.
         case .name(.explicit(let base), let identifier):
-            if type(ofCase: identifier.text, on: base) != nil {
-                root(expr)
+            if let type = names.type(namedBy: base) {
+                typeMember(identifier, of: type, namedBy: base, in: expr.location, as: role)
+                    .flatMap { temporary(holding: $0) }
             } else {
                 memberPlace(
                     named: identifier.text,
@@ -754,27 +750,6 @@ struct ExpressionChecker {
 
         // The place is the value whole.
         return (CheckedPlace(root: .temporary(held)), held.type)
-    }
-
-    /// The type that `base` names, where `name` is one of its cases, or the name of a member of it that failed, which
-    /// may have been one. A qualified case such as `State.idle` produces a value even when it starts a longer
-    /// expression.
-    private func type(ofCase name: borrowing String, on base: borrowing Expr) -> RayoType? {
-        // Only a type has cases.
-        guard let type = names.type(namedBy: base) else {
-            return nil
-        }
-
-        // Find what the type has of the name.
-        return switch module.declarations.typeMember(named: name, of: type) {
-        case .statics(let statics)?:
-            statics.enumCase == nil ? nil : type
-        case .failed?:
-            type
-        case .initializers?,
-            nil:
-            nil
-        }
     }
 
     /// Checks a bare name, which the source writes at `range`, as a place: a local, or a field of `self`, which is the

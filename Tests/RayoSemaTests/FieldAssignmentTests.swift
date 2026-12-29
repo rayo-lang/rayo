@@ -26,10 +26,10 @@ struct FieldAssignmentTests {
         ("e.stats = made()", .typeMismatch(expected: "Stats", found: "Enemy"), "made()"),
         ("made().armor = 1", .assignToTemporary(temporary: "made()"), "made()"),
         ("_.armor = 1", .assignToUnderscore, "_"),
-        ("Enemy.armor = 1", .assignToType(name: "Enemy"), "Enemy"),
+        ("Enemy.armor = 1", .fieldThroughType(name: "armor", type: "Enemy"), "armor"),
         ("made.armor = 1", .assignToFunction(name: "made"), "made"),
         ("nope.armor = 1", .notDeclared(name: "nope"), "nope"),
-        ("Int.armor = 1", .assignToType(name: "Int"), "Int"),
+        ("Int.armor = 1", .noSuchMember(type: "Int", name: "armor"), "armor"),
     ])
     func `a field's assignment needs a 'var' local or a 'var' field, and a value of its type`(
         body: borrowing String,
