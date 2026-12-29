@@ -18,9 +18,6 @@ public enum CheckedStmt: Sendable {
     /// Runs the statements of the branch that this target takes, none where it takes none, in a scope of their own. The
     /// runs on other targets do what `elsewhere` says in their place, so a value that one of them reads counts as read.
     case staticIf(taken: [CheckedStmt], elsewhere: OtherTargetRuns)
-    /// Marks where a run on another target may leave the function or a loop's pass, in code that only it compiles. A
-    /// value here counts as read where the code after that jump reads it. The mark does nothing when it runs.
-    case otherTargetExit(OtherTargetExit)
     case breakStmt
     case continueStmt
     /// Evaluates the value, when there is one, and leaves the function with it as the result.

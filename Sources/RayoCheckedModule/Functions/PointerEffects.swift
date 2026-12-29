@@ -164,7 +164,6 @@ private struct PointerCode: BodyVisitor, ~Copyable {
             .forStmt,
             .scope,
             .staticIf,
-            .otherTargetExit,
             .breakStmt,
             .continueStmt,
             .returnStmt:

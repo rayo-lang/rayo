@@ -192,15 +192,6 @@ private let statementEffects = [
         fromEnd: 1,
         effects: ["keep_in_use %0"],
     ),
-    StatementEffects(
-        testDescription: "a path that only another target takes does nothing on this one",
-        main: """
-            let x = 1
-            static if target.platform == .macOS && target.platform == .linux { return } else { _ = x }
-            """,
-        fromEnd: 1,
-        effects: [],
-    ),
     // A loop's first pass is block 1, and the code after the loop block 3.
     StatementEffects(
         testDescription: "a loop's next element moves out at the counter, which passes it before the name is stored",

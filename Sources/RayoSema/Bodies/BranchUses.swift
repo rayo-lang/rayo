@@ -18,15 +18,6 @@ struct AssignedPlace: Hashable {
 /// A name the branch declares names its own local from its declaration to the end of the block that declares it, so an
 /// assignment to it there is to nothing around the branch.
 struct BranchUses {
-    /// A place in the branch where a run leaves it before its end.
-    struct Exit {
-        let jump: OtherTargetExit.Jump
-        /// Where the source writes the jump.
-        let range: SourceLocation
-        /// The places that a `=` assigns whole on every run that comes to the exit, as `overwritten` holds them.
-        let overwritten: [AssignedPlace: Int]
-    }
-
     /// What holds of every run that comes to a point of the branch.
     private struct Path {
         /// The places around the branch that a `=` assigns whole on the way, each with how many assignments stand
@@ -39,9 +30,6 @@ struct BranchUses {
     /// The places around the branch that a `=` in it assigns, on some run through it, each with how many assignments
     /// stand before its first in the branch.
     private(set) var assigned: [AssignedPlace: Int] = [:]
-    /// Where runs leave the branch before its end. An exit is left out where an earlier one that jumps to the same code
-    /// hands on all that it does.
-    private(set) var exits: [Exit] = []
 
     /// The places around the branch that a `=` assigns whole on every run that comes to its end, each with how many
     /// assignments stand before its first in the branch. A `=` inside an `if`, a loop or a `static if` is taken to run
@@ -137,15 +125,10 @@ struct BranchUses {
             if let value {
                 add(value, hiding: hidden)
             }
-            addExit(by: .return, at: statement.location)
-        case .breakStmt:
-            if ownLoopDepth == 0 {
-                addExit(by: .break, at: statement.location)
-            }
-        case .continueStmt:
-            if ownLoopDepth == 0 {
-                addExit(by: .continue, at: statement.location)
-            }
+            path.hasLeft = true
+        case .breakStmt,
+            .continueStmt:
+            path.hasLeft = path.hasLeft || ownLoopDepth == 0
 
         default:
             for child in statement.children {
@@ -164,21 +147,6 @@ struct BranchUses {
             path.overwritten[place] = assignmentCount
         }
         assignmentCount += 1
-    }
-
-    /// Adds `jump`, which the source writes at `range` and which leaves the branch.
-    private mutating func addExit(by jump: OtherTargetExit.Jump, at range: SourceLocation) {
-        // An earlier exit hands on all that this one does where each assignment on its way is on the way here too.
-        let overwritten = path.overwritten
-        let isCovered = path.hasLeft || exits.contains { earlier in
-            earlier.jump == jump && earlier.overwritten.allSatisfy { overwritten[$0.key] == $0.value }
-        }
-        if !isCovered {
-            exits.append(Exit(jump: jump, range: range, overwritten: overwritten))
-        }
-
-        // No run comes to the code after.
-        path.hasLeft = true
     }
 
     /// Adds what a pass of one of the branch's own loops does, which runs `body` where `condition`, if it has one,

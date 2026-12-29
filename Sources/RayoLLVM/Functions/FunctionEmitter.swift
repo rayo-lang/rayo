@@ -184,7 +184,6 @@ struct FunctionEmitter {
             .end,
             .depend,
             .keepInUse,
-            .leaveOnOtherTarget,
             .forkOnOtherTargets:
             break
         }

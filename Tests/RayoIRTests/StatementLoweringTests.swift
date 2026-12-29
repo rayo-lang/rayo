@@ -44,24 +44,6 @@ struct StatementLoweringTests {
         try expectLowering(ofMain: body, toMatch: "other-target-reads", seeing: standInPrelude)
     }
 
-    @Test func `a 'static if' marks the path that each exit of its untaken branches takes`() throws {
-        // No target meets the condition, so the snapshot is the same on every host.
-        let source = """
-            struct Item(var n: Int) { deinit {} }
-            func main() {
-                var item = Item(n: 3)
-                while true {
-                    static if target.platform == .macOS && target.platform == .linux {
-                        if true { break }
-                        item.n = 4
-                        return
-                    }
-                }
-            }
-            """
-        try expectLowering(of: source, toMatch: "other-target-exits")
-    }
-
     // Linux takes the branch, and Windows none, as the target does.
     @Test func `a 'static if' marks where the other platforms' runs part, and where each jump of theirs goes`() throws {
         let source = """
