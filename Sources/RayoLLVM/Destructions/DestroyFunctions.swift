@@ -69,7 +69,6 @@ private extension Statement {
             .end,
             .depend,
             .keepInUse,
-            .forkOnOtherTargets,
             .displace:
             nil
         }

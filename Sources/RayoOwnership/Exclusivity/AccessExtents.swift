@@ -126,7 +126,7 @@ struct AccessExtents {
             // Take what the effect after the point changed.
             let difference = LaterUses.Difference(
                 accesses: state.accesses.ids.changes(after: &seenAccesses),
-                usedReferences: state.values.usedReferences.changes(after: &seenReferences),
+                readReferences: state.values.readReferences.changes(after: &seenReferences),
             )
             if !difference.isEmpty {
                 changes.append(BlockUses.Change(effect: effectsBefore, difference: difference))

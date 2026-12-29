@@ -32,12 +32,7 @@ extension Statement {
         case .retire(let local):
             visit(.retire(local))
         case .keepInUse(let local):
-            visit(.keepInUse(local, countsAsRead: true))
-        // What the other runs may read counts as read here.
-        case .forkOnOtherTargets(let fork):
-            for local in fork.runs.readLocals {
-                visit(.keepInUse(local, countsAsRead: true))
-            }
+            visit(.keepInUse(local))
         // A drop finds the elements left, and takes what the array still holds.
         case .drop(let elements, let range):
             elements.next.forEachFindingRead(at: range, visit)

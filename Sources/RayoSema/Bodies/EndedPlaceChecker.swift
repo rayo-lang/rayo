@@ -89,8 +89,7 @@ private extension EndedPlaceChecker {
             checkBlock(body)
         case .forStmt(let loop):
             check(loop)
-        case .scope(let statements),
-            .staticIf(let statements, _):
+        case .scope(let statements):
             checkBlock(statements)
         case .returnStmt(let value):
             if let value {

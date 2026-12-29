@@ -187,7 +187,7 @@ private let statementEffects = [
         testDescription: "a loop that never ends keeps the array that a loop around it holds in use, and reads nothing",
         main: "for _ in [1, 2] { while true {} }",
         block: 4,
-        effects: ["keep_in_use %0 as read"],
+        effects: ["keep_in_use %0"],
     ),
     // A loop's first pass is block 1, and the code after the loop block 3.
     StatementEffects(
@@ -281,8 +281,8 @@ private func effectText(_ effect: consuming Effect) -> String {
         "retire %\(local.index)"
     case .exit:
         "exit"
-    case .keepInUse(let local, let countsAsRead):
-        "keep_in_use %\(local.index)\(countsAsRead ? " as read" : "")"
+    case .keepInUse(let local):
+        "keep_in_use %\(local.index)"
     case .destroy(let place):
         "destroy \(placeText(place))"
     case .displace(let place, let temporary):
