@@ -244,6 +244,15 @@ let level = if isRunning {
 
 The block's value outlives them both, so it can't lie in one of the block's temporaries, just as it can't lie in one of its locals. A part of a temporary leaves the block as a value ([01](../01-values-and-ownership/references.md#unmarked-places)). So it is an error to end a block in a part that can't be moved out of the temporary, such as an array's element, unless the part's type is implicitly copyable.
 
+**A block's value belongs to the statement around the block, even where nothing takes it.** So a value that `_ =` drops is destroyed as its statement ends, once the block's temporaries and locals are gone:
+
+```rayo
+_ = unsafe {
+    let config = openConfig()
+    openLog(config.fd)               // 'config' is destroyed first, then the log
+}
+```
+
 **A part of a value that only some branches make leaves the block as each branch allows.** Where the code around the block only reads the part, a branch that makes the value moves the part out of its temporary, and the rest of the temporary dies with the block. A branch that lends the value leaves the part where it lies:
 
 ```rayo

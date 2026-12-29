@@ -170,6 +170,43 @@ struct `Destroying a statement's temporaries` {
         #expect(output == expected)
     }
 
+    @Test(arguments: [
+        ("_ = unsafe {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1)\n}", "1 2 100"),
+        ("_ = if true {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1)\n} else { makeTorch(5) }", "1 2 100"),
+        ("_ = if false { makeTorch(5) } else {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1)\n}", "1 2 100"),
+        ("_ = when Slot.empty {\n.empty {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1)\n}\nelse { makeTorch(5) }\n}",
+         "1 2 100"),
+        // The name that an arm gives a part of its subject is a local of the arm.
+        ("_ = when Slot.one(makeTorch(1)) {\n.one(t) { makeTorch(t.id + 1) }\nelse { makeTorch(5) }\n}", "1 2 100"),
+        // The temporaries that the value is made from still go with the block.
+        ("_ = unsafe {\nlet h = makeTorch(1)\nmakeTorch(h.id + 1).next()\n}", "2 1 3 100"),
+        // A local that the block gives up is the block's value.
+        ("_ = unsafe {\nlet g = makeTorch(1)\nlet h = makeTorch(g.id + 1)\nconsume h\n}", "1 2 100"),
+        // The value goes on through each block around it.
+        ("_ = unsafe {\nlet g = makeTorch(1)\nif true {\nlet h = makeTorch(g.id + 1)\nmakeTorch(h.id + 1)\n} "
+            + "else { makeTorch(5) }\n}", "2 1 3 100"),
+        // Only the path that makes the value has it to destroy.
+        ("for n in 1...2 {\n_ = if n == 1 { continue } else {\nlet h = makeTorch(n)\nmakeTorch(h.id + 1)\n}\n}",
+         "2 3 100"),
+    ])
+    func `ends the value of a block that '_ =' drops after the block's locals`(body: String, expected: String) throws {
+        #expect(try printed("\(body)\nprint(100)") == expected)
+    }
+
+    @Test(arguments: [
+        ("if true {\nlet h = makeTorch(1)\n_ = makeTorch(h.id + 1)\n}", "2 1 100"),
+        ("if true {\nlet h = makeTorch(1)\nprint(makeTorch(h.id + 1).id * 10)\n}", "20 2 1 100"),
+        ("when Slot.empty {\n.empty {\nlet h = makeTorch(1)\n_ = makeTorch(h.id + 1)\n}\nelse {}\n}", "2 1 100"),
+        ("when Slot.empty {\n.empty {\nlet h = makeTorch(1)\nprint(makeTorch(h.id + 1).id * 10)\n}\nelse {}\n}",
+         "20 2 1 100"),
+    ])
+    func `ends what the last statement of a branch drops before the branch's locals`(
+        body: String,
+        expected: String,
+    ) throws {
+        #expect(try printed("\(body)\nprint(100)") == expected)
+    }
+
     @Test func `ends those that a match only works its subject out from before the arm's body`() throws {
         let more = """
             enum Side { case left, right }

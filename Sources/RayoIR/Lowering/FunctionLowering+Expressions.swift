@@ -9,8 +9,13 @@ extension FunctionLowering {
     mutating func compute(_ expr: borrowing CheckedExpr, into destination: consuming Destination?) {
         let reference = destination.flatMap { reference(at: $0) }
         switch expr.kind {
-        // An `if` or a match whose value is dropped runs one of its branches, and computes that branch's value for
-        // what it does, so a Void one needs no temporary. Where a reference is given the value's place, the branch
+        // The statement destroys a value that it drops as it ends. It holds the value itself, so a block, or a branch,
+        // that gives one ends its locals first.
+        case _ where destination == nil && makesValueToDestroy(expr):
+            _ = temporary(holding: expr)
+
+        // An `if` or a match with any other value to drop runs one of its branches, and computes that branch's value
+        // for what it does, so a Void one needs no temporary. Where a reference is given the value's place, the branch
         // that runs gives it, so the reference depends on the access of whichever branch ran.
         case .if where destination == nil || reference != nil,
             .match where destination == nil || reference != nil:
@@ -28,9 +33,6 @@ extension FunctionLowering {
                 refer(reference, at: destination, to: expr)
             } else if let destination {
                 builder.emit(taking(rvalue(of: expr)), into: destination, range: expr.range)
-            } else if ownsValue(expr) {
-                // The statement destroys what it drops as it ends.
-                _ = temporary(holding: expr)
             } else {
                 builder.emit(rvalue(of: expr), into: nil, range: expr.range)
             }
@@ -47,6 +49,11 @@ extension FunctionLowering {
         } else {
             true
         }
+    }
+
+    /// Whether `expr` gives a value of its own that has something to destroy, whichever of its branches runs.
+    private func makesValueToDestroy(_ expr: borrowing CheckedExpr) -> Bool {
+        ownsValue(expr) && !expr.lendsPlace
     }
 
     /// The local that `destination` is the whole of, where it is a reference.

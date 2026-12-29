@@ -360,6 +360,8 @@ let w = if c { p } else { q }                                      // error: wri
 
 What depends on `e` depends on both places ([02](../02-views-and-dependencies.md#dependencies)). `v` moves from the one chosen, so each of `p` and `q` is moved only on its own path ([Moving values out](moving-values-out.md#moving-values-out)).
 
+**A value that the position drops, as `_ =` does, is destroyed after the arm's locals.** The arm's value outlives the arm in every position, so a dropped one belongs to the statement around the `if` or the `when`, and is destroyed as that statement ends ([02](../02-views-and-dependencies/dependency-projection-and-results.md#temporaries)).
+
 **When some arms give a `ref let` or `ref var` references to places and others give references to temporaries, each temporary is kept in a hidden local:**
 
 ```rayo
