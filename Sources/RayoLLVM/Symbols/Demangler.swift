@@ -1,7 +1,8 @@
 import RayoCheckedModule
 
 /// Reads a symbol of Rayo's scheme back into the qualified name of the function it names, as the program's text
-/// writes it, such as `main.f(_: Int)` for `.Y4mainF1f0N3std3IntEE`.
+/// writes it, such as `main.f(_: Int)` for `.Y4mainF1f0N3std3IntEE`. A name that is a keyword reads back as the word
+/// alone, without the backticks that the text has around it.
 struct Demangler {
     /// What a function is declared in, or what the function that destroys a value belongs to.
     private struct Owner {

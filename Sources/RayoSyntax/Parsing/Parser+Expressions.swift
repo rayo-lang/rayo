@@ -167,7 +167,7 @@ extension Parser {
     /// After a `&`: the place it lends, `(identifier | 'self') postfix*`. A token other than a name first is reported,
     /// since a literal or a parenthesized expression is no place a name starts.
     private mutating func parseLent() throws(ParseFailure) -> Expr {
-        guard current.startsPlaceName else {
+        guard current.placeName != nil else {
             throw fail(ErrorCode.missingLentName)
         }
         return try parsePostfix()
@@ -176,7 +176,7 @@ extension Parser {
     /// `(identifier | 'self') ('.' member | '[' expression ']')*`: a place that starts from a name, such as
     /// `e.party[i].hp`. A token other than a name first is reported as `error`.
     private mutating func parseNamedPlace(else error: borrowing ErrorCase) throws(ParseFailure) -> Expr {
-        guard current.startsPlaceName, let name = current.labelSpelling else {
+        guard let name = current.placeName else {
             throw fail(error)
         }
 
@@ -222,7 +222,7 @@ extension Parser {
 
         // In `a.b.c`, the base of `c` is the entire expression `a.b`.
         while consume(.dot) {
-            let identifier = try parseMemberName()
+            let identifier = try parseMemberName(hasBase: true)
             let covered = value.location.to(identifier.location)
             let member = ExprKind.name(.explicit(consume value), consume identifier)
             value = try checkedDepth(Expr(kind: consume member, location: covered))
@@ -230,23 +230,23 @@ extension Parser {
         return value
     }
 
-    /// Reads the identifier, keyword or number after a dot.
-    private mutating func parseMemberName() throws(ParseFailure) -> Identifier {
-        guard let name = memberSpelling else {
+    /// Reads the identifier, keyword or number after a dot, which `hasBase` says whether an expression comes before.
+    private mutating func parseMemberName(hasBase: borrowing Bool) throws(ParseFailure) -> Identifier {
+        guard let name = memberName(hasBase: hasBase) else {
             throw fail(ErrorCode.missingMemberName)
         }
 
         return Identifier(text: consume name, location: advance().location)
     }
 
-    /// How the current token is spelled as a member's name after a `.`, when it can be one: an identifier, a keyword,
-    /// or an integer literal as the source writes it.
-    private var memberSpelling: String? {
+    /// The name of a member that the current token is after a `.`, when it can be one: an identifier, a keyword, or an
+    /// integer literal as the source writes it.
+    private func memberName(hasBase: borrowing Bool) -> String? {
         switch current.kind {
         case .intLiteral:
             file.source.text(at: current.location)
         default:
-            current.labelSpelling
+            current.memberName(hasBase: hasBase)
         }
     }
 
@@ -310,7 +310,7 @@ extension Parser {
         }
 
         // Any other member's name names an implicit member.
-        let identifier = try parseMemberName()
+        let identifier = try parseMemberName(hasBase: false)
         return Expr(kind: .name(.implicit, consume identifier), location: location(from: start))
     }
 
@@ -336,13 +336,13 @@ extension Parser {
 
     /// Reads an argument's label and the colon that follows it.
     private mutating func parseArgumentLabel() -> String? {
-        guard let spelling = current.labelSpelling, peek().isPunct(.colon) else {
+        guard let label = current.label, peek().isPunct(.colon) else {
             return nil
         }
 
         advance()
         advance()
-        return spelling
+        return label
     }
 
     /// After the `[` at `start`: the array literal's elements and the `]`.

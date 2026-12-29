@@ -143,7 +143,7 @@ pattern       = '_' | identifier | tuple-pattern ;                 (* a declarat
 tuple-pattern = '(' pattern (',' pattern)* ','? ')' ;
 match-pattern = enum-pattern | type-pattern | expression-pattern ;   (* a when arm's top level: it compares, or matches a case or a type *)
 catch-pattern = identifier | enum-pattern | type-pattern ;         (* a catch clause's: a bare name binds the whole error (10) *)
-enum-pattern  = type? '.' identifier ('(' payload-elem (',' payload-elem)* ','? ')')? ;
+enum-pattern  = type? '.' (identifier | keyword) ('(' payload-elem (',' payload-elem)* ','? ')')? ;
 payload-elem  = (identifier ':')? payload-pattern ;
 payload-pattern = '_' | identifier | literal | '-' (int-literal | float-literal) | 'nil' | enum-pattern | type-pattern
               | '(' payload-pattern (',' payload-pattern)* ','? ')' ;   (* inside a payload (04) *)

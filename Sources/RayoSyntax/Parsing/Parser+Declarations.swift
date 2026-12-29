@@ -313,9 +313,9 @@ extension Parser {
         let type = try parseType()
         let defaultValue = consume(.assign) ? try parseExpression() : nil
 
-        // Without a written label, the name is the label, and a label of `_` leaves the parameter unlabeled.
-        let labelSpelling = writtenLabel ?? identifier.text
-        let label = labelSpelling == "_" ? nil : labelSpelling
+        // Without a written label, the name's word is the label, and a label of `_` leaves the parameter unlabeled.
+        let labelOrUnderscore = writtenLabel ?? identifier.text.withoutBackticks
+        let label = labelOrUnderscore == "_" ? nil : labelOrUnderscore
         return Param(
             label: consume label,
             identifier: consume identifier,
@@ -328,12 +328,12 @@ extension Parser {
 
     /// Reads the optional label before a parameter's local name.
     private mutating func parseWrittenLabel() -> String? {
-        guard let spelling = current.labelSpelling, case .identifier = peek().kind else {
+        guard let label = current.label, case .identifier = peek().kind else {
             return nil
         }
 
         advance()
-        return spelling
+        return label
     }
 
     /// `&` or `mutable &`, before a parameter's type, when one is written.

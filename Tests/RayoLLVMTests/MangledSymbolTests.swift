@@ -246,6 +246,32 @@ struct MangledSymbolTests {
         #expect(Demangler.qualifiedName(of: expected) == qualifiedName)
     }
 
+    @Test func `a symbol spells a keyword that is a name without its backticks`() throws {
+        let source = """
+            struct `struct`(let `in`: Int) {
+                func `deinit`(`for`: Int) { print(`for`) }
+                deinit { print(`in`) }
+            }
+            func `init`(_ `let`: &`struct`) { print(`let`.in) }
+            func main() {
+                let `let` = `struct`(in: 1)
+                `init`(&`let`)
+                `let`.`deinit`(for: 2)
+            }
+            """
+        try withEmitted(try executable(source)) { module in
+            let symbols = Set(module.functions.map(\.name))
+            #expect(symbols.isSuperset(of: [
+                ".Y4mainF4init0RNB_6structEE", ".YN4main6structEM6deinit4selfRB_3forN3std3IntEE", ".YN4main6structED",
+                ".YN4main6structEX",
+            ]), "\(symbols)")
+        }
+
+        // A symbol reads back as the word that it holds.
+        let method = ".YN4main6structEM6deinit4selfRB_3forN3std3IntEE"
+        #expect(Demangler.qualifiedName(of: method) == "main.struct.deinit(self: &struct, for: Int)")
+    }
+
     @Test func `the functions that destroy values are spelled after their type, and demangle to its name and theirs`()
         throws {
         // Each type that has something to destroy has a function for it, and a type's `deinit` is one of its own.

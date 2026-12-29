@@ -12,6 +12,17 @@ struct InitializationCheckerTests {
         #expect(try errors(in: source) == ["4:10: error[E0302]: 'x' was moved", "3:13: note: moved here"])
     }
 
+    @Test func `an error names a local whose name is a keyword in backticks`() throws {
+        let source = """
+            func main() {
+                let `in` = 1
+                let y = consume `in`
+                show(`in`)
+            }
+            """
+        #expect(try errors(in: source) == ["4:10: error[E0302]: '`in`' was moved", "3:13: note: moved here"])
+    }
+
     @Test func `a move uses the local as a read does, so moving it again is reported there`() throws {
         let source = """
             func main() {

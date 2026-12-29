@@ -96,7 +96,7 @@ struct DeclarationChecker: ~Copyable {
             let initializer = nextID
             let parameters = structure.fields.map { field in
                 Parameter(
-                    FunctionParameter(label: field.name, convention: .owned, type: field.type),
+                    FunctionParameter(label: field.label, convention: .owned, type: field.type),
                     of: .function,
                     lentTemporary: .unsupported,
                 )

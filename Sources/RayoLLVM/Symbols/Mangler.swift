@@ -1,4 +1,5 @@
 import RayoCheckedModule
+import RayoSource
 
 /// Spells each Rayo function as the symbol its object code knows it by, in Rayo's own scheme. Every type is spelled
 /// alike, by its module, its name and its generic arguments, and a module or a type that the symbol has spelled already
@@ -110,9 +111,11 @@ struct Mangler {
         }
     }
 
-    /// `text` as its length and then itself, such as `4main`, and an empty one, an unlabeled parameter's label, as `0`.
-    private static func word(_ text: borrowing String) -> String {
-        "\(text.utf8.count)\(text)"
+    /// The word of `name` as its length and then itself, such as `4main`, and an empty one, an unlabeled parameter's
+    /// label, as `0`. A name that is a keyword leaves out its backticks, since tools quote a symbol that holds one.
+    private static func word(_ name: borrowing String) -> String {
+        let word = name.withoutBackticks
+        return "\(word.utf8.count)\(word)"
     }
 
     /// `B` and the offset, from just after the prefix, of what the symbol spelled there: `_` for 0, and any other

@@ -10,10 +10,10 @@ extension SourceFile {
 }
 
 extension Identifier {
-    /// Whether the lexer reads the whole of `text` as one identifier, and so not as a keyword.
+    /// Whether the lexer reads the whole of `text` as one identifier without backticks, and so not as a keyword.
     public static func isSpelled(by text: borrowing String) -> Bool {
         let (file, _) = SourceFile(bytes: Array(text.utf8)).tokenize()
-        return file?.tokens.first?.kind == .identifier(copy text)
+        return file?.tokens.first?.kind == .identifier(copy text) && !text.contains("`")
     }
 }
 
@@ -26,6 +26,8 @@ private struct Lexer: ~Copyable {
     private var column = 1
     /// Whether the last token is a `.`, after which digits name a member.
     private var followsDot = false
+    /// The last line with an error for backticks around something other than a keyword.
+    private var misquotedLine: Int?
 
     private var diagnostics: [Diagnostic] = []
 
@@ -141,6 +143,10 @@ private struct Lexer: ~Copyable {
         // A digit starts a number literal.
         if isDigit(byte) {
             return lexNumber(from: start)
+        }
+        // A backtick starts a keyword used as a name.
+        if byte == UInt8(ascii: "`") {
+            return lexQuotedKeyword(from: start)
         }
         // The longest punctuation that matches wins, so `->` lexes as one token and not as `-` and `>`.
         if let (punct, length) = Punct.spellings.longestMatch(of: source.bytes.span, from: index) {
@@ -259,6 +265,59 @@ private struct Lexer: ~Copyable {
                 .identifier(String(decoding: source.bytes[word], as: UTF8.self))
             }
         return Token(consume kind, location(from: start))
+    }
+
+    /// Lexes a keyword in backticks as an identifier. Backticks around anything else, and one that no other closes on
+    /// its line, report an error and lex as `.invalid`.
+    private mutating func lexQuotedKeyword(from start: borrowing SourceCoordinate) -> Token {
+        // Find the backtick that closes this one.
+        advance()
+        var length = 0
+        while let byte = peek(length), byte != UInt8(ascii: "`"), byte != UInt8(ascii: "\n") {
+            length += 1
+        }
+        guard peek(length) == UInt8(ascii: "`") else {
+            return lexUnclosedBacktick(from: start)
+        }
+
+        // Move past the text between the two, and the second.
+        let text = index..<(index + length)
+        while index <= text.upperBound {
+            advance()
+        }
+
+        // Only a keyword goes between them.
+        guard let name = quotedName(in: text) else {
+            misquotedLine = start.line
+            reportError(.quotedNonkeyword, from: start)
+            return Token(.invalid, location(from: start))
+        }
+        return Token(.identifier(consume name), location(from: start))
+    }
+
+    /// The name that the keyword at `text` is in backticks, or nil where the text is no keyword. A word that is a
+    /// keyword only in some places names the same without them.
+    private func quotedName(in text: borrowing Range<Int>) -> String? {
+        if let keyword = Keyword.spellings.exactMatch(of: source.bytes.span, in: text) {
+            keyword.quotedName
+        } else {
+            ContextualKeyword.spellings.exactMatch(of: source.bytes.span, in: text)?.rawValue
+        }
+    }
+
+    /// Lexes the backtick at `start`, which no other closes, as `.invalid` with the word after it. After an error for
+    /// backticks before it on the line, it is most likely left over from them, so it reports nothing more.
+    private mutating func lexUnclosedBacktick(from start: borrowing SourceCoordinate) -> Token {
+        // Take the word that was to be a name.
+        while let byte = peek(), isIdentifierContinue(byte) {
+            advance()
+        }
+
+        // Report the backtick, unless an error stands for it.
+        if misquotedLine != start.line {
+            reportError(.unclosedBacktick, from: start)
+        }
+        return Token(.invalid, location(from: start))
     }
 
     /// Lexes a number literal: a float where a fraction or an exponent follows its decimal digits, and otherwise an
