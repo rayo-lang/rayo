@@ -151,7 +151,7 @@ func endFrame(_ frame: &Frame) {
 }
 ```
 
-The function can compute the summary inside the branch instead, or drop it with `_ = summary`.
+The function can compute the summary inside the branch instead, or drop it with `_ = summary`. A parameter can't move into the branch, so one that only such a branch reads is a warning in that build, not an error.
 
 **In a function's body, a `static if` is still a statement, and its branch is a block.** So a name that the branch declares ends with it. A `static if` gives no value, whether as a body's single expression or as the last statement of a block.
 

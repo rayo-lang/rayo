@@ -63,8 +63,8 @@ public enum OwnershipChecker {
             return (nil, conflicts)
         }
 
-        // Look for unread values last, in a body with no other mistake. An unread parameter is only a warning, so a body
-        // with nothing else unread passes.
+        // Look for unread values last, in a body with no other mistake. An unread parameter is only a warning, so a
+        // body with nothing else unread passes.
         let unread = unreadValues(in: places, retiredAs: retired, effects: effects, uses: uses, accesses: accesses)
         return (unread.containsError ? nil : retired, unread)
     }

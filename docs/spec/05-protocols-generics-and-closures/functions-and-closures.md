@@ -248,11 +248,17 @@ check(r)
 r = save(c)                       // error: no code reads it before the scope ends
 ```
 
-**A parameter that owns its argument, and that no code reads, is a warning, not a compile error** ([11](../11-compilation-model.md#compile-errors-and-warnings)). The argument is destroyed as the function ends, as any that its parameter still holds then is. A value that the body assigns to a parameter, and that no code reads, is still an error:
+**A parameter that owns its argument, and that no code reads, is a warning, not a compile error** ([11](../11-compilation-model.md#compile-errors-and-warnings)). Whether any code reads it may depend on the build, as where only one branch of a `static if` does ([09](../09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation)). A local can be declared inside that branch. A parameter can't, since the function has the same parameters in every build:
 
 ```rayo
-func log(_ line: Int) { }         // warning: no code reads 'line'
+func log(_ line: Int) {           // warning, except on Linux: no code reads 'line'
+    static if target.platform == .linux { print(line) }
+}
+```
 
+The argument is destroyed as the function ends, as any that its parameter still holds then is. A value that the body assigns to a parameter, and that no code reads, is still an error:
+
+```rayo
 func countDown(_ n: Int) {
     print(n)
     n = 0                         // error: no code reads it before the function ends
