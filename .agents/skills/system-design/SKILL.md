@@ -20,6 +20,8 @@ State the missing behavior or the broken rule in one sentence that leaves the im
 5. **Contract.** Which interfaces does the change add or alter, and why won't the existing ones do? Follow one success and one failure through each.
 6. **Deletion.** What does the change make unnecessary? Delete it in the same change.
 
+A change that only fixes a typo, a text or a test doesn't need them.
+
 ## Change the design first
 
 Stop and change the design, or hand back with the question, when:
@@ -109,7 +111,7 @@ A smell is a sign to look closer, not a fault by itself. It becomes a finding wh
 
 Review the design before the details, and against the whole module, not only the diff: a change can look fine and still add to a module that does too much.
 
-1. Answer the questions in "Before you write code" from the code itself. An answer that shows a wrong owner, needless state or a needless interface is a finding if it passes step 4.
+1. Answer the questions in "Before you write code" from the code itself. An answer that shows a wrong owner, needless state, a needless interface or code that the change leaves unnecessary is a finding if it passes step 4.
 2. Go through "Change the design first". Where a change meets one of its points, look closer: it is a finding if it passes step 4.
 3. Search for the rule that the change implements. If another module already owns it, that is a finding.
 4. Name the principle, show the lines, say what it costs, and say what the design should be. Without a cost or a better design, leave it out.
