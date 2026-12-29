@@ -726,6 +726,16 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(455, error: "can't change a place through '{reader}', which only reads it; {remedy}")
     case changeOfReadPlace(reader: String, remedy: ReadPlaceRemedy)
 
+    /// A static function called by an implicit member, as in `.make()`, whose type the position gives.
+    @Code(456, error: "calling a static function as '.{name}' isn't supported yet; write '{type}.{name}'")
+    case unsupportedImplicitStaticCall(name: String, type: TypeName)
+
+    @Code(457, error: "'{name}' is a field of {type}; name it on a value of the type")
+    case fieldThroughType(name: String, type: TypeName)
+
+    @Code(458, error: "'{type}.init' isn't supported yet; call the initializer by the type's name, as '{type}(…)'")
+    case initializerThroughType(type: TypeName)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")

@@ -136,10 +136,11 @@ private struct ImplicitMemberChecker {
         case .initializers(let initializers)?:
             return initializerCall(member, of: initializers)
 
-        // A case makes a value of its enum from its payload, and a static function is no implicit member.
+        // A case makes a value of its enum from its payload, unless it has none and the member calls a static function
+        // of the name.
         case .statics(let statics)?:
-            guard let enumCase = statics.enumCase else {
-                return missing(member, in: type)
+            guard let enumCase = statics.enumCase, !calls(member, functionAmong: statics) else {
+                return staticFunction(member, of: type)
             }
             return value(of: enumCase, namedBy: member)
 
@@ -165,14 +166,34 @@ private struct ImplicitMemberChecker {
         )
     }
 
+    /// Whether `member` is called, and the call means a static function among `statics` in place of a case without a
+    /// payload.
+    private func calls(_ member: borrowing ImplicitMember, functionAmong statics: borrowing StaticMembers) -> Bool {
+        let candidates = statics.candidates
+        guard candidates.shareNameWithEmptyCase, let arguments = member.arguments else {
+            return false
+        }
+        return !candidates.meanEmptyCase(passing: arguments.count)
+    }
+
+    /// Reports `member`, which names a static function of `type`, and returns nil. A function is no value, and a call
+    /// of one has to name its type.
+    private func staticFunction(_ member: borrowing ImplicitMember, of type: borrowing RayoType) -> CheckedExpr? {
+        let code: ErrorCode = if member.arguments == nil {
+            .functionAsValue(name: member.name)
+        } else {
+            .unsupportedImplicitStaticCall(name: member.name, type: expressions.typeName(of: copy type))
+        }
+        return failed(member, reporting: code, at: member.nameRange)
+    }
+
     /// Reports that `type` has no member that `member` may name, and returns nil.
     private func missing(_ member: borrowing ImplicitMember, in type: borrowing RayoType) -> CheckedExpr? {
         // Only an enum or an array has members that can be written without naming the type.
-        let typeName = expressions.typeName(of: copy type)
         let code: ErrorCode = if ImplicitMember.isSupported(in: type, among: expressions.module.declarations) {
-            .noSuchMember(type: typeName, name: member.name)
+            expressions.missingTypeMember(named: member.name, of: type)
         } else {
-            .unsupportedImplicitMember(type: typeName)
+            .unsupportedImplicitMember(type: expressions.typeName(of: copy type))
         }
         return failed(member, reporting: code, at: member.nameRange)
     }
