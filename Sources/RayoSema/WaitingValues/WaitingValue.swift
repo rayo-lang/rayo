@@ -13,6 +13,8 @@ indirect enum WaitingValue {
     case implicitMember(ImplicitMember)
     /// A call that returns nothing, though its function may have been meant to, which only some positions take.
     case missingResult(MissingResult)
+    /// A type passed as an argument, which waits for the function that the call reaches.
+    case typeValue(TypeValue)
 
     /// A place written bare, which the position decides what to do with.
     case barePlace(BarePlace)
@@ -43,6 +45,8 @@ extension WaitingValue {
             member
         case .missingResult(let missing):
             missing
+        case .typeValue(let type):
+            type
         case .barePlace(let bare):
             bare
         case .lentPlace(let lent):
@@ -101,11 +105,12 @@ extension WaitingValue {
     /// The fewest levels of nested arrays and pointers that any type the value settles to has.
     var typeLevels: Int {
         switch self {
-        // No number is nested, nor is Void, and a member says nothing of its type.
+        // No number is nested, nor is Void, a member says nothing of its type, and a type settles to no value.
         case .numberLiteral,
             .operation,
             .implicitMember,
-            .missingResult:
+            .missingResult,
+            .typeValue:
             0
         case .arrayLiteral(let literal):
             literal.typeLevels
@@ -147,6 +152,7 @@ extension WaitingValue {
         // Any other settles to just the types it fits.
         case .implicitMember,
             .missingResult,
+            .typeValue,
             .barePlace,
             .lentPlace,
             .mutablyLentPlace:
@@ -172,6 +178,7 @@ extension WaitingValue {
             .arrayLiteral,
             .implicitMember,
             .missingResult,
+            .typeValue,
             .barePlace,
             .lentPlace,
             .mutablyLentPlace:
@@ -196,9 +203,10 @@ extension WaitingValue {
         case .branched(let branched):
             branched.namesFailedMember(in: type, among: declarations)
 
-        // A number, a call and a place name no member without its type.
+        // A number, a call, a type and a place name no member without its type.
         case .numberLiteral,
             .missingResult,
+            .typeValue,
             .barePlace,
             .lentPlace,
             .mutablyLentPlace:
@@ -222,6 +230,7 @@ extension WaitingValue {
             .arrayLiteral,
             .implicitMember,
             .missingResult,
+            .typeValue,
             .barePlace,
             .lentPlace,
             .mutablyLentPlace:
@@ -245,6 +254,7 @@ extension WaitingValue {
         case .numberLiteral,
             .operation,
             .implicitMember,
+            .typeValue,
             .barePlace,
             .lentPlace,
             .mutablyLentPlace:
@@ -266,6 +276,7 @@ extension WaitingValue {
             .arrayLiteral,
             .implicitMember,
             .missingResult,
+            .typeValue,
             .barePlace,
             .mutablyLentPlace:
             false
@@ -286,6 +297,7 @@ extension WaitingValue {
             .arrayLiteral,
             .implicitMember,
             .missingResult,
+            .typeValue,
             .barePlace,
             .mutablyLentPlace:
             false
@@ -306,6 +318,7 @@ extension WaitingValue {
             .arrayLiteral,
             .implicitMember,
             .missingResult,
+            .typeValue,
             .barePlace,
             .lentPlace:
             false

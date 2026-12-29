@@ -33,7 +33,12 @@ struct Signature: CustomStringConvertible {
     /// Whether the declaration failed: a parameter's type or the written result type isn't known, which was reported
     /// there.
     var hasFailed: Bool {
-        parameters.contains { $0.type == nil } || result.hasFailed
+        !knowsParameterTypes || result.hasFailed
+    }
+
+    /// Whether the type of every parameter is known. One that isn't was reported in the declaration.
+    var knowsParameterTypes: Bool {
+        parameters.allSatisfy { $0.type != nil }
     }
 
     /// Whether the other signature takes arguments with the same labels and types, and takes each as its own

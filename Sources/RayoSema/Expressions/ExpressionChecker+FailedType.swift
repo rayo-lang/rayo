@@ -25,6 +25,7 @@ extension ExpressionChecker {
             .implicitMember:
             true
         case .missingResult,
+            .typeValue,
             .barePlace,
             .lentPlace,
             .mutablyLentPlace:
