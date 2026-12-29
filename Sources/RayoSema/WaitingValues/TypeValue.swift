@@ -19,8 +19,8 @@ extension TypeValue: WaitingForm {
 
     var defaultType: RayoType? { nil }
 
-    /// True, so that the type leaves the choice among overloads to the call's other arguments, and the error is about
-    /// the type.
+    /// True, so that the type rules out no overload, whether it is an argument of the call or of an implicit member in
+    /// one, as in `take(.on(Int.self))`. The overload that the call reaches then refuses it.
     func fits(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool { true }
 
     /// Nil after reporting the type, since every position takes a value.
@@ -42,6 +42,7 @@ extension TypeValue: WaitingForm {
         return nil
     }
 
-    /// Reports nothing: the call that passes the type reaches no function, which might have taken it.
+    /// Reports nothing: the call that passes the type reaches no parameter that is known, and might have meant one that
+    /// takes it.
     func reportErrors(by expressions: borrowing ExpressionChecker) {}
 }

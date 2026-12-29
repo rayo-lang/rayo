@@ -626,8 +626,12 @@ struct CallChecker {
             errors.taint()
         }
 
+        // A known parameter takes only values. Where one isn't known, which might have taken a type, each type waits
+        // for the parameter it goes to.
+        let areParametersKnown = candidates.allSatisfy { $0.parameters.allSatisfy { $0.type != nil } }
+        let values = areParametersKnown ? refusingTypes(among: arguments) : copy arguments
+
         // A call whose arguments fit no candidate was reported.
-        let values = refusingTypes(among: arguments)
         guard let match = match(values, among: candidates, named: name, in: range) else {
             return nil
         }

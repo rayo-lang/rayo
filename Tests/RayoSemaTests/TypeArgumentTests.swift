@@ -57,6 +57,36 @@ struct TypeArgumentTests {
     }
 
     @Test(arguments: [
+        ("size(Int.self)", []),
+        ("size(of: Int.self)", []),
+        ("Sizes().size(Int.self)", []),
+        ("Sizes.make(Int.self)", []),
+        ("pair(Int.self, 1)", []),
+        // The other parameter takes an Int, as the only overload with its labels does.
+        ("pair(1, Int.self)", [ErrorCode.typeAsValue(name: "Int")]),
+        ("size(Int.self, 1)", [.typeAsValue(name: "Int")]),
+    ])
+    func `a parameter whose type isn't known reports nothing about the type`(
+        statement: borrowing String,
+        expected: borrowing [ErrorCode],
+    ) {
+        let failed = """
+
+            func size(_ t: Nope) {}
+            func size(of t: Nope) {}
+            func size(of n: Int) {}
+            func size(_ n: Int, _ m: Int) {}
+            func pair(_ t: Nope, _ n: Int) {}
+            struct Sizes {
+                func size(_ t: Nope) {}
+                static func make(_ t: Nope) {}
+            }
+            """
+        let source = "func main() { \(copy statement) }" + failed
+        #expect(errors(source).filter { $0 != .notAType(name: "Nope") } == copy expected)
+    }
+
+    @Test(arguments: [
         ("nope(Missing.self)", [ErrorCode.notDeclared(name: "nope"), .notDeclared(name: "Missing")]),
         ("nope(x.self)", [.notDeclared(name: "nope"), .noSuchField(type: "Int", field: "self")]),
         ("nope(Int)", [.notDeclared(name: "nope"), .typeAsValue(name: "Int")]),
