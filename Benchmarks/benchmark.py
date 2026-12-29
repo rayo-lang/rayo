@@ -76,6 +76,8 @@ PROGRAM_DESCRIPTIONS = [
     'branch-reads-N: a main that prints each of the N fields of one struct in an if of its own: N + 6 lines',
     'stored-fields-N: a main that stores a value in each of the N fields of one struct, then prints each: '
     '2 N + 6 lines',
+    'element-fields-M: a main that stores a value in one field of each of M elements of an array, each a struct of M '
+    'fields, then gives the array to a call: M + 9 lines',
     'small-functions-M: a main that prints the result of a call to each of M functions, each summing in a loop: '
     '11 M + 2 lines',
     'call-chain-M: a main that lends a var to the first of M functions, each changing it and lending it on to the '
@@ -285,6 +287,17 @@ def stored_fields(count):
             f'struct Record({fields})\n')
 
 
+def element_fields(count):
+    """A `main` that stores a value in one field of each of the `count` elements of an array of structs of `count`
+    fields, then gives the array to a call, so every store leaves the other fields of its element to a later read."""
+    fields, values = record_fields(count)
+    stores = ''.join(f'    records[{n}].field0 = {n}\n' for n in range(count))
+    records = f'[{count} of Record]'
+    return (f'func main() {{\n    var records: {records} = .init(repeating: Record({values}))\n{stores}'
+            f'    show(records)\n}}\n\nfunc show(_ records: &{records}) {{\n    print(records[0].field0)\n}}\n'
+            f'struct Record({fields})\n')
+
+
 def small_functions(count):
     """A `main` that prints the result of a call to each of `count` functions, each of which sums in a loop, so each
     function adds the same small body."""
@@ -472,6 +485,7 @@ def programs(sizes):
     made += [(f'field-reads-{5 * size}', field_reads(5 * size)) for size in sizes]
     made += [(f'branch-reads-{size}', branch_reads(size)) for size in sizes]
     made += [(f'stored-fields-{5 * size}', stored_fields(5 * size)) for size in sizes]
+    made += [(f'element-fields-{size}', element_fields(size)) for size in sizes]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
     made += [(f'call-chain-{size}', call_chain(size)) for size in sizes]
     made += [(f'lent-returns-{size}', lent_returns(size)) for size in sizes]

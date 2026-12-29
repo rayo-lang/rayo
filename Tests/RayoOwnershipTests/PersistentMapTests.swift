@@ -54,4 +54,45 @@ struct PersistentMapTests {
         #expect(entries.map(\.key) == locals(expected))
         #expect(entries.map(\.value) == expected.map { $0 * 10 })
     }
+
+    @Test func `a map counts its keys, whatever put them there or took them away`() {
+        // Put keys, one of them twice, and take one away.
+        var map = map(of: 0..<100)
+        map[LocalID(index: 7)] = 1
+        map[LocalID(index: 8)] = nil
+        #expect(map.count == 99)
+
+        // Count what a merge joins, and what a change to a copy leaves.
+        let merged = map.merged(with: self.map(of: 50..<150)) { max($0, $1) }
+        #expect(merged.count == 149)
+        map.removeAll(after: { $0.index < 10 }, while: { $0.index < 60 })
+        #expect(map.count == 49 && merged.count == 149)
+        #expect(PersistentMap<LocalID, Int>().count == 0)
+    }
+
+    @Test func `a key whose rule gives nothing is left out of a merge, and of a map that is changed`() {
+        let even = map(of: stride(from: 0, to: 100, by: 2))
+        let merged = even.merged(
+            with: map(of: stride(from: 0, to: 100, by: 3)),
+            both: { max($0, $1) },
+            onlyInFirst: { local, value in local.index < 50 ? value : nil },
+            onlyInSecond: { _, _ in nil },
+        )
+        let expected = (0..<100).map { index in
+            index % 6 == 0 || index % 2 == 0 && index < 50 ? index * 10 : nil
+        }
+        #expect(locals(0..<100).map { merged[$0] } == expected)
+        #expect(merged.count == expected.count { $0 != nil })
+
+        // Change every key by a rule.
+        let changed = even.mapped { local, value in local.index < 10 ? value + 1 : nil }
+        #expect(locals(0..<100).filter { changed[$0] != nil } == locals([0, 2, 4, 6, 8]))
+        #expect(changed[LocalID(index: 4)] == 41 && changed.count == 5)
+    }
+
+    @Test func `a search picks a key by itself and by what the map holds for it`() {
+        let map = map(of: 0..<100)
+        #expect(map.contains { local, value in local.index == 42 && value == 420 })
+        #expect(!map.contains { _, value in value == 1000 })
+    }
 }

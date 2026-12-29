@@ -191,139 +191,71 @@ struct BranchReads: Equatable {
     }
 }
 
-/// The later reads of the places from one root: those whose values some code reads, each but the elements that stores
-/// replace before every read. Each place keeps one read, which stands for the reads on every path, so the reads grow
-/// with the places a function names and not with its paths. Copies share the reads that none of them changed.
-struct RootReads: Equatable {
-    /// Whether some read is of all of the root, which covers the reads of its parts. Most locals are read so.
-    private(set) var isWhole = false
-    /// The other reads, by the steps from the root to the place each reads; none where the root is read whole. A read
-    /// is of every part of its place but some elements of the array there, whose values stores replace before the
-    /// read. The map holds the indices of those.
-    private var partReads = PartMap<Set<UInt64>>()
-
+/// The later reads of the places from one root: those whose values some code reads.
+enum RootReads: Equatable {
     /// No reads.
-    static var none: RootReads { RootReads() }
-    /// A read of all of the root.
-    static var whole: RootReads { RootReads(isWhole: true) }
+    case none
+    /// A read of all of the root, which covers the reads of its parts. Most locals are read so, and a function's state
+    /// copies and compares the reads of many, so these take no storage of their own.
+    case whole
+    /// The reads of some parts of the root.
+    indirect case parts(PartReads)
 
+    /// Whether some read is of all of the root.
+    var isWhole: Bool { self == .whole }
     /// Whether there are no reads.
-    var isEmpty: Bool { !isWhole && partReads.isEmpty }
+    var isEmpty: Bool { self == .none }
+
+    /// The reads of the root's parts, whatever they are.
+    private var partReads: PartReads {
+        switch self {
+        case .none:
+            PartReads()
+        case .whole:
+            PartReads(certain: .whole)
+        case .parts(let reads):
+            reads
+        }
+    }
+
+    /// The reads that `reads`, those of a root's parts, come to.
+    private init(_ reads: consuming PartReads) {
+        self = if reads.certain.isWhole {
+            .whole
+        } else {
+            reads.isEmpty ? .none : .parts(reads)
+        }
+    }
 
     /// The reads that these or `other` hold.
     func merged(with other: borrowing RootReads) -> RootReads {
-        // A read of all of the root covers the other side's reads.
-        if isWhole || other.isWhole {
+        // A read of all of the root covers the others.
+        switch (self, copy other) {
+        case (.whole, _),
+            (_, .whole):
             return .whole
+        case (.none, let reads),
+            (let reads, .none):
+            return reads
+        case (.parts(let reads), .parts(let otherReads)):
+            return RootReads(reads.merged(with: otherReads))
         }
-
-        // An element stays skipped only where both skip it, since a store must replace it before each of two reads of
-        // a place to leave its value unread.
-        var merged = self
-        merged.partReads = partReads.merged(with: other.partReads) { $0.intersection($1) }
-        return merged.partReads[[]]?.isEmpty == true ? .whole : merged
     }
 
-    /// Whether adding a read of the value at `place`, a place from the root, changes nothing.
+    /// Whether some read already covers the value at `place`, a place from the root.
     func cover(_ place: borrowing Place) -> Bool {
-        isWhole || partReads[place.steps]?.isEmpty == true
+        isWhole || partReads.cover(place)
     }
 
     /// Whether some read may reach the value that a store to `place`, a place from the root, leaves there.
     func reach(_ place: borrowing Place) -> Bool {
-        isWhole || !partReads.isEmpty && reach(place.steps, through: [])
-    }
-
-    /// Whether some read may reach the value that a store to the place at `stored` leaves there, of the reads of the
-    /// place at `start`, which may overlap one that holds the stored place, and of those of its parts.
-    private func reach(_ stored: borrowing [PlaceStep], through start: borrowing [PlaceStep]) -> Bool {
-        // A read of the place at `start` reaches the value, unless it skips the element that the value lies in.
-        if let skipped = partReads[copy start], !skips(stored, in: start, but: skipped) {
-            return true
-        }
-
-        // The reads of the parts of the stored place all reach it.
-        guard start.count < stored.count else {
-            return partReads.firstPart(inside: start) != nil
-        }
-
-        // Go on to the reads of each part that may overlap the next one on the way to the value.
-        let step = stored[start.count]
-        switch step {
-        case .field,
-            .discriminant:
-            return reach(stored, through: copy start + [step])
-
-        // Different cases reuse the same bytes, so a read of any part of another case reaches the value.
-        case .payload(let variant, _):
-            return readsPart(of: start, after: nil) { next in
-                if case .payload(let other, _) = next, other != variant {
-                    true
-                } else {
-                    next == step && reach(stored, through: copy start + [next])
-                }
-            }
-
-        // An element at an index that a local holds may be any element, and comes after those at indices the IR writes.
-        case .element:
-            return reach(stored, through: copy start + [step])
-                || readsPart(of: start, after: .element(.max)) { reach(stored, through: copy start + [$0]) }
-        case .elementAt:
-            return readsPart(of: start, after: nil) { reach(stored, through: copy start + [$0]) }
-        }
-    }
-
-    /// Whether `matches` picks a step after `last`, or any step where that is nil, that leads from the place at `start`
-    /// on to a read.
-    private func readsPart(
-        of start: borrowing [PlaceStep],
-        after last: consuming PlaceStep?,
-        where matches: borrowing (PlaceStep) -> Bool,
-    ) -> Bool {
-        while let next = partReads.step(leadingOnFrom: start, after: last) {
-            if matches(next) {
-                return true
-            }
-            last = next
-        }
-        return false
-    }
-
-    /// Whether a read of the place at `holder` that skips the elements `skipped` leaves out the place at `stored`, as
-    /// one that lies in a skipped element.
-    private func skips(
-        _ stored: borrowing [PlaceStep],
-        in holder: borrowing [PlaceStep],
-        but skipped: borrowing Set<UInt64>,
-    ) -> Bool {
-        guard stored.count > holder.count, case .element(let index) = stored[holder.count] else {
-            return false
-        }
-        return skipped.contains(index) && stored.starts(with: holder)
+        isWhole || !isEmpty && partReads.reach(place)
     }
 
     /// Adds a read of the value at `place`, a place from the root, every part of it included.
     mutating func addRead(of place: borrowing Place) {
-        addRead(at: place.steps, skipping: [])
-    }
-
-    /// Adds a read of the place at `steps`, but for its elements at `skipped`.
-    private mutating func addRead(at steps: borrowing [PlaceStep], skipping skipped: consuming Set<UInt64>) {
-        // A read of all of the root covers the reads of its parts.
-        guard !isWhole else {
-            return
-        }
-
-        // A read of the same place already there comes to cover both, and skips only the elements that both skip.
-        let both = if !skipped.isEmpty, let known = partReads[copy steps] {
-            known.intersection(skipped)
-        } else {
-            skipped
-        }
-        if steps.isEmpty, both.isEmpty {
-            self = .whole
-        } else {
-            partReads.put(both, at: copy steps)
+        if !isWhole {
+            change { [place = copy place] in $0.addRead(of: place) }
         }
     }
 
@@ -338,93 +270,64 @@ struct RootReads: Equatable {
     /// Leaves what `stored`, a place that narrows the reads, held before a store to it unread by any code after the
     /// store.
     mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
-        // A store to all of the root replaces every value.
-        guard !stored.steps.isEmpty else {
-            self = .none
-            return
-        }
-
-        // A read of all of the root is one that a store to a part narrows.
-        if isWhole {
-            isWhole = false
-            partReads[[]] = []
-        }
-
-        // The store replaces the place's value, and the values of the parts inside it.
-        partReads.removeParts(from: stored.steps)
-        narrowHolders(of: stored, in: places)
+        change { [stored = copy stored, places = copy places] in $0.assign(stored, in: places) }
     }
 
-    /// Narrows each live read of a place that holds `stored` inside it to the parts beside the path down to `stored`,
-    /// at each level, since a store to `stored` leaves only their values for that read.
-    private mutating func narrowHolders(of stored: borrowing Place, in places: borrowing PlaceTypes) {
-        // A read that already skips the element `stored` lies in leaves it to a later store, and stays as it is.
-        var holders: [(place: Place, skipped: Set<UInt64>)] = []
-        for depth in stored.steps.indices {
-            let holder = stored.prefix(depth)
-            if let skipped = partReads[holder.steps], !skips(stored.steps, in: holder.steps, but: skipped) {
-                holders.append((holder, skipped))
-            }
-        }
+    /// Lends `change` the reads of the root's parts, which nothing else holds meanwhile, so that it changes them where
+    /// they lie.
+    private mutating func change(_ change: borrowing (inout PartReads) -> Void) {
+        var reads = partReads
+        self = .none
+        change(&reads)
+        self = RootReads(reads)
+    }
+}
 
-        // Every holder leaves before any narrowed read joins the read live at its place, since a holder still live
-        // there would cover the elements the narrowed read skips.
-        for holder in holders {
-            partReads[holder.place.steps] = nil
-        }
+/// The later reads of the parts of one root.
+struct PartReads: Equatable {
+    /// The reads of places that only fields and indices the IR writes lead to.
+    fileprivate(set) var certain = PlaceReads.none
+    /// The reads of places inside an element at an index that a local holds. A store to one element of the array
+    /// leaves them live, since the read may be of another.
+    private var throughIndexLocals = PlaceReads.none
 
-        // Each holder keeps what it reads beside the path, and so does each level below it, read whole until now.
-        for holder in holders {
-            let start = holder.place.steps.count
-            keepParts(of: holder.place, skipping: holder.skipped, besides: stored.steps[start], in: places)
-            for depth in (start + 1)..<stored.steps.count {
-                keepParts(of: stored.prefix(depth), skipping: [], besides: stored.steps[depth], in: places)
-            }
+    init(certain: consuming PlaceReads = .none) {
+        self.certain = certain
+    }
+
+    /// Whether there are no reads.
+    var isEmpty: Bool { certain.isEmpty && throughIndexLocals.isEmpty }
+
+    /// The reads that these or `other` hold.
+    func merged(with other: borrowing PartReads) -> PartReads {
+        var merged = self
+        merged.certain = certain.merged(with: other.certain)
+        merged.throughIndexLocals = throughIndexLocals.merged(with: other.throughIndexLocals)
+        return merged
+    }
+
+    /// Whether some read already covers the value at `place`.
+    func cover(_ place: borrowing Place) -> Bool {
+        place.indexLocals.isEmpty ? certain.cover(place) : throughIndexLocals.cover(place)
+    }
+
+    /// Whether some read may reach the value that a store to `place` leaves there.
+    func reach(_ place: borrowing Place) -> Bool {
+        certain.reach(place) || throughIndexLocals.reach(place)
+    }
+
+    /// Adds a read of the value at `place`, every part of it included.
+    mutating func addRead(of place: borrowing Place) {
+        if place.indexLocals.isEmpty {
+            certain.addRead(of: place)
+        } else {
+            throughIndexLocals.addRead(of: place)
         }
     }
 
-    /// Keeps live what a read of `place` reads, but for its elements at `skipped`, once a store replaces the part that
-    /// `step` leads into.
-    private mutating func keepParts(
-        of place: borrowing Place,
-        skipping skipped: consuming Set<UInt64>,
-        besides step: consuming PlaceStep,
-        in places: borrowing PlaceTypes,
-    ) {
-        switch places.type(of: place) {
-        // An array stays one read that skips the replaced element, so the cost doesn't grow with its count. Once it
-        // skips every element, it reads nothing.
-        case .array(let count, _):
-            guard case .element(let index) = step else {
-                preconditionFailure("only a store at an index the IR writes narrows a read")
-            }
-            let narrowed = skipped.union([index])
-            if narrowed.count < count {
-                addRead(at: place.steps, skipping: narrowed)
-            }
-
-        case .named(.structure(let id)):
-            switch places.types[id] {
-            // A payload store preserves the active case and its other values. Inactive cases share these bytes.
-            case .enumeration(let enumeration):
-                guard case .payload(let variant, let position) = step else {
-                    preconditionFailure("a match can only write the active payload")
-                }
-                addRead(of: place.appending(.discriminant))
-                for index in enumeration.cases[variant.index].payload.indices where index != position {
-                    addRead(of: place.appending(.payload(variant, index)))
-                }
-
-            // A struct's other fields stay live one by one.
-            case .structure(let structure):
-                for field in structure.fields.indices where PlaceStep.field(field) != step {
-                    addRead(of: place.appending(.field(field)))
-                }
-            }
-
-        // No step leads into any other value.
-        case .scalar, .void, .pointer:
-            preconditionFailure("a store replaces a part of a value that has none")
-        }
+    /// Leaves what `stored` held before a store to it unread by any code after the store.
+    mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
+        certain.assign(stored, in: places)
+        throughIndexLocals.assign(stored, in: places)
     }
 }

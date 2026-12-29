@@ -23,20 +23,6 @@ extension PersistentMap where Key == [PlaceStep] {
         return (next.key, next.value)
     }
 
-    /// The first step after `last`, or the first of all where that is nil, that leads from the place `steps` lead to
-    /// on to some part that the map holds something for.
-    func step(leadingOnFrom steps: borrowing [PlaceStep], after last: consuming PlaceStep?) -> PlaceStep? {
-        // The parts that `last` leads to lie together, right after the place it leads to.
-        let passed = copy steps + (last.map { [$0] } ?? [])
-        let next = first { [isStart = last == nil] in
-            passed.lexicographicallyPrecedes($0) && (isStart || !$0.starts(with: passed))
-        }
-        guard let next, next.key.starts(with: steps) else {
-            return nil
-        }
-        return next.key[steps.count]
-    }
-
     /// Each part that the map holds something for inside the one that `steps` lead to, in the order of steps.
     func parts(inside steps: borrowing [PlaceStep]) -> [(steps: [PlaceStep], value: Value)] {
         entries(
@@ -46,36 +32,48 @@ extension PersistentMap where Key == [PlaceStep] {
     }
 }
 
+extension PlaceStep: PersistentKey {
+    var rank: UInt64 { rank(after: 0) }
+
+    /// This step's rank after steps whose rank is `rank`.
+    fileprivate func rank(after rank: consuming UInt64) -> UInt64 {
+        // Tell the kinds of steps apart, and the parts that each kind leads to.
+        let (kind, index): (UInt64, UInt64) = switch self {
+        case .field(let index):
+            (1, UInt64(index))
+        case .discriminant:
+            (2, 0)
+        case .payload(let variant, let position):
+            (3, UInt64(variant.index) << 32 ^ UInt64(position))
+        case .element(let index):
+            (4, index)
+        case .elementAt(let local):
+            (5, UInt64(local.index))
+        }
+        return rank.mixed(with: index, kind: kind)
+    }
+
+    func order(from other: borrowing PlaceStep) -> KeyOrder {
+        // Most steps lead to fields, whose indices are quick to compare.
+        if case .field(let index) = self, case .field(let otherIndex) = copy other {
+            return index == otherIndex ? .same : index < otherIndex ? .before : .after
+        }
+        return self == other ? .same : self < other ? .before : .after
+    }
+}
+
 /// The steps from a value to one of its parts.
 extension [PlaceStep]: PersistentKey {
     var rank: UInt64 {
-        reduce(0) { rank, step in
-            // Tell the kinds of steps apart, and the parts that each kind leads to.
-            let (kind, index): (UInt64, UInt64) = switch step {
-            case .field(let index):
-                (1, UInt64(index))
-            case .discriminant:
-                (2, 0)
-            case .payload(let variant, let position):
-                (3, UInt64(variant.index) << 32 ^ UInt64(position))
-            case .element(let index):
-                (4, index)
-            case .elementAt(let local):
-                (5, UInt64(local.index))
-            }
-            return rank.mixed(with: index, kind: kind)
-        }
+        reduce(0) { $1.rank(after: $0) }
     }
 
     func order(from other: borrowing [PlaceStep]) -> KeyOrder {
-        // The first step at which the two part ways decides. Most lead to fields, whose indices are quick to compare.
+        // The first step at which the two part ways decides.
         for depth in 0..<Swift.min(count, other.count) {
-            if case .field(let index) = self[depth], case .field(let otherIndex) = other[depth] {
-                guard index == otherIndex else {
-                    return index < otherIndex ? .before : .after
-                }
-            } else if self[depth] != other[depth] {
-                return self[depth] < other[depth] ? .before : .after
+            let order = self[depth].order(from: other[depth])
+            if order != .same {
+                return order
             }
         }
 

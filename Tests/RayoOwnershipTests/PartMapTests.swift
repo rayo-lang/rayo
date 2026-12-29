@@ -163,19 +163,4 @@ struct PartMapTests {
         #expect(PartMap().merged(with: merged) { _, _ in -7 } == merged)
         #expect(merged.merged(with: PartMap()) { _, _ in -7 } == merged)
     }
-
-    @Test func `the steps that lead on from a place come one after another, however many parts each leads to`() {
-        var map = PartMap<Int>()
-        for place in [steps(1), steps(2), steps(2, 4), steps(2, 7), [.field(2), .field(7), .field(0)], steps(3, 5)] {
-            map[place] = 0
-        }
-
-        #expect(map.step(leadingOnFrom: [], after: nil) == .field(1))
-        #expect(map.step(leadingOnFrom: [], after: .field(2)) == .field(3))
-        #expect(map.step(leadingOnFrom: [], after: .field(3)) == nil)
-        #expect(map.step(leadingOnFrom: steps(2), after: nil) == .field(4))
-        #expect(map.step(leadingOnFrom: steps(2), after: .field(5)) == .field(7))
-        #expect(map.step(leadingOnFrom: steps(2), after: .field(7)) == nil)
-        #expect(map.step(leadingOnFrom: steps(1), after: nil) == nil)
-    }
 }

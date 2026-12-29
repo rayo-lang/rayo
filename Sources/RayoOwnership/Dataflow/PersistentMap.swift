@@ -25,8 +25,9 @@ enum KeyOrder {
 struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable {
     /// A key and what the map holds for it.
     typealias Entry = (key: Key, value: Value)
-    /// What a merged map holds for a key that only one side holds, by the key and that side's value.
-    typealias LoneRule = (Key, Value) -> Value
+    /// What a merged map holds for a key that only one side holds, by the key and that side's value; nil to leave the
+    /// key out.
+    typealias LoneRule = (Key, Value) -> Value?
 
     /// A key and what the map holds for it; a class, since copies share it. Only a node that nothing else shares
     /// changes, as the storage of an array does, so maps that share one may lie in different threads.
@@ -38,8 +39,10 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         let rank: UInt64
         var value: Value
         /// The keys under this one that come before it, and those that come after it.
-        var before: Node?
-        var after: Node?
+        private(set) var before: Node?
+        private(set) var after: Node?
+        /// How many keys the tree under this node holds, its own included.
+        private(set) var count = 1
 
         init(
             _ key: consuming Key,
@@ -51,6 +54,12 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
             self.key = key
             self.value = value
             self.rank = rank
+            hold(before: before, after: after)
+        }
+
+        /// Puts the keys that come before this one, and those that come after it, under it.
+        func hold(before: consuming Node?, after: consuming Node?) {
+            count = 1 + (before?.count ?? 0) + (after?.count ?? 0)
             self.before = before
             self.after = after
         }
@@ -67,14 +76,14 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         func changeBefore(_ change: borrowing (inout Node?) -> Void) {
             var keys = before.take()
             change(&keys)
-            before = keys
+            hold(before: keys, after: after)
         }
 
         /// Lends `change` the keys that come after this one, which the node doesn't hold meanwhile.
         func changeAfter(_ change: borrowing (inout Node?) -> Void) {
             var keys = after.take()
             change(&keys)
-            after = keys
+            hold(before: before, after: keys)
         }
 
         /// Whether this key lies above that of `other` in a tree that holds both.
@@ -89,6 +98,9 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
     init() {}
 
     var isEmpty: Bool { root == nil }
+
+    /// How many keys the map holds something for.
+    var count: Int { root?.count ?? 0 }
 
     /// What the map holds for `key`, or nil where it holds nothing.
     subscript(key: Key) -> Value? {
@@ -203,6 +215,18 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         root = Self.joined(before, after)
     }
 
+    /// Whether `matches` picks some key by what the map holds for it.
+    func contains(where matches: borrowing (Key, Value) -> Bool) -> Bool {
+        Self.contains(under: root, where: matches)
+    }
+
+    /// The map that holds what `change` gives for each key in place of its value, and leaves out a key it gives nil.
+    func mapped(_ change: borrowing LoneRule) -> Self {
+        var mapped = self
+        mapped.root = Self.mapped(root, change)
+        return mapped
+    }
+
     /// Combines what two maps hold: `both` combines the values of a key that each holds, and the others give what the
     /// merged map holds for a key that only one side does, which stays as it is where its side has no rule. Keys the
     /// two share are kept as they are, so `both(x, x)` must be `x`.
@@ -248,8 +272,7 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
         let order = entry.key.order(from: node.key)
         if order != .same, entry.outranks(node) {
             let (before, _, after) = split(node, around: entry.key)
-            entry.before = before
-            entry.after = after
+            entry.hold(before: before, after: after)
             root = entry
             return
         }
@@ -383,7 +406,7 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
             return first
         }
         guard let first else {
-            return second.map { changed($0, onlyInSecond) }
+            return second.flatMap { changed($0, onlyInSecond) }
         }
         guard let second else {
             return changed(first, onlyInFirst)
@@ -417,26 +440,68 @@ struct PersistentMap<Key: PersistentKey, Value: Equatable & Sendable>: Equatable
             let merged = entry.with(value, before: before, after: after)
             return merged === entry ? merged : other.with(value, before: before, after: after)
         case (let entry?, nil):
-            let value = (copy onlyInFirst)?(top, entry.value) ?? entry.value
-            return entry.with(value, before: before, after: after)
+            return changed(entry, onlyInFirst, before: before, after: after)
         case (nil, let entry?):
-            let value = (copy onlyInSecond)?(top, entry.value) ?? entry.value
-            return entry.with(value, before: before, after: after)
+            return changed(entry, onlyInSecond, before: before, after: after)
         case (nil, nil):
             preconditionFailure("the key comes from one of the two trees")
         }
     }
 
-    /// The tree under `node` with what `change` gives for each key in place of its value, or as it is without one.
-    private static func changed(_ node: consuming Node, _ change: borrowing LoneRule?) -> Node {
-        guard let change = copy change else {
+    /// The tree under `node` with what `rule` gives for each key in place of its value, or as it is without one.
+    private static func changed(_ node: consuming Node, _ rule: borrowing LoneRule?) -> Node? {
+        guard let rule = copy rule else {
             return node
         }
-        return node.with(
-            change(node.key, node.value),
-            before: node.before.map { changed($0, change) },
-            after: node.after.map { changed($0, change) },
-        )
+        return mapped(node, rule)
+    }
+
+    /// The tree under `node` with what `change` gives for each key in place of its value, without those it gives nil.
+    private static func mapped(_ node: borrowing Node?, _ change: borrowing LoneRule) -> Node? {
+        guard let node = copy node else {
+            return nil
+        }
+        let value = change(node.key, node.value)
+        return tree(of: node, holding: value, before: mapped(node.before, change), after: mapped(node.after, change))
+    }
+
+    /// The key of `node` with what `rule` gives in place of its value, or as it is without one, over the keys that
+    /// come before and after it.
+    private static func changed(
+        _ node: borrowing Node,
+        _ rule: borrowing LoneRule?,
+        before: consuming Node?,
+        after: consuming Node?,
+    ) -> Node? {
+        let value = if let rule = copy rule {
+            rule(node.key, node.value)
+        } else {
+            node.value
+        }
+        return tree(of: node, holding: value, before: before, after: after)
+    }
+
+    /// The tree of the key of `node`, which holds `value`, over the keys that come before and after it, or of those
+    /// alone where the value is nil.
+    private static func tree(
+        of node: borrowing Node,
+        holding value: consuming Value?,
+        before: consuming Node?,
+        after: consuming Node?,
+    ) -> Node? {
+        guard let value else {
+            return joined(before, after)
+        }
+        return node.with(value, before: before, after: after)
+    }
+
+    /// Whether `matches` picks some key of the tree under `node` by its value.
+    private static func contains(under node: borrowing Node?, where matches: borrowing (Key, Value) -> Bool) -> Bool {
+        guard let node = copy node else {
+            return false
+        }
+        return matches(node.key, node.value) || contains(under: node.before, where: matches)
+            || contains(under: node.after, where: matches)
     }
 
     /// Adds to `entries` those under `node` that lie together after the keys that `isBefore` picks, for as long as
