@@ -226,7 +226,7 @@ struct StructChecker {
             var labels: Set<String> = []
             var payload: [CheckedPayloadValue] = []
             for part in item.payload {
-                // A label that the value has is its own.
+                // A label, where the value has one, is a name that no value before it has.
                 if let label = part.label, !checkLabel(label, besides: &labels) {
                     hasValidNames = false
                 }
