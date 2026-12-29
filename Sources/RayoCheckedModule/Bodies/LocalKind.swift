@@ -87,7 +87,7 @@ public enum LocalKind: Equatable, Sendable {
     }
 
     /// Whether the local holds a value of its own, which ends with it where nothing takes it.
-    public var ownsValue: Bool {
+    var ownsValue: Bool {
         switch self {
         case .let,
             .var,

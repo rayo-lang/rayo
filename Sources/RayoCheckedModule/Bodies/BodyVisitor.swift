@@ -34,8 +34,7 @@ private extension CheckedStmt {
             body.forEach { $0.walk(&visitor) }
         case .forStmt(let loop):
             loop.walk(&visitor)
-        case .scope(let statements),
-            .staticIf(let statements, _):
+        case .scope(let statements):
             statements.forEach { $0.walk(&visitor) }
         case .returnStmt(nil),
             .binding(_, _, nil),

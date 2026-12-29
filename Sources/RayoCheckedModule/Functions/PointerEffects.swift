@@ -163,7 +163,6 @@ private struct PointerCode: BodyVisitor, ~Copyable {
             .whileStmt,
             .forStmt,
             .scope,
-            .staticIf,
             .breakStmt,
             .continueStmt,
             .returnStmt:

@@ -30,10 +30,9 @@ public enum Effect: Equatable, Sendable {
     case retire(LocalID)
     /// Leaves the function, after which its caller reads what each parameter it passed by access holds.
     case exit
-    /// Keeps in use the local, and the place it names where it is a reference. What each holds stays alive, but nothing
-    /// reads it, so it may be missing or borrowed for change. Its value counts as read, as a read would have it, only
-    /// where the effect says so.
-    case keepInUse(LocalID, countsAsRead: Bool)
+    /// Keeps in use the local, and the place it names where it is a reference. What each holds stays alive and counts
+    /// as read, as a read would have it, but nothing reads it, so it may be missing or borrowed for change.
+    case keepInUse(LocalID)
     /// Destroys what the place holds, if anything, which then holds no value. The code that runs may read each part of
     /// a value whose type declares a `deinit`, but a value that is only destroyed counts as unread.
     case destroy(Place)

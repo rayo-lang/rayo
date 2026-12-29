@@ -20,7 +20,7 @@ struct LiveAccessTracker: ~Copyable {
     /// Starts at a point of `body` that no code follows, and where values depend on what `entry` holds: on no access.
     init(_ body: borrowing IRBody, entering entry: consuming DependencyState, accessCount: borrowing Int) {
         accesses = AccessSet(count: accessCount)
-        uses = LaterUses(accesses: accesses, usedReferences: LocalSet(count: body.locals.count))
+        uses = LaterUses(accesses: accesses, readReferences: LocalSet(count: body.locals.count))
         dependencies = entry
         useCounts = Array(repeating: 0, count: accessCount)
     }
@@ -41,7 +41,7 @@ struct LiveAccessTracker: ~Copyable {
             add(newDependencies.dependencies(of: access), noting: &changed)
             remove(dependencies.dependencies(of: access), noting: &changed)
         }
-        for local in dependents.locals where uses.usedReferences.contains(local) {
+        for local in dependents.locals where uses.readReferences.contains(local) {
             add(newDependencies.dependencies(of: local), noting: &changed)
             remove(dependencies.dependencies(of: local), noting: &changed)
         }
@@ -52,7 +52,7 @@ struct LiveAccessTracker: ~Copyable {
             add([access], noting: &changed)
             add(dependencies.dependencies(of: access), noting: &changed)
         }
-        for local in usesDiffer.usedReferences where uses.usedReferences.toggle(local) {
+        for local in usesDiffer.readReferences where uses.readReferences.toggle(local) {
             add(dependencies.dependencies(of: local), noting: &changed)
         }
 
@@ -61,7 +61,7 @@ struct LiveAccessTracker: ~Copyable {
             remove([access], noting: &changed)
             remove(dependencies.dependencies(of: access), noting: &changed)
         }
-        for local in usesDiffer.usedReferences where !uses.usedReferences.contains(local) {
+        for local in usesDiffer.readReferences where !uses.readReferences.contains(local) {
             remove(dependencies.dependencies(of: local), noting: &changed)
         }
     }
@@ -89,35 +89,35 @@ struct LiveAccessTracker: ~Copyable {
     }
 }
 
-/// What the code after a point uses: the accesses it uses, and the references it uses, whose values alone depend on
+/// What the code after a point uses: the accesses it uses, and the references it reads, whose values alone depend on
 /// accesses.
 struct LaterUses {
     /// What the code after only one of two points uses.
     struct Difference {
         var accesses: [AccessID] = []
-        var usedReferences: [LocalID] = []
+        var readReferences: [LocalID] = []
 
         /// Whether the code after the two points uses the same.
-        var isEmpty: Bool { accesses.isEmpty && usedReferences.isEmpty }
+        var isEmpty: Bool { accesses.isEmpty && readReferences.isEmpty }
     }
 
     var accesses: AccessSet
-    var usedReferences: LocalSet
+    var readReferences: LocalSet
 
     /// What only one of these uses and `other` holds.
     func difference(from other: borrowing LaterUses) -> Difference {
         // Most points differ in one set at most, and equal sets mostly share their bits, so it is quick to skip one.
-        let hasSameAccesses = accesses == other.accesses
-        let hasSameReferences = usedReferences == other.usedReferences
+        let isUsingSame = accesses == other.accesses
+        let isReadingSame = readReferences == other.readReferences
         return Difference(
-            accesses: hasSameAccesses ? [] : accesses.ids(differingFrom: other.accesses),
-            usedReferences: hasSameReferences ? [] : usedReferences.ids(differingFrom: other.usedReferences)
+            accesses: isUsingSame ? [] : accesses.ids(differingFrom: other.accesses),
+            readReferences: isReadingSame ? [] : readReferences.ids(differingFrom: other.readReferences)
         )
     }
 }
 
 extension LaterUses {
     init(_ state: borrowing AccessUseState) {
-        self.init(accesses: state.accesses.ids.ids, usedReferences: state.values.usedReferences.ids)
+        self.init(accesses: state.accesses.ids.ids, readReferences: state.values.readReferences.ids)
     }
 }

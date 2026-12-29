@@ -113,8 +113,7 @@ struct InitializationState: DataflowState {
             } ?? .initialized
 
         // Reaching a place through an access and ending one use only the value that the access's beginning used, and
-        // leaving the function uses none. Nor does keeping a local in use: another target's code may assign the local
-        // before it reads it, and nothing reads a held subject there.
+        // leaving the function uses none. Nor does keeping a subject in use, since nothing reads it there.
         case .use,
             .end,
             .exit,

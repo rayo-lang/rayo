@@ -116,8 +116,6 @@ public enum IRPrinter {
             "depend \(text(of: place)) on \(text(of: id))"
         case .keepInUse(let local):
             "keep_in_use %\(local.index)"
-        case .forkOnOtherTargets(let fork):
-            text(of: fork, in: program)
         case .drop(let elements, let range):
             "drop \(text(of: elements)) \(range.dumpText)"
         case .destroy(let destruction):
@@ -125,21 +123,6 @@ public enum IRPrinter {
         case .displace(let place, let temporary, let range):
             "displace \(text(of: place)) \(range.dumpText) into %\(temporary.index)"
         }
-    }
-
-    /// Where the runs on other targets part, as what each of them does, then where each jump they make and the end of
-    /// their branches go, such as `fork_on_other_targets reading %0; other: return; other: same; return: destroy %2 if
-    /// held @2:9-2:10, return; end: goto bb3`.
-    private static func text(of fork: borrowing OtherTargetFork, in program: borrowing IRModule) -> String {
-        let jumps: [RunJump] = [.return, .break, .continue]
-        let exits = jumps.compactMap { jump in
-            fork.exits[jump].map { [program = copy program] exit in
-                let steps = exit.ending.map { text(of: $0, in: program) } + [text(of: exit.terminator)]
-                return "\(jump): " + steps.joined(separator: ", ")
-            }
-        }
-        let parts = ["fork_on_other_targets \(fork.runs)"] + exits + ["end: goto bb\(fork.end.index)"]
-        return parts.joined(separator: "; ")
     }
 
     /// A destruction, such as `destroy %0 @2:3-2:6`, `destroy %0 if %4 @2:3-2:6` where a flag decides it, `destroy

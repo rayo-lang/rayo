@@ -21,15 +21,15 @@ struct ForLoopChecker {
         // Check the subject where the name isn't declared yet.
         let subject = subject(of: loop.subject)
 
-        // Declare the name around the condition and the body, as a local of the loop's pass.
+        // Declare the name around the condition and the body.
         names.enterBlock()
         defer {
             names.leaveBlock()
         }
-        let inside = expressions.insideLoop
         let name = declare(loop.name, for: subject)
 
         // Check what runs inside the loop, whatever failed before it.
+        let inside = expressions.insideLoop
         let condition = loop.condition.map { inside.check($0, expecting: Expectation(.bool, at: .operand)) }
         let body = BodyChecker(expressions: inside).check(loop.body)
 

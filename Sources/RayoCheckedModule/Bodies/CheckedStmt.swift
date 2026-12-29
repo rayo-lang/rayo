@@ -15,9 +15,6 @@ public enum CheckedStmt: Sendable {
     /// Runs the statements in a scope of their own, which ends after the last of them: those of an `unsafe` block, or
     /// of the branch that a `static if` takes. The locals they declare belong to that scope.
     case scope([CheckedStmt])
-    /// Runs the statements of the branch that this target takes, none where it takes none, in a scope of their own. The
-    /// runs on other targets do what `elsewhere` says in their place, so a value that one of them reads counts as read.
-    case staticIf(taken: [CheckedStmt], elsewhere: OtherTargetRuns)
     case breakStmt
     case continueStmt
     /// Evaluates the value, when there is one, and leaves the function with it as the result.
