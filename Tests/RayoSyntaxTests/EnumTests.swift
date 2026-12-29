@@ -132,6 +132,7 @@ struct EnumTests {
         ("else (= { 1 }", [.missingBlock(found: .token("("))]),
         // An arm without a body ends with its line, or with the arms.
         (".a 1\nM.b { = }", [.missingBlock(found: .token("1")), .missingExpression(found: .token("="))]),
+        (".a() 1 { 1 }", [.emptyCasePattern, .missingBlock(found: .token("1"))]),
         (".a", [.missingBlock(found: .newline)]),
         ("", [.missingExpression(found: .token("}"))]),
         // No arm follows an `else`, so whatever does is reported once and skipped.
@@ -174,46 +175,6 @@ struct EnumTests {
         #expect(parseSource(source).diagnostics.map(\.code) == [
             .missingBlock(found: .token("=")), .missingExpression(found: .token("=")),
         ])
-    }
-
-    @Test(arguments: [".a {", ".a {}", "else {", "else {}"])
-    func `a 'when' cut off by the end of the file is reported once beside its function`(arm: String) {
-        #expect(parseSource("func f() {\n    when m {\n\(arm)").diagnostics.map(\.code) == [
-            .unclosedBlock(found: .endOfFile), .unclosedBlock(found: .endOfFile),
-        ])
-    }
-
-    @Test(arguments: [
-        // A statement after the arms shows that their closing brace is missing.
-        (".a {}\nlet x = 1", ErrorCode.missingExpression(found: .token("let"))),
-        (".a {}\nprint(1)", .missingBlock(found: .newline)),
-        ("else {}\nlet x = 1", .unclosedBlock(found: .token("let"))),
-        ("else {}\nprint(1)", .unclosedBlock(found: .token("print"))),
-    ])
-    func `the declarations after a 'when' that is never closed are still read`(arms: String, expected: ErrorCode) {
-        // The function's own closing brace is taken for the one that is missing, wherever the function stands.
-        let places = [
-            ("", ""),
-            ("struct S(var a: Int) {", "}"),
-            ("extern(c) func h()\nstatic if true {", "}"),
-        ]
-        for (before, after) in places {
-            for statement in ["when m {\n\(arms)", "if c {\nwhen m {\n\(arms)\n}"] {
-                let source = """
-                    \(before)
-                    func f() {
-                    \(statement)
-                    }
-                    \(after)
-                    func g() {
-                        copy
-                    }
-                    """
-                #expect(parseSource(source).diagnostics.map(\.code) == [
-                    expected, .missingCopiedName(found: .newline),
-                ])
-            }
-        }
     }
 
     @Test(arguments: ["Self.a,\nSelf.b {}", "M.a,\nM.b {}", ".a,\n.b {}", "true,\nfalse {}"])

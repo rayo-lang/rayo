@@ -19,11 +19,9 @@ enum StatementEnds {
         for index in raw.indices {
             let token = raw[index]
 
-            // A header begins with the declaration's keyword, and ends with a line or a `{` that is never closed.
+            // A header begins with the declaration's keyword, and ends with a line.
             if token.isKeyword(.case) || raw.beginsDeclaration(at: index) {
                 headerDepth = open.count
-            } else if token.isPunct(.lbrace), closers[index] == nil {
-                headerDepth = nil
             }
 
             // The innermost bracket decides what a newline inside it means. One that is never closed holds nothing.

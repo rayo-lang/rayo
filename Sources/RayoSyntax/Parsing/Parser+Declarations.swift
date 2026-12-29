@@ -4,18 +4,16 @@ internal import RayoSource
 /// Parses a file's items, the `static if`s among them, and declarations: functions with their parameters, `deinit`s,
 /// and structs with their fields and members.
 extension Parser {
-    /// Reads all top-level items in source order.
-    mutating func parseFileItemsToEnd() -> [FileItem] {
-        var items = parseFileItems()
+    /// Reads the file's items in source order, up to its end or a `}` that closes nothing, which is reported.
+    mutating func parseWholeFile() -> [FileItem] {
+        // Read each item.
+        let items = parseFileItems()
 
-        // Resume after each unmatched closing brace.
-        while !reachedEof {
+        // Only a `}` ends the items before the file does.
+        if !reachedEof {
             reportError(.unmatchedBrace)
-            advance()
-
-            items.append(contentsOf: parseFileItems())
         }
-        return consume items
+        return items
     }
 
     /// Parses a file's items, one to a line, up to the end of the file or a `}`.
@@ -96,7 +94,7 @@ extension Parser {
     }
 
     /// `'{' item* '}'`: a branch of a `static if` at a file's top level, a level deeper than the items around it. Adds
-    /// its items to `itemsRead` too, whether or not the branch ends as it should.
+    /// its items to `itemsRead` too.
     private mutating func parseFileBranch(
         recordingIn itemsRead: inout [FileItem],
     ) throws(ParseFailure) -> [FileItem] {

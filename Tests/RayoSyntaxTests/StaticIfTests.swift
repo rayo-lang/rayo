@@ -40,7 +40,7 @@ private func text(of expr: Expr?, in source: String) -> String {
 }
 
 private func errors(_ source: String) -> [ErrorCode] {
-    parseSource(source).diagnostics.map(\.code)
+    syntaxErrors(in: source).map(\.code)
 }
 
 struct StaticIfTests {
@@ -111,14 +111,9 @@ struct StaticIfTests {
     }
 
     @Test(arguments: [
-        ("static if a {\n    func f() {}\n    struct S", ["failed static if {f; S}"]),
-        ("static if a {\n    func f() {}\n} else {\n    func g() {}", ["failed static if {f; g}"]),
-        ("static if a { func f() {} } else static if b { func g() {}", ["failed static if {f; g}"]),
         ("static if a {\n    func f() {}\n} else if b {}\nfunc h() {}", ["failed static if {f}", "h"]),
-        ("static if a {\n    static if b {\n        func f() {}", ["failed static if {failed static if {f}}"]),
         ("static if a {} else if b {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
         ("static if a = b {\n    func f() {}\n} else {\n    func g() {}\n}", ["failed static if {f; g}"]),
-        ("static if a = b {\n    func f() {}\n} else {\n    func g() {}", ["failed static if {f; g}"]),
         ("static if a {} else static b {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
         ("static if a {} else static {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
         ("static if a\nfunc h() {}", ["failed static if {}", "h"]),

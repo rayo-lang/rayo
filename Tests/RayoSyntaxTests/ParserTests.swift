@@ -4,7 +4,7 @@ import RayoSyntax
 import RayoSyntaxTestSupport
 
 private func errors(_ source: String) -> [ErrorCode] {
-    parseSource(source).diagnostics.map(\.code)
+    syntaxErrors(in: source).map(\.code)
 }
 
 struct ParserErrorTests {

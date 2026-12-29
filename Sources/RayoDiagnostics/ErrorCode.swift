@@ -191,6 +191,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(156, error: "a 'deinit' takes no modifier; remove '{modifier}'")
     case deinitModifier(modifier: String)
 
+    @Code(157, error: "expected a statement or '}', found {found}")
+    case missingStatement(found: FoundToken)
+
     // MARK: Checking
 
     // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership
