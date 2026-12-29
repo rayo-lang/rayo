@@ -136,6 +136,69 @@ struct StaticIfTests {
         #expect(errors(source, for: target) == [.unreadValue(name: "x")])
     }
 
+    @Test(arguments: targets, [
+        "if c { return }",
+        "if c { break }",
+        "if c { continue }",
+        "while c { return }",
+        "static if target.platform == .windows { if c { break } }",
+        "unsafe { if c { break } }",
+        "print(if c { return } else { 1 })",
+    ])
+    func `a value is read where a branch may leave before it assigns over the value`(target: Target, leave: String) {
+        // Each way out leads to code that reads n: the caller's, or the loop's next pass.
+        let source = """
+            func change(_ n: mutable &Int, _ c: Bool) {
+                while true {
+                    print(n)
+                    n = 1
+                    static if target.platform == .windows {
+                        \(leave)
+                        n = 3
+                    } else {
+                        n = 2
+                    }
+                }
+            }
+            func main() {
+                var n = 0
+                change(mutable n, true)
+                print(n)
+            }
+            """
+        #expect(errors(source, for: target) == [])
+    }
+
+    @Test(arguments: targets, [
+        "while c { break }",
+        "while c { if c { continue } }",
+        "for i in 0..<3 { if i > 1 { break } }",
+        "while c { for i in 0..<3 { print(i) }\nbreak }",
+    ])
+    func `a jump inside a branch's own loop leaves the assignment after the loop to run`(
+        target: Target,
+        loop: String,
+    ) {
+        let source = """
+            func change(_ n: mutable &Int, _ c: Bool) {
+                n = 1
+                static if target.platform == .windows {
+                    \(loop)
+                    n = 3
+                } else {
+                    _ = c
+                    n = 2
+                }
+            }
+            func main() {
+                var n = 0
+                change(mutable n, true)
+                print(n)
+            }
+            """
+        #expect(errors(source, for: target) == [.unreadValue(name: "n")])
+    }
+
     @Test(arguments: targets)
     func `a value that one platform's branch assigns, and no code reads after, is reported on every target`(
         target: Target,

@@ -14,8 +14,15 @@ struct BranchUses {
     private(set) var assigned: Set<String> = []
     /// The names of locals around the branch that a `=` assigns whole on every run through it: one among the branch's
     /// own statements, or those of an `unsafe` block among them. One inside an `if`, a loop or a `static if` is taken
-    /// to run on some runs only, whatever its condition.
+    /// to run on some runs only, whatever its condition, and so is one after a jump that may leave the branch.
     private(set) var overwritten: Set<String> = []
+
+    /// Whether the code added so far holds a `return`, or a `break` or a `continue` of a loop around the branch, by
+    /// which a run may leave the branch before it reaches the code added next.
+    private var mayHaveLeft = false
+    /// How many of the branch's own loops hold the code being added. A `break` or a `continue` in one of them stays in
+    /// the branch.
+    private var ownLoopDepth = 0
 
     init(of branch: Block) {
         add(branch, hiding: [], runsWhole: true)
@@ -57,7 +64,7 @@ struct BranchUses {
                 return
             }
             assigned.insert(local)
-            if runsWhole, target.unparenthesized.unqualifiedName != nil {
+            if runsWhole, !mayHaveLeft, target.unparenthesized.unqualifiedName != nil {
                 overwritten.insert(local)
             }
 
@@ -78,17 +85,44 @@ struct BranchUses {
         // A `for` loop declares its name for its condition and its body.
         case .forStmt(let loop):
             add(loop.subject, hiding: hidden)
-            let inside = hidden.union([loop.name.text])
-            if let condition = loop.condition {
-                add(condition, hiding: inside)
+            addPass(testing: loop.condition, running: loop.body, hiding: hidden.union([loop.name.text]))
+
+        // A jump in a `while` loop's condition is of the loop around it.
+        case .whileStmt(let condition, let body):
+            add(condition, hiding: hidden)
+            addPass(testing: nil, running: body, hiding: hidden)
+
+        // A jump may leave the branch, once a `return` has made its value.
+        case .returnStmt(let value):
+            if let value {
+                add(value, hiding: hidden)
             }
-            add(loop.body, hiding: inside, runsWhole: false)
+            mayHaveLeft = true
+        case .breakStmt,
+            .continueStmt:
+            mayHaveLeft = mayHaveLeft || ownLoopDepth == 0
 
         default:
             for child in statement.children {
                 add(child, hiding: hidden)
             }
         }
+    }
+
+    /// Adds what a pass of one of the branch's own loops does, which runs `body` where `condition`, if it has one,
+    /// holds, and where `hidden` holds the names the branch declares in the pass.
+    private mutating func addPass(testing condition: Expr?, running body: Block, hiding hidden: Set<String>) {
+        // Count the loop while its code is added.
+        ownLoopDepth += 1
+        defer {
+            ownLoopDepth -= 1
+        }
+
+        // Add the condition before the body it runs.
+        if let condition {
+            add(condition, hiding: hidden)
+        }
+        add(body, hiding: hidden, runsWhole: false)
     }
 
     /// Adds what `expr` does, where `hidden` holds the names the branch declares there.
