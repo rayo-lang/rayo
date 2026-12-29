@@ -199,8 +199,13 @@ struct `Destroying a statement's temporaries` {
         ("when Slot.empty {\n.empty {\nlet h = makeTorch(1)\n_ = makeTorch(h.id + 1)\n}\nelse {}\n}", "2 1 100"),
         ("when Slot.empty {\n.empty {\nlet h = makeTorch(1)\nprint(makeTorch(h.id + 1).id * 10)\n}\nelse {}\n}",
          "20 2 1 100"),
+        // A `consume` that ends a block drops its value there, where no `_ =` takes it from the block.
+        ("unsafe {\nlet a = makeTorch(2)\nlet h = makeTorch(1)\nprint(h.id * 10)\nconsume a\n}", "10 2 1 100"),
+        ("if true {\nlet a = makeTorch(2)\nlet h = makeTorch(1)\nprint(h.id * 10)\nconsume a\n}", "10 2 1 100"),
+        ("when Slot.empty {\n.empty {\nlet a = makeTorch(2)\nlet h = makeTorch(1)\nprint(h.id * 10)\nconsume a\n}\n"
+            + "else {}\n}", "10 2 1 100"),
     ])
-    func `ends what the last statement of a branch drops before the branch's locals`(
+    func `ends what the last statement of a block drops before the block's locals`(
         body: String,
         expected: String,
     ) throws {

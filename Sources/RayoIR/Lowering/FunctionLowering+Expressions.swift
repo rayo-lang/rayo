@@ -51,7 +51,8 @@ extension FunctionLowering {
         }
     }
 
-    /// Whether `expr` gives a value of its own that has something to destroy, whichever of its branches runs.
+    /// Whether `expr` gives a value of its own that has something to destroy, whichever of its branches runs. Only a
+    /// statement already reported as leaving its value unused may end in a branch that lends a place, which keeps it.
     private func makesValueToDestroy(_ expr: borrowing CheckedExpr) -> Bool {
         ownsValue(expr) && !expr.lendsPlace
     }
