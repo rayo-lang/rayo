@@ -225,9 +225,8 @@ struct WhenChecker: ~Copyable {
         }
 
         // Any other arm runs where one of its patterns and its guard hold. Check its body even where the guard failed.
-        let used = arm.condition.map { NameUses(of: $0, for: expressions.module.target).names } ?? []
-        let asked = asked(of: arm, selectedBy: patterns, declaring: used)
-        let selected = selected(arm, by: patterns, subject, asStatement, guardUses: used)
+        let asked = asked(of: arm, selectedBy: patterns)
+        let selected = selected(arm, by: patterns, subject, asStatement, guardUses: asked?.uses ?? [])
         guard let asked, let selected else {
             result.hasFailed = true
             expressions.reportSettlingErrors(of: [selected?.branch.end.value])
@@ -587,16 +586,15 @@ struct WhenChecker: ~Copyable {
         }
     }
 
-    /// Checks the guard of `arm`, and gives it with the declarations of the names it `uses`, those of each of
+    /// Checks the guard of `arm`, and gives it with the names it `uses` and their declarations, those of each of
     /// `patterns` apart, or nil where it failed. An arm without a guard asks nothing and declares nothing.
     private func asked(
         of arm: borrowing WhenExpr.Arm,
         selectedBy patterns: borrowing [Pattern],
-        declaring uses: borrowing Set<String>,
-    ) -> (names: [[CheckedStmt]], condition: CheckedExpr?)? {
+    ) -> (uses: Set<String>, names: [[CheckedStmt]], condition: CheckedExpr?)? {
         // An arm with no guard runs wherever one of its patterns matches.
         guard let condition = arm.condition else {
-            return (patterns.map { _ in [] }, nil)
+            return ([], patterns.map { _ in [] }, nil)
         }
 
         // Check the guard, which reads the parts it names where they lie, in a scope of its own.
@@ -604,14 +602,17 @@ struct WhenChecker: ~Copyable {
         defer {
             names.leaveBlock()
         }
-        let declared = declareNames(of: patterns, using: uses) { name in
+        let declared = declareNames(of: patterns) { name in
             names.declare(name.name, type: name.type, kind: .refLet, at: name.range)
         }
         guard let locals = declared,
               let checked = expressions.check(condition, expecting: Expectation(.bool, at: .operand)) else {
             return nil
         }
-        return (patterns.map { bindings(of: $0, to: locals, by: .borrow) }, checked)
+
+        // Bind the names that it uses.
+        let used = locals.filter { names.isUsed($0.value) }
+        return (Set(used.keys), patterns.map { bindings(of: $0, to: used, by: .borrow) }, checked)
     }
 
     /// Checks the body of `arm`, and gives it with the declarations of the names it uses, those of each of `patterns`
@@ -625,23 +626,27 @@ struct WhenChecker: ~Copyable {
     ) -> SelectedArm? {
         // Declare the names in one scope with the body.
         let selection = selection(of: subject, by: patterns)
-        let used = namesTaken(byBodyOf: arm, from: patterns[0], guardUses: guardUses)
         names.enterBlock()
         defer {
             names.leaveBlock()
         }
         let held = selection.subject
-        let declared = declareNames(of: patterns, using: used) { name in
+        let declared = declareNames(of: patterns) { name in
             holder.declare(name.name, forPartOf: held, holding: name.type, at: name.range)
         }
-        let unused = localsHolding(patterns[0].bindings.filter { !used.contains($0.name) }, of: held)
-        guard let locals = declared?.merging(unused, uniquingKeysWith: { used, _ in used }),
-              let taken = take(patterns, as: locals, from: selection) else {
+
+        // Check the body, whose uses of the names decide what the arm takes.
+        guard let declared, var branch = body(arm.body, asStatement: statement) else {
             return nil
         }
 
-        // Check the body, after whatever every pattern does alike.
-        guard var branch = body(arm.body, asStatement: statement) else {
+        // Leave out each name that only the guard uses, which it bound in its own scope.
+        let named = declared.filter { name, local in !guardUses.contains(name) || names.isUsed(local) }
+        let unnamed = localsHolding(patterns[0].bindings.filter { named[$0.name] == nil }, of: held)
+        let locals = named.merging(unnamed, uniquingKeysWith: { named, _ in named })
+
+        // Take the parts, and run whatever every pattern does alike before the body.
+        guard let taken = take(patterns, as: locals, from: selection) else {
             return nil
         }
         branch.statements = taken.shared + branch.statements
@@ -698,25 +703,6 @@ struct WhenChecker: ~Copyable {
         return nil
     }
 
-    /// The names that `pattern` gives to the body of `arm`: each but those that only the guard uses, which it bound in
-    /// its own scope. `guardUses` holds the names that the guard uses.
-    private func namesTaken(
-        byBodyOf arm: borrowing WhenExpr.Arm,
-        from pattern: borrowing Pattern,
-        guardUses: borrowing Set<String>,
-    ) -> Set<String> {
-        // Every name is the body's where the guard uses none, which leaves the body unread here.
-        let bound = Set(pattern.bindings.map(\.name))
-        let inGuard = bound.intersection(copy guardUses)
-        guard !inGuard.isEmpty else {
-            return bound
-        }
-
-        // Leave out what the guard uses and the body doesn't use.
-        let inBody = NameUses(of: arm.body, for: expressions.module.target).names
-        return bound.subtracting(inGuard.subtracting(inBody))
-    }
-
     /// A hidden local for each of `parts`, by its name, whose value has something to destroy. The body reads none of
     /// those names, but each still owns its part of `subject`, which is destroyed only as the arm ends.
     private func localsHolding(
@@ -768,11 +754,10 @@ struct WhenChecker: ~Copyable {
         return Taking(owner: owner.declaration, names: names)
     }
 
-    /// Has `declare` declare every name that `patterns` give, and returns the locals of those `used`, or nil where one
-    /// can't be declared.
+    /// Has `declare` declare every name that `patterns` give, and returns their locals, or nil where one can't be
+    /// declared.
     private func declareNames(
         of patterns: borrowing [Pattern],
-        using used: borrowing Set<String>,
         declare: (borrowing Binding) -> LocalID?,
     ) -> [String: LocalID]? {
         // The patterns give the same names, so the first stands for them all.
@@ -781,9 +766,7 @@ struct WhenChecker: ~Copyable {
             guard let local = declare(part) else {
                 return nil
             }
-            if used.contains(part.name) {
-                locals[part.name] = local
-            }
+            locals[part.name] = local
         }
         return locals
     }
