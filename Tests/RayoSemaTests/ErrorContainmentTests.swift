@@ -228,6 +228,21 @@ struct ErrorContainmentTests {
         #expect(reported.mainHasBody == false)
     }
 
+    @Test(arguments: [
+        // A cast takes a type, which is checked as one.
+        ("nope().cast(to: Int.self)", [ErrorCode.notDeclared(name: "nope")]),
+        ("unsafe nope().cast(to: Int.self).advanced(by: 1).cast(to: UInt8.self)", [.notDeclared(name: "nope")]),
+        ("nope().cast(to: Missing.self)", [.notDeclared(name: "nope"), .notAType(name: "Missing")]),
+        // The method might also be a struct's, which takes values.
+        ("nope().cast(to: 1)", [.notDeclared(name: "nope")]),
+        ("nope().cast(to: missing)", [.notDeclared(name: "nope"), .notDeclared(name: "missing")]),
+        // No other method takes a type.
+        ("nope().hit(Int.self)", [.notDeclared(name: "nope"), .typeAsValue(name: "Int")]),
+    ])
+    func `a cast of a value that failed checks the type it names as a type`(call: String, expected: [ErrorCode]) {
+        #expect(errors("func main() { _ = \(call) }") == expected)
+    }
+
     @Test func `a body with an error in it alone has no body to give the later stages`() {
         let reported = checked("func main() {\n    for e in unsafe {\n        var t = [1]\n        &t\n    } {}\n}")
         #expect(reported.errors == [.lentPastBlock(place: "t")])
