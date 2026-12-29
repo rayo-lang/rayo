@@ -91,6 +91,25 @@ struct StaticIfTests {
         #expect(errors(source, for: target) == (target.platform == .windows ? [] : [.unreadValue(name: "n")]))
     }
 
+    // A name that the guard alone uses needs no read in the body, and one that the body uses does.
+    @Test(arguments: targets.filter { $0.platform != .windows }, [
+        "unsafe { static if target.platform == .windows { print(n) }\ntrue } { print(n) }",
+        "n > 0 { static if target.platform == .windows { print(n) } }",
+    ])
+    func `a name that only another platform's branch uses beside a guard is no error`(target: Target, arm: String) {
+        let source = """
+            enum E { case a(Int), b }
+            func main() {
+                let e = E.a(1)
+                when &e {
+                    .a(n) where \(arm)
+                    else {}
+                }
+            }
+            """
+        #expect(errors(source, for: target) == [])
+    }
+
     // Each branch could change what a rule finds in the code around it: by what it reads, assigns, borrows, moves and
     // declares, or by where it leaves.
     @Test(arguments: targets, [

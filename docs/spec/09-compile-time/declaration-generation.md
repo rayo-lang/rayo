@@ -91,7 +91,7 @@ A generated type's members come from lists of other declarations, and **generati
 - a list that a `static for` iterates;
 - a fact that a `static if` or `static for` reads: a conformance, whether a type is copyable, or its layout.
 
-A generated declaration here is one that any `static if` or `static for` generates, directly or through other generated declarations or the `const`s they feed. It may be a member, a top-level declaration, an extension or a conformance. The test is on what it could change, since the compiler can't tell which branch is taken before it knows what the condition reads. A declaration in a branch that another `static if` leaves out is no part of the program ([`static if` and conditional compilation](constants-and-conditions.md#static-if-and-conditional-compilation)), so it makes no cycle. So each of these makes generation a cycle:
+A generated declaration here is one that any `static if` or `static for` generates, directly or through other generated declarations or the `const`s they feed. It may be a member, a top-level declaration, an extension or a conformance. The test is on what it could change, since the compiler can't tell which branch is taken before it knows what the condition reads. So each of these makes generation a cycle:
 
 ```rayo
 struct Echo {
@@ -102,5 +102,7 @@ static if !Foo.conforms(Printable.self) {
     extension Foo: Printable { … }                         // error: the conformance would change the condition
 }
 ```
+
+A `static if` inside a branch that another one leaves out makes no cycle, since it is no part of the program ([`static if` and conditional compilation](constants-and-conditions.md#static-if-and-conditional-compilation)).
 
 A type that only holds a type generated from it is fine: `Delta<Node>` iterates the fields `Node` declares.

@@ -153,6 +153,8 @@ func endFrame(_ frame: &Frame) {
 
 The function can compute the summary inside the branch instead, or drop it with `_ = summary`.
 
+**In a function's body, a `static if` is still a statement, and its branch is a block.** So a name that the branch declares ends with it. A `static if` gives no value, whether as a body's single expression or as the last statement of a block.
+
 **A mistake in the `static if` itself is an error whichever branch it takes.** Every branch is parsed, so a syntax error in any of them is reported. Every condition of its `else static if` chain is tested, so a misspelled platform in any of them is reported too. Conditions must be `const`.
 
 **At the top level, `static if` can include or exclude declarations and whole `import` and `import(c)` statements.** A condition that guards an import reads only these, so which modules a file imports never depends on what an import provides or on the module's own declarations:
@@ -163,7 +165,7 @@ The function can compute the summary inside the branch instead, or drop it with 
 
 No `import` goes inside a `static for`, at any depth.
 
-**In generic code, a branch is checked only for the instantiations whose condition holds** ([05](../05-protocols-generics-and-closures/protocols-and-generics.md#checking-generic-code)). That lets `store` call `w.bytes(of:)`, which accepts only a padding-free `Pod` type ([04](../04-types/data-layout.md#plain-data-pod-and-bit-casts)). `T.isPaddingFree` is a reflection query ([What reflection can read](reflection.md#what-reflection-can-read)).
+**In generic code, each instantiation takes its own branches**, and a branch is checked only for the instantiations whose condition holds ([05](../05-protocols-generics-and-closures/protocols-and-generics.md#checking-generic-code)). That lets `store` call `w.bytes(of:)`, which accepts only a padding-free `Pod` type ([04](../04-types/data-layout.md#plain-data-pod-and-bit-casts)). `T.isPaddingFree` is a reflection query ([What reflection can read](reflection.md#what-reflection-can-read)). A value is unused in an instantiation where only a branch that it doesn't take reads the value, as in a build.
 
 **`static error("…")` refuses an instantiation or a build.** It turns a branch that must not be instantiated or built into a compile error with that message, as the complete serializer does ([Static reflection](reflection.md#static-reflection)). It stands where a statement, a member, a field or a top-level declaration can, as the `sse4` check above does at the top level.
 
