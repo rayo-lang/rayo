@@ -233,7 +233,8 @@ struct CallChecker {
     ) -> CheckedValue? {
         // A base that failed was reported, and gives no type to find the member in.
         guard let receiver = expressions.place(base, as: .value) else {
-            return reachingNothing(reporting: nil, at: calleeRange, passing: checked(arguments)).map { .typed($0) }
+            reportErrors(of: arguments, passedToMethod: name)
+            return nil
         }
 
         // A struct's value is the receiver of one of its methods.
@@ -250,7 +251,8 @@ struct CallChecker {
 
         // Any other type's member is called on the base's value.
         guard let value = expressions.value(at: receiver, writtenAt: base.location) else {
-            return reachingNothing(reporting: nil, at: calleeRange, passing: checked(arguments)).map { .typed($0) }
+            reportErrors(of: arguments, passedToMethod: name)
+            return nil
         }
 
         // Call the member, or report why it can't be called.
@@ -322,6 +324,20 @@ struct CallChecker {
         }
         let code = ErrorCode.staticMemberThroughValue(name: copy name, type: typeName)
         return reachingNothing(reporting: code, at: calleeRange, passing: arguments)
+    }
+
+    /// Reports the errors of each of `arguments`, which a call passes to the method `name` of a value that failed. The
+    /// value might have been a pointer, whose cast takes a type, so a type that such a call passes is checked as one.
+    private func reportErrors(of arguments: borrowing [Argument], passedToMethod name: borrowing String) {
+        // Only a cast takes a type.
+        let isCast = copy name == PointerMethod.cast.name
+        for argument in copy arguments {
+            if isCast, Self.typeName(writtenAs: argument.value) != nil {
+                _ = castTarget(argument.value)
+            } else {
+                reportErrors(of: checked([argument]))
+            }
+        }
     }
 
     /// Reports a call of `name`, written at `nameRange`, through a value of `type`, which has no method of that name,
