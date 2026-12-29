@@ -12,13 +12,11 @@ struct AssignedPlace: Hashable {
     var isWhole = true
 }
 
-/// What a branch of a `static if` does with the names in scope around it, found from its syntax alone, so that code
-/// no check reaches on this target still counts: the names it may read, those it calls, and the places it assigns,
-/// on some run or on every run through it. What each name stands for is left to a lookup.
+/// The places around a branch of a `static if` that it assigns, on some run or on every run through it, found from its
+/// syntax alone. What each name stands for is left to a lookup.
 ///
-/// A name is read wherever it stands but as a call's callee, or as the start of the place a `=` assigns, which the
-/// assignment stores to without reading. A name the branch declares names its own local from its declaration to the
-/// end of the block that declares it, so its uses there are of nothing around the branch.
+/// A name the branch declares names its own local from its declaration to the end of the block that declares it, so an
+/// assignment to it there is to nothing around the branch.
 struct BranchUses {
     /// A place in the branch where a run leaves it before its end.
     struct Exit {
@@ -38,11 +36,6 @@ struct BranchUses {
         var hasLeft = false
     }
 
-    /// The names from around the branch that it may read.
-    private(set) var read: Set<String> = []
-    /// The bare names that the branch may call. A call skips locals to find a function, so one counts even where the
-    /// branch declares a local of the name.
-    private(set) var called: Set<String> = []
     /// The places around the branch that a `=` in it assigns, on some run through it, each with how many assignments
     /// stand before its first in the branch.
     private(set) var assigned: [AssignedPlace: Int] = [:]
@@ -62,11 +55,6 @@ struct BranchUses {
         !path.hasLeft
     }
 
-    /// The names that the code reads or calls.
-    var readOrCalled: Set<String> {
-        read.union(called)
-    }
-
     /// How many assignments the code added so far makes to places around the branch.
     private var assignmentCount = 0
     /// What holds of every run that comes to the code added next.
@@ -77,10 +65,6 @@ struct BranchUses {
 
     init(of branch: Block) {
         add(branch, hiding: [])
-    }
-
-    init(of condition: borrowing Expr) {
-        add(copy condition, hiding: [])
     }
 
     /// Adds what `block`, which only some of the runs that come to it run, does, where `hidden` holds the names that
@@ -215,20 +199,8 @@ struct BranchUses {
 
     /// Adds what `expr` does, where `hidden` holds the names the branch declares there.
     private mutating func add(_ expression: Expr, hiding hidden: Set<String>) {
-        // A call finds its callee's name as no other use does.
         let expr = expression.unparenthesized
         switch expr.kind {
-        case .call(let callee, let arguments) where callee.unqualifiedName != nil:
-            if let name = callee.unqualifiedName?.text {
-                called.insert(name)
-            }
-            for argument in arguments {
-                add(argument.value, hiding: hidden)
-            }
-        case .name(.unqualified, let identifier):
-            if !hidden.contains(identifier.text) {
-                read.insert(identifier.text)
-            }
         case .when(let match):
             add(match.subject, hiding: hidden)
             for arm in match.arms {
@@ -270,15 +242,15 @@ struct BranchUses {
         }
     }
 
-    /// Adds what finding `target`, which a `=` assigns, reads: each index along it, but not the name it starts from.
-    /// Gives the place it assigns, the array where it assigns an element or a part of one. Gives nil where the target
-    /// starts from no name, as the place a pointer points to doesn't.
+    /// Adds what the code that finds `target`, which a `=` assigns, does, such as that of each index along it. Gives
+    /// the place it assigns, the array where it assigns an element or a part of one. Gives nil where the target starts
+    /// from no name, as the place a pointer points to doesn't.
     private mutating func addFinding(assigned target: Expr, hiding hidden: Set<String>) -> AssignedPlace? {
         switch target.unparenthesized.kind {
         case .name(.unqualified, let identifier):
             return AssignedPlace(name: identifier.text)
         // A field lies in its base, and a field of an element in the array that holds the element. A `pointee` may be
-        // the place a pointer points to instead, which reads the pointer to find it.
+        // the place a pointer points to instead.
         case .name(.explicit(let base), let identifier) where identifier.text != "pointee":
             guard var place = addFinding(assigned: base, hiding: hidden) else {
                 return nil
@@ -294,7 +266,7 @@ struct BranchUses {
             }
             array.isWhole = false
             return array
-        // Any other target reads what it names.
+        // Any other target is found by code of its own.
         default:
             add(target, hiding: hidden)
             return nil

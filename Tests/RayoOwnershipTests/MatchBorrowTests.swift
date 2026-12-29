@@ -48,6 +48,18 @@ struct MatchBorrowTests {
         #expect(reported.last?.hasPrefix("3:10: note: ") == true)
     }
 
+    @Test func `a guard that assigns a name its pattern binds is told only that the name is a 'let'`() throws {
+        let body = """
+                let m = Mode.on(1)
+                when &m {
+                    .on(n) where unsafe { n = 2
+                        true } {}
+                    else {}
+                }
+            """
+        #expect(try errors(inMain: body) == ["4:31: error[E0306]: 'n' is a 'let', so it can't be assigned again"])
+    }
+
     @Test func `a guard inside another guard keeps the subjects of both matches borrowed`() throws {
         let body = """
                 let a = Mode.on(1)

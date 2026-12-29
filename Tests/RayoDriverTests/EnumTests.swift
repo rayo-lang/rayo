@@ -396,6 +396,26 @@ struct EnumTests {
         #expect(run(source) == CommandResult(exitCode: 0, output: "7\n", errors: ""))
     }
 
+    @Test(arguments: ["p.pointee = 7", "p[0] = 7"])
+    func `a guard assigns through a pointer that its pattern binds`(assignment: String) {
+        let source = """
+            enum Slot { case full(*Int), empty }
+            func main() {
+                var x = 1
+                let slot = Slot.full(unsafe ptr(to: mutable x))
+                when &slot {
+                    .full(p) where unsafe {
+                        \(assignment)
+                        true
+                    } { print(5) }
+                    else { print(0) }
+                }
+                print(x)
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "5\n7\n", errors: ""))
+    }
+
     @Test func `a mutable payload writes through and a failed guard leaves the owned target for the next arm`() {
         let source = """
             struct Target(var id: Int)

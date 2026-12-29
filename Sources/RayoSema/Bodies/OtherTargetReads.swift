@@ -26,24 +26,16 @@ struct OtherTargetReads {
     /// each way that one of their runs leaves early.
     func marks(at staticIf: StaticIf<Block>, taken: Block?, untaken: [Block]) -> [CheckedStmt] {
         // Find the locals that the other branches read, and those whose values go on past them.
-        let uses = untaken.map { BranchUses(of: $0) }
         let kept = taken.map { localsKept(assignedBy: $0, in: staticIf) } ?? []
-        let locals = localsRead(by: uses).union(kept).sorted()
+        let finder = OtherTargetRunsFinder(expressions: expressions)
+        let locals = untaken.reduce(into: kept) { $0.formUnion(finder.localsRead(in: $1)) }.sorted()
 
         // Mark them, where there are any, and each exit. A `break` or a `continue` outside every loop is a mistake on
         // the platform that compiles it, and goes nowhere.
         let reads = locals.isEmpty ? [] : [CheckedStmt.otherTargetReads(locals)]
-        let exits = uses.flatMap(\.exits).filter { $0.jump == .return || expressions.jumps.loops > 0 }
+        let exits = untaken.flatMap { BranchUses(of: $0).exits }
+            .filter { $0.jump == .return || expressions.jumps.loops > 0 }
         return reads + exits.map { .otherTargetExit(checked($0)) }
-    }
-
-    /// The locals that the branches of `untaken`, those the target doesn't take, may read.
-    private func localsRead(by untaken: [BranchUses]) -> Set<LocalID> {
-        untaken.reduce(into: []) { locals, uses in
-            let read = uses.read.compactMap { names.localPart(namedBy: $0, for: .ordinary) }
-            let called = uses.called.compactMap { names.localPart(namedBy: $0, for: .call) }
-            locals.formUnion((read + called).map(\.local))
-        }
     }
 
     /// `exit`, with the parts of locals that its assignments' places stand for.

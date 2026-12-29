@@ -655,12 +655,31 @@ struct StaticIfTests {
         #expect(errors(source, for: target) == [])
     }
 
-    @Test func `a pointer that an untaken branch assigns through is read`() {
+    @Test(arguments: [
+        (assignment: "s.pointee = 2", unread: ["s"]),
+        // The struct has no such field, so what the assignment means is an error for the other platform to report.
+        (assignment: "s.missing = 2", unread: []),
+    ])
+    func `a struct's field that an untaken branch assigns isn't read, whatever its name`(
+        code: (assignment: String, unread: [String]),
+    ) {
+        let source = """
+            struct Cell(var pointee: Int)
+            func main() {
+                var s = Cell(pointee: 1)
+                static if target.platform == .windows { \(code.assignment) }
+            }
+            """
+        #expect(errors(source, for: targets[0]) == code.unread.map { .unreadValue(name: $0) })
+    }
+
+    @Test(arguments: ["p.pointee = 2", "p[0] = 2"])
+    func `a pointer that an untaken branch assigns through is read`(assignment: String) {
         let source = mainSource("""
             var x = 1
             let p = unsafe ptr(to: mutable x)
             static if target.platform == .windows {
-                unsafe { p.pointee = 2 }
+                unsafe { \(assignment) }
             }
             """)
         #expect(errors(source, for: targets[0]) == [])
