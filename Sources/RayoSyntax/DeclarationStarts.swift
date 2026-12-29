@@ -33,6 +33,8 @@ extension Span<Token> {
         case .punct(.lbracket) where startsLine,
             .identifier where !startsLine:
             isBeforeName(at: index)
+        case .keyword(let word) where !startsLine && word.isUnreadModifier:
+            isBeforeName(at: index)
         default:
             startsLine
         }

@@ -293,7 +293,7 @@ A witness with both accessors also meets `{ borrow }` (above), so every conforme
 ```rayo
 var span: [T] { borrow { … } mutate { … } }      // in List<T>
 let all = &hits.span                              // a '&[Int]' of every hit
-var some = mutable hits[0..<4]                    // a 'mutable &[Int]' of the first four
+var head = mutable hits[0..<4]                    // a 'mutable &[Int]' of the first four
 particles.life.sort()                             // sorts an SoA column where it lies, through its 'mutate'
 ```
 

@@ -58,7 +58,7 @@ struct RayocTests {
         }
     }
 
-    @Test(arguments: ["for", "Self", "std", "été", "x²", "2d", "a b", "a//b", "a.b"])
+    @Test(arguments: ["for", "Self", "task", "std", "été", "x²", "2d", "a b", "a//b", "a.b"])
     func `a module name that isn't an identifier, or is std's, is a usage error`(name: String) throws {
         try withTemporaryDirectory { directory in
             // The module compiles under another name, so that only this one can stop it.

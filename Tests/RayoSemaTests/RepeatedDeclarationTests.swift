@@ -209,7 +209,7 @@ struct RepeatedDeclarationTests {
     }
 
     @Test func `a type whose body declares another of its name may point to that one, which it can't hold`() {
-        let type = "struct A(var next: *A) { struct A; func unchecked() { nope() } }"
+        let type = "struct A(var next: *A) { struct A; func skipped() { nope() } }"
         #expect(errors(inFiles: "\(type)\nfunc main() {}") == ["0:1 E0275"])
     }
 

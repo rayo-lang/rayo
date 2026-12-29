@@ -116,7 +116,13 @@ struct ParserErrorTests {
         #expect(errors("func f() {\n    print(\"}\")\n    print(1)\n}") == [.unexpectedCharacter(character: "\"")])
     }
 
-    @Test(arguments: ["self", "mutable", "mutating", "ref", "for", "in"])
+    @Test(arguments: [
+        "self", "mutable", "mutating", "ref", "for", "in",
+        // Words that later versions give a meaning.
+        "const", "task", "protocol", "extension", "typealias", "import", "public", "private", "init", "guard",
+        "repeat", "throw", "try", "catch", "do", "defer", "borrow", "any", "some", "with", "await", "unchecked",
+        "alloc", "as", "is", "nil", "associatedtype", "subscript",
+    ])
     func `a reserved word names nothing`(word: String) {
         let found = FoundToken.token(word)
         #expect(errors("func f() { let \(word) = 1 }") == [.missingBindingName(found: found)])
@@ -124,8 +130,30 @@ struct ParserErrorTests {
         #expect(errors("func f(\(word): Int) {}") == [.missingParameterName(found: found)])
         #expect(errors("func \(word)() {}") == [.missingFunctionName(found: found)])
         #expect(errors("struct \(word) {}") == [.missingStructName(found: found)])
+        #expect(errors("enum \(word) {}") == [.missingEnumName(found: found)])
+        #expect(errors("enum E { case \(word) }") == [.missingCaseName(found: found)])
         #expect(errors("struct S(let \(word): Int)") == [.missingFieldName(found: found)])
         #expect(errors("func f(x: Int) -> \(word) { x }") == [.missingType(found: found)])
+
+        // A list over several lines goes on after the word.
+        #expect(errors("struct S(\n    var \(word): Int,\n    var b: Int,\n)") == [.missingFieldName(found: found)])
+        #expect(errors("func f(\n    _ \(word): Int,\n    b: Int\n) {}") == [.missingParameterType(found: found)])
+        #expect(errors("enum E {\n    case a(\n        \(word): Int,\n        b: Int\n    )\n}") == [
+            .missingFieldName(found: found),
+        ])
+    }
+
+    @Test(arguments: ["mutate", "get", "set", "move", "of", "error", "prefix", "union", "borrows", "outlives"])
+    func `a word that is a keyword only in some places names anything elsewhere`(word: String) {
+        let source = """
+            struct \(word)(let \(word): Int)
+            enum E { case \(word) }
+            func \(word)(\(word): Int) -> \(word) {
+                let \(word) = \(word)
+                return \(word)(\(word): \(word).\(word))
+            }
+            """
+        #expect(errors(source) == [])
     }
 
     @Test(arguments: [
@@ -219,6 +247,23 @@ struct ParserErrorTests {
         #expect(errors("func f(if x: Int, else y: Int) { f(if: 1, else: 2) }") == [])
         #expect(errors("func f(a: Int,, b: Int) {}") == [.missingParameterName(found: .token(","))])
         #expect(errors("func f(a b c: Int) {}") == [.missingParameterType(found: .token("c"))])
+    }
+
+    @Test(arguments: Keyword.allCases)
+    func `any keyword labels a parameter`(_ keyword: Keyword) {
+        #expect(errors("func f(\(keyword.rawValue) x: Int) { f(\(keyword.rawValue): x) }") == [])
+    }
+
+    @Test(arguments: Keyword.allCases)
+    func `any keyword names an implicit member after a '.'`(_ keyword: Keyword) {
+        #expect(errors("func f() { g(.\(keyword.rawValue), .\(keyword.rawValue)(x)) }") == [])
+    }
+
+    // `alloc` is left out: after a value, `.alloc` begins an allocation from the allocator before the `.`, and names no
+    // member.
+    @Test(arguments: Keyword.allCases.filter { $0 != .alloc })
+    func `any keyword names a value's member after a '.'`(_ keyword: Keyword) {
+        #expect(errors("func f() { g(x.\(keyword.rawValue), x.\(keyword.rawValue)(1)) }") == [])
     }
 
     @Test(arguments: Keyword.allCases)

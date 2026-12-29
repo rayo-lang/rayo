@@ -178,9 +178,9 @@ average(samples[0..<64])            // the first 64 of them
 | `chunks(n)`, `enumerated()`, `zip(other)`, and their mutable forms | Sequences that hand out references to parts or elements ([below](#shared-and-mutable-views-of-one-collection)) |
 
 ```rayo
-var some = mutable hits[0..<4]            // a 'mutable &[Int]' of the first four hits
-some.sort()                               // sorts the four where they lie
-var (lo, hi) = some.mutableSplit(at: 2)   // two 'mutable &[Int]'s: 'some' stays borrowed while either is used
+var head = mutable hits[0..<4]            // a 'mutable &[Int]' of the first four hits
+head.sort()                               // sorts the four where they lie
+var (lo, hi) = head.mutableSplit(at: 2)   // two 'mutable &[Int]'s: 'head' stays borrowed while either is used
 lo[0] = hi[0]
 ```
 
@@ -603,7 +603,7 @@ subscript(r: Range<UInt>) -> [T] { borrow { … } mutate { … } }  // a range o
 
 ```rayo
 let all = &hits.span                      // a '&[Int]', through the borrow
-var some = mutable hits[0..<4]            // a 'mutable &[Int]', through the mutate
+var head = mutable hits[0..<4]            // a 'mutable &[Int]', through the mutate
 particles.life.sort()                     // a mutating method, through the column's mutate: sorts it in place
 func lives(_ p: mutable &SoA<Particle>) -> mutable &[Float] { mutable p.life }    // a result of one
 ```
