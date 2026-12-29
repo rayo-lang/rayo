@@ -20,6 +20,8 @@ extension Parser {
     private mutating func parseFileItems() -> [FileItem] {
         parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(FileItemFailure) in
             try parser.parseFileItem()
+        } ifRunsOn: { item, location in
+            item.failed(covering: location)
         } ifFailed: { failure, location in
             switch failure {
             case .declaration(let failed):
@@ -34,6 +36,8 @@ extension Parser {
     private mutating func parseDeclarations() -> [Declaration] {
         parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(DeclarationFailure) in
             try parser.parseDeclaration(beganBy: .inType)
+        } ifRunsOn: { declaration, location in
+            declaration.failed(covering: location)
         } ifFailed: { failure, location in
             Self.failedDeclaration(failure, covering: location)
         }
@@ -264,10 +268,18 @@ extension Parser {
         }
     }
 
-    /// Skips the signature after a malformed `extern`, and gives the failure of an external function without a name.
+    /// Skips what follows a malformed `extern`, up to its `func`, and gives the failure of an external function, with
+    /// the name after the `func` where there is one.
     private mutating func failedExternalDeclaration() -> DeclarationFailure {
-        skipHeader()
-        return DeclarationFailure(declaration: FailedDecl(identifier: nil, kind: .externalFunction))
+        // Go on to the function's name.
+        recover(orBefore: [.func])
+        var name: Identifier?
+        if consume(.func), case .identifier(let text) = current.kind {
+            name = Identifier(text: text, location: current.location)
+        }
+
+        // Nothing else of the function is kept.
+        return DeclarationFailure(declaration: FailedDecl(identifier: name, kind: .externalFunction))
     }
 
     /// Parses a misplaced body so its own syntax errors are reported too.
@@ -470,6 +482,50 @@ extension Parser {
     }
 }
 
+private extension FileItem {
+    /// What the tree keeps of the item where it runs on past its end: its name, or the items of all its branches.
+    func failed(covering location: consuming SourceLocation) -> FileItem {
+        switch self {
+        case .declaration(let declaration):
+            .declaration(declaration.failed(covering: location))
+        case .staticIf(let staticIf):
+            .failedStaticIf(staticIf.branches.flatMap(\.self))
+        case .failedStaticIf:
+            self
+        }
+    }
+}
+
+extension Declaration {
+    /// What the tree keeps of the declaration where it runs on past its end: its name and what it would have declared.
+    func failed(covering location: consuming SourceLocation) -> Declaration {
+        let failedKind: FailedDecl.Kind = switch kind {
+        case .function(let function):
+            function.implementation.failedKind
+        case .deinitializer:
+            .deinitializer
+        case .structure,
+            .enumeration:
+            .type
+        case .failed(let failed):
+            failed.kind
+        }
+        return Declaration(kind: .failed(FailedDecl(identifier: identifier, kind: failedKind)), location: location)
+    }
+}
+
+private extension FunctionImplementation {
+    /// What a function implemented this way would have declared where it fails.
+    var failedKind: FailedDecl.Kind {
+        switch self {
+        case .body:
+            .function
+        case .external:
+            .externalFunction
+        }
+    }
+}
+
 private extension Token {
     /// Whether a declaration's modifiers may come before the token, those that a `deinit` refuses included.
     var takesModifiers: Bool { isKeyword(.func) || isKeyword(.deinit) }
@@ -498,11 +554,7 @@ private struct FunctionHeader: ~Copyable {
         implementation: consuming FunctionImplementation?
     ) throws(DeclarationFailure) -> FuncDecl {
         guard readToEnd, let name, let parameters, let implementation = copy implementation else {
-            let kind: FailedDecl.Kind = if case .external? = implementation {
-                .externalFunction
-            } else {
-                .function
-            }
+            let kind = implementation?.failedKind ?? .function
             throw DeclarationFailure(declaration: FailedDecl(identifier: name, kind: kind))
         }
 

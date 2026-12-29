@@ -17,8 +17,20 @@ struct FailedSyntaxTests {
         ("enum E", .type, "E", "enum E"),
         ("enum { case a }", .type, nil, "enum { case a }"),
         ("extern(c) func f(x) -> Int", .externalFunction, "f", "extern(c) func f(x) -> Int"),
-        ("extern c func f()", .externalFunction, nil, "extern c func f()"),
+        ("extern c func f()", .externalFunction, "f", "extern c func f()"),
+        ("extern c) func f(a: Int) -> Int", .externalFunction, "f", "extern c) func f(a: Int) -> Int"),
+        ("extern(c func f(a: Int)", .externalFunction, "f", "extern(c func f(a: Int)"),
+        ("extern() static func f()", .externalFunction, "f", "extern() static func f()"),
+        ("extern c func (a: Int)", .externalFunction, nil, "extern c func (a: Int)"),
+        ("extern c", .externalFunction, nil, "extern c"),
         ("extern(c) f()", .externalFunction, nil, "extern(c) f()"),
+        // One that has more after it on its line fails with all of the line.
+        ("func f() {} func h() {}", .function, "f", "func f() {} func h() {}"),
+        ("extern(c) func f(a: Int)) -> Int", .externalFunction, "f", "extern(c) func f(a: Int)) -> Int"),
+        ("struct S let a: Int, let b: Int)", .type, "S", "struct S let a: Int, let b: Int)"),
+        ("struct S(let a: Int)) {\n    func f() {}\n}", .type, "S", "struct S(let a: Int)) {\n    func f() {}\n}"),
+        ("enum E { case a } case b", .type, "E", "enum E { case a } case b"),
+        ("deinit {} 1", .deinitializer, nil, "deinit {} 1"),
     ])
     func `a declaration that fails to parse stays in the tree, with its kind and the name it reached`(
         source: String,
@@ -47,6 +59,18 @@ struct FailedSyntaxTests {
     @Test func `text that begins no declaration leaves nothing in the tree`() {
         let file = parseSource("let x = 1\nfunc g() {}").file
         #expect(file.declarations.map(\.name) == ["g"])
+    }
+
+    @Test func `a 'static if' with more after it on its line fails, and keeps the items of all its branches`() throws {
+        let source = "static if a { func f() {} } else static if b { func g() {} } else { struct S } func h() {}"
+        let file = parseSource(source).file
+        guard case .failedStaticIf(let items)? = file.items.first else {
+            Issue.record("expected a failed 'static if', found \(file.items)")
+            return
+        }
+        #expect(file.items.count == 1)
+        #expect(items.compactMap { if case .declaration(let declaration) = $0 { declaration.name } else { nil } }
+            == ["f", "g", "S"])
     }
 
     @Test(arguments: ["let = 1", "print(1) 2", "x = )"])

@@ -269,6 +269,81 @@ struct ErrorContainmentTests {
         #expect(!errors(source).isEmpty)
     }
 
+    @Test(arguments: [
+        // A struct whose header lacks its `(`, or has a `)` too many.
+        ("struct T let a: Int, let b: Int)", ErrorCode.unendedDeclaration(found: .token("let"))),
+        ("struct T(let a: Int, let b: Int)) {\n    func sum() -> Int { a + b }\n}",
+         .unendedDeclaration(found: .token(")"))),
+        // Any other text after it.
+        ("struct T(let a: Int, let b: Int) { func sum() -> Int { a + b } } 1", .unendedDeclaration(found: .token("1"))),
+    ])
+    func `a use of a struct that runs on past its end reports nothing more`(
+        declaration: String,
+        expected: ErrorCode,
+    ) {
+        let uses = """
+            struct Holder(var t: T, let all: [2 of T])
+            func sum(_ t: &T) -> Int { t.a + t.b }
+            func make() -> T { T(a: 1, b: 2) }
+            func main() {
+                var t = make()
+                t.a = 3
+                print(sum(&t) + t.a + t.sum())
+                for each in [t, T(a: 1, b: 2)] { print(each.b) }
+                let holder = Holder(t: t, all: .init(repeating: make()))
+                print(holder.all[0].a)
+                unsafe { _ = ptr(to: t.a).cast(to: UInt8.self) }
+            }
+
+            """
+        let reported = checked(uses + declaration)
+        #expect(reported.errors == [expected])
+        #expect(reported.mainHasBody == false)
+    }
+
+    @Test(arguments: [
+        ("extern(c) func broken(size: UInt)) -> *Int", ErrorCode.unendedDeclaration(found: .token(")"))),
+        ("extern c) func broken(size: UInt) -> *Int", .missingExternLanguage(found: .token("c"))),
+        ("extern(c func broken(size: UInt) -> *Int", .missingExternLanguage(found: .token("func"))),
+    ])
+    func `a use of an 'extern' function that failed to parse reports nothing more`(
+        declaration: String,
+        expected: ErrorCode,
+    ) {
+        let uses = """
+            func make() -> *Int { unsafe broken(size: 8) }
+            func main() {
+                let p = unsafe broken(size: 8)
+                unsafe { p.pointee = 3 }
+                print(unsafe p.pointee)
+                _ = unsafe broken(size: 1).cast(to: UInt8.self)
+            }
+
+            """
+        let reported = checked(uses + declaration)
+        #expect(reported.errors == [expected])
+        #expect(reported.mainHasBody == false)
+    }
+
+    @Test(arguments: ["case a x: Int)", "case a x: Int, y: Int)", "case a(x: Int))"])
+    func `a use of a case that runs on past its end reports nothing more`(line: String) {
+        let source = """
+            enum E {
+                \(line)
+                case b
+            }
+            func value(of e: &E) -> Int { when e { .a(x) { x } .b { 2 } } }
+            func main() {
+                let e: E = .a(x: 1)
+                print(value(of: &e))
+                _ = E.a(x: 2)
+            }
+            """
+        let reported = checked(source)
+        #expect(reported.errors.count == 1)
+        #expect(reported.mainHasBody == false)
+    }
+
     @Test(arguments: ["enum Broken: { case a }", "enum Broken\n"])
     func `a use of an enum that failed to parse reports nothing more`(declaration: String) {
         let uses = """

@@ -6,10 +6,12 @@ internal import RayoSource
 extension Parser {
     /// Parses items separated by newlines or `;`, up to a `}` or the end of the file, which it leaves for the
     /// caller. An item that fails is skipped, and its error stays reported; `failed` gives what the sequence keeps in
-    /// its place, from how it failed and the source it covers, or nil where it keeps nothing.
+    /// its place, from how it failed and the source it covers, or nil where it keeps nothing. An item that runs on past
+    /// its end fails too, since what it leaves out may change what it means, and `runOn` gives what is kept of it.
     mutating func parseLines<T, Failure: Error>(
         ifUnended unended: borrowing ErrorCase,
         _ item: borrowing (inout Parser) throws(Failure) -> T,
+        ifRunsOn runOn: borrowing (T, SourceLocation) -> T,
         ifFailed failed: borrowing (Failure, SourceLocation) -> T?,
     ) -> [T] {
         var items: [T] = []
@@ -17,11 +19,14 @@ extension Parser {
         while !current.isPunct(.rbrace) && !reachedEof {
             let start = current.location
             do {
-                items.append(try item(&self))
-                // An item that runs on past its end is kept, and the rest of it reported and skipped.
-                if !atStatementEnd {
+                let parsed = try item(&self)
+                if atStatementEnd {
+                    items.append(consume parsed)
+                } else {
+                    // An item that runs on past its end is reported there, and the rest of its line skipped.
                     _ = fail(unended)
                     recover()
+                    items.append(runOn(parsed, location(from: start)))
                 }
             } catch {
                 // An item that failed is skipped, up to its end, and kept as `failed` says. The item covers at least

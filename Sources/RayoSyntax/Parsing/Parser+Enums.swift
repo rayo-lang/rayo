@@ -1,4 +1,5 @@
 internal import RayoDiagnostics
+internal import RayoSource
 
 extension Parser {
     /// One line in an enum body can declare several cases together.
@@ -6,6 +7,16 @@ extension Parser {
         /// The cases that parsed, and the name of each that failed, nil where the parser couldn't read it.
         case cases([EnumCaseDecl], failed: [Identifier?])
         case member(Declaration)
+
+        /// What the enum keeps of the item where it runs on past its end: the names of its cases, or of its member.
+        func failed(covering location: consuming SourceLocation) -> EnumItem {
+            switch self {
+            case .cases(let cases, let failed):
+                .cases([], failed: cases.map(\.identifier) + failed)
+            case .member(let member):
+                .member(member.failed(covering: location))
+            }
+        }
     }
 
     /// Parses an enum starting at `enum`. One that fails as a whole keeps only its name.
@@ -57,6 +68,8 @@ extension Parser {
         let items: [EnumItem] = parseLines(ifUnended: ErrorCode.unendedDeclaration) {
             parser throws(DeclarationFailure) in
             try parser.parseEnumItem()
+        } ifRunsOn: { item, location in
+            item.failed(covering: location)
         } ifFailed: { failure, location in
             Self.failedDeclaration(failure, covering: location).map(EnumItem.member)
         }
@@ -74,8 +87,8 @@ extension Parser {
         return parseCases()
     }
 
-    /// After `case`: `caseDeclaration (',' caseDeclaration)*`. One that fails keeps its name, and the parser goes on to
-    /// the next, as it does after text that belongs to no case.
+    /// After `case`: `caseDeclaration (',' caseDeclaration)*`, up to the end of the line. One that fails, or that runs
+    /// on past its end, keeps its name, and the parser goes on to the next.
     private mutating func parseCases() -> EnumItem {
         var cases: [EnumCaseDecl] = []
         var failed: [Identifier?] = []
@@ -84,17 +97,15 @@ extension Parser {
             let start = position
             var name: Identifier?
             do throws(ParseFailure) {
-                cases.append(try parseCase(naming: &name))
+                let parsed = try parseCase(naming: &name)
+                // Only a comma or the end of the line can come after a case.
+                guard current.isPunct(.comma) || atStatementEnd else {
+                    throw fail(ErrorCode.unendedDeclaration)
+                }
+                cases.append(consume parsed)
             } catch {
                 failed.append(name)
                 skipFailedCase(openedSince: start)
-                continue
-            }
-
-            // Only a comma or the end of the line can come after a case.
-            if !current.isPunct(.comma), !atStatementEnd {
-                _ = fail(ErrorCode.unendedDeclaration)
-                recover(upTo: [.comma])
             }
         } while consume(.comma)
         return .cases(consume cases, failed: consume failed)
@@ -126,8 +137,13 @@ extension Parser {
             return
         }
 
-        // Outside the payload, the next comma starts another case.
+        // Get out of the payload, whose `)` still ends it where its `(` is missing.
         leaveBrackets(openedSince: start)
+        if let closing = closingParentheses[position] {
+            advance(past: closing)
+        }
+
+        // Outside the payload, the next comma starts another case.
         recover(upTo: [.comma])
     }
 

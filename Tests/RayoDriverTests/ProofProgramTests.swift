@@ -33,4 +33,20 @@ struct ProofProgramTests {
         let result = try withTemporaryDirectory { rayo(["run"] + mode + [program.path], in: $0) }
         #expect(result == CommandResult(exitCode: 0, output: output, errors: ""))
     }
+
+    @Test(arguments: try proofPrograms())
+    func `a struct's header that lacks its '(' is one error in a version's proof program`(program: URL) throws {
+        let source = try String(contentsOf: program, encoding: .utf8)
+        for header in source.matches(of: /(?m)^struct \w+(\()/) {
+            // Leave a space for the `(`, so the struct keeps its name.
+            let broken = source.replacingCharacters(in: header.1.startIndex..<header.1.endIndex, with: " ")
+            let result = try withTemporaryDirectory { directory in
+                rayo(["check", try save(broken, as: "broken.rayo", in: directory)], in: directory)
+            }
+
+            // Every use of the struct reports nothing more.
+            #expect(result.errors.matches(of: /error\[/).count == 1, "\(header.0): \(result.errors)")
+            #expect(result.errors.contains("error[E0105]"))
+        }
+    }
 }

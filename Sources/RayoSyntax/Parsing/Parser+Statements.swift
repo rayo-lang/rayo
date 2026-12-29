@@ -14,14 +14,9 @@ extension Parser {
     /// Parses a block's statements, with an error statement in place of each that fails.
     private mutating func parseStatements() -> [Stmt] {
         parseLines(ifUnended: ErrorCode.unendedStatement) { parser throws(StatementFailure) in
-            let statement = try parser.parseStatement()
-            // A statement that runs on past its end fails whole, since the source it leaves out may change what it
-            // means. It still binds the names it declares.
-            if !parser.atStatementEnd {
-                _ = parser.fail(ErrorCode.unendedStatement)
-                throw StatementFailure(boundNames: statement.boundNames)
-            }
-            return statement
+            try parser.parseStatement()
+        } ifRunsOn: { statement, location in
+            Stmt(kind: .error(boundNames: statement.boundNames), location: location)
         } ifFailed: { failure, location in
             Stmt(kind: .error(boundNames: failure.boundNames), location: location)
         }
