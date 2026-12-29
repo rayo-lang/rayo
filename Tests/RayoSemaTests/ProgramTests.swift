@@ -76,7 +76,7 @@ struct ProgramTests {
     @Test("a statement is a declaration, an assignment, 'if', 'while', 'break', 'continue' or an expression",
           arguments: [
         ("{ print(1) }", ErrorCode.missingExpression(found: .token("{"))),
-        ("else { }", .missingExpression(found: .token("else"))),
+        ("else { }", .missingStatement(found: .token("else"))),
         ("if let x = y {}", .missingExpression(found: .token("let"))),
         ("if true, false {}", .missingBlock(found: .token(","))),
     ])

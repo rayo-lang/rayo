@@ -2,7 +2,8 @@ public import RayoDiagnostics
 public import RayoSource
 
 extension SourceFile {
-    /// Tokenizes and parses the file, returning diagnostics from both stages in source order.
+    /// Tokenizes and parses the file, returning diagnostics from both stages in source order. A file whose braces don't
+    /// pair gives only the first of them, and no tree.
     public consuming func parse() -> (file: ParsedFile?, diagnostics: [Diagnostic]) {
         let (tokenized, lexerErrors) = tokenize()
         guard let tokenized else {
@@ -11,15 +12,27 @@ extension SourceFile {
 
         let (parsed, parserErrors) = tokenized.parse()
         let diagnostics = (lexerErrors + parserErrors).inSourceOrder
+        guard let parsed else {
+            return (nil, Array(diagnostics.prefix(1)))
+        }
         return (consume parsed, consume diagnostics)
     }
 }
 
 extension TokenizedFile {
-    /// Builds the syntax tree from the existing tokens, retaining partial declarations after errors.
-    public consuming func parse() -> (file: ParsedFile, diagnostics: [Diagnostic]) {
+    /// Builds the syntax tree from the existing tokens, retaining partial declarations after errors. Where the braces
+    /// don't pair, nothing says what holds what, so there is no tree, and only the parser's first error is given.
+    public consuming func parse() -> (file: ParsedFile?, diagnostics: [Diagnostic]) {
+        // Read the whole file.
         var parser = Parser(consume self)
-        let items = parser.parseFileItemsToEnd()
+        let items = parser.parseWholeFile()
+
+        // Keep only the first error where a brace is missing or too many.
+        guard parser.file.tokens.span.hasPairedBraces else {
+            return (nil, Array(parser.diagnostics.inSourceOrder.prefix(1)))
+        }
+
+        // Every other file keeps its tree and all its errors.
         let parsed = ParsedFile(tokenizedFile: parser.file, items: consume items)
         return (consume parsed, parser.diagnostics)
     }
@@ -45,10 +58,6 @@ struct Parser: ~Copyable {
         let closers = closers
         return ClosingParentheses.indices(file.tokens.span, closers: closers.span)
     }()
-
-    /// The index of the `}` that closes the block each `{` opens, or nil where its function leaves a block open. Found
-    /// once, when an error first needs one.
-    private(set) lazy var closingBraces = ClosingBraces.indices(file.tokens.span)
 
     fileprivate var diagnostics: [Diagnostic] = []
 

@@ -124,11 +124,19 @@ extension Parser {
 
     /// An expression, or an assignment to one.
     private mutating func parseExpressionStatement() throws(ParseFailure) -> StmtKind {
+        // A keyword that starts no expression starts no statement either, so its block may lack a `}`.
+        if case .keyword(let keyword) = current.kind, !keyword.startsExpression {
+            throw fail(ErrorCode.missingStatement)
+        }
+
+        // Read the expression, or the place that is assigned to.
         let target = try parseLeadingExpression()
         // An expression that no assignment operator follows is the whole statement.
         guard case .punct(let punct) = current.kind, let op = punct.assignOperator else {
             return .expression(consume target)
         }
+
+        // An assignment goes on with its operator and the value.
         advance()
         return .assign(target: consume target, op: op, value: try parseExpression())
     }

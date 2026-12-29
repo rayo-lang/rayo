@@ -4,7 +4,7 @@ import RayoSyntax
 import RayoSyntaxTestSupport
 
 private func errors(_ source: String) -> [ErrorCode] {
-    parseSource(source).diagnostics.map(\.code)
+    syntaxErrors(in: source).map(\.code)
 }
 
 struct `A newline` {
@@ -14,7 +14,6 @@ struct `A newline` {
         ("{ f(a\nb }\nc", ["{", "f", "(", "a", "⏎", "b", "}", "⏎", "c"]),
         ("f((a)\nb", ["f", "(", "(", "a", ")", "⏎", "b"]),
         ("f({ a )\nb }\nc", ["f", "(", "{", "a", ")", "⏎", "b", "}", "⏎", "c"]),
-        ("f(a }\nb)\nc", ["f", "(", "a", "}", "⏎", "b", ")", "⏎", "c"]),
     ])
     func `after a bracket that is never closed ends a statement as it does outside it`(
         source: String,
@@ -94,8 +93,6 @@ struct `A bracket that is never closed` {
         ])
     }
 
-    // The `func` ends the functions left open before it, but closes none of their brackets, so the `}` before it closes
-    // the first `{` by one count and the last by the other.
     @Test(arguments: ["when e { deinit { deinit } func", "when e { deinit { deinit } func } } }"])
     func `and holds a declaration in an arm ends the parse with the file`(value: String) {
         #expect(errors("struct S(var a: Int = \(value)").first == .missingExpression(found: .token("deinit")))
@@ -141,11 +138,11 @@ struct `A declaration's keyword` {
     }
 
     @Test(arguments: [
-        ("func", ErrorCode.missingExpression(found: .token("func"))),
-        ("func n() {}", .missingExpression(found: .token("func"))),
-        ("1; func n() {}", .missingExpression(found: .token("func"))),
+        ("func", ErrorCode.missingStatement(found: .token("func"))),
+        ("func n() {}", .missingStatement(found: .token("func"))),
+        ("1; func n() {}", .missingStatement(found: .token("func"))),
         ("static func n() {}", .missingStaticIf(found: .token("func"))),
-        ("extern(c) func n()", .missingExpression(found: .token("extern"))),
+        ("extern(c) func n()", .missingStatement(found: .token("extern"))),
     ])
     func `in an arm is one error, and the list around the 'when' ends at its own bracket`(
         statement: String,

@@ -47,12 +47,10 @@ struct BracketPairs: ~Copyable {
                 close(opening, at: index)
             }
 
-        // A `}` closes the innermost block. One that closes nothing still ends the lists before it.
+        // A `}` closes the innermost block.
         case .rbrace:
             if let opening = braces.last {
                 close(opening, at: index)
-            } else {
-                leaveListsOpen()
             }
 
         // Any other punctuation is no bracket.
@@ -81,5 +79,25 @@ struct BracketPairs: ~Copyable {
         while let last = open.last, last >= opening {
             open.removeLast()
         }
+    }
+}
+
+extension Span<Token> {
+    /// Whether each `{` has a `}` after it, and each `}` a `{` before it.
+    var hasPairedBraces: Bool {
+        var depth = 0
+        for index in indices {
+            if self[index].isPunct(.lbrace) {
+                depth += 1
+            } else if self[index].isPunct(.rbrace) {
+                depth -= 1
+            }
+
+            // A `}` that closes nothing has no pair, whatever comes after it.
+            if depth < 0 {
+                return false
+            }
+        }
+        return depth == 0
     }
 }

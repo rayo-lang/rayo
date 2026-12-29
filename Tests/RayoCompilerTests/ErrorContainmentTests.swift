@@ -91,6 +91,19 @@ struct ErrorContainmentTests {
         ])
     }
 
+    @Test(arguments: [
+        ("func f() {\n    if true {\n        g()\n}\nfunc main() { f() }",
+         ErrorCode.missingStatement(found: .token("func"))),
+        ("struct S\nfunc f(x: Self) {}\n}", .unmatchedBrace),
+        ("0x {\n1\nfunc f(x: Nope) {}", .missingDigits(prefix: "0x")),
+    ])
+    func `a file whose braces don't pair gives its first syntax error, and nothing is checked`(
+        source: String,
+        expected: ErrorCode,
+    ) {
+        #expect(errors(source) == [expected])
+    }
+
     @Test func `an unused value leaves its body's meaning whole, so the ownership checks still run on it`() {
         let source = """
             func g() -> Int { return 1 }

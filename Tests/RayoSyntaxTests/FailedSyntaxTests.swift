@@ -14,8 +14,6 @@ struct FailedSyntaxTests {
         ("func (", .function, nil, "func ("),
         ("struct S(var x Int)", .type, "S", "struct S(var x Int)"),
         ("struct", .type, nil, "struct"),
-        ("struct S {\n    func f() {}", .type, "S", "struct S {\n    func f() {}"),
-        ("enum E {\n    case a", .type, "E", "enum E {\n    case a"),
         ("enum E", .type, "E", "enum E"),
         ("enum { case a }", .type, nil, "enum { case a }"),
         ("extern(c) func f(x) -> Int", .externalFunction, "f", "extern(c) func f(x) -> Int"),

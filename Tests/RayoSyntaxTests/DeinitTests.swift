@@ -103,53 +103,6 @@ struct `A 'deinit'` {
         #expect(diagnostics.map(\.description) == ["1:1: error[E0156]: a 'deinit' takes no modifier; remove 'static'"])
         #expect(file.declarations.map(statementCount) == [1, 0, nil])
     }
-
-    @Test func `ends a function before it that is never closed, and is still read`() {
-        // The function's own closing brace is taken for the one that the 'when' lacks.
-        let source = """
-            struct S {
-                func f() {
-                    when m {
-                        else {}
-                        print(1)
-                }
-                deinit {
-                    when m {
-                        3 4 {}
-                        .b { copy }
-                    }
-                }
-            }
-            """
-        #expect(parseSource(source).diagnostics.map(\.code) == [
-            .unclosedBlock(found: .token("print")), .missingBlock(found: .token("4")),
-            .missingCopiedName(found: .token("}")),
-        ])
-    }
-
-    @Test func `that is never closed ends before a function after it, which is still read`() {
-        // The closing brace of the 'deinit' is taken for the one that the 'when' lacks.
-        let source = """
-            struct S {
-                deinit {
-                    when m {
-                        else {}
-                        print(1)
-                }
-                func f() {
-                    when m {
-                        3 4 {}
-                        .b { copy }
-                    }
-                }
-            }
-            """
-        #expect(parseSource(source).diagnostics.map(\.code) == [
-            .unclosedBlock(found: .token("print")),
-            .missingBlock(found: .token("4")),
-            .missingCopiedName(found: .token("}")),
-        ])
-    }
 }
 
 struct `The word 'deinit'` {
@@ -178,6 +131,6 @@ struct `The word 'deinit'` {
 
     @Test func `names nothing else`() {
         let codes = parseSource("func f() {\n    let deinit = 1\n    deinit()\n}").diagnostics.map(\.code)
-        #expect(codes == [.missingBindingName(found: .token("deinit")), .missingExpression(found: .token("deinit"))])
+        #expect(codes == [.missingBindingName(found: .token("deinit")), .missingStatement(found: .token("deinit"))])
     }
 }

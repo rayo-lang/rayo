@@ -14,9 +14,8 @@ enum ClosingParentheses {
             } else if token.isPunct(.rparen) {
                 // A `)` closes the list itself.
                 closing[index] = index
-            } else if !token.endsStatement, !token.isPunct(.lbrace) {
-                // Every other token is passed over, unless the declaration ends there or goes on in a block that is
-                // never closed.
+            } else if !token.endsStatement {
+                // Every other token is passed over, unless the declaration ends there.
                 closing[index] = closing[index + 1]
             }
         }

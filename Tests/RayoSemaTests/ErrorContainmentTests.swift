@@ -235,11 +235,7 @@ struct ErrorContainmentTests {
     }
 
     @Test(arguments: [
-        "static if true {\n    DECLARATIONS",
-        "static if false {\n    DECLARATIONS",
-        "static if true {} else {\n    DECLARATIONS",
         "static if true {\n    DECLARATIONS\n} else if false {}",
-        "static if true {\n    static if true {\n    DECLARATIONS",
         "static if true {} else if false {\n    DECLARATIONS\n}",
         "static if true {} else if false {} else {\n    DECLARATIONS\n}",
         "static if true {} else static false {\n    DECLARATIONS\n}",
@@ -258,7 +254,7 @@ struct ErrorContainmentTests {
         #expect(!errors(source).isEmpty)
     }
 
-    @Test(arguments: ["enum Broken { case a", "enum Broken\n"])
+    @Test(arguments: ["enum Broken: { case a }", "enum Broken\n"])
     func `a use of an enum that failed to parse reports nothing more`(declaration: String) {
         let uses = """
             func take(_ b: &Broken) { when &b { .a {} } }
@@ -494,7 +490,7 @@ struct ErrorContainmentTests {
         ("struct main(", true),
         ("func main() {\n    let = 1\n}", false),
         ("static if true {\n    func helper() {}\n    struct main\n}", true),
-        ("static if target.platform == .macOS {\nfunc main() {}", false),
+        ("static if target.platform == .macOS {\nfunc main() {}\n} else static {}", false),
         ("static if true {} else if false {\n    func main() {}\n}", false),
         ("static if 1 {\n    static if true {} else if false {\n        func main() {}\n    }\n}", false),
         ("static struct main", true),
