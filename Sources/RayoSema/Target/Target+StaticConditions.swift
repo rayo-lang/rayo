@@ -24,32 +24,46 @@ extension Target {
     func branches<Branch>(
         of staticIf: StaticIf<Branch>,
     ) throws(StaticConditionError) -> (taken: Branch?, untaken: [Branch]) {
-        guard let condition = staticIf.condition else { throw .unparsed }
+        var untaken = staticIf.branches
+        let taken = try takenIndex(in: staticIf).map { untaken.remove(at: $0) }
+        return (taken, untaken)
+    }
+
+    /// The branch of `staticIf` that a target of each other platform takes, nil inside for one that takes none, with
+    /// that target; or nil for a platform that takes the same branch as this target. A condition tests the platform
+    /// alone, so a target of any architecture stands for its platform.
+    func branchesOfOtherPlatforms<Branch>(
+        in staticIf: StaticIf<Branch>,
+    ) -> [(target: Target, branch: Branch?)?] {
+        // Every condition is tested on every platform, so one that fails there failed here too, and was reported.
+        let own = try? takenIndex(in: staticIf)
+        let branches = staticIf.branches
+        return Platform.allCases.filter { $0 != platform }.map { other in
+            let target = Target(platform: other, architecture: architecture)
+            let taken = try? target.takenIndex(in: staticIf)
+            return taken == own ? nil : (target, taken.map { branches[$0] })
+        }
+    }
+
+    /// The index among the branches of `staticIf` of the one that the target takes, the first whose condition holds,
+    /// or nil where it takes none. Every condition is tested, whichever branch the target takes.
+    private func takenIndex<Branch>(in staticIf: StaticIf<Branch>) throws(StaticConditionError) -> Int? {
+        // Test the condition, and find the branch that would be taken where it doesn't hold.
+        guard let condition = staticIf.condition else {
+            throw .unparsed
+        }
         let holds = try meets(condition)
-        let otherwise = try branches(of: staticIf.otherwise)
-        // The first branch whose condition holds is taken, and an `else` branch where none holds.
-        return holds ? (staticIf.then, Array(staticIf.branches.dropFirst()))
-            : (otherwise.taken, [staticIf.then] + otherwise.untaken)
-    }
-
-    /// The branch of `staticIf` that a target of each other platform takes, nil for one that takes none. A condition
-    /// tests the platform alone, so a target of any architecture stands for its platform.
-    func branchesOfOtherPlatforms<Branch>(in staticIf: StaticIf<Branch>) -> [Branch?] {
-        Platform.allCases.filter { $0 != platform }.map { other in
-            // Every condition is tested on every platform, so one that fails there failed here too, and was reported.
-            try? Target(platform: other, architecture: architecture).branches(of: staticIf).taken
+        let otherwise: Int? = switch staticIf.otherwise {
+        case nil:
+            nil
+        case .branch:
+            0
+        case .staticIf(let next):
+            try takenIndex(in: next)
         }
-    }
 
-    /// The branch of `otherwise`, what follows a `static if`'s `else`, that the target takes, and those it doesn't.
-    private func branches<Branch>(
-        of otherwise: StaticElse<Branch>?,
-    ) throws(StaticConditionError) -> (taken: Branch?, untaken: [Branch]) {
-        switch otherwise {
-        case nil: (nil, [])
-        case .branch(let branch): (branch, [])
-        case .staticIf(let next): try branches(of: next)
-        }
+        // Count this branch before those after it.
+        return holds ? 0 : otherwise.map { $0 + 1 }
     }
 
     /// Whether the target meets `condition`. Throws the error of its first part that the target can't be tested

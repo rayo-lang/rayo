@@ -118,6 +118,8 @@ public enum IRPrinter {
             "keep_in_use %\(local.index)"
         case .leaveOnOtherTarget(let path):
             text(of: path, in: program)
+        case .forkOnOtherTargets(let fork):
+            text(of: fork, in: program)
         case .drop(let elements, let range):
             "drop \(text(of: elements)) \(range.dumpText)"
         case .destroy(let destruction):
@@ -134,6 +136,21 @@ public enum IRPrinter {
         let start = "leave_on_other_target \(path.range.dumpText)" + (places.isEmpty ? "" : " overwriting \(places)")
         let ending = path.ending.map { [program = copy program] in text(of: $0, in: program) }
         return ([start] + ending + [text(of: path.terminator)]).joined(separator: "; ")
+    }
+
+    /// Where the runs on other targets part, as what each of them does, then where each jump they make and the end of
+    /// their branches go, such as `fork_on_other_targets reading %0; other: return; other: same; return: destroy %2 if
+    /// held @2:9-2:10, return; end: goto bb3`.
+    private static func text(of fork: borrowing OtherTargetFork, in program: borrowing IRModule) -> String {
+        let jumps: [RunJump] = [.return, .break, .continue]
+        let exits = jumps.compactMap { jump in
+            fork.exits[jump].map { [program = copy program] exit in
+                let steps = exit.ending.map { text(of: $0, in: program) } + [text(of: exit.terminator)]
+                return "\(jump): " + steps.joined(separator: ", ")
+            }
+        }
+        let parts = ["fork_on_other_targets \(fork.runs)"] + exits + ["end: goto bb\(fork.end.index)"]
+        return parts.joined(separator: "; ")
     }
 
     /// A destruction, such as `destroy %0 @2:3-2:6`, `destroy %0 if %4 @2:3-2:6` where a flag decides it, `destroy

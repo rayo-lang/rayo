@@ -1,9 +1,8 @@
 import RayoCheckedModule
 import RayoSyntax
 
-/// Finds the values of the locals in scope at a `static if` that a run on another platform may read, in its branch or
-/// after it leaves early, though the branch the target takes doesn't. Such a value counts as used, so a program isn't
-/// refused on one platform for a value that it needs on another.
+/// Finds the values of the locals in scope at a `static if` that a run on another platform hands on, after its own
+/// branch or as it leaves early, though the branch the target takes doesn't.
 struct OtherTargetReads {
     /// What a branch assigns, by the parts of locals that its places stand for, each with how many assignments stand
     /// before its first in the branch.
@@ -21,21 +20,12 @@ struct OtherTargetReads {
     private var names: NameScopes { expressions.names }
     private var types: NamedTypes { expressions.module.declarations.types }
 
-    /// The marks of what other platforms read at `staticIf`, where `taken` is the branch the target takes, or nil where
-    /// it takes none, and `untaken` are the others: the locals they read, in the order the body declares them, then
-    /// each way that one of their runs leaves early.
-    func marks(at staticIf: StaticIf<Block>, taken: Block?, untaken: [Block]) -> [CheckedStmt] {
-        // Find the locals that the other branches read, and those whose values go on past them.
-        let kept = taken.map { localsKept(assignedBy: $0, in: staticIf) } ?? []
-        let finder = OtherTargetRunsFinder(expressions: expressions)
-        let locals = untaken.reduce(into: kept) { $0.formUnion(finder.localsRead(in: $1)) }.sorted()
-
-        // Mark them, where there are any, and each exit. A `break` or a `continue` outside every loop is a mistake on
-        // the platform that compiles it, and goes nowhere.
-        let reads = locals.isEmpty ? [] : [CheckedStmt.otherTargetReads(locals)]
-        let exits = untaken.flatMap { BranchUses(of: $0).exits }
+    /// Each way that a run of a branch of `untaken`, those that the target doesn't take, leaves it early.
+    func exits(from untaken: [Block]) -> [OtherTargetExit] {
+        // A `break` or a `continue` outside every loop is a mistake on the platform that compiles it, and goes nowhere.
+        untaken.flatMap { BranchUses(of: $0).exits }
             .filter { $0.jump == .return || expressions.jumps.loops > 0 }
-        return reads + exits.map { .otherTargetExit(checked($0)) }
+            .map { checked($0) }
     }
 
     /// `exit`, with the parts of locals that its assignments' places stand for.
@@ -59,10 +49,11 @@ struct OtherTargetReads {
     /// The locals of which `taken`, the branch of `staticIf` the target takes, assigns a part whose value from before
     /// the `static if` some other platform's run may read: one that goes on past its branch, or the lack of one,
     /// with the value, or one whose branch destroys the value where a `deinit` reads it.
-    private func localsKept(assignedBy taken: Block, in staticIf: StaticIf<Block>) -> Set<LocalID> {
+    func localsKept(assignedBy taken: Block, in staticIf: StaticIf<Block>) -> Set<LocalID> {
         // Find what each other platform assigns, nothing where it takes no branch.
-        let assignedElsewhere = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
-            branch.map { assignments(in: $0) } ?? Assignments()
+        let assignedElsewhere = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { other in
+            // A platform that parts from the target nowhere here takes the same branch.
+            (other.map(\.branch) ?? taken).map { assignments(in: $0) } ?? Assignments()
         }
 
         // Keep the local of each part that one of them doesn't replace unread.

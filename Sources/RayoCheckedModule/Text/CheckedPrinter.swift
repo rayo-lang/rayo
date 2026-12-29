@@ -110,8 +110,9 @@ public struct CheckedPrinter: ~Copyable {
         case .scope(let statements):
             line("scope", depth)
             write(statements, depth: depth + 1)
-        case .otherTargetReads(let locals):
-            line((["other-target-reads"] + locals.map { "%\($0.index)" }).joined(separator: " "), depth)
+        case .staticIf(let taken, let elsewhere):
+            line("static-if \(elsewhere)", depth)
+            write(taken, depth: depth + 1)
         case .otherTargetExit(let exit):
             line(text(of: exit), depth)
         case .breakStmt:

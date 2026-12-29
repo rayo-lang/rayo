@@ -36,6 +36,11 @@ extension Statement {
         // The path is no part of what this target runs.
         case .leaveOnOtherTarget:
             break
+        // What the other runs do is no part of what this target runs, but what they read stays in use until here.
+        case .forkOnOtherTargets(let fork):
+            for local in fork.runs.readLocals {
+                visit(.keepInUse(local))
+            }
         // A drop finds the elements left, and takes what the array still holds.
         case .drop(let elements, let range):
             elements.next.forEachFindingRead(at: range, visit)

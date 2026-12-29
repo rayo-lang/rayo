@@ -34,11 +34,11 @@ private extension CheckedStmt {
             body.forEach { $0.walk(&visitor) }
         case .forStmt(let loop):
             loop.walk(&visitor)
-        case .scope(let statements):
+        case .scope(let statements),
+            .staticIf(let statements, _):
             statements.forEach { $0.walk(&visitor) }
         case .returnStmt(nil),
             .binding(_, _, nil),
-            .otherTargetReads,
             .otherTargetExit,
             .breakStmt,
             .continueStmt:

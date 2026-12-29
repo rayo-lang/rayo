@@ -209,8 +209,8 @@ struct BodyChecker {
 
     /// Checks the branch of `staticIf` that the target takes, whose statements run where it stands, in a scope of their
     /// own. The other branches aren't checked, so they may name what only another target declares, but what they do
-    /// with the locals in scope counts where the `static if` stands. Gives the marks of those uses, then the scope of
-    /// the branch taken, where there is one.
+    /// with the locals in scope counts where the `static if` stands. Gives no statement where no platform takes a
+    /// branch and no branch reads a local.
     private func checkStaticIf(_ staticIf: borrowing StaticIf<Block>) -> [CheckedStmt?] {
         // A condition that failed leaves the body without a meaning, since any branch may have been the one to run.
         guard let branches = expressions.module.target.branches(of: staticIf, reporting: errors) else {
@@ -218,12 +218,15 @@ struct BodyChecker {
             return [nil]
         }
 
-        // Find what only another target reads, before the taken branch declares its own locals.
-        let reads = OtherTargetReads(expressions: expressions)
-            .marks(at: staticIf, taken: branches.taken, untaken: branches.untaken)
+        // Find what the runs on other targets do, before the taken branch declares its own locals.
+        let elsewhere = OtherTargetRunsFinder(expressions: expressions)
+            .runs(at: staticIf, taken: branches.taken, untaken: branches.untaken)
+        let exits = OtherTargetReads(expressions: expressions).exits(from: branches.untaken)
+        let taken = branches.taken.map { check($0) }
 
-        // Count those reads first, since another platform's run reaches them in place of the branch taken, then run it.
-        return reads + (branches.taken.map { [.scope(check($0))] } ?? [])
+        // The branch runs as a scope, beside what they do in its place.
+        let run = elsewhere.map { .staticIf(taken: taken ?? [], elsewhere: $0) } ?? taken.map(CheckedStmt.scope)
+        return exits.map { .otherTargetExit($0) } + (run.map { [$0] } ?? [])
     }
 
     private func checkWhile(_ condition: Expr, body: Block) -> CheckedStmt? {

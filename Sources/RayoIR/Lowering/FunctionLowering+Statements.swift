@@ -58,11 +58,9 @@ extension FunctionLowering {
         case .scope(let statements):
             lowerBlock(statements)
 
-        // Another target's reads keep each local in use, and do nothing when they run.
-        case .otherTargetReads(let locals):
-            for local in locals {
-                builder.emit(.keepInUse(local))
-            }
+        // So do those of the branch that a `static if` takes, where the runs on other targets part from this one.
+        case .staticIf(let taken, let elsewhere):
+            lowerStaticIf(taking: taken, elsewhere: elsewhere)
 
         // Another target's run that leaves here does nothing on this one either.
         case .otherTargetExit(let exit):
@@ -121,6 +119,50 @@ extension FunctionLowering {
         let left = Operand.read(place, at: target.range)
         let result = Rvalue.binary(.arithmetic(op), left, right)
         builder.emit(result, into: Destination(place, at: target.range), range: target.range)
+    }
+
+    /// Lowers a `static if` as the statements of the branch taken, `taken`, after a mark of what `runs` says that the
+    /// runs on other targets do in their place.
+    private mutating func lowerStaticIf(
+        taking taken: borrowing [CheckedStmt],
+        elsewhere runs: consuming OtherTargetRuns,
+    ) {
+        // Mark where those runs part from this one, and where each of them goes on.
+        let end = builder.newBlock()
+        let exits = exits(of: runs)
+        builder.emit(.forkOnOtherTargets(OtherTargetFork(runs: runs, exits: exits, end: end)))
+
+        // Lower the branch, and go on where they meet again.
+        lowerBlock(taken)
+        builder.end(with: .goto(end), continuingIn: end)
+    }
+
+    /// What each jump that one of `runs` makes out of its branch does from here, as a jump of its kind here would.
+    private func exits(of runs: borrowing OtherTargetRuns) -> [RunJump: OtherTargetFork.Exit] {
+        var exits: [RunJump: OtherTargetFork.Exit] = [:]
+        for jump in runs.jumpsOut {
+            // Find the scopes that the jump leaves. A `break` or a `continue` outside every loop is a mistake on the
+            // target that compiles it, and goes nowhere.
+            guard let (scopeCount, terminator) = destination(of: jump) else {
+                continue
+            }
+            let ending = statementsEndingHeldValues(downTo: scopeCount)
+            exits[jump] = OtherTargetFork.Exit(ending: ending, terminator: terminator)
+        }
+        return exits
+    }
+
+    /// How many scopes stay open where a run leaves by `jump` from here, and where it goes on, or nil for a jump that
+    /// has no loop to leave.
+    private func destination(of jump: borrowing RunJump) -> (scopeCount: Int, terminator: Terminator)? {
+        switch jump {
+        case .return:
+            (0, .return(nil))
+        case .break:
+            loops.last.map { ($0.exit.scopeCount, .goto($0.exit.block)) }
+        case .continue:
+            loops.last.map { ($0.next.scopeCount, .goto($0.next.block)) }
+        }
     }
 
     /// The path that a run on another target takes from here as it leaves by `exit`, to where a jump of its kind goes.

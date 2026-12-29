@@ -1,7 +1,8 @@
 import RayoCheckedModule
 import RayoSyntax
 
-/// Finds what the runs on other platforms do at a `static if` with the locals in scope there.
+/// Finds what the runs on other platforms do at a `static if` with the locals in scope there. A value that one of them
+/// reads counts as used, so a program isn't refused on one platform for a value that it needs on another.
 struct OtherTargetRunsFinder {
     /// What lies where the way to a place leaves the local it starts from.
     private enum WayEnd {
@@ -18,8 +19,28 @@ struct OtherTargetRunsFinder {
     private var names: NameScopes { expressions.names }
     private var types: NamedTypes { expressions.module.declarations.types }
 
+    /// What the runs on the other platforms do at `staticIf`, where `taken` is the branch that the target takes, or nil
+    /// where it takes none, and `untaken` are the others. Gives nil where those runs do as the target's does and need
+    /// no local's value there.
+    func runs(at staticIf: StaticIf<Block>, taken: Block?, untaken: [Block]) -> OtherTargetRuns? {
+        // Find the locals that some branch reads, whether or not a platform takes it, and those whose values go on.
+        let read = untaken.flatMap { localsRead(in: $0) }
+        let keeping = OtherTargetReads(expressions: expressions)
+        let kept = taken.map { keeping.localsKept(assignedBy: $0, in: staticIf) } ?? []
+        let readLocals = kept.union(read).sorted()
+
+        // Follow a run on each other platform through the branch that it takes, or past them all.
+        let runs = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { other in
+            other.map { other in other.branch.map { steps(of: NameUses(of: $0, on: other.target)) } ?? [] }
+        }
+        guard !readLocals.isEmpty || runs.contains(where: { $0 != nil }) else {
+            return nil
+        }
+        return OtherTargetRuns(reading: readLocals, taking: runs)
+    }
+
     /// The locals that some run through `branch` may read, whole or in part.
-    func localsRead(in branch: borrowing Block) -> Set<LocalID> {
+    private func localsRead(in branch: borrowing Block) -> Set<LocalID> {
         var locals: Set<LocalID> = []
         RunStep.forEachUse(in: steps(of: NameUses(of: branch))) { step in
             if case .read(let place, _) = step {

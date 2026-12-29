@@ -30,6 +30,8 @@ struct NamedPlace: Equatable {
 struct NameUses {
     /// The steps that a run may take through the code, in order.
     private(set) var steps: [RunStep<NamedPlace>] = []
+    /// The target whose runs the steps are of, or nil for a run on any target.
+    private let target: Target?
 
     /// The names that the code uses.
     var names: Set<String> {
@@ -48,11 +50,14 @@ struct NameUses {
         return names
     }
 
-    init(of branch: borrowing Block) {
+    /// What `branch` does where it runs on `target`, or on any target where that is nil.
+    init(of branch: borrowing Block, on target: consuming Target? = nil) {
+        self.target = target
         add(copy branch, hiding: [])
     }
 
     init(of condition: borrowing Expr) {
+        target = nil
         add(copy condition, hiding: [])
     }
 
@@ -106,10 +111,8 @@ private extension NameUses {
                 steps.append(assignment == .assign ? .assign(place, at: range) : .read(place, at: range))
             }
 
-        // Which branch runs is the target's to say. The conditions read the target, and never a local.
         case .staticIf(let staticIf):
-            let ways = staticIf.branches.map { branch in gathering { $0.add(branch, hiding: hidden) } }
-            steps.append(.choice(ways + [[]]))
+            addTaken(staticIf, hiding: hidden)
         case .forStmt(let loop):
             add(loop, hiding: hidden)
         case .whileStmt(let condition, let body):
@@ -132,6 +135,19 @@ private extension NameUses {
             for child in statement.children {
                 add(child, hiding: hidden)
             }
+        }
+    }
+
+    /// Adds what the branch of `staticIf` that the target takes does, or any branch where no target is given or a
+    /// condition can't be tested. The conditions read the target, and never a local.
+    mutating func addTaken(_ staticIf: StaticIf<Block>, hiding hidden: Set<String>) {
+        guard let target, let branches = try? target.branches(of: staticIf) else {
+            let ways = staticIf.branches.map { branch in gathering { $0.add(branch, hiding: hidden) } }
+            steps.append(.choice(ways + [[]]))
+            return
+        }
+        if let taken = branches.taken {
+            add(taken, hiding: hidden)
         }
     }
 

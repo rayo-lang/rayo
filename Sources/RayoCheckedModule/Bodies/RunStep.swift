@@ -35,6 +35,29 @@ public enum RunStep<Place: Equatable & Sendable>: Equatable, Sendable {
             }
         }
     }
+
+    /// Adds to `jumps` each jump by which a run may leave `steps`, which leaves out those of the loops among them.
+    static func addJumps(outOf steps: borrowing [RunStep], to jumps: inout Set<RunJump>) {
+        for step in copy steps {
+            switch step {
+            case .read,
+                .assign:
+                break
+            case .choice(let ways):
+                for way in ways {
+                    addJumps(outOf: way, to: &jumps)
+                }
+            // A `return` alone leaves the loop's body for the code around the loop.
+            case .loop(let test, _, let body):
+                addJumps(outOf: test, to: &jumps)
+                var inside: Set<RunJump> = []
+                addJumps(outOf: body, to: &inside)
+                jumps.formUnion(inside.intersection([.return]))
+            case .jump(let jump):
+                jumps.insert(jump)
+            }
+        }
+    }
 }
 
 /// A statement that ends a run's way through the code after it.
