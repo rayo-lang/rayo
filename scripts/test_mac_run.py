@@ -114,7 +114,7 @@ class MacRunTests(unittest.TestCase):
         # GitHub's main is the package's first commit, and the change is on a branch from it.
         os.mkdir(self.repository)
         self.git('init', '-q', '-b', 'main')
-        self.write('.gitignore', '.build/\n')
+        self.write('.gitignore', '.build/\n__pycache__/\n')
         self.write('.github/workflows/ci.yml', 'env:\n  SWIFT_RELEASE: "6.4"\n')
         for path in ['Package.swift', 'README.md', 'Sources/Syntax/Lexer.swift', 'Sources/Sema/Checker.swift',
                      'Tests/SemaTests/CheckerTests.swift']:
