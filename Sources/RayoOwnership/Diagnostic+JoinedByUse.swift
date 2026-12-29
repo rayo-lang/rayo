@@ -2,15 +2,15 @@ import RayoDiagnostics
 import RayoSource
 
 extension Sequence<Diagnostic> {
-    /// The errors in their order, with those that one use in the source gets on several paths joined into the first of
-    /// them. Lowering may write a use out once for each path, as a match that consumes its subject moves it in each
-    /// arm. A joined error has the notes of them all, in the order of the source, since each path may give another
-    /// reason for it.
+    /// The errors in their order, with those that one use or assignment in the source gets on several paths joined into
+    /// the first of them. Lowering may write either out once for each path: a match that consumes its subject moves it
+    /// in each arm, and a `ref let` is given its place in each branch. A joined error has the notes of them all, in the
+    /// order of the source, since each path may give another reason for it.
     func joinedByUse() -> [Diagnostic] {
         var joined: [Diagnostic] = []
         var indices: [ReportedUse: Int] = [:]
         for error in self {
-            // Keep the first error of each use.
+            // Keep the first error of each use or assignment.
             let use = ReportedUse(code: error.code, range: error.range)
             guard let index = indices[use] else {
                 indices[use] = joined.count
@@ -30,7 +30,8 @@ extension Sequence<Diagnostic> {
     }
 }
 
-/// What tells the errors of one use from those of any other: what each says, and where the source writes the use.
+/// What tells the errors of one use or assignment from those of any other: what each says, and where the source writes
+/// it.
 private struct ReportedUse: Hashable {
     let code: ErrorCode
     let range: SourceLocation?
