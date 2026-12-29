@@ -1,3 +1,4 @@
+import RayoDiagnostics
 import RayoSema
 import Testing
 
@@ -60,6 +61,52 @@ struct StaticIfExitTests {
             }
             """)
         #expect(errors(source, for: target) == [.unreadValue(name: "x")])
+    }
+
+    // No code reads the value where the jump goes, on any platform.
+    @Test(arguments: otherTargets, ["break", "continue", "if c { break }", "if c { continue }"])
+    func `a value that no code reads after a loop's pass is never read where a branch leaves the pass`(
+        target: Target,
+        jump: String,
+    ) {
+        let source = """
+            func run(_ unused: Int, _ c: Bool) {
+                let x = 1
+                var n = 0
+                while c {
+                    n = 1
+                    static if target.platform == .windows { \(jump) }
+                    n = 2
+                    print(n)
+                }
+            }
+            func main() { run(1, true) }
+            """
+        let unread = [ErrorCode.unreadParameter(drop: DropStatement(.bare, dropping: "unused"))]
+            + ["x", "n", "n"].map { .unreadValue(name: $0) }
+        #expect(errors(source, for: target) == unread)
+    }
+
+    // A `break` goes on to the code after the loop, and a `continue` to the next pass, which reads nothing of `n`.
+    @Test(arguments: otherTargets)
+    func `a value is read where the code that a branch's jump goes to reads it`(target: Target) {
+        for (jump, unread) in [("break", []), ("continue", [ErrorCode.unreadValue(name: "n")])] {
+            let source = """
+                func run() {
+                    var n = 0
+                    print(n)
+                    while true {
+                        n = 1
+                        static if target.platform == .windows { \(jump) }
+                        n = 2
+                        print(n)
+                    }
+                    print(n)
+                }
+                func main() { run() }
+                """
+            #expect(errors(source, for: target) == unread, "'\(jump)'")
+        }
     }
 
     // The 1 goes on to no code on any platform, though one of them leaves the 'static if' early.

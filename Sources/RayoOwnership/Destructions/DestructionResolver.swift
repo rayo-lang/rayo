@@ -242,8 +242,7 @@ private extension Effect {
             .use,
             .end,
             .exit,
-            .keepInUse,
-            .leaveOnOtherTarget:
+            .keepInUse:
             false
         }
     }

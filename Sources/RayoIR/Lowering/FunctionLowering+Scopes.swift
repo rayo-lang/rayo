@@ -164,23 +164,30 @@ extension FunctionLowering {
         }
     }
 
-    /// Reads `place`, the subject of a match or a loop, and drops what it reads. The subject must then hold a value,
-    /// and a borrow of it lasts until here.
-    mutating func keepAlive(_ place: consuming Place, at range: consuming SourceLocation) {
-        builder.emit(.operand(.read(consume place, at: range)), into: nil, range: range)
+    /// The statement that reads `place`, the subject of a match or a loop, and drops what it reads. The subject must
+    /// then hold a value, and a borrow of it lasts until there.
+    func keepingAlive(_ place: consuming Place, at range: consuming SourceLocation) -> Statement {
+        .compute(destination: nil, value: .operand(.read(place, at: copy range)), range: range)
     }
 
     /// Ends what every scope but the first `count` holds, the last held first, where a path leaves those scopes.
     mutating func endHeldValues(downTo count: consuming Int) {
-        for held in scopes.dropFirst(count).reversed().flatMap({ $0.held.reversed() }) {
+        for statement in statementsEndingHeldValues(downTo: count) {
+            builder.emit(statement)
+        }
+    }
+
+    /// The statements that end what every scope but the first `count` holds, the last held first.
+    func statementsEndingHeldValues(downTo count: consuming Int) -> [Statement] {
+        scopes.dropFirst(count).reversed().flatMap { $0.held.reversed() }.map { held in
             switch held {
             // A place is borrowed until here, and the borrows of its parts have ended by then.
             case .place(let place, let range):
-                keepAlive(place, at: range)
+                keepingAlive(place, at: range)
             case .remaining(let elements, let range):
-                builder.emit(.drop(elements, at: range))
+                .drop(elements, at: range)
             case .owned(let destruction):
-                builder.emit(.destroy(destruction))
+                .destroy(destruction)
             }
         }
     }

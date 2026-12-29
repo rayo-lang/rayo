@@ -23,8 +23,8 @@ func "main.change(_: mutable &Int, _: Bool)"(_: mutable &Int, _: Bool) -> Void {
     bind %3 @5:13-5:14
       integer 3: Int @5:17-5:18
     other-target-reads %1
-    other-target-exit pass handing-on %0 %1 %2
-    other-target-exit function overwriting %2.1 handing-on %0
+    other-target-exit break @7:20-7:25
+    other-target-exit return @9:13-9:19 overwriting %2.1
     expression
       call "std.print(_: Int)": Void @11:9-11:17
         value copied: Int @11:15-11:16

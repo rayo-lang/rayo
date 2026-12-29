@@ -31,9 +31,9 @@ struct OtherTargetReads {
         let locals = localsRead(by: uses).union(kept).sorted()
 
         // Mark them, where there are any, and each exit. A `break` or a `continue` outside every loop is a mistake on
-        // the platform that compiles it, and leaves nothing.
+        // the platform that compiles it, and goes nowhere.
         let reads = locals.isEmpty ? [] : [CheckedStmt.otherTargetReads(locals)]
-        let exits = uses.flatMap(\.exits).filter { $0.scope == .function || expressions.jumps.localsBeforeLoop != nil }
+        let exits = uses.flatMap(\.exits).filter { $0.jump == .return || expressions.jumps.loops > 0 }
         return reads + exits.map { .otherTargetExit(checked($0)) }
     }
 
@@ -46,15 +46,13 @@ struct OtherTargetReads {
         }
     }
 
-    /// `exit`, with the parts of locals that its assignments' places stand for, and the locals in scope whose values
-    /// outlive it.
+    /// `exit`, with the parts of locals that its assignments' places stand for.
     private func checked(_ exit: BranchUses.Exit) -> OtherTargetExit {
         // Leave out a place that lies in no local, or in a field that its struct lacks.
         let overwritten = exit.overwritten.sorted { $0.value < $1.value }.compactMap { place, _ in
             localPart(at: place).flatMap { checked($0) }
         }
-        let handedOn = names.localsInScope.filter { outlives(exit.scope, $0) }
-        return OtherTargetExit(from: exit.scope, overwriting: overwritten, handingOn: handedOn)
+        return OtherTargetExit(exit.jump, overwriting: overwritten, at: exit.range)
     }
 
     /// `part`, with its fields found in their structs, or nil where a struct lacks one.
@@ -64,25 +62,6 @@ struct OtherTargetReads {
             return nil
         }
         return OtherTargetExit.Part(of: part.local, at: fields.map(\.index))
-    }
-
-    /// Whether code that runs after a run leaves `scope` may read a value that `local`, or the place it names, holds
-    /// then.
-    private func outlives(_ scope: OtherTargetExit.Scope, _ local: LocalID) -> Bool {
-        // A local that names a place leaves the value there to whatever owns it. No code assigns through a shared
-        // reference, so one leaves no value that the code before the exit gave the place.
-        let kind = names[local].kind
-        guard kind.ownsValue else {
-            return !kind.holdsSharedReference
-        }
-
-        // A pass leaves the locals declared before its loop to the next pass and to the code after the loop.
-        switch scope {
-        case .function:
-            return false
-        case .pass:
-            return local.index < expressions.jumps.localsBeforeLoop ?? 0
-        }
     }
 
     /// The locals of which `taken`, the branch of `staticIf` the target takes, assigns a part whose value from before

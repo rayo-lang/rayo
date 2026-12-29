@@ -34,8 +34,8 @@ bb2:
   declare %1
   %1 @6:13-6:17 = call "main.Item(n: Int)"(3) @6:20-6:30
   keep_in_use %0
-  leave_on_other_target handing on %0 destroying %1
-  leave_on_other_target overwriting %0.1 destroying %1
+  leave_on_other_target @8:29-8:34; destroy %1 if held @6:13-6:17; goto bb3
+  leave_on_other_target @10:13-10:19 overwriting %0.1; destroy %1 if held @6:13-6:17; return
   _ = call "std.print(_: Int)"(read %1.0 @12:15-12:21) @12:9-12:22
   destroy %1 if held @6:13-6:17
   goto bb1

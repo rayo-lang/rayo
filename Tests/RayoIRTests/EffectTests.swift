@@ -193,17 +193,13 @@ private let statementEffects = [
         effects: ["keep_in_use %0"],
     ),
     StatementEffects(
-        testDescription: "a pass that ends on another target hands on what outlives it, but for what it assigns first",
+        testDescription: "a path that only another target takes does nothing on this one",
         main: """
-            var x = 1
-            while true {
-                static if target.platform == .macOS && target.platform == .linux { x = 2
-                    break } else { _ = x }
-            }
+            let x = 1
+            static if target.platform == .macOS && target.platform == .linux { return } else { _ = x }
             """,
-        block: 2,
         fromEnd: 1,
-        effects: ["leave_on_other_target overwriting %0 handing on %0 destroying "],
+        effects: [],
     ),
     // A loop's first pass is block 1, and the code after the loop block 3.
     StatementEffects(
@@ -299,19 +295,11 @@ private func effectText(_ effect: consuming Effect) -> String {
         "exit"
     case .keepInUse(let local):
         "keep_in_use %\(local.index)"
-    case .leaveOnOtherTarget(let path):
-        "leave_on_other_target overwriting \(placesText(path.overwritten)) "
-            + "handing on \(placesText(path.handedOn)) destroying \(placesText(path.destroyed))"
     case .destroy(let place):
         "destroy \(placeText(place))"
     case .displace(let place, let temporary):
         "displace \(placeText(place)) into %\(temporary.index)"
     }
-}
-
-/// Each of `places` as `placeText(_:)` writes it, with commas between them.
-private func placesText(_ places: borrowing [Place]) -> String {
-    places.map { placeText($0) }.joined(separator: ", ")
 }
 
 /// `place` as the IR's text writes it, such as `%1.0[%4]`, or `*%2.1` at the address `%2` holds.

@@ -66,7 +66,7 @@ extension FunctionLowering {
 
         // Another target's run that leaves here does nothing on this one either.
         case .otherTargetExit(let exit):
-            lowerOtherTargetExit(exit)
+            builder.emit(.leaveOnOtherTarget(path(leavingBy: exit)))
 
         // A `break` goes to the innermost loop's exit.
         case .breakStmt:
@@ -123,33 +123,28 @@ extension FunctionLowering {
         builder.emit(result, into: Destination(place, at: target.range), range: target.range)
     }
 
-    /// Marks what a run on another target that leaves by `exit` does to the values it finds here, where it does
-    /// anything.
-    private mutating func lowerOtherTargetExit(_ exit: borrowing OtherTargetExit) {
-        // Leaving a scope destroys what it owns, and so does leaving each one inside it.
-        let scopeCount = switch exit.scope {
-        case .function:
-            0
-        case .pass:
-            innermostLoop.exit.scopeCount
+    /// The path that a run on another target takes from here as it leaves by `exit`, to where a jump of its kind goes.
+    private func path(leavingBy exit: borrowing OtherTargetExit) -> OtherTargetPath {
+        // Find the scopes that the jump leaves.
+        let (scopeCount, terminator): (Int, Terminator) = switch exit.jump {
+        case .return:
+            (0, .return(nil))
+        case .break:
+            (innermostLoop.exit.scopeCount, .goto(innermostLoop.exit.block))
+        case .continue:
+            (innermostLoop.next.scopeCount, .goto(innermostLoop.next.block))
         }
-        let destroyed = scopes.dropFirst(scopeCount).flatMap(\.held).compactMap(\.destroyedPlace)
 
-        // A run that hands nothing on and destroys nothing reads nothing.
-        guard !exit.handedOn.isEmpty || !destroyed.isEmpty else {
-            return
-        }
-        builder.emit(.leaveOnOtherTarget(OtherTargetPath(
-            overwritten: exit.overwritten.map { place(of: $0) },
-            handedOn: exit.handedOn.map { place(of: OtherTargetExit.Part(of: $0, at: [])) },
-            destroyed: destroyed,
-        )))
-    }
-
-    /// The place of `part`, which lies in the place that its local names where that is a reference.
-    private func place(of part: borrowing OtherTargetExit.Part) -> Place {
-        let root: PlaceRoot = builder.isReference(part.local) ? .referent(of: part.local) : .local(part.local)
-        return Place(root: root, steps: part.fields.map { .field($0) })
+        // End them once the run has assigned the places it does, each where its local's name leads.
+        return OtherTargetPath(
+            overwritten: exit.overwritten.map { part in
+                let root: PlaceRoot = builder.isReference(part.local) ? .referent(of: part.local) : .local(part.local)
+                return Place(root: root, steps: part.fields.map { .field($0) })
+            },
+            ending: statementsEndingHeldValues(downTo: scopeCount),
+            terminator: terminator,
+            range: exit.range,
+        )
     }
 
     /// Starts the life of `local`, which the source declares at `range`, and stores `value` in it when there is one.

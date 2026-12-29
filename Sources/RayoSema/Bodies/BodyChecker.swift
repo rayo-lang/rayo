@@ -298,7 +298,7 @@ struct BodyChecker {
     /// Whether a loop encloses the `keyword` statement, reporting it when none does.
     private func isInsideLoop(_ keyword: String, at range: SourceLocation) -> Bool {
         // Inside a loop, `break` and `continue` have a loop to leave or go on with.
-        if jumps.localsBeforeLoop != nil {
+        if jumps.loops > 0 {
             return true
         }
         errors.report(.outsideLoop(keyword: keyword), at: range)

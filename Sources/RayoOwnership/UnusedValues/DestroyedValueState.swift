@@ -43,47 +43,16 @@ struct DestroyedValueState: DataflowState {
         return destroyed.prefix(holder + 1).contains { [place = copy place] in $0.reach(place) }
     }
 
-    /// Makes room for the places destroyed later that `depth` steps lead to.
-    private mutating func track(depth: borrowing Int) {
-        while destroyed.count <= depth {
-            destroyed.append(none)
-        }
-    }
-
-    /// Adds what `path`, a path in the body of `places`, destroys of the values that it finds.
-    private mutating func add(destroyedOn path: borrowing OtherTargetPath, in places: borrowing PlaceTypes) {
-        // Go back from the end of the path, where it destroys what its scopes hold.
-        var destroyedOnPath: [Int: BranchReads] = [:]
-        for place in path.destroyed {
-            destroyedOnPath[place.steps.count, default: BranchReads()].addRead(of: place)
-        }
-
-        // A new value is what the path destroys later, and destroys the one before it.
-        for place in path.overwritten.reversed() {
-            for depth in destroyedOnPath.keys {
-                destroyedOnPath[depth]!.assign(place, in: places)
-            }
-            destroyedOnPath[place.steps.count, default: BranchReads()].addRead(of: place)
-        }
-
-        // Add what is left to what the code here destroys.
-        for (depth, reads) in destroyedOnPath {
-            track(depth: depth)
-            destroyed[depth].add(reads)
-        }
-    }
-
     /// Takes the state across `effect`, an effect in the body of `places`.
     mutating func apply(_ effect: consuming Effect, in places: borrowing PlaceTypes) {
         switch effect {
         // The value that a store displaces is destroyed right after it.
         case .destroy(let place),
             .displace(let place, _):
-            track(depth: place.steps.count)
+            while destroyed.count <= place.steps.count {
+                destroyed.append(none)
+            }
             destroyed[place.steps.count].addRead(of: place)
-
-        case .leaveOnOtherTarget(let path):
-            add(destroyedOn: path, in: places)
 
         case .store(let destination):
             for depth in destroyed.indices {

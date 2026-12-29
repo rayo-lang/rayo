@@ -40,7 +40,7 @@ struct StatementLoweringTests {
         try expectLowering(ofMain: body, toMatch: "other-target-reads", seeing: standInPrelude)
     }
 
-    @Test func `a 'static if' marks what each exit of its untaken branches overwrites, hands on and destroys`() throws {
+    @Test func `a 'static if' marks the path that each exit of its untaken branches takes`() throws {
         // No target meets the condition, so the snapshot is the same on every host.
         let source = """
             struct Item(var n: Int) { deinit {} }

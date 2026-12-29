@@ -1,4 +1,5 @@
 import RayoCheckedModule
+import RayoSource
 import RayoSyntax
 
 /// A place that a `=` assigns, as its syntax names it.
@@ -21,7 +22,9 @@ struct AssignedPlace: Hashable {
 struct BranchUses {
     /// A place in the branch where a run leaves it before its end.
     struct Exit {
-        let scope: OtherTargetExit.Scope
+        let jump: OtherTargetExit.Jump
+        /// Where the source writes the jump.
+        let range: SourceLocation
         /// The places that a `=` assigns whole on every run that comes to the exit, as `overwritten` holds them.
         let overwritten: [AssignedPlace: Int]
     }
@@ -43,8 +46,8 @@ struct BranchUses {
     /// The places around the branch that a `=` in it assigns, on some run through it, each with how many assignments
     /// stand before its first in the branch.
     private(set) var assigned: [AssignedPlace: Int] = [:]
-    /// Where runs leave the branch before its end. An exit is left out where an earlier one of the same scope hands
-    /// on all that it does.
+    /// Where runs leave the branch before its end. An exit is left out where an earlier one that jumps to the same code
+    /// hands on all that it does.
     private(set) var exits: [Exit] = []
 
     /// The places around the branch that a `=` assigns whole on every run that comes to its end, each with how many
@@ -150,11 +153,14 @@ struct BranchUses {
             if let value {
                 add(value, hiding: hidden)
             }
-            addExit(from: .function)
-        case .breakStmt,
-            .continueStmt:
+            addExit(by: .return, at: statement.location)
+        case .breakStmt:
             if ownLoopDepth == 0 {
-                addExit(from: .pass)
+                addExit(by: .break, at: statement.location)
+            }
+        case .continueStmt:
+            if ownLoopDepth == 0 {
+                addExit(by: .continue, at: statement.location)
             }
 
         default:
@@ -176,15 +182,15 @@ struct BranchUses {
         assignmentCount += 1
     }
 
-    /// Adds a statement that leaves `scope`, and the branch with it.
-    private mutating func addExit(from scope: OtherTargetExit.Scope) {
+    /// Adds `jump`, which the source writes at `range` and which leaves the branch.
+    private mutating func addExit(by jump: OtherTargetExit.Jump, at range: SourceLocation) {
         // An earlier exit hands on all that this one does where each assignment on its way is on the way here too.
         let overwritten = path.overwritten
         let isCovered = path.hasLeft || exits.contains { earlier in
-            earlier.scope == scope && earlier.overwritten.allSatisfy { overwritten[$0.key] == $0.value }
+            earlier.jump == jump && earlier.overwritten.allSatisfy { overwritten[$0.key] == $0.value }
         }
         if !isCovered {
-            exits.append(Exit(scope: scope, overwritten: overwritten))
+            exits.append(Exit(jump: jump, range: range, overwritten: overwritten))
         }
 
         // No run comes to the code after.

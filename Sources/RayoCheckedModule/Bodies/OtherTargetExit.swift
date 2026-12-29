@@ -1,12 +1,12 @@
-/// A place where a run on another target leaves early, in a branch that only that target compiles, and which values
-/// from before the branch it leaves for later code there.
+import RayoSource
+
+/// A jump that a run on another target makes out of a branch that only that target compiles.
 public struct OtherTargetExit: Sendable {
-    /// What the run leaves, and the branch with it.
-    public enum Scope: Sendable {
-        /// The function, by a `return`.
-        case function
-        /// The pass of the innermost loop around the branch, by a `break` or a `continue`.
-        case pass
+    /// The statement that makes the jump, which goes where one of its kind here would.
+    public enum Jump: Sendable {
+        case `return`
+        case `break`
+        case `continue`
     }
 
     /// A local, or the part of one that a path of fields leads to.
@@ -22,20 +22,15 @@ public struct OtherTargetExit: Sendable {
         }
     }
 
-    public let scope: Scope
-    /// The parts that every run which leaves here gives a new value first, in the order it does.
+    public let jump: Jump
+    /// The parts that every run which makes the jump gives a new value first, in the order it does.
     public let overwritten: [Part]
-    /// The locals whose values, or whose places' values where they name one, outlive the scope. Any other local ends
-    /// with it.
-    public let handedOn: [LocalID]
+    /// Where the source writes the jump.
+    public let range: SourceLocation
 
-    public init(
-        from scope: consuming Scope,
-        overwriting overwritten: consuming [Part],
-        handingOn handedOn: consuming [LocalID],
-    ) {
-        self.scope = scope
+    public init(_ jump: consuming Jump, overwriting overwritten: consuming [Part], at range: consuming SourceLocation) {
+        self.jump = jump
         self.overwritten = overwritten
-        self.handedOn = handedOn
+        self.range = range
     }
 }

@@ -71,7 +71,7 @@ struct LiveReads: Equatable {
         change(place.root) { [place = copy place] in $0.addRead(of: place) }
     }
 
-    /// Adds `reads`, those that the code on some path from here makes.
+    /// Adds `reads`, those of the place that one branch gave a reference.
     mutating func add(_ reads: borrowing BranchReads) {
         for (root, added) in reads.byRoot {
             // Reads that later code makes already leave the state sharing all it shares.
@@ -147,8 +147,7 @@ struct LiveReads: Equatable {
     }
 }
 
-/// Reads that some code makes later on one path alone: of the place that one branch gave a reference, or on a path that
-/// only another target takes. They start from few roots.
+/// Reads that some code makes later of the place that one branch gave a reference. They start from few roots.
 struct BranchReads: Equatable {
     /// The reads from each root, and none for a root left out.
     private(set) var byRoot: [PlaceRoot: RootReads] = [:]

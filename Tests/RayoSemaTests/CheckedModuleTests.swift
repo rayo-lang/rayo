@@ -310,7 +310,7 @@ struct CheckedModuleTests {
         try expectChecking(of: source, toMatch: "static-if", seeing: standInPrelude)
     }
 
-    @Test func `a 'static if' marks each exit of its untaken branches, with what outlives it`() throws {
+    @Test func `a 'static if' marks each exit of its untaken branches, with what it overwrites`() throws {
         // No target meets the condition, so the snapshot is the same on every host.
         let source = """
             struct Pair(var a: Int, var b: Int)

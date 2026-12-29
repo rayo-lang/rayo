@@ -117,7 +117,7 @@ public enum IRPrinter {
         case .keepInUse(let local):
             "keep_in_use %\(local.index)"
         case .leaveOnOtherTarget(let path):
-            text(of: path)
+            text(of: path, in: program)
         case .drop(let elements, let range):
             "drop \(text(of: elements)) \(range.dumpText)"
         case .destroy(let destruction):
@@ -127,14 +127,13 @@ public enum IRPrinter {
         }
     }
 
-    /// What a run on another target does as it leaves, such as `leave_on_other_target overwriting %0.1 handing on %0,
-    /// %2 destroying %3`, with each part only where it has places.
-    private static func text(of path: borrowing OtherTargetPath) -> String {
-        let parts = [("overwriting", path.overwritten), ("handing on", path.handedOn), ("destroying", path.destroyed)]
-        let written = parts.filter { !$0.1.isEmpty }.map { word, places in
-            "\(word) \(places.map { text(of: $0) }.joined(separator: ", "))"
-        }
-        return (["leave_on_other_target"] + written).joined(separator: " ")
+    /// The path of a run on another target, as the places it overwrites, then what ends its scopes and where it goes,
+    /// such as `leave_on_other_target @3:5-3:10 overwriting %0.1; destroy %2 if held @2:9-2:10; goto bb3`.
+    private static func text(of path: borrowing OtherTargetPath, in program: borrowing IRModule) -> String {
+        let places = path.overwritten.map { text(of: $0) }.joined(separator: ", ")
+        let start = "leave_on_other_target \(path.range.dumpText)" + (places.isEmpty ? "" : " overwriting \(places)")
+        let ending = path.ending.map { [program = copy program] in text(of: $0, in: program) }
+        return ([start] + ending + [text(of: path.terminator)]).joined(separator: "; ")
     }
 
     /// A destruction, such as `destroy %0 @2:3-2:6`, `destroy %0 if %4 @2:3-2:6` where a flag decides it, `destroy
