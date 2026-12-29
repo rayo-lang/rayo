@@ -226,9 +226,8 @@ struct StructChecker {
             var labels: Set<String> = []
             var payload: [CheckedPayloadValue] = []
             for part in item.payload {
-                // No other value of the payload has its label.
-                if let label = part.label, !labels.insert(label.text).inserted {
-                    errors.report(.alreadyDeclared(name: label.text), at: label.location)
+                // A label that the value has is its own.
+                if let label = part.label, !checkLabel(label, besides: &labels) {
                     hasValidNames = false
                 }
 
@@ -240,6 +239,26 @@ struct StructChecker {
             cases.append(CheckedCase(name: item.name, payload: payload))
         }
         return (.enumeration(cases), hasValidNames)
+    }
+
+    /// Whether `label`, which a value of a payload has, is neither `_` nor one of `labels`, those of the values before
+    /// it, reporting it when it is. Adds the label to `labels`.
+    private func checkLabel(
+        _ label: borrowing Identifier,
+        besides labels: inout Set<String>,
+    ) -> Bool {
+        // A label `_` is reported, and checked no further.
+        guard label.text != "_" else {
+            errors.report(.underscoreCaseLabel, at: label.location)
+            return false
+        }
+
+        // A value before it has the label already.
+        guard labels.insert(label.text).inserted else {
+            errors.report(.alreadyDeclared(name: label.text), at: label.location)
+            return false
+        }
+        return true
     }
 
     /// The type that `written` names for a value of the payload of the case `name`, in the enum `id` where it has an
