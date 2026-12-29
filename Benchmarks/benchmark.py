@@ -78,6 +78,10 @@ PROGRAM_DESCRIPTIONS = [
     '2 N + 6 lines',
     'element-fields-M: a main that stores a value in one field of each of M elements of an array, each a struct of M '
     'fields, then gives the array to a call: M + 9 lines',
+    'branch-elements-M: a main that stores a struct of M fields in the first element of an array in each of M ifs, '
+    'then prints each field of the element at an index that a let holds: 2 M + 12 lines',
+    'element-reads-E: a main that stores a struct in each of E elements of an array, and after each store prints '
+    'another of its E fields of the element at an index that a let holds: 2 E + 12 lines',
     'small-functions-M: a main that prints the result of a call to each of M functions, each summing in a loop: '
     '11 M + 2 lines',
     'call-chain-M: a main that lends a var to the first of M functions, each changing it and lending it on to the '
@@ -298,6 +302,34 @@ def element_fields(count):
             f'struct Record({fields})\n')
 
 
+def indexed_records(count, length, statements):
+    """A `main` that runs `statements` with `records`, an array of `length` structs of `count` fields, and the lets
+    `seed` and `index`. `make` makes another such struct."""
+    fields, values = record_fields(count)
+    return (f'func main() {{\n    let seed = 3\n    let index: UInt = 1\n'
+            f'    var records: [{length} of Record] = .init(repeating: make(seed))\n'
+            f'    print(records[0].field0)\n{statements}}}\n\n'
+            f'func make(_ seed: Int) -> Record {{\n    print(seed)\n    return Record({values})\n}}\n'
+            f'struct Record({fields})\n')
+
+
+def branch_elements(count):
+    """A `main` that stores a struct in an array's first element in each of `count` ifs, then prints each of the
+    `count` fields of the element at an index that a `let` holds, so every store replaces one element of an array whose
+    many parts later code reads in any element."""
+    stores = ''.join(f'    if seed > {n} {{ records[0] = make(seed) }}\n' for n in range(count))
+    reads = ''.join(f'    print(records[index].field{n})\n' for n in range(count))
+    return indexed_records(count, 2, stores + reads)
+
+
+def element_reads(count):
+    """A `main` that stores a struct in each of the `count` elements of an array, and after each store prints another
+    of its `count` fields of the element at an index that a `let` holds, so later code reads different parts of each
+    element. Checking it takes time that grows with the square of `count`."""
+    return indexed_records(count, count, ''.join(
+        f'    records[{n}] = make(seed)\n    print(records[index].field{n})\n' for n in range(count)))
+
+
 def small_functions(count):
     """A `main` that prints the result of a call to each of `count` functions, each of which sums in a loop, so each
     function adds the same small body."""
@@ -467,8 +499,9 @@ def programs(sizes):
     so is a name that a wide declaration binds. A list has 25 failed parameters for each copy, since recovering from one
     costs so little. A sum, a nest and a chain of borrows have a level for every two copies, which keeps them within how
     deep the compiler lets code nest at the default sizes, so a nest of loops and calls has a loop and a call for every
-    four, and a nest of `when`s, each with an arm in it, has a `when`. A nest over arrays has a loop for every eight
-    copies, since checking it takes time and memory that grow with the square of its depth."""
+    four, and a nest of `when`s, each with an arm in it, has a `when`. A nest over arrays has a loop, and a run
+    of reads of an array's elements an element, for every eight copies, since checking either takes time that grows
+    with the square of its length."""
     made = [(f'loops-{size}', loops(size)) for size in sizes]
     made += [(f'ref-let-loops-{size}', ref_let_loops(size)) for size in sizes]
     made += [(f'straight-line-{5 * size}', straight_line(5 * size)) for size in sizes]
@@ -486,6 +519,8 @@ def programs(sizes):
     made += [(f'branch-reads-{size}', branch_reads(size)) for size in sizes]
     made += [(f'stored-fields-{5 * size}', stored_fields(5 * size)) for size in sizes]
     made += [(f'element-fields-{size}', element_fields(size)) for size in sizes]
+    made += [(f'branch-elements-{size}', branch_elements(size)) for size in sizes]
+    made += [(f'element-reads-{size // 8}', element_reads(size // 8)) for size in sizes if size >= 8]
     made += [(f'small-functions-{size}', small_functions(size)) for size in sizes]
     made += [(f'call-chain-{size}', call_chain(size)) for size in sizes]
     made += [(f'lent-returns-{size}', lent_returns(size)) for size in sizes]

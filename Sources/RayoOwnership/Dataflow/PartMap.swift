@@ -54,8 +54,11 @@ extension PlaceStep: PersistentKey {
     }
 
     func order(from other: borrowing PlaceStep) -> KeyOrder {
-        // Most steps lead to fields, whose indices are quick to compare.
+        // Most steps lead to fields and elements, whose indices are quick to compare.
         if case .field(let index) = self, case .field(let otherIndex) = copy other {
+            return index == otherIndex ? .same : index < otherIndex ? .before : .after
+        }
+        if case .element(let index) = self, case .element(let otherIndex) = copy other {
             return index == otherIndex ? .same : index < otherIndex ? .before : .after
         }
         return self == other ? .same : self < other ? .before : .after

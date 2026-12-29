@@ -287,8 +287,7 @@ enum RootReads: Equatable {
 struct PartReads: Equatable {
     /// The reads of places that only fields and indices the IR writes lead to.
     fileprivate(set) var certain = PlaceReads.none
-    /// The reads of places inside an element at an index that a local holds. A store to one element of the array
-    /// leaves them live, since the read may be of another.
+    /// The reads of places inside an element at an index that a local holds, which may be any element.
     private var throughIndexLocals = IndexedReads()
 
     init(certain: consuming PlaceReads = .none) {
@@ -308,7 +307,7 @@ struct PartReads: Equatable {
 
     /// Whether some read already covers the value at `place`.
     func cover(_ place: borrowing Place) -> Bool {
-        place.indexLocals.isEmpty ? certain.cover(place) : throughIndexLocals.cover(place)
+        certain.cover(place) || !place.indexLocals.isEmpty && throughIndexLocals.cover(place)
     }
 
     /// Whether some read may reach the value that a store to `place` leaves there.
@@ -328,6 +327,6 @@ struct PartReads: Equatable {
     /// Leaves what `stored` held before a store to it unread by any code after the store.
     mutating func assign(_ stored: borrowing Place, in places: borrowing PlaceTypes) {
         certain.assign(stored, in: places)
-        throughIndexLocals.assign(stored)
+        throughIndexLocals.assign(stored, in: places)
     }
 }

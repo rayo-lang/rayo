@@ -221,6 +221,15 @@ struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: M
         Self.change(key, under: &root, change)
     }
 
+    /// The first key, in their order, and what the map holds for it.
+    var first: Entry? {
+        var first = root
+        while let before = first?.before {
+            first = before
+        }
+        return first.map { ($0.key, $0.value) }
+    }
+
     /// The first key, in their order, that `isPast` picks, and what the map holds for it. It picks each key that comes
     /// after one it picks.
     func first(where isPast: borrowing (Key) -> Bool) -> Entry? {
@@ -286,18 +295,34 @@ struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: M
         Self.contains(under: root, where: matches)
     }
 
-    /// Combines what two maps hold: `both` combines the values of a key that each holds, and the others give what the
-    /// merged map holds for a key that only one side does, which stays as it is where its side has no rule. Keys the
-    /// two share are kept as they are, so `both(x, x)` must be `x`.
+    /// Combines what two maps hold: `both` combines the values of a key that each holds, or leaves it out with nil,
+    /// and the others give what the merged map holds for a key that only one side does, which stays as it is where its
+    /// side has no rule. Keys the two share are kept as they are, so `both(x, x)` must be `x`.
     func merged(
         with other: borrowing Self,
-        both: borrowing (Value, Value) -> Value,
+        both: borrowing (Value, Value) -> Value?,
         onlyInFirst: borrowing LoneRule? = nil,
         onlyInSecond: borrowing LoneRule? = nil,
     ) -> Self {
         var merged = self
         merged.root = Self.merged(root, other.root, both: both, onlyInFirst: onlyInFirst, onlyInSecond: onlyInSecond)
         return merged
+    }
+
+    /// The keys that both maps hold, each with what `both` gives for its values, or left out where that is nil. The
+    /// work grows with the smaller map, and keys the two share are kept as they are, so `both(x, x)` must be `x`.
+    func common(with other: borrowing Self, both: borrowing (Value, Value) -> Value?) -> Self {
+        var common = self
+        common.root = Self.common(root, other.root, both: both)
+        return common
+    }
+
+    /// The keys that this map holds, but for those that `other` holds the same for. A key for which the two differ has
+    /// what `both` gives for its values, or is left out where that is nil, as it must be where they are equal.
+    func subtracting(_ other: borrowing Self, both: borrowing (Value, Value) -> Value?) -> Self {
+        var rest = self
+        rest.root = Self.without(root, other.root, both: both)
+        return rest
     }
 
     static func == (first: borrowing Self, second: borrowing Self) -> Bool {
@@ -458,7 +483,7 @@ struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: M
     private static func merged(
         _ first: consuming Node?,
         _ second: consuming Node?,
-        both: borrowing (Value, Value) -> Value,
+        both: borrowing (Value, Value) -> Value?,
         onlyInFirst: borrowing LoneRule?,
         onlyInSecond: borrowing LoneRule?,
     ) -> Node? {
@@ -497,7 +522,9 @@ struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: M
         case (let entry?, let other?):
             // The keys on the way to one that differs hold the same on both sides, and combining values may cost more
             // than comparing them.
-            let value = entry.value == other.value ? entry.value : both(entry.value, other.value)
+            guard let value = entry.value == other.value ? entry.value : both(entry.value, other.value) else {
+                return joined(before, after)
+            }
             let merged = entry.with(value, before: before, after: after)
             return merged === entry ? merged : other.with(value, before: before, after: after)
         case (let entry?, nil):
@@ -507,6 +534,63 @@ struct SummarizedMap<Key: PersistentKey, Value: Equatable & Sendable, Summary: M
         case (nil, nil):
             preconditionFailure("the key comes from one of the two trees")
         }
+    }
+
+    /// The tree of the keys under both `first` and `second`, each with what `both` gives for its values.
+    private static func common(
+        _ first: consuming Node?,
+        _ second: consuming Node?,
+        both: borrowing (Value, Value) -> Value?,
+    ) -> Node? {
+        guard first !== second else {
+            return first
+        }
+        guard let first, let second else {
+            return nil
+        }
+
+        // The key of the highest rank tells which of the others come before it.
+        let top = first.key == second.key || first.outranks(second) ? first.key : second.key
+        let inFirst = split(first, around: top)
+        let inSecond = split(second, around: top)
+        let before = common(inFirst.before, inSecond.before, both: both)
+        let after = common(inFirst.after, inSecond.after, both: both)
+        guard let entry = inFirst.entry, let other = inSecond.entry else {
+            return joined(before, after)
+        }
+        let value = entry.value == other.value ? entry.value : both(entry.value, other.value)
+        let common = tree(of: entry, holding: value, before: before, after: after)
+        return common === entry ? common : tree(of: other, holding: value, before: before, after: after)
+    }
+
+    /// The tree of the keys under `first`, but for those under `second`, with what `both` gives for a key under both.
+    private static func without(
+        _ first: consuming Node?,
+        _ second: consuming Node?,
+        both: borrowing (Value, Value) -> Value?,
+    ) -> Node? {
+        guard first !== second, let first else {
+            return nil
+        }
+        guard let second else {
+            return first
+        }
+
+        // The key of the highest rank tells which of the others come before it.
+        let top = first.key == second.key || first.outranks(second) ? first.key : second.key
+        let inFirst = split(first, around: top)
+        let inSecond = split(second, around: top)
+        let before = without(inFirst.before, inSecond.before, both: both)
+        let after = without(inFirst.after, inSecond.after, both: both)
+        guard let entry = inFirst.entry else {
+            return joined(before, after)
+        }
+        let value = if let other = inSecond.entry {
+            both(entry.value, other.value)
+        } else {
+            entry.value
+        }
+        return tree(of: entry, holding: value, before: before, after: after)
     }
 
     /// The tree under `node` with what `rule` gives for each key in place of its value, or as it is without one.

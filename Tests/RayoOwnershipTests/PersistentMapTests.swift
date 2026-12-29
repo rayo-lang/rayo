@@ -2,6 +2,19 @@ import RayoCheckedModule
 @testable import RayoOwnership
 import Testing
 
+/// The largest of a map's values.
+private struct Largest: MapSummary {
+    let value: Int
+
+    init(of value: borrowing Int) {
+        self.value = copy value
+    }
+
+    func joined(with other: borrowing Largest) -> Largest {
+        value < other.value ? copy other : self
+    }
+}
+
 struct PersistentMapTests {
     /// The locals of the given `indices`.
     private func locals(_ indices: some Sequence<Int>) -> [LocalID] {
@@ -86,19 +99,6 @@ struct PersistentMapTests {
     }
 
     @Test func `a map keeps the summary of its values through every change`() {
-        /// The largest value.
-        struct Largest: MapSummary {
-            let value: Int
-
-            init(of value: borrowing Int) {
-                self.value = copy value
-            }
-
-            func joined(with other: borrowing Largest) -> Largest {
-                value < other.value ? copy other : self
-            }
-        }
-
         // Add the values, and change the largest.
         var map = SummarizedMap<LocalID, Int, Largest>()
         #expect(map.summary == nil)
@@ -117,6 +117,33 @@ struct PersistentMapTests {
         #expect(map.summary?.value == 96)
         map.removeAll(after: { $0.index < 50 }, while: { _ in true })
         #expect(map.summary?.value == 49)
+    }
+
+    @Test func `the common keys of two maps are those that both hold and that the rule keeps`() {
+        let even = map(of: stride(from: 0, to: 100, by: 2))
+        let common = even.common(with: map(of: stride(from: 0, to: 100, by: 3))) { first, _ in first }
+        #expect(locals(0..<100).filter { common[$0] != nil } == locals(stride(from: 0, to: 100, by: 6)))
+
+        // The rule sees only the keys whose values differ.
+        var changed = even
+        changed[LocalID(index: 4)] = 1
+        changed[LocalID(index: 6)] = 2
+        let kept = even.common(with: changed) { first, second in second == 1 ? nil : first + second }
+        #expect(kept[LocalID(index: 4)] == nil && kept[LocalID(index: 6)] == 62)
+        #expect(kept.count == even.count - 1)
+    }
+
+    @Test func `a map without the keys of another keeps the rest, and what the rule gives where the two differ`() {
+        let all = map(of: 0..<100)
+        let odd = all.subtracting(map(of: stride(from: 0, to: 100, by: 2))) { _, _ in nil }
+        #expect(locals(0..<100).filter { odd[$0] != nil } == locals(stride(from: 1, to: 100, by: 2)))
+        #expect(all.subtracting(all) { _, _ in nil }.isEmpty)
+        #expect(all.subtracting(PersistentMap()) { _, _ in nil } == all)
+
+        var changed = all
+        changed[LocalID(index: 4)] = 1
+        let rest = all.subtracting(changed) { first, second in first == second ? nil : first - second }
+        #expect(rest.count == 1 && rest[LocalID(index: 4)] == 39)
     }
 
     @Test func `a search picks a key by itself and by what the map holds for it`() {

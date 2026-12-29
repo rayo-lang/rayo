@@ -50,7 +50,12 @@ struct PlaceReads: Equatable, Sendable {
         guard !isWhole, depth < place.steps.count else {
             return isWhole
         }
-        return self[place.steps[depth]].cover(place, enteredAt: depth + 1)
+        let step = place.steps[depth]
+        // An element at an index that a local holds may be one that stores replace.
+        if case .elementAt = step {
+            return false
+        }
+        return self[step].cover(place, enteredAt: depth + 1)
     }
 
     /// Whether some read may reach the value that a store to `stored`, whose first `depth` steps lead to this place,
@@ -65,7 +70,8 @@ struct PlaceReads: Equatable, Sendable {
         let step = stored.steps[depth]
         switch step {
         case .field,
-            .discriminant:
+            .discriminant,
+            .element:
             return self[step].reach(stored, enteredAt: depth + 1)
 
         // Different cases reuse the same bytes, so a read of any part of another case reaches the value.
@@ -78,11 +84,7 @@ struct PlaceReads: Equatable, Sendable {
                 }
             }
 
-        // An element at an index that a local holds may be any element. Where such an index leads to this array, a
-        // read of its other elements counts as one of this element.
-        case .element:
-            return self[step].reach(stored, enteredAt: depth + 1)
-                || readsOtherParts && !stored.prefix(depth).indexLocals.isEmpty
+        // An element at an index that a local holds may be any element.
         case .elementAt:
             return readsOtherParts || parts.contains { $1.reach(stored, enteredAt: depth + 1) }
         }
@@ -180,9 +182,9 @@ private struct SomeReads: MapSummary {
     }
 }
 
-private extension PlaceTypes {
+extension PlaceTypes {
     /// The values that the case `variant` of the enum at `place` holds.
-    func payload(of variant: borrowing EnumCaseID, inEnumAt place: borrowing Place) -> [PayloadValue] {
+    fileprivate func payload(of variant: borrowing EnumCaseID, inEnumAt place: borrowing Place) -> [PayloadValue] {
         guard case .named(.structure(let id)) = type(of: place), case .enumeration(let enumeration) = types[id] else {
             preconditionFailure("only an enum has a payload")
         }

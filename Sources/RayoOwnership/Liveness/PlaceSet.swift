@@ -27,19 +27,17 @@ struct PlaceSet: Equatable, Sendable {
         change(at: steps[depth]) { [steps = copy steps] in $0.insert(steps, enteredAt: depth + 1) }
     }
 
-    /// Takes out the place at `steps`, whose first `depth` lead to this one, and each place inside it.
-    mutating func removeAll(from steps: borrowing [PlaceStep], enteredAt depth: consuming Int = 0) {
+    /// Takes out the place at `steps`, whose first `depth` lead to this one.
+    mutating func remove(_ steps: borrowing [PlaceStep], enteredAt depth: consuming Int = 0) {
         guard depth < steps.count else {
-            self = PlaceSet()
+            holdsPlace = false
             return
         }
-        if parts[steps[depth]] != nil {
-            change(at: steps[depth]) { [steps = copy steps] in $0.removeAll(from: steps, enteredAt: depth + 1) }
-        }
+        change(at: steps[depth]) { [steps = copy steps] in $0.remove(steps, enteredAt: depth + 1) }
     }
 
     /// Makes `change` to the places inside the part that `step` leads to.
-    private mutating func change(at step: borrowing PlaceStep, _ change: borrowing (inout PlaceSet) -> Void) {
+    mutating func change(at step: borrowing PlaceStep, _ change: borrowing (inout PlaceSet) -> Void) {
         var part = parts[copy step] ?? PlaceSet()
         change(&part)
         parts[copy step] = part.isEmpty ? nil : part
@@ -51,5 +49,40 @@ struct PlaceSet: Equatable, Sendable {
         union.holdsPlace = holdsPlace || other.holdsPlace
         union.parts = parts.merged(with: other.parts) { $0.union($1) }
         return union
+    }
+
+    /// The places in both this set and `other`.
+    func intersection(_ other: borrowing PlaceSet) -> PlaceSet {
+        var intersection = self
+        intersection.holdsPlace = holdsPlace && other.holdsPlace
+        intersection.parts = parts.common(with: other.parts) { first, second in
+            let both = first.intersection(second)
+            return both.isEmpty ? nil : both
+        }
+        return intersection
+    }
+
+    /// The places in this set but not in `other`.
+    func subtracting(_ other: borrowing PlaceSet) -> PlaceSet {
+        var rest = self
+        rest.holdsPlace = holdsPlace && !other.holdsPlace
+        rest.parts = parts.subtracting(other.parts) { first, second in
+            let rest = first.subtracting(second)
+            return rest.isEmpty ? nil : rest
+        }
+        return rest
+    }
+
+    /// Where the first place of this set, in the order of steps and with each place before its parts, comes from the
+    /// first of `other`. Neither set is empty.
+    func order(from other: borrowing PlaceSet) -> KeyOrder {
+        if holdsPlace || other.holdsPlace {
+            return holdsPlace && other.holdsPlace ? .same : holdsPlace ? .before : .after
+        }
+        guard let first = parts.first, let second = other.parts.first else {
+            preconditionFailure("only a set that holds a place has a first one")
+        }
+        let order = first.key.order(from: second.key)
+        return order == .same ? first.value.order(from: second.value) : order
     }
 }
