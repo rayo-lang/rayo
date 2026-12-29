@@ -2,7 +2,7 @@ import RayoSyntax
 
 /// The bare names that a guard or an arm's body uses, found from its syntax alone, since a match binds the names of its
 /// patterns before it checks the code. No declaration in the code can take a name that a pattern binds. A name that is
-/// called counts too, though the call finds a function of that name before a local.
+/// only called doesn't count, since no local can be called: the call finds a function or a type.
 struct NameUses {
     private(set) var names: Set<String> = []
     /// The target whose branch of a `static if` the code holds.
@@ -22,12 +22,22 @@ struct NameUses {
     private mutating func add(_ child: borrowing SyntaxChild) {
         switch copy child {
         case .expression(let expr):
-            if let name = expr.unqualifiedName {
-                names.insert(name.text)
-            }
-            expr.children.forEach { add($0) }
+            add(expr)
         case .block(let block):
             block.statements.forEach { add($0) }
+        }
+    }
+
+    /// Adds the names that `expr` uses.
+    private mutating func add(_ expr: borrowing Expr) {
+        switch expr.kind {
+        case .name(.unqualified, let identifier):
+            names.insert(identifier.text)
+        // The arguments are all that a call of a bare name uses.
+        case .call(let callee, let arguments) where callee.unqualifiedName != nil:
+            arguments.forEach { add($0.value) }
+        default:
+            expr.children.forEach { add($0) }
         }
     }
 

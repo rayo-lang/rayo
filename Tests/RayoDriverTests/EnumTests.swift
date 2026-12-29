@@ -207,6 +207,26 @@ struct EnumTests {
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: "1\n-3\n5\n50\n", errors: ""))
     }
 
+    @Test func `an arm calls a function whose name its pattern binds for the guard`() {
+        let source = """
+            enum E { case a(Int), b }
+            func show() -> Bool { true }
+            func f(_ e: &E) {
+                when &e {
+                    .a(show) where show > 0 { if show() { print(1) } }
+                    else { print(0) }
+                }
+            }
+            func main() {
+                let read = E.a(3)
+                let refused = E.a(0)
+                f(&read)
+                f(&refused)
+            }
+            """
+        #expect(run(source) == CommandResult(exitCode: 0, output: "1\n0\n", errors: ""))
+    }
+
     @Test func `grouped patterns bind by name when payload positions differ`() {
         let source = """
             enum Pair { case left(Int, Bool), right(Bool, Int) }

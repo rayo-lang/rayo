@@ -414,6 +414,40 @@ struct UnusedValueCheckerTests {
         ])
     }
 
+    @Test(arguments: [
+        // The call finds the function, so only another use reads the value.
+        (arm: "where lit > 0 { _ = lit() }", isRead: true),
+        (arm: "where lit() { show(lit) }", isRead: true),
+        (arm: "where lit() && lit > 0 {}", isRead: true),
+        (arm: "where lit > 0 { if lit() { show(lit) } }", isRead: true),
+        // A call that passes the value uses it.
+        (arm: "where lit() { _ = lit(lit) }", isRead: true),
+        // No other use is left.
+        (arm: "{ _ = lit() }", isRead: false),
+        (arm: "where lit() {}", isRead: false),
+        (arm: "where lit() { _ = lit() }", isRead: false),
+    ])
+    func `a call of the function whose name a pattern binds doesn't read the bound value`(
+        arm: borrowing String,
+        isRead: Bool,
+    ) throws {
+        let source = """
+            enum Event { case hit(Int), none }
+            func lit() -> Bool { true }
+            func lit(_ n: Int) -> Int { n }
+            func main() {
+                let e = Event.hit(1)
+                when &e {
+                    .hit(lit) \(arm)
+                    else {}
+                }
+            }
+            """
+        let unread = "7:14: error[E0308]: the value assigned to 'lit' is never read"
+        let expected = isRead ? [] : [unread]
+        #expect(try errors(in: source) == expected)
+    }
+
     @Test func `a value beside the part a 'ref let' names may be read through a pointer to that part`() throws {
         let source = """
             func main() {
