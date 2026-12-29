@@ -16,6 +16,8 @@ final class NameScopes {
     private(set) var selfParameter: LocalID?
     /// The body's locals, indexed by `LocalID`.
     private(set) var locals: [CheckedLocal] = []
+    /// The locals that the code checked so far uses by their names.
+    private var usedLocals: Set<LocalID> = []
     /// What a statement lends with `&` to each local that names a part of it.
     private var sharedSubjects: [LocalID: SharedSubject] = [:]
     /// What keeps the value whole that each local names a part of, where a statement owns the value.
@@ -119,7 +121,17 @@ final class NameScopes {
         if match?.reachesFailedDeclaration == true {
             errors.taint()
         }
+
+        // Only a lookup that finds the local uses it, since the name may mean a function or a type elsewhere.
+        if case .inScope(.local(let local))? = match {
+            usedLocals.insert(local)
+        }
         return match
+    }
+
+    /// Whether the code checked so far uses `local` by its name.
+    func isUsed(_ local: borrowing LocalID) -> Bool {
+        usedLocals.contains(copy local)
     }
 
     /// What a use of `name` other than a call finds. A local or parameter shadows the fields of `self`, which shadow
