@@ -1,6 +1,6 @@
 ---
 name: system-design
-description: "The design standard for engineers and reviewers: the principles that decide where code belongs, what a module owns and when a design has to change before a feature is added. Use before writing or changing production code, when planning a refactoring, when reviewing a pull request, and when auditing a module or the whole codebase."
+description: "The design standard for engineers and reviewers: the principles that decide where code belongs, what a module owns and when a design has to change before a feature is added. Use before writing or changing production code, when planning a refactoring, when reviewing a change, and when auditing a module or the whole codebase."
 ---
 
 # System design
@@ -11,7 +11,7 @@ The words **module**, **interface**, **depth** and **seam** mean what `/codebase
 
 ## Before you write code
 
-State the missing behavior or the broken rule in one sentence that leaves the implementation open. Read the module you are about to change, not only the lines, and its callers. Then answer these, and put the answers in the pull request under **What changed** in a few sentences, leaving out any with nothing to say:
+State the missing behavior or the broken rule in one sentence that leaves the implementation open. Read the module you are about to change, not only the lines, and its callers. Then answer these:
 
 1. **Owner.** Which module owns this knowledge or decision? If none does, which new one should?
 2. **Reason to change.** Does the change fit the one reason that module has to change? If not, it goes elsewhere.
@@ -19,8 +19,6 @@ State the missing behavior or the broken rule in one sentence that leaves the im
 4. **State.** Which mutable state does this add, who owns it, and when does it end? Can a parameter, a result or a new type replace it?
 5. **Contract.** Which interfaces does the change add or alter, and why won't the existing ones do? Follow one success and one failure through each.
 6. **Deletion.** What does the change make unnecessary? Delete it in the same change.
-
-A change that only fixes a typo, a text or a test needs no design answers.
 
 ## Change the design first
 
@@ -102,21 +100,21 @@ A smell is a sign to look closer, not a fault by itself. It becomes a finding wh
 
 - **Length alone is no design fault.** Length together with several reasons to change is. The size limits in `code-style` still hold, and a split made to meet them follows a responsibility.
 - **Splitting over files separates no responsibilities** while the parts share their state. A `Type+Area.swift` file organizes a type. A new responsibility gets a module of its own with its own state.
-- **Code that breaks these rules is no example.** Don't add to it and don't copy its style. Tidy what your change needs in a separate refactor pull request that the change is based on, and keep unrelated cleanup out of both.
+- **Code that breaks these rules is no example.** Don't add to it and don't copy its style. Keep unrelated cleanup separate from the change.
 - Before you remove an interface, check who depends on it: production code, tests and users outside the repo.
 - Before a large refactoring, record what the code does now, so that you can compare it after every step.
 - Split a class that does too much in steps: give a responsibility its own class with its own state, move the callers, delete the old code. A split that must pass half of the old class along is worse than none.
 
 ## Reviewing
 
-Review the design before the details, and against the whole module, not only the diff: a pull request can look fine and still add to a module that does too much.
+Review the design before the details, and against the whole module, not only the diff: a change can look fine and still add to a module that does too much.
 
-1. Read the design answers under **What changed** and check them against the code. If they are wrong, or missing where they are needed, that is a finding.
+1. Answer the questions in "Before you write code" from the code itself. An answer that shows a wrong owner, needless state or a needless interface is a finding if it passes step 4.
 2. Go through "Change the design first". Where a change meets one of its points, look closer: it is a finding if it passes step 4.
 3. Search for the rule that the change implements. If another module already owns it, that is a finding.
 4. Name the principle, show the lines, say what it costs, and say what the design should be. Without a cost or a better design, leave it out.
 
-Rank a design finding by its harm, as `docs/agents/pull-requests.md` ranks any other. "It works", "it is only a small addition" and "the code around it is like that" don't settle one. If fixing it does not fit into the pull request, the redesign is done first, in one of its own.
+"It works", "it is only a small addition" and "the code around it is like that" don't settle a design finding.
 
 ## Reviewing a whole codebase
 
