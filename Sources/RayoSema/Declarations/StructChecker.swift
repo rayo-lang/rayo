@@ -218,11 +218,7 @@ struct StructChecker {
         var cases: [CheckedCase] = []
         for item in type.cases {
             // Each case has a name of its own.
-            if !names.insert(item.name).inserted {
-                errors.report(.alreadyDeclared(name: item.name), at: item.identifier.location)
-                hasValidNames = false
-            }
-            if !errors.isNaming(item.name, at: item.identifier.location) {
+            if !checkName(of: item, besides: &names) {
                 hasValidNames = false
             }
 
@@ -271,20 +267,20 @@ struct StructChecker {
         }
     }
 
-    /// Whether `field`'s name is neither `_` nor one of `names`, the names of the fields before it, reporting it
-    /// when it is. Adds the name to `names`.
+    /// Whether the name of `part`, a field or a case, is neither `_` nor one of `names`, those of the parts before
+    /// it, reporting it when it is. Adds the name to `names`.
     private func checkName(
-        of field: borrowing FieldDecl,
+        of part: borrowing some NamedDeclaration,
         besides names: inout Set<String>,
     ) -> Bool {
-        // A field named `_` is reported, and its name is checked no further.
-        guard errors.isNaming(field.name, at: field.identifier.location) else {
+        // A part named `_` is reported, and its name is checked no further.
+        guard errors.isNaming(part.name, at: part.identifier.location) else {
             return false
         }
 
-        // A field before it has the name already.
-        guard names.insert(field.name).inserted else {
-            errors.report(.alreadyDeclared(name: field.name), at: field.identifier.location)
+        // A part before it has the name already.
+        guard names.insert(part.name).inserted else {
+            errors.report(.alreadyDeclared(name: part.name), at: part.identifier.location)
             return false
         }
         return true

@@ -161,6 +161,16 @@ struct ErrorContainmentTests {
         #expect(reported.last == .notDeclared(name: "_"))
     }
 
+    @Test(arguments: [
+        ("enum E { case _, _ }", [ErrorCode.underscoreDeclared, .underscoreDeclared]),
+        ("struct S(var _: Int, let _: Int)", [.underscoreDeclared, .underscoreDeclared]),
+        // A name that repeats beside them is still reported.
+        ("enum E { case a, _, a, _ }", [.underscoreDeclared, .alreadyDeclared(name: "a"), .underscoreDeclared]),
+    ])
+    func `each case or field named '_' is reported once`(declaration: String, expected: [ErrorCode]) {
+        #expect(errors("\(declaration)\nfunc main() {}") == expected)
+    }
+
     @Test(arguments: ["extern(c) func _()", "struct _(var a: Int)"])
     func `a member named '_' that a type's body can't hold declares no name`(member: String) {
         #expect(errors("struct S { \(member) }\nfunc main() { S._() }") == [
