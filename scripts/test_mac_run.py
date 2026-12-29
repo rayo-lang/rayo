@@ -6,6 +6,8 @@ import sys
 import tempfile
 import unittest
 
+from mac_run import Commands
+
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 
 # Runs the script on the repository named in its first argument, as on the system named in its second.
@@ -33,6 +35,9 @@ def log(name, **facts):
 
 # `swift` prints the package for `dump-package`. Otherwise it runs the line of Python that the test gives it.
 SWIFT = LOG + '''
+if sys.argv[1:] == ['--version']:
+    print('Apple Swift version ' + os.environ.get('STAND_IN_RELEASE', '6.4.4') + ' (swiftlang-6.4.4.3.6)')
+    sys.exit(0)
 if sys.argv[-1] == 'dump-package':
     exec(os.environ.get('STAND_IN_DUMP', ''))
     print({package!r})
@@ -55,19 +60,15 @@ commit = path[len('repos/rayo-lang/rayo/statuses/'):]
 if github('cat-file', '-e', commit).returncode != 0:
     sys.exit('gh: No commit found for SHA: ' + commit)
 fields = dict(argument.split('=', 1) for argument in sys.argv if '=' in argument)
+exec(os.environ.get('STAND_IN_GH', ''))
 log('gh', commit=commit, fields=fields)
 '''
 
-# The install script leaves an LLVM in the build folder, as the real one does, and a `rayo` in the toolchain's `bin`.
+# The install script leaves an LLVM in the build folder, as the real one does.
 INSTALL = LOG + '''
-prefix, build_folder = sys.argv[sys.argv.index('--prefix') + 1], sys.argv[sys.argv.index('--build-folder') + 1]
+build_folder = sys.argv[sys.argv.index('--build-folder') + 1]
 log('install', llvm=os.path.exists(os.path.join(build_folder, 'llvm')))
 os.makedirs(os.path.join(build_folder, 'llvm'), exist_ok=True)
-os.makedirs(os.path.join(prefix, 'bin'))
-rayo = os.path.join(prefix, 'bin', 'rayo')
-with open(rayo, 'w') as file:
-    file.write({rayo!r})
-os.chmod(rayo, 0o755)
 '''
 
 INSTALL_TEST = '''import unittest
@@ -76,16 +77,18 @@ class InstallTests(unittest.TestCase):
         pass
 '''
 
-# `rayo` prints the output the program is to have, and then does what the test asks of it.
-RAYO = LOG + '''
-log('rayo', path=os.environ['PATH'], llvm=os.path.exists('.build/llvm'))
-expected = sys.argv[-1].replace('.rayo', '.out')
-print(open(expected).read() if os.path.exists(expected) else '', end='', flush=True)
-exec(os.environ.get('STAND_IN_RAYO', ''))
+# The script that runs the proof programs does what the test asks of it.
+PROOF = LOG + '''
+log('proof', llvm=os.path.exists('.build/llvm'))
+exec(os.environ.get('STAND_IN_PROOF', ''))
 '''
 
 # Has a stand-in say that it has started, and then wait for a signal.
-WAIT = 'open(os.environ["STARTED"], "w").write("started"); signal.pause()'
+STARTED = 'open(os.environ["STARTED"], "w").write("started"); '
+WAIT = STARTED + 'signal.pause()'
+
+# Has a stand-in wait until the test lets it go on.
+ASK = 'open(os.environ["ASKED"]).read(1)'
 
 
 @unittest.skipIf(os.name == 'nt', 'the stand-ins are scripts with a #! line, which Windows does not run')
@@ -98,7 +101,9 @@ class MacRunTests(unittest.TestCase):
         self.github = os.path.join(self.directory, 'github.git')
         self.log = os.path.join(self.directory, 'log')
         self.started = os.path.join(self.directory, 'started')
-        os.mkfifo(self.started)
+        self.asked = os.path.join(self.directory, 'asked')
+        for pipe in [self.started, self.asked]:
+            os.mkfifo(pipe)
         self.temporary = os.path.join(self.directory, 'temporary')
         os.mkdir(self.temporary)
         self.tree = os.path.join(self.repository, '.build', 'mac-run', 'tree')
@@ -108,20 +113,20 @@ class MacRunTests(unittest.TestCase):
         os.mkdir(self.repository)
         self.git('init', '-q', '-b', 'main')
         self.write('.gitignore', '.build/\n')
+        self.write('.github/workflows/ci.yml', 'env:\n  SWIFT_RELEASE: "6.4"\n')
         for path in ['Package.swift', 'README.md', 'Sources/Syntax/Lexer.swift', 'Sources/Sema/Checker.swift',
-                     'Tests/SemaTests/CheckerTests.swift', 'examples/v0.1/hello.rayo', 'examples/v0.1/hello.out',
-                     'examples/v0.2/loops.rayo', 'examples/v0.2/loops.out']:
+                     'Tests/SemaTests/CheckerTests.swift']:
             self.write(path, f'{path}\n')
-        self.write('scripts/install_toolchain.py', self.stand_in(INSTALL, rayo=self.stand_in(RAYO)))
+        self.write('scripts/install_toolchain.py', self.stand_in(INSTALL))
+        self.write('scripts/run_proof_programs.py', self.stand_in(PROOF))
         self.write('scripts/test_install_toolchain.py', INSTALL_TEST)
         self.commit('start the package')
         subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', self.github], env=self.environment, check=True)
         self.push('main')
         self.git('checkout', '-q', '-b', 'change')
 
-    def stand_in(self, script, **values):
-        return script.format(python=sys.executable, log=self.log, github=self.github, package=json.dumps(PACKAGE),
-                             **values)
+    def stand_in(self, script):
+        return script.format(python=sys.executable, log=self.log, github=self.github, package=json.dumps(PACKAGE))
 
     def stand_in_environment(self):
         # The stand-ins come first on the search path, and git finds GitHub's repository in the test's directory.
@@ -134,7 +139,8 @@ class MacRunTests(unittest.TestCase):
             os.chmod(path, 0o755)
         return dict(
             os.environ, PATH=bin_directory + os.pathsep + os.environ['PATH'], TMPDIR=self.temporary,
-            STARTED=self.started, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_COUNT='1',
+            STARTED=self.started, ASKED=self.asked, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
+            GIT_CONFIG_COUNT='1',
             GIT_CONFIG_KEY_0=f'url.{self.github}.insteadOf', GIT_CONFIG_VALUE_0='https://github.com/rayo-lang/rayo',
             GIT_AUTHOR_NAME='Test', GIT_AUTHOR_EMAIL='test@test', GIT_COMMITTER_NAME='Test',
             GIT_COMMITTER_EMAIL='test@test',
@@ -166,10 +172,19 @@ class MacRunTests(unittest.TestCase):
         self.push('change')
         return self.git('rev-parse', 'HEAD')
 
-    def start(self, *arguments, system='Darwin', pass_fds=(), **environment):
-        return subprocess.Popen([sys.executable, '-c', RUN, self.repository, system, *arguments],
-                                env=dict(self.environment, **environment), stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, pass_fds=pass_fds)
+    def start(self, *arguments, system='Darwin', pass_fds=(), ignored=(), **environment):
+        # What runs the tests may ignore a signal itself, as a shell has a command in the background ignore Ctrl-C.
+        def set_signals():
+            for number in [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]:
+                signal.signal(number, signal.SIG_IGN if number in ignored else signal.SIG_DFL)
+
+        process = subprocess.Popen([sys.executable, '-c', RUN, self.repository, system, *arguments],
+                                   env=dict(self.environment, **environment), stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True, pass_fds=pass_fds, start_new_session=True,
+                                   preexec_fn=set_signals)
+        # A test that fails partway leaves the script waiting, and this ends it.
+        self.addCleanup(lambda: process.poll() is None and (process.terminate(), process.communicate()))
+        return process
 
     def run_script(self, *arguments, **options):
         """The script's exit status, and what it wrote as errors."""
@@ -177,19 +192,25 @@ class MacRunTests(unittest.TestCase):
         errors = process.communicate()[1]
         return process.returncode, errors
 
-    def start_and_wait(self, **environment):
+    def start_and_wait(self, **options):
         """Starts the script, and returns once the stand-in the test told to wait has started."""
         # The script holds the pipe open too, so the read also ends where the script does before the stand-in starts.
         reader = os.open(self.started, os.O_RDONLY | os.O_NONBLOCK)
         writer = os.open(self.started, os.O_WRONLY)
         os.set_blocking(reader, True)
-        process = self.start(pass_fds=[writer], **environment)
+        process = self.start(pass_fds=[writer], **options)
         os.close(writer)
         said = os.read(reader, 7)
         os.close(reader)
         if said != b'started':
             self.fail(f'the script ended before the stand-in started: {process.communicate()[1]}')
         return process
+
+    def let_go_on(self):
+        """Has the stand-in that waits for the test go on, and is harmless where none does."""
+        writer = os.open(self.asked, os.O_RDWR)
+        self.addCleanup(os.close, writer)
+        os.write(writer, b'x')
 
     def logged(self, name):
         if not os.path.exists(self.log):
@@ -282,6 +303,25 @@ class MacRunTests(unittest.TestCase):
 
         self.assertEqual(self.logged('swift'), [])
 
+    def test_a_file_moved_out_of_a_module_tests_what_depends_on_the_module(self):
+        self.git('mv', 'Sources/Syntax/Lexer.swift', 'lexer.md')
+        self.change()
+
+        self.run_script()
+
+        self.assertIn('every test passed', self.statuses()[-1][2])
+
+    def test_the_status_names_the_swift_that_ran_and_no_release_but_cis_is_let_run(self):
+        self.change('Sources/Sema/Checker.swift')
+
+        status, errors = self.run_script(STAND_IN_RELEASE='6.5')
+
+        self.assertEqual((status, self.statuses(), self.logged('swift')), (2, [], []))
+        self.assertIn('Swift 6.5', errors)
+        self.assertIn('Swift 6.4', errors)
+        self.assertEqual(self.run_script()[0], 0)
+        self.assertIn('Swift 6.4.4', self.statuses()[-1][2])
+
     # The tree a run tests.
 
     def test_a_local_change_or_an_untracked_file_is_refused_and_no_status_is_set(self):
@@ -346,12 +386,26 @@ class MacRunTests(unittest.TestCase):
         self.assertEqual(state, 'failure')
         self.assertIn('the run changed the files it tests', description)
 
-    def test_the_variables_that_change_what_rayo_runs_reach_no_command(self):
+    def test_the_variables_that_would_have_a_command_read_something_else_reach_none(self):
         self.change('Sources/Sema/Checker.swift')
 
-        self.run_script(RAYOC='/elsewhere/rayoc', RAYO_UPDATE_SNAPSHOTS='1')
+        status = self.run_script(RAYOC='/elsewhere/rayoc', RAYO_UPDATE_SNAPSHOTS='1', GIT_DIR='/elsewhere/.git',
+                                 GIT_WORK_TREE='/elsewhere', GIT_INDEX_FILE='/elsewhere/index')[0]
 
-        self.assertEqual(self.logged('swift')[0]['variables'], [])
+        self.assertEqual((status, self.logged('swift')[0]['variables']), (0, []))
+
+    def test_a_run_leaves_the_worktrees_index_alone(self):
+        # The new time has a status that takes the lock rewrite the index.
+        self.change('README.md')
+        os.utime(os.path.join(self.repository, 'README.md'), (0, 0))
+        index = os.path.join(self.repository, '.git', 'index')
+        with open(index, 'rb') as file:
+            before = file.read()
+
+        self.assertEqual(self.run_script()[0], 0)
+
+        with open(index, 'rb') as file:
+            self.assertEqual(file.read(), before)
 
     # Failures.
 
@@ -372,30 +426,9 @@ class MacRunTests(unittest.TestCase):
         self.assertEqual(self.statuses()[-1][1], 'failure')
         self.assertIn("SwiftPM couldn't read the manifest", self.statuses()[-1][2])
 
-    def test_a_proof_program_with_no_expected_output_fails_the_install(self):
-        self.git('rm', '-q', 'examples/v0.2/loops.out')
-        self.change('Sources/Sema/Checker.swift')
-
-        status, errors = self.run_script(STAND_IN_RAYO='sys.exit(0)')
-
-        self.assertEqual((status, self.statuses()[-1][1]), (1, 'failure'))
-        self.assertIn('examples/v0.2/loops.rayo, debug build: has no expected output', errors)
-
-    def test_a_proof_program_that_goes_wrong_in_any_way_fails_the_install(self):
-        self.change('Sources/Sema/Checker.swift')
-        for wrong in ['print("more")', 'print("a warning", file=sys.stderr)', 'sys.exit(3)']:
-            with self.subTest(wrong=wrong):
-                status, errors = self.run_script(STAND_IN_RAYO=f'if "--release" in sys.argv and "v0.2" in '
-                                                               f'sys.argv[-1]: {wrong}')
-
-                self.assertEqual(status, 1)
-                self.assertIn('examples/v0.2/loops.rayo', errors)
-                self.assertNotIn('examples/v0.1/hello.rayo', errors)
-                self.assertEqual(self.statuses()[-1][1], 'failure')
-                self.assertIn('the install failed', self.statuses()[-1][2])
-
-    def test_the_install_fails_where_its_script_or_that_scripts_tests_fail(self):
-        for path in ['scripts/test_install_toolchain.py', 'scripts/install_toolchain.py']:
+    def test_the_install_fails_where_any_of_its_steps_does(self):
+        for path in ['scripts/test_install_toolchain.py', 'scripts/install_toolchain.py',
+                     'scripts/run_proof_programs.py']:
             with self.subTest(path=path):
                 self.git('checkout', '-q', '--detach', 'main')
                 self.write(path, 'raise SystemExit(1)\n', mode='w')
@@ -409,20 +442,16 @@ class MacRunTests(unittest.TestCase):
 
     # The install.
 
-    def test_the_toolchain_runs_every_proof_program_with_nothing_else_to_find(self):
+    def test_the_installed_toolchain_runs_the_proof_programs_with_the_llvm_it_was_built_against_hidden(self):
         self.change('Sources/Sema/Checker.swift')
 
         self.run_script()
 
-        (install,) = self.logged('install')
-        runs = self.logged('rayo')
-        self.assertEqual([run['arguments'] for run in runs], [
-            ['run', '--debug', 'examples/v0.1/hello.rayo'], ['run', '--release', 'examples/v0.1/hello.rayo'],
-            ['run', '--debug', 'examples/v0.2/loops.rayo'], ['run', '--release', 'examples/v0.2/loops.rayo'],
-        ])
+        (install,), (proof,) = self.logged('install'), self.logged('proof')
         prefix = install['arguments'][install['arguments'].index('--prefix') + 1]
-        self.assertEqual({run['path'] for run in runs}, {os.path.join(prefix, 'bin')})
-        self.assertEqual({run['llvm'] for run in runs}, {False})
+        self.assertEqual(proof['arguments'], ['--bin', os.path.join(prefix, 'bin')])
+        self.assertEqual((proof['directory'], proof['llvm']), (self.tree, False))
+        self.assertTrue(os.path.exists(os.path.join(self.tree, '.build', 'llvm')))
 
     def test_what_a_run_writes_is_in_the_worktree_or_a_temporary_folder_it_removes(self):
         self.change('Sources/Sema/Checker.swift')
@@ -442,12 +471,13 @@ class MacRunTests(unittest.TestCase):
         commit = self.change('Sources/Sema/Checker.swift')
         for number in [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]:
             with self.subTest(signal=number):
-                process = self.start_and_wait(STAND_IN_RAYO=WAIT)
-                self.assertFalse(os.path.exists(os.path.join(self.tree, '.build', 'llvm')))
+                process = self.start_and_wait(STAND_IN_PROOF=WAIT)
+                hidden = not os.path.exists(os.path.join(self.tree, '.build', 'llvm'))
 
                 process.send_signal(number)
                 process.communicate()
 
+                self.assertTrue(hidden)
                 self.assertEqual(process.returncode, 128 + number)
                 self.assertTrue(os.path.exists(os.path.join(self.tree, '.build', 'llvm')))
                 self.assertEqual(os.listdir(self.temporary), [])
@@ -457,9 +487,12 @@ class MacRunTests(unittest.TestCase):
 
     def test_a_run_after_one_that_was_killed_puts_llvm_back(self):
         self.change('Sources/Sema/Checker.swift')
-        killed = self.start_and_wait(STAND_IN_RAYO='open("pid", "w").write(str(os.getpid())); ' + WAIT)
+        killed = self.start_and_wait(STAND_IN_PROOF='open("pid", "w").write(str(os.getpid())); ' + WAIT)
         killed.kill()
         killed.wait()
+
+        # Git leaves its lock where it is killed.
+        open(os.path.join(self.tree, '.git', 'index.lock'), 'w', encoding='utf-8').close()
 
         # What the killed run started still holds the worktree, until it ends.
         self.assertEqual(self.run_script()[0], 2)
@@ -469,6 +502,81 @@ class MacRunTests(unittest.TestCase):
 
         self.assertEqual(self.run_script()[0], 0)
         self.assertEqual([install['llvm'] for install in self.logged('install')], [False, True])
+
+    def test_a_stopped_run_ends_what_its_command_started_too(self):
+        self.change('Tests/SemaTests/CheckerTests.swift')
+        answer = os.path.join(self.directory, 'answer')
+        os.mkfifo(answer)
+        reader = os.open(answer, os.O_RDONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, reader)
+        helper = f'if os.fork(): signal.pause()\nanswer = open({answer!r}, "w")\n{STARTED}{ASK}\nanswer.write("alive")'
+        process = self.start_and_wait(STAND_IN_SWIFT=helper)
+
+        process.terminate()
+        process.wait()
+        self.let_go_on()
+
+        # The pipe ends once nothing that could write to it is left.
+        os.set_blocking(reader, True)
+        self.assertEqual(os.read(reader, 5), b'')
+        process.communicate()
+
+    def test_a_helper_that_a_command_leaves_running_keeps_no_later_run_out(self):
+        self.change('Tests/SemaTests/CheckerTests.swift')
+        first = self.start(STAND_IN_SWIFT=f'if os.fork() == 0: os.setsid(); {ASK}')
+        self.addCleanup(first.communicate)
+        self.addCleanup(self.let_go_on)
+
+        self.assertEqual(first.wait(), 0)
+        self.assertEqual(self.run_script()[0], 0)
+
+    def test_a_signal_the_run_was_started_to_ignore_does_not_stop_it(self):
+        self.change('Sources/Sema/Checker.swift')
+        process = self.start_and_wait(STAND_IN_SWIFT=WAIT, ignored=[signal.SIGHUP])
+
+        process.send_signal(signal.SIGHUP)
+        process.terminate()
+        process.communicate()
+
+        self.assertEqual(process.returncode, 128 + signal.SIGTERM)
+
+    def test_ctrl_c_while_git_checks_the_commit_out_is_a_stop_too(self):
+        self.change('Tests/SemaTests/CheckerTests.swift')
+        self.run_script()
+        hook = os.path.join(self.tree, '.git', 'hooks', 'post-checkout')
+        os.makedirs(os.path.dirname(hook), exist_ok=True)
+        with open(hook, 'w', encoding='utf-8') as file:
+            file.write(f'#!{sys.executable}\nimport os, signal\n{WAIT}\n')
+        os.chmod(hook, 0o755)
+        self.change('Tests/SemaTests/CheckerTests.swift')
+        process = self.start_and_wait()
+
+        os.killpg(process.pid, signal.SIGINT)
+        process.communicate()
+
+        self.assertEqual(process.returncode, 128 + signal.SIGINT)
+        self.assertEqual(self.statuses()[-1][1], 'error')
+
+    def test_ctrl_c_while_the_result_is_set_does_not_lose_it(self):
+        self.change('README.md')
+        process = self.start_and_wait(STAND_IN_GH=STARTED + ASK)
+
+        os.killpg(process.pid, signal.SIGINT)
+        self.let_go_on()
+        process.communicate()
+
+        self.assertEqual([state for _, state, _ in self.statuses()], ['success'])
+
+    @unittest.skipUnless(hasattr(os, 'waitid'), 'without waitid, no ended process can be kept unread')
+    def test_a_signal_that_comes_as_a_command_ends_is_a_stop_too(self):
+        commands = Commands(lock=None)
+        commands.process = subprocess.Popen([sys.executable, '-c', ''], start_new_session=True)
+        os.waitid(os.P_PID, commands.process.pid, os.WEXITED | os.WNOWAIT)
+
+        commands.stop(signal.SIGTERM, None)
+
+        commands.process.wait()
+        self.assertEqual(commands.signal, signal.SIGTERM)
 
     def test_a_second_run_in_one_worktree_is_refused_and_sets_no_status(self):
         self.change('Sources/Sema/Checker.swift')

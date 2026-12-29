@@ -21,6 +21,7 @@ import contextlib
 import glob
 import os
 import platform
+import re
 import signal
 import subprocess
 import sys
@@ -70,21 +71,22 @@ class Commands:
 
     def end_process(self):
         if self.process is not None:
-            with contextlib.suppress(ProcessLookupError):
+            # The group may be gone, and macOS denies a signal to one whose processes have all ended.
+            with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(self.process.pid, signal.SIGKILL)
 
     def check_for_stop(self):
         if self.signal is not None:
             raise Stopped()
 
-    def run(self, arguments, folder, **options):
+    def run(self, arguments, folder, environment):
         """Runs a command in `folder`, and returns its exit status."""
         self.check_for_stop()
 
         # The command leads a process group, which a stop ends whole. It holds the worktree's lock as the run does, so
         # where the run is killed, no other starts until the command has ended too.
-        self.process = subprocess.Popen(arguments, cwd=folder, stdin=subprocess.DEVNULL, start_new_session=True,
-                                        pass_fds=[self.lock], **options)
+        self.process = subprocess.Popen(arguments, cwd=folder, env=environment, stdin=subprocess.DEVNULL,
+                                        start_new_session=True, pass_fds=[self.lock])
         # A signal that came before the process was known here hasn't ended it.
         if self.signal is not None:
             self.end_process()
@@ -111,7 +113,12 @@ def main(root, arguments, system):
             commands.watch_signals()
             try:
                 return record_run(root, os.path.join(folder, 'tree'), commands)
-            except Stopped:
+            except (Stopped, Failure) as failure:
+                # Ctrl-C reaches git too, which then fails because of it.
+                if commands.signal is None:
+                    raise
+                print(f'mac_run.py: stopped by {signal.Signals(commands.signal).name}. {failure}'.rstrip(),
+                      file=sys.stderr)
                 return 128 + commands.signal
     except (Failure, OSError) as failure:
         print(f'mac_run.py: {failure}', file=sys.stderr)
@@ -122,7 +129,7 @@ def main(root, arguments, system):
 def worktree_lock(root, folder):
     """Holds the lock that keeps a second run out of the worktree. The system lets go of it once each process that
     holds it has ended, however it ended, so no stale lock is ever left."""
-    # Windows has no such module, and the tests of this one are read there too.
+    # Windows has no such module, and the tests import this one there too.
     import fcntl
 
     os.makedirs(folder, exist_ok=True)
@@ -150,38 +157,26 @@ def record_run(root, tree, commands):
         set_status(commit, 'success', 'No test ran, and nothing was installed: the change touches nothing they read')
         return 0
 
+    swift = checked_swift(root)
+
     # The status is pending from the start, so a commit that isn't on GitHub is refused before the long part.
     set_status(commit, 'pending', 'A run on a Mac is under way')
     state, description = 'error', 'The run on a Mac stopped before it finished'
     try:
-        with temporary_folder() as temporary:
+        with tempfile.TemporaryDirectory(prefix='rayo-mac-run-') as temporary:
             check_out(root, commit, tree)
 
             # The install runs even where a test failed, so one run reports both.
-            results = [test_tree(tree, None if everything else changed, commands) if test else (True, 'no test ran'),
+            tested = None if everything else changed
+            results = [test_tree(tree, tested, temporary, commands) if test else (True, 'no test ran'),
                        install_tree(tree, temporary, commands) if install else (True, 'no install needed'),
                        *changes_to_tree(tree)]
         passed = all(result for result, _ in results)
         state = 'success' if passed else 'failure'
-        description = f'macOS {platform.mac_ver()[0]}: ' + '; '.join(words for _, words in results)
+        description = f'macOS {platform.mac_ver()[0]}, Swift {swift}: ' + '; '.join(words for _, words in results)
         return 0 if passed else 1
     finally:
         set_status(commit, state, description)
-
-
-@contextlib.contextmanager
-def temporary_folder():
-    """A new folder for what the run doesn't keep, where what it runs puts its temporary files too."""
-    outer = os.environ.get('TMPDIR')
-    with tempfile.TemporaryDirectory(prefix='rayo-mac-run-') as folder:
-        os.environ['TMPDIR'] = folder
-        try:
-            yield folder
-        finally:
-            if outer is None:
-                del os.environ['TMPDIR']
-            else:
-                os.environ['TMPDIR'] = outer
 
 
 def clean_commit(root):
@@ -191,6 +186,19 @@ def clean_commit(root):
     if changes:
         raise Failure(f'the worktree has changes that its commit lacks; commit or remove them first:\n{changes}')
     return git(root, 'rev-parse', 'HEAD').strip()
+
+
+def checked_swift(root):
+    """The version of the Swift on the search path, which has to be of the release that CI tests with."""
+    with open(os.path.join(root, '.github', 'workflows', 'ci.yml'), encoding='utf-8') as file:
+        release = re.search(r'^ +SWIFT_RELEASE: "(.+)"$', file.read(), re.MULTILINE).group(1)
+    said = subprocess.run(['swift', '--version'], capture_output=True, text=True).stdout
+    version = re.search(r'Swift version ((\d+\.\d+)[\d.]*)', said)
+    if version is None or version.group(2) != release:
+        found = f'Swift {version.group(1)}' if version else 'no Swift'
+        raise Failure(f"CI tests with Swift {release}, and this Mac's search path has {found}; select an Xcode that "
+                      f'holds Swift {release}')
+    return version.group(1)
 
 
 def changed_paths(root, commit):
@@ -252,7 +260,7 @@ def changes_to_tree(tree):
     return [(False, 'the run changed the files it tests')]
 
 
-def test_tree(tree, changed, commands):
+def test_tree(tree, changed, temporary, commands):
     """Runs the tests that the changed paths reach, or every test for None. Returns whether they passed, and what to
     say of them."""
     # Select the test targets as a local run of the affected tests does.
@@ -267,7 +275,7 @@ def test_tree(tree, changed, commands):
     message, command = plan(selected, every, SWIFTPM_ARGUMENTS, [])
     print(message, flush=True)
 
-    passed = commands.run(command, tree) == 0
+    passed = commands.run(command, tree, dict(os.environ, TMPDIR=temporary)) == 0
     if not selected:
         return passed, 'no test ran, and the tests ' + ('built' if passed else "didn't build")
     if not passed:
@@ -287,16 +295,18 @@ def install_tree(tree, temporary, commands):
 
     # A run that was killed may have left LLVM hidden.
     put_back(llvm, hidden_llvm)
+    environment = dict(os.environ, TMPDIR=temporary)
     steps = [['-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_install_toolchain.py'],
              ['scripts/install_toolchain.py', '--prefix', home, '--build-folder', build_folder]]
-    if any(commands.run([sys.executable, *step], tree) != 0 for step in steps):
+    if any(commands.run([sys.executable, *step], tree, environment) != 0 for step in steps):
         return False, 'the install failed'
 
     # The toolchain's `rayoc` would load the LLVM it was built against where its own were missing, so that LLVM is
     # moved where nothing looks for it.
     os.rename(llvm, hidden_llvm)
     try:
-        passed = proof_programs_pass(tree, os.path.join(home, 'bin'), temporary, commands)
+        proof = [sys.executable, 'scripts/run_proof_programs.py', '--bin', os.path.join(home, 'bin')]
+        passed = commands.run(proof, tree, environment) == 0
     finally:
         put_back(llvm, hidden_llvm)
     return passed, 'the install passed' if passed else 'the install failed'
@@ -305,48 +315,6 @@ def install_tree(tree, temporary, commands):
 def put_back(llvm, hidden_llvm):
     if os.path.exists(hidden_llvm):
         os.rename(hidden_llvm, llvm)
-
-
-def proof_programs_pass(tree, bin_folder, temporary, commands):
-    """Whether each proof program, in a debug and a release build, exits with 0, writes no error and prints the output
-    beside it, with nothing but the toolchain's `bin` on the search path."""
-    programs = sorted(glob.glob(os.path.join(tree, 'examples', 'v[0-9]*', '*.rayo')))
-    environment = dict(os.environ, PATH=bin_folder)
-    passed = bool(programs)
-
-    # Every program runs, so one run reports each failure.
-    for program in programs:
-        name = os.path.relpath(program, tree)
-        for build in ['debug', 'release']:
-            output, errors = os.path.join(temporary, 'output'), os.path.join(temporary, 'errors')
-            with open(output, 'wb') as output_file, open(errors, 'wb') as error_file:
-                status = commands.run(['rayo', 'run', f'--{build}', name], tree, env=environment, stdout=output_file,
-                                      stderr=error_file)
-            problems = proof_run_problems(status, output, errors, os.path.splitext(program)[0] + '.out')
-            print(f"{name}, {build} build: {'passed' if not problems else 'failed'}", flush=True)
-            for problem in problems:
-                print(f'{name}, {build} build: {problem}', file=sys.stderr)
-            passed = passed and not problems
-    return passed
-
-
-def proof_run_problems(status, output, errors, expected):
-    """What is wrong with a proof program's run, from its exit status, the files of what it wrote, and the file of the
-    output it is to have."""
-    with open(output, 'rb') as output_file, open(errors, 'rb') as error_file:
-        printed, error_text = output_file.read(), error_file.read()
-    problems = []
-    if status != 0:
-        problems.append(f'exited with {status}')
-    if error_text:
-        problems.append('wrote errors:\n' + error_text.decode('utf-8', 'replace'))
-    if not os.path.exists(expected):
-        problems.append('has no expected output beside it')
-        return problems
-    with open(expected, 'rb') as expected_file:
-        if printed != expected_file.read():
-            problems.append('printed other than its expected output:\n' + printed.decode('utf-8', 'replace'))
-    return problems
 
 
 if __name__ == '__main__':
