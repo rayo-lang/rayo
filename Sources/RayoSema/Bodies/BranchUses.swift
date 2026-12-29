@@ -20,6 +20,8 @@ struct BranchUses {
     private(set) var read: Set<String> = []
     /// The names of locals around the branch that a `=` in it assigns, whole or in part, on some run through it.
     private(set) var assigned: Set<String> = []
+    /// Those of `assigned` of which some `=` assigns only a field or an element.
+    private(set) var assignedInPart: Set<String> = []
     /// The names of locals around the branch that a `=` assigns whole on every run that doesn't leave the branch
     /// first, each with the exits by which one may: a `=` among the branch's own statements, or those of an `unsafe`
     /// block among them. One inside an `if`, a loop or a `static if` is taken to run on some runs only, whatever its
@@ -73,8 +75,13 @@ struct BranchUses {
                 return
             }
             assigned.insert(local)
+            let isWhole = target.unparenthesized.unqualifiedName != nil
+            if !isWhole {
+                assignedInPart.insert(local)
+            }
+
             // The first assignment has the fewest exits before it.
-            if runsWhole, target.unparenthesized.unqualifiedName != nil, overwritten[local] == nil {
+            if runsWhole, isWhole, overwritten[local] == nil {
                 overwritten[local] = exits
             }
 

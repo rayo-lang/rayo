@@ -243,6 +243,129 @@ struct StaticIfTests {
         #expect(errors(source, for: target) == [.unreadValue(name: "n")])
     }
 
+    @Test(arguments: targets)
+    func `a struct that ends with the function is never read where a branch returns, though it has a 'deinit'`(
+        target: Target,
+    ) {
+        let source = """
+            struct Item(var n: Int) { deinit { print(n) } }
+            func change(_ c: Bool) {
+                var item = Item(n: 1)
+                static if target.platform == .windows {
+                    if c { return }
+                    item = Item(n: 3)
+                } else {
+                    item = Item(n: 2)
+                }
+                print(item.n)
+            }
+            func main() { change(true) }
+            """
+        #expect(errors(source, for: target) == [.unreadValue(name: "item")])
+    }
+
+    // The 'deinit' that the return runs on the other platforms reads the 1.
+    @Test(arguments: targets, ["item.n = 2", "item.n = 2\nprint(item.n)\nitem = Item(n: 4)"])
+    func `a field is read by a 'deinit' where the other platforms return before they assign over its struct`(
+        target: Target,
+        assignment: String,
+    ) {
+        for platform in ["macOS", "linux", "windows"] {
+            let source = """
+                struct Item(var n: Int) { deinit { print(n) } }
+                func change(_ c: Bool) {
+                    _ = c
+                    var item = Item(n: 0)
+                    print(item.n)
+                    item.n = 1
+                    static if target.platform == .\(platform) {
+                        \(assignment)
+                    } else {
+                        if c { return }
+                        item = Item(n: 3)
+                    }
+                    print(item.n)
+                }
+                func main() { change(true) }
+                """
+            #expect(errors(source, for: target) == [], "on \(platform)")
+        }
+    }
+
+    // The 1 reaches the code after the loop, or its next pass.
+    @Test(arguments: targets, ["break", "continue"])
+    func `a value of a local declared before the loop is read where a branch leaves the pass before it assigns`(
+        target: Target,
+        jump: String,
+    ) {
+        let source = """
+            func change(_ c: Bool) {
+                var n = 0
+                while n < 5 {
+                    n = 1
+                    static if target.platform == .windows {
+                        if c { \(jump) }
+                        n = 3
+                    } else {
+                        _ = c
+                        n = 2
+                    }
+                    print(n)
+                }
+                print(n)
+            }
+            func main() { change(true) }
+            """
+        #expect(errors(source, for: target) == [])
+    }
+
+    @Test(arguments: targets)
+    func `a value of a local declared before the loop is never read where a branch returns before it assigns`(
+        target: Target,
+    ) {
+        let source = """
+            func change(_ c: Bool) {
+                var n = 0
+                while n < 5 {
+                    n = 1
+                    static if target.platform == .windows {
+                        if c { return }
+                        n = 3
+                    } else {
+                        _ = c
+                        n = 2
+                    }
+                    print(n)
+                }
+            }
+            func main() { change(true) }
+            """
+        #expect(errors(source, for: target) == [.unreadValue(name: "n")])
+    }
+
+    @Test(arguments: [targets[0], targets[1]])
+    func `a branch that assigns before it returns leaves nothing of the value to read`(target: Target) {
+        let source = """
+            func change(_ n: mutable &Int, _ c: Bool) {
+                n = 1
+                static if target.platform == .windows {
+                    n = 3
+                    if c { return }
+                    n = 4
+                } else {
+                    _ = c
+                    n = 2
+                }
+            }
+            func main() {
+                var n = 0
+                change(mutable n, true)
+                print(n)
+            }
+            """
+        #expect(errors(source, for: target) == [.unreadValue(name: "n")])
+    }
+
     // The enum that holds the payload, and the 'deinit' of the struct, each read the value after the return.
     @Test(arguments: targets, [
         """

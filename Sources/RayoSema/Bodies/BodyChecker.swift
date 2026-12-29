@@ -248,19 +248,21 @@ struct BodyChecker {
         }
 
         // Keep each name that one of them leaves as it was on some run whose later code may read it.
-        return BranchUses(of: taken).assigned.filter { name in
+        let uses = BranchUses(of: taken)
+        return uses.assigned.filter { name in
             overwrittenElsewhere.contains { overwritten in
                 guard let exits = overwritten[name] else {
                     return true
                 }
-                return exits.contains { mayBeRead(name, after: $0) }
+                return exits.contains { mayBeRead(name, assignedInPart: uses.assignedInPart.contains(name), after: $0) }
             }
         }
     }
 
-    /// Whether code that runs after a run leaves by `exit` may read what the local called `name` holds then. A name
-    /// that no local has holds nothing to read.
-    private func mayBeRead(_ name: String, after exit: BranchUses.Exit) -> Bool {
+    /// Whether code that runs after a run leaves by `exit` may read what the local called `name` holds then, or a part
+    /// of it where `isAssignedInPart` says that the target's branch assigns one. A name that no local has holds nothing
+    /// to read.
+    private func mayBeRead(_ name: String, assignedInPart isAssignedInPart: Bool, after exit: BranchUses.Exit) -> Bool {
         guard let local = expressions.names.local(named: name) else {
             return false
         }
@@ -270,10 +272,14 @@ struct BodyChecker {
             return true
         }
 
-        // Any other local ends at the exit. What it names lives on where another holds it, and a `deinit` may read
-        // what it holds as it ends.
+        // Any other local ends at the exit, but what it only names lives on.
         let ending = expressions.names[local]
-        return !ending.kind.ownsValue || expressions.module.declarations.types.table.needsDestroying(ending.type)
+        guard ending.kind.ownsValue else {
+            return true
+        }
+
+        // A `deinit` that runs as the local ends may read a part of it, but is no use of the whole.
+        return isAssignedInPart && expressions.module.declarations.types.table.needsDestroying(ending.type)
     }
 
     /// The statement that marks the locals in scope that `names` name, or nil where they name none. Each is marked
