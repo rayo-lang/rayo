@@ -1,8 +1,8 @@
 import RayoCheckedModule
 import RayoSyntax
 
-/// Finds the values of the locals in scope at a `static if` that a run on another platform hands on, after its own
-/// branch or as it leaves early, though the branch the target takes doesn't.
+/// Finds the locals in scope at a `static if` whose values the branch that the target takes assigns over, though a run
+/// on another platform may read them after its own branch.
 struct OtherTargetReads {
     /// What a branch assigns, by the parts of locals that its places stand for, each with how many assignments stand
     /// before its first in the branch.
@@ -19,32 +19,6 @@ struct OtherTargetReads {
 
     private var names: NameScopes { expressions.names }
     private var types: NamedTypes { expressions.module.declarations.types }
-
-    /// Each way that a run of a branch of `untaken`, those that the target doesn't take, leaves it early.
-    func exits(from untaken: [Block]) -> [OtherTargetExit] {
-        // A `break` or a `continue` outside every loop is a mistake on the platform that compiles it, and goes nowhere.
-        untaken.flatMap { BranchUses(of: $0).exits }
-            .filter { $0.jump == .return || expressions.jumps.loops > 0 }
-            .map { checked($0) }
-    }
-
-    /// `exit`, with the parts of locals that its assignments' places stand for.
-    private func checked(_ exit: BranchUses.Exit) -> OtherTargetExit {
-        // Leave out a place that lies in no local, or in a field that its struct lacks.
-        let overwritten = exit.overwritten.sorted { $0.value < $1.value }.compactMap { place, _ in
-            localPart(at: place).flatMap { checked($0) }
-        }
-        return OtherTargetExit(exit.jump, overwriting: overwritten, at: exit.range)
-    }
-
-    /// `part`, with its fields found in their structs, or nil where a struct lacks one.
-    private func checked(_ part: LocalPart) -> OtherTargetExit.Part? {
-        let fields = fields(of: part)
-        guard fields.count == part.fields.count else {
-            return nil
-        }
-        return OtherTargetExit.Part(of: part.local, at: fields.map(\.index))
-    }
 
     /// The locals of which `taken`, the branch of `staticIf` the target takes, assigns a part whose value from before
     /// the `static if` some other platform's run may read: one that goes on past its branch, or the lack of one,

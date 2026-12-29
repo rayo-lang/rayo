@@ -1,6 +1,7 @@
 import RayoCheckedModule
 import RayoDiagnostics
 import RayoIR
+import RayoSource
 
 /// Checks moves, initialization, conflicting accesses and unread values in lowered functions.
 public enum OwnershipChecker {
@@ -59,9 +60,15 @@ public enum OwnershipChecker {
             throw OwnershipErrors(conflicts)
         }
 
-        // Look for unread values last, in a body with no other mistake.
-        let unread = unreadValues(in: places, retiredAs: retired, effects: effects, uses: uses, accesses: accesses)
-        let unreadEverywhere = withoutReadsOnOtherTargets(unread, in: places, accesses: accesses)
+        // Look for unread values last, in a body with no other mistake. Most bodies leave none.
+        let unread = unreadValues(in: places, effects: effects, uses: uses, accesses: accesses) { retired }
+        guard !unread.isEmpty else {
+            return retired
+        }
+
+        // Report each that no run on another target reads either.
+        let stores = UnusedValueChecker.storeRanges(in: places.body, effects: effects)
+        let unreadEverywhere = withoutReadsOnOtherTargets(unread, of: lowered, storing: stores, accesses: accesses)
         guard unreadEverywhere.isEmpty else {
             throw OwnershipErrors(unreadEverywhere)
         }
@@ -69,39 +76,56 @@ public enum OwnershipChecker {
     }
 
     /// Leaves out each of `errors` whose value a run on another target reads. The errors are for the values that no run
-    /// on this target reads in the body of `places`. A run that leaves early elsewhere may go on to code that reads a
-    /// value which this target's run replaces first.
+    /// on this target reads in the body of `lowered`, and `stores` holds where the source writes each place that one
+    /// stores a value in.
     private static func withoutReadsOnOtherTargets(
         _ errors: consuming [Diagnostic],
-        in places: borrowing PlaceTypes,
+        of lowered: borrowing PlaceTypes,
+        storing stores: borrowing Set<SourceLocation>,
         accesses: borrowing BodyAccesses,
     ) -> [Diagnostic] {
-        // Most bodies leave no value unread, and few have a path of another target.
-        guard !errors.isEmpty, let body = places.body.runningOtherTargetPaths(types: places.types) else {
-            return errors
+        // Check the body as each other target runs it. A run that never makes a store has no say on its value.
+        for body in OtherTargetBody.bodies(elsewhereOf: lowered.body, types: lowered.types) {
+            let elsewhere = PlaceTypes(body: body, types: lowered.types)
+            let (made, unread) = storesAndErrors(in: elsewhere, accesses: accesses)
+            let skipped = (copy stores).subtracting(made)
+            errors.removeAll { error in
+                !unread.contains(error) && !(error.range.map(skipped.contains) ?? false)
+            }
         }
+        return errors
+    }
 
-        // Check the body again with the other targets' paths among its own.
-        let running = PlaceTypes(body: body, types: places.types)
-        let effects = BodyEffects(body)
-        let unread = Set(unreadValues(
-            in: running,
-            retiredAs: LocalRetirements.written(into: body, accesses: copy accesses),
+    /// Where the source writes each place that some run through the body of `lowered` stores a value in, and the errors
+    /// for the values that no run through it reads.
+    private static func storesAndErrors(
+        in lowered: borrowing PlaceTypes,
+        accesses: borrowing BodyAccesses,
+    ) -> (stores: Set<SourceLocation>, errors: Set<Diagnostic>) {
+        // Work out what each destruction destroys, which the runs through this body decide.
+        let places = PlaceTypes(body: DestructionResolver.resolved(lowered), types: lowered.types)
+        let effects = BodyEffects(places.body)
+
+        // Find the values that no code reads there.
+        let errors = unreadValues(
+            in: places,
             effects: effects,
-            uses: laterUses(in: running, effects: effects, accesses: accesses),
-            accesses: accesses
-        ))
-        return errors.filter { unread.contains($0) }
+            uses: laterUses(in: places, effects: effects, accesses: accesses),
+            accesses: accesses,
+        ) { [places, accesses = copy accesses] in
+            LocalRetirements.written(into: places.body, accesses: accesses)
+        }
+        return (UnusedValueChecker.storeRanges(in: places.body, effects: effects), Set(errors))
     }
 
     /// The errors for the values that no code reads in the body of `places`, whose `effects` and later `uses` are
-    /// given, where `retired` is the same body with the end of each access and local written in.
+    /// given, where `retire` gives the same body with the end of each local written in.
     private static func unreadValues(
         in places: consuming PlaceTypes,
-        retiredAs retired: consuming IRBody,
         effects: consuming BodyEffects,
         uses: consuming DataflowResults<AccessUseState>,
         accesses: borrowing BodyAccesses,
+        retire: () -> IRBody,
     ) -> [Diagnostic] {
         // A body that lends no name a place to change stores only in its locals, which the analysis so far covers.
         guard places.body.locals.contains(where: { $0.kind == .refVar }) else {
@@ -109,7 +133,7 @@ public enum OwnershipChecker {
         }
 
         // The last value stored through such a name is read by other names, from where the name retires on.
-        let retiredPlaces = PlaceTypes(body: retired, types: places.types)
+        let retiredPlaces = PlaceTypes(body: retire(), types: places.types)
         let retiredEffects = BodyEffects(retiredPlaces.body)
         return UnusedValueChecker.errors(
             in: retiredPlaces,

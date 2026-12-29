@@ -33,9 +33,6 @@ extension Statement {
             visit(.retire(local))
         case .keepInUse(let local):
             visit(.keepInUse(local))
-        // The path is no part of what this target runs.
-        case .leaveOnOtherTarget:
-            break
         // What the other runs do is no part of what this target runs, but what they read stays in use until here.
         case .forkOnOtherTargets(let fork):
             for local in fork.runs.readLocals {

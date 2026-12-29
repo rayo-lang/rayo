@@ -62,10 +62,6 @@ extension FunctionLowering {
         case .staticIf(let taken, let elsewhere):
             lowerStaticIf(taking: taken, elsewhere: elsewhere)
 
-        // Another target's run that leaves here does nothing on this one either.
-        case .otherTargetExit(let exit):
-            builder.emit(.leaveOnOtherTarget(path(leavingBy: exit)))
-
         // A `break` goes to the innermost loop's exit.
         case .breakStmt:
             jump(to: innermostLoop.exit)
@@ -163,30 +159,6 @@ extension FunctionLowering {
         case .continue:
             loops.last.map { ($0.next.scopeCount, .goto($0.next.block)) }
         }
-    }
-
-    /// The path that a run on another target takes from here as it leaves by `exit`, to where a jump of its kind goes.
-    private func path(leavingBy exit: borrowing OtherTargetExit) -> OtherTargetPath {
-        // Find the scopes that the jump leaves.
-        let (scopeCount, terminator): (Int, Terminator) = switch exit.jump {
-        case .return:
-            (0, .return(nil))
-        case .break:
-            (innermostLoop.exit.scopeCount, .goto(innermostLoop.exit.block))
-        case .continue:
-            (innermostLoop.next.scopeCount, .goto(innermostLoop.next.block))
-        }
-
-        // End them once the run has assigned the places it does, each where its local's name leads.
-        return OtherTargetPath(
-            overwritten: exit.overwritten.map { part in
-                let root: PlaceRoot = builder.isReference(part.local) ? .referent(of: part.local) : .local(part.local)
-                return Place(root: root, steps: part.fields.map { .field($0) })
-            },
-            ending: statementsEndingHeldValues(downTo: scopeCount),
-            terminator: terminator,
-            range: exit.range,
-        )
     }
 
     /// Starts the life of `local`, which the source declares at `range`, and stores `value` in it when there is one.

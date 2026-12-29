@@ -23,12 +23,9 @@ public enum Statement: Equatable, Sendable {
     /// Keeps the local in use, and the place it names where it is a reference, though nothing reads either here.
     /// A match or a loop around a loop that never ends still holds them. It does nothing when it runs.
     case keepInUse(LocalID)
-    /// Marks where the runs on other targets part from this one, and what each of them does from there. It keeps the
-    /// locals that their code may read in use, and does nothing when it runs.
+    /// Marks where the runs on other targets part from this one, so that the check for unread values can follow them.
+    /// It keeps the locals that their code may read in use, and does nothing when it runs.
     case forkOnOtherTargets(OtherTargetFork)
-    /// Marks where a run on another target takes a path of its own, so that the checks for unread values can follow it.
-    /// It does nothing when it runs, and has no effects.
-    case leaveOnOtherTarget(OtherTargetPath)
     /// Drops the elements left in a loop's array, which the source writes at the range, where a path leaves the loop:
     /// destroys each that has something to destroy, last first.
     case drop(RemainingElements, at: SourceLocation)

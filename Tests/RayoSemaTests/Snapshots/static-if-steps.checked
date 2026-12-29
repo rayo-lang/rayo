@@ -21,8 +21,6 @@ func "main.main()"() -> Void {
   while always-holds
     bool true: Bool @5:11-5:15
   do
-    other-target-exit break @7:30-7:35
-    other-target-exit return @10:13-10:19
     static-if reading %0 %1; other: read %0.0 @7:16-7:22, choose {break} or {}, loop {read %0.0 @8:19-8:25} do {read %1 @8:40-8:41, assign %0.1[_] @8:33-8:42}, assign %0.1[1] @9:13-9:22, return; other: nothing
       assign
         place %0 @12:13-12:17 .0 @12:13-12:19

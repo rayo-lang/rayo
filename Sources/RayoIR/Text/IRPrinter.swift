@@ -116,8 +116,6 @@ public enum IRPrinter {
             "depend \(text(of: place)) on \(text(of: id))"
         case .keepInUse(let local):
             "keep_in_use %\(local.index)"
-        case .leaveOnOtherTarget(let path):
-            text(of: path, in: program)
         case .forkOnOtherTargets(let fork):
             text(of: fork, in: program)
         case .drop(let elements, let range):
@@ -127,15 +125,6 @@ public enum IRPrinter {
         case .displace(let place, let temporary, let range):
             "displace \(text(of: place)) \(range.dumpText) into %\(temporary.index)"
         }
-    }
-
-    /// The path of a run on another target, as the places it overwrites, then what ends its scopes and where it goes,
-    /// such as `leave_on_other_target @3:5-3:10 overwriting %0.1; destroy %2 if held @2:9-2:10; goto bb3`.
-    private static func text(of path: borrowing OtherTargetPath, in program: borrowing IRModule) -> String {
-        let places = path.overwritten.map { text(of: $0) }.joined(separator: ", ")
-        let start = "leave_on_other_target \(path.range.dumpText)" + (places.isEmpty ? "" : " overwriting \(places)")
-        let ending = path.ending.map { [program = copy program] in text(of: $0, in: program) }
-        return ([start] + ending + [text(of: path.terminator)]).joined(separator: "; ")
     }
 
     /// Where the runs on other targets part, as what each of them does, then where each jump they make and the end of

@@ -96,8 +96,7 @@ private extension EndedPlaceChecker {
             if let value {
                 take(value)
             }
-        case .otherTargetExit,
-            .breakStmt,
+        case .breakStmt,
             .continueStmt:
             break
         }

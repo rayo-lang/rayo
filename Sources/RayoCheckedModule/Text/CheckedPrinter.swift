@@ -113,8 +113,6 @@ public struct CheckedPrinter: ~Copyable {
         case .staticIf(let taken, let elsewhere):
             line("static-if \(elsewhere)", depth)
             write(taken, depth: depth + 1)
-        case .otherTargetExit(let exit):
-            line(text(of: exit), depth)
         case .breakStmt:
             line("break", depth)
         case .continueStmt:
@@ -125,16 +123,6 @@ public struct CheckedPrinter: ~Copyable {
                 write(value, depth: depth + 1)
             }
         }
-    }
-
-    /// `exit` as its jump and where the source writes it, then the parts it overwrites, where there are any, such as
-    /// `other-target-exit break @3:5-3:10 overwriting %0.1`.
-    private func text(of exit: borrowing OtherTargetExit) -> String {
-        let overwritten = exit.overwritten.map { part in
-            "%\(part.local.index)" + part.fields.map { ".\($0)" }.joined()
-        }
-        let words = ["other-target-exit \(exit.jump) \(exit.range.dumpText)"]
-        return (overwritten.isEmpty ? words : words + ["overwriting"] + overwritten).joined(separator: " ")
     }
 
     /// Writes a line that names the local that `loop` declares, then its subject, its condition and its body.

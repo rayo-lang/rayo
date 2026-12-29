@@ -39,7 +39,6 @@ private extension CheckedStmt {
             statements.forEach { $0.walk(&visitor) }
         case .returnStmt(nil),
             .binding(_, _, nil),
-            .otherTargetExit,
             .breakStmt,
             .continueStmt:
             break
