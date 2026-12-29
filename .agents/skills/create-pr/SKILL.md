@@ -41,11 +41,10 @@ Closes #<N>
 
 - **Purpose** is one or two sentences of why. For a bug fix, the wrong behaviour a user or caller sees; for a feature, what can now be done that could not before.
 - **What changed** is concise and high level: the behaviour, the mechanism, the seam it lives behind. One short paragraph, or one bullet per distinct change. It names behaviour, not files; the diff already lists the files.
-- **Design answers** go in What changed when the diff changes production code: a few sentences that answer the questions `system-design` asks before writing code, leaving out any with nothing to say.
 - **Code examples** go in What changed only when prose alone would leave a reviewer unsure what the change does: new syntax or API surface, or a mechanism that is easier shown than told. Keep each one to the few lines that show it.
 - **Issue links** close the body, one per line: `Closes #N` for each issue the branch resolves, so merging closes it; `Part of #N` for each it only advances. With no related issue, the body ends with What changed.
 
-**Done when:** a reviewer who reads only the body knows why the change exists, what it does and, for production code, why its design is right, every sentence is needed for one of these, and every related issue is linked with the right keyword.
+**Done when:** a reviewer who reads only the body knows why the change exists and what it does, every sentence is needed for one of the two, and every related issue is linked with the right keyword.
 
 ## 4. Check the messages
 
