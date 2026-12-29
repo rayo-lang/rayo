@@ -141,6 +141,8 @@ struct StaticIfTests {
         "if c { break }",
         "if c { continue }",
         "while c { return }",
+        "while (if c { break } else { false }) {}",
+        "while c { break }\nif c { break }",
         "static if target.platform == .windows { if c { break } }",
         "unsafe { if c { break } }",
         "print(if c { return } else { 1 })",
@@ -173,6 +175,7 @@ struct StaticIfTests {
         "while c { break }",
         "while c { if c { continue } }",
         "for i in 0..<3 { if i > 1 { break } }",
+        "for i in 0..<3 where (if c { break } else { true }) { print(i) }",
         "while c { for i in 0..<3 { print(i) }\nbreak }",
     ])
     func `a jump inside a branch's own loop leaves the assignment after the loop to run`(
@@ -197,6 +200,86 @@ struct StaticIfTests {
             }
             """
         #expect(errors(source, for: target) == [.unreadValue(name: "n")])
+    }
+
+    @Test(arguments: targets)
+    func `a value that ends with the function is never read where a branch returns before it assigns`(target: Target) {
+        let source = """
+            func change(_ c: Bool) {
+                var n = 1
+                static if target.platform == .windows {
+                    if c { return }
+                    n = 3
+                } else {
+                    n = 2
+                }
+                print(n)
+            }
+            func main() { change(true) }
+            """
+        #expect(errors(source, for: target) == [.unreadValue(name: "n")])
+    }
+
+    @Test(arguments: targets, ["break", "continue", "return"])
+    func `a value that ends with a loop's pass is never read where a branch leaves the pass before it assigns`(
+        target: Target,
+        jump: String,
+    ) {
+        let source = """
+            func change(_ c: Bool) {
+                while c {
+                    var n = 1
+                    static if target.platform == .windows {
+                        if c { \(jump) }
+                        n = 3
+                    } else {
+                        n = 2
+                    }
+                    print(n)
+                }
+            }
+            func main() { change(true) }
+            """
+        #expect(errors(source, for: target) == [.unreadValue(name: "n")])
+    }
+
+    // The enum that holds the payload, and the 'deinit' of the struct, each read the value after the return.
+    @Test(arguments: targets, [
+        """
+        when mutable e {
+            .a(n) {
+                n = 1
+                static if target.platform == .windows { if c { return }
+                    n = 3 } else { n = 2 }
+            }
+            .b {}
+        }
+        """,
+        """
+        var item = Item(n: 0)
+        print(item.n)
+        item.n = 1
+        static if target.platform == .windows { if c { return }
+            item = Item(n: 3) } else { item.n = 2 }
+        print(item.n)
+        """,
+    ])
+    func `a value that code after an early return may reach by another name is read`(target: Target, body: String) {
+        let source = """
+            enum E { case a(Int), b }
+            struct Item(var n: Int) { deinit { print(n) } }
+            func change(_ e: mutable &E, _ c: Bool) {
+                _ = c
+                when &e { .a(n) { print(n) } .b {} }
+                \(body)
+            }
+            func main() {
+                var e = E.a(0)
+                change(mutable e, true)
+                when &e { .a(n) { print(n) } .b {} }
+            }
+            """
+        #expect(errors(source, for: target) == [])
     }
 
     @Test(arguments: targets)

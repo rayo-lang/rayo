@@ -8,18 +8,27 @@ import RayoSyntax
 /// in, which the assignment stores to without reading. A name the branch declares names its own local from its
 /// declaration to the end of the block that declares it, so its uses there are of no local around the branch.
 struct BranchUses {
+    /// A way that a run leaves the branch before its end.
+    enum Exit {
+        /// A `return`, which leaves the function.
+        case function
+        /// A `break` or a `continue` of a loop around the branch, which leaves the loop's pass.
+        case pass
+    }
+
     /// The names of locals around the branch that it may read.
     private(set) var read: Set<String> = []
     /// The names of locals around the branch that a `=` in it assigns, whole or in part, on some run through it.
     private(set) var assigned: Set<String> = []
-    /// The names of locals around the branch that a `=` assigns whole on every run through it: one among the branch's
-    /// own statements, or those of an `unsafe` block among them. One inside an `if`, a loop or a `static if` is taken
-    /// to run on some runs only, whatever its condition, and so is one after a jump that may leave the branch.
-    private(set) var overwritten: Set<String> = []
+    /// The names of locals around the branch that a `=` assigns whole on every run that doesn't leave the branch
+    /// first, each with the exits by which one may: a `=` among the branch's own statements, or those of an `unsafe`
+    /// block among them. One inside an `if`, a loop or a `static if` is taken to run on some runs only, whatever its
+    /// condition.
+    private(set) var overwritten: [String: Set<Exit>] = [:]
 
-    /// Whether the code added so far holds a `return`, or a `break` or a `continue` of a loop around the branch, by
-    /// which a run may leave the branch before it reaches the code added next.
-    private var mayHaveLeft = false
+    /// The exits that the code added so far holds, by which a run may leave the branch before it reaches the code
+    /// added next.
+    private var exits: Set<Exit> = []
     /// How many of the branch's own loops hold the code being added. A `break` or a `continue` in one of them stays in
     /// the branch.
     private var ownLoopDepth = 0
@@ -64,8 +73,9 @@ struct BranchUses {
                 return
             }
             assigned.insert(local)
-            if runsWhole, !mayHaveLeft, target.unparenthesized.unqualifiedName != nil {
-                overwritten.insert(local)
+            // The first assignment has the fewest exits before it.
+            if runsWhole, target.unparenthesized.unqualifiedName != nil, overwritten[local] == nil {
+                overwritten[local] = exits
             }
 
         // An `unsafe` block's statements run wherever the block does.
@@ -92,15 +102,17 @@ struct BranchUses {
             add(condition, hiding: hidden)
             addPass(testing: nil, running: body, hiding: hidden)
 
-        // A jump may leave the branch, once a `return` has made its value.
+        // A `return` leaves the branch once it has made its value.
         case .returnStmt(let value):
             if let value {
                 add(value, hiding: hidden)
             }
-            mayHaveLeft = true
+            exits.insert(.function)
         case .breakStmt,
             .continueStmt:
-            mayHaveLeft = mayHaveLeft || ownLoopDepth == 0
+            if ownLoopDepth == 0 {
+                exits.insert(.pass)
+            }
 
         default:
             for child in statement.children {
