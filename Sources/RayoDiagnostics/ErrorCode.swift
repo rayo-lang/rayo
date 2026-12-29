@@ -733,6 +733,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(457, error: "'{name}' is a field of {type}; name it on a value of the type")
     case fieldThroughType(name: String, type: TypeName)
 
+    @Code(458, error: "'{type}.init' isn't supported yet; call the initializer by the type's name, as '{type}(…)'")
+    case initializerThroughType(type: TypeName)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")

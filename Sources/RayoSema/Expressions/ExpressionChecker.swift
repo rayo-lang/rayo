@@ -266,7 +266,7 @@ struct ExpressionChecker {
     ) -> CheckedValue? {
         // A base that names a type gives a member of the type.
         if let type = names.type(namedBy: base) {
-            return typeMember(identifier, of: type, namedBy: base, in: location, as: .value).map { .typed($0) }
+            return typeMember(identifier, of: type, in: location, as: .value).map { .typed($0) }
         }
 
         // Any other base gives a member of its value.
@@ -706,7 +706,7 @@ struct ExpressionChecker {
         // names, or a value property, whose value a temporary holds too.
         case .name(.explicit(let base), let identifier):
             if let type = names.type(namedBy: base) {
-                typeMember(identifier, of: type, namedBy: base, in: expr.location, as: role)
+                typeMember(identifier, of: type, in: expr.location, as: role)
                     .flatMap { temporary(holding: $0) }
             } else {
                 memberPlace(

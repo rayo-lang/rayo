@@ -4,13 +4,12 @@ import RayoSource
 import RayoSyntax
 
 extension ExpressionChecker {
-    /// Checks `base.member`, which the source writes at `range` and whose base names `type`: the value of one of the
-    /// type's cases. Reports any other member, or a name that the type has no member of, in the words for a position
-    /// that names a place as `role`, and gives nil.
+    /// Checks `Type.member`, which the source writes at `range`, where the name before the dot is that of `type`: the
+    /// value of one of the type's cases. Reports any other member, or a name that the type has no member of, and gives
+    /// nil. A static function is reported in the words for a position that names a place as `role`.
     func typeMember(
         _ member: borrowing Identifier,
         of type: borrowing RayoType,
-        namedBy base: borrowing Expr,
         in range: borrowing SourceLocation,
         as role: borrowing PlaceRole,
     ) -> CheckedExpr? {
@@ -30,24 +29,28 @@ extension ExpressionChecker {
             errors.taint()
             return nil
 
-        // `self` after a type's name stands for the type itself.
-        case nil where name == Keyword.`self`.rawValue:
-            let typeName = module.diagnosticText(at: base.unparenthesized.location)
-            errors.report(NonPlaceName.type.error(naming: typeName, as: role), at: base.location)
+        // The type's name calls its initializers.
+        case .initializers?:
+            errors.report(.initializerThroughType(type: typeName(of: copy type)), at: member.location)
             return nil
 
-        // A call of the type's name reaches its initializers, and the type has no other member of the name.
-        case .initializers?,
-            nil:
+        // The type itself has no member of the name.
+        case nil:
             errors.report(missingTypeMember(named: name, of: type), at: member.location)
             return nil
         }
     }
 
-    /// The error for `name`, which no case or static function of `type` has, where the source looks it up in the type
-    /// itself.
+    /// The error for `name`, which no case, static function or initializer of `type` has, where the source looks it up
+    /// in the type itself.
     func missingTypeMember(named name: borrowing String, of type: borrowing RayoType) -> ErrorCode {
+        // `self` after a type's name stands for the type itself.
         let typeName = typeName(of: copy type)
+        guard copy name != Keyword.`self`.rawValue else {
+            return .typeAsValue(name: typeName.description)
+        }
+
+        // Any other name may be that of a member of the type's values.
         return switch module.declarations.instanceMember(named: name, of: copy type, for: .call) {
         // A method or a field is reached through a value of the type.
         case .methods?:

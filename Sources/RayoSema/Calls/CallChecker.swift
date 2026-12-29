@@ -177,9 +177,13 @@ struct CallChecker {
             errors.taint()
             return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
 
-        // A type's name calls its initializers, and the type has no static member of the name.
-        case .initializers?,
-            nil:
+        // The type's name calls its initializers.
+        case .initializers?:
+            let code = ErrorCode.initializerThroughType(type: expressions.typeName(of: type))
+            return reachingNothing(reporting: code, at: nameRange, passing: arguments)
+
+        // The type has no static member of the name.
+        case nil:
             let error = expressions.missingTypeMember(named: name, of: type)
             return reachingNothing(reporting: error, at: nameRange, passing: arguments)
         }

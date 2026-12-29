@@ -136,7 +136,8 @@ private struct ImplicitMemberChecker {
         case .initializers(let initializers)?:
             return initializerCall(member, of: initializers)
 
-        // A case makes a value of its enum from its payload, unless the member calls a static function of the name.
+        // A case makes a value of its enum from its payload, unless it has none and the member calls a static function
+        // of the name.
         case .statics(let statics)?:
             guard let enumCase = statics.enumCase, !calls(member, functionAmong: statics) else {
                 return staticFunction(member, of: type)
