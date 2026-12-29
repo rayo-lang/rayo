@@ -41,12 +41,12 @@ struct DeclarationTests {
     }
 
     @Test func `a struct's body holds its members in source order, the failed ones among them`() throws {
-        let file = parseSource("struct S {\n    func f() {}\n    struct T\n    func g(x) {}\n}").file
+        let file = parseSource("struct S {\n    func f() {}\n    struct T\n    func g(x) {}\n    func h() {} 1\n}").file
         guard case .structure(let structure)? = file.declarations.first?.kind else {
             Issue.record("expected a struct, found \(file.declarations)")
             return
         }
-        #expect(structure.members.map(summary(of:)) == ["func f", "struct T", "failed func g"])
+        #expect(structure.members.map(summary(of:)) == ["func f", "struct T", "failed func g", "failed func h"])
     }
 
     @Test func `a function written 'static func' carries the modifier, at a file's top level and in a struct's body`() {

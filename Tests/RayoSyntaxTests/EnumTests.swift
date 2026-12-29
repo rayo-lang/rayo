@@ -44,6 +44,14 @@ struct EnumTests {
         ("case a,\n    b(x: ),\n    c", ["a", "c"], ["b"]),
         ("case a,", ["a"], [nil]),
         ("case a,\n    case b", ["a", "b"], [nil]),
+        // A case with more after it fails too, up to the comma before the next.
+        ("case a = 0, b = 1, c", ["c"], ["a", "b"]),
+        ("case a b, c", ["c"], ["a"]),
+        ("case a(x: Int)), c", ["c"], ["a"]),
+        ("case a(x: Int) -> Int, c", ["c"], ["a"]),
+        // The commas of a payload without its `(` come before no case.
+        ("case a x: Int, y: Int), c", ["c"], ["a"]),
+        ("case a [Int], y: Int), c", ["c"], ["a"]),
     ] as [(String, [String], [String?])])
     func `a case that fails to parse is kept by its name, beside the other cases of its line`(
         line: String,
@@ -60,23 +68,9 @@ struct EnumTests {
         #expect(diagnostics.count == failed.count)
     }
 
-    @Test(arguments: [
-        ("case a = 0, b = 1, c", 2), ("case a b, c", 1), ("case a(x: Int)), c", 1), ("case a(x: Int) -> Int, c", 1),
-    ])
-    func `text after a case is reported once, and the cases after it are read`(line: String, errorCount: Int) {
-        let (file, diagnostics) = parseSource("enum E { \(line)\n}")
-        guard case .enumeration(let type)? = file.declarations.first?.kind else {
-            Issue.record("expected an enum, found \(file.declarations)")
-            return
-        }
-        #expect(type.cases.first?.name == "a")
-        #expect(type.cases.last?.name == "c")
-        #expect(type.failedCases.isEmpty)
-        #expect(diagnostics.count == errorCount)
-    }
-
-    @Test func `a member of an enum that fails to parse stays in the tree with its name`() {
-        let (file, _) = parseSource("enum E {\n    func go(a: ) {}\n    case a\n}")
+    @Test(arguments: ["func go(a: ) {}", "func go() {} 1"])
+    func `a member of an enum that fails to parse stays in the tree with its name`(line: String) {
+        let (file, _) = parseSource("enum E {\n    \(line)\n    case a\n}")
         guard case .enumeration(let type)? = file.declarations.first?.kind,
               case .failed(let member)? = type.members.first?.kind else {
             Issue.record("expected an enum with a failed member, found \(file.declarations)")
