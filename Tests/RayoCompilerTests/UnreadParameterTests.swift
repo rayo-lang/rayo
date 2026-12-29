@@ -1,5 +1,4 @@
 import RayoCompiler
-import RayoDiagnostics
 import Testing
 
 private let objectFile = CompilerInvocation.Output.objectFile(path: "a.o", build: .release)
@@ -50,13 +49,5 @@ struct UnreadParameterTests {
         #expect(result.exitCode == 1)
         #expect(result.errors == shown)
         #expect(!wrote)
-    }
-
-    // The body assigns over the argument, so no code reads that either.
-    @Test func `a value assigned to a parameter in the body, which no code reads, is an error`() {
-        #expect(diagnostics("func main() { f(1) }\nfunc f(_ x: Int) {\n    x = 2\n}").map(\.description) == [
-            "2:10: warning[E0318]: the parameter 'x' is never read; write '_ = x' to drop it",
-            "3:5: error[E0308]: the value assigned to 'x' is never read",
-        ])
     }
 }

@@ -292,7 +292,7 @@ func adopt(_ item: Item) {
 
 **A local kept only for what its `deinit` does is ended with `consume x` where its effect should stop.** That statement uses the local, so it isn't unused, and the code shows where a lock is released or a zone ends. Any later borrow, call or move also uses it. Its destruction doesn't: that it uses what the value borrows is a matter of dependencies ([02](../02-views-and-dependencies/dependency-lifetimes.md#when-destroying-a-value-counts-as-using-it)), not of this rule.
 
-**A parameter that owns its argument, and that the body doesn't need, is destroyed with `consume x`.** A parameter always has a name, since `_` before it is only its argument label.
+**`consume x` drops an argument that the body has no use for, and so does `_ = x` where its type is implicitly copyable.** Either one uses the parameter, so it gets no warning, and `consume x` destroys the argument there, before the function ends. A parameter always has a name, since `_` before it is only its argument label.
 
 **In generic code, a value whose type is a type parameter or an associated type must be used too.** That follows from checking generic code once: the check knows only that the type may not be `Void` ([Checking generic code](protocols-and-generics.md#checking-generic-code)).
 

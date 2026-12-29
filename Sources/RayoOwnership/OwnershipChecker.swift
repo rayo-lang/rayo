@@ -69,8 +69,8 @@ public enum OwnershipChecker {
         return (unread.containsError ? nil : retired, unread)
     }
 
-    /// The errors for the values that no code reads in the body of `places`, whose `effects` and later `uses` are
-    /// given, where `retired` is the same body with the end of each access and local written in.
+    /// The errors and warnings for the values that no code reads in the body of `places`, whose `effects` and later
+    /// `uses` are given, where `retired` is the same body with the end of each access and local written in.
     private static func unreadValues(
         in places: consuming PlaceTypes,
         retiredAs retired: consuming IRBody,

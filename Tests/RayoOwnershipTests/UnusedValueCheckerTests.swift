@@ -778,6 +778,28 @@ struct UnusedValueCheckerTests {
         _ = try checked(source)
     }
 
+    @Test func `a value assigned to an owned parameter in the body, which no code reads, is an error`() throws {
+        // The first function reads its argument before it assigns over it, and the second never does.
+        let source = """
+            func main() {
+                f(1)
+                g(1)
+            }
+            func f(_ n: Int) {
+                show(n)
+                n = 2
+            }
+            func g(_ n: Int) {
+                n = 2
+            }
+            """
+        #expect(try errors(in: source) == [
+            "7:5: error[E0308]: the value assigned to 'n' is never read",
+            "9:10: warning[E0318]: the parameter 'n' is never read; write '_ = n' to drop it",
+            "10:5: error[E0308]: the value assigned to 'n' is never read",
+        ])
+    }
+
     @Test func `a borrowed parameter that no code reads is not reported`() throws {
         let source = """
             func main() {
