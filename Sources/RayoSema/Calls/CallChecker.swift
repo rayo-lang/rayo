@@ -569,6 +569,16 @@ struct CallChecker {
         return expressions.names.type(namedBy: base) != nil
     }
 
+    /// `arguments`, which a call passes to one of `candidates`, with each type among them refused, unless a candidate
+    /// has a parameter whose type isn't known. That one might have taken a type, so each type then waits for the
+    /// parameter it goes to.
+    private func refusingTypes(
+        among arguments: borrowing [CallArgument],
+        passedToOneOf candidates: borrowing [Signature],
+    ) -> [CallArgument] {
+        candidates.allSatisfy(\.knowsParameterTypes) ? refusingTypes(among: arguments) : copy arguments
+    }
+
     /// `arguments`, which a call passes to a function whose parameters take values, with each type among them reported
     /// and left without a value.
     private func refusingTypes(among arguments: borrowing [CallArgument]) -> [CallArgument] {
@@ -626,12 +636,8 @@ struct CallChecker {
             errors.taint()
         }
 
-        // A known parameter takes only values. Where one isn't known, which might have taken a type, each type waits
-        // for the parameter it goes to.
-        let areParametersKnown = candidates.allSatisfy { $0.parameters.allSatisfy { $0.type != nil } }
-        let values = areParametersKnown ? refusingTypes(among: arguments) : copy arguments
-
         // A call whose arguments fit no candidate was reported.
+        let values = refusingTypes(among: arguments, passedToOneOf: candidates)
         guard let match = match(values, among: candidates, named: name, in: range) else {
             return nil
         }
@@ -843,6 +849,12 @@ struct CallChecker {
         // No candidate fits, which is reported with the arguments' types.
         guard !remaining.isEmpty else {
             reportNoMatch(of: name, labels: labels, values: values, in: range)
+            return nil
+        }
+
+        // A type that waited for a parameter that isn't known fails the call where the other arguments rule out every
+        // candidate that has one.
+        guard self.values(of: refusingTypes(among: arguments, passedToOneOf: remaining)) != nil else {
             return nil
         }
 

@@ -65,6 +65,8 @@ struct TypeArgumentTests {
         // The other parameter takes an Int, as the only overload with its labels does.
         ("pair(1, Int.self)", [ErrorCode.typeAsValue(name: "Int")]),
         ("size(Int.self, 1)", [.typeAsValue(name: "Int")]),
+        // The Bool rules out the overload whose parameter isn't known.
+        ("mixed(Int.self, true)", [.typeAsValue(name: "Int")]),
     ])
     func `a parameter whose type isn't known reports nothing about the type`(
         statement: borrowing String,
@@ -77,6 +79,9 @@ struct TypeArgumentTests {
             func size(of n: Int) {}
             func size(_ n: Int, _ m: Int) {}
             func pair(_ t: Nope, _ n: Int) {}
+            func mixed(_ t: Nope, _ n: Int) {}
+            func mixed(_ n: Int, _ b: Bool) {}
+            func mixed(_ c: Bool, _ b: Bool) {}
             struct Sizes {
                 func size(_ t: Nope) {}
                 static func make(_ t: Nope) {}
