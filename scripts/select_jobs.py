@@ -15,13 +15,13 @@ from select_tests import can_change_tests
 CODE_SCRIPTS = re.compile(r'^scripts/((select_tests|run_affected_tests|check_imports|check_style)\.py$|style/)')
 
 # The install builds the release `rayo` and `rayoc` from the sources and the manifest, against the LLVM the pin names,
-# with the install script and the version it installs, in a job that the workflow and its own actions set up. It then
-# runs every version's proof program with them, and compares what each prints with its expected output, whose line
-# endings `.gitattributes` keeps. It also runs the script's tests, some of them Windows' alone.
+# with the install script and the version it installs, in a job that the workflow and its own actions set up. A script
+# then runs every version's proof program with them, and compares what each prints with its expected output, whose line
+# endings `.gitattributes` keeps. The job also runs the install script's tests, some of them Windows' alone.
 INSTALL_PATHS = re.compile(r'''
     ^(Sources|examples/v[0-9.]+)/
     | ^Package\.(swift|resolved)$
-    | ^scripts/(test_)?install_toolchain\.py$
+    | ^scripts/((test_)?install_toolchain|run_proof_programs)\.py$
     | ^(llvm-release\.json|\.gitattributes)$
     | ^\.github/(workflows/ci\.yml$|actions/)
 ''', re.VERBOSE)

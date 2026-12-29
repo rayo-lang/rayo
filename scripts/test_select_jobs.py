@@ -27,7 +27,7 @@ class SelectJobsTests(unittest.TestCase):
     def test_a_path_that_the_install_reads_needs_the_install(self):
         for path in ['Sources/rayo/main.swift', 'examples/v0.1/hello.out', 'Package.swift', 'Package.resolved',
                      'llvm-release.json', '.gitattributes', 'scripts/install_toolchain.py',
-                     'scripts/test_install_toolchain.py', '.github/workflows/ci.yml',
+                     'scripts/test_install_toolchain.py', 'scripts/run_proof_programs.py', '.github/workflows/ci.yml',
                      '.github/actions/install-toolchain/action.yml']:
             with self.subTest(path=path):
                 self.assertTrue(needs_install(['README.md', path]))
