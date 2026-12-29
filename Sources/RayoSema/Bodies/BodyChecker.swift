@@ -218,75 +218,14 @@ struct BodyChecker {
             return [nil]
         }
 
-        // Find the locals that only another target's branch uses, before the taken branch declares its own.
-        let names = namesReadElsewhere(untaken: branches.untaken)
-            .union(namesKeptElsewhere(assignedBy: branches.taken, in: staticIf))
+        // Find the locals that only another target reads, before the taken branch declares its own.
+        let locals = OtherTargetReads(expressions: expressions)
+            .locals(at: staticIf, taken: branches.taken, untaken: branches.untaken)
 
-        // Count those uses first, then run the branch taken.
-        let reads = otherTargetReads(of: names)
+        // Count those reads first, since another platform's run reaches them in place of the branch taken, then run it.
+        let reads = locals.isEmpty ? nil : CheckedStmt.otherTargetReads(locals)
         let taken = branches.taken.map { CheckedStmt.scope(check($0)) }
         return [reads, taken].filter { $0 != nil }
-    }
-
-    /// The names that `untaken`, the branches the target doesn't take, may read.
-    private func namesReadElsewhere(untaken: [Block]) -> Set<String> {
-        untaken.reduce(into: []) { names, branch in names.formUnion(BranchUses(of: branch).read) }
-    }
-
-    /// The names that `taken`, the branch of `staticIf` the target takes, assigns, and that some other platform's
-    /// branch, or the lack of one, doesn't assign whole. On that platform the value from before the `static if` goes
-    /// on past it, where later code may read it.
-    private func namesKeptElsewhere(assignedBy taken: Block?, in staticIf: StaticIf<Block>) -> Set<String> {
-        // Only what the taken branch assigns differs from what another platform keeps.
-        guard let taken else {
-            return []
-        }
-
-        // Find what each other platform assigns whole.
-        let overwrittenElsewhere = expressions.module.target.branchesOfOtherPlatforms(in: staticIf).map { branch in
-            branch.map { BranchUses(of: $0).overwritten } ?? [:]
-        }
-
-        // Keep each name that one of them leaves as it was on some run whose later code may read it.
-        let uses = BranchUses(of: taken)
-        return uses.assigned.filter { name in
-            overwrittenElsewhere.contains { overwritten in
-                guard let exits = overwritten[name] else {
-                    return true
-                }
-                return exits.contains { mayBeRead(name, assignedInPart: uses.assignedInPart.contains(name), after: $0) }
-            }
-        }
-    }
-
-    /// Whether code that runs after a run leaves by `exit` may read what the local called `name` holds then, or a part
-    /// of it where `isAssignedInPart` says that the target's branch assigns one. A name that no local has holds nothing
-    /// to read.
-    private func mayBeRead(_ name: String, assignedInPart isAssignedInPart: Bool, after exit: BranchUses.Exit) -> Bool {
-        guard let local = expressions.names.local(named: name) else {
-            return false
-        }
-
-        // A pass leaves the locals declared before its loop to the next pass and to the code after the loop.
-        if exit == .pass, let declaredBefore = jumps.localsBeforeLoop, local.index < declaredBefore {
-            return true
-        }
-
-        // Any other local ends at the exit, but what it only names lives on.
-        let ending = expressions.names[local]
-        guard ending.kind.ownsValue else {
-            return true
-        }
-
-        // A `deinit` that runs as the local ends may read a part of it, but is no use of the whole.
-        return isAssignedInPart && expressions.module.declarations.types.table.needsDestroying(ending.type)
-    }
-
-    /// The statement that marks the locals in scope that `names` name, or nil where they name none. Each is marked
-    /// before the taken branch, since another platform's run reaches it in place of that branch.
-    private func otherTargetReads(of names: Set<String>) -> CheckedStmt? {
-        let locals = names.compactMap { expressions.names.local(named: $0) }.sorted()
-        return locals.isEmpty ? nil : .otherTargetReads(locals)
     }
 
     private func checkWhile(_ condition: Expr, body: Block) -> CheckedStmt? {
