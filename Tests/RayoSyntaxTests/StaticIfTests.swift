@@ -118,6 +118,9 @@ struct StaticIfTests {
         ("static if a {} else static {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
         ("static if a\nfunc h() {}", ["failed static if {}", "h"]),
         ("static if a func f() {}\nfunc h() {}", ["failed static if {}", "h"]),
+        // One with more after it on its line fails whole.
+        ("static if a {\n    func f() {}\n} else static if b {\n    func g() {}\n} else {\n    struct S\n} func h() {}",
+         ["failed static if {f; g; S}"]),
         // Without its `if`, a `static` starts no `static if`.
         ("static struct S\nfunc h() {}", ["h"]),
     ])

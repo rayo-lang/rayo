@@ -68,8 +68,9 @@ struct EnumTests {
         #expect(diagnostics.count == failed.count)
     }
 
-    @Test func `a member of an enum that fails to parse stays in the tree with its name`() {
-        let (file, _) = parseSource("enum E {\n    func go(a: ) {}\n    case a\n}")
+    @Test(arguments: ["func go(a: ) {}", "func go() {} 1"])
+    func `a member of an enum that fails to parse stays in the tree with its name`(line: String) {
+        let (file, _) = parseSource("enum E {\n    \(line)\n    case a\n}")
         guard case .enumeration(let type)? = file.declarations.first?.kind,
               case .failed(let member)? = type.members.first?.kind else {
             Issue.record("expected an enum with a failed member, found \(file.declarations)")

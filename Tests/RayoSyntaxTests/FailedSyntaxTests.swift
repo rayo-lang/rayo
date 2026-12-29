@@ -61,18 +61,6 @@ struct FailedSyntaxTests {
         #expect(file.declarations.map(\.name) == ["g"])
     }
 
-    @Test func `a 'static if' with more after it on its line fails, and keeps the items of all its branches`() throws {
-        let source = "static if a { func f() {} } else static if b { func g() {} } else { struct S } func h() {}"
-        let file = parseSource(source).file
-        guard case .failedStaticIf(let items)? = file.items.first else {
-            Issue.record("expected a failed 'static if', found \(file.items)")
-            return
-        }
-        #expect(file.items.count == 1)
-        #expect(items.compactMap { if case .declaration(let declaration) = $0 { declaration.name } else { nil } }
-            == ["f", "g", "S"])
-    }
-
     @Test(arguments: ["let = 1", "print(1) 2", "x = )"])
     func `a statement that fails to parse leaves an error statement in its place`(statement: String) throws {
         let file = parseSource("func f() {\n    print(0)\n    \(statement)\n    print(2)\n}").file

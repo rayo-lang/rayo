@@ -8,11 +8,12 @@ extension Parser {
         case cases([EnumCaseDecl], failed: [Identifier?])
         case member(Declaration)
 
-        /// What the enum keeps of the item where it runs on past its end: the names of its cases, or of its member.
+        /// What the enum keeps of the item where it runs on past its end: its member's name.
         func failed(covering location: consuming SourceLocation) -> EnumItem {
             switch self {
-            case .cases(let cases, let failed):
-                .cases([], failed: cases.map(\.identifier) + failed)
+            case .cases:
+                // Each case that runs on has failed already, and its line was read to the end.
+                self
             case .member(let member):
                 .member(member.failed(covering: location))
             }
