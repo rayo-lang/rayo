@@ -8,10 +8,14 @@ struct Mangler {
     /// The start of every symbol of the scheme. No identifier holds a `.`, so no C function's name, nor any other
     /// language's, is ever a Rayo function's symbol.
     static let prefix = ".Y"
+    /// The letter after a type that makes the symbol of one of its initializers, before its parameters.
+    static let initializerCode = "I"
     /// The letter after a type that makes the symbol of its `deinit`.
     static let deinitializerCode = "D"
     /// The letter after a type that makes the symbol of the function that destroys a value of it.
     static let destroyCode = "X"
+    /// The name that an initializer reads back as, after its type.
+    static let initializerName = "init"
     /// The name that a `deinit` reads back as, after its type.
     static let deinitializerName = "deinit"
     /// The name that the function that destroys a value reads back as, after its type.
@@ -40,16 +44,20 @@ struct Mangler {
 
     /// Spells the function's owner and its name, then each parameter's label, reference and type, then `E`. A static
     /// function starts with its struct, spelled as a type, and `S`, and a method with its struct and `M`; any other
-    /// with its module and `F`. A type has one `deinit` at most, so its type and `D` are all it takes.
+    /// with its module and `F`. An initializer has no name, so its type and `I` come before its parameters. A type has
+    /// one `deinit` at most, so its type and `D` are all it takes.
     private mutating func spell(_ function: borrowing FunctionDeclaration) {
         switch function.owner {
         case .deinitializer(let owner):
             spell(SpelledType(.named(.structure(owner))))
             spelled += Self.deinitializerCode
             return
+        case .initializer(let owner):
+            spell(SpelledType(.named(.structure(owner))))
+            spelled += Self.initializerCode
         case .module:
             spell(function.module)
-            spelled += "F"
+            spelled += "F" + Self.word(function.ownName)
         case .staticFunction(let owner),
             .method(let owner):
             spell(SpelledType(.named(.structure(owner))))
@@ -58,9 +66,8 @@ struct Mangler {
             } else {
                 "S"
             }
-            spelled += tag
+            spelled += tag + Self.word(function.ownName)
         }
-        spelled += Self.word(function.ownName)
         for parameter in function.parameters {
             spelled += Self.word(parameter.label ?? "") + parameter.convention.mangledCode
             spell(SpelledType(parameter.type))

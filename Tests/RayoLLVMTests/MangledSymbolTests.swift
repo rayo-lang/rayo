@@ -5,6 +5,9 @@ import RayoLoweringTestSupport
 @testable import RayoLLVM
 import Testing
 
+/// A struct of the program's module, which the symbols of its members start with.
+private let fraction = StructID(module: .main, index: 0, name: "Fraction")
+
 /// A program whose `move` takes a struct, a scalar, an array and a pointer, whose struct has a static function and a
 /// method, and which prints through each of std's prints.
 private let program = """
@@ -267,9 +270,35 @@ struct MangledSymbolTests {
             ]), "\(symbols)")
         }
 
-        // A symbol reads back as the word that it holds.
+        // A symbol reads back as the word that it holds, and a function called `init` in its backticks.
         let method = ".YN4main6structEM6deinit4selfRB_3forN3std3IntEE"
         #expect(Demangler.qualifiedName(of: method) == "main.struct.deinit(self: &struct, for: Int)")
+        #expect(Demangler.qualifiedName(of: ".Y4mainF4init0RNB_6structEE") == "main.`init`(_: &struct)")
+    }
+
+    @Test(arguments: [
+        ("init", FunctionOwner.initializer(of: fraction), ".YN4main8FractionEI3numN3std3IntEE",
+         "main.Fraction.init(num: Int)"),
+        ("`init`", .staticFunction(of: fraction), ".YN4main8FractionES4init3numN3std3IntEE",
+         "main.Fraction.`init`(num: Int)"),
+    ])
+    func `an initializer and a static function called 'init' have two symbols, each read back as it is written`(
+        name: String,
+        owner: FunctionOwner,
+        symbol: String,
+        qualifiedName: String,
+    ) {
+        let function = FunctionDeclaration(
+            ownName: name,
+            module: .main,
+            parameters: [FunctionParameter(label: "num", convention: .owned, type: .int)],
+            result: .named(.structure(fraction)),
+            kind: .written,
+            owner: owner,
+        )
+        #expect(function.qualifiedName == qualifiedName)
+        #expect(Mangler.symbol(of: function) == symbol)
+        #expect(Demangler.qualifiedName(of: symbol) == qualifiedName)
     }
 
     @Test func `the functions that destroy values are spelled after their type, and demangle to its name and theirs`()
@@ -318,6 +347,8 @@ struct MangledSymbolTests {
         // A module's own function follows `F`, and a static function its struct and `S`, as a method follows its
         // struct and `M`.
         ".YN4main4PairEF1fE", ".Y4mainS1fE", ".Y4mainM1fE",
+        // An initializer follows a type, has no name, and ends with `E`.
+        ".Y4mainI0N3std3IntEE", ".YN4main4PairEI", ".YN4main4PairEI4init0N3std3IntEE",
         // What destroys values follows a type and ends the symbol.
         ".Y4mainD", ".Y4mainX", ".YN4main4PairEDE", ".YN4main4PairEX0E", ".YN4main4PairE",
     ])

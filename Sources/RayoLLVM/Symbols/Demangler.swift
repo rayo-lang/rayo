@@ -2,7 +2,7 @@ import RayoCheckedModule
 
 /// Reads a symbol of Rayo's scheme back into the qualified name of the function it names, as the program's text
 /// writes it, such as `main.f(_: Int)` for `.Y4mainF1f0N3std3IntEE`. A name that is a keyword reads back as the word
-/// alone, without the backticks that the text has around it.
+/// alone, without the backticks that the text has around it, except in a function called `init`.
 struct Demangler {
     /// What a function is declared in, or what the function that destroys a value belongs to.
     private struct Owner {
@@ -43,23 +43,28 @@ struct Demangler {
             return nil
         }
         guard let type = owner.type else {
-            return skip("F") ? signature(after: "", in: owner.module, isStatic: false) : nil
+            return skip("F") ? namedFunction(after: "", in: owner.module, isStatic: false) : nil
         }
 
         // A type has one `deinit`, and one function that destroys a value of it, so a letter names either.
         if let name = destroyer() {
             return position == end ? ModuleName(owner.module).qualifying("\(type).\(name)") : nil
         }
+
+        // An initializer has parameters and no name, and any other function in a type's body has both.
+        if skip(Mangler.initializerCode) {
+            return signature(of: "\(type).\(Mangler.initializerName)", in: owner.module, isStatic: false)
+        }
         let isStatic = skip("S")
         guard isStatic || skip("M") else {
             return nil
         }
-        return signature(after: "\(type).", in: owner.module, isStatic: isStatic)
+        return namedFunction(after: "\(type).", in: owner.module, isStatic: isStatic)
     }
 
-    /// Reads the function's name and its parameters up to the `E` that ends the symbol, and gives the qualified name of
-    /// the function of `module`, whose own name follows `prefix`.
-    private mutating func signature(
+    /// Reads the function's name and then its parameters, and gives the qualified name of the function of `module`,
+    /// whose own name follows `prefix`. One called `init` keeps its backticks, which tell it from an initializer.
+    private mutating func namedFunction(
         after prefix: borrowing String,
         in module: borrowing String,
         isStatic: borrowing Bool,
@@ -67,7 +72,18 @@ struct Demangler {
         guard let name = name() else {
             return nil
         }
+        let written = name == Mangler.initializerName ? "`\(name)`" : name
+        return signature(of: "\(prefix)\(written)", in: module, isStatic: isStatic)
+    }
 
+    /// Reads a function's parameters up to the `E` that ends the symbol, and gives the qualified name of the function
+    /// of `module` that is called `name` inside it.
+    private mutating func signature(
+        of name: borrowing String,
+        in module: borrowing String,
+        isStatic: borrowing Bool,
+    ) -> String? {
+        // Read each parameter.
         var parameters: [(label: String?, type: String)] = []
         while !skip("E") {
             guard let parameter = parameter() else {
@@ -81,7 +97,8 @@ struct Demangler {
             return nil
         }
 
-        let full = FunctionDeclaration.name("\(prefix)\(name)", parameters: parameters)
+        // Join the name to the parameters.
+        let full = FunctionDeclaration.name(name, parameters: parameters)
         let firstLabel = copy isStatic ? parameters.first?.label : nil
         return ModuleName(copy module).qualifying(full, staticFirstLabel: firstLabel)
     }
