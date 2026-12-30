@@ -1,17 +1,19 @@
 public import RayoSource
 
-/// A function, initializer, `deinit` or type declared at the top level of a file or inside another type.
+/// A function, initializer, `deinit`, type or extension declared at the top level of a file or inside a type.
 public struct Declaration: SyntaxNode {
     public let kind: DeclarationKind
     public let location: SourceLocation
 
-    /// The functions, initializers and nested types in a type's body, in source order.
+    /// The functions, initializers and nested types in the body of a type or an extension, in source order.
     public var members: [Declaration] {
         switch kind {
         case .structure(let type):
             type.members
         case .enumeration(let type):
             type.members
+        case .extension(let parsed):
+            parsed.members
         case .function,
             .initializer,
             .deinitializer,
@@ -28,7 +30,8 @@ public struct Declaration: SyntaxNode {
         case .function(let function):
             function.identifier
         case .initializer,
-            .deinitializer:
+            .deinitializer,
+            .extension:
             nil
         case .structure(let structure):
             structure.identifier
@@ -44,7 +47,8 @@ public struct Declaration: SyntaxNode {
         switch kind {
         case .function,
             .initializer,
-            .deinitializer:
+            .deinitializer,
+            .extension:
             false
         case .structure,
             .enumeration:
@@ -55,13 +59,14 @@ public struct Declaration: SyntaxNode {
     }
 }
 
-/// The parsed contents of a function, initializer, `deinit` or type declaration.
+/// The parsed contents of a function, initializer, `deinit`, type or extension declaration.
 public enum DeclarationKind: Sendable {
     case function(FuncDecl)
     case initializer(InitDecl)
     case deinitializer(DeinitDecl)
     case structure(StructDecl)
     case enumeration(EnumDecl)
+    case `extension`(ExtensionDecl)
 
     /// A declaration that failed to parse, which keeps its name and what it would have declared.
     case failed(FailedDecl)

@@ -131,6 +131,7 @@ private extension TypeID {
             case .function,
                 .initializer,
                 .deinitializer,
+                .extension,
                 .failed:
                 return nil
             }

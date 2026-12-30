@@ -154,6 +154,7 @@ struct StructChecker {
             case .function,
                 .initializer,
                 .deinitializer,
+                .extension,
                 .failed:
                 continue
             }
@@ -514,7 +515,8 @@ private extension Declaration {
         case .function,
             .initializer,
             .structure,
-            .enumeration:
+            .enumeration,
+            .extension:
             false
         }
     }

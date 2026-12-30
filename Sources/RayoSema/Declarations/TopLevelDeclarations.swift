@@ -93,7 +93,8 @@ struct TopLevelDeclarations {
         case .initializer,
             .deinitializer,
             .structure,
-            .enumeration:
+            .enumeration,
+            .extension:
             return false
         }
     }

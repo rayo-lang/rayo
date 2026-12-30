@@ -209,6 +209,12 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(160, error: "an 'init' takes no result type; remove the '->' and its type")
     case initResult
 
+    @Code(161, error: "a 'where' clause isn't supported yet")
+    case unsupportedWhereClause
+
+    @Code(162, error: "an extension can't add a case; declare it in the enum's body")
+    case extensionCase
+
     // MARK: Checking
 
     // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership
@@ -760,6 +766,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(463, error:
         "'{signature}' never reaches the primary initializer, since no 'self.init' that it runs leads there")
     case endlessDelegation(signature: String)
+
+    @Code(464, error: "an 'extension' isn't supported yet")
+    case unsupportedExtension
 
     // MARK: Ownership
 
