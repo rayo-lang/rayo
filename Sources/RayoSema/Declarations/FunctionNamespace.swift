@@ -9,28 +9,29 @@ enum FunctionNamespace: Equatable {
     case module
     /// The primary initializer of a struct, which a call reaches by the struct's name.
     case primaryInitializer(of: StructID)
-    /// The static members of a struct, which a call reaches through the struct, and its own bodies by bare name.
-    case staticMembers(of: StructID)
-    /// The methods of a struct, each taking `self` as `receiver` says, which a call reaches through a value of the
-    /// struct, and the struct's methods by bare name, on their own `self`.
-    case methods(of: StructID, receiver: ParameterConvention)
+    /// The static members of a type, which a call reaches through the type, and its own bodies by bare name.
+    case staticMembers(of: RayoType)
+    /// The methods of a type, each taking `self` as `receiver` says, which a call reaches through a value of the
+    /// type, and the type's methods by bare name, on their own `self`.
+    case methods(of: RayoType, receiver: ParameterConvention)
     /// The initializers in the body of a struct or an enum, whose `self` the given maker makes. A call reaches them by
     /// the type's name, and a struct's other initializers by `self.init`.
-    case initializers(of: StructID, makingSelfBy: SelfMaker)
+    case initializers(of: RayoType, makingSelfBy: SelfMaker)
     /// The `deinit` of a struct, which no call reaches: destroying a value of the struct runs it.
     case deinitializer(of: StructID)
 
-    /// The struct whose body declares the function, or nil for a module's function.
-    var owningStruct: StructID? {
+    /// The type that the function is a member of, or nil for a module's function.
+    var owner: RayoType? {
         switch self {
         case .module,
             .primaryInitializer:
             nil
-        case .staticMembers(let id),
-            .methods(let id, _),
-            .initializers(let id, _),
-            .deinitializer(let id):
-            id
+        case .staticMembers(let type),
+            .methods(let type, _),
+            .initializers(let type, _):
+            type
+        case .deinitializer(let id):
+            .named(.structure(id))
         }
     }
 
@@ -76,16 +77,15 @@ enum FunctionNamespace: Equatable {
     /// declares it: the first, labeled `self`. A function without a `self` has none.
     var receiverParameter: [FunctionParameter] {
         // Any other function takes only what it declares.
-        guard let owner = owningStruct, let receiver else {
+        guard let owner, let receiver else {
             return []
         }
 
-        // It takes a value of its struct, as its declaration says.
-        let type = RayoType.named(.structure(owner))
-        return [FunctionParameter(label: Keyword.`self`.rawValue, convention: receiver, type: type)]
+        // It takes a value of its type, as its declaration says.
+        return [FunctionParameter(label: Keyword.`self`.rawValue, convention: receiver, type: owner)]
     }
 
-    /// How near a body that sees the namespace is to it, from 0 for the nearest: a struct's methods are nearer to its
+    /// How near a body that sees the namespace is to it, from 0 for the nearest: a type's methods are nearer to its
     /// own bodies than its static functions are, and those nearer than the module's functions.
     var nearness: Int {
         switch self {

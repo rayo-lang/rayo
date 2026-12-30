@@ -9,8 +9,8 @@ import RayoSyntax
 final class NameScopes {
     private let module: DeclaredModule
     private let errors: BodyErrors
-    /// The struct whose body declares the function, which `Self` names, or nil for a module's function.
-    let owner: StructID?
+    /// The type that the function is a member of, which `Self` names, or nil for a module's function.
+    let owner: RayoType?
     /// The local that holds the body's `self`, whose fields the body names by their bare names: a parameter of a method
     /// or a `deinit`, and a local that an initializer's body makes. Nil for any other function.
     private(set) var selfLocal: LocalID?
@@ -37,7 +37,7 @@ final class NameScopes {
         let hidden: ScopeEntry?
     }
 
-    init(module: consuming DeclaredModule, errors: consuming BodyErrors, insideBodyOf owner: consuming StructID?) {
+    init(module: consuming DeclaredModule, errors: consuming BodyErrors, insideBodyOf owner: consuming RayoType?) {
         self.module = module
         self.errors = errors
         self.owner = owner
@@ -152,7 +152,7 @@ final class NameScopes {
         // Resolve `Self` to the body's struct.
         let name = identifier.text
         if name == Keyword.Self.rawValue {
-            return owner.map { .named(.structure($0)) }
+            return owner
         }
 
         // Find the module's type or the prelude's, unless a nearer declaration has the name.
@@ -185,7 +185,7 @@ final class NameScopes {
             errors.report(.selfOutsideType, at: range)
             return .failed
         }
-        return .type(.named(.structure(owner)))
+        return .type(owner)
     }
 
     /// Reports `self`, written at `range` outside every type's body, and gives a failed match.
@@ -203,7 +203,7 @@ final class NameScopes {
         }
 
         // Tell what the name stands for in the body's struct.
-        return switch module.declarations.typeMember(named: name, of: .named(.structure(owner))) {
+        return switch module.declarations.typeMember(named: name, of: owner) {
         case .statics(let statics)?:
             .functions(statics.candidates)
         case .failed?:
@@ -280,10 +280,9 @@ final class NameScopes {
         }
 
         // Find the member that a value of the struct has.
-        let type = RayoType.named(.structure(owner))
-        let typeName = module.declarations.typeName(of: type)
+        let typeName = module.declarations.typeName(of: owner)
         let unreachable = ErrorCode.instanceMemberInStaticBody(name: copy name, type: typeName)
-        switch module.declarations.instanceMember(named: name, of: type, for: use) {
+        switch module.declarations.instanceMember(named: name, of: owner, for: use) {
         case .field?:
             return (.failed, unreachable)
         // A method that isn't called is no value anywhere.
@@ -307,12 +306,12 @@ final class NameScopes {
         return (CheckedPlace(root: .local(selfLocal, range: range)), self[selfLocal].type)
     }
 
-    /// Declares the `self` of a method, an initializer or the `deinit` of the struct `owner` as a local of `kind`,
+    /// Declares the `self` of a method, an initializer or the `deinit` of the type `owner` as a local of `kind`,
     /// where the source names the method or writes `init` or `deinit` at `range`.
-    func declareSelf(of owner: StructID, as kind: LocalKind, at range: SourceLocation) {
+    func declareSelf(of owner: RayoType, as kind: LocalKind, at range: SourceLocation) {
         selfLocal = declare(
             Keyword.`self`.rawValue,
-            type: .named(.structure(owner)),
+            type: owner,
             kind: kind,
             at: range,
         )

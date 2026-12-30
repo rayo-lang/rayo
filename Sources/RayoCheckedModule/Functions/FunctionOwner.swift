@@ -2,12 +2,12 @@
 public enum FunctionOwner: Equatable, Sendable {
     /// The module declares the function outside any type.
     case module
-    /// A call uses the struct or enum name to select the function.
-    case staticFunction(of: StructID)
+    /// A call uses the type's name to select the function.
+    case staticFunction(of: RayoType)
     /// A method takes the instance as its first argument, `self`.
-    case method(of: StructID)
+    case method(of: RayoType)
     /// An initializer in the type's body, which makes a value of the type from its arguments.
-    case initializer(of: StructID)
+    case initializer(of: RayoType)
     /// The type's `deinit`, which takes the value being destroyed as its only argument, `self`.
     case deinitializer(of: StructID)
 
@@ -16,10 +16,11 @@ public enum FunctionOwner: Equatable, Sendable {
         switch self {
         case .module:
             copy name
-        case .staticFunction(let id),
-            .method(let id),
-            .initializer(let id),
-            .deinitializer(let id):
+        case .staticFunction(let type),
+            .method(let type),
+            .initializer(let type):
+            "\(type).\(name)"
+        case .deinitializer(let id):
             "\(id.name).\(name)"
         }
     }

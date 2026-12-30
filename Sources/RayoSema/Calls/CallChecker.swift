@@ -150,10 +150,7 @@ struct CallChecker {
         switch declarations.typeMember(named: name, of: copy type) {
         // The call chooses among the cases and static functions of the name.
         case .statics(let statics)?:
-            guard case .named(.structure(let id)) = copy type else {
-                preconditionFailure("only a struct or an enum declares static members")
-            }
-            let calledName = FunctionOwner.staticFunction(of: id).qualifying(name)
+            let calledName = FunctionOwner.staticFunction(of: copy type).qualifying(name)
             return call(
                 among: statics.candidates,
                 writtenAs: name,

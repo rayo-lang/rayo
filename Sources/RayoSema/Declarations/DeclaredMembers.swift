@@ -1,6 +1,6 @@
 import RayoCheckedModule
 
-/// The functions and cases that the body of one struct or enum declares, by the names it gives them.
+/// The functions and cases that one type is declared with, by the names they are given.
 struct DeclaredMembers {
     /// An enum's cases.
     private var cases: [String: CaseMember] = [:]
