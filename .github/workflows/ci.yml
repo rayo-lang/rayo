@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # The Swift release every platform tests with. The Linux job's container is named from it, and each test job
-  # checks that its Swift is this release, as `scripts/mac_run.py` does for a run on a Mac, which reads it here.
+  # checks that its Swift is this release.
   SWIFT_RELEASE: "6.4"
   # The exact Swift build the Windows jobs install, of SWIFT_RELEASE; Swift's Windows installer names one.
   SWIFT_BUILD: 6.4.2
@@ -147,8 +147,8 @@ jobs:
         if: ${{ !cancelled() && steps.remove-llvm.outcome == 'success' }}
 
   # Turned off, since GitHub often has no runner for this job's image, and cancels a job that waits 15 minutes for one,
-  # which fails CI with no test run. `scripts/mac_run.py` does its work on a developer's Mac instead, and sets the
-  # result as the `mac` status of the commit. Giving the job the Linux job's condition turns it back on.
+  # which fails CI with no test run. Development happens on a Mac, where the tests run as part of the work. Giving the
+  # job the Linux job's condition turns it back on.
   macos:
     name: Test and install on macOS
     needs: changes

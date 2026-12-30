@@ -1,4 +1,4 @@
-"""Says which of the jobs that build and run code a change needs, for CI and for a run on a Mac alike:
+"""Says which of CI's jobs that build and run code a change needs:
 
     git diff --name-only --no-renames main HEAD | python3 scripts/select_jobs.py
 
