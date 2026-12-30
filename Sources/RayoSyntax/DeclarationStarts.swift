@@ -1,12 +1,12 @@
 /// Where declarations begin among a file's tokens. The answers are the same whether the tokens hold every newline or
 /// only those that end a statement.
 extension Span<Token> {
-    /// Whether the token at `index` is the keyword of a function, an initializer, a `deinit` or a type that begins
-    /// there. Anywhere else, the keyword stands for a name: a label after a `(` or a `,`, a member after a `.`, or a
-    /// mistaken name after a `[` or in the middle of a line.
+    /// Whether the token at `index` is the keyword of a function, an initializer, a `deinit`, a type or an extension
+    /// that begins there. Anywhere else, the keyword stands for a name: a label after a `(` or a `,`, a member after a
+    /// `.`, or a mistaken name after a `[` or in the middle of a line.
     func beginsDeclaration(at index: borrowing Int) -> Bool {
         // Any other token begins none.
-        guard case .keyword(let keyword) = self[index].kind, keyword.declaresFunctionOrType else {
+        guard case .keyword(let keyword) = self[index].kind, keyword.beginsDeclaration else {
             return false
         }
 

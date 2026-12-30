@@ -32,11 +32,12 @@ extension Parser {
         }
     }
 
-    /// Parses declarations, one to a line, up to the end of the file or a `}`.
-    private mutating func parseDeclarations() -> [Declaration] {
-        parseLines(ifUnended: ErrorCode.unendedDeclaration) { parser throws(DeclarationFailure) in
-            try parser.parseDeclaration(beganBy: .inType)
-        } ifRunsOn: { declaration, location in
+    /// Parses the members of a type or an extension, one to a line, each as `parseMember` reads it, up to the end of
+    /// the file or a `}`.
+    mutating func parseMembers(
+        _ parseMember: borrowing (inout Parser) throws(DeclarationFailure) -> Declaration,
+    ) -> [Declaration] {
+        parseLines(ifUnended: ErrorCode.unendedDeclaration, parseMember) { declaration, location in
             declaration.failed(covering: location)
         } ifFailed: { failure, location in
             Self.failedDeclaration(failure, covering: location)
@@ -94,7 +95,7 @@ extension Parser {
 
         // Read each block as a branch.
         repeat {
-            recover(upTo: [.lbrace], orBefore: [.func, .`init`, .deinit, .struct, .enum])
+            recover(upTo: [.lbrace], orBefore: [.func, .`init`, .deinit, .struct, .enum, .extension])
         } while current.isPunct(.lbrace) && (try? parseFileBranch(recordingIn: &itemsRead)) != nil
     }
 
@@ -115,7 +116,7 @@ extension Parser {
         }
     }
 
-    /// A function, initializer, `deinit` or type declaration, where one of `keywords` should begin it.
+    /// A function, initializer, `deinit`, type or extension declaration, where one of `keywords` should begin it.
     mutating func parseDeclaration(
         beganBy keywords: consuming DeclarationKeywords,
     ) throws(DeclarationFailure) -> Declaration {
@@ -135,6 +136,8 @@ extension Parser {
             .structure(try parseStruct())
         case .keyword(.enum):
             .enumeration(try parseEnum())
+        case .keyword(.extension):
+            .extension(try parseExtension())
         default:
             throw failedDeclaration { [keywords = copy keywords] in
                 ErrorCode.missingDeclaration(keywords: keywords, found: $0)
@@ -480,7 +483,9 @@ extension Parser {
     private mutating func parseStructBody() throws(ParseFailure) -> [Declaration] {
         try parseNested(.typeBody) { parser throws(ParseFailure) in
             parser.advance()
-            let members = parser.parseDeclarations()
+            let members = parser.parseMembers { parser throws(DeclarationFailure) in
+                try parser.parseDeclaration(beganBy: .inType)
+            }
             try parser.expect(.rbrace, else: ErrorCode.unclosedStructBody)
             return members
         }
@@ -546,6 +551,8 @@ extension Declaration {
         case .structure,
             .enumeration:
             .type
+        case .extension:
+            .extension
         case .failed(let failed):
             failed.kind
         }

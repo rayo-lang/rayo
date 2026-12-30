@@ -35,6 +35,8 @@ struct `A file whose braces don't pair` {
          "2:12 E0110", "5:5 E0157", "7:1 E0103"),
         ("struct S {\n    deinit «\n        g()\n    »\n    func a() {}\n}",
          "2:12 E0110", "5:5 E0157", "7:1 E0103"),
+        ("extension S «\n    func a() {}\n»",
+         "1:13 E0110", "7:1 E0111", "4:1 E0103"),
         ("struct S «\n    func a() {}\n»",
          "3:1 E0103", "7:1 E0126", "4:1 E0103"),
         ("enum E «\n    case a\n»",

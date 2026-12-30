@@ -40,7 +40,8 @@ struct `A 'deinit'` {
                 + "declaration, found 'let'",
         ])
         #expect(members(of: "let id = 1").errors == [
-            "1:1: error[E0104]: expected 'func', 'struct', 'enum' or 'extern' to begin a declaration, found 'let'",
+            "1:1: error[E0104]: expected 'func', 'struct', 'enum', 'extension' or 'extern' to begin a declaration, "
+                + "found 'let'",
         ])
     }
 

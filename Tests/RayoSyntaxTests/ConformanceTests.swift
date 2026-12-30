@@ -13,8 +13,9 @@ struct ConformanceTests {
         ("enum E: Copyable, Copyable { case a }", ["Copyable", "Copyable"]),
         ("struct S(let a: Int) {}", []),
         ("enum E { case a }", []),
+        ("extension S: Copyable, ~Hashable {}", ["Copyable", "~Hashable"]),
     ] as [(String, [String])])
-    func `a type lists the protocols after its ':', each with the '~' that opts out of it`(
+    func `a type or an extension lists the protocols after its ':', each with the '~' that opts out of it`(
         declaration: String,
         written: [String],
     ) throws {
@@ -48,13 +49,15 @@ struct ConformanceTests {
     }
 }
 
-/// The protocols that `declaration` lists, or nil where it declares no type.
+/// The protocols that `declaration` lists, or nil where it is of a kind that lists none.
 private func conformances(of declaration: Declaration) -> [Conformance]? {
     switch declaration.kind {
     case .structure(let type):
         type.conformances
     case .enumeration(let type):
         type.conformances
+    case .extension(let parsed):
+        parsed.conformances
     case .function,
         .initializer,
         .deinitializer,

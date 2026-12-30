@@ -100,7 +100,7 @@ enum StatementEnds {
 
         // Outside a header, a `let` begins the next statement. In one, a type begins another declaration, though a `:`
         // may follow its name.
-        guard copy isInHeader, !keyword.declaresFunctionOrType else {
+        guard copy isInHeader, !keyword.beginsDeclaration else {
             return false
         }
 

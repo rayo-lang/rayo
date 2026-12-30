@@ -12,6 +12,8 @@ public struct FailedDecl: Sendable {
         case deinitializer
         /// A struct or an enum.
         case type
+        /// An extension of a type, which has no name of its own.
+        case `extension`
     }
 
     /// The name, if the parser could read it.

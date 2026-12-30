@@ -88,6 +88,7 @@ struct StaticIfTests {
         ("static if a func f() { g() }", [.missingBlock(found: .token("func"))]),
         ("static if a init() { g() }", [.missingBlock(found: .token("init"))]),
         ("static if a deinit { g() }", [.missingBlock(found: .token("deinit"))]),
+        ("static if a extension S { g() }", [.missingBlock(found: .token("extension"))]),
         ("static if a {} else extern(c) struct S { g() }", [.missingBlock(found: .token("extern"))]),
         ("static if a = b func f() { g() }", [.missingBlock(found: .token("="))]),
         ("static if a {} else if b {} struct S { g() }", [.missingBlock(found: .token("if"))]),

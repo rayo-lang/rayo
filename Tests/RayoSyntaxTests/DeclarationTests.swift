@@ -18,8 +18,12 @@ private func summary(of declaration: Declaration) -> String {
         "init" + name
     case .deinitializer:
         "deinit" + name
-    case .structure: "struct" + name
-    case .enumeration: "enum" + name
+    case .structure:
+        "struct" + name
+    case .enumeration:
+        "enum" + name
+    case .extension:
+        "extension" + name
     case .failed(let failed):
         switch failed.kind {
         case .function:
@@ -32,6 +36,8 @@ private func summary(of declaration: Declaration) -> String {
             "failed deinit" + name
         case .type:
             "failed type" + name
+        case .extension:
+            "failed extension" + name
         }
     }
 }

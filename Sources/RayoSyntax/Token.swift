@@ -90,14 +90,16 @@ public enum Keyword: String, Sendable, CaseIterable {
         }
     }
 
-    /// Whether the keyword begins a function, an initializer, a `deinit` or a type, where it isn't a name.
-    var declaresFunctionOrType: Bool {
+    /// Whether the keyword begins a function, an initializer, a `deinit`, a type or an extension, where it isn't a
+    /// name.
+    var beginsDeclaration: Bool {
         switch self {
         case .func,
             .`init`,
             .deinit,
             .struct,
-            .enum:
+            .enum,
+            .extension:
             true
         default:
             false

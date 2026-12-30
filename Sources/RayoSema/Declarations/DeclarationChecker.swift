@@ -175,6 +175,8 @@ struct DeclarationChecker: ~Copyable {
                 errors.report(.initOutsideType, at: initializer.keyword)
             case .deinitializer(let deinitializer):
                 errors.report(.deinitOutsideType, at: deinitializer.keyword)
+            case .extension(let parsed):
+                errors.report(.unsupportedExtension, at: parsed.keyword)
             case .failed:
                 continue
             }
@@ -216,6 +218,10 @@ struct DeclarationChecker: ~Copyable {
             case .structure,
                 .enumeration:
                 refuseMember(member, of: type)
+
+            // Nor can an extension, which has no name to declare.
+            case .extension(let parsed):
+                errors.report(.unsupportedMember, at: parsed.keyword)
 
             // A member that failed to parse was reported there, and only its name is declared.
             case .failed(let failed):
