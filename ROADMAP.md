@@ -22,17 +22,22 @@ v0.10 adds:
 
 - `init` in the body of a struct, which calls `self.init`, and a call that chooses among a type's initializers, the primary one included, by the overload rules ([04](docs/spec/04-types/structs.md#initializers));
 - `self` in an `init` as a whole value that the body may change after `self.init`, and the compile errors for using it before, for a path that calls `self.init` twice, and for one that returns without it;
+- the compile errors for initializers that call each other and never reach the primary one, for two that take the same arguments, for `self.init` outside an initializer, and for returning a value inside one;
 - `init` in the body of an enum, which builds its value by assigning `self` a whole one, under the same rule ([04](docs/spec/04-types/enums.md#enums));
 - `extension` of a struct or an enum of the program or the prelude, and of a type of the language such as `Int`, which adds methods, static functions, initializers, computed properties and subscripts;
+- `init` in an extension of a type of the language, which builds its value by assigning `self` a whole one, as an enum's does;
 - the compile errors for a stored field, a case or a `deinit` in an extension, and for a member that the type already has;
 - value properties, with a `get` that returns a value and maybe a `set` that takes a new one, where any other change works on a copy that `set` writes back ([02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#value-properties-get-and-set));
-- place properties, with a `borrow` that lends a place in `self` for reading and maybe a `mutate` that lends it for change, with no copy ([02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#place-properties-borrow-and-mutate));
-- `mutating` on a property or a subscript, whose `get` or `borrow` may then change `self`;
-- the compile error for a `borrow` or a `mutate` that hands out a place outside `self`, such as a local ([02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#the-place-lies-in-its-sources));
+- place properties, with a `borrow` that lends a place in `self` for reading and maybe a `mutate` that lends it for change, with no copy, and in `unsafe` code a place that a raw pointer in `self` leads to ([02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#place-properties-borrow-and-mutate));
+- `mutating` on a property or a subscript, whose `get` or `borrow` may then change `self`, with the compile errors for one that changes `self` without it, and for reading a `mutating` one on a place that can't change;
+- the compile errors for a `set` without a `get`, a `mutate` without a `borrow`, accessors of both kinds together, one written twice, a computed `let`, a computed property without a type, and a stored field in a type's body;
+- the compile errors for a `borrow` that hands out its place without `&`, and a `mutate` without `mutable`;
+- the compile error for a `borrow` or a `mutate` that hands out a place outside `self`, such as a local, in safe code ([02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#the-place-lies-in-its-sources));
 - subscripts of both kinds, which share a type by their labels and parameter types, as functions share a name;
-- the base and the arguments of a property evaluated once, however it is used, with its accessors run as the call that it is part of begins and returns ([01](docs/spec/01-values-and-ownership/parameters.md#evaluation-order-and-when-a-calls-borrows-begin));
+- the base and the arguments of a property evaluated once, however it is used;
+- a `get` that only reads run where it is evaluated, and the accessors of a place that a call lends run as the call begins, with each `set` once it returns ([01](docs/spec/01-values-and-ownership/parameters.md#evaluation-order-and-when-a-calls-borrows-begin));
 - a property's accessor as an access to all of `self` under the law of exclusivity ([01](docs/spec/01-values-and-ownership/exclusivity.md#which-places-overlap));
-- static value properties with a `get`, read through the type, as `Clock.full`;
+- static value properties with a `get`, read through the type;
 - the compile errors for a change through a property with no `set` or `mutate`, and for moving a value out of a place property;
 - the compile error for a computed property that shares its name with a field, a method or another property.
 
@@ -54,23 +59,25 @@ Concurrency, handles and objects, reflection and generated declarations, SIMD, `
 
 ## Not yet planned
 
-This list maps every feature of the spec that no release builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
+This list maps every feature of the spec that neither a release nor v0.10 builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
 
 Declarations and types:
 
-- struct initializers other than the primary one ([04](docs/spec/04-types/structs.md#initializers));
+- an `init` that can fail, as `init(mass: Float) -> Self!PhysicsError` ([04](docs/spec/04-types/structs.md#initializers));
 - `.init(…)` of any type but an inline array, and the other implicit members, such as `.zero` ([05](docs/spec/05-protocols-generics-and-closures/operators.md#operators));
-- static properties, computed properties and subscripts ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members), [02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#place-and-value-properties));
+- stored static properties, and static place properties ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members), [02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#the-place-lies-in-its-sources));
+- optional place properties, place properties that hand out a tuple of places or have a `where` clause, `unsafe` accessors, and generic subscripts ([02](docs/spec/02-views-and-dependencies/place-and-value-properties.md));
 - default arguments and field defaults ([01](docs/spec/01-values-and-ownership/parameters.md#default-arguments), [04](docs/spec/04-types/structs.md#initializers));
 - a `deinit` or `~Copyable` declared in an extension, and `PlainDeinit` ([04](docs/spec/04-types/structs.md#initializers), [02](docs/spec/02-views-and-dependencies/dependency-lifetimes.md#when-destroying-a-value-counts-as-using-it));
 - layout attributes, `@align` and packed structs, and the data layouts `Pod`, `TrailingArray` and `SoA` ([04](docs/spec/04-types/structs.md#layout-attributes), [04](docs/spec/04-types/data-layout.md#plain-and-specialized-data-layouts));
 - types and functions declared inside a function ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#functions-and-closures));
-- nested types, a program's own `typealias` declarations, and extensions ([04](docs/spec/04-types/structs.md#structs), [12](docs/spec/12-grammar/declarations.md#files-and-declarations));
+- nested types, and a program's own `typealias` declarations ([04](docs/spec/04-types/structs.md#structs), [12](docs/spec/12-grammar/declarations.md#files-and-declarations));
+- extensions of an array or a pointer type, extensions with a conformance or a `where` clause, and protocol extensions ([12](docs/spec/12-grammar/declarations.md#files-and-declarations), [05](docs/spec/05-protocols-generics-and-closures/protocols-and-generics.md#protocol-extensions));
 - tuples ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays));
 - `.init(each:)` and `[_ of T]` ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays));
 - optionals, `T?`, which the prelude declares as the generic enum `Optional<T>` ([04](docs/spec/04-types/enums.md#optionals));
 - an enum's raw type and raw values, with `E(rawValue:)`, which returns an optional ([04](docs/spec/04-types/enums.md#enums));
-- an enum's own `init`, an enum with no cases, and `@nonexhaustive` ([04](docs/spec/04-types/enums.md#enums));
+- an enum with no cases, and `@nonexhaustive` ([04](docs/spec/04-types/enums.md#enums));
 - a `when` whose subject isn't an enum, expression patterns, as `0..<10` or `maxHp`, and type patterns, as `e as ParseError` ([04](docs/spec/04-types/enums.md#matching-with-when-and-choosing-with-if));
 - a float literal as a pattern, as in `.circle(0.5)` ([04](docs/spec/04-types/enums.md#matching-with-when-and-choosing-with-if));
 - untagged unions ([04](docs/spec/04-types/enums.md#untagged-unions));
