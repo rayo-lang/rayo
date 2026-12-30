@@ -14,11 +14,32 @@ Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` build
 
 **A finished version is tagged**, as `v0.10.0`, and the tag marks it done. Its section leaves this file for its release notes, `docs/releases/v0.N.md`. A version ships no binaries, and is built from source as [TOOLCHAIN.md](TOOLCHAIN.md) says.
 
+## v0.10: properties, subscripts, secondary initializers and extensions
+
+A type declares the rest of its members. A secondary initializer makes a value from other arguments than its fields ([04](docs/spec/04-types/structs.md#initializers)), and an extension declares members of a type outside its body ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members)). A computed property or subscript gives part of a value a name of the type's choosing, whether that part is stored or worked out ([02](docs/spec/02-views-and-dependencies/place-and-value-properties.md)).
+
+v0.10 adds:
+
+- `init` in the body of a struct, which calls `self.init`, and a call that chooses among a type's initializers, the primary one included, by the overload rules ([04](docs/spec/04-types/structs.md#initializers));
+- `self` in an `init` as a whole value that the body may change after `self.init`, and the compile errors for using it before, for a path that calls `self.init` twice, and for one that returns without it;
+- `init` in the body of an enum, which builds its value by assigning `self` a whole one, under the same rule ([04](docs/spec/04-types/enums.md#enums));
+- `extension` of a struct or an enum of the program or the prelude, and of a type of the language such as `Int`, which adds methods, static functions, initializers, computed properties and subscripts;
+- the compile errors for a stored field, a case or a `deinit` in an extension, and for a member that the type already has;
+- value properties, with a `get` that returns a value and maybe a `set` that takes a new one, where any other change works on a copy that `set` writes back ([02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#value-properties-get-and-set));
+- place properties, with a `borrow` that lends a place in `self` for reading and maybe a `mutate` that lends it for change, with no copy ([02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#place-properties-borrow-and-mutate));
+- `mutating` on a property or a subscript, whose `get` or `borrow` may then change `self`;
+- the compile error for a `borrow` or a `mutate` that hands out a place outside `self`, such as a local ([02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#the-place-lies-in-its-sources));
+- subscripts of both kinds, which share a type by their labels and parameter types, as functions share a name;
+- the base and the arguments of a property evaluated once, however it is used, with its accessors run as the call that it is part of begins and returns ([01](docs/spec/01-values-and-ownership/parameters.md#evaluation-order-and-when-a-calls-borrows-begin));
+- a property's accessor as an access to all of `self` under the law of exclusivity ([01](docs/spec/01-values-and-ownership/exclusivity.md#which-places-overlap));
+- static value properties with a `get`, read through the type, as `Clock.full`;
+- the compile errors for a change through a property with no `set` or `mutate`, and for moving a value out of a place property;
+- the compile error for a computed property that shares its name with a field, a method or another property.
+
 ## The path to std in Rayo
 
-The versions ahead lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, in a section of its own above this one, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
+The versions after v0.10 lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, in a section of its own above this one, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
 
-- **v0.10: properties, subscripts, secondary initializers and extensions.** The rest of a type's members, which most of std's types are made of.
 - **v0.11: references held as values.** `ref var` bindings, a temporary lent to a `&T`, and the dependencies that check every view.
 - **v0.12: protocols, conformances and user-declared operators**, on concrete types, so `==` and `<` work on a struct.
 - **v0.13: generics, and optionals.** `T?` is std's `Optional<T>`, the first type of std that the language itself leans on.
