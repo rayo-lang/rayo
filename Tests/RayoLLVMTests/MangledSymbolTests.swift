@@ -367,6 +367,22 @@ struct MangledSymbolTests {
         #expect(Demangler.qualifiedName(of: symbol) == qualifiedName)
     }
 
+    @Test func `an extension's member names its module where another declares the type, and only there`() throws {
+        let source = """
+            struct Torch(let id: Int)
+            extension Torch { func hit() { print(id) } }
+            extension Int { func hit() { print(self) } }
+            func main() {
+                Torch(id: 1).hit()
+                (2).hit()
+            }
+            """
+        try withEmitted(try executable(source)) { module in
+            let symbols = Set(module.functions.map(\.name))
+            #expect(symbols.isSuperset(of: [".YN4main5TorchEM3hit4selfRB_E", ".YN3std3IntEE4mainM3hit4selfRB_E"]))
+        }
+    }
+
     @Test func `the functions that destroy values are spelled after their type, and demangle to its name and theirs`()
         throws {
         // Each type that has something to destroy has a function for it, and a type's `deinit` is one of its own.

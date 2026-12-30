@@ -4,8 +4,27 @@ import RayoSource
 import RayoSyntax
 
 /// Declares the functions of a module whose types are laid out: its own, the C functions it names, and the
-/// initializers, cases and members of its types. Reports each declaration that can't stand.
+/// initializers, cases and members of its types, those that its extensions add included. Reports each declaration that
+/// can't stand.
 struct DeclarationChecker: ~Copyable {
+    /// A body that declares members of a type.
+    private enum MemberBody {
+        /// The body of a struct or an enum, whose ID is nil where the type can't be laid out.
+        case declaration(StructID?)
+        /// The body of an extension of the type, which is nil where the extension names none that takes members.
+        case `extension`(of: RayoType?)
+
+        /// The type that the members belong to, or nil where there is none to declare them in.
+        var type: RayoType? {
+            switch self {
+            case .declaration(let id):
+                id.map { .named(.structure($0)) }
+            case .extension(let type):
+                type
+            }
+        }
+    }
+
     private let errors: ErrorList
     private let topLevel: TopLevelDeclarations
     private let allowsEntryPoint: Bool
@@ -41,12 +60,20 @@ struct DeclarationChecker: ~Copyable {
         firstFunction = prelude.nextFunctionIndex
         preludeCFunctions = prelude.cFunctions
 
+        // Find the types that the extensions add to, before any of their members is declared.
+        let extensions = ExtendedTypes(in: topLevel, among: types.resolver, reporting: errors)
+
         // A function that failed is declared before any other, so every use of its name finds it.
         declareFailedFunctions()
+        declareFailedMembers(of: extensions.unresolved)
 
-        // Declare the functions, the initializers and cases of the types first.
+        // Declare the functions, the initializers and cases of the types first. An extension adds to what its type
+        // declares, wherever the source writes the two.
         declarePrimaryInitializers(of: types.ids, in: types.types.table)
         declareFunctions(withTypeIDs: types.ids)
+        for added in extensions.kept {
+            declareMembers(added.declaration.members, in: .extension(of: added.type))
+        }
     }
 
     /// The ID the next function the module declares takes.
@@ -71,6 +98,25 @@ struct DeclarationChecker: ~Copyable {
         for declaration in topLevel.unresolved where !declaration.declaresType {
             if let name = declaration.name {
                 declarations.declareFailedFunction(named: name)
+            }
+        }
+    }
+
+    /// Declares the names of the members of each of `extensions`, which are those of a `static if` that failed.
+    private mutating func declareFailedMembers(of extensions: borrowing [Extension]) {
+        for added in copy extensions {
+            // One that names no type adds to none.
+            guard let type = added.type else {
+                continue
+            }
+
+            // Declare the name of each member. An initializer goes by its keyword.
+            for member in added.declaration.members {
+                if case .initializer = member.kind {
+                    declarations.declareFailedMember(named: TypeMember.initializerName, of: type)
+                } else if let name = member.name {
+                    declarations.declareFailedMember(named: name, of: type)
+                }
             }
         }
     }
@@ -167,31 +213,31 @@ struct DeclarationChecker: ~Copyable {
                 .enumeration:
                 // A type that can't be laid out has no value to call a method on, so it declares no member.
                 guard case .structure(let id)? = typeID, !declarations.types.hasFailed(id) else {
-                    declareMembers(of: declaration, in: nil)
+                    declareMembers(declaration.members, in: .declaration(nil))
                     continue
                 }
-                declareMembers(of: declaration, in: id)
+                declareMembers(declaration.members, in: .declaration(id))
+                declareFailedCases(of: declaration, in: .named(.structure(id)))
             case .initializer(let initializer):
                 errors.report(.initOutsideType, at: initializer.keyword)
             case .deinitializer(let deinitializer):
                 errors.report(.deinitOutsideType, at: deinitializer.keyword)
-            case .extension(let parsed):
-                errors.report(.unsupportedExtension, at: parsed.keyword)
-            case .failed:
+            // An extension's members are declared once those in the types' bodies are.
+            case .extension,
+                .failed:
                 continue
             }
         }
     }
 
-    /// Declares the static functions, methods and `deinit` in the body of `declaration`, and the names of the members
-    /// that fail there, as members of the struct or enum `id`. Reports each member of a kind that a type's body can't
-    /// hold, also where the type has no ID to declare members of.
-    private mutating func declareMembers(of declaration: borrowing Declaration, in id: borrowing StructID?) {
+    /// Declares `members`, the static functions, methods, initializers and `deinit` in `body`, and the names of those
+    /// that fail there, as members of the body's type. Reports each member of a kind that the body can't hold, also
+    /// where it has no type to declare members of.
+    private mutating func declareMembers(_ members: borrowing [Declaration], in body: borrowing MemberBody) {
         // Declare each member by its kind.
-        let id = copy id
-        let type = id.map { RayoType.named(.structure($0)) }
+        let type = body.type
         var firstDeinit: DeinitDecl?
-        for member in declaration.members {
+        for member in copy members {
             switch member.kind {
             // A function needs a Rayo body.
             case .function(let function):
@@ -209,10 +255,15 @@ struct DeclarationChecker: ~Copyable {
                     declareInitializer(initializer, of: type)
                 }
 
-            // A type has one `deinit` at most.
+            // A type has one `deinit` at most, in its own body.
             case .deinitializer(let deinitializer):
-                declareDeinit(deinitializer, following: firstDeinit, in: id)
-                firstDeinit = firstDeinit ?? deinitializer
+                switch body {
+                case .declaration(let id):
+                    declareDeinit(deinitializer, following: firstDeinit, in: id)
+                    firstDeinit = firstDeinit ?? deinitializer
+                case .extension:
+                    errors.report(.deinitInExtension, at: deinitializer.keyword)
+                }
 
             // A type can't be declared inside another.
             case .structure,
@@ -235,9 +286,12 @@ struct DeclarationChecker: ~Copyable {
                 }
             }
         }
+    }
 
-        // A case that failed to parse was reported there, and only its name is declared.
-        guard let type, case .enumeration(let enumeration) = declaration.kind else {
+    /// Declares the names of the cases of `declaration`, which declares `type`, that failed to parse, which were
+    /// reported there. A struct has none.
+    private mutating func declareFailedCases(of declaration: borrowing Declaration, in type: borrowing RayoType) {
+        guard case .enumeration(let enumeration) = declaration.kind else {
             return
         }
         for identifier in enumeration.failedCases.compactMap(\.self) {
@@ -245,15 +299,15 @@ struct DeclarationChecker: ~Copyable {
         }
     }
 
-    /// Declares `initializer` among the initializers of `type`. Reports one that takes the same
-    /// arguments as another, a struct's primary one included, since no call could tell the two apart, and one of a type
-    /// too large for the stack, where the value it makes lies.
+    /// Declares `initializer` among the initializers of `type`. Reports one that takes the same arguments as another,
+    /// one that the compiler gives the type included, since no call could tell the two apart, and one of a type too
+    /// large for the stack, where the value it makes lies.
     private mutating func declareInitializer(_ initializer: borrowing InitDecl, of type: borrowing RayoType) {
-        // Its body makes the value that a call gives.
+        // The value that its body makes lies on the stack.
         let type = copy type
         let fits = declarations.fitsOnStack(type, at: initializer.keyword, reporting: errors)
 
-        // Declare it as a function that gives a value of the type. An enum has no primary initializer to delegate to.
+        // Declare it as a function that gives a value of the type. Only a struct has a primary one to delegate to.
         let maker: SelfMaker = declarations.primaryInitializer(of: type) == nil ? .assignment : .delegation
         let signature = Signature(
             ownName: TypeMember.initializerName,
@@ -268,12 +322,23 @@ struct DeclarationChecker: ~Copyable {
         guard let clash = declarations.declareInitializer(signature, of: type) else {
             return
         }
-        let code: ErrorCode = if clash.namespace == signature.namespace {
-            .functionDeclaredTwice(signature: "\(signature)")
-        } else {
+        let code: ErrorCode = if case .primaryInitializer = clash.namespace {
             .initTakesPrimaryArguments(signature: "\(signature)", primary: "\(clash)")
+        } else {
+            .functionDeclaredTwice(signature: "\(signature)")
         }
-        errors.report(code, at: initializer.keyword)
+        errors.report(code, at: initializer.keyword, notes: notes(pointingTo: clash))
+    }
+
+    /// The note that points to the declaration of `first`, a member that a later one can't be declared beside, or none
+    /// where the module's source writes no such member: one of the prelude's, a case, or one that the compiler gives.
+    private func notes(pointingTo first: borrowing Signature) -> [Diagnostic.Note] {
+        // The prelude's functions have the IDs before the module's own.
+        guard case .callee(.function(let id)) = first.target, id.index >= firstFunction,
+              let written = functions[id.index - firstFunction].kind.writtenBody else {
+            return []
+        }
+        return [Diagnostic.Note(.firstDeclaration, at: written.nameRange)]
     }
 
     /// Declares `deinitializer` as the `deinit` of the struct `id`, where it has an ID. Reports one that follows
@@ -445,7 +510,7 @@ struct DeclarationChecker: ~Copyable {
         } else {
             .methodsDifferOnlyInSelf(first: Self.spelling(ofMethod: clash), second: Self.spelling(ofMethod: signature))
         }
-        errors.report(code, at: copy nameRange)
+        errors.report(code, at: copy nameRange, notes: notes(pointingTo: clash))
         return false
     }
 
@@ -476,13 +541,14 @@ struct DeclarationChecker: ~Copyable {
         at nameRange: borrowing SourceLocation,
     ) -> Bool {
         // Add it to the type's static functions, unless one there takes the same arguments.
-        let isDeclared = declarations.declareStatic(copy signature, named: name, of: copy type)
+        guard let clash = declarations.declareStatic(copy signature, named: name, of: copy type) else {
+            return true
+        }
 
         // Report one that isn't added.
-        if !isDeclared {
-            errors.report(.functionDeclaredTwice(signature: "\(signature)"), at: copy nameRange)
-        }
-        return isDeclared
+        let code = ErrorCode.functionDeclaredTwice(signature: "\(signature)")
+        errors.report(code, at: copy nameRange, notes: notes(pointingTo: clash))
+        return false
     }
 
     /// Declares `function`, a C function that only `unsafe` code calls. Reports the name `_`, a language other than C,

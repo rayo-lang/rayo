@@ -8,7 +8,7 @@ struct DeclaredMembers {
     private var staticFunctions: [String: [Signature]] = [:]
     /// The methods, which a call reaches through a value of the type.
     private var methods: [String: [Signature]] = [:]
-    /// The initializers in the type's body, which a struct has beside its primary one.
+    /// The initializers written in Rayo, which the type has beside those that the compiler gives it.
     private var initializers: [Signature] = []
     /// The names of the members whose declarations failed.
     private var failed: Set<String> = []
@@ -18,21 +18,21 @@ struct DeclaredMembers {
         cases[enumCase.declared.name] = enumCase
     }
 
-    /// Declares `signature` as the static function `name`, unless a call couldn't tell it apart from a case or
-    /// another static function of the name, and returns whether it did. Where one is there, the uses of the name report
-    /// nothing more.
-    mutating func declareStatic(_ signature: consuming Signature, named name: borrowing String) -> Bool {
-        // Look for one that takes the same arguments, a case among them.
+    /// Declares `signature` as the static function `name`, and returns nil, unless a case or a static function of the
+    /// name declared already takes arguments with its labels and parameter types, which it returns. Where one is there,
+    /// the uses of the name report nothing more.
+    mutating func declareStatic(_ signature: consuming Signature, named name: borrowing String) -> Signature? {
+        // Find one that no call could tell apart from this one, a case among them.
         let others = staticFunctions[copy name, default: []]
         let taken = [cases[copy name]?.signature].compactMap(\.self) + others
-        guard !taken.contains(where: { [signature] in $0.takesArguments(like: signature) }) else {
+        if let clash = taken.first(where: { [signature] in $0.takesArguments(like: signature) }) {
             declareFailed(named: copy name)
-            return false
+            return clash
         }
 
-        // Add it after the others of its name.
+        // Add this one after the others of its name.
         staticFunctions[copy name] = others + [signature]
-        return true
+        return nil
     }
 
     /// Declares `signature` as the method `name`, and returns nil, unless a method declared already takes arguments
@@ -51,15 +51,15 @@ struct DeclaredMembers {
         return nil
     }
 
-    /// Declares `signature` as an initializer of the type, unless `primary`, the primary one where the type has it, or
-    /// another declared already takes arguments with its labels and parameter types, which it returns. Where one does,
-    /// the calls of the type's initializers report nothing more.
+    /// Declares `signature` as an initializer of the type, unless one of `given`, those that the compiler gives the
+    /// type, or another declared already takes arguments with its labels and parameter types, which it returns. Where
+    /// one does, the calls of the type's initializers report nothing more.
     mutating func declareInitializer(
         _ signature: consuming Signature,
-        beside primary: consuming Signature?,
+        beside given: consuming [Signature],
     ) -> Signature? {
         // Find an initializer that no call could tell apart from this one.
-        let others = [primary].compactMap(\.self) + initializers
+        let others = given + initializers
         if let clash = others.first(where: { [signature] in $0.takesArguments(like: signature) }) {
             declareFailed(named: TypeMember.initializerName)
             return clash
@@ -97,13 +97,13 @@ struct DeclaredMembers {
         return resolved
     }
 
-    /// The type's initializers, `primary` first where the type has it, a declaration of one that failed, or nil where
-    /// there is none.
-    func initializers(beside primary: consuming Signature?) -> TypeMember? {
+    /// The type's initializers, after `given`, those that the compiler gives the type, or a declaration of one that
+    /// failed, or nil where there is none.
+    func initializers(beside given: consuming [Signature]) -> TypeMember? {
         if failed.contains(TypeMember.initializerName) {
             return .failed
         }
-        let all = [primary].compactMap(\.self) + initializers
+        let all = given + initializers
         return all.isEmpty ? nil : .initializers(all)
     }
 

@@ -46,8 +46,14 @@ struct MethodDeclarationTests {
     }
 
     @Test(arguments: [
-        ("mutating func f() {}", "1:1: error[E0420]: 'mutating' declares a method, so it needs a type's body"),
-        ("consuming func f() {}", "1:1: error[E0420]: 'consuming' declares a method, so it needs a type's body"),
+        (
+            "mutating func f() {}",
+            "1:1: error[E0420]: 'mutating' declares a method, so it needs the body of a type or an extension",
+        ),
+        (
+            "consuming func f() {}",
+            "1:1: error[E0420]: 'consuming' declares a method, so it needs the body of a type or an extension",
+        ),
         (
             "struct S {\n    static mutating func f() {}\n}",
             "2:12: error[E0421]: 'mutating' can't be written with 'static'",

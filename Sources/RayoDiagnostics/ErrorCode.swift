@@ -597,7 +597,7 @@ public enum ErrorCode: Sendable, Hashable {
 
     // 413 is unused, and stays so.
 
-    @Code(414, error: "'static' declares a member of a type, so it needs a type's body")
+    @Code(414, error: "'static' declares a member of a type, so it needs the body of a type or an extension")
     case staticOutsideType
 
     @Code(415, error: "'Self' names the type whose body it's written in, and this is in no type's body")
@@ -615,7 +615,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(419, error: "{type} has a field and a method both called '{name}'")
     case fieldAndMethodShareName(name: String, type: TypeName)
 
-    @Code(420, error: "'{modifier}' declares a method, so it needs a type's body")
+    @Code(420, error: "'{modifier}' declares a method, so it needs the body of a type or an extension")
     case methodModifierOutsideType(modifier: String)
 
     @Code(421, error: "'{second}' can't be written with '{first}'")
@@ -754,7 +754,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(459, error: "a value of a case can't have the label '_'; leave the label out")
     case underscoreCaseLabel
 
-    @Code(460, error: "an 'init' belongs in a type's body, since it makes a value of the type")
+    @Code(460, error: "an 'init' belongs in the body of a type or an extension, since it makes a value of the type")
     case initOutsideType
 
     @Code(461, error: "'{signature}' takes the same arguments as the primary initializer '{primary}'")
@@ -767,8 +767,14 @@ public enum ErrorCode: Sendable, Hashable {
         "'{signature}' never reaches the primary initializer, since no 'self.init' that it runs leads there")
     case endlessDelegation(signature: String)
 
-    @Code(464, error: "an 'extension' isn't supported yet")
-    case unsupportedExtension
+    @Code(464, error: "a 'deinit' in an extension isn't supported yet; declare it in the type's body")
+    case deinitInExtension
+
+    @Code(465, error: "an extension of {type} isn't supported yet")
+    case unsupportedExtendedType(type: TypeName)
+
+    @Code(466, error: "an extension can't list a protocol yet")
+    case conformanceInExtension
 
     // MARK: Ownership
 

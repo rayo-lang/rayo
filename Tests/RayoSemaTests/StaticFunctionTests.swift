@@ -239,7 +239,7 @@ struct StaticFunctionTests {
             }
             static func f() {}
             """).map(\.description) == [
-            "4:1: error[E0414]: 'static' declares a member of a type, so it needs a type's body",
+            "4:1: error[E0414]: 'static' declares a member of a type, so it needs the body of a type or an extension",
         ])
     }
 }

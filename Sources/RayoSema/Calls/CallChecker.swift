@@ -129,9 +129,10 @@ struct CallChecker {
             return reachingNothing(reporting: code, at: nameRange, passing: checked(arguments))
         }
 
-        // A prelude type's initializer called with one unlabeled literal makes the literal a value of the type, so
+        // A number type's name called with one unlabeled literal makes the literal a value of the type, so
         // `UInt(-1)` is an error, as `let u: UInt = -1` is, where a conversion would only fail as the program runs.
-        if initializers.allSatisfy(\.isBuiltin), let literal = soleLiteral(of: arguments) {
+        // No `init` written in Rayo could take the literal, since the conversions take every number type.
+        if initializers.contains(where: \.isBuiltin), let literal = soleLiteral(of: arguments) {
             return self.literal(literal, as: copy type, in: copy range)
         }
         return call(among: initializers, named: name, passing: checked(arguments), in: range)
@@ -207,8 +208,8 @@ struct CallChecker {
     }
 
     /// Checks `base.name(arguments)`, written at `range`, with `name` at `nameRange` and `base.name` at `calleeRange`:
-    /// a struct's method, a pointer's method, or a member that can't be called. The base is worked out as a place
-    /// first, which the method then takes as it takes `self`.
+    /// a method written in Rayo, a pointer's method, or a member that can't be called. The base is worked out as a
+    /// place first, which the method then takes as it takes `self`.
     private func memberCall(
         named name: borrowing String,
         at nameRange: borrowing SourceLocation,
@@ -223,8 +224,10 @@ struct CallChecker {
             return nil
         }
 
-        // A struct's value is the receiver of one of its methods.
-        if case .named = receiver.type {
+        // A value of a type that may have methods written in Rayo is the receiver of one of them.
+        switch receiver.type {
+        case .named,
+            .scalar:
             return methodCall(
                 named: name,
                 at: nameRange,
@@ -233,6 +236,10 @@ struct CallChecker {
                 passing: checked(arguments),
                 in: range,
             ).map { .typed($0) }
+        case .array,
+            .pointer,
+            .void:
+            break
         }
 
         // Any other type's member is called on the base's value.
@@ -251,7 +258,7 @@ struct CallChecker {
             .count?,
             .pointee?:
             reachingNothing(reporting: .notAFunction(name: copy name), at: nameRange, passing: checked(arguments))
-        // Only a struct or an enum declares methods, so the value's type has no member of the name.
+        // No code adds methods to such a type, so it has no member of the name.
         case .methods?,
             .failed?,
             nil:
@@ -267,8 +274,8 @@ struct CallChecker {
     }
 
     /// Checks `receiver.name(arguments)`, written at `range`, with `name` at `nameRange` and `receiver.name` at
-    /// `calleeRange`: a call of one of the methods `name` of the struct or enum on `receiver`. Reports a field, a
-    /// static function, a case or nothing of that name.
+    /// `calleeRange`: a call of one of the methods `name` that the type of `receiver` is declared with. Reports a
+    /// field, a static function, a case or nothing of that name.
     private func methodCall(
         named name: borrowing String,
         at nameRange: borrowing SourceLocation,
@@ -669,7 +676,7 @@ struct CallChecker {
 
         // Pass the receiver as the method takes `self`.
         let passed = receiverArgument(passing: receiver, as: convention)
-        return passed.map { .structMethod(id, receiver: $0) }
+        return passed.map { .writtenMethod(id, receiver: $0) }
     }
 
     /// What a method's call passes for `receiver`, the place the call is made on, to a method that takes `self` as

@@ -1,18 +1,219 @@
 import RayoDiagnostics
+import RayoSyntaxTestSupport
 import Testing
 
-struct `The declaration of an 'extension'` {
-    @Test func `is reported as unsupported, and the code after it is still checked`() {
-        #expect(diagnostics("extension Int { func f() {} }\nfunc main() { lost() }").map(\.description) == [
-            "1:1: error[E0464]: an 'extension' isn't supported yet",
-            "2:15: error[E0206]: 'lost' isn't declared",
+/// The types that the tests of this file extend.
+private let types = """
+    struct Hero(var hp: Int, let id: Int) {
+        func rank() -> Int { id }
+        static func cap() -> Int { 9 }
+    }
+    enum Mood { case calm, angry(Int) }
+    """
+
+/// What checking `source` beside `types` reports. The lines of `source` come first, so they keep their numbers.
+private func errorLines(_ source: String, main: String = "") -> [String] {
+    diagnostics("\(source)\n\(types)\nfunc main() { \(main) }").map(\.description)
+}
+
+struct `An 'extension'` {
+    @Test(arguments: [
+        // A plain, a 'mutating', a 'consuming' and a static function of a struct, and of an enum.
+        ("extension Hero { func twice() -> Int { hp * 2 } }", "print(Hero(hp: 1, id: 2).twice())"),
+        ("extension Hero { mutating func hit() { hp -= 1 } }", "var h = Hero(hp: 1, id: 2)\nh.hit()\nprint(h.hp)"),
+        ("extension Hero { consuming func end() -> Int { hp } }", "print(Hero(hp: 1, id: 2).end())"),
+        ("extension Hero { static func low() -> Int { cap() } }", "print(Hero.low())"),
+        ("extension Mood { func isCalm() -> Bool { true } }", "print(Mood.calm.isCalm())"),
+        ("extension Mood { static func worst() -> Mood { .angry(9) } }", "_ = Mood.worst()"),
+        // The members of a body and of two extensions reach each other, and 'Self' names the type.
+        (
+            "extension Hero { func a() -> Int { rank() + self.b() } }\n"
+                + "extension Hero { func b() -> Int { Self.cap() } }",
+            "print(Hero(hp: 1, id: 2).a())",
+        ),
+        // Overloads may be split between them.
+        ("extension Hero { func rank(_ n: Int) -> Int { rank() + n } }", "print(Hero(hp: 1, id: 2).rank(1))"),
+        // A type of the language takes members too, under its own name or C's.
+        ("extension Int { func doubled() -> Int { self * 2 } }", "let x = 4\nprint(x.doubled())"),
+        ("extension Int { static func cap(_ x: Int) -> Int { x } }", "print(Int.cap(5))"),
+        ("extension Float { func half() -> Float { self / 2 } }", "let x: Float = 4\n_ = x.half()"),
+        ("extension Bool { func flipped() -> Bool { !self } }", "print(true.flipped())"),
+        ("extension CInt { func next() -> CInt { self + 1 } }", "let x: Int32 = 4\n_ = x.next()"),
+        // An 'init' delegates to a struct's primary one, and assigns 'self' in a type that has none.
+        ("extension Hero { init(_ n: Int) { self.init(hp: n, id: n) } }", "print(Hero(3).hp)"),
+        ("extension Mood { init(_ n: Int) { self = .angry(n) } }", "_ = Mood(3)"),
+        (
+            "extension Int { init(_ b: Bool) { self = if b { 1 } else { 0 } } }",
+            "let n: Int8 = 2\nprint(Int(true) + Int(n))",
+        ),
+    ])
+    func `adds members to a type, which code calls as those in the type's body`(source: String, main: String) {
+        #expect(errorLines(source, main: main).isEmpty)
+    }
+
+    @Test func `of a type of the prelude adds to the members that the prelude declares`() {
+        let prelude = parseSource("struct Dice(let sides: Int) { func top() -> Int { sides } }").file
+        let source = """
+            extension Dice { func twice() -> Int { top() + self.top() } }
+            func use(_ n: Int) {}
+            func main() {
+                let dice = Dice(sides: 6)
+                use(dice.top())
+                use(dice.twice())
+            }
+            """
+        #expect(diagnostics(source, besidePrelude: prelude).map(\.description).isEmpty)
+    }
+
+    @Test func `in the prelude adds members that a program calls, and adds to`() {
+        let prelude = parseSource("extension Int { func doubled() -> Int { self * 2 } }").file
+        let source = """
+            extension Int { func tripled() -> Int { self.doubled() + self } }
+            func use(_ n: Int) {}
+            func main() {
+                let x = 4
+                use(x.doubled())
+                use(x.tripled())
+            }
+            """
+        #expect(diagnostics(source, besidePrelude: prelude).map(\.description).isEmpty)
+    }
+
+    @Test(arguments: [
+        ("nope", "1:11: error[E0205]: 'nope' isn't a type"),
+        ("main", "1:11: error[E0205]: 'main' isn't a type"),
+        ("[2 of Int]", "1:11: error[E0465]: an extension of [2 of Int] isn't supported yet"),
+        ("*Int", "1:11: error[E0465]: an extension of *Int isn't supported yet"),
+        ("Void", "1:11: error[E0465]: an extension of Void isn't supported yet"),
+        ("()", "1:11: error[E0465]: an extension of Void isn't supported yet"),
+    ])
+    func `of anything but a scalar type, a struct or an enum is one error`(type: String, error: String) {
+        #expect(errorLines("extension \(type) { func f() {} }") == [error])
+    }
+
+    @Test func `of a type that failed reports nothing more`() {
+        let reported = errorLines("struct S(let a: Nope)\nextension S { func f() -> Int { a } }")
+        #expect(reported.count == 1)
+    }
+
+    @Test func `that lists a protocol gives one error for it, and still adds its members`() {
+        let source = "extension Hero: Copyable { func f() -> Int { 1 } }"
+        #expect(errorLines(source, main: "print(Hero(hp: 1, id: 2).f())") == [
+            "1:17: error[E0466]: an extension can't list a protocol yet",
         ])
     }
 
-    @Test(arguments: ["struct S(let n: Int) {", "enum S { case a"])
-    func `is an error in a type's body`(opening: String) {
-        #expect(diagnostics("\(opening)\n    extension Int {}\n}\nfunc main() {}").map(\.description) == [
-            "2:5: error[E0275]: declarations in a type's body aren't supported",
+    @Test func `of a 'static if' that failed leaves the uses of its members with no error of their own`() {
+        let source = "static if nope { extension Int { func f() {}\nstatic func g() {} } }"
+        #expect(errorLines(source, main: "let x = 1\nx.f()\nInt.g()").count == 1)
+    }
+}
+
+struct `A member of an 'extension'` {
+    @Test(arguments: [
+        ("func rank() -> Int { 1 }", "1:23: error[E0202]: 'Hero.rank()' is declared more than once", "3:10"),
+        ("static func cap() -> Int { 1 }", "1:30: error[E0202]: 'Hero.cap()' is declared more than once", "4:17"),
+        (
+            "mutating func rank() {}",
+            "1:32: error[E0418]: 'Hero.rank()' and 'mutating Hero.rank()' differ only in how they take 'self', "
+                + "so no call could tell them apart",
+            "3:10",
+        ),
+    ])
+    func `that the type's body has is an error, which points to the one in the body`(
+        member: String,
+        error: String,
+        first: String,
+    ) {
+        // The extension comes first in the source, and still adds to what the body declares.
+        let source = "extension Hero { \(member) }\n\(types)\nfunc main() {}"
+        let reported = diagnostics(source)
+        #expect(reported.map(\.description) == [error])
+        #expect(reported.flatMap(\.notes).map(\.description) == ["\(first): note: first declared here"])
+    }
+
+    @Test func `that an earlier extension adds is an error, which points to the first`() {
+        let member = "extension Int { func f() {} }"
+        let reported = diagnostics("\(member)\n\(member)\nfunc main() {}")
+        #expect(reported.map(\.description) == ["2:22: error[E0202]: 'Int.f()' is declared more than once"])
+        #expect(reported.flatMap(\.notes).map(\.description) == ["1:22: note: first declared here"])
+    }
+
+    @Test(arguments: [
+        ("extension Hero { func hp() -> Int { 1 } }",
+         "1:23: error[E0419]: Hero has a field and a method both called 'hp'"),
+        ("extension Mood { static func calm() -> Mood { .calm } }",
+         "1:30: error[E0202]: 'Mood.calm()' is declared more than once"),
+        ("extension Hero { init(hp: Int, id: Int) { self.init(hp: hp, id: id) } }",
+         "1:18: error[E0461]: 'Hero.init(hp: Int, id: Int)' takes the same arguments as the primary initializer "
+             + "'Hero(hp: Int, id: Int)'"),
+        ("extension Int { init(_ n: UInt) { self = 1 } }",
+         "1:17: error[E0202]: 'Int.init(_: UInt)' is declared more than once"),
+    ])
+    func `that shares a name with what the type itself has is an error`(source: String, error: String) {
+        #expect(errorLines(source) == [error])
+    }
+
+    @Test(arguments: [
+        (
+            "deinit {}",
+            "2:5: error[E0464]: a 'deinit' in an extension isn't supported yet; declare it in the type's body",
+        ),
+        ("struct Inner()", "2:12: error[E0275]: declarations in a type's body aren't supported"),
+        ("extern(c) func f()", "2:20: error[E0275]: declarations in a type's body aren't supported"),
+        ("case brave", "2:5: error[E0162]: an extension can't add a case; declare it in the enum's body"),
+    ])
+    func `of a kind that it can't hold is one error, and the code after it is still checked`(
+        member: String,
+        error: String,
+    ) {
+        for type in ["Hero", "Int"] {
+            let source = "extension \(type) {\n    \(member)\n    func g() { lost() }\n}"
+            #expect(errorLines(source, main: "lost()") == [
+                error,
+                "3:16: error[E0206]: 'lost' isn't declared",
+                "10:15: error[E0206]: 'lost' isn't declared",
+            ])
+        }
+    }
+
+    @Test(arguments: [
+        ("extension Hero { func f() { lost() } }", "1:29: error[E0206]: 'lost' isn't declared"),
+        ("extension Int { static func f() { lost() } }", "1:35: error[E0206]: 'lost' isn't declared"),
+        ("extension Bool { init(_ n: Int) { lost() } }", "1:35: error[E0206]: 'lost' isn't declared"),
+    ])
+    func `reports its errors though 'main' never reaches it`(source: String, error: String) {
+        #expect(errorLines(source) == [error])
+    }
+
+    @Test func `is missing from a type that has none of its name, whatever else the type has`() {
+        let added = "extension Int { func f() {}\nstatic func g() {} }"
+        #expect(errorLines(inMain: "let x = 1\nx.h()\nx.g()\nInt.f()\nInt.h()", beside: added) == [
+            "3:3: error[E0270]: Int has no member 'h'",
+            "4:1: error[E0417]: 'g' is a static member of Int; call it on the type, as 'Int.g'",
+            "5:5: error[E0424]: 'f' is a method of Int; call it on a value of the type",
+            "6:5: error[E0270]: Int has no member 'h'",
         ])
+    }
+}
+
+struct `A call of a number type's name` {
+    @Test(arguments: [
+        ("Int(-1)", [String]()),
+        ("UInt(-1)", ["-1 is out of range"]),
+        ("Int8(300)", ["300 is out of range"]),
+    ])
+    func `still takes a literal as a value of the type where an extension adds an 'init'`(
+        call: String,
+        messages: [String],
+    ) {
+        // Compare the call with the same call of a type with no extension.
+        let main = "func main() { _ = \(call) }"
+        let added = ["Int", "UInt", "Int8"]
+            .map { "extension \($0) { init(_ b: Bool) { self = if b { 1 } else { 0 } } }" }
+            .joined(separator: "\n")
+        let plain = diagnostics(main).map(\.code)
+        #expect(diagnostics("\(main)\n\(added)").map(\.code) == plain)
+        #expect(plain.isEmpty == messages.isEmpty)
     }
 }
