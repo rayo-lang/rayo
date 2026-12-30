@@ -5,9 +5,9 @@ import RayoDiagnostics
 enum NameMatch {
     /// A local or a parameter.
     case inScope(ScopeEntry)
-    /// A field of `self`, which the parameter `selfParameter` holds: the field at `index` in its struct's declaration.
+    /// A field of `self`, which the local `selfLocal` holds: the field at `index` in its struct's declaration.
     /// The bare name names the same place as `self.name`.
-    case instanceField(selfParameter: LocalID, index: Int, Field)
+    case instanceField(selfLocal: LocalID, index: Int, Field)
     /// The functions of that name that the body reaches, in its struct and in the module, the prelude's among them.
     case functions(CallCandidates)
     /// A method of the type, which the body names without calling it.

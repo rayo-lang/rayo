@@ -91,7 +91,7 @@ extension ExpressionChecker {
         case .deinitSelf:
             changeInDeinit(of: place)
         // A plain method's `self` changes only in a `mutating` one.
-        case .parameter(.borrowed) where local == names.selfParameter:
+        case .parameter(.borrowed) where local == names.selfLocal:
             .changeOfSelfInPlainMethod
         case .parameter(.borrowed):
             .changeOfBorrowedParameter(name: name, type: typeName(of: declared.type))

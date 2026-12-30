@@ -1,0 +1,76 @@
+struct Torch {
+  let id: Int
+}
+
+main "main.main()"
+
+init "main.Torch(id: Int)"(id: Int) -> Torch
+
+func "main.main()"() -> Void {
+  temp %0: Torch
+bb0:
+  declare %0
+  %0 @2:9-2:23 = call "main.Torch.init(near: Int)"(4) @2:9-2:23
+  destroy %0 if held @2:9-2:23
+  return
+}
+
+func "main.Torch.init(near: Int)"(near: Int) -> Torch {
+  param %0 id: Int @5:15-5:17
+  made %1 self: Torch @5:5-5:9
+  temp %2: Bool
+  temp %3: Torch
+  temp %4: Int
+  temp %5: Torch
+  temp %6: Torch
+  temp %7: Torch
+bb0:
+  declare %1
+  declare %2
+  %2 @6:12-6:19 = equal read %0 @6:12-6:14, 0 @6:12-6:19
+  branch read %2 @6:12-6:19, bb1, bb2
+bb1:
+  %1 @7:13-7:22 = call "main.Torch(id: Int)"(1) @7:13-7:29
+  _ = call "std.print(_: Int)"(read %0 @8:26-8:28) @8:20-8:29
+  declare %3
+  %3 @8:13-8:29 = operand move %1 @8:13-8:29 @8:13-8:29
+  destroy %1 if held @5:5-5:9
+  return move %3 @8:13-8:29
+bb2:
+  goto bb3
+bb3:
+  declare %4
+  %4 @10:23-10:29 = add read %0 @10:23-10:25, 1 @10:23-10:29
+  %1 @10:9-10:18 = call "main.Torch(id: Int)"(move %4 @10:23-10:29) @10:9-10:30
+  declare %5
+  %5 @11:16-11:28 = call "main.Torch(id: Int)"(9) @11:16-11:28
+  declare %6
+  displace %1 @11:9-11:13 into %6
+  %1 @11:9-11:13 = operand move %5 @11:16-11:28 @11:16-11:28
+  destroy %6 if held @11:9-11:13
+  destroy %5 if held @11:16-11:28
+  declare %7
+  %7 @12:5-12:6 = operand move %1 @12:5-12:6 @12:5-12:6
+  destroy %1 if held @5:5-5:9
+  return move %7 @12:5-12:6
+bb4:
+  goto bb3
+bb5:
+  destroy %1 if held @5:5-5:9
+  unreachable
+}
+
+func "main.Torch.deinit"(self: Torch) -> Void {
+  param %0 self: Torch @13:5-13:11
+bb0:
+  _ = operand read %0 @13:5-13:11 @13:5-13:11
+  _ = call "std.print(_: Int)"(read %0.0 @13:20-13:22) @13:14-13:23
+  destroy parts of %0 if held @13:5-13:11
+  return
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+bb0:
+  return
+}

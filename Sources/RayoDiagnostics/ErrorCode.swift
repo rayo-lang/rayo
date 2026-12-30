@@ -757,10 +757,6 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(462, error: "'self.init' is a statement of a struct's 'init', whose value it makes")
     case misplacedSelfInit
 
-    @Code(463, error:
-        "'{signature}' never reaches the primary initializer, since each 'self.init' that it runs leads back to it")
-    case endlessDelegation(signature: String)
-
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")

@@ -62,7 +62,7 @@ struct BodyChecker {
     var opening: [CheckedStmt] {
         // Most functions have no `self`, or one that they only borrow.
         let names = expressions.names
-        guard let selfLocal = names.selfParameter else {
+        guard let selfLocal = names.selfLocal else {
             return []
         }
         let local = names[selfLocal]
@@ -102,7 +102,7 @@ struct BodyChecker {
     /// Whether the body is an initializer's.
     private var isInInitializer: Bool {
         let names = expressions.names
-        return names.selfParameter.map { names[$0].kind == .initSelf } ?? false
+        return names.selfLocal.map { names[$0].kind == .initSelf } ?? false
     }
 
     /// A checker of statements whose expressions `expressions` checks.

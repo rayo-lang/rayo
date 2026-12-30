@@ -80,32 +80,3 @@ struct `A call of 'self.init'` {
         #expect(reported.first?.hasSuffix(Self.error) == true, "\(reported)")
     }
 }
-
-struct `Initializers that never reach the primary one` {
-    /// The error for the initializer `signature` of Fraction, at `position`.
-    private static func error(_ signature: String, at position: String) -> String {
-        "\(position): error[E0463]: 'Fraction.\(signature)' never reaches the primary initializer, "
-            + "since each 'self.init' that it runs leads back to it"
-    }
-
-    @Test func `are one error for each group that calls itself, and none for an initializer that calls the group`() {
-        let members = """
-            init(outside n: Int) { self.init(a: n) }
-            init(a n: Int) { self.init(b: n) }
-            init(b n: Int) { if n == 0 { self.init(a: n) } else { self.init(b: n - 1) } }
-            init(alone n: Int) { self.init(alone: n) }
-            """
-        #expect(errorLines(inFraction: members) == [
-            Self.error("init(a: Int)", at: "3:1"), Self.error("init(alone: Int)", at: "5:1"),
-        ])
-    }
-
-    @Test(arguments: [
-        "init(n: Int) { if n == 0 { self.init(num: 1, den: 1) } else { self.init(n: n - 1) } }",
-        "init(a n: Int) { self.init(b: n) }\ninit(b n: Int) { self.init(num: n, den: 1) }",
-        "init(a n: Int) { self.init(b: n) }\ninit(b n: Int) { self.init(a: lost) }",
-    ])
-    func `are no error where a path reaches it, or where one of them has another error`(members: String) {
-        #expect(errorLines(inFraction: members).allSatisfy { !$0.contains("E0463") })
-    }
-}
