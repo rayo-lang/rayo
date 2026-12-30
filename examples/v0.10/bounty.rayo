@@ -44,6 +44,6 @@ extension Hunter {
 }
 
 extension Int {
-    // Gives `share` percent of the number, rounded towards zero.
+    // Gives `share` percent of the number, rounded toward zero.
     func percent(_ share: Int) -> Int { self * share / 100 }
 }
