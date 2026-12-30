@@ -14,42 +14,57 @@ Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` build
 
 **A finished version is tagged**, as `v0.10.0`, and the tag marks it done. Its section leaves this file for its release notes, `docs/releases/v0.N.md`. A version ships no binaries, and is built from source as [TOOLCHAIN.md](TOOLCHAIN.md) says.
 
+## v0.10: secondary initializers and extensions
+
+A type declares members in more ways. A secondary initializer makes a value from other arguments than its fields ([04](docs/spec/04-types/structs.md#initializers)), and an extension declares members of a type outside its body ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members)).
+
+v0.10 adds:
+
+- `init` in the body of a struct, which calls `self.init`, and a call that chooses among a type's initializers, the primary one included, by the overload rules ([04](docs/spec/04-types/structs.md#initializers));
+- `self` in an `init` as a whole value that the body may change after `self.init`, and the compile errors for using it before, for a path that calls `self.init` twice, and for one that returns without it;
+- the compile errors for initializers that call each other and never reach the primary one, for two that take the same arguments, for `self.init` outside an initializer, and for returning a value inside one;
+- `init` in the body of an enum, which builds its value by assigning `self` a whole one, under the same rule ([04](docs/spec/04-types/enums.md#enums));
+- `extension` of a struct or an enum of the program or the prelude, and of a type of the language such as `Int`, which adds methods, static functions and initializers;
+- `init` in an extension of a type of the language, which builds its value by assigning `self` a whole one, as an enum's does;
+- the compile errors for a stored field, a case or a `deinit` in an extension, and for a member that the type already has.
+
 ## The path to std in Rayo
 
-The versions ahead lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, in a section of its own above this one, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
+The versions after v0.10 lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, in a section of its own above this one, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
 
-- **v0.10: properties, subscripts, secondary initializers and extensions.** The rest of a type's members, which most of std's types are made of.
-- **v0.11: references held as values.** `ref var` bindings, a temporary lent to a `&T`, and the dependencies that check every view.
-- **v0.12: protocols, conformances and user-declared operators**, on concrete types, so `==` and `<` work on a struct.
-- **v0.13: generics, and optionals.** `T?` is std's `Optional<T>`, the first type of std that the language itself leans on.
-- **v0.14: runs, text and the iteration protocol.** `[T]` and `Text` behind a reference, string literals, ranges and tuples as values, and a `for` loop over any type that conforms.
-- **v0.15: `const`, globals and the rest of `static if`.** std's constants and its code for each target. `static if`, `static for` and `static error` are renamed to `meta if`, `meta for` and `meta error`, since `static` is also the word for a type's static members and for data that lives as long as the program. The version also adds `meta func` to the spec and to `rayoc`. It declares a function that runs only at compile time. A regular function can't call a meta function, and a meta function can't call a regular one.
-- **v0.16: allocators and heap storage.** `alloc`, the raw-memory operations, `Box` and `List`.
-- **v0.17: typed errors and strings.** `throw`, `try`, `defer` and `Result`, with the unwinding of a panic, which leaves a scope as a `throw` does, then `String`, `Formattable` and `print` of any value.
-- **v0.18: closures and function values**, which `map`, `filter` and `sort(by:)` take.
-- **v0.19: modules and access control.** std is compiled as a library of its own, and a program imports what it uses.
+- **v0.11: properties and subscripts.** The rest of a type's members, which most of std's types are made of.
+- **v0.12: references held as values.** `ref var` bindings, a temporary lent to a `&T`, and the dependencies that check every view.
+- **v0.13: protocols, conformances and user-declared operators**, on concrete types, so `==` and `<` work on a struct.
+- **v0.14: generics, and optionals.** `T?` is std's `Optional<T>`, the first type of std that the language itself leans on.
+- **v0.15: runs, text and the iteration protocol.** `[T]` and `Text` behind a reference, string literals, ranges and tuples as values, and a `for` loop over any type that conforms.
+- **v0.16: `const`, globals and the rest of `static if`.** std's constants and its code for each target. `static if`, `static for` and `static error` are renamed to `meta if`, `meta for` and `meta error`, since `static` is also the word for a type's static members and for data that lives as long as the program. The version also adds `meta func` to the spec and to `rayoc`. It declares a function that runs only at compile time. A regular function can't call a meta function, and a meta function can't call a regular one.
+- **v0.17: allocators and heap storage.** `alloc`, the raw-memory operations, `Box` and `List`.
+- **v0.18: typed errors and strings.** `throw`, `try`, `defer` and `Result`, with the unwinding of a panic, which leaves a scope as a `throw` does, then `String`, `Formattable` and `print` of any value.
+- **v0.19: closures and function values**, which `map`, `filter` and `sort(by:)` take.
+- **v0.20: modules and access control.** std is compiled as a library of its own, and a program imports what it uses.
 
 Concurrency, handles and objects, reflection and generated declarations, SIMD, `import(c)` and hash maps come after that library.
 
 ## Not yet planned
 
-This list maps every feature of the spec that no release builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
+This list maps every feature of the spec that neither a release nor v0.10 builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
 
 Declarations and types:
 
-- struct initializers other than the primary one ([04](docs/spec/04-types/structs.md#initializers));
+- an `init` that can fail, as `init(mass: Float) -> Self!PhysicsError` ([04](docs/spec/04-types/structs.md#initializers));
 - `.init(…)` of any type but an inline array, and the other implicit members, such as `.zero` ([05](docs/spec/05-protocols-generics-and-closures/operators.md#operators));
 - static properties, computed properties and subscripts ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members), [02](docs/spec/02-views-and-dependencies/place-and-value-properties.md#place-and-value-properties));
 - default arguments and field defaults ([01](docs/spec/01-values-and-ownership/parameters.md#default-arguments), [04](docs/spec/04-types/structs.md#initializers));
 - a `deinit` or `~Copyable` declared in an extension, and `PlainDeinit` ([04](docs/spec/04-types/structs.md#initializers), [02](docs/spec/02-views-and-dependencies/dependency-lifetimes.md#when-destroying-a-value-counts-as-using-it));
 - layout attributes, `@align` and packed structs, and the data layouts `Pod`, `TrailingArray` and `SoA` ([04](docs/spec/04-types/structs.md#layout-attributes), [04](docs/spec/04-types/data-layout.md#plain-and-specialized-data-layouts));
 - types and functions declared inside a function ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#functions-and-closures));
-- nested types, a program's own `typealias` declarations, and extensions ([04](docs/spec/04-types/structs.md#structs), [12](docs/spec/12-grammar/declarations.md#files-and-declarations));
+- nested types, and a program's own `typealias` declarations ([04](docs/spec/04-types/structs.md#structs), [12](docs/spec/12-grammar/declarations.md#files-and-declarations));
+- extensions of an array or a pointer type, extensions with a conformance or a `where` clause, and protocol extensions ([12](docs/spec/12-grammar/declarations.md#files-and-declarations), [05](docs/spec/05-protocols-generics-and-closures/protocols-and-generics.md#protocol-extensions));
 - tuples ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays));
 - `.init(each:)` and `[_ of T]` ([04](docs/spec/04-types/collections.md#tuples-ranges-and-arrays));
 - optionals, `T?`, which the prelude declares as the generic enum `Optional<T>` ([04](docs/spec/04-types/enums.md#optionals));
 - an enum's raw type and raw values, with `E(rawValue:)`, which returns an optional ([04](docs/spec/04-types/enums.md#enums));
-- an enum's own `init`, an enum with no cases, and `@nonexhaustive` ([04](docs/spec/04-types/enums.md#enums));
+- an enum with no cases, and `@nonexhaustive` ([04](docs/spec/04-types/enums.md#enums));
 - a `when` whose subject isn't an enum, expression patterns, as `0..<10` or `maxHp`, and type patterns, as `e as ParseError` ([04](docs/spec/04-types/enums.md#matching-with-when-and-choosing-with-if));
 - a float literal as a pattern, as in `.circle(0.5)` ([04](docs/spec/04-types/enums.md#matching-with-when-and-choosing-with-if));
 - untagged unions ([04](docs/spec/04-types/enums.md#untagged-unions));

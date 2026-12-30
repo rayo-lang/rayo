@@ -107,7 +107,7 @@ Few of these sources measure what compression buys. D's 2.077 cut the average Ph
 
 ### Measurements
 
-A throwaway script encodes 34 Rayo functions under each method that fits Rayo's grammar, decodes each symbol back, and checks that it reads back as the function it came from. Twelve are of the kinds `rayoc` gives symbols to through v0.6. They include overloads with four struct parameters, static functions, methods, and a method of a nested type. The other 22 are generic, as v0.13 and std will bring:
+A throwaway script encodes 34 Rayo functions under each method that fits Rayo's grammar, decodes each symbol back, and checks that it reads back as the function it came from. Twelve are of the kinds `rayoc` gives symbols to through v0.6. They include overloads with four struct parameters, static functions, methods, and a method of a nested type. The other 22 are generic, as v0.14 and std will bring:
 
 - methods of `List`, `Optional`, `Box` and `Result` with nested arguments, such as `std.List<std.Optional<main.Enemy>>.append(_: std.Optional<main.Enemy>)`;
 - generic functions, such as `std.swap<main.Enemy>(_: mutable &main.Enemy, _: mutable &main.Enemy)`;
