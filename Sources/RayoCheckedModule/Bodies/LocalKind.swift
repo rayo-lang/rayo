@@ -1,3 +1,5 @@
+public import RayoDiagnostics
+
 /// What declares a local, which decides whether it may change.
 public enum LocalKind: Equatable, Sendable {
     /// A local assigned at most once on each path, its declaration's value included.
@@ -17,9 +19,9 @@ public enum LocalKind: Equatable, Sendable {
     /// The `self` of a `deinit`: a parameter that owns the value being destroyed. It neither changes nor moves as a
     /// whole, and code may move its fields out.
     case deinitSelf
-    /// The `self` of an initializer, which holds the value that the initializer makes. It holds none until the body
+    /// The `self` of an initializer, which holds the value that the initializer makes. It holds none until the maker
     /// gives it one, once on each path, and changes and moves as a `var` does from then on.
-    case initSelf
+    case initSelf(madeBy: SelfMaker)
 
     /// The word the program's text starts the local's declaration with.
     public var keyword: String {

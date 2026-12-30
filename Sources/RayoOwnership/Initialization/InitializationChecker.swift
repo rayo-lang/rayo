@@ -116,21 +116,9 @@ private struct FunctionErrors {
 
     mutating func store(to destination: borrowing Destination, holding state: consuming PlaceState) {
         // An initializer's `self` is made once on each path, and replaced only after.
-        switch destination.requirement {
-        case .unassigned:
-            if state.isAssignedOnSomePath {
-                let code: ErrorCode = state.isUnassignedOnSomePath ? .selfMaybeMadeTwice : .selfMadeTwice
-                stores.append(Diagnostic(code, at: destination.range))
-            }
+        if let maker = selfMaker(of: destination.place), destination.place.steps.isEmpty {
+            storeInSelf(madeBy: maker, at: destination, holding: state)
             return
-        case .assigned:
-            if state.isUnassignedOnSomePath {
-                let code: ErrorCode = state.isAssignedOnSomePath ? .selfMaybeNotMade : .selfNotMade
-                keep(Diagnostic(code, at: destination.range), for: Cause(place: destination.place, moves: []))
-            }
-            return
-        case .none:
-            break
         }
 
         // Only a `let`, whether it owns its value or borrows it, is assigned at most once on each path.
@@ -142,6 +130,49 @@ private struct FunctionErrors {
             return
         }
         stores.append(Diagnostic(storeError(naming: name, holding: state), at: destination.range))
+    }
+
+    /// Records the error of a store to the whole `self` of an initializer, which `maker` makes and which holds `state`,
+    /// where the store needs it to hold something else.
+    private mutating func storeInSelf(
+        madeBy maker: consuming SelfMaker,
+        at destination: borrowing Destination,
+        holding state: borrowing PlaceState,
+    ) {
+        switch destination.requirement {
+        // The store that makes it is the first on each path.
+        case .unassigned:
+            if state.isAssignedOnSomePath {
+                let code: ErrorCode = state.isUnassignedOnSomePath
+                    ? .selfMaybeMadeTwice(maker: maker) : .selfMadeTwice(maker: maker)
+                stores.append(Diagnostic(code, at: destination.range))
+            }
+        // One that replaces it uses it, so it is reported as any other use before `self` exists.
+        case .assigned:
+            if state.isUnassignedOnSomePath {
+                let code = missingSelfError(madeBy: maker, holding: state)
+                keep(Diagnostic(code, at: destination.range), for: Cause(place: destination.place, moves: []))
+            }
+        case .none:
+            break
+        }
+    }
+
+    /// What makes `place`, where it is the `self` of an initializer or a part of it, or nil for any other place.
+    private func selfMaker(of place: borrowing Place) -> SelfMaker? {
+        guard case .initSelf(let maker)? = places.namingLocal(of: place)?.kind else {
+            return nil
+        }
+        return maker
+    }
+
+    /// The error for a use of an initializer's `self`, which `maker` makes, where it holds `state`, which leaves it
+    /// unmade on some path.
+    private func missingSelfError(
+        madeBy maker: consuming SelfMaker,
+        holding state: borrowing PlaceState,
+    ) -> ErrorCode {
+        state.isAssignedOnSomePath ? .selfMaybeNotMade(maker: maker) : .selfNotMade(maker: maker)
     }
 
     /// The name of `place`, which an error at a use names.
@@ -170,9 +201,9 @@ private struct FunctionErrors {
         holding state: consuming PlaceState,
     ) -> ErrorCode {
         if state.moves.isEmpty {
-            // An initializer's `self` gets its value from `self.init`, and any other local from an assignment.
-            if places.namingLocal(of: place)?.kind == .initSelf {
-                return state.holdsValueOnSomePath ? .selfMaybeNotMade : .selfNotMade
+            // The error says what an initializer's `self` is made by.
+            if let maker = selfMaker(of: place) {
+                return missingSelfError(madeBy: maker, holding: state)
             }
             return state.holdsValueOnSomePath ? .usedMaybeUninitialized(name: name) : .usedUninitialized(name: name)
         }

@@ -93,3 +93,44 @@ struct `A struct's own 'init'` {
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: expected, errors: ""))
     }
 }
+
+struct `An enum's 'init'` {
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `makes the value by assigning 'self', which its caller destroys once`(mode: [String]) {
+        let source = """
+            struct Torch(let id: Int) { deinit { print(id) } }
+            enum Slot {
+                case empty
+                case full(Torch)
+                init(count: Int) {
+                    if count == 0 {
+                        self = .empty
+                        return
+                    }
+                    self = .full(Torch(id: count))
+                    douse(count)
+                }
+                init(_ torch: Torch) { self = Slot.full(consume torch) }
+                func worth() -> Int {
+                    when &self {
+                        .empty { 0 }
+                        .full(torch) { torch.id * 10 }
+                    }
+                }
+                mutating func douse(_ count: Int) {
+                    if count == 3 { self = .empty }
+                }
+            }
+            func main() {
+                for i in 0..<4 {
+                    let slot = Slot(count: i)
+                    print(slot.worth())
+                }
+                let slot = Slot(Torch(id: 9))
+                print(slot.worth())
+            }
+            """
+        let expected = "0\n10\n1\n20\n2\n3\n0\n90\n9\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: expected, errors: ""))
+    }
+}

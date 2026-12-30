@@ -60,3 +60,39 @@ struct `The 'self' of a struct's 'init'` {
         #expect(try errors(inInit: body).isEmpty)
     }
 }
+
+struct `The 'self' of an enum's 'init'` {
+    private static let missing = "error[E0336]: 'self' doesn't exist here, since nothing has assigned it yet"
+    private static let maybeMissing =
+        "error[E0337]: 'self' may not exist here, since it isn't assigned on every path"
+    private static let twice = "error[E0338]: 'self' is assigned already, and an 'init' assigns it only once"
+    private static let maybeTwice =
+        "error[E0339]: 'self' may be assigned already, and an 'init' assigns it only once"
+
+    /// What the ownership checks report in the `init` of an enum, whose first line of `body` is the program's second.
+    private func errors(inInit body: String) throws -> [String] {
+        try RayoOwnershipTests.errors(in: """
+            enum Load { case idle, busy(Int); init(_ n: Int) {
+            \(body)
+            }
+                func isBusy() -> Bool { when &self { .idle { false }
+                    .busy { true } } }
+            }
+            func main() { _ = Load(1) }
+            """)
+    }
+
+    @Test(arguments: [
+        ("", ["3:1: \(missing)"]),
+        ("if n == 1 { self = .idle }", ["3:1: \(maybeMissing)"]),
+        ("if isBusy() { return }\nself = .idle", ["2:4: \(missing)"]),
+        ("self = .idle\nif isBusy() { self = .busy(n) }", ["3:15: \(twice)"]),
+        ("if n == 1 { self = .idle }\nself = .busy(n)", ["3:1: \(maybeTwice)"]),
+        ("while n == 1 { self = .idle\nif isBusy() { return } }\nself = .idle",
+         ["2:16: \(maybeTwice)", "4:1: \(maybeTwice)"]),
+        ("if n == 1 { self = .idle } else { self = .busy(n) }\n_ = isBusy()", []),
+    ])
+    func `is assigned exactly once on each path, before any use of it`(body: String, expected: [String]) throws {
+        #expect(try errors(inInit: body) == expected)
+    }
+}

@@ -15,12 +15,6 @@ struct `The declaration of an 'init'` {
         ])
     }
 
-    @Test func `in an enum's body is reported as unsupported`() {
-        #expect(diagnostics("enum S { case a\n    init(a: Int) {}\n}\nfunc main() {}").map(\.description) == [
-            "2:5: error[E0275]: declarations in a type's body aren't supported",
-        ])
-    }
-
     @Test func `that takes the arguments of another is an error, whose uses report nothing more`() {
         let initializer = "init(whole n: Int) { self.init(num: n, den: 1) }"
         #expect(errorLines(inFraction: "\(initializer)\n\(initializer)", main: "_ = Fraction(whole: 1)") == [
@@ -78,5 +72,34 @@ struct `A call of 'self.init'` {
         let reported = errorLines(inFraction: member)
         #expect(reported.count == 1)
         #expect(reported.first?.hasSuffix(Self.error) == true, "\(reported)")
+    }
+}
+
+struct `An enum's 'init'` {
+    /// What checking an enum with the members `members`, beside `main` with the body `main`, reports.
+    private func errorLines(inSide members: String, main: String = "") -> [String] {
+        diagnostics("enum Side { case left, right\n\(members)\n}\nfunc main() { \(main) }").map(\.description)
+    }
+
+    @Test func `calls no 'self.init', since an enum has no primary initializer`() {
+        #expect(errorLines(inSide: "init(n: Int) { self.init(n: n) }") == [
+            "2:16: error[E0462]: 'self.init' is a statement of a struct's 'init', whose value it makes",
+        ])
+    }
+
+    @Test func `reports a value of another type, and a second one with the same parameters`() {
+        #expect(errorLines(inSide: "init(n: Int) { self = n }\ninit(n: Int) { self = .left }") == [
+            "2:23: error[E0213]: expected Side, found Int",
+            "3:1: error[E0202]: 'Side.init(n: Int)' is declared more than once",
+        ])
+    }
+
+    @Test func `is called by the enum's name, and not by an implicit member`() {
+        let initializer = "init(isLeft: Bool) { if isLeft { self = .left } else { self = .right } }"
+        #expect(errorLines(inSide: initializer, main: "_ = Side(isLeft: true)") == [])
+        #expect(errorLines(inSide: initializer, main: "let s: Side = .init(isLeft: true)\n_ = s") == [
+            "4:29: error[E0458]: 'Side.init' isn't supported yet; call the initializer by the type's name, "
+                + "as 'Side(…)'",
+        ])
     }
 }

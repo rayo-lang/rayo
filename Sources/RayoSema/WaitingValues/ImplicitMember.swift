@@ -43,6 +43,13 @@ extension ImplicitMember: TypeWaitingForm {
         switch declarations.typeMember(named: name, of: copy type) {
         case .failed?:
             .failed
+        // Of the initializers, only an array's are called without the type's name.
+        case .initializers(let initializers)?:
+            if case .array = copy type {
+                .initializers(initializers)
+            } else {
+                nil
+            }
         case let member:
             Self.isSupported(in: type, among: declarations) ? member : nil
         }
@@ -189,11 +196,16 @@ private struct ImplicitMemberChecker {
 
     /// Reports that `type` has no member that `member` may name, and returns nil.
     private func missing(_ member: borrowing ImplicitMember, in type: borrowing RayoType) -> CheckedExpr? {
-        // Only an enum or an array has members that can be written without naming the type.
-        let code: ErrorCode = if ImplicitMember.isSupported(in: type, among: expressions.module.declarations) {
-            expressions.missingTypeMember(named: member.name, of: type)
+        // Only an enum or an array has members that can be written without naming the type, an enum's initializers
+        // left out.
+        let declarations = expressions.module.declarations
+        let typeName = expressions.typeName(of: copy type)
+        let code: ErrorCode = if !ImplicitMember.isSupported(in: type, among: declarations) {
+            .unsupportedImplicitMember(type: typeName)
+        } else if case .initializers? = declarations.typeMember(named: member.name, of: copy type) {
+            .initializerThroughType(type: typeName)
         } else {
-            .unsupportedImplicitMember(type: expressions.typeName(of: copy type))
+            expressions.missingTypeMember(named: member.name, of: type)
         }
         return failed(member, reporting: code, at: member.nameRange)
     }

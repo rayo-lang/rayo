@@ -68,7 +68,7 @@ struct BodyChecker {
         let local = names[selfLocal]
 
         // An initializer's `self` holds no value yet.
-        if local.kind == .initSelf {
+        if selfMaker != nil {
             return [.binding(selfLocal, at: local.range, nil)]
         }
 
@@ -93,16 +93,19 @@ struct BodyChecker {
     /// The value that an initializer makes, which its `self` gives up where the body returns at `range`, or nil in any
     /// other body.
     private func madeSelf(returnedAt range: borrowing SourceLocation) -> CheckedExpr? {
-        guard isInInitializer, let (place, type) = expressions.names.selfPlace(at: range) else {
+        guard selfMaker != nil, let (place, type) = expressions.names.selfPlace(at: range) else {
             return nil
         }
         return CheckedExpr(kind: .place(place, .move), type: type, range: copy range)
     }
 
-    /// Whether the body is an initializer's.
-    private var isInInitializer: Bool {
+    /// What makes the body's `self`, where the body is an initializer's, or nil in any other.
+    private var selfMaker: SelfMaker? {
         let names = expressions.names
-        return names.selfLocal.map { names[$0].kind == .initSelf } ?? false
+        guard let selfLocal = names.selfLocal, case .initSelf(let maker) = names[selfLocal].kind else {
+            return nil
+        }
+        return maker
     }
 
     /// A checker of statements whose expressions `expressions` checks.
@@ -221,8 +224,8 @@ struct BodyChecker {
             return checkIf(ifExpr, in: expr.location)
         }
 
-        // In an initializer, `self.init(…)` makes the value.
-        if case .call(let callee, let arguments) = expr.kind, callee.namesInitializerOfSelf, isInInitializer {
+        // In a struct's initializer, `self.init(…)` makes the value.
+        if case .call(let callee, let arguments) = expr.kind, callee.namesInitializerOfSelf, selfMaker == .delegation {
             return checkMakingSelf(by: callee, passing: arguments, in: expr.location)
         }
 

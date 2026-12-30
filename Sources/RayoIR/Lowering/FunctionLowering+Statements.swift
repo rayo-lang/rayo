@@ -82,9 +82,10 @@ extension FunctionLowering {
     /// Lowers `target = value`. Where the place's old value has something to destroy, the new one takes its place
     /// before it is destroyed.
     private mutating func lowerAssignment(to target: borrowing CheckedPlace, _ value: borrowing CheckedExpr) {
-        // An initializer's `self` can take another value only once it is made.
+        // The `self` of a struct's initializer can take another value only once it is made.
         let place = place(of: target)
-        let isMadeSelf = place.steps.isEmpty && place.local.map { builder.local($0).kind == .initSelf } ?? false
+        let isMadeSelf = place.steps.isEmpty
+            && place.local.map { builder.local($0).kind == .initSelf(madeBy: .delegation) } ?? false
         let destination = Destination(place, at: target.range, requiring: isMadeSelf ? .assigned : .none)
 
         // A value with nothing to destroy is computed into its place.
