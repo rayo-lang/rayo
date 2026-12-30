@@ -445,7 +445,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(274, error: "index {index} is out of range for a {type}")
     case indexOutOfRange(index: UInt64, type: TypeName)
 
-    @Code(275, error: "declarations in a type's body aren't supported")
+    @Code(275, error: "this declaration isn't supported in the body of a type or an extension")
     case unsupportedMember
 
     @Code(276, error: "{type.withArticle} is too large to hold on the stack")
@@ -600,7 +600,8 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(414, error: "'static' declares a member of a type, so it needs the body of a type or an extension")
     case staticOutsideType
 
-    @Code(415, error: "'Self' names the type whose body it's written in, and this is in no type's body")
+    @Code(415, error:
+        "'Self' names the type of the body it's written in, and this is in no body of a type or an extension")
     case selfOutsideType
 
     @Code(416, error: "'{name}' is an instance member of {type}, which a static function can't reach")
@@ -767,13 +768,15 @@ public enum ErrorCode: Sendable, Hashable {
         "'{signature}' never reaches the primary initializer, since no 'self.init' that it runs leads there")
     case endlessDelegation(signature: String)
 
-    @Code(464, error: "a 'deinit' in an extension isn't supported yet; declare it in the type's body")
+    // 464 is unused, and stays so.
+
+    @Code(465, error: "a 'deinit' in an extension isn't supported yet; declare it in the type's body")
     case deinitInExtension
 
-    @Code(465, error: "an extension of {type} isn't supported yet")
+    @Code(466, error: "an extension of {type} isn't supported yet")
     case unsupportedExtendedType(type: TypeName)
 
-    @Code(466, error: "an extension can't list a protocol yet")
+    @Code(467, error: "an extension can't list a protocol yet")
     case conformanceInExtension
 
     // MARK: Ownership

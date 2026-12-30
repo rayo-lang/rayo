@@ -197,8 +197,8 @@ struct TypeResolver<Types: TypeLookup> {
         insideBodyOf owner: borrowing RayoType?,
         reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
-        // The name may mean the type the body declares, whatever else has it.
-        if case .named(let id)? = copy owner, types.isRefused(name, inBodyOf: id) {
+        // The name may mean the type that a body of the owner declares, whatever else has it.
+        if let owner = copy owner, types.isRefused(name, inBodyOf: owner) {
             return nil
         }
         return resolve(named: name, at: range, reporting: errors)

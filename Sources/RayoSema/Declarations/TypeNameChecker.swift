@@ -46,7 +46,7 @@ struct TypeNameChecker {
             let id = numbering.id(for: declaration)
             if let id {
                 types.declare(name, as: id)
-                refuseTypes(inBodyOf: declaration, as: id, in: &types)
+                types.declareRefused(among: declaration.members, inBodyOf: .named(id))
             } else {
                 types.declareFailed(name)
             }
@@ -67,20 +67,6 @@ struct TypeNameChecker {
             types.declareFailed(name)
         }
         return (types, ids)
-    }
-
-    /// Declares the name of each type in the body of `declaration`, which declares the type `id`, as one the body can't
-    /// hold. It is reported with the body's other members, once the types are laid out.
-    private func refuseTypes(
-        inBodyOf declaration: borrowing Declaration,
-        as id: borrowing TypeID,
-        in types: inout TypeNames,
-    ) {
-        for member in declaration.members where member.declaresType {
-            if let name = member.name {
-                types.declareRefused(name, inBodyOf: copy id)
-            }
-        }
     }
 
     /// Whether a type may take `name`, which is written at `range`. Reports a name that is `_` or another type's,

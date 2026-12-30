@@ -135,6 +135,11 @@ struct ErrorContainmentTests {
         "enum S {\n    case a(T)\n    TYPE\n}",
         // The name may mean the type inside rather than the module's.
         "struct T(var c: Int)\nstruct S {\n    TYPE\n    func g() { let t: T = 1 }\n}",
+        // An extension's body, of a struct and of a number type, whose other bodies see the name too.
+        "struct S {}\nextension S {\n    TYPE\n    func g(_ t: T) {}\n}",
+        "struct S { func g(_ t: T) {} }\nextension S {\n    TYPE\n}",
+        "extension Int {\n    TYPE\n    func g(_ t: T) {}\n}\nextension Int { func h() { let t: T = 1 } }",
+        "struct T(var c: Int)\nextension Int {\n    TYPE\n    func g() { let t: T = 1 }\n}",
     ])
     func `a type refused in another's body is reported once, wherever that body names it`(declarations: String) {
         // Refuse a type for its place, and one that failed to parse too.

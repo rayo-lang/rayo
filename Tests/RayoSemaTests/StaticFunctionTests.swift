@@ -170,7 +170,8 @@ struct StaticFunctionTests {
 
     @Test func `the error for 'Self' outside a type's body says what it names`() {
         #expect(diagnostics("func f(_ e: Self) {}").map(\.description) == [
-            "1:13: error[E0415]: 'Self' names the type whose body it's written in, and this is in no type's body",
+            "1:13: error[E0415]: 'Self' names the type of the body it's written in, and this is in no body of a type "
+                + "or an extension",
         ])
     }
 

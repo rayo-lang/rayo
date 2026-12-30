@@ -82,10 +82,10 @@ struct `An 'extension'` {
     @Test(arguments: [
         ("nope", "1:11: error[E0205]: 'nope' isn't a type"),
         ("main", "1:11: error[E0205]: 'main' isn't a type"),
-        ("[2 of Int]", "1:11: error[E0465]: an extension of [2 of Int] isn't supported yet"),
-        ("*Int", "1:11: error[E0465]: an extension of *Int isn't supported yet"),
-        ("Void", "1:11: error[E0465]: an extension of Void isn't supported yet"),
-        ("()", "1:11: error[E0465]: an extension of Void isn't supported yet"),
+        ("[2 of Int]", "1:11: error[E0466]: an extension of [2 of Int] isn't supported yet"),
+        ("*Int", "1:11: error[E0466]: an extension of *Int isn't supported yet"),
+        ("Void", "1:11: error[E0466]: an extension of Void isn't supported yet"),
+        ("()", "1:11: error[E0466]: an extension of Void isn't supported yet"),
     ])
     func `of anything but a scalar type, a struct or an enum is one error`(type: String, error: String) {
         #expect(errorLines("extension \(type) { func f() {} }") == [error])
@@ -99,7 +99,7 @@ struct `An 'extension'` {
     @Test func `that lists a protocol gives one error for it, and still adds its members`() {
         let source = "extension Hero: Copyable { func f() -> Int { 1 } }"
         #expect(errorLines(source, main: "print(Hero(hp: 1, id: 2).f())") == [
-            "1:17: error[E0466]: an extension can't list a protocol yet",
+            "1:17: error[E0467]: an extension can't list a protocol yet",
         ])
     }
 
@@ -110,6 +110,10 @@ struct `An 'extension'` {
 }
 
 struct `A member of an 'extension'` {
+    /// What checking reports of a declaration that no body holds.
+    private static let unsupported =
+        "error[E0275]: this declaration isn't supported in the body of a type or an extension"
+
     @Test(arguments: [
         ("func rank() -> Int { 1 }", "1:23: error[E0202]: 'Hero.rank()' is declared more than once", "3:10"),
         ("static func cap() -> Int { 1 }", "1:30: error[E0202]: 'Hero.cap()' is declared more than once", "4:17"),
@@ -140,27 +144,38 @@ struct `A member of an 'extension'` {
     }
 
     @Test(arguments: [
+        // A field, a case with a payload and one without, and the primary initializer that the header declares.
         ("extension Hero { func hp() -> Int { 1 } }",
-         "1:23: error[E0419]: Hero has a field and a method both called 'hp'"),
+         "1:23: error[E0419]: Hero has a field and a method both called 'hp'", "2:17"),
         ("extension Mood { static func calm() -> Mood { .calm } }",
-         "1:30: error[E0202]: 'Mood.calm()' is declared more than once"),
+         "1:30: error[E0202]: 'Mood.calm()' is declared more than once", "6:18"),
+        ("extension Mood { static func angry(_ n: Int) -> Mood { .calm } }",
+         "1:30: error[E0202]: 'Mood.angry(_: Int)' is declared more than once", "6:24"),
         ("extension Hero { init(hp: Int, id: Int) { self.init(hp: hp, id: id) } }",
          "1:18: error[E0461]: 'Hero.init(hp: Int, id: Int)' takes the same arguments as the primary initializer "
-             + "'Hero(hp: Int, id: Int)'"),
+             + "'Hero(hp: Int, id: Int)'", "2:8"),
+        // The language's own conversion, which no source declares.
         ("extension Int { init(_ n: UInt) { self = 1 } }",
-         "1:17: error[E0202]: 'Int.init(_: UInt)' is declared more than once"),
-    ])
-    func `that shares a name with what the type itself has is an error`(source: String, error: String) {
-        #expect(errorLines(source) == [error])
+         "1:17: error[E0202]: 'Int.init(_: UInt)' is declared more than once", nil),
+    ] as [(String, String, String?)])
+    func `that clashes with what the type itself has is an error, which points to where the source declares that`(
+        source: String,
+        error: String,
+        first: String?,
+    ) {
+        let reported = diagnostics("\(source)\n\(types)\nfunc main() {}")
+        #expect(reported.map(\.description) == [error])
+        let expected = first.map { "\($0): note: first declared here" }
+        #expect(reported.flatMap(\.notes).map(\.description) == [expected].compactMap(\.self))
     }
 
     @Test(arguments: [
         (
             "deinit {}",
-            "2:5: error[E0464]: a 'deinit' in an extension isn't supported yet; declare it in the type's body",
+            "2:5: error[E0465]: a 'deinit' in an extension isn't supported yet; declare it in the type's body",
         ),
-        ("struct Inner()", "2:12: error[E0275]: declarations in a type's body aren't supported"),
-        ("extern(c) func f()", "2:20: error[E0275]: declarations in a type's body aren't supported"),
+        ("struct Inner()", "2:12: \(unsupported)"),
+        ("extern(c) func f()", "2:20: \(unsupported)"),
         ("case brave", "2:5: error[E0162]: an extension can't add a case; declare it in the enum's body"),
     ])
     func `of a kind that it can't hold is one error, and the code after it is still checked`(
@@ -199,14 +214,11 @@ struct `A member of an 'extension'` {
 
 struct `A call of a number type's name` {
     @Test(arguments: [
-        ("Int(-1)", [String]()),
-        ("UInt(-1)", ["-1 is out of range"]),
-        ("Int8(300)", ["300 is out of range"]),
+        ("Int(-1)", true),
+        ("UInt(-1)", false),
+        ("Int8(300)", false),
     ])
-    func `still takes a literal as a value of the type where an extension adds an 'init'`(
-        call: String,
-        messages: [String],
-    ) {
+    func `still takes a literal as a value of the type where an extension adds an 'init'`(call: String, fits: Bool) {
         // Compare the call with the same call of a type with no extension.
         let main = "func main() { _ = \(call) }"
         let added = ["Int", "UInt", "Int8"]
@@ -214,6 +226,6 @@ struct `A call of a number type's name` {
             .joined(separator: "\n")
         let plain = diagnostics(main).map(\.code)
         #expect(diagnostics("\(main)\n\(added)").map(\.code) == plain)
-        #expect(plain.isEmpty == messages.isEmpty)
+        #expect(plain.isEmpty == fits)
     }
 }

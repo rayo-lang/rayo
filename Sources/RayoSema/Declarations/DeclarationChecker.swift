@@ -32,6 +32,8 @@ struct DeclarationChecker: ~Copyable {
     private let firstFunction: Int
     /// The C functions that the prelude declares, by name.
     private let preludeCFunctions: [String: CFunction]
+    /// The module's declaration of each struct and enum.
+    private let typeDeclarations: [StructID: Declaration]
 
     /// What the module's names stand for, as far as its functions are declared.
     private(set) var declarations: Declarations
@@ -59,21 +61,31 @@ struct DeclarationChecker: ~Copyable {
         allowsEntryPoint = copy kind != .library
         firstFunction = prelude.nextFunctionIndex
         preludeCFunctions = prelude.cFunctions
-
-        // Find the types that the extensions add to, before any of their members is declared.
-        let extensions = ExtendedTypes(in: topLevel, among: types.resolver, reporting: errors)
+        typeDeclarations = Self.typeDeclarations(among: types.topLevel.kept, withIDs: types.ids)
 
         // A function that failed is declared before any other, so every use of its name finds it.
         declareFailedFunctions()
-        declareFailedMembers(of: extensions.unresolved)
+        declareFailedMembers(of: types.extensions.unresolved)
 
         // Declare the functions, the initializers and cases of the types first. An extension adds to what its type
         // declares, wherever the source writes the two.
         declarePrimaryInitializers(of: types.ids, in: types.types.table)
         declareFunctions(withTypeIDs: types.ids)
-        for added in extensions.kept {
+        for added in types.extensions.kept {
             declareMembers(added.declaration.members, in: .extension(of: added.type))
         }
+    }
+
+    /// The declaration of each struct and enum among `declarations`, whose IDs `ids` gives in the same order.
+    private static func typeDeclarations(
+        among declarations: borrowing [Declaration],
+        withIDs ids: borrowing [TypeID?],
+    ) -> [StructID: Declaration] {
+        var byID: [StructID: Declaration] = [:]
+        for case (let declaration, .structure(let id)?) in zip(copy declarations, copy ids) {
+            byID[id] = declaration
+        }
+        return byID
     }
 
     /// The ID the next function the module declares takes.
@@ -331,14 +343,54 @@ struct DeclarationChecker: ~Copyable {
     }
 
     /// The note that points to the declaration of `first`, a member that a later one can't be declared beside, or none
-    /// where the module's source writes no such member: one of the prelude's, a case, or one that the compiler gives.
+    /// where the module's source doesn't declare it: one of the prelude's, or a number type's conversion.
     private func notes(pointingTo first: borrowing Signature) -> [Diagnostic.Note] {
         // The prelude's functions have the IDs before the module's own.
-        guard case .callee(.function(let id)) = first.target, id.index >= firstFunction,
-              let written = functions[id.index - firstFunction].kind.writtenBody else {
+        guard case .callee(.function(let id)) = first.target, id.index >= firstFunction else {
             return []
         }
-        return [Diagnostic.Note(.firstDeclaration, at: written.nameRange)]
+
+        // A struct's header declares its primary initializer.
+        let kind = functions[id.index - firstFunction].kind
+        return switch kind {
+        case .enumCase(let owner, _):
+            notes(pointingToPart: first.ownName, of: .named(.structure(owner)))
+        case .primaryInitializer(let owner):
+            notes(pointingTo: typeDeclarations[owner]?.identifier?.location)
+        case .function,
+            .initializer,
+            .deinitializer:
+            notes(pointingTo: kind.writtenBody?.nameRange)
+        }
+    }
+
+    /// The note that points to the field or the case called `name` of `type`, or none where another module declares the
+    /// type.
+    private func notes(pointingToPart name: borrowing String, of type: borrowing RayoType) -> [Diagnostic.Note] {
+        // Find the type's declaration.
+        guard case .named(.structure(let id)) = copy type, let declaration = typeDeclarations[id] else {
+            return []
+        }
+
+        // Find the part among those that it writes.
+        let parts: [Identifier] = switch declaration.kind {
+        case .structure(let structure):
+            structure.fields.map(\.identifier)
+        case .enumeration(let enumeration):
+            enumeration.cases.map(\.identifier)
+        case .function,
+            .initializer,
+            .deinitializer,
+            .extension,
+            .failed:
+            []
+        }
+        return notes(pointingTo: parts.first { [name = copy name] in $0.text == name }?.location)
+    }
+
+    /// The note that points to a first declaration at `range`, or none where there is no range.
+    private func notes(pointingTo range: borrowing SourceLocation?) -> [Diagnostic.Note] {
+        (copy range).map { [Diagnostic.Note(.firstDeclaration, at: $0)] } ?? []
     }
 
     /// Declares `deinitializer` as the `deinit` of the struct `id`, where it has an ID. Reports one that follows
@@ -498,7 +550,8 @@ struct DeclarationChecker: ~Copyable {
         // Report a name that a field has, which a use couldn't tell from the method's.
         if case .field? = declarations.instanceMember(named: name, of: copy type, for: .ordinary) {
             let typeName = declarations.typeName(of: type)
-            errors.report(.fieldAndMethodShareName(name: copy name, type: typeName), at: copy nameRange)
+            let notes = notes(pointingToPart: name, of: type)
+            errors.report(.fieldAndMethodShareName(name: copy name, type: typeName), at: copy nameRange, notes: notes)
         }
 
         // Two methods that differ only in how they take `self` are reported naming both, as each declares it.

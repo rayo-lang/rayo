@@ -6,7 +6,7 @@ struct NamedTypes {
     /// The types of a module that declares none.
     static let none = NamedTypes(names: TypeNames(), unlaidOut: [], table: TypeTable(entries: []))
 
-    private let names: TypeNames
+    private var names: TypeNames
     /// The types that can't be laid out, whose uses report nothing more.
     private let unlaidOut: Set<TypeID>
     /// The types that can be laid out, which lay out every type that holds them, after the prelude's types.
@@ -17,6 +17,15 @@ struct NamedTypes {
         self.names = names
         self.unlaidOut = unlaidOut
         self.table = table
+    }
+
+    /// Declares the types in the bodies of `extensions` as ones that the bodies can't hold.
+    mutating func declareRefused(in extensions: borrowing [Extension]) {
+        for added in copy extensions {
+            if let type = added.type {
+                names.declareRefused(among: added.declaration.members, inBodyOf: type)
+            }
+        }
     }
 
     /// Whether a value of `type`, which fits in memory, may lie on the stack.
@@ -92,7 +101,7 @@ extension NamedTypes: TypeLookup {
         unlaidOut.contains(.structure(copy id))
     }
 
-    func isRefused(_ name: borrowing String, inBodyOf owner: borrowing TypeID) -> Bool {
+    func isRefused(_ name: borrowing String, inBodyOf owner: borrowing RayoType) -> Bool {
         names.isRefused(name, inBodyOf: owner)
     }
 
