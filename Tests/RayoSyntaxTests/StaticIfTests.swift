@@ -119,6 +119,9 @@ struct StaticIfTests {
         ("static if a {} else static {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
         ("static if a\nfunc h() {}", ["failed static if {}", "h"]),
         ("static if a func f() {}\nfunc h() {}", ["failed static if {}", "h"]),
+        // A keyword after a `.` names a member, and begins no declaration outside the branches.
+        ("static if a = S.init(b: 1) {\n    func f() {}\n} else {\n    func g() {}\n}", ["failed static if {f; g}"]),
+        ("static if a {} else if b = S.deinit() {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
         // One with more after it on its line fails whole.
         ("static if a {\n    func f() {}\n} else static if b {\n    func g() {}\n} else {\n    struct S\n} func h() {}",
          ["failed static if {f; g; S}"]),

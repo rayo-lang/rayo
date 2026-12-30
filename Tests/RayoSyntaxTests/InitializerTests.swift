@@ -66,7 +66,9 @@ struct `An 'init'` {
         ("static init() { print(1) }", "2:5: error[E0159]: an 'init' takes no modifier; remove 'static'"),
         ("extern(c) init() { print(1) }", "2:5: error[E0159]: an 'init' takes no modifier; remove 'extern'"),
         ("init() -> Self { print(1) }",
-         "2:12: error[E0160]: an 'init' always makes a value of its type; remove the '->' and its type"),
+         "2:12: error[E0160]: an 'init' takes no result type; remove the '->' and its type"),
+        ("init() -> Self!Bad { print(1) }",
+         "2:12: error[E0160]: an 'init' takes no result type; remove the '->' and its type"),
     ])
     func `with a part that only a function has gives one error, and keeps its body`(member: String, error: String) {
         let (members, errors) = members(of: "struct S {\n    \(member)\n    func f() {}\n}")
@@ -93,6 +95,21 @@ struct `An 'init'` {
             return
         }
         #expect(failed.kind == .initializer)
+    }
+
+    @Test(arguments: [
+        ("struct S {\n    init(a: Int,\n         in b: Int {}\n    func c() {}\n}", ["3:20 E0119"]),
+        ("enum E {\n    case a(Int\n    init(b: Int) {}\n}", ["2:15 E0148"]),
+    ])
+    func `begins a declaration at the start of a line, where a bracket before it is never closed`(
+        source: String,
+        expected: [String],
+    ) {
+        let reported = parseSource(source).diagnostics.map { diagnostic in
+            let start = diagnostic.range.map { "\($0.start.line):\($0.start.column)" } ?? "nowhere"
+            return "\(start) \(diagnostic.code.identifier)"
+        }
+        #expect(reported == expected)
     }
 
     @Test func `begins the next member after one that no keyword begins`() {

@@ -206,7 +206,7 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(159, error: "an 'init' takes no modifier; remove '{modifier}'")
     case initModifier(modifier: String)
 
-    @Code(160, error: "an 'init' always makes a value of its type; remove the '->' and its type")
+    @Code(160, error: "an 'init' takes no result type; remove the '->' and its type")
     case initResult
 
     // MARK: Checking

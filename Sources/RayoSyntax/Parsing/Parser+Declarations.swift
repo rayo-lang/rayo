@@ -54,7 +54,8 @@ extension Parser {
         return Declaration(kind: .failed(failed), location: location)
     }
 
-    /// A top-level `static` can introduce a conditional or modify a function. It is an error on a `deinit`.
+    /// A top-level `static` can introduce a conditional or modify a function. It is an error on an `init` or a
+    /// `deinit`.
     private mutating func parseFileItem() throws(FileItemFailure) -> FileItem {
         // Where no `static if` can start, the item is a declaration.
         guard current.isKeyword(.static), !peek().takesModifiers, peek().functionModifier == nil else {
@@ -254,14 +255,14 @@ extension Parser {
             return
         }
 
-        // Read the type, or skip what stands in its place.
+        // Read the type, and report it unless it has an error of its own.
         let start = advance().location
-        do throws(ParseFailure) {
-            _ = try parseType()
+        if (try? parseType()) != nil {
             reportError(copy error, at: location(from: start))
-        } catch {
-            recover(upTo: [.lbrace])
         }
+
+        // Go on to the body, past anything else that belongs to the result, such as the error type after a `!`.
+        recover(upTo: [.lbrace])
     }
 
     /// Parses a function signature and checks whether the declaration requires a body.
