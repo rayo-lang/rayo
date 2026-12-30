@@ -3,8 +3,8 @@ import RayoDiagnostics
 import RayoSource
 import RayoSyntax
 
-/// Checks a call of a struct's primary initializer, whose arguments give each of the struct's fields once, labeled by
-/// its name, in the order the struct declares them, and take their values owned.
+/// Checks the arguments of a call that can reach a struct's primary initializer alone. They give each of the struct's
+/// fields once, labeled by its name, in the order the struct declares them, and the struct takes their values owned.
 struct InitializerChecker {
     /// The field an argument gives a value for.
     private enum GivenField {
@@ -40,19 +40,24 @@ struct InitializerChecker {
     let expressions: ExpressionChecker
 
     private var errors: BodyErrors { expressions.errors }
+    private var declarations: Declarations { expressions.module.declarations }
 
-    /// Checks a call that makes the struct `id`, declared as `structure`, such as `Enemy(hp: 100, armor: 5)`, and
-    /// returns the checked call, or nil when it has a mistake, which is reported. Each argument is matched to the field
-    /// it gives a value for, so that an error about it names the field. Every argument is checked, even when the call
-    /// as a whole doesn't fit.
-    func checkCall(
-        making id: borrowing StructID,
-        declaredAs structure: borrowing StructType,
-        passing arguments: borrowing [CallArgument],
+    /// Checks the arguments of a call that makes the struct `id`, such as `Enemy(hp: 100, armor: 5)`, and returns their
+    /// values, or nil when the call has a mistake, which is reported. Each argument is matched to the field it gives a
+    /// value for, so that an error about it names the field. Every argument is checked, even when the call as a whole
+    /// doesn't fit.
+    func values(
+        of arguments: borrowing [CallArgument],
+        givingFieldsOf id: borrowing StructID,
         in range: borrowing SourceLocation,
-    ) -> CheckedExpr? {
-        // Match each argument to its field, and check its value against the field's type.
+    ) -> [CheckedExpr]? {
+        // Find the struct's fields.
+        guard let structure = declarations.types.structure(.named(.structure(copy id))) else {
+            preconditionFailure("only a struct that is laid out has a primary initializer")
+        }
         let fields = structure.fields
+
+        // Match each argument to its field, and check its value against the field's type.
         let given = fieldsGiven(by: arguments, of: id, declaredAs: structure)
         let values = values(of: arguments, givenTo: given, among: fields, of: id)
         let hasEveryField = reportLeftOut(of: fields, given: given, in: range)
@@ -62,12 +67,7 @@ struct InitializerChecker {
         guard let values, hasEveryField, isInOrder, given.allSatisfy(\.isLabeledRight) else {
             return nil
         }
-
-        // Give the call of the struct's primary initializer.
-        let initializer = expressions.module.declarations.primaryInitializer(of: id)
-        let type = RayoType.named(.structure(copy id))
-        let call = initializer.target.call(passing: values, to: initializer.parameters)
-        return CheckedExpr(kind: call, type: type, range: copy range)
+        return values
     }
 
     /// Finds the field each argument gives a value for. An argument whose label names a field gives that field, and

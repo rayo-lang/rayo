@@ -57,15 +57,16 @@ extension ImplicitMember: TypeWaitingForm {
             return true
         case .statics(let statics)?:
             candidates = statics.enumCase.map { [$0.signature] } ?? []
-        case .initializers(.overloads(let initializers))?:
+        case .initializers(let initializers)?:
             candidates = initializers
-        case .initializers(.primary)?,
-            nil:
+        case nil:
             candidates = []
         }
 
         // Look in the arguments, as those functions take them.
-        return candidates.contains { $0.passesFailedMember(among: argumentValues, in: declarations) }
+        let labels = arguments?.map(\.label) ?? []
+        let paired = candidates.compactMap { PairedCandidate($0, passing: labels, argumentValues) }
+        return paired.contains { $0.passesFailedMember(in: declarations) }
     }
 
     /// Whether the arguments fit an enum case or an initializer of the expected type.
@@ -85,7 +86,7 @@ extension ImplicitMember: TypeWaitingForm {
             candidates = [enumCase.signature]
 
         // An initializer is always called.
-        case .initializers(.overloads(let initializers))? where arguments != nil:
+        case .initializers(let initializers)? where arguments != nil:
             candidates = initializers
 
         case .initializers?,
@@ -95,9 +96,8 @@ extension ImplicitMember: TypeWaitingForm {
 
         // Fit the arguments to one of the functions the member may call.
         let labels = arguments?.map(\.label) ?? []
-        return candidates.contains {
-            $0.takesLabels(labels) && $0.takes(argumentValues, in: declarations, where: { _ in true })
-        }
+        let paired = candidates.compactMap { PairedCandidate($0, passing: labels, argumentValues) }
+        return paired.contains { $0.fitsTypes(in: declarations) }
     }
 
     func settled(toward type: borrowing RayoType?, by expressions: borrowing ExpressionChecker) -> CheckedExpr? {
@@ -201,7 +201,7 @@ private struct ImplicitMemberChecker {
     /// Checks `member`, which names `initializers`, as a call of one of them.
     private func initializerCall(
         _ member: borrowing ImplicitMember,
-        of initializers: borrowing TypeMember.Initializers,
+        of initializers: borrowing [Signature],
     ) -> CheckedExpr? {
         // An initializer makes a value only when it is called.
         guard let arguments = member.arguments else {
@@ -216,7 +216,7 @@ private struct ImplicitMemberChecker {
 
         // Call the initializer that the arguments fit.
         return CallChecker(expressions: expressions)
-            .call(initializers, named: ".\(member.name)", passing: arguments, in: member.range)
+            .call(among: initializers, named: ".\(member.name)", passing: arguments, in: member.range)
     }
 
     /// Reports `code` at `range`, or at the whole member where there is none, settles `member`'s arguments for their
