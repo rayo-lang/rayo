@@ -8,7 +8,7 @@ public struct FunctionDeclaration: Equatable, Sendable {
     public var parameters: [FunctionParameter]
     public var result: RayoType
     public var kind: FunctionKind
-    /// The module, struct, or enum that declares the function.
+    /// The module or the type that the function is a member of.
     public var owner: FunctionOwner
 
     public init(

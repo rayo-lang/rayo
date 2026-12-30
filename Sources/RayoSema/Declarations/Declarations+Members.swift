@@ -22,19 +22,16 @@ extension Declarations {
 
     /// What `name` finds among the members of `type` itself, or nil where it has none of the name. A type's
     /// initializers are its members called `init`.
-    func typeMember(named name: borrowing String, of type: consuming RayoType) -> TypeMember? {
-        // Find the cases and the static functions of a type that the module declares.
+    func typeMember(named name: borrowing String, of type: borrowing RayoType) -> TypeMember? {
+        // Find the cases and the static functions.
         guard copy name == TypeMember.initializerName else {
-            guard case .named(.structure(let id)) = type else {
-                return nil
-            }
-            return members[id]?.statics(named: name)
+            return members[copy type]?.statics(named: name)
         }
 
         // Find the initializers by the kind of the type. No call makes a pointer.
-        switch type {
-        case .named(.structure(let id)):
-            return members[id, default: DeclaredMembers()].initializers(beside: primaryInitializers[id])
+        switch copy type {
+        case .named:
+            return members[copy type, default: DeclaredMembers()].initializers(beside: primaryInitializer(of: type))
         case .array(let count, let element):
             return .initializers([Signature(fillingArrayOf: count, element)])
         case .pointer:
@@ -52,7 +49,7 @@ extension Declarations {
         for use: borrowing NameUse,
     ) -> InstanceMember? {
         // Look among the kind that the use prefers first.
-        let methods = members[copy id]?.methods(named: name)
+        let methods = members[.named(.structure(copy id))]?.methods(named: name)
         if copy use == .call, let methods {
             return methods
         }

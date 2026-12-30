@@ -92,19 +92,19 @@ struct TypeResolver<Types: TypeLookup> {
         }
     }
 
-    /// The type that `type` names, written in the body of the struct `owner` where there is one, which `Self` names,
+    /// The type that `type` names, written in a body of the type `owner` where there is one, which `Self` names,
     /// or nil where its declaration failed, or after reporting a name that names no type, or an array or a pointer that
     /// can't be.
     func resolve(
         _ type: borrowing TypeExpr,
-        insideBodyOf owner: borrowing StructID?,
+        insideBodyOf owner: borrowing RayoType?,
         reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
         switch type {
         // `()` is Void.
         case .void:
             .void
-        // `Self` names the struct whose body it is written in.
+        // `Self` names the type whose body it is written in.
         case .named(Keyword.Self.rawValue, let range):
             resolveSelf(insideBodyOf: owner, at: range, reporting: errors)
         // A name names one of the module's types, or one of the prelude's types that no function shadows.
@@ -119,10 +119,10 @@ struct TypeResolver<Types: TypeLookup> {
         }
     }
 
-    /// The struct `owner`, which `Self`, written at `range`, names in its body, or nil after reporting `Self` outside
-    /// every type's body. A struct that can't be laid out names no type.
+    /// The type `owner`, which `Self`, written at `range`, names in its body, or nil after reporting `Self` outside
+    /// every type's body. One that can't be laid out names no type.
     private func resolveSelf(
-        insideBodyOf owner: borrowing StructID?,
+        insideBodyOf owner: borrowing RayoType?,
         at range: borrowing SourceLocation,
         reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
@@ -132,8 +132,11 @@ struct TypeResolver<Types: TypeLookup> {
             return nil
         }
 
-        // It means that struct, whatever else has the struct's name. One that failed was reported there.
-        return types.hasFailed(owner) ? nil : .named(.structure(owner))
+        // It means that type, whatever else has the type's name. One that failed was reported there.
+        if case .named(.structure(let id)) = owner, types.hasFailed(id) {
+            return nil
+        }
+        return owner
     }
 
     /// The array of `count` values of the type `element` names, which the source writes at `range`, or nil after
@@ -143,7 +146,7 @@ struct TypeResolver<Types: TypeLookup> {
         of count: borrowing UInt64,
         _ element: borrowing TypeExpr,
         at range: borrowing SourceLocation,
-        insideBodyOf owner: borrowing StructID?,
+        insideBodyOf owner: borrowing RayoType?,
         reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
         // An element type that names no type was reported.
@@ -170,7 +173,7 @@ struct TypeResolver<Types: TypeLookup> {
     /// names Void.
     private func resolvePointer(
         to pointee: borrowing TypeExpr,
-        insideBodyOf owner: borrowing StructID?,
+        insideBodyOf owner: borrowing RayoType?,
         reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
         // A pointee type that names no type was reported.
@@ -186,16 +189,16 @@ struct TypeResolver<Types: TypeLookup> {
         return .pointer(pointeeType)
     }
 
-    /// Resolves `name`, written at `range` in the body of the struct `owner` where there is one, as
+    /// Resolves `name`, written at `range` in a body of the type `owner` where there is one, as
     /// `resolve(named:at:reporting:)` does, unless that body declares a type of the name, which was reported there.
     private func resolve(
         named name: borrowing String,
         at range: borrowing SourceLocation,
-        insideBodyOf owner: borrowing StructID?,
+        insideBodyOf owner: borrowing RayoType?,
         reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
         // The name may mean the type the body declares, whatever else has it.
-        if let owner = copy owner, types.isRefused(name, inBodyOf: .structure(owner)) {
+        if case .named(let id)? = copy owner, types.isRefused(name, inBodyOf: id) {
             return nil
         }
         return resolve(named: name, at: range, reporting: errors)

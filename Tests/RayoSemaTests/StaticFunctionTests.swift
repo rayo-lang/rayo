@@ -128,7 +128,7 @@ struct StaticFunctionTests {
             Issue.record("S.make() is declared as \(member.owner)")
             return
         }
-        #expect(owner.name == "S")
+        #expect(owner.description == "S")
     }
 
     @Test func `with a static function and a program's function that fit equally, the struct's body takes its own`() {

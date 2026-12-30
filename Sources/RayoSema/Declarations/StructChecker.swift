@@ -346,7 +346,7 @@ struct StructChecker {
         // declaration has the name. One that holds such a value can't mean itself, so its name finds what it can.
         let isOwn = !resolver.types.isRefused(id.name, inBodyOf: .structure(id))
         let held = isOwn ? written.namingSelfInPointees(for: id.name) : copy written
-        return resolver.resolve(held, insideBodyOf: id, reporting: errors)
+        return resolver.resolve(held, insideBodyOf: .named(.structure(id)), reporting: errors)
     }
 
     /// The place of the type `id` among the module's types, which is negative for one of the prelude's.

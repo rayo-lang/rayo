@@ -7,8 +7,8 @@ struct ExportedDeclarations {
     let functions: [Signature]
     /// The names of the functions whose declarations failed, whose uses report nothing more.
     let failedFunctions: Set<String>
-    /// What the body of each struct and enum declares.
-    let members: [StructID: DeclaredMembers]
+    /// The members that each type is declared with.
+    let members: [RayoType: DeclaredMembers]
     /// The primary initializer of each struct that can be laid out.
     let primaryInitializers: [StructID: Signature]
     /// The C functions, by name. A module that sees them may declare one again only with the same types.

@@ -53,14 +53,14 @@ struct Mangler {
             spelled += Self.deinitializerCode
             return
         case .initializer(let owner):
-            spell(SpelledType(.named(.structure(owner))))
+            spell(SpelledType(owner))
             spelled += Self.initializerCode
         case .module:
             spell(function.module)
             spelled += "F" + Self.word(function.ownName)
         case .staticFunction(let owner),
             .method(let owner):
-            spell(SpelledType(.named(.structure(owner))))
+            spell(SpelledType(owner))
             let tag = if case .method = function.owner {
                 "M"
             } else {

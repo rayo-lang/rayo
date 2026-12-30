@@ -20,7 +20,7 @@ struct BodyChecker {
         let names = NameScopes(
             module: functions.module,
             errors: copy errors,
-            insideBodyOf: signature.namespace.owningStruct,
+            insideBodyOf: signature.namespace.owner,
         )
         let expressions = ExpressionChecker(
             functions: functions,
@@ -47,7 +47,7 @@ struct BodyChecker {
 
     /// Declares the `self` that a function of `namespace` has, where it has one, which the source names at `range`.
     private func declareSelf(of namespace: borrowing FunctionNamespace, at range: consuming SourceLocation) {
-        if let owner = namespace.owningStruct, let kind = namespace.selfKind {
+        if let owner = namespace.owner, let kind = namespace.selfKind {
             expressions.names.declareSelf(of: owner, as: kind, at: range)
         }
     }

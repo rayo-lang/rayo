@@ -10,8 +10,8 @@ struct Declarations {
     private let resolver: TypeResolver<NamedTypes>
     /// The functions a call may reach, by name.
     private var functions: [String: Overloads]
-    /// What the body of each struct and enum declares, the prelude's among them.
-    private(set) var members: [StructID: DeclaredMembers]
+    /// The members that each type is declared with, those of the prelude's types among them.
+    private(set) var members: [RayoType: DeclaredMembers]
     /// The primary initializer of each struct that can be laid out, the prelude's among them.
     private(set) var primaryInitializers: [StructID: Signature]
     /// The names of the functions whose declarations failed, whose uses report nothing more, the prelude's among them.
@@ -55,36 +55,43 @@ struct Declarations {
 
     /// Declares `enumCase` as a case of the enum `id`.
     mutating func declare(_ enumCase: consuming CaseMember, of id: consuming StructID) {
-        members[id, default: DeclaredMembers()].declare(enumCase)
+        members[.named(.structure(id)), default: DeclaredMembers()].declare(enumCase)
     }
 
-    /// Declares `signature` as the static function `name` of the struct or enum `id`, unless a call couldn't tell it
-    /// apart from a case or another static function of the name, and returns whether it did.
+    /// Declares `signature` as the static function `name` of `type`, unless a call couldn't tell it apart from a
+    /// case or another static function of the name, and returns whether it did.
     mutating func declareStatic(
         _ signature: consuming Signature,
         named name: borrowing String,
-        of id: consuming StructID,
+        of type: consuming RayoType,
     ) -> Bool {
-        members[id, default: DeclaredMembers()].declareStatic(signature, named: name)
+        members[type, default: DeclaredMembers()].declareStatic(signature, named: name)
     }
 
-    /// Declares `signature` as the method `name` of the struct or enum `id`, and returns nil, unless a method declared
-    /// already takes arguments with its labels and parameter types, which it returns, and which it isn't declared
-    /// beside, whether or not the two take `self` alike.
+    /// Declares `signature` as the method `name` of `type`, and returns nil, unless a method declared already takes
+    /// arguments with its labels and parameter types, which it returns, and which it isn't declared beside, whether or
+    /// not the two take `self` alike.
     mutating func declareMethod(
         _ signature: consuming Signature,
         named name: borrowing String,
-        of id: consuming StructID,
+        of type: consuming RayoType,
     ) -> Signature? {
-        members[id, default: DeclaredMembers()].declareMethod(signature, named: name)
+        members[type, default: DeclaredMembers()].declareMethod(signature, named: name)
     }
 
-    /// Declares `signature` as an initializer in the body of the struct or enum `id`, and returns nil, unless one
-    /// declared already, a struct's primary one included, takes arguments with its labels and parameter types,
-    /// which it returns.
-    mutating func declareInitializer(_ signature: consuming Signature, of id: borrowing StructID) -> Signature? {
-        let primary = primaryInitializers[copy id]
-        return members[copy id, default: DeclaredMembers()].declareInitializer(signature, beside: primary)
+    /// Declares `signature` as an initializer of `type`, and returns nil, unless one declared already, a struct's
+    /// primary one included, takes arguments with its labels and parameter types, which it returns.
+    mutating func declareInitializer(_ signature: consuming Signature, of type: borrowing RayoType) -> Signature? {
+        let primary = primaryInitializer(of: type)
+        return members[copy type, default: DeclaredMembers()].declareInitializer(signature, beside: primary)
+    }
+
+    /// The primary initializer of `type`, which only a struct that can be laid out has.
+    func primaryInitializer(of type: borrowing RayoType) -> Signature? {
+        guard case .named(.structure(let id)) = copy type else {
+            return nil
+        }
+        return primaryInitializers[id]
     }
 
     /// Declares `name` as the name of a function whose declaration failed, whose uses report nothing more, unless it is
@@ -115,11 +122,11 @@ struct Declarations {
         failedFunctions.contains(name)
     }
 
-    /// Declares `name` as the name of a member whose declaration failed in the body of the struct or enum `id`, whose
-    /// uses report nothing more, unless it is `_`, which names nothing.
-    mutating func declareFailedMember(named name: consuming String, of id: consuming StructID) {
+    /// Declares `name` as the name of a member of `type` whose declaration failed, whose uses report
+    /// nothing more, unless it is `_`, which names nothing.
+    mutating func declareFailedMember(named name: consuming String, of type: consuming RayoType) {
         if name != "_" {
-            members[id, default: DeclaredMembers()].declareFailed(named: name)
+            members[type, default: DeclaredMembers()].declareFailed(named: name)
         }
     }
 
@@ -160,7 +167,7 @@ struct Declarations {
     /// can't be.
     func resolve(
         _ type: borrowing TypeExpr,
-        insideBodyOf owner: borrowing StructID?,
+        insideBodyOf owner: borrowing RayoType?,
         reporting errors: borrowing some ErrorReporter,
     ) -> RayoType? {
         resolver.resolve(type, insideBodyOf: owner, reporting: errors)

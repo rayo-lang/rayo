@@ -119,7 +119,7 @@ struct DeclarationChecker: ~Copyable {
     private mutating func declareCases(_ cases: borrowing [EnumCase], of owner: borrowing StructID) {
         // Each case is a static member of its enum.
         let id = copy owner
-        let namespace = FunctionNamespace.staticMembers(of: id)
+        let namespace = FunctionNamespace.staticMembers(of: .named(.structure(id)))
         for (tag, item) in cases.enumerated() {
             // A case takes ownership of each value of its payload.
             let parameters = item.payload.map { value in
@@ -187,23 +187,24 @@ struct DeclarationChecker: ~Copyable {
     private mutating func declareMembers(of declaration: borrowing Declaration, in id: borrowing StructID?) {
         // Declare each member by its kind.
         let id = copy id
+        let type = id.map { RayoType.named(.structure($0)) }
         var firstDeinit: DeinitDecl?
         for member in declaration.members {
             switch member.kind {
             // A function needs a Rayo body.
             case .function(let function):
                 guard case .body = function.implementation else {
-                    refuseMember(member, of: id)
+                    refuseMember(member, of: type)
                     continue
                 }
-                if let id {
-                    _ = declareWritten(function, in: namespace(of: function, in: id))
+                if let type {
+                    _ = declareWritten(function, in: namespace(of: function, in: type))
                 }
 
             // A type may have several initializers.
             case .initializer(let initializer):
-                if let id {
-                    declareInitializer(initializer, of: id)
+                if let type {
+                    declareInitializer(initializer, of: type)
                 }
 
             // A type has one `deinit` at most.
@@ -214,52 +215,51 @@ struct DeclarationChecker: ~Copyable {
             // A type can't be declared inside another.
             case .structure,
                 .enumeration:
-                refuseMember(member, of: id)
+                refuseMember(member, of: type)
 
             // A member that failed to parse was reported there, and only its name is declared.
             case .failed(let failed):
-                guard let id else {
+                guard let type else {
                     continue
                 }
                 if failed.kind == .initializer {
-                    declarations.declareFailedMember(named: TypeMember.initializerName, of: id)
+                    declarations.declareFailedMember(named: TypeMember.initializerName, of: type)
                 } else if let identifier = failed.identifier {
-                    declareFailedMember(identifier, of: id)
+                    declareFailedMember(identifier, of: type)
                 }
             }
         }
 
         // A case that failed to parse was reported there, and only its name is declared.
-        guard let id, case .enumeration(let type) = declaration.kind else {
+        guard let type, case .enumeration(let enumeration) = declaration.kind else {
             return
         }
-        for identifier in type.failedCases.compactMap(\.self) {
-            declareFailedMember(identifier, of: id)
+        for identifier in enumeration.failedCases.compactMap(\.self) {
+            declareFailedMember(identifier, of: type)
         }
     }
 
-    /// Declares `initializer` among the initializers of the struct or enum `id`. Reports one that takes the same
+    /// Declares `initializer` among the initializers of `type`. Reports one that takes the same
     /// arguments as another, a struct's primary one included, since no call could tell the two apart, and one of a type
     /// too large for the stack, where the value it makes lies.
-    private mutating func declareInitializer(_ initializer: borrowing InitDecl, of id: borrowing StructID) {
+    private mutating func declareInitializer(_ initializer: borrowing InitDecl, of type: borrowing RayoType) {
         // Its body makes the value that a call gives.
-        let id = copy id
-        let made = RayoType.named(.structure(id))
-        let fits = declarations.fitsOnStack(made, at: initializer.keyword, reporting: errors)
+        let type = copy type
+        let fits = declarations.fitsOnStack(type, at: initializer.keyword, reporting: errors)
 
         // Declare it as a function that gives a value of the type. An enum has no primary initializer to delegate to.
-        let maker: SelfMaker = declarations.primaryInitializers[id] == nil ? .assignment : .delegation
+        let maker: SelfMaker = declarations.primaryInitializer(of: type) == nil ? .assignment : .delegation
         let signature = Signature(
             ownName: TypeMember.initializerName,
             target: .callee(.function(nextID)),
-            parameters: initializer.parameters.map { parameter(from: $0, insideBodyOf: id) },
-            result: fits ? .type(made) : .tooLargeForStack(made),
-            namespace: .initializers(of: id, makingSelfBy: maker),
+            parameters: initializer.parameters.map { parameter(from: $0, insideBodyOf: type) },
+            result: fits ? .type(type) : .tooLargeForStack(type),
+            namespace: .initializers(of: type, makingSelfBy: maker),
         )
         functions.append(DeclaredFunction(signature: signature, kind: .initializer(copy initializer)))
 
         // Report one that takes the arguments of another.
-        guard let clash = declarations.declareInitializer(signature, of: id) else {
+        guard let clash = declarations.declareInitializer(signature, of: type) else {
             return
         }
         let code: ErrorCode = if clash.namespace == signature.namespace {
@@ -299,9 +299,9 @@ struct DeclarationChecker: ~Copyable {
         functions.append(DeclaredFunction(signature: signature, kind: .deinitializer(copy deinitializer)))
     }
 
-    /// Reports `member`, of a kind that a type's body can't hold, at its name, and declares the name as failed in the
-    /// type `id`, where there is one, so its uses report nothing more.
-    private mutating func refuseMember(_ member: borrowing Declaration, of id: borrowing StructID?) {
+    /// Reports `member`, of a kind that a type's body can't hold, at its name, and declares the name as failed in
+    /// `type`, where there is one, so its uses report nothing more.
+    private mutating func refuseMember(_ member: borrowing Declaration, of type: borrowing RayoType?) {
         // Report the member at its name.
         guard let identifier = member.identifier else {
             return
@@ -309,18 +309,18 @@ struct DeclarationChecker: ~Copyable {
         errors.report(.unsupportedMember, at: identifier.location)
 
         // Declare its name.
-        if let id = copy id {
-            declarations.declareFailedMember(named: identifier.text, of: id)
+        if let type = copy type {
+            declarations.declareFailedMember(named: identifier.text, of: type)
         }
     }
 
-    /// Declares `identifier` as the name of a member that failed to parse in the body of the type `id`,
+    /// Declares `identifier` as the name of a member that failed to parse in a body of `type`,
     /// so its uses report nothing more. Reports the name `_`, which declares nothing.
-    private mutating func declareFailedMember(_ identifier: borrowing Identifier, of id: borrowing StructID) {
+    private mutating func declareFailedMember(_ identifier: borrowing Identifier, of type: borrowing RayoType) {
         guard errors.isNaming(identifier.text, at: identifier.location) else {
             return
         }
-        declarations.declareFailedMember(named: identifier.text, of: copy id)
+        declarations.declareFailedMember(named: identifier.text, of: copy type)
     }
 
     /// Reports member modifiers on top-level functions.
@@ -339,15 +339,15 @@ struct DeclarationChecker: ~Copyable {
         }
     }
 
-    /// The namespace of `member`, a function in the body of the struct `id`: its static functions for a `static func`,
+    /// The namespace of `member`, a function in a body of `type`: its static functions for a `static func`,
     /// and otherwise its methods, taking `self` as `mutating` or `consuming` says, and borrowed where neither is
     /// written. Reports a modifier that can't join one before it, which is left out.
-    private func namespace(of member: borrowing FuncDecl, in id: borrowing StructID) -> FunctionNamespace {
-        // Each namespace keeps the ID, so take a copy of the borrowed one.
-        let id = copy id
+    private func namespace(of member: borrowing FuncDecl, in type: borrowing RayoType) -> FunctionNamespace {
+        // Each namespace keeps the type, so take a copy of the borrowed one.
+        let type = copy type
 
         // A function without a modifier is a method that borrows `self`.
-        var namespace = FunctionNamespace.methods(of: id, receiver: .borrowed)
+        var namespace = FunctionNamespace.methods(of: type, receiver: .borrowed)
 
         // The first modifier says which namespace it is, and any after it is reported.
         var first: FuncModifier?
@@ -365,11 +365,11 @@ struct DeclarationChecker: ~Copyable {
             first = modifier
             namespace = switch modifier.kind {
             case .static:
-                .staticMembers(of: id)
+                .staticMembers(of: type)
             case .mutating:
-                .methods(of: id, receiver: .mutable)
+                .methods(of: type, receiver: .mutable)
             case .consuming:
-                .methods(of: id, receiver: .owned)
+                .methods(of: type, receiver: .owned)
             case .extern:
                 preconditionFailure("External functions are excluded before declaring members")
             }
@@ -384,7 +384,7 @@ struct DeclarationChecker: ~Copyable {
     ) -> FunctionID? {
         // Give the function its ID and its signature, and add it to the checker's functions.
         let id = nextID
-        let owner = namespace.owningStruct
+        let owner = namespace.owner
         let parameters = function.parameters.map { parameter(from: $0, insideBodyOf: owner) }
         let signature = Signature(
             ownName: function.name,
@@ -415,24 +415,23 @@ struct DeclarationChecker: ~Copyable {
         }
     }
 
-    /// Declares the method `signature` describes as `name` among the struct `owner`'s, and returns whether calls can
+    /// Declares the method `signature` describes as `name` among those of `type`, and returns whether calls can
     /// reach it. One that takes the same arguments as an earlier one is reported at `nameRange`, and so is one whose
-    /// name a field of the struct has.
+    /// name a field of the type has.
     private mutating func declareMethod(
         _ signature: borrowing Signature,
         named name: borrowing String,
-        of owner: borrowing StructID,
+        of type: borrowing RayoType,
         at nameRange: borrowing SourceLocation,
     ) -> Bool {
         // Report a name that a field has, which a use couldn't tell from the method's.
-        let type = RayoType.named(.structure(copy owner))
-        if case .field? = declarations.instanceMember(named: name, of: type, for: .ordinary) {
+        if case .field? = declarations.instanceMember(named: name, of: copy type, for: .ordinary) {
             let typeName = declarations.typeName(of: type)
             errors.report(.fieldAndMethodShareName(name: copy name, type: typeName), at: copy nameRange)
         }
 
         // Two methods that differ only in how they take `self` are reported naming both, as each declares it.
-        guard let clash = declarations.declareMethod(copy signature, named: name, of: copy owner) else {
+        guard let clash = declarations.declareMethod(copy signature, named: name, of: copy type) else {
             return true
         }
         let code: ErrorCode = if clash.namespace == signature.namespace {
@@ -461,17 +460,17 @@ struct DeclarationChecker: ~Copyable {
         return modifier + "\(signature)"
     }
 
-    /// Declares the static function `signature` describes as `name` among the struct `owner`'s, and returns whether
+    /// Declares the static function `signature` describes as `name` among those of `type`, and returns whether
     /// calls can reach it. One that takes the same arguments as an earlier one is reported at `nameRange`, since no
     /// call could tell the two apart.
     private mutating func declareStatic(
         _ signature: borrowing Signature,
         named name: borrowing String,
-        of owner: borrowing StructID,
+        of type: borrowing RayoType,
         at nameRange: borrowing SourceLocation,
     ) -> Bool {
-        // Add it to the struct's static functions, unless one there takes the same arguments.
-        let isDeclared = declarations.declareStatic(copy signature, named: name, of: copy owner)
+        // Add it to the type's static functions, unless one there takes the same arguments.
+        let isDeclared = declarations.declareStatic(copy signature, named: name, of: copy type)
 
         // Report one that isn't added.
         if !isDeclared {
@@ -561,7 +560,7 @@ struct DeclarationChecker: ~Copyable {
     /// a `mutable &T` one borrows it for change, and a `T` one owns it. Reports what rayoc doesn't support in it: a
     /// default value, and the type Void, which leaves the parameter without a type, so that its calls report nothing
     /// more.
-    private func parameter(from parameter: borrowing Param, insideBodyOf owner: borrowing StructID?) -> Parameter {
+    private func parameter(from parameter: borrowing Param, insideBodyOf owner: borrowing RayoType?) -> Parameter {
         // A default value is reported, since every call writes every argument.
         if let defaultValue = parameter.defaultValue {
             errors.report(.defaultArgument, at: defaultValue.location)
@@ -647,7 +646,7 @@ struct DeclarationChecker: ~Copyable {
     private func declaredResult(
         of function: borrowing FuncDecl,
         _ id: consuming FunctionID,
-        insideBodyOf owner: borrowing StructID?,
+        insideBodyOf owner: borrowing RayoType?,
     ) -> DeclaredResult {
         // Only a function outside every type can be the program's entry point.
         let isMain = allowsEntryPoint && copy owner == nil && function.name == "main"
