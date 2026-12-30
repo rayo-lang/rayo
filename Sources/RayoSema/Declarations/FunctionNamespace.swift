@@ -86,17 +86,18 @@ enum FunctionNamespace: Equatable {
     }
 
     /// How near a body that sees the namespace is to it, from 0 for the nearest: a type's methods are nearer to its
-    /// own bodies than its static functions are, and those nearer than the module's functions.
+    /// own bodies than its static functions are, and those nearer than the module's functions. A type's initializers
+    /// are all equally near, so how near they are never picks one of them.
     var nearness: Int {
         switch self {
         case .methods,
+            .primaryInitializer,
             .initializers,
             .deinitializer:
             0
         case .staticMembers:
             1
-        case .module,
-            .primaryInitializer:
+        case .module:
             2
         }
     }
