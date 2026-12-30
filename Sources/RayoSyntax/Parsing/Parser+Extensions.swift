@@ -42,14 +42,8 @@ extension Parser {
             // A brace opens the body.
             try parser.expect(.lbrace, else: ErrorCode.missingBlock)
 
-            // Read its members, one to a line. A case is refused with the rest of its line.
-            let members = parser.parseMembers { parser throws(DeclarationFailure) in
-                guard !parser.current.isKeyword(.case) else {
-                    parser.reportError(.extensionCase)
-                    throw DeclarationFailure()
-                }
-                return try parser.parseDeclaration(beganBy: .inType)
-            }
+            // Read its members, one to a line.
+            let members = parser.parseMembers(beganBy: .inExtension)
 
             // The body ends with its closing brace.
             try parser.expect(.rbrace, else: ErrorCode.unclosedBlock)

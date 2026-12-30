@@ -2,14 +2,17 @@
 public enum DeclarationKeywords: Sendable, Hashable, CustomStringConvertible {
     /// Those at a file's top level, which alone may hold an `extension`.
     case inFile
-    /// Those in the body of a type or an extension. Only these bodies may hold an `init` or a `deinit`.
+    /// Those in a type's body, which, as an extension's, may hold an `init` or a `deinit`.
     case inType
+    /// Those in an extension's body, where a `case` has an error of its own.
+    case inExtension
 
     public var description: String {
         switch self {
         case .inFile:
             "'func', 'struct', 'enum', 'extension' or 'extern'"
-        case .inType:
+        case .inType,
+            .inExtension:
             "'func', 'init', 'deinit', 'struct', 'enum' or 'extern'"
         }
     }

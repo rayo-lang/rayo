@@ -32,12 +32,12 @@ extension Parser {
         }
     }
 
-    /// Parses the members of a type or an extension, one to a line, each as `parseMember` reads it, up to the end of
-    /// the file or a `}`.
-    mutating func parseMembers(
-        _ parseMember: borrowing (inout Parser) throws(DeclarationFailure) -> Declaration,
-    ) -> [Declaration] {
-        parseLines(ifUnended: ErrorCode.unendedDeclaration, parseMember) { declaration, location in
+    /// Parses the members of a type or an extension, one to a line, each of which one of `keywords` should begin, up to
+    /// the end of the file or a `}`.
+    mutating func parseMembers(beganBy keywords: consuming DeclarationKeywords) -> [Declaration] {
+        parseLines(ifUnended: ErrorCode.unendedDeclaration) { [keywords] parser throws(DeclarationFailure) in
+            try parser.parseDeclaration(beganBy: keywords)
+        } ifRunsOn: { declaration, location in
             declaration.failed(covering: location)
         } ifFailed: { failure, location in
             Self.failedDeclaration(failure, covering: location)
@@ -138,6 +138,8 @@ extension Parser {
             .enumeration(try parseEnum())
         case .keyword(.extension):
             .extension(try parseExtension())
+        case .keyword(.case) where keywords == .inExtension:
+            throw failedDeclaration { _ in ErrorCode.extensionCase }
         default:
             throw failedDeclaration { [keywords = copy keywords] in
                 ErrorCode.missingDeclaration(keywords: keywords, found: $0)
@@ -484,9 +486,7 @@ extension Parser {
     private mutating func parseStructBody() throws(ParseFailure) -> [Declaration] {
         try parseNested(.typeBody) { parser throws(ParseFailure) in
             parser.advance()
-            let members = parser.parseMembers { parser throws(DeclarationFailure) in
-                try parser.parseDeclaration(beganBy: .inType)
-            }
+            let members = parser.parseMembers(beganBy: .inType)
             try parser.expect(.rbrace, else: ErrorCode.unclosedStructBody)
             return members
         }
