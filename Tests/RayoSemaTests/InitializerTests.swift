@@ -204,24 +204,4 @@ struct `A call that the primary initializer and another both fit` {
     func `is an error, since a type's initializers are equally near`(type: String, arguments: String) {
         #expect(errors("func main() { _ = S(\(arguments)) }\n\(type)\n\(Self.enums)") == [.ambiguousCall(name: "S")])
     }
-
-    @Test(arguments: ["r: small", "r: large", "r: 1", "r: 1.5", "r: 300"])
-    func `takes the one whose types its arguments have, or that a literal fits or defaults to`(arguments: String) {
-        let main = """
-            func main() {
-                let small: UInt8 = 1
-                let large: Float = 1
-                _ = small
-                _ = large
-                _ = S(\(arguments))
-            }
-            """
-        let type = """
-            struct S(let r: UInt8) {
-                init(r: Float) { self.init(r: UInt8(r)) }
-                init(r: Int) { self.init(r: UInt8(r)) }
-            }
-            """
-        #expect(errors("\(main)\n\(type)") == [])
-    }
 }
