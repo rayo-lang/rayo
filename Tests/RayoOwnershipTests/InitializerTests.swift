@@ -9,6 +9,7 @@ private func errors(inInit body: String) throws -> [String] {
             func sum() -> Int { self.x + self.y }
         }
         func take(_ n: Int) { _ = n }
+        func look(_ point: &Point) { _ = point.x }
         enum Side { case left, right }
         func main() { take(Point(at: 1).x) }
         """)
@@ -24,6 +25,7 @@ struct `The 'self' of a struct's 'init'` {
     @Test(arguments: [
         ("take(self.x)", "2:6"), ("take(x)", "2:6"), ("take(self.sum())", "2:6"), ("take(sum())", "2:6"),
         ("self.x = 1", "2:1"), ("self = Point(x: 1, y: 2)", "2:1"), ("self.init(x: self.y, y: n)", "2:14"),
+        ("look(self)", "2:6"), ("_ = copy self", "2:5"),
     ])
     func `doesn't exist before 'self.init'`(use: String, position: String) throws {
         let body = use.hasPrefix("self.init") ? use : "\(use)\nself.init(x: n, y: n)"

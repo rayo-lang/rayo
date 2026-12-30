@@ -25,6 +25,8 @@ struct `An 'extension'` {
                 init(width: Int) { if width == 0 { self = .shut } else { self = .open(width) } }
                 func gap() -> Int { when &self { .shut { 0 } .open(width) { width } } }
                 mutating func close() { self = .shut }
+                consuming func removed() -> Int { gap() + 1 }
+                static func widest() -> Door { .open(9) }
             }
             func main() {
                 var hero = Hero(fresh: 4)
@@ -36,9 +38,10 @@ struct `An 'extension'` {
                 print(door.gap())
                 door.close()
                 print(door.gap() + Door(width: 0).gap())
+                print(Door.widest().removed())
             }
             """
-        let expected = "50\n3\n4\n70\n7\n0\n"
+        let expected = "50\n3\n4\n70\n7\n0\n10\n"
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: expected, errors: ""))
     }
 

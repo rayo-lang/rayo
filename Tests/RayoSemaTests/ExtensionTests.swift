@@ -24,6 +24,8 @@ struct `An 'extension'` {
         ("extension Hero { consuming func end() -> Int { hp } }", "print(Hero(hp: 1, id: 2).end())"),
         ("extension Hero { static func low() -> Int { cap() } }", "print(Hero.low())"),
         ("extension Mood { func isCalm() -> Bool { true } }", "print(Mood.calm.isCalm())"),
+        ("extension Mood { mutating func ease() { self = .calm } }", "var m = Mood.angry(1)\nm.ease()\n_ = consume m"),
+        ("extension Mood { consuming func end() -> Mood { consume self } }", "_ = Mood.calm.end()"),
         ("extension Mood { static func worst() -> Mood { .angry(9) } }", "_ = Mood.worst()"),
         // The members of a body and of two extensions reach each other, and 'Self' names the type.
         (
