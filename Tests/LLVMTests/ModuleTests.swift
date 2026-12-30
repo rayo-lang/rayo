@@ -82,12 +82,22 @@ struct ModuleTests {
         #expect(function.text.hasPrefix("define internal void @helper() {"))
     }
 
-    @Test func `adding a second function of a name that the module has stops the compiler`() async {
+    @Test func `adding a function of a name that a function or an alias has stops the compiler`() async {
+        // A function has the name.
         await #expect(processExitsWith: .failure) {
             let bench = Workbench()
             let type = bench.context.functionType(returning: bench.context.voidType, taking: [])
             _ = bench.module.addFunction(named: "f", type: type)
             _ = bench.module.addFunction(named: "f", type: type)
+        }
+
+        // An alias has it.
+        await #expect(processExitsWith: .failure) {
+            let bench = Workbench()
+            let function = bench.function(named: "f", returning: bench.context.voidType)
+            bench.builder.returnVoid()
+            bench.module.addAlias(named: "g", of: function)
+            _ = bench.module.addFunction(named: "g", type: function.type)
         }
     }
 

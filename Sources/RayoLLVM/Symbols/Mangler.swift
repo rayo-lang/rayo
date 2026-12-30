@@ -8,7 +8,7 @@ struct Mangler {
     /// The start of every symbol of the scheme. No identifier holds a `.`, so no C function's name, nor any other
     /// language's, is ever a Rayo function's symbol.
     static let prefix = ".Y"
-    /// The letter after a type that begins the symbol of one of its initializers.
+    /// The letter after a type that makes the symbol of one of its initializers, before its parameters.
     static let initializerCode = "I"
     /// The letter after a type that makes the symbol of its `deinit`.
     static let deinitializerCode = "D"

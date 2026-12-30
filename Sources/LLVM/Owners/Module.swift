@@ -80,18 +80,19 @@ public struct Module: ~Copyable {
 
     /// Declares a function named `name` of `type`, which a block appended to it defines. The function carries
     /// `attributes`, and its parameters `parameterAttributes`, a list for each parameter in order, which may stop
-    /// short of the last. The module must have no function of that name, since LLVM would rename this one.
+    /// short of the last. The name must be free, since LLVM renames a function whose name something else in
+    /// the module has.
     public func addFunction(
         named name: String, type: FunctionType, attributes: [FunctionAttribute] = [],
         parameterAttributes: [[Attribute]] = [],
     ) -> Function {
-        // A renamed function would leave the calls of one of the two without the code they mean.
-        precondition(function(named: name) == nil, "the module has a function named '\(name)' already")
-
-        // Add the function with its attributes.
+        // Add the function. One that LLVM renamed would leave the calls of its name with other code than they mean.
         let function = LLVMAddFunction(ref, name, type.ref)!
-        Attribute.forEach(of: parameterAttributes, in: context.ref) { LLVMAddAttributeAtIndex(function, $0, $1) }
         let declared = Function(function, type: type)
+        precondition(declared.name == name, "the module has something named '\(name)' already")
+
+        // Give it its attributes.
+        Attribute.forEach(of: parameterAttributes, in: context.ref) { LLVMAddAttributeAtIndex(function, $0, $1) }
         declared.add(attributes)
         return declared
     }

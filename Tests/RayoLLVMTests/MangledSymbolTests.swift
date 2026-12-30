@@ -347,6 +347,8 @@ struct MangledSymbolTests {
         // A module's own function follows `F`, and a static function its struct and `S`, as a method follows its
         // struct and `M`.
         ".YN4main4PairEF1fE", ".Y4mainS1fE", ".Y4mainM1fE",
+        // An initializer follows a type, has no name, and ends with `E`.
+        ".Y4mainI0N3std3IntEE", ".YN4main4PairEI", ".YN4main4PairEI4init0N3std3IntEE",
         // What destroys values follows a type and ends the symbol.
         ".Y4mainD", ".Y4mainX", ".YN4main4PairEDE", ".YN4main4PairEX0E", ".YN4main4PairE",
     ])
