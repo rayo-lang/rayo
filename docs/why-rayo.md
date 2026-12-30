@@ -12,7 +12,9 @@ Most memory bugs come from a link to something that is gone. Rayo starts from th
 
 ```rayo
 for h in &hits {
-    if h > 100 { hits.append(h) }   // error: 'hits' is borrowed by the loop
+    if h > 100 {
+        hits.append(h)    // error: 'hits' is borrowed by the loop
+    }
 }
 ```
 
@@ -21,9 +23,14 @@ In C++ this loop compiles, and reads freed memory once the list has to grow.
 **Some links have to last.** An enemy remembers the player it chases from one frame to the next, and the player may leave in between. No compiler can know when that happens. So Rayo stores such a link as a handle, and checks it each time the program uses it:
 
 ```rayo
-struct Enemy(var pos: Vec3, var hp: Float, var target: Handle<Player>?)
+struct Enemy(
+    var pos: Vec3,
+    var hp: Float,
+    var target: Handle<Player>?,
+)
 
-players[h]?.hp -= 10                // does nothing if the player has left
+// Does nothing if the player that 'h' refers to has left.
+players[h]?.hp -= 10
 ```
 
 A handle to something that is gone reads `nil`. It never points at freed memory, or at whatever took its place.
@@ -35,10 +42,17 @@ This split is the heart of the language. What the compiler can prove, it proves.
 Reading a line of Rayo tells you whether it copies, moves or allocates:
 
 ```rayo
-let boss = consume grunt            // moves: 'grunt' can't be used after this
-let twin = copy boss                // copies
-heal(mutable twin)                  // lends 'twin' to a function that changes it
-var names = alloc List<String>()    // allocates
+// Moves the enemy. 'grunt' can't be used after this.
+let boss = consume grunt
+
+// Copies it.
+var twin = copy boss
+
+// Lends the copy to a function that changes it.
+heal(mutable twin)
+
+// Allocates memory for a list.
+var names = alloc List<String>()
 ```
 
 Only small, cheap types copy with nothing written, such as a number or a handle. Nothing counts references unless you ask for a type that does, and nothing pauses the program to collect garbage.
@@ -56,8 +70,10 @@ What goes away is the undefined behavior. Safe Rayo code can't read freed memory
 ```rayo
 var total: Float = 0
 enemies.forEachInParallel { e in
-    e.pos += e.vel * dt             // fine: each call has an enemy of its own
-    total += e.hp                   // error: many threads would write 'total' at once
+    // Fine: each call has an enemy of its own.
+    e.pos += e.vel * dt
+
+    total += e.hp    // error: many threads would write 'total' at once
 }
 ```
 
@@ -100,7 +116,11 @@ import std.pool
 import std.jobs
 
 struct Player(var pos: Vec3)
-struct Enemy(var pos: Vec3, var target: Handle<Player>?)
+
+struct Enemy(
+    var pos: Vec3,
+    var target: Handle<Player>?,
+)
 
 // A pool owns its values, and gives out handles to them.
 struct World(
@@ -110,9 +130,12 @@ struct World(
 
 func chase(_ world: mutable &World, dt: Float) {
     world.enemies.forEachInParallel { e in
+        // Skip an enemy with no target, or whose target has left the game.
         guard e.target != nil, ref let player = &world.players[e.target] else {
-            return                                      // no target, or it has left the game
+            return
         }
+
+        // Take a step toward the target.
         e.pos += (player.pos - e.pos).normalized * 4 * dt
     }
 }
@@ -122,9 +145,12 @@ func main() {
     let hero = world.players.insert(Player(pos: .zero))
     _ = world.enemies.insert(Enemy(pos: Vec3(10, 0, 0), target: hero))
 
-    chase(mutable world, dt: 0.016)                     // the enemy takes a step toward the hero
+    // The enemy takes a step toward the hero.
+    chase(mutable world, dt: 0.016)
+
+    // The hero is gone, so the enemy stays where it is.
     world.players.remove(hero)
-    chase(mutable world, dt: 0.016)                     // the hero is gone, so the enemy stays where it is
+    chase(mutable world, dt: 0.016)
 }
 ```
 

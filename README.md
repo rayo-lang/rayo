@@ -12,24 +12,48 @@ Game development is one of Rayo's priorities: engines and gameplay code, of the 
 This is the language as the spec defines it. The compiler can't build all of it yet.
 
 ```rayo
-struct Enemy(var pos: Vec3, var hp: Float)
-func show(_ e: &Enemy) { print("hp \(e.hp)") }
-func heal(_ e: mutable &Enemy) { e.hp = 100 }
+import std.math
+import std.pool
 
-var a = Enemy(pos: .zero, hp: 100)
-var b = copy a                     // a copy, written out: Enemy is copyable, so this is a memcpy
-b.hp = 50                          // changes only 'b'
-show(a)                            // a shared borrow: show reads 'a' where it is
-heal(mutable a)                    // a mutable borrow: heal changes 'a' in place
+struct Enemy(
+    var pos: Vec3,
+    var hp: Float,
+)
 
-var names = alloc List<String>()   // an empty list, which owns the buffer it allocates as it grows
-names.append(alloc "grunt")        // a String owns its text, so it is made with 'alloc' too
-var moved = consume names          // a move: using 'names' after this is a compile error
+func show(_ e: &Enemy) {
+    print("hp \(e.hp)")
+}
 
-var enemies = alloc Pool<Enemy>()
-let h = enemies.insert(consume b)  // 'b' moves in; h is a Handle<Enemy>, a small link to it that copies like an Int
-enemies.remove(h)
-enemies[h]?.hp -= 10               // skipped: the element is gone, so enemies[h] is nil
+func heal(_ e: mutable &Enemy) {
+    e.hp = 100
+}
+
+func main() {
+    // A copy is written out, so 'b' is an enemy of its own.
+    var a = Enemy(pos: .zero, hp: 100)
+    var b = copy a
+    b.hp = 50
+
+    // 'show' borrows 'a' to read it, and 'heal' borrows it to change it.
+    show(a)
+    heal(mutable a)
+
+    // A list owns memory, so making one says 'alloc'.
+    var names = alloc List<String>()
+    names.append(alloc "grunt")
+
+    // A move hands the list over. Using 'names' after this is a compile error.
+    let moved = consume names
+    print(moved.count)
+
+    // A pool owns its enemies, and gives out a handle to each.
+    var enemies = alloc Pool<Enemy>()
+    let h = enemies.insert(consume b)
+
+    // Once the enemy is gone, its handle finds nothing, so this line does nothing.
+    enemies.remove(h)
+    enemies[h]?.hp -= 10
+}
 ```
 
 ## Try it
@@ -40,11 +64,13 @@ This program runs today:
 func main() {
     var boss = Enemy(hp: 100)
     boss.takeHit(30)
-    print(boss.hp)                 // 70
+    print(boss.hp)    // 70
 }
 
 struct Enemy(var hp: Int) {
-    mutating func takeHit(_ damage: Int) { hp -= damage }
+    mutating func takeHit(_ damage: Int) {
+        hp -= damage
+    }
 }
 ```
 
