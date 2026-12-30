@@ -6,6 +6,8 @@ import RayoSyntax
 enum FunctionNamespace: Equatable {
     /// A module's own functions, among them the prelude's that it leaves free.
     case module
+    /// The primary initializer of a struct, which a call reaches by the struct's name.
+    case primaryInitializer(of: StructID)
     /// The static members of a struct, which a call reaches through the struct, and its own bodies by bare name.
     case staticMembers(of: StructID)
     /// The methods of a struct, each taking `self` as `receiver` says, which a call reaches through a value of the
@@ -17,7 +19,8 @@ enum FunctionNamespace: Equatable {
     /// The struct whose body declares the function, or nil for a module's function.
     var owningStruct: StructID? {
         switch self {
-        case .module:
+        case .module,
+            .primaryInitializer:
             nil
         case .staticMembers(let id),
             .methods(let id, _),
@@ -35,6 +38,7 @@ enum FunctionNamespace: Equatable {
     var selfKind: LocalKind? {
         switch self {
         case .module,
+            .primaryInitializer,
             .staticMembers:
             nil
         case .methods(_, let receiver):
@@ -47,7 +51,8 @@ enum FunctionNamespace: Equatable {
     /// What the checked program declares a function of the namespace in.
     var declaredOwner: FunctionOwner {
         switch self {
-        case .module:
+        case .module,
+            .primaryInitializer:
             .module
         case .staticMembers(let id):
             .staticFunction(of: id)
@@ -80,7 +85,8 @@ enum FunctionNamespace: Equatable {
             0
         case .staticMembers:
             1
-        case .module:
+        case .module,
+            .primaryInitializer:
             2
         }
     }

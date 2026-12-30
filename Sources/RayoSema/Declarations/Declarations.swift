@@ -131,16 +131,6 @@ struct Declarations {
         functions[name]?.reachable ?? []
     }
 
-    /// The primary initializer of the struct `id`, which must be laid out.
-    func primaryInitializer(of id: StructID) -> Signature {
-        // The checker declares the primary initializer of every struct that can be laid out before it checks a body,
-        // and a body reaches no struct that can't.
-        guard let initializer = primaryInitializers[id] else {
-            preconditionFailure("'\(id.name)' has no primary initializer declared")
-        }
-        return initializer
-    }
-
     /// The prelude type called `name`, or nil where no prelude type has the name or the module shadows it.
     func preludeType(named name: borrowing String) -> RayoType? {
         resolver.preludeType(named: name)

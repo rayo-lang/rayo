@@ -68,49 +68,6 @@ struct Signature: CustomStringConvertible {
         return parametersMatch && resultsMatch
     }
 
-    /// Whether a borrowing parameter takes each argument written as a `&`, or with a branch written so.
-    func takesReferences(in arguments: [CheckedValue]) -> Bool {
-        parameters.count == arguments.count && zip(parameters, arguments).allSatisfy { parameter, argument in
-            parameter.convention == .borrowed || !argument.mayLendPlace
-        }
-    }
-
-    /// Whether each argument written as a `mutable` goes to a parameter that borrows its argument for change, and
-    /// each other argument to one that doesn't.
-    func takesMutableLends(in arguments: [CheckedValue]) -> Bool {
-        parameters.count == arguments.count && zip(parameters, arguments).allSatisfy { parameter, argument in
-            (parameter.convention == .mutable) == argument.lendsForChange
-        }
-    }
-
-    /// Whether each argument goes to a parameter that takes it with no conversion: a reference, as `areReferences`
-    /// counts it, to a borrowing one and any other value to an owning one, each typed value of the parameter's own
-    /// type. A parameter whose type isn't known takes any type.
-    func takesUnconverted(_ arguments: [CheckedValue], areReferences: [Bool]) -> Bool {
-        let conventionsMatch = zip(parameters, areReferences).allSatisfy { parameter, isReference in
-            (parameter.convention == .borrowed) == isReference
-        }
-        let typesMatch = zip(parameters, arguments).allSatisfy { parameter, argument in
-            guard let type = argument.type, let parameterType = parameter.type else {
-                return true
-            }
-            return type == parameterType
-        }
-        return parameters.count == arguments.count && conventionsMatch && typesMatch
-    }
-
-    /// Whether each argument that waits for a type goes to a parameter of the type it settles to where its position
-    /// gives none, as a number's goes to an `Int`. A typed argument goes to any parameter.
-    func givesDefaultTypes(to arguments: [CheckedValue]) -> Bool {
-        parameters.count == arguments.count && zip(parameters, arguments).allSatisfy { parameter, argument in
-            // A typed argument picks by its own type, and one with no default type, such as `.init(…)`, picks none.
-            guard argument.type == nil, let defaultType = argument.typeOrDefault else {
-                return argument.type != nil
-            }
-            return defaultType == parameter.type
-        }
-    }
-
     /// Whether the function is one of the prelude's built-ins.
     var isBuiltin: Bool {
         if case .callee(.builtin) = target {
@@ -120,53 +77,10 @@ struct Signature: CustomStringConvertible {
         }
     }
 
-    /// Whether a call may pass arguments with these labels, in this order.
-    func takesLabels(_ labels: [String?]) -> Bool {
-        parameters.count == labels.count && zip(parameters, labels).allSatisfy {
-            $0.label == $1
-        }
-    }
-
-    /// Whether each argument the filter picks fits its parameter's type, taken in order, where `declarations`
-    /// gives the members an implicit member names. A parameter whose type isn't known takes any argument, so a
-    /// mistake in the declaration gives no further error at each call.
-    func takes(
-        _ arguments: [CheckedValue],
-        in declarations: Declarations,
-        where isConsidered: (CheckedValue) -> Bool,
-    ) -> Bool {
-        parameters.count == arguments.count && zip(parameters, arguments).allSatisfy { parameter, argument in
-            guard isConsidered(argument), let type = parameter.type else {
-                return true
-            }
-            return takes(argument, as: type, in: declarations)
-        }
-    }
-
-    /// Whether one of `arguments` names a member of its parameter's type whose declaration failed, so nothing says
-    /// whether the function takes it.
-    func passesFailedMember(
-        among arguments: borrowing [CheckedValue],
-        in declarations: borrowing Declarations,
-    ) -> Bool {
-        zip(parameters, copy arguments).contains { parameter, argument in
-            guard let type = parameter.type else {
-                return false
-            }
-            return argument.namesFailedMember(in: type, among: declarations)
-        }
-    }
-
-    /// Whether `argument` fits a parameter of `type`, where `declarations` gives the members an implicit member
-    /// names.
-    private func takes(_ argument: CheckedValue, as type: RayoType, in declarations: Declarations) -> Bool {
-        // The prelude's built-ins of one name stand in for one generic function, which binds an argument that waits
-        // for a type to its default type, whatever its value. So only that type's built-in takes it, and `UInt8(1)`
-        // converts an Int.
-        if isBuiltin, argument.type == nil, let defaultType = argument.typeOrDefault {
-            return TypeFit.fits(defaultType, type)
-        }
-        return argument.fits(type, in: declarations)
+    /// `arguments`, which a call passes in order, each beside the parameter that takes it, or nil where the call passes
+    /// too few or too many.
+    func pairing<Argument>(_ arguments: consuming [Argument]) -> ArgumentPairs<Argument>? {
+        ArgumentPairs(arguments, with: parameters)
     }
 }
 

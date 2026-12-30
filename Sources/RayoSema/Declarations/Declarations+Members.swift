@@ -34,14 +34,14 @@ extension Declarations {
         // Find the initializers by the kind of the type. An enum has none, and no call makes a pointer.
         switch type {
         case .named(.structure(let id)):
-            return types.structure(type).map { .initializers(.primary(id, $0)) }
+            return primaryInitializers[id].map { .initializers([$0]) }
         case .array(let count, let element):
-            return .initializers(.overloads([Signature(fillingArrayOf: count, element)]))
+            return .initializers([Signature(fillingArrayOf: count, element)])
         case .pointer:
             return nil
         case .scalar, .void:
             let initializers = Builtin.initializers(of: type).map(Signature.init(of:))
-            return initializers.isEmpty ? nil : .initializers(.overloads(initializers))
+            return initializers.isEmpty ? nil : .initializers(initializers)
         }
     }
 

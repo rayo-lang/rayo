@@ -67,7 +67,7 @@ private func initializers(
     in declarations: borrowing Declarations,
 ) -> [Signature] {
     let member = declarations.typeMember(named: "init", of: copy type)
-    guard case .initializers(.overloads(let initializers))? = member else {
+    guard case .initializers(let initializers)? = member else {
         return []
     }
     return initializers

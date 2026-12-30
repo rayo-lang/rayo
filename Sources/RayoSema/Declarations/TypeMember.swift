@@ -5,17 +5,9 @@ enum TypeMember {
     /// The name of a type's initializers among its members, which a call of the type's name reaches too.
     static let initializerName = "init"
 
-    /// The type's initializers, which a call of the type's name or of its `init` reaches.
-    enum Initializers {
-        /// A struct's primary initializer, which takes the value of each of its fields labeled by the field's name, in
-        /// the struct's order.
-        case primary(StructID, StructType)
-        /// Initializers among which a call chooses by its arguments' labels and types.
-        case overloads([Signature])
-    }
-
-    /// The type's initializers, under the member name `init`.
-    case initializers(Initializers)
+    /// The type's initializers, under the member name `init`, among which a call chooses by its arguments' labels and
+    /// types. A struct's primary initializer is one of them.
+    case initializers([Signature])
     /// An enum's case, the static functions of a struct or an enum, or both, since they may share a name.
     case statics(StaticMembers)
     /// A member whose declaration failed, which was reported there. It might have been the one the use means, so

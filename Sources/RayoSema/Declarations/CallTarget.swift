@@ -13,13 +13,16 @@ enum CallTarget {
     case filledArray
 
     /// The checked call that passes `arguments`, each settled to its parameter's type, to the target, whose
-    /// parameters are `parameters`.
+    /// parameters are those of `signature`.
     func call(
         passing arguments: consuming [CheckedExpr],
-        to parameters: borrowing [Parameter],
+        to signature: borrowing Signature,
     ) -> CheckedExprKind {
         // Pass each argument as its parameter takes it.
-        let passed = zip(arguments, copy parameters).map { CheckedArgument(passing: $0, as: $1.convention) }
+        guard let pairs = signature.pairing(copy arguments) else {
+            preconditionFailure("a checked call passes one argument for each parameter")
+        }
+        let passed = pairs.map { CheckedArgument(passing: $0.argument, as: $0.parameter.convention) }
 
         // Make the call that the target stands for.
         return switch self {

@@ -108,6 +108,7 @@ struct DeclarationChecker: ~Copyable {
                 target: .callee(.function(initializer)),
                 parameters: parameters,
                 result: .type(.named(.structure(id))),
+                namespace: .primaryInitializer(of: id),
             )
             functions.append(DeclaredFunction(signature: signature, kind: .primaryInitializer(id)))
             declarations.declarePrimaryInitializer(signature, of: id)
@@ -362,8 +363,9 @@ struct DeclarationChecker: ~Copyable {
             declareStatic(signature, named: function.name, of: owner, at: function.identifier.location) ? id : nil
         case .methods(let owner, _):
             declareMethod(signature, named: function.name, of: owner, at: function.identifier.location) ? id : nil
-        case .deinitializer:
-            preconditionFailure("a 'deinit' has no name to declare")
+        case .primaryInitializer,
+            .deinitializer:
+            preconditionFailure("the source writes no name for an initializer or a 'deinit'")
         }
     }
 

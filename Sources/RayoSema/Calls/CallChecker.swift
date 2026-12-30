@@ -119,30 +119,10 @@ struct CallChecker {
 
         // A prelude type's initializer called with one unlabeled literal makes the literal a value of the type, so
         // `UInt(-1)` is an error, as `let u: UInt = -1` is, where a conversion would only fail as the program runs.
-        if case .overloads(let candidates) = initializers, candidates.allSatisfy(\.isBuiltin),
-           let literal = soleLiteral(of: arguments) {
+        if initializers.allSatisfy(\.isBuiltin), let literal = soleLiteral(of: arguments) {
             return self.literal(literal, as: copy type, in: copy range)
         }
-        return call(initializers, named: name, passing: checked(arguments), in: range)
-    }
-
-    /// Checks a call of one of `initializers`, which the source names as `name`, that passes `arguments`.
-    func call(
-        _ initializers: borrowing TypeMember.Initializers,
-        named name: borrowing String,
-        passing arguments: borrowing [CallArgument],
-        in range: borrowing SourceLocation,
-    ) -> CheckedExpr? {
-        switch initializers {
-        // A struct's primary initializer is made from its fields' values.
-        case .primary(let id, let structure):
-            InitializerChecker(expressions: expressions)
-                .checkCall(making: id, declaredAs: structure, passing: refusingTypes(among: arguments), in: range)
-
-        // Any other initializers are the call's candidates.
-        case .overloads(let candidates):
-            call(among: candidates, named: name, passing: arguments, in: range)
-        }
+        return call(among: initializers, named: name, passing: checked(arguments), in: range)
     }
 
     /// Checks `Type.name(arguments)`, written at `range`, with `name` at `nameRange`: a call of the static function
@@ -663,7 +643,7 @@ struct CallChecker {
         }
 
         // Give the value that the call makes.
-        let call = target.call(passing: match.arguments, to: match.signature.parameters)
+        let call = target.call(passing: match.arguments, to: match.signature)
         return CheckedExpr(kind: call, type: result, range: copy range)
     }
 
@@ -790,17 +770,22 @@ struct CallChecker {
         named name: borrowing String,
         in range: borrowing SourceLocation,
     ) -> [CheckedExpr]? {
+        // A struct's primary initializer takes its fields' values, so an error about an argument names the field.
+        if case .primaryInitializer(let id) = signature.namespace {
+            return InitializerChecker(expressions: expressions)
+                .values(of: arguments, givingFieldsOf: id, in: range)
+        }
+
         // A call that passes too few or too many arguments fails, though each argument's own errors are reported.
-        let parameters = signature.parameters
-        guard arguments.count == parameters.count else {
-            let takes = ArgumentCount(parameters.count)
+        guard let pairs = signature.pairing(copy arguments) else {
+            let takes = ArgumentCount(signature.parameters.count)
             errors.report(.argumentCount(name: copy name, takes: takes, passes: arguments.count), at: copy range)
             reportErrors(of: arguments)
             return nil
         }
 
         // Check every argument, so each one's errors are reported, before any failure fails the call.
-        let checked = zip(arguments, parameters).map { check($0, against: $1, of: name) }
+        let checked = pairs.map { check($0.argument, against: $0.parameter, of: name) }
         let values = checked.compactMap { $0 }
         return values.count == arguments.count ? values : nil
     }
@@ -854,14 +839,14 @@ struct CallChecker {
 
         // A type that waited for a parameter that isn't known fails the call where the other arguments rule out every
         // candidate that has one.
-        guard self.values(of: refusingTypes(among: arguments, passedToOneOf: remaining)) != nil else {
+        guard self.values(of: refusingTypes(among: arguments, passedToOneOf: remaining.map(\.signature))) != nil else {
             return nil
         }
 
         // A parameter whose type failed fits any argument, and an enum fits a case that failed in it. So where several
         // fit, one of them may do so only for a failure, which was reported where it is, and none is the call's.
         if remaining.count > 1,
-           remaining.contains(where: { $0.hasFailed || $0.passesFailedMember(among: values, in: declarations) }) {
+           remaining.contains(where: { $0.signature.hasFailed || $0.passesFailedMember(in: declarations) }) {
             errors.taint()
             expressions.reportSettlingErrors(of: values)
             return nil
@@ -874,7 +859,7 @@ struct CallChecker {
         }
 
         // Where several fit and none of them is the call's, the arguments' literals are settled for their own errors.
-        guard let chosen = chosen(among: remaining, for: values, named: name, in: range) else {
+        guard let chosen = chosen(among: remaining, named: name, in: range) else {
             expressions.reportSettlingErrors(of: values)
             return nil
         }
@@ -894,17 +879,16 @@ struct CallChecker {
         guard settled.count == values.count else {
             return nil
         }
-        return (chosen, settled)
+        return (chosen.signature, settled)
     }
 
-    /// The candidate of `remaining`, none of which failed, that a call passing `values` reaches. Reports a call that
-    /// several fit, naming them as `name`.
+    /// The candidate of `remaining`, none of which failed, that the call reaches. Reports a call that several fit,
+    /// naming them as `name`.
     private func chosen(
-        among remaining: borrowing [Signature],
-        for values: borrowing [CheckedValue],
+        among remaining: borrowing [PairedCandidate],
         named name: borrowing String,
         in range: borrowing SourceLocation,
-    ) -> Signature? {
+    ) -> PairedCandidate? {
         // A candidate that alone remains is the call's.
         if remaining.count == 1 {
             return remaining[0]
@@ -912,7 +896,7 @@ struct CallChecker {
 
         // Of several, the one that alone takes each untyped argument as its default type is the call's, so `f(1)`
         // takes an `Int` as `let x = 1` does.
-        let defaulting = (copy remaining).filter { $0.givesDefaultTypes(to: values) }
+        let defaulting = (copy remaining).filter(\.givesDefaultTypes)
         if defaulting.count == 1 {
             return defaulting[0]
         }
@@ -920,8 +904,8 @@ struct CallChecker {
         // Of several still, the one declared nearest the call is the call's, so a struct's static function beats a
         // program's function in the struct's own bodies.
         let tied = defaulting.isEmpty ? copy remaining : defaulting
-        let nearest = tied.map(\.namespace.nearness).min()
-        let nearestTied = tied.filter { $0.namespace.nearness == nearest }
+        let nearest = tied.map(\.signature.namespace.nearness).min()
+        let nearestTied = tied.filter { $0.signature.namespace.nearness == nearest }
         if nearestTied.count == 1 {
             return nearestTied[0]
         }
@@ -931,53 +915,57 @@ struct CallChecker {
         return nil
     }
 
-    /// What each of `chosen`'s parameters expects of its argument, where the call names the function as `name`. Each
-    /// notes whether one of `fitting`, the candidates the arguments fit, borrows the argument. A parameter whose type
-    /// isn't known expects nothing, and is left out.
+    /// What the parameter of `chosen` that takes each argument expects of it, where the call names the function as
+    /// `name`. Each notes whether one of `fitting`, the candidates the arguments fit, borrows the argument. A parameter
+    /// whose type isn't known expects nothing, and is left out.
     private func expectations(
-        of chosen: borrowing Signature,
+        of chosen: borrowing PairedCandidate,
         named name: borrowing String,
-        among fitting: borrowing [Signature],
+        among fitting: borrowing [PairedCandidate],
     ) -> [Expectation] {
-        chosen.parameters.indices.compactMap { index in
-            let isBorrowedByOverload = fitting.contains { $0.parameters[index].convention == .borrowed }
-            return chosen.parameters[index].expectation(calledAs: name, isBorrowedByOverload: isBorrowedByOverload)
+        chosen.pairs.indices.compactMap { index in
+            let isBorrowedByOverload = fitting.contains { $0.pairs.parameter(at: index).convention == .borrowed }
+            let parameter = chosen.pairs.parameter(at: index)
+            return parameter.expectation(calledAs: name, isBorrowedByOverload: isBorrowedByOverload)
         }
     }
 
     /// The candidates whose labels a call passing `labels` and `values` matches, in order, and whose parameter types
-    /// the values fit.
+    /// the values fit, each with the values beside its parameters.
     private func fitting(
         _ candidates: borrowing [Signature],
         passing labels: borrowing [String?],
         _ values: borrowing [CheckedValue],
-    ) -> [Signature] {
-        // Keep the candidates whose labels the arguments match, in order.
-        let labeled = (copy candidates).filter { $0.takesLabels(labels) }
-
-        // Keep those that the typed arguments fit, so that an untyped argument is offered only the parameters of the
-        // candidates the typed ones leave.
-        let typedFit = labeled.filter { $0.takes(values, in: declarations, where: { $0.type != nil }) }
+    ) -> [PairedCandidate] {
+        // Keep the candidates that the labels and the typed arguments fit, so that an untyped argument is offered only
+        // the parameters of those they leave.
+        var typedFit: [PairedCandidate] = []
+        for index in candidates.indices {
+            if let candidate = PairedCandidate(candidates[index], passing: labels, copy values),
+               candidate.fitsTypes(in: declarations, where: { $0.type != nil }) {
+                typedFit.append(candidate)
+            }
+        }
 
         // Each untyped argument takes each remaining candidate's parameter type, and a candidate it doesn't fit drops
         // out.
-        return typedFit.filter { $0.takes(values, in: declarations, where: { $0.type == nil }) }
+        return typedFit.filter { $0.fitsTypes(in: declarations, where: { $0.type == nil }) }
     }
 
     /// The ones of `fitting`, the candidates whose labels and types `values` fit, that the call can reach, and
     /// whether they take its `&` arguments.
     private func remaining(
-        of fitting: borrowing [Signature],
+        of fitting: borrowing [PairedCandidate],
         passing values: borrowing [CheckedValue],
-    ) -> (candidates: [Signature], takeWrittenReferences: Bool) {
+    ) -> (candidates: [PairedCandidate], takeWrittenReferences: Bool) {
         // A candidate drops out where it borrows for change an argument written without `mutable`, or the other way
         // round; where all do, all stay, so the one reached reports how to write its arguments.
-        let mutableLendsFit = (copy fitting).filter { $0.takesMutableLends(in: values) }
+        let mutableLendsFit = (copy fitting).filter(\.takesMutableLends)
         let mutableFit = mutableLendsFit.isEmpty ? copy fitting : mutableLendsFit
 
         // A candidate that owns a `&` argument drops out; where all do, all stay, so the one reached reports how to
         // write it.
-        let takingReferences = mutableFit.filter { $0.takesReferences(in: values) }
+        let takingReferences = mutableFit.filter(\.takesReferences)
         guard !takingReferences.isEmpty else {
             return (mutableFit, false)
         }
@@ -985,7 +973,7 @@ struct CallChecker {
         // A candidate that needs a conversion, a bare place lent or a value widened, drops out where another needs
         // none.
         let areReferences = countedAsReferences(values, by: takingReferences)
-        let unconverted = takingReferences.filter { $0.takesUnconverted(values, areReferences: areReferences) }
+        let unconverted = takingReferences.filter { $0.takesUnconverted(areReferences: areReferences) }
         return (unconverted.isEmpty ? takingReferences : unconverted, true)
     }
 
@@ -993,11 +981,11 @@ struct CallChecker {
     /// takes the same way counts as they take it, since how they take it tells none apart.
     private func countedAsReferences(
         _ values: borrowing [CheckedValue],
-        by candidates: borrowing [Signature],
+        by candidates: borrowing [PairedCandidate],
     ) -> [Bool] {
         values.indices.map { index in
             // Where every candidate takes the value the same way, it counts as they take it.
-            let conventions = Set(candidates.map { $0.parameters[index].convention })
+            let conventions = Set(candidates.map { $0.pairs.parameter(at: index).convention })
             if conventions.count == 1 {
                 return conventions.first == .borrowed
             }
@@ -1055,25 +1043,24 @@ struct CallChecker {
     /// Reports `values`, which several of `candidates` fit by type though each owns a `&` argument.
     private func reportMiswritten(
         _ values: borrowing [CheckedValue],
-        among candidates: borrowing [Signature],
+        among candidates: borrowing [PairedCandidate],
         named name: borrowing String,
         labels: borrowing [String?],
         in range: borrowing SourceLocation,
     ) {
         // Candidates that take the arguments in different ways can't tell how to write them.
-        let conventions = candidates[0].parameters.map(\.convention)
-        guard candidates.allSatisfy({ $0.parameters.map(\.convention) == conventions }) else {
+        let conventions = candidates[0].pairs.map(\.parameter.convention)
+        guard candidates.allSatisfy({ $0.pairs.map(\.parameter.convention) == conventions }) else {
             reportNoMatch(of: name, labels: labels, values: values, in: range)
             return
         }
 
         // The candidates differ only in types the arguments fit, so the first stands for them all. The call still
         // fails, so its body is tainted, whatever the arguments report.
-        let expectations = candidates[0].parameters.compactMap {
-            $0.expectation(calledAs: name, isBorrowedByOverload: false)
-        }
-        for (value, expected) in zip(values, expectations) {
-            _ = expressions.settled(value, expecting: expected)
+        for (parameter, value) in candidates[0].pairs {
+            if let expected = parameter.expectation(calledAs: name, isBorrowedByOverload: false) {
+                _ = expressions.settled(value, expecting: expected)
+            }
         }
         errors.taint()
     }
