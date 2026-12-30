@@ -49,10 +49,7 @@ extension Parser {
         _ failure: borrowing DeclarationFailure,
         covering location: consuming SourceLocation,
     ) -> Declaration? {
-        guard let failed = failure.declaration else {
-            return nil
-        }
-        return Declaration(kind: .failed(failed), location: location)
+        failure.declaration.map { Declaration(kind: $0, location: location) }
     }
 
     /// A top-level `static` can introduce a conditional or modify a function. It is an error on an `init` or a
@@ -208,7 +205,7 @@ extension Parser {
         // Read the body, also after a header that failed.
         let body = parameters != nil || current.isPunct(.lbrace) ? try? parseBlock() : nil
         guard let parameters, let body else {
-            throw DeclarationFailure(declaration: FailedDecl(identifier: nil, kind: .initializer))
+            throw DeclarationFailure(declaration: .failed(FailedDecl(identifier: nil, kind: .initializer)))
         }
         return InitDecl(keyword: keyword, parameters: parameters, body: body)
     }
@@ -230,7 +227,7 @@ extension Parser {
             rejectResult(reporting: .deinitResult)
             return DeinitDecl(keyword: keyword, body: try parseBlock())
         } catch {
-            throw DeclarationFailure(declaration: FailedDecl(identifier: nil, kind: .deinitializer))
+            throw DeclarationFailure(declaration: .failed(FailedDecl(identifier: nil, kind: .deinitializer)))
         }
     }
 
@@ -317,7 +314,7 @@ extension Parser {
         }
 
         // Nothing else of the function is kept.
-        return DeclarationFailure(declaration: FailedDecl(identifier: name, kind: .externalFunction))
+        return DeclarationFailure(declaration: .failed(FailedDecl(identifier: name, kind: .externalFunction)))
     }
 
     /// Parses a misplaced body so its own syntax errors are reported too.
@@ -426,7 +423,7 @@ extension Parser {
               let fields = header.fields,
               let conformances = header.conformances,
               let members else {
-            throw DeclarationFailure(declaration: FailedDecl(identifier: header.name, kind: .type))
+            throw DeclarationFailure(declaration: .failed(FailedDecl(identifier: header.name, kind: .type)))
         }
         return StructDecl(
             identifier: name,
@@ -540,24 +537,26 @@ private extension FileItem {
 }
 
 extension Declaration {
-    /// What the tree keeps of the declaration where it runs on past its end: its name and what it would have declared.
+    /// What the tree keeps of the declaration where it runs on past its end: its name and what it would have declared,
+    /// or what an extension names and holds.
     func failed(covering location: consuming SourceLocation) -> Declaration {
-        let failedKind: FailedDecl.Kind = switch kind {
+        let failed: DeclarationKind = switch kind {
         case .function(let function):
-            function.implementation.failedKind
+            .failed(FailedDecl(identifier: identifier, kind: function.implementation.failedKind))
         case .initializer:
-            .initializer
+            .failed(FailedDecl(identifier: nil, kind: .initializer))
         case .deinitializer:
-            .deinitializer
+            .failed(FailedDecl(identifier: nil, kind: .deinitializer))
         case .structure,
             .enumeration:
-            .type
-        case .extension:
-            .extension
-        case .failed(let failed):
-            failed.kind
+            .failed(FailedDecl(identifier: identifier, kind: .type))
+        case .extension(let parsed):
+            .failedExtension(FailedExtension(type: parsed.type, members: parsed.members))
+        case .failed,
+            .failedExtension:
+            kind
         }
-        return Declaration(kind: .failed(FailedDecl(identifier: identifier, kind: failedKind)), location: location)
+        return Declaration(kind: failed, location: location)
     }
 }
 
@@ -603,7 +602,7 @@ private struct FunctionHeader: ~Copyable {
     ) throws(DeclarationFailure) -> FuncDecl {
         guard readToEnd, let name, let parameters, let implementation = copy implementation else {
             let kind = implementation?.failedKind ?? .function
-            throw DeclarationFailure(declaration: FailedDecl(identifier: name, kind: kind))
+            throw DeclarationFailure(declaration: .failed(FailedDecl(identifier: name, kind: kind)))
         }
 
         return FuncDecl(

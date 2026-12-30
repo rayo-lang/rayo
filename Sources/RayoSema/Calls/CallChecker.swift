@@ -119,10 +119,9 @@ struct CallChecker {
         switch declarations.typeMember(named: initializerName, of: copy type) {
         case .initializers(let found)?:
             initializers = found
-        // One that failed was reported there, and might have been the one the call means.
+        // One that failed might have been the one the call means.
         case .failed?:
-            errors.taint()
-            return reachingNothing(reporting: nil, at: nameRange, passing: checked(arguments))
+            return reachingFailedMember(passing: checked(arguments))
         case .statics?,
             nil:
             let code = ErrorCode.noSuchMember(type: expressions.typeName(of: type), name: initializerName)
@@ -161,11 +160,9 @@ struct CallChecker {
                 in: range,
             )
 
-        // A member of the name whose declaration failed was reported there, and might have been the one the call
-        // means, so the call fails, tainting its body.
+        // A member of the name whose declaration failed might have been the one the call means.
         case .failed?:
-            errors.taint()
-            return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
+            return reachingFailedMember(passing: arguments)
 
         // The type's name calls its initializers.
         case .initializers?:
@@ -258,9 +255,11 @@ struct CallChecker {
             .count?,
             .pointee?:
             reachingNothing(reporting: .notAFunction(name: copy name), at: nameRange, passing: checked(arguments))
+        // An extension that failed may have meant to add the method, and was reported there.
+        case .failed?:
+            reachingFailedMember(passing: checked(arguments))
         // No code adds methods to such a type, so it has no member of the name.
         case .methods?,
-            .failed?,
             nil:
             missingMethodCall(
                 named: name,
@@ -291,11 +290,9 @@ struct CallChecker {
         case .methods(let candidates)?:
             return call(among: candidates, named: name, passing: arguments, in: range, receiver: receiver)
 
-        // A member of the name whose declaration failed was reported there, and might have been the one the call
-        // means, so the call fails, tainting its body.
+        // A member of the name whose declaration failed might have been the one the call means.
         case .failed?:
-            errors.taint()
-            return reachingNothing(reporting: nil, at: nameRange, passing: arguments)
+            return reachingFailedMember(passing: arguments)
 
         // A property gives a value, which can't be called. A struct's are its fields.
         case .field?,
@@ -613,6 +610,15 @@ struct CallChecker {
         }
 
         // No parameter takes the arguments, so they settle for their own errors.
+        reportErrors(of: arguments)
+        return nil
+    }
+
+    /// Checks a call that may mean a member whose declaration failed, which was reported there: reports only the errors
+    /// of each of `arguments`, and returns nil.
+    private func reachingFailedMember(passing arguments: borrowing [CallArgument]) -> CheckedExpr? {
+        // The call fails with no error of its own, so its body is marked as one that has failed.
+        errors.taint()
         reportErrors(of: arguments)
         return nil
     }

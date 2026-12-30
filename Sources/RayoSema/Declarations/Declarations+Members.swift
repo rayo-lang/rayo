@@ -8,11 +8,12 @@ extension Declarations {
         of type: consuming RayoType,
         for use: borrowing NameUse,
     ) -> InstanceMember? {
-        switch type {
+        // Find the member that the type has.
+        let found: InstanceMember? = switch type {
         case .named(.structure(let id)):
             declaredMember(named: name, of: id, for: use)
         case .scalar:
-            members[type]?.methods(named: name)
+            methods(named: name, of: type)
         case .array(let count, _):
             copy name == "count" ? .count(count) : nil
         case .pointer(let pointee):
@@ -20,12 +21,23 @@ extension Declarations {
         case .void:
             nil
         }
+
+        // Where it has none, an extension of no known type may have meant to add it.
+        return found ?? (mayHaveFailedInAnyType(name) ? .failed : nil)
+    }
+
+    /// The methods called `name` that `type` is declared with, or a declaration of the name that failed, which may be
+    /// one in an extension of no known type.
+    private func methods(named name: borrowing String, of type: borrowing RayoType) -> InstanceMember? {
+        mayHaveFailedInAnyType(name) ? .failed : members[copy type]?.methods(named: name)
     }
 
     /// What `name` finds among the members of `type` itself, or nil where it has none of the name. A type's
-    /// initializers are its members called `init`.
+    /// initializers are its members called `init`. One of the name in an extension of no known type may be the type's.
     func typeMember(named name: borrowing String, of type: borrowing RayoType) -> TypeMember? {
-        if copy name == TypeMember.initializerName {
+        if mayHaveFailedInAnyType(name) {
+            .failed
+        } else if copy name == TypeMember.initializerName {
             members[copy type, default: DeclaredMembers()].initializers(beside: givenInitializers(of: type))
         } else {
             members[copy type]?.statics(named: name)
@@ -55,7 +67,7 @@ extension Declarations {
         for use: borrowing NameUse,
     ) -> InstanceMember? {
         // Look among the kind that the use prefers first.
-        let methods = members[.named(.structure(copy id))]?.methods(named: name)
+        let methods = methods(named: name, of: .named(.structure(copy id)))
         if copy use == .call, let methods {
             return methods
         }

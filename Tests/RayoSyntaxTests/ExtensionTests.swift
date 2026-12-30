@@ -87,11 +87,25 @@ struct `An 'extension'` {
         // The tree keeps that an extension failed there.
         #expect(diagnostics.map(\.description) == [error])
         #expect(file.declarations.map(\.name) == [nil, "g"])
-        guard case .failed(let failed)? = file.declarations.first?.kind else {
+        guard case .failedExtension? = file.declarations.first?.kind else {
             Issue.record("the extension parsed")
             return
         }
-        #expect(failed.kind == .extension)
+    }
+
+    @Test(arguments: [
+        ("extension S: {\nBODY\n}", "S"), ("extension S<Int> {\nBODY\n}", "S"), ("extension S {\nBODY\n} 1", "S"),
+        ("extension {\nBODY\n}", nil), ("extension: S {\nBODY\n}", nil),
+    ] as [(String, String?)])
+    func `that fails keeps the type it names and the members it holds`(source: String, type: String?) throws {
+        let body = "func f() {}\nfunc g(x) {}\ninit() {}"
+        let file = parseSource(source.replacing("BODY", with: body)).file
+        guard case .failedExtension(let failed)? = file.declarations.first?.kind else {
+            Issue.record("the extension parsed")
+            return
+        }
+        #expect(failed.type?.spelling == type)
+        #expect(failed.members.map(\.name) == ["f", "g", nil])
     }
 
     @Test func `reports the errors in its body, also after a header that failed`() {

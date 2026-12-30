@@ -56,7 +56,7 @@ extension Parser {
                 members: consume members,
             )
         } catch {
-            throw DeclarationFailure(declaration: FailedDecl(identifier: name, kind: .type))
+            throw DeclarationFailure(declaration: .failed(FailedDecl(identifier: name, kind: .type)))
         }
     }
 

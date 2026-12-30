@@ -11,3 +11,11 @@ public struct ExtensionDecl: Sendable {
     /// Declarations in the extension's body, in source order.
     public let members: [Declaration]
 }
+
+/// An `extension` declaration that failed to parse, whose syntax error was reported.
+public struct FailedExtension: Sendable {
+    /// The type that the extension names, or nil where the parser couldn't read it.
+    public let type: TypeExpr?
+    /// The declarations that the parser could read in the extension's body, in source order.
+    public let members: [Declaration]
+}

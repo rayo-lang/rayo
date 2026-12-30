@@ -23,7 +23,7 @@ struct NamedTypes {
     mutating func declareRefused(in extensions: borrowing [Extension]) {
         for added in copy extensions {
             if let type = added.type {
-                names.declareRefused(among: added.declaration.members, inBodyOf: type)
+                names.declareRefused(among: added.members, inBodyOf: type)
             }
         }
     }

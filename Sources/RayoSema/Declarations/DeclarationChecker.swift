@@ -67,15 +67,16 @@ struct DeclarationChecker: ~Copyable {
 
         // A function that failed is declared before any other, so every use of its name finds it.
         declareFailedFunctions()
-        declareFailedMembers(of: types.extensions.unresolved)
+        declareFailedMembers(of: types.extensions.failed)
 
         // Declare the functions, the initializers and cases of the types first. An extension adds to what its type
         // declares, wherever the source writes the two.
         declarePrimaryInitializers(of: types.ids, in: types.types.table)
         declareFunctions(withTypeIDs: types.ids)
         for added in types.extensions.kept {
-            declareMembers(added.declaration.members, in: .extension(of: added.type))
+            declareMembers(added.members, in: .extension(of: added.type))
         }
+        declareFailedMembers(of: types.extensions.kept.filter { $0.type == nil })
     }
 
     /// The declaration of each struct and enum among `declarations`, whose IDs `ids` gives in the same order.
@@ -116,20 +117,16 @@ struct DeclarationChecker: ~Copyable {
         }
     }
 
-    /// Declares the names of the members of each of `extensions`, which are those of a `static if` that failed.
+    /// Declares the names of the members of each of `extensions`, each of which failed, or names no type that takes
+    /// members, so that the uses of a member report nothing more.
     private mutating func declareFailedMembers(of extensions: borrowing [Extension]) {
         for added in copy extensions {
-            // One that names no type adds to none.
-            guard let type = added.type else {
-                continue
-            }
-
-            // Declare the name of each member. An initializer goes by its keyword.
-            for member in added.declaration.members {
-                if case .initializer = member.kind {
-                    declarations.declareFailedMember(named: TypeMember.initializerName, of: type)
-                } else if let name = member.name {
+            for name in added.members.compactMap(\.memberName) {
+                // Without a type, the member might be of any.
+                if let type = added.type {
                     declarations.declareFailedMember(named: name, of: type)
+                } else {
+                    declarations.declareFailedMemberOfUnknownType(named: name)
                 }
             }
         }
@@ -238,7 +235,8 @@ struct DeclarationChecker: ~Copyable {
                 errors.report(.deinitOutsideType, at: deinitializer.keyword)
             // An extension's members are declared once those in the types' bodies are.
             case .extension,
-                .failed:
+                .failed,
+                .failedExtension:
                 continue
             }
         }
@@ -284,9 +282,11 @@ struct DeclarationChecker: ~Copyable {
                 .enumeration:
                 refuseMember(member, of: type)
 
-            // Nor can an extension, which has no name to declare.
+            // Nor can an extension, which has no name to declare. One that failed to parse was reported there.
             case .extension(let parsed):
                 errors.report(.unsupportedMember, at: parsed.keyword)
+            case .failedExtension:
+                continue
 
             // A member that failed to parse was reported there, and only its name is declared.
             case .failed(let failed):
@@ -387,7 +387,8 @@ struct DeclarationChecker: ~Copyable {
             .initializer,
             .deinitializer,
             .extension,
-            .failed:
+            .failed,
+            .failedExtension:
             []
         }
         return notes(pointingTo: parts.first { [name = copy name] in $0.text == name }?.location)
@@ -806,5 +807,20 @@ struct DeclarationChecker: ~Copyable {
             return .tooLargeForStack(type)
         }
         return .type(type)
+    }
+}
+
+private extension Declaration {
+    /// The name that a use reaches the member by, also one that failed to parse, or nil where it has none. An
+    /// initializer goes by its keyword.
+    var memberName: String? {
+        switch kind {
+        case .initializer:
+            TypeMember.initializerName
+        case .failed(let failed) where failed.kind == .initializer:
+            TypeMember.initializerName
+        default:
+            name
+        }
     }
 }

@@ -94,7 +94,8 @@ struct TopLevelDeclarations {
             .deinitializer,
             .structure,
             .enumeration,
-            .extension:
+            .extension,
+            .failedExtension:
             return false
         }
     }

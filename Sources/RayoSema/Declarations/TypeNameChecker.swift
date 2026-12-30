@@ -118,7 +118,8 @@ private extension TypeID {
                 .initializer,
                 .deinitializer,
                 .extension,
-                .failed:
+                .failed,
+                .failedExtension:
                 return nil
             }
         }

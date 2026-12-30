@@ -17,7 +17,8 @@ public struct Declaration: SyntaxNode {
         case .function,
             .initializer,
             .deinitializer,
-            .failed:
+            .failed,
+            .failedExtension:
             []
         }
     }
@@ -31,7 +32,8 @@ public struct Declaration: SyntaxNode {
             function.identifier
         case .initializer,
             .deinitializer,
-            .extension:
+            .extension,
+            .failedExtension:
             nil
         case .structure(let structure):
             structure.identifier
@@ -48,7 +50,8 @@ public struct Declaration: SyntaxNode {
         case .function,
             .initializer,
             .deinitializer,
-            .extension:
+            .extension,
+            .failedExtension:
             false
         case .structure,
             .enumeration:
@@ -70,6 +73,8 @@ public enum DeclarationKind: Sendable {
 
     /// A declaration that failed to parse, which keeps its name and what it would have declared.
     case failed(FailedDecl)
+    /// An extension that failed to parse, which keeps the type and the members that the parser could read.
+    case failedExtension(FailedExtension)
 }
 
 /// A declaration whose name the parser could read.

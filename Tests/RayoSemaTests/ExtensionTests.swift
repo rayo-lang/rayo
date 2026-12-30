@@ -111,6 +111,64 @@ struct `An 'extension'` {
     }
 }
 
+struct `An 'extension' that fails` {
+    /// The members that each extension of these tests adds, which a body, a call and the type's own body use.
+    private static let members = """
+        func percent(_ n: Int) -> Int { n }
+        static func cap() -> Int { 1 }
+        init(flag b: Bool) { self = 1 }
+        """
+    private static let uses = "let x = 2\nprint(x.percent(5))\nprint(Int.cap())\nprint(Int(flag: true))"
+
+    @Test(arguments: [
+        ("extension Itn {", "1:11: error[E0205]: 'Itn' isn't a type"),
+        ("extension (Int) {", "1:12: error[E0108]: expected ')' after '(', found 'Int'"),
+        ("extension: Int {", "1:10: error[E0109]: expected a type, found ':'"),
+        ("extension {", "1:11: error[E0109]: expected a type, found '{'"),
+        ("extension Int: {", "1:16: error[E0109]: expected a type, found '{'"),
+        ("extension Int, UInt {", "1:14: error[E0110]: expected '{' to begin a block, found ','"),
+        ("extension Int<Int> {", "1:14: error[E0110]: expected '{' to begin a block, found '<'"),
+        ("extension *Int {", "1:11: error[E0466]: an extension of *Int isn't supported yet"),
+    ])
+    func `gives one error, whatever uses its members`(header: String, error: String) {
+        #expect(errorLines("\(header)\n\(Self.members)\n}", main: Self.uses) == [error])
+    }
+
+    @Test func `gives one error where something follows its body, whatever uses its members`() {
+        #expect(errorLines("extension Int {\n\(Self.members)\n} 1", main: Self.uses).count == 1)
+    }
+
+    @Test(arguments: ["let a = [1, 2]\nprint(a.sum())", "var h = Hero(hp: 1, id: 2)\nprint(h.sum())"])
+    func `leaves the uses of its members on a value of any type with no error`(use: String) {
+        #expect(errorLines("extension [2 of Int] { func sum() -> Int { 1 } }", main: use) == [
+            "1:11: error[E0466]: an extension of [2 of Int] isn't supported yet",
+        ])
+    }
+
+    @Test func `leaves the bare uses of its members in the type's own body with no error`() {
+        let source = """
+            extension Piar {
+                func both() -> Int { 1 }
+                static func one() -> Int { 1 }
+            }
+            struct Pair(let a: Int) {
+                func twice() -> Int { both() + self.both() + one() }
+                static func f() { _ = one() }
+            }
+            """
+        #expect(errorLines(source) == ["1:11: error[E0205]: 'Piar' isn't a type"])
+    }
+
+    @Test func `leaves a use of any other name with its error, and a field with its value`() {
+        let main = "let h = Hero(hp: 1, id: 2)\nprint(h.hp)\nh.lost()\nHero.lost()"
+        #expect(errorLines("extension Itn { func hp() {} }", main: main) == [
+            "1:11: error[E0205]: 'Itn' isn't a type",
+            "9:3: error[E0270]: Hero has no member 'lost'",
+            "10:6: error[E0270]: Hero has no member 'lost'",
+        ])
+    }
+}
+
 struct `A member of an 'extension'` {
     /// What checking reports of a declaration that no body holds.
     private static let unsupported =
