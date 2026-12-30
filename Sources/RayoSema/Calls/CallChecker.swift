@@ -828,8 +828,7 @@ struct CallChecker {
 
         // Pick the one candidate that the arguments' labels and values fit.
         let labels = arguments.map(\.label)
-        let paired = (copy candidates).compactMap { PairedCandidate($0, passing: labels, values) }
-        let fitting = fitting(paired)
+        let fitting = fitting(candidates, passing: labels, values)
         let (remaining, takeWrittenReferences) = remaining(of: fitting, passing: values)
 
         // No candidate fits, which is reported with the arguments' types.
@@ -925,16 +924,28 @@ struct CallChecker {
         among fitting: borrowing [PairedCandidate],
     ) -> [Expectation] {
         chosen.pairs.indices.compactMap { index in
-            let isBorrowedByOverload = fitting.contains { $0.pairs[index].parameter.convention == .borrowed }
-            return chosen.pairs[index].parameter.expectation(calledAs: name, isBorrowedByOverload: isBorrowedByOverload)
+            let isBorrowedByOverload = fitting.contains { $0.pairs.parameter(at: index).convention == .borrowed }
+            let parameter = chosen.pairs.parameter(at: index)
+            return parameter.expectation(calledAs: name, isBorrowedByOverload: isBorrowedByOverload)
         }
     }
 
-    /// The ones of `candidates` whose parameter types the call's arguments fit.
-    private func fitting(_ candidates: borrowing [PairedCandidate]) -> [PairedCandidate] {
-        // Keep the candidates that the typed arguments fit, so that an untyped argument is offered only the parameters
-        // of those they leave.
-        let typedFit = (copy candidates).filter { $0.fitsTypes(in: declarations, where: { $0.type != nil }) }
+    /// The candidates whose labels a call passing `labels` and `values` matches, in order, and whose parameter types
+    /// the values fit, each with the values beside its parameters.
+    private func fitting(
+        _ candidates: borrowing [Signature],
+        passing labels: borrowing [String?],
+        _ values: borrowing [CheckedValue],
+    ) -> [PairedCandidate] {
+        // Keep the candidates that the labels and the typed arguments fit, so that an untyped argument is offered only
+        // the parameters of those they leave.
+        var typedFit: [PairedCandidate] = []
+        for index in candidates.indices {
+            if let candidate = PairedCandidate(candidates[index], passing: labels, copy values),
+               candidate.fitsTypes(in: declarations, where: { $0.type != nil }) {
+                typedFit.append(candidate)
+            }
+        }
 
         // Each untyped argument takes each remaining candidate's parameter type, and a candidate it doesn't fit drops
         // out.
@@ -974,7 +985,7 @@ struct CallChecker {
     ) -> [Bool] {
         values.indices.map { index in
             // Where every candidate takes the value the same way, it counts as they take it.
-            let conventions = Set(candidates.map { $0.pairs[index].parameter.convention })
+            let conventions = Set(candidates.map { $0.pairs.parameter(at: index).convention })
             if conventions.count == 1 {
                 return conventions.first == .borrowed
             }

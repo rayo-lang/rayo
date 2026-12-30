@@ -3,32 +3,36 @@ import RayoCheckedModule
 /// A function that a call may reach, with each of the call's arguments beside the parameter that takes it. Every rule
 /// that tells the candidates of a call apart reads these pairs.
 struct PairedCandidate {
-    /// An argument of the call, and the parameter of the function that takes it.
-    typealias Pair = (parameter: Parameter, value: CheckedValue)
-
     let signature: Signature
-    /// The pairs, in the order the call passes the arguments.
-    let pairs: [Pair]
+    let pairs: ArgumentPairs<CheckedValue>
 
     /// Pairs the arguments whose labels are `labels` and whose values are `values` with the parameters of `signature`,
     /// or gives nil where the function takes no arguments with these labels, in this order.
     init?(_ signature: consuming Signature, passing labels: borrowing [String?], _ values: consuming [CheckedValue]) {
-        guard let pairs = signature.pairing(values), pairs.map(\.parameter.label) == copy labels else {
+        // Pair as many arguments as the function has parameters.
+        guard let pairs = signature.pairing(values) else {
             return nil
         }
-        self.pairs = pairs.map { (parameter: $0.parameter, value: $0.argument) }
+
+        // Compare each argument's label with its parameter's.
+        for index in pairs.indices where pairs.parameter(at: index).label != labels[index] {
+            return nil
+        }
+
+        // Keep the pairs of a function that takes the labels.
+        self.pairs = pairs
         self.signature = signature
     }
 
     /// Whether a borrowing parameter takes each argument written as a `&`, or with a branch written so.
     var takesReferences: Bool {
-        pairs.allSatisfy { $0.parameter.convention == .borrowed || !$0.value.mayLendPlace }
+        pairs.allSatisfy { $0.parameter.convention == .borrowed || !$0.argument.mayLendPlace }
     }
 
     /// Whether each argument written as a `mutable` goes to a parameter that borrows its argument for change, and
     /// each other argument to one that doesn't.
     var takesMutableLends: Bool {
-        pairs.allSatisfy { ($0.parameter.convention == .mutable) == $0.value.lendsForChange }
+        pairs.allSatisfy { ($0.parameter.convention == .mutable) == $0.argument.lendsForChange }
     }
 
     /// Whether each argument that waits for a type goes to a parameter of the type it settles to where its position
@@ -48,8 +52,7 @@ struct PairedCandidate {
     /// type. A parameter whose type isn't known takes any type.
     func takesUnconverted(areReferences: borrowing [Bool]) -> Bool {
         // Compare how each parameter takes its argument with what the argument counts as.
-        let areBorrowed = pairs.map { $0.parameter.convention == .borrowed }
-        guard areBorrowed == copy areReferences else {
+        for index in pairs.indices where (pairs.parameter(at: index).convention == .borrowed) != areReferences[index] {
             return false
         }
 
@@ -69,8 +72,9 @@ struct PairedCandidate {
         in declarations: borrowing Declarations,
         where isConsidered: borrowing (CheckedValue) -> Bool = { _ in true },
     ) -> Bool {
-        for (parameter, value) in pairs where isConsidered(value) {
-            if let type = parameter.type, !fits(value, type, in: declarations) {
+        for index in pairs.indices {
+            let value = pairs.argument(at: index)
+            if isConsidered(value), let type = pairs.parameter(at: index).type, !fits(value, type, in: declarations) {
                 return false
             }
         }

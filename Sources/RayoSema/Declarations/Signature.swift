@@ -79,11 +79,8 @@ struct Signature: CustomStringConvertible {
 
     /// `arguments`, which a call passes in order, each beside the parameter that takes it, or nil where the call passes
     /// too few or too many.
-    func pairing<Argument>(_ arguments: [Argument]) -> [(parameter: Parameter, argument: Argument)]? {
-        guard arguments.count == parameters.count else {
-            return nil
-        }
-        return zip(parameters, arguments).map { (parameter: $0, argument: $1) }
+    func pairing<Argument>(_ arguments: consuming [Argument]) -> ArgumentPairs<Argument>? {
+        ArgumentPairs(arguments, with: parameters)
     }
 }
 

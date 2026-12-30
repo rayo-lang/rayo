@@ -19,7 +19,7 @@ enum CallTarget {
         to signature: borrowing Signature,
     ) -> CheckedExprKind {
         // Pass each argument as its parameter takes it.
-        guard let pairs = signature.pairing(arguments) else {
+        guard let pairs = signature.pairing(copy arguments) else {
             preconditionFailure("a checked call passes one argument for each parameter")
         }
         let passed = pairs.map { CheckedArgument(passing: $0.argument, as: $0.parameter.convention) }
