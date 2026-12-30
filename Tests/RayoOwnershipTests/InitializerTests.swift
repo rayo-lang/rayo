@@ -124,7 +124,10 @@ struct `The 'self' of a number type's 'init', which an extension adds` {
         ("self = 1\nself = 2", ["3:1: \(twice)"]),
         ("if n { self = 1 }\nself = 2", ["3:1: \(maybeTwice)"]),
         ("while n { self = 1\nif isZero() { return } }\nself = 2", ["2:11: \(maybeTwice)", "4:1: \(maybeTwice)"]),
+        ("self += 1\nself = 2", ["2:1: \(missing)"]),
+        ("if n { self = 1 }\nself += 2", ["3:1: \(maybeMissing)"]),
         ("if n { self = 1 } else { self = 2 }\n_ = isZero()", []),
+        ("self = if n { 1 } else { 0 }\nself += 2", []),
     ])
     func `is assigned exactly once on each path, before any use of it`(body: String, expected: [String]) throws {
         let source = """
