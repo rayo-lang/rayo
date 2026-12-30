@@ -11,17 +11,26 @@ public enum FunctionOwner: Equatable, Sendable {
     /// The type's `deinit`, which takes the value being destroyed as its only argument, `self`.
     case deinitializer(of: StructID)
 
-    /// `name`, a function's own, after the name of the type that declares it where one does, such as `Enemy.boss`.
-    public func qualifying(_ name: borrowing String) -> String {
+    /// The type that the function is a member of, or nil for a module's function.
+    public var type: RayoType? {
         switch self {
         case .module:
-            copy name
+            nil
         case .staticFunction(let type),
             .method(let type),
             .initializer(let type):
-            "\(type).\(name)"
+            type
         case .deinitializer(let id):
-            "\(id.name).\(name)"
+            .named(.structure(id))
+        }
+    }
+
+    /// `name`, a function's own, after the name of the type that declares it where one does, such as `Enemy.boss`.
+    public func qualifying(_ name: borrowing String) -> String {
+        if let type {
+            "\(type).\(name)"
+        } else {
+            copy name
         }
     }
 }

@@ -37,8 +37,23 @@ public struct FunctionDeclaration: Equatable, Sendable {
         }
     }
 
-    /// The name used in checked and IR output to distinguish functions across modules and types.
+    /// The module of the type that the function is a member of, where that isn't the function's own module, as an
+    /// extension's member may have it.
+    public var extendedModule: ModuleName? {
+        guard let declaring = owner.type?.module, declaring != module else {
+            return nil
+        }
+        return declaring
+    }
+
+    /// The name used in checked and IR output to distinguish functions across modules and types, such as
+    /// `main.Enemy.boss(_: Int)`. A member that another module adds to a type names the type's module too, as
+    /// `main.std.Int.doubled(self: &Int)` does.
     public var qualifiedName: String {
+        // Name the type's module where it isn't the function's.
+        let name = extendedModule?.qualifying(name) ?? name
+
+        // Mark a static function whose first label could be taken for a receiver's.
         if case .staticFunction = owner {
             return module.qualifying(name, staticFirstLabel: parameters.first?.label)
         }

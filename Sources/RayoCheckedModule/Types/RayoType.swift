@@ -40,6 +40,19 @@ public indirect enum RayoType: Hashable, Sendable, CustomStringConvertible {
         }
     }
 
+    /// The module that declares the type. The language's own types are std's.
+    public var module: ModuleName {
+        switch self {
+        case .named(let id):
+            id.module
+        case .scalar,
+            .void,
+            .array,
+            .pointer:
+            .std
+        }
+    }
+
     /// Whether the type is an integer type.
     public var isInteger: Bool {
         if case .scalar(let scalar) = self {

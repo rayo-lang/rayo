@@ -51,15 +51,35 @@ struct Demangler {
             return position == end ? ModuleName(owner.module).qualifying("\(type).\(name)") : nil
         }
 
-        // An initializer has parameters and no name, and any other function in a type's body has both.
+        // Any other function is declared by the type's module, or by one that adds it to the type.
+        guard let (module, typeName) = declaringModule(of: type, in: owner.module) else {
+            return nil
+        }
+
+        // An initializer has parameters and no name, and any other function that is a type's member has both.
         if skip(Mangler.initializerCode) {
-            return signature(of: "\(type).\(Mangler.initializerName)", in: owner.module, isStatic: false)
+            return signature(of: "\(typeName).\(Mangler.initializerName)", in: module, isStatic: false)
         }
         let isStatic = skip("S")
         guard isStatic || skip("M") else {
             return nil
         }
-        return namedFunction(after: "\(type).", in: owner.module, isStatic: isStatic)
+        return namedFunction(after: "\(typeName).", in: module, isStatic: isStatic)
+    }
+
+    /// Reads the module that adds a function to `type`, a type of `typeModule`, where the symbol names one. Gives the
+    /// module that declares the function, and the type as the function's qualified name writes it after that module:
+    /// with its own module where another one adds to it.
+    private mutating func declaringModule(
+        of type: borrowing String,
+        in typeModule: borrowing String,
+    ) -> (module: String, typeName: String)? {
+        guard skip(Mangler.extendingModuleCode) else {
+            return (copy typeModule, copy type)
+        }
+        return module().map { [typeModule = copy typeModule, type = copy type] in
+            ($0, ModuleName(typeModule).qualifying(type))
+        }
     }
 
     /// Reads the function's name and then its parameters, and gives the qualified name of the function of `module`,
