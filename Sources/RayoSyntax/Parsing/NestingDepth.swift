@@ -3,7 +3,7 @@
 public enum NestingKind {
     /// Expressions and blocks share a counter. It goes on into the body that gives a called function its result type.
     case expression
-    /// Struct and enum bodies share a counter.
+    /// The bodies of structs, enums and extensions share a counter.
     case typeBody
     /// Each array and each pointer in a type adds one level, whether the type is written or inferred.
     case type

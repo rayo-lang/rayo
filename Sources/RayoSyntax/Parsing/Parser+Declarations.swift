@@ -456,9 +456,10 @@ extension Parser {
         }
     }
 
-    /// `(':' conformance (',' conformance)*)?`: the protocols that a type's header lists, none where it has no `:`.
+    /// `(':' conformance (',' conformance)*)?`: the protocols that the header of a type or an extension lists,
+    /// none where it has no `:`.
     mutating func parseConformances() throws(ParseFailure) -> [Conformance] {
-        // The `:` comes after a struct's fields, or after an enum's name.
+        // The `:` comes after a struct's fields, an enum's name, or the type that an extension names.
         guard consume(.colon) else {
             return []
         }

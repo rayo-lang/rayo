@@ -15,6 +15,14 @@ private func parsed(_ source: String) -> (extensions: [ExtensionDecl], names: [S
     return (extensions, file.declarations.map(\.name), diagnostics.map(\.description))
 }
 
+/// Where parsing reports each error in `source`, and the error's code.
+private func reported(_ source: String) -> [String] {
+    parseSource(source).diagnostics.map { diagnostic in
+        let start = diagnostic.range.map { "\($0.start.line):\($0.start.column)" } ?? "nowhere"
+        return "\(start) \(diagnostic.code.identifier)"
+    }
+}
+
 struct `An 'extension'` {
     @Test func `names a type, and holds the members that a type's body holds`() throws {
         let (extensions, names, errors) = parsed("""
@@ -86,6 +94,11 @@ struct `An 'extension'` {
         #expect(failed.kind == .extension)
     }
 
+    @Test func `reports the errors in its body, also after a header that failed`() {
+        let source = "extension S: where Self: Copyable {\n    func f() { 1 + }\n}"
+        #expect(reported(source) == ["1:14 E0109", "2:20 E0115"])
+    }
+
     @Test func `begins the next declaration after one that no keyword begins`() {
         let (extensions, _, errors) = parsed("let id = 1\nextension S {}")
         #expect(errors == [
@@ -95,9 +108,15 @@ struct `An 'extension'` {
         #expect(extensions.count == 1)
     }
 
-    @Test func `begins a declaration at the start of a line, where a bracket before it is never closed`() {
-        let (_, _, errors) = parsed("struct S(let a: Int,\nextension S { func f() {} }\nfunc g() {}")
-        #expect(errors.count == 1)
+    @Test(arguments: [
+        ("struct S(let a: Int\nextension S {}\n)", ["1:20 E0125", "3:1 E0104"]),
+        ("struct S(let a: Int,\nextension S: P { func f() {} }\nfunc g() {}", ["1:21 E0123"]),
+    ])
+    func `begins a declaration at the start of a line, where a bracket before it is never closed`(
+        source: String,
+        expected: [String],
+    ) {
+        #expect(reported(source) == expected)
     }
 
     @Test func `is still a member's name after a '.'`() {
