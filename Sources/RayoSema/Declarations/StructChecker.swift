@@ -370,15 +370,11 @@ struct StructChecker {
         var containsItself = Array(repeating: false, count: types.count)
         var holdsTooDeep = Array(repeating: false, count: types.count)
         let held = types.map(heldTypes)
-        for group in ContainmentSearch.groups(of: held) {
-            // Types that share a group contain one another, and a type alone in its group contains itself only where
-            // it holds itself.
-            let isCycle = group.count > 1 || group.contains { held[$0].contains($0) }
-
+        for group in CycleSearch.groups(of: held) {
             // Each type of another group that one of these holds was judged with its own group, which came before.
-            for type in group {
-                containsItself[type] = isCycle
-                hasFailed[type] = hasFailed[type] || isCycle || held[type].contains { hasFailed[$0] }
+            for type in group.members {
+                containsItself[type] = group.isCycle
+                hasFailed[type] = hasFailed[type] || group.isCycle || held[type].contains { hasFailed[$0] }
 
                 // A type that holds one that failed isn't measured, so only the first past the limit is reported.
                 if !hasFailed[type] {
