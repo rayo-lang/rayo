@@ -48,7 +48,8 @@ struct SubjectHolder {
             .var,
             .ownedPart,
             .parameter,
-            .deinitSelf:
+            .deinitSelf,
+            .initSelf:
             .move
         }
 

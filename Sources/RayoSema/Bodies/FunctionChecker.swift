@@ -22,13 +22,30 @@ struct FunctionChecker {
     /// Checks every function of the module, and gives each in the order of its ID: its declaration, nil where it
     /// failed, and its body, nil where it has none or it is tainted.
     func checkedFunctions() -> [(declaration: FunctionDeclaration?, body: CheckedBody?)] {
-        module.functionIDs.map { id in
+        // Check each function on its own.
+        let functions: [(declaration: FunctionDeclaration?, body: CheckedBody?)] = module.functionIDs.map { id in
             // Check every body, also that of a function whose declaration failed, for the errors in it.
             let check = body(of: id)
 
             // No later stage could use the body of a function whose declaration failed.
             let declaration = declaration(of: id)
             return (declaration, declaration == nil ? nil : check.body)
+        }
+
+        // Then follow the calls between initializers.
+        reportEndlessInitializers(among: functions.map(\.body))
+        return functions
+    }
+
+    /// Reports the initializers that only ever call each other, among the module's functions, whose bodies are `bodies`
+    /// in the order of their IDs.
+    private func reportEndlessInitializers(among bodies: borrowing [CheckedBody?]) {
+        let written = zip(module.functionIDs, copy bodies).compactMap { id, body in body.map { (id: id, body: $0) } }
+        for id in DelegationChecker(of: written).endless {
+            guard let body = module[id].kind.writtenBody else {
+                preconditionFailure("only an initializer that the source writes calls 'self.init'")
+            }
+            errors.report(.endlessDelegation(signature: "\(module[id].signature)"), at: body.nameRange)
         }
     }
 
@@ -174,11 +191,11 @@ struct FunctionChecker {
 
         // Check an implicit return against the function's result type.
         let block = written.block
-        if signature.result.type != .void, let value = block.implicitReturn(following: body.reachability) {
+        if signature.returned.type != .void, let value = block.implicitReturn(following: body.reachability) {
             let returned = body.returned(value).flatMap {
                 fittingWhereGivenByBody($0, of: signature, reporting: errors)
             }
-            let statements = body.receiverUse + body.statements(returning: returned)
+            let statements = body.opening + body.statements(returning: returned)
             return BodyCheck(
                 result: bodyResult(of: signature, returning: returned),
                 body: finished(body, of: statements, reporting: errors),
@@ -186,7 +203,7 @@ struct FunctionChecker {
         }
 
         // Any other body is checked statement by statement, and a missing `return` on a path to its end is reported.
-        let statements = body.receiverUse + body.check(block)
+        let statements = body.checkBody(block)
         reportMissingReturn(from: block, as: signature, following: body.reachability, reporting: errors)
         return BodyCheck(
             result: signature.result.type,
@@ -246,9 +263,9 @@ struct FunctionChecker {
         following reachability: borrowing Reachability,
         reporting errors: borrowing BodyErrors,
     ) {
-        // A function that returns Void, or whose result type failed and was reported, needs no `return`; nor does a
-        // body that can't run to its end.
-        guard let result = signature.result.type, result != .void,
+        // A function that returns Void, or whose result type failed and was reported, needs no `return`; nor does an
+        // initializer, or a body that can't run to its end.
+        guard let result = signature.returned.type, result != .void,
               reachability.canComplete(block) else {
             return
         }

@@ -46,8 +46,9 @@ enum InitializationChecker {
                 in: accesses,
                 use: { findings.append(.use($0, at: $1, missing: $2)) },
                 store: { destination, held in
-                    // Most stores are to a local that holds no value yet, which no error reports, so they are left out.
-                    if held.isAssignedOnSomePath {
+                    // Most stores are to a local that holds no value yet, which no error reports, so they are left out,
+                    // unless the store needs the local to have been given one.
+                    if held.isAssignedOnSomePath || destination.requirement == .assigned {
                         findings.append(.store(destination, holding: held))
                     }
                 },
@@ -102,7 +103,7 @@ private struct FunctionErrors {
         let code = switch missing.kind {
         // The place itself, or a place that holds it, may hold no value, and the error names that place.
         case .placeOrHolder:
-            useError(naming: missingName, holding: missing.state)
+            useError(of: missing.place, naming: missingName, holding: missing.state)
         // A field inside the place may have been moved out of it, so the place can't be used whole.
         case .insidePlace:
             partlyMovedError(naming: name(of: place), movedField: missingName, holding: missing.state)
@@ -114,6 +115,24 @@ private struct FunctionErrors {
     }
 
     mutating func store(to destination: borrowing Destination, holding state: consuming PlaceState) {
+        // An initializer's `self` is made once on each path, and replaced only after.
+        switch destination.requirement {
+        case .unassigned:
+            if state.isAssignedOnSomePath {
+                let code: ErrorCode = state.isUnassignedOnSomePath ? .selfMaybeMadeTwice : .selfMadeTwice
+                stores.append(Diagnostic(code, at: destination.range))
+            }
+            return
+        case .assigned:
+            if state.isUnassignedOnSomePath {
+                let code: ErrorCode = state.isAssignedOnSomePath ? .selfMaybeNotMade : .selfNotMade
+                keep(Diagnostic(code, at: destination.range), for: Cause(place: destination.place, moves: []))
+            }
+            return
+        case .none:
+            break
+        }
+
         // Only a `let`, whether it owns its value or borrows it, is assigned at most once on each path.
         guard let local = places.namingLocal(of: destination.place), let name = local.name,
               local.kind == .let || local.kind == .refLet else {
@@ -143,10 +162,18 @@ private struct FunctionErrors {
         firstUses[cause] = diagnostic
     }
 
-    /// The error for a use of the place called `name` where it holds `state`, which leaves it without a value on some
+    /// The error for a use of `place`, called `name`, where it holds `state`, which leaves it without a value on some
     /// path.
-    private func useError(naming name: consuming String, holding state: consuming PlaceState) -> ErrorCode {
+    private func useError(
+        of place: borrowing Place,
+        naming name: consuming String,
+        holding state: consuming PlaceState,
+    ) -> ErrorCode {
         if state.moves.isEmpty {
+            // An initializer's `self` gets its value from `self.init`, and any other local from an assignment.
+            if places.namingLocal(of: place)?.kind == .initSelf {
+                return state.holdsValueOnSomePath ? .selfMaybeNotMade : .selfNotMade
+            }
             return state.holdsValueOnSomePath ? .usedMaybeUninitialized(name: name) : .usedUninitialized(name: name)
         }
         return state.isMovedOnEveryPath ? .usedAfterMove(name: name) : .usedAfterMaybeMove(name: name)

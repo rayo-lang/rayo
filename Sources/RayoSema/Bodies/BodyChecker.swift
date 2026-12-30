@@ -7,7 +7,7 @@ import RayoSyntax
 struct BodyChecker {
     private let expressions: ExpressionChecker
 
-    /// A checker of `body`, of the function that `signature` declares, with the function's `self` and its parameters as
+    /// A checker of `body`, of the function that `signature` declares, with the function's parameters and its `self` as
     /// its first locals, reporting what in them can't be declared to `errors`, the body's own. `functions` checks the
     /// bodies of the module's functions, for the calls in this one.
     init(
@@ -27,30 +27,82 @@ struct BodyChecker {
             errors: copy errors,
             names: names,
             reachability: Reachability(target: functions.module.target),
-            jumps: JumpTargets(result: signature.result),
+            jumps: JumpTargets(result: signature.returned),
             unsafeOperations: UnsafeOperations(),
             enclosingUnsafe: nil,
         )
         self.init(expressions: expressions)
 
-        // Declare the function's `self`, then the parameters, in the scope around the body's blocks.
-        if let owner = signature.namespace.owningStruct, let kind = signature.namespace.selfKind {
-            names.declareSelf(of: owner, as: kind, at: body.nameRange)
+        // Declare the function's `self` where it is a parameter, then the parameters that the source writes, in the
+        // scope around the body's blocks. An initializer's `self` is no parameter, and comes after them.
+        let isParameter = signature.namespace.receiver != nil
+        if isParameter {
+            declareSelf(of: signature.namespace, at: body.nameRange)
         }
         bindingChecker.declare(body.parameters, declaredAs: signature.parameters)
+        if !isParameter {
+            declareSelf(of: signature.namespace, at: body.nameRange)
+        }
     }
 
-    /// The statement that uses the `self` of a `consuming` method or a `deinit` as its body begins, which takes nothing
-    /// from it. The declaration says that the body ends the value, so one that never reads `self` still uses it. Any
-    /// other body has none.
-    var receiverUse: [CheckedStmt] {
+    /// Declares the `self` that a function of `namespace` has, where it has one, which the source names at `range`.
+    private func declareSelf(of namespace: borrowing FunctionNamespace, at range: consuming SourceLocation) {
+        if let owner = namespace.owningStruct, let kind = namespace.selfKind {
+            expressions.names.declareSelf(of: owner, as: kind, at: range)
+        }
+    }
+
+    /// Checks `block`, the function's whole body, with what its `self` needs around the statements that the source
+    /// writes.
+    func checkBody(_ block: borrowing Block) -> [CheckedStmt] {
+        opening + check(copy block) + closing(copy block)
+    }
+
+    /// The statement that the body begins with for its `self`, or none where it needs none.
+    var opening: [CheckedStmt] {
+        // Most functions have no `self`, or one that they only borrow.
         let names = expressions.names
-        guard let selfParameter = names.selfParameter, names[selfParameter].kind.parameterConvention == .owned else {
+        guard let selfLocal = names.selfParameter else {
             return []
         }
-        let local = names[selfParameter]
-        let place = CheckedPlace(root: .local(selfParameter, range: local.range))
+        let local = names[selfLocal]
+
+        // An initializer's `self` holds no value yet.
+        if local.kind == .initSelf {
+            return [.binding(selfLocal, at: local.range, nil)]
+        }
+
+        // The declaration of a `consuming` method or a `deinit` says that the body ends the value, so one that never
+        // reads `self` still uses it.
+        guard local.kind.parameterConvention == .owned else {
+            return []
+        }
+        let place = CheckedPlace(root: .local(selfLocal, range: local.range))
         return [.expression(CheckedExpr(kind: .place(place, .lend), type: local.type, range: local.range))]
+    }
+
+    /// The return of the value that an initializer makes, where a run reaches the end of `block`, its body. Any other
+    /// body has none.
+    private func closing(_ block: borrowing Block) -> [CheckedStmt] {
+        guard let made = madeSelf(returnedAt: block.closingBrace), reachability.canComplete(block) else {
+            return []
+        }
+        return [.returnStmt(made)]
+    }
+
+    /// The value that an initializer makes, which its `self` gives up where the body returns at `range`, or nil in any
+    /// other body.
+    private func madeSelf(returnedAt range: borrowing SourceLocation) -> CheckedExpr? {
+        guard isInInitializer, let (place, type) = expressions.names.selfPlace(at: range) else {
+            return nil
+        }
+        return CheckedExpr(kind: .place(place, .move), type: type, range: copy range)
+    }
+
+    /// Whether the body is an initializer's.
+    private var isInInitializer: Bool {
+        let names = expressions.names
+        return names.selfParameter.map { names[$0].kind == .initSelf } ?? false
     }
 
     /// A checker of statements whose expressions `expressions` checks.
@@ -126,7 +178,7 @@ struct BodyChecker {
     }
 
     /// Checks `statement`, giving a checked statement for each binding of a declaration, one or none for a `static if`,
-    /// and one for any other statement. Each is nil where it fails.
+    /// one or two for a `return`, and one for any other statement. Each is nil where it fails.
     private func check(_ statement: borrowing Stmt) -> [CheckedStmt?] {
         switch statement.kind {
         case .declaration(let kind, let bindings):
@@ -148,7 +200,7 @@ struct BodyChecker {
         case .continueStmt:
             return [isInsideLoop("continue", at: statement.location) ? .continueStmt : nil]
         case .returnStmt(let value?):
-            return [returned(value).map { .returnStmt($0) }]
+            return checkReturn(of: value, at: statement.location)
         case .returnStmt(nil):
             return [checkEmptyReturn(at: statement.location)]
         // A statement that failed to parse was reported there, and leaves the body tainted. The names it binds are
@@ -167,6 +219,11 @@ struct BodyChecker {
         // An `if` runs one of its branches.
         if case .if(let ifExpr) = expr.kind {
             return checkIf(ifExpr, in: expr.location)
+        }
+
+        // In an initializer, `self.init(…)` makes the value.
+        if case .call(let callee, let arguments) = expr.kind, callee.namesInitializerOfSelf, isInInitializer {
+            return checkMakingSelf(by: callee, passing: arguments, in: expr.location)
         }
 
         // An `unsafe` block runs its statements where it stands, in a scope of their own.
@@ -188,6 +245,27 @@ struct BodyChecker {
 
         // Any other expression gives a value that no code uses.
         return checkUnused(copy expr).map { .expression($0) }
+    }
+
+    /// Checks `self.init(arguments)`, the statement at `range`, whose callee is `callee`: a call of another of the
+    /// struct's initializers, whose value `self` takes.
+    private func checkMakingSelf(
+        by callee: borrowing Expr,
+        passing arguments: borrowing [Argument],
+        in range: borrowing SourceLocation,
+    ) -> CheckedStmt? {
+        // The struct's initializers are the call's candidates.
+        guard let (place, type) = expressions.names.selfPlace(at: callee.location) else {
+            preconditionFailure("an initializer has a 'self'")
+        }
+        let made = CallChecker(expressions: expressions).typeCall(
+            of: type,
+            named: "self.init",
+            at: callee.location,
+            passing: arguments,
+            in: range,
+        )
+        return made.map { .makeSelf(place, $0) }
     }
 
     /// Checks `ifExpr`, the `if` that `range` covers, as a statement, whose branches give no value.
@@ -233,11 +311,25 @@ struct BodyChecker {
         BodyChecker(expressions: expressions.insideLoop).check(body)
     }
 
-    /// Checks a `return` without a value, reporting it in a function that returns a value.
+    /// Checks `return value`, written at `range`, as the statements that it runs. One in an initializer computes its
+    /// value, which must be Void, and then returns the value that the body made.
+    private func checkReturn(of value: borrowing Expr, at range: borrowing SourceLocation) -> [CheckedStmt?] {
+        // A value that failed was reported.
+        guard let returned = returned(copy value) else {
+            return [nil]
+        }
+        if let made = madeSelf(returnedAt: range) {
+            return [.expression(returned), .returnStmt(made)]
+        }
+        return [.returnStmt(returned)]
+    }
+
+    /// Checks a `return` without a value, reporting it in a function that returns a value. One in an initializer
+    /// returns the value that the body made.
     private func checkEmptyReturn(at range: SourceLocation) -> CheckedStmt? {
         // A Void function, or one whose result type isn't known, may return without a value.
         guard let result = jumps.result.type, result != .void else {
-            return .returnStmt(nil)
+            return .returnStmt(madeSelf(returnedAt: range))
         }
         errors.report(.missingReturnValue(type: expressions.typeName(of: result)), at: range)
         return nil

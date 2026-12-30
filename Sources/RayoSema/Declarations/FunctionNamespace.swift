@@ -13,6 +13,9 @@ enum FunctionNamespace: Equatable {
     /// The methods of a struct, each taking `self` as `receiver` says, which a call reaches through a value of the
     /// struct, and the struct's methods by bare name, on their own `self`.
     case methods(of: StructID, receiver: ParameterConvention)
+    /// The initializers in the body of a struct, which a call reaches by the struct's name, and the struct's other
+    /// initializers by `self.init`.
+    case initializers(of: StructID)
     /// The `deinit` of a struct, which no call reaches: destroying a value of the struct runs it.
     case deinitializer(of: StructID)
 
@@ -24,6 +27,7 @@ enum FunctionNamespace: Equatable {
             nil
         case .staticMembers(let id),
             .methods(let id, _),
+            .initializers(let id),
             .deinitializer(let id):
             id
         }
@@ -43,6 +47,8 @@ enum FunctionNamespace: Equatable {
             nil
         case .methods(_, let receiver):
             .parameter(receiver)
+        case .initializers:
+            .initSelf
         case .deinitializer:
             .deinitSelf
         }
@@ -58,6 +64,8 @@ enum FunctionNamespace: Equatable {
             .staticFunction(of: id)
         case .methods(let id, _):
             .method(of: id)
+        case .initializers(let id):
+            .initializer(of: id)
         case .deinitializer(let id):
             .deinitializer(of: id)
         }
@@ -81,6 +89,7 @@ enum FunctionNamespace: Equatable {
     var nearness: Int {
         switch self {
         case .methods,
+            .initializers,
             .deinitializer:
             0
         case .staticMembers:

@@ -31,10 +31,10 @@ extension Declarations {
             return members[id]?.statics(named: name)
         }
 
-        // Find the initializers by the kind of the type. An enum has none, and no call makes a pointer.
+        // Find the initializers by the kind of the type. No call makes a pointer.
         switch type {
         case .named(.structure(let id)):
-            return primaryInitializers[id].map { .initializers([$0]) }
+            return members[id, default: DeclaredMembers()].initializers(beside: primaryInitializers[id])
         case .array(let count, let element):
             return .initializers([Signature(fillingArrayOf: count, element)])
         case .pointer:

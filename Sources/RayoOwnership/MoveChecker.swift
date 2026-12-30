@@ -142,7 +142,8 @@ enum MoveChecker {
         case .let,
             .var,
             .ownedPart,
-            .deinitSelf:
+            .deinitSelf,
+            .initSelf:
             preconditionFailure("a local that owns its value gives it up")
         }
     }

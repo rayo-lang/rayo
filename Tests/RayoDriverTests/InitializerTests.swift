@@ -1,0 +1,95 @@
+import Testing
+
+struct `A struct's own 'init'` {
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `is chosen beside the primary initializer by its arguments, and makes the value through it`(mode: [String]) {
+        let source = """
+            struct Fraction(let num: Int, let den: Int) {
+                init(whole n: Int) { self.init(num: n, den: 1) }
+                init(half n: Int) {
+                    let two = Fraction.two()
+                    self.init(num: n, den: two)
+                }
+                init(_ n: Int) { self.init(whole: n) }
+                static func `init`(_ n: Int) -> Int { n * 10 }
+                init(_ n: UInt8) { self.init(half: Int(n)) }
+                static func two() -> Int { 2 }
+            }
+            func show(_ f: Fraction) {
+                print(f.num)
+                print(f.den)
+            }
+            func main() {
+                show(Fraction(num: 1, den: 3))
+                show(Fraction(whole: 4))
+                show(Fraction(half: 5))
+                show(Fraction(6))
+                print(Fraction.`init`(6))
+                let byte: UInt8 = 7
+                show(Fraction(byte))
+            }
+            """
+        let expected = "1\n3\n4\n1\n5\n2\n6\n1\n60\n7\n2\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: expected, errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `changes the value after 'self.init', and returns what it holds then`(mode: [String]) {
+        let source = """
+            struct Counter(var count: Int, let step: Int) {
+                init(from start: Int, isFast: Bool) {
+                    if isFast {
+                        self.init(count: start, step: 10)
+                    } else {
+                        self.init(count: start, step: 1)
+                        if start == 0 { return print(99) }
+                    }
+                    print(self.count)
+                    self.count += 1
+                    advance()
+                    self.advance()
+                }
+                init(replacing old: Int) {
+                    self.init(count: old, step: 1)
+                    self = Counter(count: self.count * 2, step: 5)
+                }
+                mutating func advance() { self.count += self.step }
+            }
+            func main() {
+                print(Counter(from: 1, isFast: true).count)
+                print(Counter(from: 5, isFast: false).count)
+                print(Counter(from: 0, isFast: false).count)
+                let replaced = Counter(replacing: 4)
+                print(replaced.count + replaced.step)
+            }
+            """
+        let expected = "1\n22\n5\n8\n99\n0\n13\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: expected, errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
+    func `moves what it owns into the value, which its caller destroys once`(mode: [String]) {
+        let source = """
+            struct Torch(let id: Int) { deinit { print(id) } }
+            struct Lamp(var torch: Torch, let name: Int) {
+                init(_ torch: Torch) { self.init(torch: consume torch, name: 7) }
+                init(swapping torch: Torch) {
+                    self.init(torch: consume torch, name: 8)
+                    self.torch = Torch(id: 3)
+                    print(self.name + self.torch.id)
+                    self = Lamp(Torch(id: 4))
+                    print(40)
+                }
+                deinit { print(name) }
+            }
+            func main() {
+                let lamp = Lamp(Torch(id: 1))
+                print(lamp.torch.id * 100)
+                _ = consume lamp
+                _ = Lamp(swapping: Torch(id: 2))
+            }
+            """
+        let expected = "100\n7\n1\n2\n11\n8\n3\n40\n7\n4\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: expected, errors: ""))
+    }
+}

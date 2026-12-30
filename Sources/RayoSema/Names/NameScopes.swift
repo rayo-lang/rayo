@@ -307,8 +307,8 @@ final class NameScopes {
         return (CheckedPlace(root: .local(selfParameter, range: range)), self[selfParameter].type)
     }
 
-    /// Declares the `self` of a method or the `deinit` of the struct `owner` as the body's first local, a parameter of
-    /// `kind`, where the source names the method or writes `deinit` at `range`.
+    /// Declares the `self` of a method, an initializer or the `deinit` of the struct `owner` as a local of `kind`,
+    /// where the source names the method or writes `init` or `deinit` at `range`.
     func declareSelf(of owner: StructID, as kind: LocalKind, at range: SourceLocation) {
         selfParameter = declare(
             Keyword.`self`.rawValue,

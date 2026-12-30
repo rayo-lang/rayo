@@ -96,6 +96,10 @@ public struct CheckedPrinter: ~Copyable {
             line("assign", depth)
             write(place, depth: depth + 1)
             write(value, depth: depth + 1)
+        case .makeSelf(let place, let value):
+            line("make-self", depth)
+            write(place, depth: depth + 1)
+            write(value, depth: depth + 1)
         case .compoundAssign(let place, let op, let value):
             line("compound-assign \(op)", depth)
             write(place, depth: depth + 1)

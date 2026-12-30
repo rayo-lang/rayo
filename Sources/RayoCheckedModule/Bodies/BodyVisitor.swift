@@ -26,6 +26,7 @@ private extension CheckedStmt {
             .binding(_, _, let value?):
             value.walk(&visitor)
         case .assign(let place, let value),
+            .makeSelf(let place, let value),
             .compoundAssign(let place, _, let value):
             place.walk(&visitor)
             value.walk(&visitor)

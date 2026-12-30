@@ -84,7 +84,8 @@ extension ExpressionChecker {
         case .var,
             .refVar,
             .parameter(.owned),
-            .parameter(.mutable):
+            .parameter(.mutable),
+            .initSelf:
             nil
         // A `deinit` is destroying its `self`, so a change would be to a value that no code uses again.
         case .deinitSelf:

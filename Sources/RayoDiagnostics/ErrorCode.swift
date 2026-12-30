@@ -751,6 +751,16 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(460, error: "an 'init' belongs in a type's body, since it makes a value of the type")
     case initOutsideType
 
+    @Code(461, error: "'{signature}' takes the same arguments as the primary initializer '{primary}'")
+    case initTakesPrimaryArguments(signature: String, primary: String)
+
+    @Code(462, error: "'self.init' is a statement of a struct's 'init', whose value it makes")
+    case misplacedSelfInit
+
+    @Code(463, error:
+        "'{signature}' never reaches the primary initializer, since each 'self.init' that it runs leads back to it")
+    case endlessDelegation(signature: String)
+
     // MARK: Ownership
 
     @Code(301, error: "can't move the borrowed parameter '{name}'{remedy.beforeIt}")
@@ -818,6 +828,18 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(335, error: "can't move 'self' in its own 'deinit', which is already destroying it")
     case moveOfSelfInDeinit
+
+    @Code(336, error: "'self' doesn't exist here, since 'self.init' hasn't run")
+    case selfNotMade
+
+    @Code(337, error: "'self' may not exist here, since 'self.init' hasn't run on every path")
+    case selfMaybeNotMade
+
+    @Code(338, error: "'self.init' has run already, and makes 'self' only once")
+    case selfMadeTwice
+
+    @Code(339, error: "'self.init' may have run already, and makes 'self' only once")
+    case selfMaybeMadeTwice
 
     // MARK: Object code
 
