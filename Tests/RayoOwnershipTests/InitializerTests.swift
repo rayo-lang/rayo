@@ -80,6 +80,7 @@ struct `The 'self' of a struct's 'init'` {
 private let missing = "error[E0336]: 'self' doesn't exist here, since nothing has assigned it yet"
 private let maybeMissing =
     "error[E0337]: 'self' may not exist here, since it isn't assigned on every path"
+private let maybeMoved = "error[E0303]: 'self' may have been moved"
 private let twice = "error[E0338]: 'self' is assigned already, and an 'init' assigns it only once"
 private let maybeTwice =
     "error[E0339]: 'self' may be assigned already, and an 'init' assigns it only once"
@@ -126,6 +127,7 @@ struct `The 'self' of a number type's 'init', which an extension adds` {
         ("while n { self = 1\nif isZero() { return } }\nself = 2", ["2:11: \(maybeTwice)", "4:1: \(maybeTwice)"]),
         ("self += 1\nself = 2", ["2:1: \(missing)"]),
         ("if n { self = 1 }\nself += 2", ["3:1: \(maybeMissing)"]),
+        ("if n { self = 1\ntake(consume self) }\nself += 2", ["4:1: \(maybeMoved)", "3:6: note: moved here"]),
         ("if n { self = 1 } else { self = 2 }\n_ = isZero()", []),
         ("self = if n { 1 } else { 0 }\nself += 2", []),
     ])
