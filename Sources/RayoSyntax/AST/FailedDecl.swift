@@ -6,7 +6,9 @@ public struct FailedDecl: Sendable {
         case function
         /// A function that another language implements.
         case externalFunction
-        /// A type's `deinit`, which has no name.
+        /// A type's initializer, which has no name.
+        case initializer
+        /// A type's `deinit`, which has none either.
         case deinitializer
         /// A struct or an enum.
         case type

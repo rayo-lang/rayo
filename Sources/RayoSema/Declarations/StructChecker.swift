@@ -152,6 +152,7 @@ struct StructChecker {
                 listed = conformances.check(type.conformances)
                 checked = checkEnum(type, id: id)
             case .function,
+                .initializer,
                 .deinitializer,
                 .failed:
                 continue
@@ -515,6 +516,7 @@ private extension Declaration {
         case .failed(let failed):
             failed.kind == .deinitializer
         case .function,
+            .initializer,
             .structure,
             .enumeration:
             false

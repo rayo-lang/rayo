@@ -14,6 +14,8 @@ private func summary(of declaration: Declaration) -> String {
         case .external:
             "extern func" + name
         }
+    case .initializer:
+        "init" + name
     case .deinitializer:
         "deinit" + name
     case .structure: "struct" + name
@@ -24,6 +26,8 @@ private func summary(of declaration: Declaration) -> String {
             "failed func" + name
         case .externalFunction:
             "failed extern func" + name
+        case .initializer:
+            "failed init" + name
         case .deinitializer:
             "failed deinit" + name
         case .type:

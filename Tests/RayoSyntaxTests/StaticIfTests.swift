@@ -86,6 +86,7 @@ struct StaticIfTests {
         ("static if a {} else if b {}", [.missingBlock(found: .token("if"))]),
         // The braces of a declaration after a missing `{` hold no branch.
         ("static if a func f() { g() }", [.missingBlock(found: .token("func"))]),
+        ("static if a init() { g() }", [.missingBlock(found: .token("init"))]),
         ("static if a deinit { g() }", [.missingBlock(found: .token("deinit"))]),
         ("static if a {} else extern(c) struct S { g() }", [.missingBlock(found: .token("extern"))]),
         ("static if a = b func f() { g() }", [.missingBlock(found: .token("="))]),
@@ -118,6 +119,9 @@ struct StaticIfTests {
         ("static if a {} else static {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
         ("static if a\nfunc h() {}", ["failed static if {}", "h"]),
         ("static if a func f() {}\nfunc h() {}", ["failed static if {}", "h"]),
+        // A keyword after a `.` names a member, and begins no declaration outside the branches.
+        ("static if a = S.init(b: 1) {\n    func f() {}\n} else {\n    func g() {}\n}", ["failed static if {f; g}"]),
+        ("static if a {} else if b = S.deinit() {\n    func f() {}\n}\nfunc h() {}", ["failed static if {f}", "h"]),
         // One with more after it on its line fails whole.
         ("static if a {\n    func f() {}\n} else static if b {\n    func g() {}\n} else {\n    struct S\n} func h() {}",
          ["failed static if {f; g; S}"]),

@@ -23,7 +23,7 @@ struct TopLevelNames {
         var kinds: [String: Kind] = [:]
         var contested: Set<String> = []
         for declaration in copy kept {
-            // A `deinit`, and a declaration that failed before its name, has none.
+            // An initializer, a `deinit`, and a declaration that failed before its name have none.
             guard let name = declaration.name else {
                 continue
             }

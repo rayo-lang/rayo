@@ -90,10 +90,11 @@ public enum Keyword: String, Sendable, CaseIterable {
         }
     }
 
-    /// Whether the keyword begins a function, a `deinit` or a type, where it isn't a name.
+    /// Whether the keyword begins a function, an initializer, a `deinit` or a type, where it isn't a name.
     var declaresFunctionOrType: Bool {
         switch self {
         case .func,
+            .`init`,
             .deinit,
             .struct,
             .enum:

@@ -125,7 +125,8 @@ extension Parser {
     }
 
     /// Skips the rest of an item that failed, up to the newline or `;` that ends it, the `}` after it, the end of the
-    /// file, or one of `stops` or `keywords`, none of them inside a bracket that opens on the way.
+    /// file, or one of `stops` or `keywords`, none of them inside a bracket that opens on the way. A keyword after
+    /// a `.` is a member's name, and stops nothing.
     mutating func recover(
         upTo stops: borrowing [Punct] = [],
         orBefore keywords: borrowing [Keyword] = [],
@@ -135,7 +136,13 @@ extension Parser {
             if stops.contains(where: current.isPunct) || keywords.contains(where: current.isKeyword) {
                 return
             }
+
+            // Skip a member's name with the `.` before it.
+            let isBeforeMember = current.isPunct(.dot)
             skipTokenOrBrackets()
+            if isBeforeMember, keywords.contains(where: current.isKeyword) {
+                advance()
+            }
         }
     }
 
