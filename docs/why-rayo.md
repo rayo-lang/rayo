@@ -39,7 +39,7 @@ This split is the heart of the language. What the compiler can prove, it proves.
 
 ## You can see what code costs
 
-Reading a line of Rayo tells you whether it copies, moves or allocates:
+The code says when it moves a value, copies one, or makes one that owns memory:
 
 ```rayo
 // Moves the enemy. 'grunt' can't be used after this.
@@ -55,7 +55,7 @@ heal(mutable twin)
 var names = alloc List<String>()
 ```
 
-Only small, cheap types copy with nothing written, such as a number or a handle. Nothing counts references unless you ask for a type that does, and nothing pauses the program to collect garbage.
+Only small, cheap types copy with nothing written, such as a number or a handle. Nothing counts references unless you ask for a type that does, and nothing pauses the program to collect garbage. A list still allocates as it grows, and always from the allocator that made it.
 
 An allocation can also say where its memory comes from. `frameArena.alloc List<Mesh>()` takes it from an arena, which frees everything at once when the frame ends. In C++, a pointer that outlives the arena's reset reads whatever is there now. In Rayo, a list that outlives it panics at the line that uses it ([06](spec/06-memory-and-allocators.md)).
 
@@ -71,7 +71,7 @@ What goes away is the undefined behavior. Safe Rayo code can't read freed memory
 var total: Float = 0
 enemies.forEachInParallel { e in
     // Fine: each call has an enemy of its own.
-    e.pos += e.vel * dt
+    e.hp -= 5
 
     total += e.hp    // error: many threads would write 'total' at once
 }
@@ -85,7 +85,7 @@ enemies.forEachInParallel { e in
 
 Rust proved that a systems language can be safe without a garbage collector, and Rayo checks short borrows in much the same way. The two part ways on long-lived links.
 
-Rust would like the compiler to prove those as well. That takes lifetimes in signatures and in types, and data whose parts point at each other is hard to express. In Rayo a borrow never lasts longer than the scope that lent it, so there are no lifetimes to write. A node that needs a link to its parent keeps a handle or a weak pointer, and any graph can be built in safe code, cycles included ([03](spec/03-handles-and-objects.md)).
+Rust would like the compiler to prove those as well. That takes lifetimes in signatures and in types, and data whose parts point at each other is hard to express. In Rayo a borrow never lasts longer than the scope that lent it, so there are no lifetimes to write. At most, a signature names what its result or an argument borrows from. A node that needs a link to its parent keeps a handle or a weak pointer, and any graph can be built in safe code, cycles included ([03](spec/03-handles-and-objects.md)).
 
 Unsafe code stays closer to C. Any number of raw pointers may refer to the same memory, whatever types they point to, and the spec lists the [rules they follow](spec/10-errors-and-safety/unsafe-code.md#raw-accesses) in one place.
 

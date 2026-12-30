@@ -74,7 +74,7 @@ struct Enemy(var hp: Int) {
 }
 ```
 
-Rayo has no binaries to download yet, so you build it from a clone of this repository, on macOS 27 or later, Linux or Windows. You need Swift 6.4 and Python 3.9 or later:
+Rayo has no binaries to download yet, so you build it from a clone of this repository, on a Mac with Apple silicon and macOS 27 or later, on x64 Linux, or on Windows. You need Swift 6.4 and Python 3.9 or later. Save the program as `program.rayo`, and run:
 
 ```sh
 python3 scripts/install_toolchain.py
@@ -86,8 +86,8 @@ rayo run program.rayo
 
 ## Key ideas
 
-- **Every value has one owner.** Handing a value over moves it, and the code shows what it does with each place: `consume a` moves it, `mutable a` lends it for change, and `&a` lends it to be read. Only small types, such as a number or a `Handle`, copy with nothing written ([01](docs/spec/01-values-and-ownership.md)).
-- **Borrows stay inside a function.** While a value changes through one borrow, nothing else can touch it, and while it is read, nothing can change it. The compiler checks this in each function on its own, so no signature needs a lifetime ([01](docs/spec/01-values-and-ownership/exclusivity.md#the-law-of-exclusivity)).
+- **Every value has one owner.** Handing a value over moves it, and the code shows what it does with each place: `consume a` moves it, `mutable a` lends it for change, and a bare `a`, or `&a`, lends it to be read. Only small types, such as a number or a `Handle`, copy with nothing written ([01](docs/spec/01-values-and-ownership.md)).
+- **Borrows stay inside a function.** While a value changes through one borrow, nothing else can touch it, and while it is read, nothing can change it. The compiler checks this in each function on its own, so there are no lifetimes to write ([01](docs/spec/01-values-and-ownership/exclusivity.md#the-law-of-exclusivity)).
 - **Longer links are checked at each use.** An enemy's target is a `Handle<T>` or a `WeakPointer<T>`. When what it links to is gone, it reads `nil`, and never dangles ([03](docs/spec/03-handles-and-objects.md)).
 - **No data races.** The same borrow rules check the work that code hands to other threads ([07](docs/spec/07-concurrency.md)).
 - **Allocation is visible.** Every construction that allocates says `alloc`, and goes through an allocator that the code can name ([06](docs/spec/06-memory-and-allocators.md)).
