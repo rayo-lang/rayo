@@ -151,7 +151,8 @@ private struct FunctionErrors {
         case .assigned:
             if state.isUnassignedOnSomePath {
                 let code = missingSelfError(madeBy: maker, holding: state)
-                keep(Diagnostic(code, at: destination.range), for: Cause(place: destination.place, moves: []))
+                let cause = Cause(place: destination.place, moves: state.moves)
+                keep(Diagnostic(code, at: destination.range), for: cause)
             }
         case .none:
             break

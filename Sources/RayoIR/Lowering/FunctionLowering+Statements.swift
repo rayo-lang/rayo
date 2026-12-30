@@ -82,11 +82,8 @@ extension FunctionLowering {
     /// Lowers `target = value`. Where the place's old value has something to destroy, the new one takes its place
     /// before it is destroyed.
     private mutating func lowerAssignment(to target: borrowing CheckedPlace, _ value: borrowing CheckedExpr) {
-        // The `self` of a struct's initializer can take another value only once it is made.
-        let place = place(of: target)
-        let isMadeSelf = place.steps.isEmpty
-            && place.local.map { builder.local($0).kind == .initSelf(madeBy: .delegation) } ?? false
-        let destination = Destination(place, at: target.range, requiring: isMadeSelf ? .assigned : .none)
+        // Find where the value goes.
+        let destination = changedDestination(place(of: target), at: target.range)
 
         // A value with nothing to destroy is computed into its place.
         guard types.needsDestroying(value.type) else {
@@ -122,7 +119,23 @@ extension FunctionLowering {
         // Read the target's value as the operator applies, and store the result in its place.
         let left = Operand.read(place, at: target.range)
         let result = Rvalue.binary(.arithmetic(op), left, right)
-        builder.emit(result, into: Destination(place, at: target.range), range: target.range)
+        builder.emit(result, into: changedDestination(place, at: target.range), range: target.range)
+    }
+
+    /// The destination of a store that changes `place`, which the source names at `range`. The `self` of an initializer
+    /// can change only once it is made.
+    private func changedDestination(
+        _ place: consuming Place,
+        at range: consuming SourceLocation,
+    ) -> Destination {
+        // A store to a part of `self` needs the value around it anyway.
+        let isInitializerSelf = if place.steps.isEmpty, let local = place.local,
+                                   case .initSelf = builder.local(local).kind {
+            true
+        } else {
+            false
+        }
+        return Destination(place, at: range, requiring: isInitializerSelf ? .assigned : .none)
     }
 
     /// Starts the life of `local`, which the source declares at `range`, and stores `value` in it when there is one.
