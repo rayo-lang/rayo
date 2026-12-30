@@ -34,6 +34,34 @@ struct `A struct's own 'init'` {
     }
 
     @Test(arguments: [["--debug"], ["--release"]])
+    func `shares its labels with others, among which the arguments' types and the literals pick`(mode: [String]) {
+        // Each initializer stores a number of its own, but for the primary one, which stores what it is given.
+        let source = """
+            struct Level(let value: UInt8) {
+                init(value: Float) {
+                    _ = value
+                    self.init(value: UInt8(10))
+                }
+                init(value: Int) {
+                    _ = value
+                    self.init(value: UInt8(20))
+                }
+            }
+            func main() {
+                let small: UInt8 = 1
+                let large: Float = 1
+                print(Int(Level(value: small).value))
+                print(Int(Level(value: large).value))
+                print(Int(Level(value: 1).value))
+                print(Int(Level(value: 1.5).value))
+                print(Int(Level(value: 300).value))
+            }
+            """
+        let expected = "1\n10\n20\n10\n20\n"
+        #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: expected, errors: ""))
+    }
+
+    @Test(arguments: [["--debug"], ["--release"]])
     func `changes the value after 'self.init', and returns what it holds then`(mode: [String]) {
         let source = """
             struct Counter(var count: Int, let step: Int) {

@@ -189,3 +189,19 @@ struct `Initializers that never reach the primary one` {
         #expect(diagnostics("enum E { case one\n\(members)\n}\nfunc main() {}").map(\.description) == [])
     }
 }
+
+struct `A call that the primary initializer and another both fit` {
+    /// Two enums with a case of one name, for the calls that pass `.x`.
+    private static let enums = "enum A { case x }\nenum B { case x }"
+
+    @Test(arguments: [
+        // A literal that gives neither initializer its default type.
+        ("struct S(let r: UInt8) { init(r: Float) { self.init(r: UInt8(r)) } }", "r: 1"),
+        ("struct S(let r: UInt32)\nextension S { init(r: UInt8) { self.init(r: UInt32(r)) } }", "r: 1"),
+        // An implicit member, which has no default type.
+        ("struct S(let a: A) { init(a: B) { self.init(a: A.x)\n_ = a } }", "a: .x"),
+    ])
+    func `is an error, since a type's initializers are equally near`(type: String, arguments: String) {
+        #expect(errors("func main() { _ = S(\(arguments)) }\n\(type)\n\(Self.enums)") == [.ambiguousCall(name: "S")])
+    }
+}
