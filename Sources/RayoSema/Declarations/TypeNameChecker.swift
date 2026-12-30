@@ -129,6 +129,7 @@ private extension TypeID {
 
             // No other declaration makes a type.
             case .function,
+                .initializer,
                 .deinitializer,
                 .failed:
                 return nil

@@ -1,8 +1,8 @@
 internal import RayoDiagnostics
 internal import RayoSource
 
-/// Parses a file's items, the `static if`s among them, and declarations: functions with their parameters, `deinit`s,
-/// and structs with their fields and members.
+/// Parses a file's items, the `static if`s among them, and declarations: functions and initializers with their
+/// parameters, `deinit`s, and structs with their fields and members.
 extension Parser {
     /// Reads the file's items in source order, up to its end or a `}` that closes nothing, which is reported.
     mutating func parseWholeFile() -> [FileItem] {
@@ -93,7 +93,7 @@ extension Parser {
 
         // Read each block as a branch.
         repeat {
-            recover(upTo: [.lbrace], orBefore: [.func, .deinit, .struct, .enum])
+            recover(upTo: [.lbrace], orBefore: [.func, .`init`, .deinit, .struct, .enum])
         } while current.isPunct(.lbrace) && (try? parseFileBranch(recordingIn: &itemsRead)) != nil
     }
 
@@ -114,7 +114,7 @@ extension Parser {
         }
     }
 
-    /// A function, `deinit` or type declaration, where one of `keywords` should begin it.
+    /// A function, initializer, `deinit` or type declaration, where one of `keywords` should begin it.
     mutating func parseDeclaration(
         beganBy keywords: consuming DeclarationKeywords,
     ) throws(DeclarationFailure) -> Declaration {
@@ -126,6 +126,8 @@ extension Parser {
         let kind: DeclarationKind = switch current.kind {
         case .keyword(.func):
             .function(try parseFunction(modifiers: consume modifiers, language: consume language))
+        case .keyword(.`init`):
+            .initializer(try parseInitializer(modifiers: consume modifiers))
         case .keyword(.deinit):
             .deinitializer(try parseDeinit(modifiers: consume modifiers))
         case .keyword(.struct):
@@ -176,6 +178,35 @@ extension Parser {
         return (consume modifiers, consume language)
     }
 
+    /// Parses an `init`, which has parameters and a body. Reports each other part that a function may have, and goes on
+    /// to the body, so its errors are reported too.
+    private mutating func parseInitializer(
+        modifiers: consuming [FuncModifier]
+    ) throws(DeclarationFailure) -> InitDecl {
+        // Refuse what a function may have before its keyword.
+        for modifier in copy modifiers {
+            reportError(.initModifier(modifier: modifier.kind.rawValue), at: modifier.location)
+        }
+        let keyword = advance().location
+
+        // Read the parameters, and refuse a result type after them. An error there skips the rest of the header.
+        var parameters: [Param]?
+        do throws(ParseFailure) {
+            try expect(.lparen, else: ErrorCode.missingInitParameterList)
+            parameters = try parseParameters()
+            rejectResult(reporting: .initResult)
+        } catch {
+            skipHeader()
+        }
+
+        // Read the body, also after a header that failed.
+        let body = parameters != nil || current.isPunct(.lbrace) ? try? parseBlock() : nil
+        guard let parameters, let body else {
+            throw DeclarationFailure(declaration: FailedDecl(identifier: nil, kind: .initializer))
+        }
+        return InitDecl(keyword: keyword, parameters: parameters, body: body)
+    }
+
     /// Parses a `deinit`, which is only its keyword and a body. Reports each part that only a function has, and goes on
     /// to the body, so its errors are reported too.
     private mutating func parseDeinit(
@@ -190,7 +221,7 @@ extension Parser {
         // The body is all that is left.
         do throws(ParseFailure) {
             try rejectDeinitParameters()
-            rejectDeinitResult()
+            rejectResult(reporting: .deinitResult)
             return DeinitDecl(keyword: keyword, body: try parseBlock())
         } catch {
             throw DeclarationFailure(declaration: FailedDecl(identifier: nil, kind: .deinitializer))
@@ -215,9 +246,10 @@ extension Parser {
         reportError(.deinitParameters, at: location(from: start))
     }
 
-    /// Reports a result type after `deinit`. One that doesn't parse has an error of its own.
-    private mutating func rejectDeinitResult() {
-        // A `deinit` without one is as it should be.
+    /// Reports a result type, as `error`, after a declaration that takes none. One that doesn't parse has an error of
+    /// its own.
+    private mutating func rejectResult(reporting error: borrowing ErrorCode) {
+        // A declaration without one is as it should be.
         guard current.isPunct(.arrow) else {
             return
         }
@@ -226,7 +258,7 @@ extension Parser {
         let start = advance().location
         do throws(ParseFailure) {
             _ = try parseType()
-            reportError(.deinitResult, at: location(from: start))
+            reportError(copy error, at: location(from: start))
         } catch {
             recover(upTo: [.lbrace])
         }
@@ -299,16 +331,20 @@ extension Parser {
         do throws(ParseFailure) {
             header.name = try expectIdentifier(else: ErrorCode.missingFunctionName)
             try expect(.lparen, else: ErrorCode.missingParameterList)
-            header.parameters = try parseParametersOrFields(ifUnclosed: ErrorCode.unclosedParameters) {
-                parser throws(ParseFailure) in
-                try parser.parseParameter()
-            }
+            header.parameters = try parseParameters()
             header.result = consume(.arrow) ? try parseType() : nil
             header.readToEnd = true
         } catch {
             skipHeader()
         }
         return header
+    }
+
+    /// After the `(` of a parameter list: its parameters and the `)`, or nil where a parameter failed.
+    private mutating func parseParameters() throws(ParseFailure) -> [Param]? {
+        try parseParametersOrFields(ifUnclosed: ErrorCode.unclosedParameters) { parser throws(ParseFailure) in
+            try parser.parseParameter()
+        }
     }
 
     /// `(label | '_')? identifier ':' ('mutable'? '&')? type ('=' expression)?`, where a label may be a keyword.
@@ -502,6 +538,8 @@ extension Declaration {
         let failedKind: FailedDecl.Kind = switch kind {
         case .function(let function):
             function.implementation.failedKind
+        case .initializer:
+            .initializer
         case .deinitializer:
             .deinitializer
         case .structure,
@@ -527,8 +565,9 @@ private extension FunctionImplementation {
 }
 
 private extension Token {
-    /// Whether a declaration's modifiers may come before the token, those that a `deinit` refuses included.
-    var takesModifiers: Bool { isKeyword(.func) || isKeyword(.deinit) }
+    /// Whether a declaration's modifiers may come before the token, those that an `init` or a `deinit` refuses
+    /// included.
+    var takesModifiers: Bool { isKeyword(.func) || isKeyword(.`init`) || isKeyword(.deinit) }
 }
 
 /// What the parser read of a struct's header, each part nil where it failed or an error before it hid it.

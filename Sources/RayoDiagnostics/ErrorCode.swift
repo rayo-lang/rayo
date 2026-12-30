@@ -200,6 +200,15 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(157, error: "expected a statement or '}', found {found}")
     case missingStatement(found: FoundToken)
 
+    @Code(158, error: "expected '(' after 'init', found {found}")
+    case missingInitParameterList(found: FoundToken)
+
+    @Code(159, error: "an 'init' takes no modifier; remove '{modifier}'")
+    case initModifier(modifier: String)
+
+    @Code(160, error: "an 'init' always makes a value of its type; remove the '->' and its type")
+    case initResult
+
     // MARK: Checking
 
     // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership
@@ -738,6 +747,9 @@ public enum ErrorCode: Sendable, Hashable {
 
     @Code(459, error: "a value of a case can't have the label '_'; leave the label out")
     case underscoreCaseLabel
+
+    @Code(460, error: "an 'init' belongs in a type's body, since it makes a value of the type")
+    case initOutsideType
 
     // MARK: Ownership
 

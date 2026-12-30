@@ -171,6 +171,8 @@ struct DeclarationChecker: ~Copyable {
                     continue
                 }
                 declareMembers(of: declaration, in: id)
+            case .initializer(let initializer):
+                errors.report(.initOutsideType, at: initializer.keyword)
             case .deinitializer(let deinitializer):
                 errors.report(.deinitOutsideType, at: deinitializer.keyword)
             case .failed:
@@ -197,6 +199,10 @@ struct DeclarationChecker: ~Copyable {
                 if let id {
                     _ = declareWritten(function, in: namespace(of: function, in: id))
                 }
+
+            // An initializer has no name to declare.
+            case .initializer(let initializer):
+                errors.report(.unsupportedMember, at: initializer.keyword)
 
             // A type has one `deinit` at most.
             case .deinitializer(let deinitializer):

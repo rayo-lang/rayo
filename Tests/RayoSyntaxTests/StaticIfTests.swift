@@ -86,6 +86,7 @@ struct StaticIfTests {
         ("static if a {} else if b {}", [.missingBlock(found: .token("if"))]),
         // The braces of a declaration after a missing `{` hold no branch.
         ("static if a func f() { g() }", [.missingBlock(found: .token("func"))]),
+        ("static if a init() { g() }", [.missingBlock(found: .token("init"))]),
         ("static if a deinit { g() }", [.missingBlock(found: .token("deinit"))]),
         ("static if a {} else extern(c) struct S { g() }", [.missingBlock(found: .token("extern"))]),
         ("static if a = b func f() { g() }", [.missingBlock(found: .token("="))]),

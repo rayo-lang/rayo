@@ -56,6 +56,7 @@ private func conformances(of declaration: Declaration) -> [Conformance]? {
     case .enumeration(let type):
         type.conformances
     case .function,
+        .initializer,
         .deinitializer,
         .failed:
         nil

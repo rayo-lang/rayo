@@ -1,11 +1,11 @@
 public import RayoSource
 
-/// A function, `deinit` or type declared at the top level of a file or inside another type.
+/// A function, initializer, `deinit` or type declared at the top level of a file or inside another type.
 public struct Declaration: SyntaxNode {
     public let kind: DeclarationKind
     public let location: SourceLocation
 
-    /// The functions and nested types in a type's body, in source order.
+    /// The functions, initializers and nested types in a type's body, in source order.
     public var members: [Declaration] {
         switch kind {
         case .structure(let type):
@@ -13,6 +13,7 @@ public struct Declaration: SyntaxNode {
         case .enumeration(let type):
             type.members
         case .function,
+            .initializer,
             .deinitializer,
             .failed:
             []
@@ -26,7 +27,8 @@ public struct Declaration: SyntaxNode {
         switch kind {
         case .function(let function):
             function.identifier
-        case .deinitializer:
+        case .initializer,
+            .deinitializer:
             nil
         case .structure(let structure):
             structure.identifier
@@ -41,6 +43,7 @@ public struct Declaration: SyntaxNode {
     public var declaresType: Bool {
         switch kind {
         case .function,
+            .initializer,
             .deinitializer:
             false
         case .structure,
@@ -52,9 +55,10 @@ public struct Declaration: SyntaxNode {
     }
 }
 
-/// The parsed contents of a function, `deinit` or type declaration.
+/// The parsed contents of a function, initializer, `deinit` or type declaration.
 public enum DeclarationKind: Sendable {
     case function(FuncDecl)
+    case initializer(InitDecl)
     case deinitializer(DeinitDecl)
     case structure(StructDecl)
     case enumeration(EnumDecl)
