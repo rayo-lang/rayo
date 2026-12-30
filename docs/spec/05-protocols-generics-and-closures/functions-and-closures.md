@@ -273,7 +273,7 @@ struct Ticket(let id: Int) {
 }
 ```
 
-**The value that makes the `self` of a secondary initializer is used, whether or not the body reads it** ([04](../04-types/structs.md#initializers)). The body has to make `self` before it changes a field, so it can't leave that value out, even where it then replaces all of it. A value that it assigns to `self` or a field later is checked as one assigned to a local is:
+**The value that makes the `self` of an `init` is used, whether or not the body reads it** ([04](../04-types/structs.md#initializers)). The body has to make `self` before it changes a field, so it can't leave that value out, even where it then replaces all of it. A value that it assigns to `self` or a field later is checked as one assigned to a local is:
 
 ```rayo
 struct Score(var points: Int) {
