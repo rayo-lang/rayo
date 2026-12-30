@@ -12,25 +12,11 @@ Rayo's [spec](docs/spec/README.md) defines the whole language, and `rayoc` build
 
 **A version that builds part of a spec feature leaves the rest mapped in [Not yet planned](#not-yet-planned)**, so every feature of the spec is in a release, in a version here or in that list.
 
-**A finished version is tagged**, as `v0.10.0`, and the tag marks it done. Its section leaves this file for its release notes, `docs/releases/v0.N.md`. A version ships no binaries, and is built from source as [TOOLCHAIN.md](TOOLCHAIN.md) says.
-
-## v0.10: secondary initializers and extensions
-
-A type declares members in more ways. A secondary initializer makes a value from other arguments than its fields ([04](docs/spec/04-types/structs.md#initializers)), and an extension declares members of a type outside its body ([05](docs/spec/05-protocols-generics-and-closures/functions-and-closures.md#static-and-instance-members)).
-
-v0.10 adds:
-
-- `init` in the body of a struct, which calls `self.init`, and a call that chooses among a type's initializers, the primary one included, by the overload rules ([04](docs/spec/04-types/structs.md#initializers));
-- `self` in an `init` as a whole value that the body may change after `self.init`, and the compile errors for using it before, for a path that calls `self.init` twice, and for one that returns without it;
-- the compile errors for initializers that call each other and never reach the primary one, for two that take the same arguments, for `self.init` outside an initializer, and for returning a value inside one;
-- `init` in the body of an enum, which builds its value by assigning `self` a whole one, under the same rule ([04](docs/spec/04-types/enums.md#enums));
-- `extension` of a struct or an enum of the program or the prelude, and of a type of the language such as `Int`, which adds methods, static functions and initializers;
-- `init` in an extension of a type of the language, which builds its value by assigning `self` a whole one, as an enum's does;
-- the compile errors for a stored field, a case or a `deinit` in an extension, and for a member that the type already has.
+**A finished version is tagged**, as `v0.11.0`, and the tag marks it done. Its section leaves this file for its release notes, `docs/releases/v0.N.md`. A version ships no binaries, and is built from source as [TOOLCHAIN.md](TOOLCHAIN.md) says.
 
 ## The path to std in Rayo
 
-The versions after v0.10 lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, in a section of its own above this one, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
+The versions ahead lead to a standard library written in Rayo and compiled as a module of its own. It holds `Optional`, `Result`, ranges, `Box`, `List`, `String` and `Text`, the protocols `Copyable`, `Equatable`, `Comparable`, `Hashable` and `Formattable`, the allocators and printing. Each line names what its version is for. A version gets its feature set, in a section of its own above this one, when it is planned, and until then its line may change. A line that names more than the one or two features a version builds is split into several versions then.
 
 - **v0.11: properties and subscripts.** The rest of a type's members, which most of std's types are made of.
 - **v0.12: references held as values.** `ref var` bindings, a temporary lent to a `&T`, and the dependencies that check every view.
@@ -47,7 +33,7 @@ Concurrency, handles and objects, reflection and generated declarations, SIMD, `
 
 ## Not yet planned
 
-This list maps every feature of the spec that neither a release nor v0.10 builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
+This list maps every feature of the spec that no release builds in full. The list is in no order: [the path above](#the-path-to-std-in-rayo) orders the features it names. Where part of a feature is built, its line names the part that isn't.
 
 Declarations and types:
 
