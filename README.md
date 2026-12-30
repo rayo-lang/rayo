@@ -73,7 +73,6 @@ rayo run program.rayo
 - **From C++,** Rayo keeps the control over memory and layout. Safe code has no use-after-free, no data races and no undefined behavior, and modules replace headers.
 - **From Rust,** Rayo keeps memory safety without lifetime annotations. Stored links, such as a node's parent, are handles and weak pointers, so safe code can express any object graph, cycles included.
 - **From Swift,** Rayo keeps the syntax without ARC. It has no implicit reference counting and no copy-on-write, and generics are always specialized.
-- **From C#,** Rayo keeps safety without a garbage collector. Memory is released at points you can see in the source, and nothing needs a JIT.
 
 [Why Rayo](docs/why-rayo.md) makes the full case, with the principles behind the design and a small game that uses most of its ideas.
 
