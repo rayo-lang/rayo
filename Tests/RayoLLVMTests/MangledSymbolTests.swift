@@ -7,6 +7,8 @@ import Testing
 
 /// A struct of the program's module, which the symbols of its members start with.
 private let fraction = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Fraction")))
+/// Another struct of the program's module, which the members that it adds to other modules' types take.
+private let torch = RayoType.named(.structure(StructID(module: .main, index: 1, name: "Torch")))
 
 /// A program whose `move` takes a struct, a scalar, an array and a pointer, whose struct has a static function and a
 /// method, and which prints through each of std's prints.
@@ -302,17 +304,29 @@ struct MangledSymbolTests {
     }
 
     @Test(arguments: [
-        (FunctionOwner.method(of: .int), ".YN3std3IntEM6capped4selfRB_2toB_E", "std.Int.capped(self: &Int, to: Int)"),
-        (.staticFunction(of: .int), ".YN3std3IntES6capped4selfRB_2toB_E", "static std.Int.capped(self: &Int, to: Int)"),
-    ])
-    func `a member of a type of the language is spelled after the type, as a struct's is`(
+        // A member that the type's own module declares, as std's own does for Int.
+        ("capped", FunctionOwner.method(of: .int), .std, ".YN3std3IntEM6capped4selfRB_2toB_E",
+         "std.Int.capped(self: &Int, to: Int)"),
+        ("capped", .staticFunction(of: .int), .std, ".YN3std3IntES6capped4selfRB_2toB_E",
+         "static std.Int.capped(self: &Int, to: Int)"),
+        // The same members, declared by another module.
+        ("capped", .method(of: .int), .main, ".YN3std3IntEE4mainM6capped4selfRB_2toB_E",
+         "main.std.Int.capped(self: &Int, to: Int)"),
+        ("capped", .staticFunction(of: .int), .main, ".YN3std3IntEE4mainS6capped4selfRB_2toB_E",
+         "static main.std.Int.capped(self: &Int, to: Int)"),
+        ("init", .initializer(of: .int), .main, ".YN3std3IntEE4mainI4selfRB_2toB_E",
+         "main.std.Int.init(self: &Int, to: Int)"),
+    ] as [(String, FunctionOwner, ModuleName, String, String)])
+    func `a member is spelled after its type, and after the module that declares it where that isn't the type's`(
+        name: String,
         owner: FunctionOwner,
+        module: ModuleName,
         symbol: String,
         qualifiedName: String,
     ) {
         let function = FunctionDeclaration(
-            ownName: "capped",
-            module: .std,
+            ownName: name,
+            module: module,
             parameters: [
                 FunctionParameter(label: "self", convention: .borrowed, type: .int),
                 FunctionParameter(label: "to", convention: .owned, type: .int),
@@ -320,6 +334,33 @@ struct MangledSymbolTests {
             result: .int,
             kind: .written,
             owner: owner,
+        )
+        #expect(function.qualifiedName == qualifiedName)
+        #expect(Mangler.symbol(of: function) == symbol)
+        #expect(Demangler.qualifiedName(of: symbol) == qualifiedName)
+    }
+
+    @Test(arguments: [
+        // The type's element is of the module that adds the member.
+        (RayoType.array(count: 2, element: torch), [], ".YN3std5ArrayIN4main5TorchEK2_EEEBc_M3hit4selfRB_E",
+         "main.std.[2 of Torch].hit(self: &[2 of Torch])"),
+        // A parameter's type is of the module that adds the member.
+        (.int, [FunctionParameter(label: "by", convention: .owned, type: torch)],
+         ".YN3std3IntEE4mainM3hit4selfRB_2byNBa_5TorchEE", "main.std.Int.hit(self: &Int, by: Torch)"),
+    ] as [(RayoType, [FunctionParameter], String, String)])
+    func `the module that adds a member to another's type refers back, and is referred back to, as any module is`(
+        type: RayoType,
+        parameters: [FunctionParameter],
+        symbol: String,
+        qualifiedName: String,
+    ) {
+        let function = FunctionDeclaration(
+            ownName: "hit",
+            module: .main,
+            parameters: [FunctionParameter(label: "self", convention: .borrowed, type: type)] + parameters,
+            result: .int,
+            kind: .written,
+            owner: .method(of: type),
         )
         #expect(function.qualifiedName == qualifiedName)
         #expect(Mangler.symbol(of: function) == symbol)
@@ -374,6 +415,10 @@ struct MangledSymbolTests {
         ".YN4main4PairEF1fE", ".Y4mainS1fE", ".Y4mainM1fE",
         // An initializer follows a type, has no name, and ends with `E`.
         ".Y4mainI0N3std3IntEE", ".YN4main4PairEI", ".YN4main4PairEI4init0N3std3IntEE",
+        // A module that adds to a type follows the type and `E`, and what it adds follows the module.
+        ".YN4main4PairEE3std", ".YN4main4PairEE3stdE", ".YN4main4PairEEM1fE", ".YN4main4PairEE3stdD",
+        // That module is never the type's own, spelled out or referred back to.
+        ".YN4main4PairEE4mainM1fE", ".YN4main4PairEEB0_M1fE",
         // What destroys values follows a type and ends the symbol.
         ".Y4mainD", ".Y4mainX", ".YN4main4PairEDE", ".YN4main4PairEX0E", ".YN4main4PairE",
     ])

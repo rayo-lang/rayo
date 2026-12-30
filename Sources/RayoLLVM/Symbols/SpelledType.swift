@@ -13,18 +13,19 @@ struct SpelledType: Hashable {
     var name: String
     var arguments: [Argument]
 
-    /// Built-in types belong to std, and any other type to the module that declares it.
+    /// An array and a pointer are spelled as generic types, and any other type by its name alone.
     init(_ type: consuming RayoType) {
+        let module = type.module
         switch type {
         case .scalar(let scalar):
-            self.init(module: .std, name: scalar.name, arguments: [])
+            self.init(module: module, name: scalar.name, arguments: [])
         case .array(let count, let element):
             let item = SpelledType(element)
-            self.init(module: .std, name: Self.arrayName, arguments: [.type(item), .value(count)])
+            self.init(module: module, name: Self.arrayName, arguments: [.type(item), .value(count)])
         case .pointer(let pointee):
-            self.init(module: .std, name: Self.pointerName, arguments: [.type(SpelledType(pointee))])
+            self.init(module: module, name: Self.pointerName, arguments: [.type(SpelledType(pointee))])
         case .named(let id):
-            self.init(module: id.module, name: id.name, arguments: [])
+            self.init(module: module, name: id.name, arguments: [])
         case .void:
             preconditionFailure("no parameter is of type Void")
         }

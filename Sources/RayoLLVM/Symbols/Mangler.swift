@@ -8,6 +8,8 @@ struct Mangler {
     /// The start of every symbol of the scheme. No identifier holds a `.`, so no C function's name, nor any other
     /// language's, is ever a Rayo function's symbol.
     static let prefix = ".Y"
+    /// The letter after a type that comes before the module that adds the function to it, where that isn't the type's.
+    static let extendingModuleCode = "E"
     /// The letter after a type that makes the symbol of one of its initializers, before its parameters.
     static let initializerCode = "I"
     /// The letter after a type that makes the symbol of its `deinit`.
@@ -45,7 +47,8 @@ struct Mangler {
     /// Spells the function's owner and its name, then each parameter's label, reference and type, then `E`. A static
     /// function starts with its struct, spelled as a type, and `S`, and a method with its struct and `M`; any other
     /// with its module and `F`. An initializer has no name, so its type and `I` come before its parameters. A type has
-    /// one `deinit` at most, so its type and `D` are all it takes.
+    /// one `deinit` at most, so its type and `D` are all it takes. A function that another module adds to a type has
+    /// `E` and that module right after the type.
     private mutating func spell(_ function: borrowing FunctionDeclaration) {
         switch function.owner {
         case .deinitializer(let owner):
@@ -53,14 +56,14 @@ struct Mangler {
             spelled += Self.deinitializerCode
             return
         case .initializer(let owner):
-            spell(SpelledType(owner))
+            spell(owner, extendedBy: function)
             spelled += Self.initializerCode
         case .module:
             spell(function.module)
             spelled += "F" + Self.word(function.ownName)
         case .staticFunction(let owner),
             .method(let owner):
-            spell(SpelledType(owner))
+            spell(owner, extendedBy: function)
             let tag = if case .method = function.owner {
                 "M"
             } else {
@@ -73,6 +76,16 @@ struct Mangler {
             spell(SpelledType(parameter.type))
         }
         spelled += "E"
+    }
+
+    /// Spells `owner`, the type that `function` is a member of, and the module that adds the function to it where that
+    /// isn't the type's own.
+    private mutating func spell(_ owner: borrowing RayoType, extendedBy function: borrowing FunctionDeclaration) {
+        spell(SpelledType(copy owner))
+        if function.extendedModule != nil {
+            spelled += Self.extendingModuleCode
+            spell(function.module)
+        }
     }
 
     /// Spells `module` as its name, or as a back-reference where the symbol spelled it already.
