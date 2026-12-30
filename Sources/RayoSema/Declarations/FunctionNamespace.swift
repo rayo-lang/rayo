@@ -14,7 +14,7 @@ enum FunctionNamespace: Equatable {
     /// The methods of a type, each taking `self` as `receiver` says, which a call reaches through a value of the
     /// type, and the type's methods by bare name, on their own `self`.
     case methods(of: RayoType, receiver: ParameterConvention)
-    /// The initializers in the body of a struct or an enum, whose `self` the given maker makes. A call reaches them by
+    /// The initializers of a type that are written in Rayo, whose `self` the given maker makes. A call reaches them by
     /// the type's name, and a struct's other initializers by `self.init`.
     case initializers(of: RayoType, makingSelfBy: SelfMaker)
     /// The `deinit` of a struct, which no call reaches: destroying a value of the struct runs it.
@@ -62,12 +62,12 @@ enum FunctionNamespace: Equatable {
         case .module,
             .primaryInitializer:
             .module
-        case .staticMembers(let id):
-            .staticFunction(of: id)
-        case .methods(let id, _):
-            .method(of: id)
-        case .initializers(let id, _):
-            .initializer(of: id)
+        case .staticMembers(let type):
+            .staticFunction(of: type)
+        case .methods(let type, _):
+            .method(of: type)
+        case .initializers(let type, _):
+            .initializer(of: type)
         case .deinitializer(let id):
             .deinitializer(of: id)
         }

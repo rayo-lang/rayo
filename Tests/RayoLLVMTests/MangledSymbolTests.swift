@@ -301,6 +301,31 @@ struct MangledSymbolTests {
         #expect(Demangler.qualifiedName(of: symbol) == qualifiedName)
     }
 
+    @Test(arguments: [
+        (FunctionOwner.method(of: .int), ".YN3std3IntEM6capped4selfRB_2toB_E", "std.Int.capped(self: &Int, to: Int)"),
+        (.staticFunction(of: .int), ".YN3std3IntES6capped4selfRB_2toB_E", "static std.Int.capped(self: &Int, to: Int)"),
+    ])
+    func `a member of a type of the language is spelled after the type, as a struct's is`(
+        owner: FunctionOwner,
+        symbol: String,
+        qualifiedName: String,
+    ) {
+        let function = FunctionDeclaration(
+            ownName: "capped",
+            module: .std,
+            parameters: [
+                FunctionParameter(label: "self", convention: .borrowed, type: .int),
+                FunctionParameter(label: "to", convention: .owned, type: .int),
+            ],
+            result: .int,
+            kind: .written,
+            owner: owner,
+        )
+        #expect(function.qualifiedName == qualifiedName)
+        #expect(Mangler.symbol(of: function) == symbol)
+        #expect(Demangler.qualifiedName(of: symbol) == qualifiedName)
+    }
+
     @Test func `the functions that destroy values are spelled after their type, and demangle to its name and theirs`()
         throws {
         // Each type that has something to destroy has a function for it, and a type's `deinit` is one of its own.
