@@ -84,13 +84,14 @@ extension ExpressionChecker {
         case .var,
             .refVar,
             .parameter(.owned),
-            .parameter(.mutable):
+            .parameter(.mutable),
+            .initSelf:
             nil
         // A `deinit` is destroying its `self`, so a change would be to a value that no code uses again.
         case .deinitSelf:
             changeInDeinit(of: place)
         // A plain method's `self` changes only in a `mutating` one.
-        case .parameter(.borrowed) where local == names.selfParameter:
+        case .parameter(.borrowed) where local == names.selfLocal:
             .changeOfSelfInPlainMethod
         case .parameter(.borrowed):
             .changeOfBorrowedParameter(name: name, type: typeName(of: declared.type))

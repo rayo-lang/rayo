@@ -174,11 +174,11 @@ struct FunctionChecker {
 
         // Check an implicit return against the function's result type.
         let block = written.block
-        if signature.result.type != .void, let value = block.implicitReturn(following: body.reachability) {
+        if signature.returned.type != .void, let value = block.implicitReturn(following: body.reachability) {
             let returned = body.returned(value).flatMap {
                 fittingWhereGivenByBody($0, of: signature, reporting: errors)
             }
-            let statements = body.receiverUse + body.statements(returning: returned)
+            let statements = body.opening + body.statements(returning: returned)
             return BodyCheck(
                 result: bodyResult(of: signature, returning: returned),
                 body: finished(body, of: statements, reporting: errors),
@@ -186,7 +186,7 @@ struct FunctionChecker {
         }
 
         // Any other body is checked statement by statement, and a missing `return` on a path to its end is reported.
-        let statements = body.receiverUse + body.check(block)
+        let statements = body.checkBody(block)
         reportMissingReturn(from: block, as: signature, following: body.reachability, reporting: errors)
         return BodyCheck(
             result: signature.result.type,
@@ -246,9 +246,9 @@ struct FunctionChecker {
         following reachability: borrowing Reachability,
         reporting errors: borrowing BodyErrors,
     ) {
-        // A function that returns Void, or whose result type failed and was reported, needs no `return`; nor does a
-        // body that can't run to its end.
-        guard let result = signature.result.type, result != .void,
+        // A function that returns Void, or whose result type failed and was reported, needs no `return`; nor does an
+        // initializer, or a body that can't run to its end.
+        guard let result = signature.returned.type, result != .void,
               reachability.canComplete(block) else {
             return
         }

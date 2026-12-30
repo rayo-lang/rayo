@@ -8,6 +8,8 @@ struct DeclaredMembers {
     private var staticFunctions: [String: [Signature]] = [:]
     /// The methods, which a call reaches through a value of the type.
     private var methods: [String: [Signature]] = [:]
+    /// The initializers in the type's body, which a struct has beside its primary one.
+    private var initializers: [Signature] = []
     /// The names of the members whose declarations failed.
     private var failed: Set<String> = []
 
@@ -49,6 +51,25 @@ struct DeclaredMembers {
         return nil
     }
 
+    /// Declares `signature` as an initializer of the type, unless `primary`, the primary one where the type has it, or
+    /// another declared already takes arguments with its labels and parameter types, which it returns. Where one does,
+    /// the calls of the type's initializers report nothing more.
+    mutating func declareInitializer(
+        _ signature: consuming Signature,
+        beside primary: consuming Signature?,
+    ) -> Signature? {
+        // Find an initializer that no call could tell apart from this one.
+        let others = [primary].compactMap(\.self) + initializers
+        if let clash = others.first(where: { [signature] in $0.takesArguments(like: signature) }) {
+            declareFailed(named: TypeMember.initializerName)
+            return clash
+        }
+
+        // Add this one after the others.
+        initializers.append(signature)
+        return nil
+    }
+
     /// Declares `name` as the name of a member whose declaration failed.
     mutating func declareFailed(named name: consuming String) {
         failed.insert(name)
@@ -61,6 +82,7 @@ struct DeclaredMembers {
         var resolved = self
         resolved.staticFunctions = staticFunctions.mapValues { $0.compactMap { resolve($0) } }
         resolved.methods = methods.mapValues { $0.compactMap { resolve($0) } }
+        resolved.initializers = initializers.compactMap { resolve($0) }
 
         // A function that failed might have been the one a use of its name means.
         for (name, signatures) in staticFunctions where resolved.staticFunctions[name]?.count != signatures.count {
@@ -69,7 +91,20 @@ struct DeclaredMembers {
         for (name, signatures) in methods where resolved.methods[name]?.count != signatures.count {
             resolved.declareFailed(named: name)
         }
+        if resolved.initializers.count != initializers.count {
+            resolved.declareFailed(named: TypeMember.initializerName)
+        }
         return resolved
+    }
+
+    /// The type's initializers, `primary` first where the type has it, a declaration of one that failed, or nil where
+    /// there is none.
+    func initializers(beside primary: consuming Signature?) -> TypeMember? {
+        if failed.contains(TypeMember.initializerName) {
+            return .failed
+        }
+        let all = [primary].compactMap(\.self) + initializers
+        return all.isEmpty ? nil : .initializers(all)
     }
 
     /// The methods called `name`, or a declaration of the name that failed.

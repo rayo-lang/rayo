@@ -1,0 +1,59 @@
+struct Shot {
+  let range: Int
+}
+
+main "main.main()"
+
+init "main.Shot(range: Int)"(range: Int) -> Shot
+
+func "main.main()"() -> Void {
+  expression
+    call "std.print(_: Int)": Void @2:5-2:29
+      value copied: Int @2:11-2:28
+        place temporary .0 @2:11-2:28
+          call "main.Shot.init(at: Int)": Shot @2:11-2:22
+            integer 4: Int @2:20-2:21
+}
+
+func "main.Shot.init(at: Int)"(at: Int) -> Shot {
+  param %0 range: Int @5:13-5:18
+  made %1 self: Shot @5:5-5:9
+  bind %1 @5:5-5:9
+  expression
+    if: Void @6:9-9:10
+      binary equal: Bool @6:12-6:22
+        value copied: Int @6:12-6:17
+          place %0 @6:12-6:17
+        integer 0: Int @6:21-6:22
+    then
+      make-self
+        place %1 @7:13-7:22
+        call "main.Shot(range: Int)": Shot @7:13-7:32
+          integer 1: Int @7:30-7:31
+      expression
+        call "std.print(_: Int)": Void @8:20-8:32
+          value copied: Int @8:26-8:31
+            place %0 @8:26-8:31
+      return
+        value moved: Shot @8:13-8:32
+          place %1 @8:13-8:32
+    else
+  make-self
+    place %1 @10:9-10:18
+    call "main.Shot(range: Int)": Shot @10:9-10:36
+      binary add: Int @10:26-10:35
+        value copied: Int @10:26-10:31
+          place %0 @10:26-10:31
+        integer 1: Int @10:34-10:35
+  assign
+    place %1 @11:9-11:13
+    call "main.Shot(range: Int)": Shot @11:16-11:30
+      integer 9: Int @11:28-11:29
+  return
+    value moved: Shot @12:5-12:6
+      place %1 @12:5-12:6
+}
+
+func "std.print(_: Int)"(_: Int) -> Void {
+  param %0 x: Int @1:14-1:15
+}

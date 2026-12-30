@@ -269,6 +269,25 @@ struct CheckedModuleTests {
             """, toMatch: "structs", seeing: standInPrelude)
     }
 
+    @Test func `an 'init' is a function whose 'self' is a local without a value until 'self.init' makes it`() throws {
+        let source = """
+            func main() {
+                print(Shot(at: 4).range)
+            }
+            struct Shot(let range: Int) {
+                init(at range: Int) {
+                    if range == 0 {
+                        self.init(range: 1)
+                        return print(range)
+                    }
+                    self.init(range: range + 1)
+                    self = Shot(range: 9)
+                }
+            }
+            """
+        try expectChecking(of: source, toMatch: "initializers", seeing: standInPrelude)
+    }
+
     @Test func `an element is a place that names its array's count, and holds its index, a literal as a UInt`() throws {
         try expectChecking(of: """
             struct Hit(var damage: Int)

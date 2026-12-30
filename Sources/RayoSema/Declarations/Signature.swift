@@ -19,6 +19,16 @@ struct Signature: CustomStringConvertible {
         namespace.declaredOwner.qualifying(ownName)
     }
 
+    /// What a `return` in the function's body gives. One in an initializer gives nothing, since it returns the `self`
+    /// that the body makes.
+    var returned: DeclaredResult {
+        if case .initializers = namespace {
+            .type(.void)
+        } else {
+            result
+        }
+    }
+
     /// The name and the parameters, such as `f(_: Int, by: Bool)`, which tell the function apart from every other.
     var description: String {
         FunctionDeclaration.name(name, parameters: parameters.map { (label: $0.label, type: $0.spelledType) })

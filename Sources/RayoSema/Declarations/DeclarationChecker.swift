@@ -200,9 +200,15 @@ struct DeclarationChecker: ~Copyable {
                     _ = declareWritten(function, in: namespace(of: function, in: id))
                 }
 
-            // An initializer has no name to declare.
+            // An enum's value can't be made by an initializer yet.
             case .initializer(let initializer):
-                errors.report(.unsupportedMember, at: initializer.keyword)
+                guard case .structure = declaration.kind else {
+                    errors.report(.unsupportedMember, at: initializer.keyword)
+                    continue
+                }
+                if let id {
+                    declareInitializer(initializer, of: id)
+                }
 
             // A type has one `deinit` at most.
             case .deinitializer(let deinitializer):
@@ -216,7 +222,12 @@ struct DeclarationChecker: ~Copyable {
 
             // A member that failed to parse was reported there, and only its name is declared.
             case .failed(let failed):
-                if let id, let identifier = failed.identifier {
+                guard let id else {
+                    continue
+                }
+                if failed.kind == .initializer {
+                    declarations.declareFailedMember(named: TypeMember.initializerName, of: id)
+                } else if let identifier = failed.identifier {
                     declareFailedMember(identifier, of: id)
                 }
             }
@@ -229,6 +240,37 @@ struct DeclarationChecker: ~Copyable {
         for identifier in type.failedCases.compactMap(\.self) {
             declareFailedMember(identifier, of: id)
         }
+    }
+
+    /// Declares `initializer` among the initializers of the struct `id`. Reports one that takes the same arguments as
+    /// another, the primary one included, since no call could tell the two apart, and one of a struct too large for the
+    /// stack, where the value it makes lies.
+    private mutating func declareInitializer(_ initializer: borrowing InitDecl, of id: borrowing StructID) {
+        // Its body makes the value that a call gives.
+        let id = copy id
+        let made = RayoType.named(.structure(id))
+        let fits = declarations.fitsOnStack(made, at: initializer.keyword, reporting: errors)
+
+        // Declare it as a function that gives a value of the struct.
+        let signature = Signature(
+            ownName: TypeMember.initializerName,
+            target: .callee(.function(nextID)),
+            parameters: initializer.parameters.map { parameter(from: $0, insideBodyOf: id) },
+            result: fits ? .type(made) : .tooLargeForStack(made),
+            namespace: .initializers(of: id),
+        )
+        functions.append(DeclaredFunction(signature: signature, kind: .initializer(copy initializer)))
+
+        // Report one that takes the arguments of another.
+        guard let clash = declarations.declareInitializer(signature, of: id) else {
+            return
+        }
+        let code: ErrorCode = if clash.namespace == signature.namespace {
+            .functionDeclaredTwice(signature: "\(signature)")
+        } else {
+            .initTakesPrimaryArguments(signature: "\(signature)", primary: "\(clash)")
+        }
+        errors.report(code, at: initializer.keyword)
     }
 
     /// Declares `deinitializer` as the `deinit` of the struct `id`, where it has an ID. Reports one that follows
@@ -370,6 +412,7 @@ struct DeclarationChecker: ~Copyable {
         case .methods(let owner, _):
             declareMethod(signature, named: function.name, of: owner, at: function.identifier.location) ? id : nil
         case .primaryInitializer,
+            .initializers,
             .deinitializer:
             preconditionFailure("the source writes no name for an initializer or a 'deinit'")
         }

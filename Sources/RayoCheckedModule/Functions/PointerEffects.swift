@@ -156,6 +156,7 @@ private struct PointerCode: BodyVisitor, ~Copyable {
         // An assignment changes its place. The other statements change one only in the expressions they hold.
         switch copy statement {
         case .assign(let place, _),
+            .makeSelf(let place, _),
             .compoundAssign(let place, _, _):
             change(place)
         case .expression,
@@ -266,7 +267,8 @@ private struct PointerCode: BodyVisitor, ~Copyable {
                 true
             case .let,
                 .var,
-                .ownedPart:
+                .ownedPart,
+                .initSelf:
                 false
             }
         case .temporary(let value):

@@ -42,6 +42,13 @@ extension FunctionLowering {
         case .assign(let target, let value):
             inScope(.statement) { $0.lowerAssignment(to: target, value) }
 
+        // The value that an initializer makes goes into its `self`, which held none.
+        case .makeSelf(let target, let value):
+            inScope(.statement) {
+                let destination = Destination($0.place(of: target), at: target.range, requiring: .unassigned)
+                $0.compute(value, into: destination)
+            }
+
         // A compound assignment applies its operator to its place and the value.
         case .compoundAssign(let target, let op, let value):
             inScope(.statement) { $0.lowerCompoundAssign(target, op, value) }
@@ -75,8 +82,12 @@ extension FunctionLowering {
     /// Lowers `target = value`. Where the place's old value has something to destroy, the new one takes its place
     /// before it is destroyed.
     private mutating func lowerAssignment(to target: borrowing CheckedPlace, _ value: borrowing CheckedExpr) {
-        // Any other value is computed into its place.
-        let destination = Destination(place(of: target), at: target.range)
+        // An initializer's `self` can take another value only once it is made.
+        let place = place(of: target)
+        let isMadeSelf = place.steps.isEmpty && place.local.map { builder.local($0).kind == .initSelf } ?? false
+        let destination = Destination(place, at: target.range, requiring: isMadeSelf ? .assigned : .none)
+
+        // A value with nothing to destroy is computed into its place.
         guard types.needsDestroying(value.type) else {
             compute(value, into: destination)
             return

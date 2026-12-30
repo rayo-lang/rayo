@@ -141,8 +141,12 @@ struct InitializationState: DataflowState {
         }
         let local = locals[id.index]
         if place.steps.isEmpty {
-            // A store to a whole local gives it a value, whatever it held.
+            // A store to a whole local gives it a value, whatever it held. One that needs an earlier value was reported
+            // where a path has none, and gives none there, so the store that should have come before is no second one.
             store(destination, local.whole)
+            if destination.requirement == .assigned, local.whole.isUnassignedOnSomePath {
+                return
+            }
         } else if let missing = local.missingValue(forStoreTo: place) {
             // A store to a part changes part of a value that the local must already hold around it.
             use(place, destination.range, missing)

@@ -7,6 +7,9 @@ public enum CheckedStmt: Sendable {
     /// leaves it without one until it is assigned.
     case binding(LocalID, at: SourceLocation, CheckedExpr?)
     case assign(CheckedPlace, CheckedExpr)
+    /// Gives the `self` of an initializer, which the place is, the value that the initializer makes. No path may reach
+    /// a second one.
+    case makeSelf(CheckedPlace, CheckedExpr)
     case compoundAssign(CheckedPlace, ArithmeticOperator, CheckedExpr)
     /// Runs the body for as long as the condition holds. Where the condition always holds, the loop never ends by
     /// testing it, so only a `break` leaves the loop.

@@ -80,13 +80,15 @@ public struct MoveSource {
     /// Whether what holds the place owns its value.
     private var holderOwnsValue: Bool {
         switch holder {
-        // A temporary owns what it holds, and so do a `let`, a `var` and a parameter that owns its argument.
+        // A temporary owns what it holds, and so do a `let`, a `var`, a parameter that owns its argument,
+        // and the `self` of an initializer.
         case .temporary,
             .local(.let),
             .local(.var),
             .local(.ownedPart),
             .local(.parameter(.owned)),
-            .local(.deinitSelf):
+            .local(.deinitSelf),
+            .local(.initSelf):
             true
         // Borrowing a place for change still leaves the value with its owner.
         case .local(.refLet),

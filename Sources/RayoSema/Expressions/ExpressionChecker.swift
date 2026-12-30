@@ -770,11 +770,11 @@ struct ExpressionChecker {
             localPlace(local, at: copy range)
 
         // A field of `self` goes on from `self`. The name covers both.
-        case .instanceField(let selfParameter, let index, let field):
+        case .instanceField(let selfLocal, let index, let field):
             fieldPlace(
                 index,
                 field,
-                of: localPlace(selfParameter, at: copy range).place,
+                of: localPlace(selfLocal, at: copy range).place,
                 at: copy range,
                 in: copy range,
             )

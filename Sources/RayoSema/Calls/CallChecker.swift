@@ -36,7 +36,11 @@ struct CallChecker {
             call(named: name, at: callee.location, arguments, in: range).map { .typed($0) }
 
         case .explicit(let base):
-            if let type = expressions.names.type(namedBy: base) {
+            // Only the statement that makes an initializer's `self` calls `self.init`.
+            if callee.namesInitializerOfSelf {
+                reachingNothing(reporting: .misplacedSelfInit, at: callee.location, passing: checked(arguments))
+                    .map { .typed($0) }
+            } else if let type = expressions.names.type(namedBy: base) {
                 staticCall(named: name, at: identifier.location, of: type, passing: checked(arguments), in: range)
                     .map { .typed($0) }
             } else {
@@ -100,9 +104,9 @@ struct CallChecker {
         }
     }
 
-    /// Checks `name(arguments)`, where `name`, which the source writes at `nameRange`, names `type`, as a call of one
-    /// of the type's initializers.
-    private func typeCall(
+    /// Checks `name(arguments)`, where `name`, which the source writes at `nameRange`, stands for `type`, as a call of
+    /// one of the type's initializers.
+    func typeCall(
         of type: borrowing RayoType,
         named name: borrowing String,
         at nameRange: borrowing SourceLocation,
@@ -111,8 +115,16 @@ struct CallChecker {
     ) -> CheckedExpr? {
         // A type without initializers makes no value by a call.
         let initializerName = TypeMember.initializerName
-        let member = declarations.typeMember(named: initializerName, of: copy type)
-        guard case .initializers(let initializers)? = member else {
+        let initializers: [Signature]
+        switch declarations.typeMember(named: initializerName, of: copy type) {
+        case .initializers(let found)?:
+            initializers = found
+        // One that failed was reported there, and might have been the one the call means.
+        case .failed?:
+            errors.taint()
+            return reachingNothing(reporting: nil, at: nameRange, passing: checked(arguments))
+        case .statics?,
+            nil:
             let code = ErrorCode.noSuchMember(type: expressions.typeName(of: type), name: initializerName)
             return reachingNothing(reporting: code, at: nameRange, passing: checked(arguments))
         }

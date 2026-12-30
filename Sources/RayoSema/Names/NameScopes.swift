@@ -11,9 +11,9 @@ final class NameScopes {
     private let errors: BodyErrors
     /// The struct whose body declares the function, which `Self` names, or nil for a module's function.
     let owner: StructID?
-    /// The parameter that holds the body's `self`, whose fields the body names by their bare names, or nil where the
-    /// body has no `self`, as a function that is no method has none.
-    private(set) var selfParameter: LocalID?
+    /// The local that holds the body's `self`, whose fields the body names by their bare names: a parameter of a method
+    /// or a `deinit`, and a local that an initializer's body makes. Nil for any other function.
+    private(set) var selfLocal: LocalID?
     /// The body's locals, indexed by `LocalID`.
     private(set) var locals: [CheckedLocal] = []
     /// The locals that the code checked so far uses by their names.
@@ -221,8 +221,8 @@ final class NameScopes {
     private func functionMatch(for name: String) -> NameMatch? {
         // Find the methods of the body's `self`. A declaration that failed might have been the one the call means.
         var functions: [Signature] = []
-        if let selfParameter {
-            switch module.declarations.instanceMember(named: name, of: self[selfParameter].type, for: .call) {
+        if let selfLocal {
+            switch module.declarations.instanceMember(named: name, of: self[selfLocal].type, for: .call) {
             case .methods(let methods)?:
                 functions = methods
             case .failed?:
@@ -301,16 +301,16 @@ final class NameScopes {
 
     /// The place of the body's `self`, which the source names at `range`, or nil where the body has none.
     func selfPlace(at range: SourceLocation) -> TypedPlace? {
-        guard let selfParameter else {
+        guard let selfLocal else {
             return nil
         }
-        return (CheckedPlace(root: .local(selfParameter, range: range)), self[selfParameter].type)
+        return (CheckedPlace(root: .local(selfLocal, range: range)), self[selfLocal].type)
     }
 
-    /// Declares the `self` of a method or the `deinit` of the struct `owner` as the body's first local, a parameter of
-    /// `kind`, where the source names the method or writes `deinit` at `range`.
+    /// Declares the `self` of a method, an initializer or the `deinit` of the struct `owner` as a local of `kind`,
+    /// where the source names the method or writes `init` or `deinit` at `range`.
     func declareSelf(of owner: StructID, as kind: LocalKind, at range: SourceLocation) {
-        selfParameter = declare(
+        selfLocal = declare(
             Keyword.`self`.rawValue,
             type: .named(.structure(owner)),
             kind: kind,
@@ -379,15 +379,15 @@ final class NameScopes {
     /// The field of `self` called `name`, or nil where the body has no `self` or its type has no such field.
     private func instanceField(named name: borrowing String) -> NameMatch? {
         // Look in the type of the body's `self`.
-        guard let selfParameter,
+        guard let selfLocal,
               case .field(let index, let field)? = module.declarations.instanceMember(
                   named: name,
-                  of: self[selfParameter].type,
+                  of: self[selfLocal].type,
                   for: .ordinary,
               ) else {
             return nil
         }
-        return .instanceField(selfParameter: selfParameter, index: index, field)
+        return .instanceField(selfLocal: selfLocal, index: index, field)
     }
 
     /// The module's functions or type called `name` that `use` finds, or the prelude's type or `ptr(to:)` of the name

@@ -8,6 +8,8 @@ struct DeclaredFunction {
     enum Kind {
         /// A function declared in the source file.
         case function(FuncDecl)
+        /// An initializer that a type's body declares.
+        case initializer(InitDecl)
         /// The `deinit` that a type's body declares.
         case deinitializer(DeinitDecl)
         /// The struct's fields supply the initializer's parameters.
@@ -25,7 +27,8 @@ struct DeclaredFunction {
                 case .external:
                     .external(symbol: declaration.name.withoutBackticks)
                 }
-            case .deinitializer:
+            case .initializer,
+                .deinitializer:
                 .written
             case .primaryInitializer(let id):
                 .primaryInitializer(id)
@@ -48,6 +51,12 @@ struct DeclaredFunction {
                 case .external:
                     nil
                 }
+            case .initializer(let declaration):
+                WrittenBody(
+                    block: declaration.body,
+                    parameters: declaration.parameters,
+                    nameRange: declaration.keyword,
+                )
             case .deinitializer(let declaration):
                 WrittenBody(block: declaration.body, parameters: [], nameRange: declaration.keyword)
             // The compiler builds the value from the arguments.
@@ -62,12 +71,12 @@ struct DeclaredFunction {
     let kind: Kind
 }
 
-/// A body that the source writes for a function or a `deinit`.
+/// A body that the source writes for a function, an initializer or a `deinit`.
 struct WrittenBody {
     let block: Block
-    /// The parameters the declaration writes, which are the body's first locals after its `self`.
+    /// The parameters the declaration writes, which are among the body's first locals, beside its `self`.
     let parameters: [Param]
-    /// Where the source names the function, or writes `deinit`.
+    /// Where the source names the function, or writes `init` or `deinit`.
     let nameRange: SourceLocation
 }
 

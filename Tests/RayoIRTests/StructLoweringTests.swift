@@ -42,6 +42,26 @@ struct StructLoweringTests {
         try expectLowering(of: source, toMatch: "static-function")
     }
 
+    @Test func `an 'init' returns its 'self' at each end, and destroys the value that a later one replaces`() throws {
+        let source = """
+            func main() {
+                _ = Torch(near: 4)
+            }
+            struct Torch(let id: Int) {
+                init(near id: Int) {
+                    if id == 0 {
+                        self.init(id: 1)
+                        return print(id)
+                    }
+                    self.init(id: id + 1)
+                    self = Torch(id: 9)
+                }
+                deinit { print(id) }
+            }
+            """
+        try expectLowering(of: source, toMatch: "initializer", seeing: standInPrelude)
+    }
+
     @Test func `a field used as an operand is read where it lies in its local`() throws {
         let body = "let e = Enemy(hp: 1, armor: 2)\nprint(-e.armor)\nprint(e.hp)"
         try expectLowering(withEnemy: body, toMatch: "field-read", seeing: standInPrelude)

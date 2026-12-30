@@ -17,6 +17,9 @@ public enum LocalKind: Equatable, Sendable {
     /// The `self` of a `deinit`: a parameter that owns the value being destroyed. It neither changes nor moves as a
     /// whole, and code may move its fields out.
     case deinitSelf
+    /// The `self` of an initializer, which holds the value that the initializer makes. It holds none until the body
+    /// gives it one, once on each path, and changes and moves as a `var` does from then on.
+    case initSelf
 
     /// The word the program's text starts the local's declaration with.
     public var keyword: String {
@@ -31,6 +34,8 @@ public enum LocalKind: Equatable, Sendable {
             "var"
         case .ownedPart:
             "part"
+        case .initSelf:
+            "made"
         case .parameter,
             .deinitSelf:
             "param"
@@ -49,7 +54,8 @@ public enum LocalKind: Equatable, Sendable {
             .refLet,
             .refVar,
             .var,
-            .ownedPart:
+            .ownedPart,
+            .initSelf:
             nil
         }
     }
@@ -66,7 +72,8 @@ public enum LocalKind: Equatable, Sendable {
             .ownedPart,
             .parameter(.owned),
             .parameter(.mutable),
-            .deinitSelf:
+            .deinitSelf,
+            .initSelf:
             false
         }
     }
@@ -81,7 +88,8 @@ public enum LocalKind: Equatable, Sendable {
             .var,
             .ownedPart,
             .parameter,
-            .deinitSelf:
+            .deinitSelf,
+            .initSelf:
             false
         }
     }
@@ -93,7 +101,8 @@ public enum LocalKind: Equatable, Sendable {
             .var,
             .ownedPart,
             .parameter(.owned),
-            .deinitSelf:
+            .deinitSelf,
+            .initSelf:
             true
         case .refLet,
             .refVar,

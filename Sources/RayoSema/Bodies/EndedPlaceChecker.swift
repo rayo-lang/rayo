@@ -81,6 +81,7 @@ private extension EndedPlaceChecker {
         case .binding(let local, _, let value):
             declare(local, holding: value)
         case .assign(let place, let value),
+            .makeSelf(let place, let value),
             .compoundAssign(let place, _, let value):
             visit(place)
             take(value)

@@ -50,7 +50,8 @@ private extension IRLocal {
             .var,
             .ownedPart,
             .parameter,
-            .deinitSelf:
+            .deinitSelf,
+            .initSelf:
             // A hidden local that owns its value is a temporary, as the locals that hold a range's bounds are.
             if let name = local.name {
                 .source(name: name, kind: local.kind, type: local.type, range: local.range)
