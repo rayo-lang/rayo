@@ -29,10 +29,18 @@ struct AssignmentChecker {
         // Store the value, or what the operator makes of it and the target's.
         return switch op.arithmetic {
         case nil:
-            .assign(current.place, value)
+            makesSelf(current.place) ? .makeSelf(current.place, value) : .assign(current.place, value)
         case let arithmetic?:
             compoundAssign(value, arithmetic, spelled: op.rawValue, to: current, in: range)
         }
+    }
+
+    /// Whether an assignment to `place` makes the value of an enum's initializer: one to the whole of its `self`.
+    private func makesSelf(_ place: borrowing CheckedPlace) -> Bool {
+        guard case .local(let local, _) = place.root, place.steps.isEmpty else {
+            return false
+        }
+        return expressions.names[local].kind == .initSelf(madeBy: .assignment)
     }
 
     /// Checks the value an assignment gives its target, whose type is nil where the target failed.

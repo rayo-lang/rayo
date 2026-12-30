@@ -79,8 +79,9 @@ struct Declarations {
         members[id, default: DeclaredMembers()].declareMethod(signature, named: name)
     }
 
-    /// Declares `signature` as an initializer in the body of the struct `id`, and returns nil, unless one declared
-    /// already, the primary one included, takes arguments with its labels and parameter types, which it returns.
+    /// Declares `signature` as an initializer in the body of the struct or enum `id`, and returns nil, unless one
+    /// declared already, a struct's primary one included, takes arguments with its labels and parameter types,
+    /// which it returns.
     mutating func declareInitializer(_ signature: consuming Signature, of id: borrowing StructID) -> Signature? {
         let primary = primaryInitializers[copy id]
         return members[copy id, default: DeclaredMembers()].declareInitializer(signature, beside: primary)

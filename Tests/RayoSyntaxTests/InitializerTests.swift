@@ -99,7 +99,7 @@ struct `An 'init'` {
 
     @Test(arguments: [
         ("struct S {\n    init(a: Int,\n         in b: Int {}\n    func c() {}\n}", ["3:20 E0119"]),
-        ("enum E {\n    case a(Int\n    init(b: Int) {}\n}", ["2:15 E0148"]),
+        ("enum E {\n    case a(Int\n    init(b: Int) {}\n    )\n}", ["2:15 E0148", "4:5 E0104"]),
     ])
     func `begins a declaration at the start of a line, where a bracket before it is never closed`(
         source: String,

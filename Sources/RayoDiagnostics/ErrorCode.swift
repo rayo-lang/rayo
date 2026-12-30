@@ -825,17 +825,17 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(335, error: "can't move 'self' in its own 'deinit', which is already destroying it")
     case moveOfSelfInDeinit
 
-    @Code(336, error: "'self' doesn't exist here, since 'self.init' hasn't run")
-    case selfNotMade
+    @Code(336, error: "'self' doesn't exist here, since {maker.absence}")
+    case selfNotMade(maker: SelfMaker)
 
-    @Code(337, error: "'self' may not exist here, since 'self.init' hasn't run on every path")
-    case selfMaybeNotMade
+    @Code(337, error: "'self' may not exist here, since {maker.possibleAbsence}")
+    case selfMaybeNotMade(maker: SelfMaker)
 
-    @Code(338, error: "'self.init' has run already, and makes 'self' only once")
-    case selfMadeTwice
+    @Code(338, error: "{maker.repetition}")
+    case selfMadeTwice(maker: SelfMaker)
 
-    @Code(339, error: "'self.init' may have run already, and makes 'self' only once")
-    case selfMaybeMadeTwice
+    @Code(339, error: "{maker.possibleRepetition}")
+    case selfMaybeMadeTwice(maker: SelfMaker)
 
     // MARK: Object code
 

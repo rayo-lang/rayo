@@ -200,12 +200,8 @@ struct DeclarationChecker: ~Copyable {
                     _ = declareWritten(function, in: namespace(of: function, in: id))
                 }
 
-            // An enum's value can't be made by an initializer yet.
+            // A type may have several initializers.
             case .initializer(let initializer):
-                guard case .structure = declaration.kind else {
-                    errors.report(.unsupportedMember, at: initializer.keyword)
-                    continue
-                }
                 if let id {
                     declareInitializer(initializer, of: id)
                 }
@@ -242,22 +238,23 @@ struct DeclarationChecker: ~Copyable {
         }
     }
 
-    /// Declares `initializer` among the initializers of the struct `id`. Reports one that takes the same arguments as
-    /// another, the primary one included, since no call could tell the two apart, and one of a struct too large for the
-    /// stack, where the value it makes lies.
+    /// Declares `initializer` among the initializers of the struct or enum `id`. Reports one that takes the same
+    /// arguments as another, a struct's primary one included, since no call could tell the two apart, and one of a type
+    /// too large for the stack, where the value it makes lies.
     private mutating func declareInitializer(_ initializer: borrowing InitDecl, of id: borrowing StructID) {
         // Its body makes the value that a call gives.
         let id = copy id
         let made = RayoType.named(.structure(id))
         let fits = declarations.fitsOnStack(made, at: initializer.keyword, reporting: errors)
 
-        // Declare it as a function that gives a value of the struct.
+        // Declare it as a function that gives a value of the type. An enum has no primary initializer to delegate to.
+        let maker: SelfMaker = declarations.primaryInitializers[id] == nil ? .assignment : .delegation
         let signature = Signature(
             ownName: TypeMember.initializerName,
             target: .callee(.function(nextID)),
             parameters: initializer.parameters.map { parameter(from: $0, insideBodyOf: id) },
             result: fits ? .type(made) : .tooLargeForStack(made),
-            namespace: .initializers(of: id),
+            namespace: .initializers(of: id, makingSelfBy: maker),
         )
         functions.append(DeclaredFunction(signature: signature, kind: .initializer(copy initializer)))
 
