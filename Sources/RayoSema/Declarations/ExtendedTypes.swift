@@ -5,10 +5,29 @@ import RayoSyntax
 
 /// The members that an extension adds, and the type that it adds them to.
 struct Extension {
-    /// The type, or nil where the extension names none that takes members.
-    let type: RayoType?
+    let type: ExtendedType
     /// Declarations in the extension's body, in source order.
     let members: [Declaration]
+}
+
+/// What the header of an extension names as the type that the extension adds members to.
+enum ExtendedType {
+    /// A type that takes members.
+    case open(RayoType)
+    /// A type that takes no members yet, such as an array.
+    case closed(RayoType)
+    /// A type whose own declaration failed, so that the uses of its values report nothing.
+    case failed
+    /// No type that the header tells, so the extension may have meant any.
+    case unknown
+
+    /// The type that the extension's members are declared in, or nil where there is none.
+    var openType: RayoType? {
+        guard case .open(let type) = self else {
+            return nil
+        }
+        return type
+    }
 }
 
 /// Finds the types that a module's extensions add members to, once the types are laid out and before any member is
@@ -44,34 +63,35 @@ struct ExtendedTypes {
         failed = (topLevel.kept.compactMap(\.failedExtension) + topLevel.unresolved.compactMap(\.extensionParts))
             .map { [resolver = copy resolver] type, members in
                 Extension(
-                    type: type.flatMap { Self.type(writtenAs: $0, among: resolver, reporting: ignored) },
+                    type: type.map { Self.type(writtenAs: $0, among: resolver, reporting: ignored) } ?? .unknown,
                     members: members,
                 )
             }
     }
 
-    /// The type that an extension's header writes as `written`, or nil where the type failed, or after reporting one
-    /// that names no type or that takes no members yet.
+    /// The type that an extension's header writes as `written`. Reports one that names no type, and one that takes no
+    /// members yet.
     private static func type(
         writtenAs written: borrowing TypeExpr,
         among resolver: borrowing TypeResolver<NamedTypes>,
         reporting errors: borrowing ErrorList,
-    ) -> RayoType? {
-        // Find the type that the header names. One that names none was reported.
+    ) -> ExtendedType {
+        // Find the type that the header names. One whose declaration failed is reported there, and not here.
+        let reportedBefore = errors.list.count
         guard let type = resolver.resolve(written, insideBodyOf: nil, reporting: errors) else {
-            return nil
+            return errors.list.count == reportedBefore ? .failed : .unknown
         }
 
         // A type that the language gives no name of its own takes no members, and Void has no value to call one on.
         switch type {
         case .scalar,
             .named:
-            return type
+            return .open(type)
         case .array,
             .pointer,
             .void:
             errors.report(.unsupportedExtendedType(type: resolver.typeName(of: type)), at: written.location)
-            return nil
+            return .closed(type)
         }
     }
 }

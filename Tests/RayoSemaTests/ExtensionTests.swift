@@ -128,7 +128,6 @@ struct `An 'extension' that fails` {
         ("extension Int: {", "1:16: error[E0109]: expected a type, found '{'"),
         ("extension Int, UInt {", "1:14: error[E0110]: expected '{' to begin a block, found ','"),
         ("extension Int<Int> {", "1:14: error[E0110]: expected '{' to begin a block, found '<'"),
-        ("extension *Int {", "1:11: error[E0466]: an extension of *Int isn't supported yet"),
     ])
     func `gives one error, whatever uses its members`(header: String, error: String) {
         #expect(errorLines("\(header)\n\(Self.members)\n}", main: Self.uses) == [error])
@@ -138,11 +137,83 @@ struct `An 'extension' that fails` {
         #expect(errorLines("extension Int {\n\(Self.members)\n} 1", main: Self.uses).count == 1)
     }
 
-    @Test(arguments: ["let a = [1, 2]\nprint(a.sum())", "var h = Hero(hp: 1, id: 2)\nprint(h.sum())"])
-    func `leaves the uses of its members on a value of any type with no error`(use: String) {
-        #expect(errorLines("extension [2 of Int] { func sum() -> Int { 1 } }", main: use) == [
-            "1:11: error[E0466]: an extension of [2 of Int] isn't supported yet",
+    @Test(arguments: [
+        ("extension Int, UInt {", "1:14: error[E0110]: expected '{' to begin a block, found ','"),
+        ("extension Int.Small {", "1:14: error[E0110]: expected '{' to begin a block, found '.'"),
+    ])
+    func `gives one error where its header goes on after a type, whatever type has its members`(
+        header: String,
+        error: String,
+    ) {
+        let uses = "let x: UInt = 2\nprint(x.percent(5))\nprint(UInt.cap())\n_ = UInt(flag: true)"
+        #expect(errorLines("\(header)\n\(Self.members)\n}", main: uses) == [error])
+    }
+
+    @Test(arguments: [
+        ("[2 of Int]", "let a = [1, 2]\nprint(a.sum())"),
+        ("*Int", "var n = 1\nlet p = unsafe ptr(to: mutable n)\nprint(p.sum())"),
+    ])
+    func `of a type that takes no members leaves only the uses on that type with no error`(type: String, use: String) {
+        let main = "\(use)\nHero(hp: 1, id: 2).sum()"
+        #expect(errorLines("extension \(type) { func sum() -> Int { 1 } }", main: main) == [
+            "1:11: error[E0466]: an extension of \(type) isn't supported yet",
+            "\(7 + use.split(separator: "\n").count):20: error[E0270]: Hero has no member 'sum'",
         ])
+    }
+
+    @Test(arguments: ["struct S(let a: Nope)", "struct S(let a: )"])
+    func `for its type alone leaves the uses of its members' names on other types with their errors`(type: String) {
+        let source = "\(type)\nextension S { init(_ n: Int) { self.init(a: n) }\nfunc sum() -> Int { 1 } }"
+        let reported = errorLines(source, main: "Hero(hp: 1, id: 2).sum()\nlet h: Bool = Hero(hp: 1, id: 2)")
+        #expect(reported.dropFirst() == [
+            "9:34: error[E0270]: Hero has no member 'sum'",
+            "10:15: error[E0213]: expected Bool, found Hero",
+        ])
+    }
+
+    @Test(arguments: [
+        // An initializer, a method, a static function and a function of the module.
+        "init(flag b: Bool) { self = 1 }", "func rank(_ n: Bool) {}", "static func cap(_ n: Bool) {}",
+        "func help(_ n: Bool) {}", "static func Mood() {}",
+    ])
+    func `leaves each call that fits another declaration of the name with its value`(member: String) {
+        let source = """
+            extension Itn { \(member) }
+            func help() -> Int { 1 }
+            struct Bag(let mood: Mood) {
+                func rank() -> Int { help() }
+                func other() -> Mood { let m = Mood.calm; return consume m }
+            }
+            """
+        let uses = """
+            let h = Hero(hp: 1, id: 2)
+            let a: Bool = h.rank()
+            let b: Bool = Hero.cap()
+            let c: Bool = help()
+            let d: Bool = UInt(3)
+            h.lost()
+            """
+        #expect(errorLines(source, main: uses) == [
+            "1:11: error[E0205]: 'Itn' isn't a type",
+            "13:15: error[E0213]: expected Bool, found Int",
+            "14:15: error[E0213]: expected Bool, found Int",
+            "15:15: error[E0213]: expected Bool, found Int",
+            "16:15: error[E0213]: expected Bool, found UInt",
+            "17:3: error[E0270]: Hero has no member 'lost'",
+        ])
+    }
+
+    @Test(arguments: [
+        ("init(flag b: Bool) { self = 1 }", "_ = Hero(flag: true)\n_ = Mood(flag: true)\n_ = Int(flag: true)"),
+        ("func rank(_ n: Bool) {}", "h.rank(true)"),
+        ("func cap() {}", "h.cap()"),
+        ("func hp(_ n: Int) {}", "h.hp(1)"),
+        ("static func cap(_ n: Bool) {}", "Hero.cap(true)"),
+        ("static func calm(_ n: Bool) {}", "Mood.calm(true)"),
+    ])
+    func `leaves each call that fits no declaration of the name with no error`(member: String, uses: String) {
+        let main = "let h = Hero(hp: 1, id: 2)\n_ = h.hp\n\(uses)"
+        #expect(errorLines("extension Itn { \(member) }", main: main) == ["1:11: error[E0205]: 'Itn' isn't a type"])
     }
 
     @Test func `leaves the bare uses of its members in the type's own body with no error`() {

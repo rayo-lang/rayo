@@ -134,7 +134,14 @@ struct CallChecker {
         if initializers.contains(where: \.isBuiltin), let literal = soleLiteral(of: arguments) {
             return self.literal(literal, as: copy type, in: copy range)
         }
-        return call(among: initializers, named: name, passing: checked(arguments), in: range)
+        return call(
+            among: declarations.memberCandidates(CallCandidates(initializers), named: initializerName),
+            writtenAs: name,
+            at: nameRange,
+            named: name,
+            passing: checked(arguments),
+            in: range,
+        )
     }
 
     /// Checks `Type.name(arguments)`, written at `range`, with `name` at `nameRange`: a call of the static function
@@ -152,7 +159,7 @@ struct CallChecker {
         case .statics(let statics)?:
             let calledName = FunctionOwner.staticFunction(of: copy type).qualifying(name)
             return call(
-                among: statics.candidates,
+                among: declarations.memberCandidates(statics.candidates, named: name),
                 writtenAs: name,
                 at: nameRange,
                 named: calledName,
@@ -179,7 +186,7 @@ struct CallChecker {
     /// Checks a call of one of `candidates`, whose name the source writes as `written` at `nameRange`, that passes
     /// `arguments`. An error names the function as `name`, and a method is called on `receiver`. Reports a call that
     /// means a case without a payload, which is a value and can't be called.
-    private func call(
+    func call(
         among candidates: borrowing CallCandidates,
         writtenAs written: borrowing String,
         at nameRange: borrowing SourceLocation,
@@ -188,6 +195,11 @@ struct CallChecker {
         in range: borrowing SourceLocation,
         receiver: consuming TypedPlace? = nil,
     ) -> CheckedExpr? {
+        // A call that fits no candidate may mean a member that failed, which was reported there.
+        if candidates.mayLackFailedMember, !fits(arguments, anyOf: candidates.functions) {
+            return reachingFailedMember(passing: arguments)
+        }
+
         // A call that means a case without a payload is reported.
         guard !candidates.meanEmptyCase(passing: arguments.count) else {
             let code = ErrorCode.calledEmptyCase(name: copy written)
@@ -287,8 +299,16 @@ struct CallChecker {
         let type = receiver.type
         switch declarations.instanceMember(named: name, of: type, for: .call) {
         // The call chooses among the methods of the name.
-        case .methods(let candidates)?:
-            return call(among: candidates, named: name, passing: arguments, in: range, receiver: receiver)
+        case .methods(let methods)?:
+            return call(
+                among: declarations.memberCandidates(CallCandidates(methods), named: name),
+                writtenAs: name,
+                at: nameRange,
+                named: name,
+                passing: arguments,
+                in: range,
+                receiver: receiver,
+            )
 
         // A member of the name whose declaration failed might have been the one the call means.
         case .failed?:
@@ -950,6 +970,14 @@ struct CallChecker {
             let parameter = chosen.pairs.parameter(at: index)
             return parameter.expectation(calledAs: name, isBorrowedByOverload: isBorrowedByOverload)
         }
+    }
+
+    /// Whether `arguments` fit the labels and the parameter types of any of `candidates`.
+    private func fits(_ arguments: borrowing [CallArgument], anyOf candidates: borrowing [Signature]) -> Bool {
+        // An argument that failed fits none.
+        let values = arguments.compactMap(\.value)
+        return values.count == arguments.count
+            && !fitting(candidates, passing: arguments.map(\.label), values).isEmpty
     }
 
     /// The candidates whose labels a call passing `labels` and `values` matches, in order, and whose parameter types

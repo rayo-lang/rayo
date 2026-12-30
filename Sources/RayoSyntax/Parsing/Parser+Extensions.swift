@@ -9,7 +9,8 @@ extension Parser {
         var type: TypeExpr?
         var conformances: [Conformance]?
         do throws(ParseFailure) {
-            type = try parseType()
+            let written = try parseType()
+            type = endsExtendedType ? written : nil
             let listed = try parseConformances()
             refuseWhereClause()
             guard current.isPunct(.lbrace) else {
@@ -30,6 +31,12 @@ extension Parser {
             )
         }
         return ExtensionDecl(keyword: keyword, type: type, conformances: conformances, members: members)
+    }
+
+    /// Whether what follows a type in an extension's header leaves it the type that the extension names. Anything else,
+    /// such as a `,` or a `.`, may go on to name another type.
+    private var endsExtendedType: Bool {
+        [.lbrace, .colon, .less].contains { current.isPunct($0) } || current.isKeyword(.where)
     }
 
     /// Reports a `where` clause after an extension's header, and skips it up to the body.

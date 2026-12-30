@@ -14,8 +14,8 @@ struct Declarations {
     private(set) var members: [RayoType: DeclaredMembers]
     /// The primary initializer of each struct that can be laid out, the prelude's among them.
     private(set) var primaryInitializers: [StructID: Signature]
-    /// The names of the members that extensions of no known type add. Each might be a member of any type, so the uses
-    /// of the name on a value of any type, or on the type, report nothing more.
+    /// The names of the members that extensions of no known type add. Each might be a member of any type, so where a
+    /// use of the name finds none in its type that it fits, it reports nothing more.
     private var failedMembersOfUnknownTypes: Set<String> = []
     /// The names of the functions whose declarations failed, whose uses report nothing more, the prelude's among them.
     private(set) var failedFunctions: Set<String>

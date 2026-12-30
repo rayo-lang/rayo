@@ -117,7 +117,7 @@ final class NameScopes {
         }
 
         // Taint the body where the name reaches a declaration that failed.
-        let match = found ?? unusable?.match
+        let match = found ?? unusable?.match ?? (mayBeFailedMember(name) ? .failed : nil)
         if match?.reachesFailedDeclaration == true {
             errors.taint()
         }
@@ -203,7 +203,7 @@ final class NameScopes {
         }
 
         // Tell what the name stands for in the body's type.
-        return switch module.declarations.typeMember(named: name, of: owner) {
+        return switch module.declarations.declaredTypeMember(named: name, of: owner) {
         case .statics(let statics)?:
             .functions(statics.candidates)
         case .failed?:
@@ -222,7 +222,7 @@ final class NameScopes {
         // Find the methods of the body's `self`. A declaration that failed might have been the one the call means.
         var functions: [Signature] = []
         if let selfLocal {
-            switch module.declarations.instanceMember(named: name, of: self[selfLocal].type, for: .call) {
+            switch module.declarations.declaredInstanceMember(named: name, of: self[selfLocal].type, for: .call) {
             case .methods(let methods)?:
                 functions = methods
             case .failed?:
@@ -256,10 +256,21 @@ final class NameScopes {
         } else if functions.isEmpty, let moduleMatch {
             return moduleMatch
         }
+        let mayLackFailedMember = mayBeFailedMember(name)
         guard !functions.isEmpty || shareNameWithEmptyCase else {
-            return nil
+            return mayLackFailedMember ? .failed : nil
         }
-        return .functions(CallCandidates(functions, sharingNameWithEmptyCase: shareNameWithEmptyCase))
+
+        // Give the functions, among which a method or a static function that failed may be missing.
+        var candidates = CallCandidates(functions, sharingNameWithEmptyCase: shareNameWithEmptyCase)
+        candidates.mayLackFailedMember = mayLackFailedMember
+        return .functions(candidates)
+    }
+
+    /// Whether a bare `name` may mean a member of the body's type that an extension of no known type adds, which was
+    /// reported there. A body outside every type names no member.
+    private func mayBeFailedMember(_ name: borrowing String) -> Bool {
+        owner != nil && module.declarations.mayHaveFailedInAnyType(name)
     }
 
     /// What `name` finds where only an instance member of the body's type has it, and `use` can't have that member:
@@ -282,7 +293,7 @@ final class NameScopes {
         // Find the member that a value of the type has.
         let typeName = module.declarations.typeName(of: owner)
         let unreachable = ErrorCode.instanceMemberInStaticBody(name: copy name, type: typeName)
-        switch module.declarations.instanceMember(named: name, of: owner, for: use) {
+        switch module.declarations.declaredInstanceMember(named: name, of: owner, for: use) {
         case .field?:
             return (.failed, unreachable)
         // A method that isn't called is no value anywhere.
@@ -379,7 +390,7 @@ final class NameScopes {
     private func instanceField(named name: borrowing String) -> NameMatch? {
         // Look in the type of the body's `self`.
         guard let selfLocal,
-              case .field(let index, let field)? = module.declarations.instanceMember(
+              case .field(let index, let field)? = module.declarations.declaredInstanceMember(
                   named: name,
                   of: self[selfLocal].type,
                   for: .ordinary,

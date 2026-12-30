@@ -95,7 +95,10 @@ struct `An 'extension'` {
 
     @Test(arguments: [
         ("extension S: {\nBODY\n}", "S"), ("extension S<Int> {\nBODY\n}", "S"), ("extension S {\nBODY\n} 1", "S"),
+        ("extension S where T {\nBODY\n} 1", "S"),
         ("extension {\nBODY\n}", nil), ("extension: S {\nBODY\n}", nil),
+        // What follows the type leaves open which type the header means.
+        ("extension S, T {\nBODY\n}", nil), ("extension S.T {\nBODY\n}", nil),
     ] as [(String, String?)])
     func `that fails keeps the type it names and the members it holds`(source: String, type: String?) throws {
         let body = "func f() {}\nfunc g(x) {}\ninit() {}"

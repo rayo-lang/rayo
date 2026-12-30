@@ -74,9 +74,9 @@ struct DeclarationChecker: ~Copyable {
         declarePrimaryInitializers(of: types.ids, in: types.types.table)
         declareFunctions(withTypeIDs: types.ids)
         for added in types.extensions.kept {
-            declareMembers(added.members, in: .extension(of: added.type))
+            declareMembers(added.members, in: .extension(of: added.type.openType))
         }
-        declareFailedMembers(of: types.extensions.kept.filter { $0.type == nil })
+        declareFailedMembers(of: types.extensions.kept.filter { $0.type.openType == nil })
     }
 
     /// The declaration of each struct and enum among `declarations`, whose IDs `ids` gives in the same order.
@@ -121,13 +121,21 @@ struct DeclarationChecker: ~Copyable {
     /// members, so that the uses of a member report nothing more.
     private mutating func declareFailedMembers(of extensions: borrowing [Extension]) {
         for added in copy extensions {
-            for name in added.members.compactMap(\.memberName) {
-                // Without a type, the member might be of any.
-                if let type = added.type {
+            let names = added.members.compactMap(\.memberName)
+            switch added.type {
+            case .open(let type),
+                .closed(let type):
+                for name in names {
                     declarations.declareFailedMember(named: name, of: type)
-                } else {
+                }
+            // The members might be of any type.
+            case .unknown:
+                for name in names {
                     declarations.declareFailedMemberOfUnknownType(named: name)
                 }
+            // The uses of the type's values report nothing, whatever they name.
+            case .failed:
+                continue
             }
         }
     }
