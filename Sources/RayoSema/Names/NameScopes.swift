@@ -4,7 +4,7 @@ import RayoSource
 import RayoSyntax
 
 /// The names a function body sees: its locals and parameters, block by block, the fields of its `self`, the static
-/// members of the struct whose body declares it, the module's functions and types, and the prelude's that the module
+/// members of the type whose body declares it, the module's functions and types, and the prelude's that the module
 /// leaves free.
 final class NameScopes {
     private let module: DeclaredModule
@@ -88,7 +88,7 @@ final class NameScopes {
         at range: borrowing SourceLocation,
         for use: borrowing NameUse,
     ) -> NameMatch? {
-        // Resolve `Self` to the body's struct, and report `self` outside every type.
+        // Resolve `Self` to the body's type, and report `self` outside every type.
         let name = copy name
         if name == Keyword.Self.rawValue {
             return selfType(at: copy range)
@@ -135,7 +135,7 @@ final class NameScopes {
     }
 
     /// What a use of `name` other than a call finds. A local or parameter shadows the fields of `self`, which shadow
-    /// the struct's cases and static functions, which shadow the module's functions and types. Such a use skips the
+    /// the type's cases and static functions, which shadow the module's functions and types. Such a use skips the
     /// methods of `self`, since a method is no value.
     private func ordinaryMatch(for name: String) -> NameMatch? {
         let inScope = entries[name].map { NameMatch.inScope($0) }
@@ -149,7 +149,7 @@ final class NameScopes {
             return nil
         }
 
-        // Resolve `Self` to the body's struct.
+        // Resolve `Self` to the body's type.
         let name = identifier.text
         if name == Keyword.Self.rawValue {
             return owner
@@ -173,12 +173,12 @@ final class NameScopes {
         return moduleMatch(for: name, use: .ordinary)?.reachesFailedDeclaration ?? false
     }
 
-    /// Whether a use of `name` that calls nothing finds it in the body, or in the body's struct, before the module.
+    /// Whether a use of `name` that calls nothing finds it in the body, or in the body's type, before the module.
     private func isDeclaredInBodyOrType(_ name: borrowing String) -> Bool {
         entries[copy name] != nil || instanceField(named: name) != nil || staticMatch(for: name) != nil
     }
 
-    /// The struct that `Self`, written at `range`, names: the one whose body declares the function. Outside every
+    /// The type that `Self`, written at `range`, names: the one whose body declares the function. Outside every
     /// type's body, it is reported, and names a type that failed.
     private func selfType(at range: SourceLocation) -> NameMatch {
         guard let owner else {
@@ -194,7 +194,7 @@ final class NameScopes {
         return .failed
     }
 
-    /// The case and the static functions called `name` of the body's struct, `.failed` where a member of the name
+    /// The case and the static functions called `name` of the body's type, `.failed` where a member of the name
     /// failed in its body, or nil where it has none.
     private func staticMatch(for name: borrowing String) -> NameMatch? {
         // A body outside every type has no static functions.
@@ -202,7 +202,7 @@ final class NameScopes {
             return nil
         }
 
-        // Tell what the name stands for in the body's struct.
+        // Tell what the name stands for in the body's type.
         return switch module.declarations.typeMember(named: name, of: owner) {
         case .statics(let statics)?:
             .functions(statics.candidates)
@@ -215,9 +215,9 @@ final class NameScopes {
         }
     }
 
-    /// What a call of `name` finds among the functions. The methods of the body's `self`, its struct's static
+    /// What a call of `name` finds among the functions. The methods of the body's `self`, its type's static
     /// functions and the module's functions of the name are its candidates together, and the module's type of the name
-    /// is found where there are none. A member of the name that failed in the struct's body fails the call.
+    /// is found where there are none. A member of the name that failed in the type's body fails the call.
     private func functionMatch(for name: String) -> NameMatch? {
         // Find the methods of the body's `self`. A declaration that failed might have been the one the call means.
         var functions: [Signature] = []
@@ -237,7 +237,7 @@ final class NameScopes {
             }
         }
 
-        // Add the static functions of its struct.
+        // Add the static functions of its type.
         var shareNameWithEmptyCase = false
         switch staticMatch(for: name) {
         case .functions(let statics)?:
@@ -262,7 +262,7 @@ final class NameScopes {
         return .functions(CallCandidates(functions, sharingNameWithEmptyCase: shareNameWithEmptyCase))
     }
 
-    /// What `name` finds where only an instance member of the body's struct has it, and `use` can't have that member:
+    /// What `name` finds where only an instance member of the body's type has it, and `use` can't have that member:
     /// a method that isn't called, or, in the body of a static function, any member or `self`. A method that isn't
     /// called comes without an error, which its use reports.
     private func unusableMember(
@@ -279,7 +279,7 @@ final class NameScopes {
             return (.failed, .selfInStaticFunction)
         }
 
-        // Find the member that a value of the struct has.
+        // Find the member that a value of the type has.
         let typeName = module.declarations.typeName(of: owner)
         let unreachable = ErrorCode.instanceMemberInStaticBody(name: copy name, type: typeName)
         switch module.declarations.instanceMember(named: name, of: owner, for: use) {
