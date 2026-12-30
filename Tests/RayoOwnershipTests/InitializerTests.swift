@@ -61,6 +61,19 @@ struct `The 'self' of a struct's 'init'` {
     func `may be made on every path, and then changes as a 'var' does`(body: String) throws {
         #expect(try errors(inInit: body).isEmpty)
     }
+
+    @Test(arguments: ["self.x = n\nself.y = 1", "self = Point(x: n, y: 1)"])
+    func `may take another value for all of it, though no code reads the one that 'self.init' made`(
+        change: String,
+    ) throws {
+        #expect(try errors(inInit: "self.init(x: 0, y: 0)\n\(change)").isEmpty)
+    }
+
+    @Test func `is still assigned a value that code must read, once it is made`() throws {
+        #expect(try errors(inInit: "self.init(x: n, y: n)\nself.x = 1\nself.x = 2") == [
+            "3:1: error[E0308]: the value assigned to 'self.x' is never read",
+        ])
+    }
 }
 
 // What the checks say of the `self` of an `init` that assigns it.

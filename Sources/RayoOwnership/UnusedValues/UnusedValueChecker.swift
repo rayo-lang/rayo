@@ -135,11 +135,18 @@ enum UnusedValueChecker {
         guard case .store(let destination)? = effects.last else {
             return nil
         }
+
+        // An initializer has to make its `self`, whether or not its code then replaces all of it.
+        guard destination.requirement != .unassigned else {
+            return nil
+        }
+
         // A store that some code reads leaves nothing to report, and nor does one that a pointer may lead to.
         let holders = accesses.holders(of: destination.place)
         guard !uses.values.reads(destination.place, in: accesses), !holders.includePointee else {
             return nil
         }
+
         // Lowering reads each temporary it writes, and a statement uses its subject whether or not its code reads it.
         // So only a local that the source names leaves a value unread.
         guard let name = places.sourceName(of: destination.place) else {
