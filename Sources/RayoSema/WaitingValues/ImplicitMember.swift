@@ -227,8 +227,15 @@ private struct ImplicitMemberChecker {
         }
 
         // Call the initializer that the arguments fit.
-        return CallChecker(expressions: expressions)
-            .call(among: initializers, named: ".\(member.name)", passing: arguments, in: member.range)
+        let declarations = expressions.module.declarations
+        return CallChecker(expressions: expressions).call(
+            among: declarations.memberCandidates(CallCandidates(copy initializers), named: member.name),
+            writtenAs: member.name,
+            at: member.nameRange,
+            named: ".\(member.name)",
+            passing: arguments,
+            in: member.range,
+        )
     }
 
     /// Reports `code` at `range`, or at the whole member where there is none, settles `member`'s arguments for their

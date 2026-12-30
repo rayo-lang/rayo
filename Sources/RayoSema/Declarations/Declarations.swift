@@ -14,6 +14,9 @@ struct Declarations {
     private(set) var members: [RayoType: DeclaredMembers]
     /// The primary initializer of each struct that can be laid out, the prelude's among them.
     private(set) var primaryInitializers: [StructID: Signature]
+    /// The names of the members that extensions of no known type add. Each might be a member of any type, so where a
+    /// use of the name finds none in its type that it fits, it reports nothing more.
+    private var failedMembersOfUnknownTypes: Set<String> = []
     /// The names of the functions whose declarations failed, whose uses report nothing more, the prelude's among them.
     private(set) var failedFunctions: Set<String>
     /// The functions that fail though each of their types is known, as a second C function of one symbol does.
@@ -128,6 +131,19 @@ struct Declarations {
         if name != "_" {
             members[type, default: DeclaredMembers()].declareFailed(named: name)
         }
+    }
+
+    /// Declares `name` as the name of a member that failed, of a type that isn't known, unless it is `_`, which names
+    /// nothing.
+    mutating func declareFailedMemberOfUnknownType(named name: consuming String) {
+        if name != "_" {
+            failedMembersOfUnknownTypes.insert(name)
+        }
+    }
+
+    /// Whether any type may have a member called `name` that failed, since no type is known for it.
+    func mayHaveFailedInAnyType(_ name: borrowing String) -> Bool {
+        failedMembersOfUnknownTypes.contains(copy name)
     }
 
     /// Declares the function whose signature is `initializer` as the primary initializer of the struct `id`.

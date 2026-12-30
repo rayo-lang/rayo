@@ -36,9 +36,9 @@ private func summary(of declaration: Declaration) -> String {
             "failed deinit" + name
         case .type:
             "failed type" + name
-        case .extension:
-            "failed extension" + name
         }
+    case .failedExtension:
+        "failed extension" + name
     }
 }
 

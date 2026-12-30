@@ -61,7 +61,8 @@ private func conformances(of declaration: Declaration) -> [Conformance]? {
     case .function,
         .initializer,
         .deinitializer,
-        .failed:
+        .failed,
+        .failedExtension:
         nil
     }
 }

@@ -4,7 +4,7 @@ struct ParseFailure: Error {}
 /// Preserves what the parser could tell of a declaration that failed.
 struct DeclarationFailure: Error {
     /// The declaration to keep in the tree, or nil where the source declares nothing the parser recognizes.
-    var declaration: FailedDecl?
+    var declaration: DeclarationKind?
 }
 
 /// Preserves what the parser could read of a top-level item that failed.

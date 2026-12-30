@@ -22,8 +22,8 @@ struct NamedTypes {
     /// Declares the types in the bodies of `extensions` as ones that the bodies can't hold.
     mutating func declareRefused(in extensions: borrowing [Extension]) {
         for added in copy extensions {
-            if let type = added.type {
-                names.declareRefused(among: added.declaration.members, inBodyOf: type)
+            if let type = added.type.openType {
+                names.declareRefused(among: added.members, inBodyOf: type)
             }
         }
     }

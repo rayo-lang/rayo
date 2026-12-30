@@ -32,7 +32,6 @@ struct FailedSyntaxTests {
         ("enum E { case a } case b", .type, "E", "enum E { case a } case b"),
         ("init() {} 1", .initializer, nil, "init() {} 1"),
         ("deinit {} 1", .deinitializer, nil, "deinit {} 1"),
-        ("extension S {} 1", .extension, nil, "extension S {} 1"),
     ])
     func `a declaration that fails to parse stays in the tree, with its kind and the name it reached`(
         source: String,
