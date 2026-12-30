@@ -159,19 +159,18 @@ struct FunctionTests {
         #expect(coveredText(reported, in: source) == covered)
     }
 
-    // Only a pointer and a struct have methods.
-    @Test(arguments: [
-        ("print(e.hp.total())", "Int", "e.hp.total"),
-        ("let a = [1, 2]\nprint(a.first())", "[2 of Int]", "a.first"),
-    ])
-    func `a member call through a type with no methods says so, and covers the callee`(
-        body: String, type: String, covered: String,
-    ) {
-        let source = "func main() {\nlet e = Enemy(hp: 1)\n\(body)\n}\nstruct Enemy(var hp: Int)"
+    @Test func `a member call through an array, which has no methods, says so, and covers the callee`() {
+        let source = "func main() {\nlet a = [1, 2]\nprint(a.first())\n}"
         let reported = diagnostics(source)
-        #expect(reported.map(\.code) == [.noMethods(type: .named(type))])
-        #expect(coveredText(reported, in: source) == [covered])
-        #expect(reported.map(\.code.message) == ["\(type) has no methods"])
+        #expect(coveredText(reported, in: source) == ["a.first"])
+        #expect(reported.map(\.code.message) == ["[2 of Int] has no methods"])
+    }
+
+    @Test func `a member call through a number that no method of the name takes covers the name`() {
+        let source = "func main() {\nlet n = 1\nprint(n.total())\n}"
+        let reported = diagnostics(source)
+        #expect(coveredText(reported, in: source) == ["total"])
+        #expect(reported.map(\.code.message) == ["Int has no member 'total'"])
     }
 
     @Test(arguments: [

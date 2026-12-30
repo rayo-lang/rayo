@@ -129,7 +129,13 @@ public struct Body private init(let mass: Float, let invMass: Float, var velocit
 - **Fields that aren't `public`.** Such a field is a parameter only inside the module. So elsewhere the primary initializer can be called only if every such field has a default, or through `T.construct` on a `@reflect(private)` type ([09](../09-compile-time/reflection.md#constructing-values-reflectively)).
 - **`unsafe init(…)`** makes every call to the primary initializer `unsafe`, for fields that `unsafe` code trusts, such as an index it doesn't bounds-check.
 
-**Extensions may add secondary initializers.** They add no stored member or enum case.
+**Extensions may add secondary initializers.** They add no stored member or enum case. A type such as `Int` has no primary initializer to call, so an `init` in an extension of it assigns `self` a whole value, under the same rule as an enum's ([Enums](enums.md#enums)):
+
+```rayo
+extension Int {
+    init(_ b: Bool) { self = if b { 1 } else { 0 } }    // Int(true) is 1
+}
+```
 
 **A `deinit` is declared in the type's own module, unconditionally**, as `~Copyable` is ([05](../05-protocols-generics-and-closures/protocols-and-generics.md#conformances)). It goes in the type's body, where a `static if` or `static for` may generate it, or in an **unconditional extension**: one that gives none of the type's generic arguments and has no `where` clause. An extension that gives some, such as `extension Tagged<Int>`, is conditional, as one with a `where` clause is.
 

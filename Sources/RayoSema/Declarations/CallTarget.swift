@@ -6,9 +6,9 @@ enum CallTarget {
     case callee(Callee)
     /// A built-in method of the receiver's type, which the call calls with the receiver before its arguments.
     case method(Builtin, receiver: CheckedExpr)
-    /// A struct's method, which the call calls with the receiver, passed as the method takes `self`, before its
+    /// A method written in Rayo, which the call calls with the receiver, passed as the method takes `self`, before its
     /// arguments.
-    case structMethod(FunctionID, receiver: CheckedArgument)
+    case writtenMethod(FunctionID, receiver: CheckedArgument)
     /// An array's `init(repeating:)`, which makes the array with each element a copy of the call's one argument.
     case filledArray
 
@@ -33,7 +33,7 @@ enum CallTarget {
                 .builtin(method),
                 arguments: [CheckedArgument(passing: receiver, as: method.parameters[0].convention)] + passed,
             )
-        case .structMethod(let id, let receiver):
+        case .writtenMethod(let id, let receiver):
             .call(.function(id), arguments: [receiver] + passed)
         case .filledArray:
             .filledArray(arguments[0])

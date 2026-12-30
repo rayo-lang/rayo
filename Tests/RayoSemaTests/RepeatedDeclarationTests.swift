@@ -132,6 +132,14 @@ struct RepeatedDeclarationTests {
         #expect(errors(inFiles: "\(type)\n\(uses)") == ["0:3 E0202"])
     }
 
+    @Test func `a member that an extension repeats is reported in the extension's file, whichever comes first`() {
+        let type = "struct S(let a: Int) { func f() {} }"
+        let extending = "extension S { func f() {}\nfunc g() -> Int { a } }"
+        let main = "func main() { print(S(a: 1).g()) }"
+        #expect(errors(inFiles: type, extending, main) == ["1:1 E0202"])
+        #expect(errors(inFiles: main, extending, type) == ["1:1 E0202"])
+    }
+
     @Test func `the bodies of the first type of a name are still checked, and may name it`() {
         let first = """
             enum A {

@@ -11,11 +11,13 @@ extension Declarations {
         switch type {
         case .named(.structure(let id)):
             declaredMember(named: name, of: id, for: use)
+        case .scalar:
+            members[type]?.methods(named: name)
         case .array(let count, _):
             copy name == "count" ? .count(count) : nil
         case .pointer(let pointee):
             pointerMember(named: name, pointingTo: pointee)
-        case .scalar, .void:
+        case .void:
             nil
         }
     }
@@ -23,22 +25,26 @@ extension Declarations {
     /// What `name` finds among the members of `type` itself, or nil where it has none of the name. A type's
     /// initializers are its members called `init`.
     func typeMember(named name: borrowing String, of type: borrowing RayoType) -> TypeMember? {
-        // Find the cases and the static functions.
-        guard copy name == TypeMember.initializerName else {
-            return members[copy type]?.statics(named: name)
+        if copy name == TypeMember.initializerName {
+            members[copy type, default: DeclaredMembers()].initializers(beside: givenInitializers(of: type))
+        } else {
+            members[copy type]?.statics(named: name)
         }
+    }
 
-        // Find the initializers by the kind of the type. No call makes a pointer.
+    /// The initializers that the compiler gives `type`: a struct's primary one, a number type's conversions and an
+    /// array's `init(repeating:)`. No call makes a pointer.
+    func givenInitializers(of type: borrowing RayoType) -> [Signature] {
         switch copy type {
         case .named:
-            return members[copy type, default: DeclaredMembers()].initializers(beside: primaryInitializer(of: type))
+            [primaryInitializer(of: type)].compactMap(\.self)
+        case .scalar:
+            Builtin.initializers(of: type).map(Signature.init(of:))
         case .array(let count, let element):
-            return .initializers([Signature(fillingArrayOf: count, element)])
-        case .pointer:
-            return nil
-        case .scalar, .void:
-            let initializers = Builtin.initializers(of: type).map(Signature.init(of:))
-            return initializers.isEmpty ? nil : .initializers(initializers)
+            [Signature(fillingArrayOf: count, element)]
+        case .pointer,
+            .void:
+            []
         }
     }
 

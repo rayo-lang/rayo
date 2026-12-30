@@ -1,4 +1,5 @@
 import RayoCheckedModule
+import RayoSyntax
 
 /// The names of a module's types, of every kind, which share one namespace: the type each name declares, and the names
 /// whose declarations failed. Beside them are the names of the types declared in a type's body, which can't hold one.
@@ -9,8 +10,8 @@ struct TypeNames {
     /// The names whose uses report nothing more: those of the types whose declarations failed to parse, and those that
     /// another declaration has too.
     private var failed: Set<String> = []
-    /// The names of the types declared in the body of each struct and enum, which can't hold one.
-    private var refused: [TypeID: Set<String>] = [:]
+    /// The names of the types declared in the bodies of each type and of its extensions, which can't hold one.
+    private var refused: [RayoType: Set<String>] = [:]
 
     /// Declares `name` as the name of the type `id`.
     mutating func declare(_ name: consuming String, as id: consuming TypeID) {
@@ -23,11 +24,13 @@ struct TypeNames {
         failed.insert(name)
     }
 
-    /// Declares `name` as the name of a type declared in the body of the type `owner`, where it names no type, unless
-    /// it is `_`, which names nothing.
-    mutating func declareRefused(_ name: consuming String, inBodyOf owner: consuming TypeID) {
-        if name != "_" {
-            refused[owner, default: []].insert(name)
+    /// Declares the name of each type among `members`, which a body of `owner` holds, as one that names no type there,
+    /// since the body can't hold one. The name `_` names nothing.
+    mutating func declareRefused(among members: borrowing [Declaration], inBodyOf owner: borrowing RayoType) {
+        for member in copy members where member.declaresType {
+            if let name = member.name, name != "_" {
+                refused[copy owner, default: []].insert(name)
+            }
         }
     }
 
@@ -55,7 +58,7 @@ extension TypeNames: TypeLookup {
         false
     }
 
-    func isRefused(_ name: borrowing String, inBodyOf owner: borrowing TypeID) -> Bool {
+    func isRefused(_ name: borrowing String, inBodyOf owner: borrowing RayoType) -> Bool {
         refused[copy owner]?.contains(copy name) ?? false
     }
 

@@ -61,14 +61,15 @@ struct `The 'self' of a struct's 'init'` {
     }
 }
 
-struct `The 'self' of an enum's 'init'` {
-    private static let missing = "error[E0336]: 'self' doesn't exist here, since nothing has assigned it yet"
-    private static let maybeMissing =
-        "error[E0337]: 'self' may not exist here, since it isn't assigned on every path"
-    private static let twice = "error[E0338]: 'self' is assigned already, and an 'init' assigns it only once"
-    private static let maybeTwice =
-        "error[E0339]: 'self' may be assigned already, and an 'init' assigns it only once"
+// What the checks say of the `self` of an `init` that assigns it.
+private let missing = "error[E0336]: 'self' doesn't exist here, since nothing has assigned it yet"
+private let maybeMissing =
+    "error[E0337]: 'self' may not exist here, since it isn't assigned on every path"
+private let twice = "error[E0338]: 'self' is assigned already, and an 'init' assigns it only once"
+private let maybeTwice =
+    "error[E0339]: 'self' may be assigned already, and an 'init' assigns it only once"
 
+struct `The 'self' of an enum's 'init'` {
     /// What the ownership checks report in the `init` of an enum, whose first line of `body` is the program's second.
     private func errors(inInit body: String) throws -> [String] {
         try RayoOwnershipTests.errors(in: """
@@ -94,5 +95,30 @@ struct `The 'self' of an enum's 'init'` {
     ])
     func `is assigned exactly once on each path, before any use of it`(body: String, expected: [String]) throws {
         #expect(try errors(inInit: body) == expected)
+    }
+}
+
+struct `The 'self' of a number type's 'init', which an extension adds` {
+    @Test(arguments: [
+        ("", ["3:1: \(missing)"]),
+        ("if n { self = 1 }", ["3:1: \(maybeMissing)"]),
+        ("if isZero() { return }\nself = 1", ["2:4: \(missing)"]),
+        ("take(self)\nself = 1", ["2:6: \(missing)"]),
+        ("self = 1\nself = 2", ["3:1: \(twice)"]),
+        ("if n { self = 1 }\nself = 2", ["3:1: \(maybeTwice)"]),
+        ("while n { self = 1\nif isZero() { return } }\nself = 2", ["2:11: \(maybeTwice)", "4:1: \(maybeTwice)"]),
+        ("if n { self = 1 } else { self = 2 }\n_ = isZero()", []),
+    ])
+    func `is assigned exactly once on each path, before any use of it`(body: String, expected: [String]) throws {
+        let source = """
+            extension Int { init(_ n: Bool) {
+            \(body)
+            }
+                func isZero() -> Bool { self == 0 }
+            }
+            func take(_ n: Int) { _ = n }
+            func main() { take(Int(true)) }
+            """
+        #expect(try errors(in: source) == expected)
     }
 }

@@ -9,7 +9,7 @@ enum InstanceMember {
     case count(UInt64)
     /// A pointer's `pointee`, a place property: the place the pointer points to, which holds a value of the type.
     case pointee(RayoType)
-    /// The methods of a struct or an enum, among which a call through a value chooses.
+    /// The methods that the type is declared with, among which a call through a value chooses.
     case methods([Signature])
     /// A method of a pointer to a value of the type, which a call through the pointer reaches.
     case pointerMethod(PointerMethod, pointee: RayoType)

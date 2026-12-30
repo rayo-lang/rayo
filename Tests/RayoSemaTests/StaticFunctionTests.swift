@@ -170,7 +170,8 @@ struct StaticFunctionTests {
 
     @Test func `the error for 'Self' outside a type's body says what it names`() {
         #expect(diagnostics("func f(_ e: Self) {}").map(\.description) == [
-            "1:13: error[E0415]: 'Self' names the type whose body it's written in, and this is in no type's body",
+            "1:13: error[E0415]: 'Self' names the type of the body it's written in, and this is in no body of a type "
+                + "or an extension",
         ])
     }
 
@@ -239,7 +240,7 @@ struct StaticFunctionTests {
             }
             static func f() {}
             """).map(\.description) == [
-            "4:1: error[E0414]: 'static' declares a member of a type, so it needs a type's body",
+            "4:1: error[E0414]: 'static' declares a member of a type, so it needs the body of a type or an extension",
         ])
     }
 }

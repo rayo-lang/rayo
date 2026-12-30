@@ -345,7 +345,7 @@ struct StructChecker {
 
         // A type that points to a value of its own name points to itself, as a list's node does, even where another
         // declaration has the name. One that holds such a value can't mean itself, so its name finds what it can.
-        let isOwn = !resolver.types.isRefused(id.name, inBodyOf: .structure(id))
+        let isOwn = !resolver.types.isRefused(id.name, inBodyOf: .named(.structure(id)))
         let held = isOwn ? written.namingSelfInPointees(for: id.name) : copy written
         return resolver.resolve(held, insideBodyOf: .named(.structure(id)), reporting: errors)
     }

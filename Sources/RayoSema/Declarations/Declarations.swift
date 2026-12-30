@@ -58,13 +58,13 @@ struct Declarations {
         members[.named(.structure(id)), default: DeclaredMembers()].declare(enumCase)
     }
 
-    /// Declares `signature` as the static function `name` of `type`, unless a call couldn't tell it apart from a
-    /// case or another static function of the name, and returns whether it did.
+    /// Declares `signature` as the static function `name` of `type`, and returns nil, unless a case or a static
+    /// function of the name declared already takes arguments with its labels and parameter types, which it returns.
     mutating func declareStatic(
         _ signature: consuming Signature,
         named name: borrowing String,
         of type: consuming RayoType,
-    ) -> Bool {
+    ) -> Signature? {
         members[type, default: DeclaredMembers()].declareStatic(signature, named: name)
     }
 
@@ -79,11 +79,11 @@ struct Declarations {
         members[type, default: DeclaredMembers()].declareMethod(signature, named: name)
     }
 
-    /// Declares `signature` as an initializer of `type`, and returns nil, unless one declared already, a struct's
-    /// primary one included, takes arguments with its labels and parameter types, which it returns.
+    /// Declares `signature` as an initializer of `type`, and returns nil, unless one that the type has already, those
+    /// that the compiler gives it included, takes arguments with its labels and parameter types, which it returns.
     mutating func declareInitializer(_ signature: consuming Signature, of type: borrowing RayoType) -> Signature? {
-        let primary = primaryInitializer(of: type)
-        return members[copy type, default: DeclaredMembers()].declareInitializer(signature, beside: primary)
+        let given = givenInitializers(of: type)
+        return members[copy type, default: DeclaredMembers()].declareInitializer(signature, beside: given)
     }
 
     /// The primary initializer of `type`, which only a struct that can be laid out has.

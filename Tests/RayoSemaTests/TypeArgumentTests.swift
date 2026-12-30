@@ -35,7 +35,7 @@ struct TypeArgumentTests {
         ("_ = unsafe ptr(to: nope).cast(to: Int.self)", .notDeclared(name: "nope")),
         ("S(a: 1).zz(Int.self)", .noSuchMember(type: "S", name: "zz")),
         ("S(a: 1).a(Int.self)", .notAFunction(name: "a")),
-        ("x.zz(Int.self)", .noMethods(type: "Int")),
+        ("x.zz(Int.self)", .noSuchMember(type: "Int", name: "zz")),
         // A member that the type lacks, whether or not the source names the type.
         ("S.zz(Int.self)", .noSuchMember(type: "S", name: "zz")),
         ("let e: E = .zz(Int.self)", .noSuchMember(type: "E", name: "zz")),

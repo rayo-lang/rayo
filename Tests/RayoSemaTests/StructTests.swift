@@ -119,7 +119,7 @@ struct StructDeclarationTests {
     @Test(arguments: ["struct S(var a: Int) {\n", "enum S { case a\n"])
     func `a type declared in a type's body is reported as unsupported`(opening: borrowing String) {
         #expect(diagnostics("func main() {}\n\(copy opening)    struct T\n}").map(\.description) == [
-            "3:12: error[E0275]: declarations in a type's body aren't supported",
+            "3:12: error[E0275]: this declaration isn't supported in the body of a type or an extension",
         ])
     }
 

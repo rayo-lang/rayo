@@ -13,6 +13,8 @@ struct DeclaredTypes {
     let topLevel: TopLevelDeclarations
     /// The ID of the type that each declaration the target keeps declares, nil for one that declares none or failed.
     let ids: [TypeID?]
+    /// The module's extensions, with the types that they add members to.
+    let extensions: ExtendedTypes
     /// Finds the types that the module's signatures and bodies write.
     let resolver: TypeResolver<NamedTypes>
 
@@ -41,7 +43,11 @@ struct DeclaredTypes {
 
         // Lay the types out.
         let written = TypeResolver(names: names, for: copy target, among: typeNames, beside: prelude)
-        let types = StructChecker(errors: errors, resolver: written).layOut(topLevel.kept, withIDs: ids)
+        var types = StructChecker(errors: errors, resolver: written).layOut(topLevel.kept, withIDs: ids)
+
+        // Find the types that the extensions add to. A type that one's body declares is refused there, as in a type's.
+        extensions = ExtendedTypes(in: topLevel, among: written.finding(among: types), reporting: errors)
+        types.declareRefused(in: extensions.kept)
         resolver = written.finding(among: types)
 
         // Keep what declaring the functions reads.
