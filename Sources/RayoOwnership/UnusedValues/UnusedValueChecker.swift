@@ -5,7 +5,7 @@ import RayoIR
 /// Checks that some code reads each value a program assigns to a local, or to a field inside one, and each value the
 /// function's entry stores in a parameter. Once some path has lent a local to a call that may keep its address, code
 /// may read the local through a pointer, which the compiler doesn't track, so each value stored in it from there on
-/// counts as read.
+/// counts as read. So does the value that makes an initializer's `self`, since every initializer has to make one.
 enum UnusedValueChecker {
     /// Reports each parameter whose value the entry stores and no code reads, where the source declares it, and each
     /// place that assigns a local, or a field inside one, a value that no code reads, in the body whose places
@@ -135,11 +135,18 @@ enum UnusedValueChecker {
         guard case .store(let destination)? = effects.last else {
             return nil
         }
+
+        // An initializer has to make its `self`, whether or not its code then replaces all of it.
+        guard destination.requirement != .unassigned else {
+            return nil
+        }
+
         // A store that some code reads leaves nothing to report, and nor does one that a pointer may lead to.
         let holders = accesses.holders(of: destination.place)
         guard !uses.values.reads(destination.place, in: accesses), !holders.includePointee else {
             return nil
         }
+
         // Lowering reads each temporary it writes, and a statement uses its subject whether or not its code reads it.
         // So only a local that the source names leaves a value unread.
         guard let name = places.sourceName(of: destination.place) else {

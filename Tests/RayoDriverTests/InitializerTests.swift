@@ -83,15 +83,24 @@ struct `A struct's own 'init'` {
                 }
                 mutating func advance() { self.count += self.step }
             }
+            struct Span(var start: Int, var end: Int) {
+                init(around n: Int) {
+                    self.init(start: 0, end: 0)
+                    start = n - 1
+                    end = n + 1
+                }
+            }
             func main() {
                 print(Counter(from: 1, isFast: true).count)
                 print(Counter(from: 5, isFast: false).count)
                 print(Counter(from: 0, isFast: false).count)
                 let replaced = Counter(replacing: 4)
                 print(replaced.count + replaced.step)
+                let span = Span(around: 5)
+                print(span.start * 10 + span.end)
             }
             """
-        let expected = "1\n22\n5\n8\n99\n0\n13\n"
+        let expected = "1\n22\n5\n8\n99\n0\n13\n46\n"
         #expect(run(source, options: mode) == CommandResult(exitCode: 0, output: expected, errors: ""))
     }
 
