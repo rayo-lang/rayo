@@ -1,0 +1,49 @@
+// Three hunters bring down a troll with 2 gold and 40 silver on its head. The bounty board pays each a share of the
+// reward that depends on their rank, and keeps the rest.
+//
+// The program prints what each hunter is paid, in silver, and then what the board keeps.
+
+func main() {
+    let bounty = Reward(gold: 2, silver: 40)
+    var kept = bounty.silver
+    for hunter in [Hunter(kills: 12), Hunter(kills: 3), Hunter(kills: 0)] {
+        let pay = hunter.share(of: bounty)
+        print(pay)
+        kept -= pay
+    }
+    print(kept)
+}
+
+struct Hunter(let kills: Int)
+
+// The board counts every reward in silver.
+struct Reward(let silver: Int) {
+    // A gold coin is worth 100 silver.
+    init(gold: Int, silver: Int) { self.init(silver: gold * 100 + silver) }
+}
+
+enum Rank {
+    case novice
+    case veteran
+    case master
+
+    init(kills: Int) {
+        self = if kills >= 10 { .master } else if kills >= 3 { .veteran } else { .novice }
+    }
+}
+
+// What a hunter is to the board, which the rest of the game has no use for.
+extension Hunter {
+    func share(of reward: &Reward) -> Int {
+        when Rank(kills: kills) {
+            .novice { reward.silver.percent(5) }
+            .veteran { reward.silver.percent(30) }
+            .master { reward.silver.percent(50) }
+        }
+    }
+}
+
+extension Int {
+    // Gives `share` percent of the number, rounded towards zero.
+    func percent(_ share: Int) -> Int { self * share / 100 }
+}
