@@ -116,3 +116,75 @@ struct `An enum's 'init'` {
         ])
     }
 }
+
+struct `Initializers that never reach the primary one` {
+    /// The error for the initializer `signature` of Fraction, at `position`.
+    private static func error(_ signature: String, at position: String) -> String {
+        "\(position): error[E0463]: 'Fraction.\(signature)' never reaches the primary initializer, "
+            + "since no 'self.init' that it runs leads there"
+    }
+
+    @Test func `are one error for each group that calls itself, and none for an initializer that calls the group`() {
+        let members = """
+            init(outside n: Int) { self.init(a: n) }
+            init(a n: Int) { self.init(b: n) }
+            init(b n: Int) { if n == 0 { self.init(a: n) } else { self.init(b: n - 1) } }
+            init(alone n: Int) { self.init(alone: n) }
+            """
+        #expect(errorLines(inFraction: members) == [
+            Self.error("init(a: Int)", at: "3:1"), Self.error("init(alone: Int)", at: "5:1"),
+        ])
+    }
+
+    @Test func `are one error for each group where one group calls another, whichever comes first`() {
+        let pair = """
+            init(a n: Int) { if n == 0 { self.init(b: n) } else { self.init(c: n) } }
+            init(b n: Int) { self.init(a: n) }
+            """
+        let alone = "init(c n: Int) { self.init(c: n) }"
+        #expect(errorLines(inFraction: "\(pair)\n\(alone)") == [
+            Self.error("init(a: Int)", at: "2:1"), Self.error("init(c: Int)", at: "4:1"),
+        ])
+        #expect(errorLines(inFraction: "\(alone)\n\(pair)") == [
+            Self.error("init(c: Int)", at: "2:1"), Self.error("init(a: Int)", at: "3:1"),
+        ])
+    }
+
+    @Test(arguments: [
+        "init(n: Int) { if n == 0 { self.init(num: 1, den: 1) } else { self.init(n: n - 1) } }",
+        "init(a n: Int) { self.init(b: n) }\ninit(b n: Int) { self.init(num: n, den: 1) }",
+        // A way out through an initializer that isn't in the cycle.
+        """
+        init(a n: Int) { if n == 0 { self.init(b: n) } else { self.init(a: n - 1) } }
+        init(b n: Int) { self.init(num: n, den: 1) }
+        """,
+        """
+        init(a n: Int) { self.init(b: n) }
+        init(b n: Int) { if n == 0 { self.init(c: n) } else { self.init(a: n - 1) } }
+        init(c n: Int) { self.init(num: n, den: 1) }
+        """,
+    ])
+    func `are no error where a path reaches it`(members: String) {
+        #expect(errorLines(inFraction: members) == [])
+    }
+
+    @Test func `are no error where one of them has another error, since nothing says what it calls`() {
+        #expect(errorLines(inFraction: "init(a n: Int) { self.init(b: n) }\ninit(b n: Int) { self.init(a: lost) }") == [
+            "3:31: error[E0206]: 'lost' isn't declared",
+        ])
+    }
+
+    @Test func `are reported at the first of them in the source, whichever the others call first`() {
+        let members = """
+            init(outside n: Int) { self.init(b: n) }
+            init(a n: Int) { self.init(b: n) }
+            init(b n: Int) { self.init(a: n) }
+            """
+        #expect(errorLines(inFraction: members) == [Self.error("init(a: Int)", at: "3:1")])
+    }
+
+    @Test func `are no error in an enum, which has no primary one`() {
+        let members = "init(a n: Int) { self = E(b: n) }\ninit(b n: Int) { self = E(a: n) }"
+        #expect(diagnostics("enum E { case one\n\(members)\n}\nfunc main() {}").map(\.description) == [])
+    }
+}
