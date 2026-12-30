@@ -87,6 +87,19 @@ struct `An enum's 'init'` {
         ])
     }
 
+    @Test(arguments: ["side", "copy local", "if n == 0 { .left } else { .right }", ".left"])
+    func `may call another of the enum's initializers, or itself, and end with any value`(value: String) {
+        let members = """
+            init(_ n: Int, from side: Side) {
+                let local = Side.left
+                if n == 0 { self = \(value) } else { self = Side(again: n - 1) }
+                _ = local
+            }
+            init(again n: Int) { self = Side(n, from: .right) }
+            """
+        #expect(errorLines(inSide: members) == [])
+    }
+
     @Test func `reports a value of another type, and a second one with the same parameters`() {
         #expect(errorLines(inSide: "init(n: Int) { self = n }\ninit(n: Int) { self = .left }") == [
             "2:23: error[E0213]: expected Side, found Int",
