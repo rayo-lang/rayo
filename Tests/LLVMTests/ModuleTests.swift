@@ -82,6 +82,15 @@ struct ModuleTests {
         #expect(function.text.hasPrefix("define internal void @helper() {"))
     }
 
+    @Test func `adding a second function of a name that the module has stops the compiler`() async {
+        await #expect(processExitsWith: .failure) {
+            let bench = Workbench()
+            let type = bench.context.functionType(returning: bench.context.voidType, taking: [])
+            _ = bench.module.addFunction(named: "f", type: type)
+            _ = bench.module.addFunction(named: "f", type: type)
+        }
+    }
+
     @Test func `hiding a module's definitions keeps all but the exported functions out of the symbols it exports`()
         throws {
         let bench = Workbench()

@@ -6,6 +6,8 @@ public enum FunctionOwner: Equatable, Sendable {
     case staticFunction(of: StructID)
     /// A method takes the instance as its first argument, `self`.
     case method(of: StructID)
+    /// An initializer in the type's body, which makes a value of the type from its arguments.
+    case initializer(of: StructID)
     /// The type's `deinit`, which takes the value being destroyed as its only argument, `self`.
     case deinitializer(of: StructID)
 
@@ -16,6 +18,7 @@ public enum FunctionOwner: Equatable, Sendable {
             copy name
         case .staticFunction(let id),
             .method(let id),
+            .initializer(let id),
             .deinitializer(let id):
             "\(id.name).\(name)"
         }

@@ -8,6 +8,8 @@ A static function's qualified name is its struct's name, a `.` and its own, as `
 
 When a static function's first argument has the label `self`, the compiler prints `static` before its qualified name. This distinguishes `static main.Pair.make(self: &Pair)` from the method `main.Pair.make(self: &Pair)`. The symbol encodes that distinction with `S` and `M`.
 
+An initializer's qualified name is its type's, a `.` and `init`, as `main.Fraction.init(whole: Int)`. A function that a program calls `` `init` `` keeps its backticks there, as `` main.Fraction.`init`(whole: Int) ``, and the symbol tells the two apart with `I` and `S` or `M`.
+
 A type has one `deinit` at most, so its qualified name is the type's and `deinit`, with no parameters, as `main.Torch.deinit`. Each type with something to destroy also has a function that destroys a value of it, which the compiler writes: it runs the type's `deinit` and then destroys its parts, and every destruction of a whole value calls it. Its qualified name ends in `destroy`, as `main.Torch.destroy`. An array is std's type, so the function for a `[2 of Torch]` is `std.[2 of Torch].destroy`.
 
 What other languages' schemes teach, and what this one takes from them, is in [symbol-mangling.md](../research/symbol-mangling.md).
@@ -16,6 +18,7 @@ Three kinds of symbol keep names of their own. A C function that a program decla
 
 ```ebnf
 symbol     = ".Y" owner name parameter* "E"
+           | ".Y" type "I" parameter* "E"          (* an initializer in a type's body, which has no name *)
            | ".Y" type destroyer ;
 owner      = module "F"                            (* a module's own function *)
            | type member ;                         (* a function in a struct's body, after its struct *)
@@ -43,7 +46,7 @@ text       = (letter | "_") (letter | digit | "_")* ;
 number     = "0" | nonzero-digit digit* ;
 ```
 
-So `main.f(_: Int, by: &Pair)` is `.Y4mainF1f0N3std3IntE2byRNB_4PairEE`, `std.print(_: Bool)` is `.Y3stdF5print0NB_4BoolEE`, and `main.swap(_: mutable &Pair, _: mutable &Pair)` is `.Y4mainF4swap0WNB_4PairE0WBc_E`. The static function `main.Rect.union(_: &Rect, _: &Rect)` is `.YN4main4RectES5union0RB_0RB_E`, and the method `main.Enemy.takeHit(self: mutable &Enemy, _: Int)` is `.YN4main5EnemyEM7takeHit4selfWB_0N3std3IntEE`. The `deinit` `main.Torch.deinit` is `.YN4main5TorchED`, `main.Torch.destroy` is `.YN4main5TorchEX`, and `std.[2 of Torch].destroy` is `.YN3std5ArrayIN4main5TorchEK2_EEX`.
+So `main.f(_: Int, by: &Pair)` is `.Y4mainF1f0N3std3IntE2byRNB_4PairEE`, `std.print(_: Bool)` is `.Y3stdF5print0NB_4BoolEE`, and `main.swap(_: mutable &Pair, _: mutable &Pair)` is `.Y4mainF4swap0WNB_4PairE0WBc_E`. The static function `main.Rect.union(_: &Rect, _: &Rect)` is `.YN4main4RectES5union0RB_0RB_E`, and the method `main.Enemy.takeHit(self: mutable &Enemy, _: Int)` is `.YN4main5EnemyEM7takeHit4selfWB_0N3std3IntEE`. The initializer `main.Fraction.init(whole: Int)` is `.YN4main8FractionEI5wholeN3std3IntEE`. The `deinit` `main.Torch.deinit` is `.YN4main5TorchED`, `main.Torch.destroy` is `.YN4main5TorchEX`, and `std.[2 of Torch].destroy` is `.YN3std5ArrayIN4main5TorchEK2_EEX`.
 
 - **The prefix `.Y`** starts with a `.`, which no identifier holds in Rayo, C, C++, Rust, Swift, Go or Zig. So no function a program declares by its name, an `extern(c)` one included, and no C function a library defines, ever takes a Rayo function's symbol. No other language's demangler claims the prefix.
 - **After the prefix, a symbol holds only letters, digits and `_`**. A Rayo identifier holds only those characters, and never starts with a digit, so its length tells where it ends. GNU `as`, GNU ld's and ld.lld's linker scripts and ld64's export lists take such a symbol unquoted, as do the linkers themselves. Only a DEF file for `link.exe` or `lld-link` gives a `.` a meaning, so one written by hand quotes the symbol.
