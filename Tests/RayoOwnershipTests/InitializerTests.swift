@@ -81,6 +81,7 @@ struct `The 'self' of an enum's 'init'` {
                 func isBusy() -> Bool { when &self { .idle { false }
                     .busy { true } } }
             }
+            func look(_ load: &Load) { _ = load.isBusy() }
             func main() { _ = Load(1) }
             """)
     }
@@ -89,6 +90,7 @@ struct `The 'self' of an enum's 'init'` {
         ("", ["3:1: \(missing)"]),
         ("if n == 1 { self = .idle }", ["3:1: \(maybeMissing)"]),
         ("if isBusy() { return }\nself = .idle", ["2:4: \(missing)"]),
+        ("look(self)\nself = .idle", ["2:6: \(missing)"]),
         ("self = .idle\nif isBusy() { self = .busy(n) }", ["3:15: \(twice)"]),
         ("if n == 1 { self = .idle }\nself = .busy(n)", ["3:1: \(maybeTwice)"]),
         ("while n == 1 { self = .idle\nif isBusy() { return } }\nself = .idle",
