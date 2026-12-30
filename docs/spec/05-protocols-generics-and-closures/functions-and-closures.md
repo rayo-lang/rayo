@@ -273,6 +273,18 @@ struct Ticket(let id: Int) {
 }
 ```
 
+**The value that makes the `self` of a secondary initializer is used, whether or not the body reads it** ([04](../04-types/structs.md#initializers)). The body has to make `self` before it changes a field, so it can't leave that value out, even where it then replaces all of it. A value that it assigns to `self` or a field later is checked as one assigned to a local is:
+
+```rayo
+struct Score(var points: Int) {
+    init(kills: Int) {
+        self.init(points: 0)      // fine: every 'init' has to make 'self'
+        points = kills            // error: the next line overwrites it before any code reads it
+        points = kills * 100
+    }
+}
+```
+
 **A value assigned to a field is used where a `deinit` may read it**: where the type that holds the field, or a type around that one, declares a `deinit` that still runs on the value. So a `consuming` method may end with `isOpen = false` for the `deinit` to read ([01](../01-values-and-ownership/moving-values-out.md#what-can-be-moved-from)). A whole local that no code reads is still unused, though its type has a `deinit`.
 
 **A value that one path reads is used, though another path overwrites it**, since the compiler can't tell which path a run takes. So is a value that a loop's next pass reads, though the last pass leaves it unread. A `static if` branch that the build doesn't take is no such path, since it is no part of the program ([09](../09-compile-time/constants-and-conditions.md#static-if-and-conditional-compilation)).
