@@ -74,7 +74,7 @@ rayo run program.rayo
 - **From Rust,** Rayo keeps memory safety without lifetime annotations. Stored links, such as a node's parent, are handles and weak pointers, so safe code can express any object graph, cycles included.
 - **From Swift,** Rayo keeps the syntax without ARC. It has no implicit reference counting and no copy-on-write, and generics are always specialized.
 
-[Why Rayo](docs/why-rayo.md) makes the full case, with the principles behind the design and a small game that uses most of its ideas.
+[Why Rayo](docs/why-rayo.md) explains the idea behind the language, compares it with each of these, and says what it asks of you in return.
 
 ## Read more
 
