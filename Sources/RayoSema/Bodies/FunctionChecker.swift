@@ -22,13 +22,38 @@ struct FunctionChecker {
     /// Checks every function of the module, and gives each in the order of its ID: its declaration, nil where it
     /// failed, and its body, nil where it has none or it is tainted.
     func checkedFunctions() -> [(declaration: FunctionDeclaration?, body: CheckedBody?)] {
-        module.functionIDs.map { id in
+        // Check each function on its own.
+        let functions: [(declaration: FunctionDeclaration?, body: CheckedBody?)] = module.functionIDs.map { id in
             // Check every body, also that of a function whose declaration failed, for the errors in it.
             let check = body(of: id)
 
             // No later stage could use the body of a function whose declaration failed.
             let declaration = declaration(of: id)
             return (declaration, declaration == nil ? nil : check.body)
+        }
+
+        // Then follow the calls between initializers.
+        reportEndlessInitializers(among: functions.map(\.body))
+        return functions
+    }
+
+    /// Reports the initializers that only ever call each other by `self.init`, among the module's functions, whose
+    /// bodies are `bodies` in the order of their IDs.
+    private func reportEndlessInitializers(among bodies: borrowing [CheckedBody?]) {
+        // Find the initializers that call another by `self.init`, as a struct's do.
+        let delegating = zip(module.functionIDs, copy bodies).compactMap { id, body in
+            guard let body, case .initializers(_, makingSelfBy: .delegation) = module[id].signature.namespace else {
+                return nil as (id: FunctionID, body: CheckedBody)?
+            }
+            return (id: id, body: body)
+        }
+
+        // Report the first of each group that never ends.
+        for id in DelegationChecker(of: delegating).endless {
+            guard let body = module[id].kind.writtenBody else {
+                preconditionFailure("only an initializer that the source writes calls 'self.init'")
+            }
+            errors.report(.endlessDelegation(signature: "\(module[id].signature)"), at: body.nameRange)
         }
     }
 
