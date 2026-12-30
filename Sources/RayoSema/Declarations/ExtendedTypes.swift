@@ -42,7 +42,13 @@ struct ExtendedTypes {
         reporting errors: borrowing ErrorList,
     ) -> [Extension] {
         var extensions: [Extension] = []
-        for case .extension(let parsed) in (copy declarations).map(\.kind) {
+        for declaration in copy declarations {
+            // No other declaration adds to a type.
+            guard case .extension(let parsed) = declaration.kind else {
+                continue
+            }
+
+            // Keep the extension with the type that its header names.
             let type = type(extendedBy: parsed, among: resolver, reporting: errors)
             extensions.append(Extension(declaration: parsed, type: type))
         }

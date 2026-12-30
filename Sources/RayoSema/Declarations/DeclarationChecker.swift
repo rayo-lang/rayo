@@ -32,8 +32,10 @@ struct DeclarationChecker: ~Copyable {
     private let firstFunction: Int
     /// The C functions that the prelude declares, by name.
     private let preludeCFunctions: [String: CFunction]
-    /// The module's declaration of each struct and enum.
-    private let typeDeclarations: [StructID: Declaration]
+    /// The ID of the type that each of the declarations the target keeps declares, in their order.
+    private let typeIDs: [TypeID?]
+    /// The module's declaration of each struct and enum, which only an error that points to a part of one reads.
+    private lazy var typeDeclarations = Self.typeDeclarations(among: topLevel.kept, withIDs: typeIDs)
 
     /// What the module's names stand for, as far as its functions are declared.
     private(set) var declarations: Declarations
@@ -61,7 +63,7 @@ struct DeclarationChecker: ~Copyable {
         allowsEntryPoint = copy kind != .library
         firstFunction = prelude.nextFunctionIndex
         preludeCFunctions = prelude.cFunctions
-        typeDeclarations = Self.typeDeclarations(among: types.topLevel.kept, withIDs: types.ids)
+        typeIDs = types.ids
 
         // A function that failed is declared before any other, so every use of its name finds it.
         declareFailedFunctions()
@@ -344,7 +346,7 @@ struct DeclarationChecker: ~Copyable {
 
     /// The note that points to the declaration of `first`, a member that a later one can't be declared beside, or none
     /// where the module's source doesn't declare it: one of the prelude's, or a number type's conversion.
-    private func notes(pointingTo first: borrowing Signature) -> [Diagnostic.Note] {
+    private mutating func notes(pointingTo first: borrowing Signature) -> [Diagnostic.Note] {
         // The prelude's functions have the IDs before the module's own.
         guard case .callee(.function(let id)) = first.target, id.index >= firstFunction else {
             return []
@@ -366,7 +368,10 @@ struct DeclarationChecker: ~Copyable {
 
     /// The note that points to the field or the case called `name` of `type`, or none where another module declares the
     /// type.
-    private func notes(pointingToPart name: borrowing String, of type: borrowing RayoType) -> [Diagnostic.Note] {
+    private mutating func notes(
+        pointingToPart name: borrowing String,
+        of type: borrowing RayoType,
+    ) -> [Diagnostic.Note] {
         // Find the type's declaration.
         guard case .named(.structure(let id)) = copy type, let declaration = typeDeclarations[id] else {
             return []
