@@ -2,7 +2,7 @@
 public enum DeclarationKeywords: Sendable, Hashable, CustomStringConvertible {
     /// Those at a file's top level, which alone may hold an `extension`.
     case inFile
-    /// Those in a type's body, which, as an extension's, may hold an `init` or a `deinit`.
+    /// Those in a type's body, which may hold an `init` or a `deinit`, as an extension's may.
     case inType
     /// Those in an extension's body, where a `case` has an error of its own.
     case inExtension
