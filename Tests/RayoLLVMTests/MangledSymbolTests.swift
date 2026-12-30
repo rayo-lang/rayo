@@ -7,6 +7,8 @@ import Testing
 
 /// A struct of the program's module, which the symbols of its members start with.
 private let fraction = RayoType.named(.structure(StructID(module: .main, index: 0, name: "Fraction")))
+/// Another struct of the program's module, which the members that it adds to other modules' types take.
+private let torch = RayoType.named(.structure(StructID(module: .main, index: 1, name: "Torch")))
 
 /// A program whose `move` takes a struct, a scalar, an array and a pointer, whose struct has a static function and a
 /// method, and which prints through each of std's prints.
@@ -338,6 +340,33 @@ struct MangledSymbolTests {
         #expect(Demangler.qualifiedName(of: symbol) == qualifiedName)
     }
 
+    @Test(arguments: [
+        // The type's element is of the module that adds the member.
+        (RayoType.array(count: 2, element: torch), [], ".YN3std5ArrayIN4main5TorchEK2_EEEBc_M3hit4selfRB_E",
+         "main.std.[2 of Torch].hit(self: &[2 of Torch])"),
+        // A parameter's type is of the module that adds the member.
+        (.int, [FunctionParameter(label: "by", convention: .owned, type: torch)],
+         ".YN3std3IntEE4mainM3hit4selfRB_2byNBa_5TorchEE", "main.std.Int.hit(self: &Int, by: Torch)"),
+    ] as [(RayoType, [FunctionParameter], String, String)])
+    func `the module that adds a member to another's type refers back, and is referred back to, as any module is`(
+        type: RayoType,
+        parameters: [FunctionParameter],
+        symbol: String,
+        qualifiedName: String,
+    ) {
+        let function = FunctionDeclaration(
+            ownName: "hit",
+            module: .main,
+            parameters: [FunctionParameter(label: "self", convention: .borrowed, type: type)] + parameters,
+            result: .int,
+            kind: .written,
+            owner: .method(of: type),
+        )
+        #expect(function.qualifiedName == qualifiedName)
+        #expect(Mangler.symbol(of: function) == symbol)
+        #expect(Demangler.qualifiedName(of: symbol) == qualifiedName)
+    }
+
     @Test func `the functions that destroy values are spelled after their type, and demangle to its name and theirs`()
         throws {
         // Each type that has something to destroy has a function for it, and a type's `deinit` is one of its own.
@@ -388,6 +417,8 @@ struct MangledSymbolTests {
         ".Y4mainI0N3std3IntEE", ".YN4main4PairEI", ".YN4main4PairEI4init0N3std3IntEE",
         // A module that adds to a type follows the type and `E`, and what it adds follows the module.
         ".YN4main4PairEE3std", ".YN4main4PairEE3stdE", ".YN4main4PairEEM1fE", ".YN4main4PairEE3stdD",
+        // That module is never the type's own, spelled out or referred back to.
+        ".YN4main4PairEE4mainM1fE", ".YN4main4PairEEB0_M1fE",
         // What destroys values follows a type and ends the symbol.
         ".Y4mainD", ".Y4mainX", ".YN4main4PairEDE", ".YN4main4PairEX0E", ".YN4main4PairE",
     ])

@@ -69,17 +69,21 @@ struct Demangler {
 
     /// Reads the module that adds a function to `type`, a type of `typeModule`, where the symbol names one. Gives the
     /// module that declares the function, and the type as the function's qualified name writes it after that module:
-    /// with its own module where another one adds to it.
+    /// with its own module where another one adds to it. A symbol never names the type's own module there.
     private mutating func declaringModule(
         of type: borrowing String,
         in typeModule: borrowing String,
     ) -> (module: String, typeName: String)? {
+        // The type's own module declares the function where the symbol names no other.
         guard skip(Mangler.extendingModuleCode) else {
             return (copy typeModule, copy type)
         }
-        return module().map { [typeModule = copy typeModule, type = copy type] in
-            ($0, ModuleName(typeModule).qualifying(type))
+
+        // Read the other module, and name the type's beside the type.
+        guard let module = module(), module != copy typeModule else {
+            return nil
         }
+        return (module, ModuleName(copy typeModule).qualifying(copy type))
     }
 
     /// Reads the function's name and then its parameters, and gives the qualified name of the function of `module`,
