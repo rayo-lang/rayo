@@ -1,17 +1,24 @@
 /// Where declarations begin among a file's tokens. The answers are the same whether the tokens hold every newline or
 /// only those that end a statement.
 extension Span<Token> {
-    /// Whether a declaration starts with the token at `index`, which is one of its modifiers or its keyword.
+    /// Whether the token at `index`, the first of its line, starts a declaration, an enum's `case` or a `static if`. A
+    /// declaration starts with its modifiers, those that the parser doesn't read yet included, or its keyword.
     func startsDeclaration(at index: borrowing Int) -> Bool {
         // Go past the modifiers. An `extern` has its language in parentheses after it.
         var keyword = copy index
-        while keyword < count, let modifier = self[keyword].functionModifier {
-            let hasLanguage = modifier == .extern && keyword + 1 < count && self[keyword + 1].isPunct(.lparen)
+        while keyword < count, self[keyword].isModifier {
+            let hasLanguage = self[keyword].isKeyword(.extern) && keyword + 1 < count
+                && self[keyword + 1].isPunct(.lparen)
             keyword += hasLanguage ? 4 : 1
         }
 
         // The keyword comes after them.
-        return keyword < count && beginsDeclaration(at: keyword)
+        guard keyword < count else {
+            return false
+        }
+        let followsStatic = keyword > 0 && self[keyword - 1].isKeyword(.static)
+        return self[keyword].isDeclarationKeyword || self[keyword].isKeyword(.case)
+            || followsStatic && self[keyword].isKeyword(.if)
     }
 
     /// Whether the token at `index` is the keyword of a function, an initializer, a `deinit`, a type or an extension
@@ -89,6 +96,22 @@ extension Span<Token> {
 }
 
 extension Token {
+    /// Whether the token is the keyword of a function, an initializer, a `deinit`, a type or an extension.
+    var isDeclarationKeyword: Bool {
+        guard case .keyword(let keyword) = kind else {
+            return false
+        }
+        return keyword.beginsDeclaration
+    }
+
+    /// Whether the token is a modifier of declarations, one that the parser doesn't read yet included.
+    var isModifier: Bool {
+        guard case .keyword(let keyword) = kind else {
+            return false
+        }
+        return functionModifier != nil || keyword.isUnreadModifier
+    }
+
     /// The modifier of a function that the token is, if it is one.
     var functionModifier: FuncModifier.Kind? {
         guard case .keyword(let keyword) = kind else {

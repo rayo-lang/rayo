@@ -80,6 +80,17 @@ struct EnumTests {
         #expect(type.cases.map(\.name) == ["a"])
     }
 
+    @Test(arguments: ["func go() ->", "init() ->"])
+    func `a member whose result type is missing leaves the cases after it whole`(member: String) {
+        let (file, diagnostics) = parseSource("enum E {\n    \(member)\n    case a, b\n}")
+        guard case .enumeration(let type)? = file.declarations.first?.kind else {
+            Issue.record("expected an enum, found \(file.declarations)")
+            return
+        }
+        #expect(diagnostics.map(\.code) == [.missingType(found: .newline)])
+        #expect(type.cases.map(\.name) == ["a", "b"])
+    }
+
     @Test func `a trailing comma belongs to the payload before the next grouped case`() {
         let (file, diagnostics) = parseSource("enum E { case data(Int, ok: Bool,), empty }")
         #expect(diagnostics.isEmpty)
