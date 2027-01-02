@@ -873,8 +873,13 @@ struct CallChecker {
         let fitting = fitting(candidates, passing: labels, values)
         let (remaining, takeWrittenReferences) = remaining(of: fitting, passing: values)
 
-        // No candidate fits, which is reported with the arguments' types.
+        // No candidate fits, which is reported with the arguments' types, unless one of them may name a member that
+        // failed, which was reported there.
         guard !remaining.isEmpty else {
+            let paired = candidates.compactMap { PairedCandidate($0, passing: labels, values) }
+            if paired.contains(where: { $0.passesFailedMember(in: declarations) }) {
+                return reachingFailed(settling: values)
+            }
             reportNoMatch(of: name, labels: labels, values: values, in: range)
             return nil
         }
@@ -889,9 +894,7 @@ struct CallChecker {
         // fit, one of them may do so only for a failure, which was reported where it is, and none is the call's.
         if remaining.count > 1,
            remaining.contains(where: { $0.signature.hasFailed || $0.passesFailedMember(in: declarations) }) {
-            errors.taint()
-            expressions.reportSettlingErrors(of: values)
-            return nil
+            return reachingFailed(settling: values)
         }
 
         // Several fit, each owning a `&` argument.
@@ -922,6 +925,15 @@ struct CallChecker {
             return nil
         }
         return (chosen.signature, settled)
+    }
+
+    /// Gives no match for a call whose arguments have `values`, and that a declaration that failed leaves open, which
+    /// was reported there. Reports only the values' own errors.
+    private func reachingFailed(settling values: borrowing [CheckedValue]) -> Match? {
+        // The call fails with no error of its own, so its body is marked as one that has failed.
+        errors.taint()
+        expressions.reportSettlingErrors(of: values)
+        return nil
     }
 
     /// The candidate of `remaining`, none of which failed, that the call reaches. Reports a call that several fit,

@@ -36,18 +36,28 @@ extension ImplicitMember: TypeWaitingForm {
     /// None, for the same reason.
     var defaultType: RayoType? { nil }
 
+    /// How the source uses the member's name.
+    fileprivate var use: NameUse { arguments == nil ? .ordinary : .call }
+
     /// What the member's name finds among the members of `type`, or nil where `type` has none of the name, or where a
     /// member of it can't be written without the type's name. One that failed is found in any type, since its error was
     /// reported. A call finds it only where it fits no other of the name.
     fileprivate func found(in type: borrowing RayoType, among declarations: borrowing Declarations) -> TypeMember? {
         // A call that fits none of the members declared may mean one that failed.
-        let member = declarations.typeMember(named: name, of: copy type, for: arguments == nil ? .ordinary : .call)
-        if mayCallFailedMember(of: type, among: declarations), !fits(anyOf: member?.functions ?? [], in: declarations) {
-            return .failed
+        if use == .call, declarations.mayHaveFailedMember(named: name, of: type) {
+            let member = declarations.typeMember(named: name, of: copy type, for: use)
+            guard fits(anyOf: member?.functions ?? [], in: declarations) else {
+                return .failed
+            }
         }
 
-        // Tell whether the member can be written without the type's name.
-        return switch member {
+        // Any other call, and any other use, finds what is declared.
+        return declared(in: type, among: declarations)
+    }
+
+    /// What the member's name finds as `found` does, whether or not a call fits it.
+    private func declared(in type: borrowing RayoType, among declarations: borrowing Declarations) -> TypeMember? {
+        switch declarations.typeMember(named: name, of: copy type, for: use) {
         case .failed?:
             .failed
         // Of the initializers, only an array's are called without the type's name.
@@ -60,14 +70,6 @@ extension ImplicitMember: TypeWaitingForm {
         case let member:
             Self.isSupported(in: type, among: declarations) ? member : nil
         }
-    }
-
-    /// Whether the member is called, and a member of `type` that it may name failed.
-    private func mayCallFailedMember(
-        of type: borrowing RayoType,
-        among declarations: borrowing Declarations,
-    ) -> Bool {
-        arguments != nil && declarations.mayHaveFailedMember(named: name, of: type)
     }
 
     /// Whether the arguments fit one of `functions`.
@@ -98,16 +100,17 @@ extension ImplicitMember: TypeWaitingForm {
         return paired.contains { $0.passesFailedMember(in: declarations) }
     }
 
-    /// Whether the arguments fit an enum case or an initializer of the expected type.
+    /// Whether the arguments fit an enum case or an initializer of the expected type, or may fit one that failed in it.
+    /// One of a type that isn't known counts only where the expected type has no member of the name.
     func fits(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
         // Nothing says what a member whose declaration failed takes.
-        if mayCallFailedMember(of: type, among: declarations) {
+        if use == .call, declarations.hasFailedMember(named: name, of: type) {
             return true
         }
 
         // Find the functions that may take the arguments.
         let candidates: [Signature]
-        switch found(in: type, among: declarations) {
+        switch declared(in: type, among: declarations) {
         case .failed?:
             return true
 
@@ -226,7 +229,7 @@ private struct ImplicitMemberChecker {
         let typeName = expressions.typeName(of: copy type)
         let code: ErrorCode = if !ImplicitMember.isSupported(in: type, among: declarations) {
             .unsupportedImplicitMember(type: typeName)
-        } else if case .initializers? = declarations.typeMember(named: member.name, of: copy type, for: .ordinary) {
+        } else if case .initializers? = declarations.typeMember(named: member.name, of: copy type, for: member.use) {
             .initializerThroughType(type: typeName)
         } else {
             expressions.missingTypeMember(named: member.name, of: type)

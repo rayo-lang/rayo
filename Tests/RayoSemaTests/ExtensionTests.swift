@@ -335,6 +335,28 @@ struct `An 'extension' that fails` {
         #expect(errorLines(source, main: "_ = use(\(name)(true))\nlet b: Mood = \(name)()").count == 1)
     }
 
+    @Test func `in one initializer leaves an implicit call that fits another with the error it has without it`() {
+        let source = "extension Mood { init(n: Int) { self = .angry(n) }\ninit(b Bool) {} }"
+        let reported = errorLines(source, main: "let m: Mood = .init(n: 1)")
+        #expect(reported.count == 2)
+        #expect(reported.last?.contains("E0458") == true, "\(reported)")
+    }
+
+    @Test func `and may add to any type leaves an overloaded call to the function whose type's case fits`() {
+        let source = """
+            extension Itn { static func angry() {} }
+            enum Hue { case angry(Bool) }
+            func use(_ m: Mood) -> Int { 1 }
+            func use(_ h: Hue) -> Int { 1 }
+            """
+        let uses = "let a: Bool = use(.angry(true))\nlet b: Bool = use(.angry(1))\n_ = use(.angry())"
+        #expect(errorLines(source, main: uses) == [
+            "1:11: error[E0205]: 'Itn' isn't a type",
+            "10:29: error[E0213]: expected Bool, found Int",
+            "11:15: error[E0213]: expected Bool, found Int",
+        ])
+    }
+
     @Test func `and may add to any type leaves an implicit call that fits no case with no error`() {
         let source = "extension Itn { static func angry() {}\nstatic func calm(_ n: Int) {} }"
         let uses = "let a: Mood = .angry()\nlet b: Mood = .calm(1)\nlet c: Mood = .angry(1)"
