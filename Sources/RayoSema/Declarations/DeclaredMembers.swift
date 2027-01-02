@@ -20,12 +20,16 @@ struct DeclaredMembers {
 
     /// Declares `signature` as the static function `name`, and returns nil, unless a case or a static function of the
     /// name declared already takes arguments with its labels and parameter types, which it returns. Where one is there,
-    /// the uses of the name report nothing more.
+    /// the calls that fit the two report nothing more, and neither does any other use of the name.
     mutating func declareStatic(_ signature: consuming Signature, named name: borrowing String) -> Signature? {
         // Find one that no call could tell apart from this one, a case among them.
         let others = staticFunctions[copy name, default: []]
         let taken = [cases[copy name]?.signature].compactMap(\.self) + others
         if let clash = taken.first(where: { [signature] in $0.takesArguments(like: signature) }) {
+            cases[copy name]?.signature.contest(with: signature)
+            for index in others.indices {
+                staticFunctions[copy name]?[index].contest(with: signature)
+            }
             declareFailed(named: copy name)
             return clash
         }
@@ -37,11 +41,15 @@ struct DeclaredMembers {
 
     /// Declares `signature` as the method `name`, and returns nil, unless a method declared already takes arguments
     /// with its labels and parameter types, which it returns, and which it isn't declared beside, whether or not the
-    /// two take `self` alike. Where one is there, the uses of the name report nothing more.
+    /// two take `self` alike. Where one is there, the calls that fit the two report nothing more, and neither does any
+    /// other use of the name.
     mutating func declareMethod(_ signature: consuming Signature, named name: borrowing String) -> Signature? {
         // Find a method that no call could tell apart from this one.
         let others = methods[copy name, default: []]
         if let clash = others.first(where: { [signature] in $0.takesArguments(like: signature) }) {
+            for index in others.indices {
+                methods[copy name]?[index].contest(with: signature)
+            }
             declareFailed(named: copy name)
             return clash
         }
@@ -52,8 +60,8 @@ struct DeclaredMembers {
     }
 
     /// Declares `signature` as an initializer of the type, unless one of `given`, those that the compiler gives the
-    /// type, or another declared already takes arguments with its labels and parameter types, which it returns. Where
-    /// one does, the calls of the type's initializers report nothing more.
+    /// type, or another declared already takes arguments with its labels and parameter types, which it returns. A call
+    /// that fits the two gives a value of the type, whichever it means.
     mutating func declareInitializer(
         _ signature: consuming Signature,
         beside given: consuming [Signature],
@@ -97,37 +105,65 @@ struct DeclaredMembers {
         return resolved
     }
 
-    /// The type's initializers, after `given`, those that the compiler gives the type, or a declaration of one that
-    /// failed, or nil where there is none.
-    func initializers(beside given: consuming [Signature]) -> TypeMember? {
-        if failed.contains(TypeMember.initializerName) {
-            return .failed
-        }
+    /// Whether the declaration of a member called `name` failed, whatever else has the name.
+    func hasFailed(named name: borrowing String) -> Bool {
+        failed.contains(copy name)
+    }
+
+    /// What `use` finds of the type's initializers, after `given`, those that the compiler gives the type, or nil where
+    /// there is none.
+    func initializers(beside given: consuming [Signature], for use: borrowing NameUse) -> TypeMember? {
         let all = given + initializers
-        return all.isEmpty ? nil : .initializers(all)
+        let found = all.isEmpty ? nil : TypeMember.initializers(all)
+        return findsFailed(TypeMember.initializerName, for: use, whereDeclared: found != nil) ? .failed : found
     }
 
-    /// The methods called `name`, or a declaration of the name that failed.
-    func methods(named name: borrowing String) -> InstanceMember? {
-        if failed.contains(copy name) {
-            return .failed
-        }
-        return methods[copy name].map { .methods($0) }
+    /// What `use` finds of the methods called `name`, or nil where there is none.
+    func methods(named name: borrowing String, for use: borrowing NameUse) -> InstanceMember? {
+        let found = methods[copy name].map(InstanceMember.methods)
+        return findsFailed(name, for: use, whereDeclared: found != nil) ? .failed : found
     }
 
-    /// The case and the static functions called `name`, or a declaration of the name that failed.
-    func statics(named name: borrowing String) -> TypeMember? {
-        // A declaration that failed might have been the one a use means, whatever else has the name.
-        if failed.contains(copy name) {
-            return .failed
-        }
-
+    /// What `use` finds of the case and the static functions called `name`, or nil where there is none.
+    func statics(named name: borrowing String, for use: borrowing NameUse) -> TypeMember? {
         // Give the case and the functions together.
         let enumCase = cases[copy name]
         let functions = staticFunctions[copy name, default: []]
-        guard enumCase != nil || !functions.isEmpty else {
-            return nil
+        let found = enumCase == nil && functions.isEmpty
+            ? nil
+            : TypeMember.statics(StaticMembers(enumCase: enumCase, functions: functions))
+        return findsFailed(name, for: use, whereDeclared: found != nil) ? .failed : found
+    }
+
+    /// Whether `use` finds the declaration of `name` that failed, where there is one. It might have been the one the
+    /// use means, even where the name `isDeclared` too. A call tells by its arguments whether it means one of those
+    /// declared, so it finds them first.
+    private func findsFailed(
+        _ name: borrowing String,
+        for use: borrowing NameUse,
+        whereDeclared isDeclared: borrowing Bool,
+    ) -> Bool {
+        // Only a name that failed has such a declaration.
+        guard hasFailed(named: name) else {
+            return false
         }
-        return .statics(StaticMembers(enumCase: enumCase, functions: functions))
+
+        // Tell whether the use prefers it to those declared.
+        return switch copy use {
+        case .call:
+            !isDeclared
+        case .ordinary:
+            true
+        }
+    }
+}
+
+private extension Signature {
+    /// Leaves a call of the function without a known result where no call could tell it apart from `other`, a later
+    /// declaration of its name, which the call may mean as well.
+    mutating func contest(with other: borrowing Signature) {
+        if takesArguments(like: copy other) {
+            result = .failed
+        }
     }
 }

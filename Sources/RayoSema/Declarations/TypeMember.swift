@@ -13,6 +13,18 @@ enum TypeMember {
     /// A member whose declaration failed, which was reported there. It might have been the one the use means, so
     /// the use reports nothing more.
     case failed
+
+    /// The functions that a call of the member may reach. A case without a payload is none.
+    var functions: [Signature] {
+        switch self {
+        case .initializers(let initializers):
+            initializers
+        case .statics(let statics):
+            statics.candidates.functions
+        case .failed:
+            []
+        }
+    }
 }
 
 /// The static members of one name that a type is declared with.
@@ -37,7 +49,7 @@ struct CaseMember {
     let index: Int
     let declared: EnumCase
     /// The function that makes a value of the case from its payload.
-    let signature: Signature
+    var signature: Signature
 
     /// Whether the case has no payload, and so is a value, which can't be called.
     var isEmpty: Bool { declared.payload.isEmpty }

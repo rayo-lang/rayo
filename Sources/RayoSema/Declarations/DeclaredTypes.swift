@@ -41,14 +41,14 @@ struct DeclaredTypes {
         )
         let (typeNames, ids) = nameChecker.declare(topLevel)
 
-        // Lay the types out.
-        let written = TypeResolver(names: names, for: copy target, among: typeNames, beside: prelude)
-        var types = StructChecker(errors: errors, resolver: written).layOut(topLevel.kept, withIDs: ids)
+        // A type that an extension's body declares is refused there, as in a type's body, before any header names it.
+        let named = TypeResolver(names: names, for: copy target, among: typeNames, beside: prelude)
+        let written = named.finding(among: ExtendedTypes.refusingTypes(inExtensionsOf: topLevel, among: named))
 
-        // Find the types that the extensions add to. A type that one's body declares is refused there, as in a type's.
-        extensions = ExtendedTypes(in: topLevel, among: written.finding(among: types), reporting: errors)
-        types.declareRefused(in: extensions.kept)
+        // Lay the types out, and find those that the extensions add to.
+        let types = StructChecker(errors: errors, resolver: written).layOut(topLevel.kept, withIDs: ids)
         resolver = written.finding(among: types)
+        extensions = ExtendedTypes(in: topLevel, among: resolver, reporting: errors)
 
         // Keep what declaring the functions reads.
         self.ids = ids

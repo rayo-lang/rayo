@@ -3,7 +3,7 @@ import RayoCheckedModule
 extension Declarations {
     /// What `name` finds among the members of a value of `type`, or nil where such a value has none of the name. Where
     /// a field shares the name with a function, a call finds the functions, and any other use the field. Where the use
-    /// finds nothing that it can have, an extension of no known type may have meant to add the member.
+    /// finds nothing that it can have, it may mean a member that failed.
     func instanceMember(
         named name: borrowing String,
         of type: borrowing RayoType,
@@ -11,7 +11,7 @@ extension Declarations {
     ) -> InstanceMember? {
         // Find the member that the type has.
         let found = declaredInstanceMember(named: name, of: type, for: use)
-        guard mayHaveFailedInAnyType(name) else {
+        guard mayHaveFailedMember(named: name, of: type) else {
             return found
         }
 
@@ -30,21 +30,27 @@ extension Declarations {
         }
     }
 
-    /// What `name` finds among the members of `type` itself, or nil where it has none of the name. A type's
+    /// What `use` finds of `name` among the members of `type` itself, or nil where it has none of the name. A type's
     /// initializers are its members called `init`. Where the type has none of the name, an extension of no known type
     /// may have meant to add it.
-    func typeMember(named name: borrowing String, of type: borrowing RayoType) -> TypeMember? {
-        declaredTypeMember(named: name, of: type) ?? (mayHaveFailedInAnyType(name) ? .failed : nil)
+    func typeMember(
+        named name: borrowing String,
+        of type: borrowing RayoType,
+        for use: borrowing NameUse,
+    ) -> TypeMember? {
+        declaredTypeMember(named: name, of: type, for: use)
+            ?? (mayHaveFailedMember(named: name, of: type) ? .failed : nil)
     }
 
-    /// `candidates`, the members called `name` that a call may mean, which tell whether one that an extension of no
-    /// known type adds may be missing among them.
+    /// `candidates`, the members of `type` called `name` that a call may mean, which tell whether one that failed may
+    /// be missing among them.
     func memberCandidates(
         _ candidates: consuming CallCandidates,
         named name: borrowing String,
+        of type: borrowing RayoType,
     ) -> CallCandidates {
         var candidates = candidates
-        candidates.mayLackFailedMember = mayHaveFailedInAnyType(name)
+        candidates.mayLackFailed = mayHaveFailedMember(named: name, of: type)
         return candidates
     }
 
@@ -60,20 +66,28 @@ extension Declarations {
         case .array(let count, _) where copy name == "count":
             .count(count)
         case .pointer(let pointee):
-            pointerMember(named: name, pointingTo: pointee) ?? members[copy type]?.methods(named: name)
+            if let member = pointerMember(named: name, pointingTo: pointee) {
+                member
+            } else {
+                members[copy type]?.methods(named: name, for: use)
+            }
         case .scalar,
             .array,
             .void:
-            members[copy type]?.methods(named: name)
+            members[copy type]?.methods(named: name, for: use)
         }
     }
 
     /// What `name` finds as `typeMember` does, among the members that are declared for `type` alone.
-    func declaredTypeMember(named name: borrowing String, of type: borrowing RayoType) -> TypeMember? {
+    func declaredTypeMember(
+        named name: borrowing String,
+        of type: borrowing RayoType,
+        for use: borrowing NameUse,
+    ) -> TypeMember? {
         if copy name == TypeMember.initializerName {
-            members[copy type, default: DeclaredMembers()].initializers(beside: givenInitializers(of: type))
+            members[copy type, default: DeclaredMembers()].initializers(beside: givenInitializers(of: type), for: use)
         } else {
-            members[copy type]?.statics(named: name)
+            members[copy type]?.statics(named: name, for: use)
         }
     }
 
@@ -100,7 +114,7 @@ extension Declarations {
         for use: borrowing NameUse,
     ) -> InstanceMember? {
         // Look among the kind that the use prefers first.
-        let methods = members[.named(.structure(copy id))]?.methods(named: name)
+        let methods = members[.named(.structure(copy id))]?.methods(named: name, for: use)
         if copy use == .call, let methods {
             return methods
         }

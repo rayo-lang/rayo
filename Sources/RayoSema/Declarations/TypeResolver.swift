@@ -44,6 +44,15 @@ struct TypeResolver<Types: TypeLookup> {
         names.contested
     }
 
+    /// The type that took the name `written` before another declaration did too, or nil where `written` is no such
+    /// name, or no type took it.
+    func contestedType(writtenAs written: borrowing TypeExpr) -> RayoType? {
+        guard case .named(let name, _) = copy written, contestedNames.contains(name) else {
+            return nil
+        }
+        return types.type(named: name)
+    }
+
     /// The prelude type called `name`, one of C's integer aliases among them, or nil where no prelude type has the
     /// name or a type or a function of the module shadows it.
     func preludeType(named name: borrowing String) -> RayoType? {

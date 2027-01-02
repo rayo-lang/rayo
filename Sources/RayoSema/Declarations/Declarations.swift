@@ -125,8 +125,8 @@ struct Declarations {
         failedFunctions.contains(name)
     }
 
-    /// Declares `name` as the name of a member of `type` whose declaration failed, whose uses report
-    /// nothing more, unless it is `_`, which names nothing.
+    /// Declares `name` as the name of a member of `type` whose declaration failed, so that a use that may mean it
+    /// reports nothing more, unless it is `_`, which names nothing.
     mutating func declareFailedMember(named name: consuming String, of type: consuming RayoType) {
         if name != "_" {
             members[type, default: DeclaredMembers()].declareFailed(named: name)
@@ -141,9 +141,15 @@ struct Declarations {
         }
     }
 
-    /// Whether any type may have a member called `name` that failed, since no type is known for it.
-    func mayHaveFailedInAnyType(_ name: borrowing String) -> Bool {
-        failedMembersOfUnknownTypes.contains(copy name)
+    /// Whether `type` may have a member called `name` that failed: one declared for it, or one of a type that isn't
+    /// known.
+    func mayHaveFailedMember(named name: borrowing String, of type: borrowing RayoType) -> Bool {
+        failedMembersOfUnknownTypes.contains(copy name) || hasFailedMember(named: name, of: type)
+    }
+
+    /// Whether the declaration of a member of `type` called `name` failed.
+    func hasFailedMember(named name: borrowing String, of type: borrowing RayoType) -> Bool {
+        members[copy type]?.hasFailed(named: name) ?? false
     }
 
     /// Declares the function whose signature is `initializer` as the primary initializer of the struct `id`.

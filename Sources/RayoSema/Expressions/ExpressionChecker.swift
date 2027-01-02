@@ -660,7 +660,8 @@ struct ExpressionChecker {
         }
 
         // Find the member that the enum has of the name.
-        guard case .statics(let statics)? = module.declarations.typeMember(named: identifier.text, of: copy type),
+        let found = module.declarations.typeMember(named: identifier.text, of: copy type, for: .ordinary)
+        guard case .statics(let statics)? = found,
               let member = statics.enumCase,
               member.isEmpty
         else {

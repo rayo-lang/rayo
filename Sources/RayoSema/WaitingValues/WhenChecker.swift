@@ -435,7 +435,7 @@ struct WhenChecker: ~Copyable {
         // Find the case the pattern names, which must hold as many values as the pattern has parts.
         let (name, arguments) = decoded(copy syntax, of: type)
         guard let name, let enumeration = declarations.types.enumeration(type),
-              case .statics(let statics)? = declarations.typeMember(named: name, of: copy type),
+              case .statics(let statics)? = declarations.typeMember(named: name, of: copy type, for: .ordinary),
               let found = statics.enumCase,
               arguments == nil || arguments?.count == found.declared.payload.count else {
             reportInvalidPattern(syntax, naming: name, in: type)
@@ -485,7 +485,7 @@ struct WhenChecker: ~Copyable {
     ) {
         // Look for a member of the name, and for the type before it.
         let namesFailedMember = if let name = copy name,
-                                   case .failed? = declarations.typeMember(named: name, of: copy type) {
+                                   case .failed? = declarations.typeMember(named: name, of: copy type, for: .ordinary) {
             true
         } else {
             false
