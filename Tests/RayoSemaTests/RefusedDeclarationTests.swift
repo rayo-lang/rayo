@@ -44,7 +44,7 @@ struct `The uses of what a refused declaration declares` {
         #expect(errors("\(modifier) extension Int { func twice() -> Int { self * 2 } }\n\(main)") == [error])
     }
 
-    @Test(arguments: ["case b", "case b, c(Int)", "case c(Int), b"])
+    @Test(arguments: ["case b", "case b, c(Int)", "case c(Int), b", "public case b"])
     func `after a case in an extension report nothing more`(line: String) {
         let source = "enum E { case a }\nextension E {\n\(line)\n}\nfunc main() { _ = E.b; let e: E = .b; _ = e }"
         #expect(errors(source) == [.extensionCase])
@@ -52,6 +52,7 @@ struct `The uses of what a refused declaration declares` {
 
     @Test(arguments: [
         ("var b: Int", "var"), ("let b = 1", "let"), ("var b: Int { 3 }", "var"), ("let c: Int, b: Int", "let"),
+        ("public var b: Int", "var"), ("mutating var b: Int { 3 }", "var"), ("extern var b: Int", "var"),
     ])
     func `after a field in an extension or a type's body report nothing more`(line: String, keyword: String) {
         // Read the field through a value, and by its bare name in a method.
@@ -71,10 +72,51 @@ struct `The uses of what a refused declaration declares` {
         ])
     }
 
-    @Test func `that is a variable of the file report nothing more`() {
-        #expect(errors("let limit = 10\nfunc main() { print(limit) }") == [
+    @Test(arguments: ["static let b = 1", "private static let b = 1"])
+    func `that is a static field report nothing more`(line: String) {
+        #expect(errors("struct S(let n: Int) {\n\(line)\n}\nfunc main() { _ = S.b }") == [
+            .missingDeclaration(keywords: .inType, found: .token("let")),
+        ])
+    }
+
+    @Test(arguments: [
+        ("public case b(Int), c", ErrorCode.missingDeclaration(keywords: .inType, found: .token("public"))),
+        ("static case b(Int), c", .missingFuncAfterModifier(modifier: "static", found: .token("case"))),
+    ])
+    func `after a word before an enum's case report nothing more, and stay whole`(line: String, error: ErrorCode) {
+        let source = """
+            enum E {
+                case a
+                \(line)
+            }
+            func main() {
+                let e = E.b(1)
+                when &e { .a { } .b(_) { } .c { } }
+                let f: Bool = E.c
+            }
+            """
+        #expect(errors(source) == [error, .typeMismatch(expected: "Bool", found: "E")])
+    }
+
+    @Test(arguments: ["let limit = 10", "public let limit = 10", "static let limit = 10"])
+    func `that is a variable of the file report nothing more`(line: String) {
+        #expect(errors("\(line)\nfunc main() { print(limit) }") == [
             .missingDeclaration(keywords: .inFile, found: .token("let")),
         ])
+    }
+
+    @Test(arguments: [
+        "var cache: Map<Int, Foo>\nstruct Foo(let a: Int)", "struct Foo(let a: Int)\nlet m: Map<String, Foo> = 1",
+    ])
+    func `that has type arguments leave the types of the arguments as they are`(source: String) {
+        let reported = errors("\(source)\nfunc main() { let b: Bool = Foo(a: 1) }")
+        #expect(reported.count == 2)
+        #expect(reported.last == .typeMismatch(expected: "Bool", found: "Foo"))
+    }
+
+    @Test func `that is a field in an enum's body leave the errors of its initializers' calls`() {
+        let source = "enum E {\ncase a\nvar x: Int\ninit(b: Bool) { self = .a }\n}\nfunc main() { _ = E(b: 3) }"
+        #expect(errors(source).count == 2)
     }
 
     @Test func `named '_' stay unknown, and its name is no second error`() {

@@ -325,11 +325,12 @@ struct DeclarationChecker: ~Copyable {
             declarations.declareFailedMember(named: name, of: copy type)
         }
 
-        // An initializer has none of its own. The primary one would take the value of a field in the type's own body.
+        // An initializer has none of its own. A struct's primary one would take the value of a field in its own body.
         let hidesInitializer = switch (failed.kind, copy body) {
-        case (.initializer, _),
-            (.misplacedParts, .declaration):
+        case (.initializer, _):
             true
+        case (.misplacedParts, .declaration):
+            declarations.primaryInitializer(of: type) != nil
         default:
             false
         }

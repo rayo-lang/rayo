@@ -4,21 +4,25 @@ extension Span<Token> {
     /// Whether the token at `index`, the first of its line, starts a declaration, an enum's `case` or a `static if`. A
     /// declaration starts with its modifiers, those that the parser doesn't read yet included, or its keyword.
     func startsDeclaration(at index: borrowing Int) -> Bool {
-        // Go past the modifiers. An `extern` has its language in parentheses after it.
-        var keyword = copy index
-        while keyword < count, self[keyword].isModifier {
-            let hasLanguage = self[keyword].isKeyword(.extern) && keyword + 1 < count
-                && self[keyword + 1].isPunct(.lparen)
-            keyword += hasLanguage ? 4 : 1
-        }
-
-        // The keyword comes after them.
+        // The keyword comes after the modifiers.
+        let keyword = indexAfterWords(from: index) { $0.isModifier }
         guard keyword < count else {
             return false
         }
         let followsStatic = keyword > 0 && self[keyword - 1].isKeyword(.static)
         return self[keyword].isDeclarationKeyword || self[keyword].isKeyword(.case)
             || followsStatic && self[keyword].isKeyword(.if)
+    }
+
+    /// The index of the first token after the run of those that `isWord` accepts, which starts at `index`. An `extern`
+    /// among them has its language in parentheses after it. Where the run reaches the last token, the index is past it.
+    func indexAfterWords(from index: borrowing Int, where isWord: borrowing (Token) -> Bool) -> Int {
+        var next = copy index
+        while next < count, isWord(self[next]) {
+            let hasLanguage = self[next].isKeyword(.extern) && next + 1 < count && self[next + 1].isPunct(.lparen)
+            next += hasLanguage ? 4 : 1
+        }
+        return next
     }
 
     /// Whether the token at `index` is the keyword of a function, an initializer, a `deinit`, a type or an extension

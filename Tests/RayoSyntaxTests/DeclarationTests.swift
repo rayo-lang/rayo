@@ -71,6 +71,7 @@ struct DeclarationTests {
         // Each word before the declaration that begins none is an error, and the modifiers that a function takes stay.
         ("public static func f() {}", ["E0104"], "func f"),
         ("static public func f() {}", ["E0104"], "func f"),
+        ("static internal func f() {}", ["E0104"], "func f"),
         ("public unsafe func f() {}", ["E0104", "E0104"], "func f"),
         ("internal struct S", ["E0104"], "struct S"),
         ("public init() {}", ["E0104"], "init"),
@@ -80,9 +81,22 @@ struct DeclarationTests {
         ("consuming struct S", ["E0143"], "struct S"),
         ("extern(c) extension S {}", ["E0140"], "extension"),
         ("extern c init() {}", ["E0139"], "init"),
-        // A field or a case where none can stand keeps its names.
+        // A keyword in place of an 'extern''s language begins no declaration.
+        ("extern(struct) func f()", ["E0139"], "failed extern func f"),
+        ("extern(init func f()", ["E0139"], "failed extern func f"),
+        ("extern(c struct S", ["E0139"], "struct S"),
+        // A field or a case where none can stand keeps its names, whatever comes before its keyword.
         ("let a = f(1, b), c: Int", ["E0104"], "misplaced a, c"),
+        ("let a, b, c: Int", ["E0104"], "misplaced a, b, c"),
+        ("public let a = 1", ["E0104"], "misplaced a"),
+        ("static let a = 1", ["E0104"], "misplaced a"),
+        ("private static var a: Int", ["E0104"], "misplaced a"),
+        ("extern(c) var a: Int", ["E0104"], "misplaced a"),
         ("var", ["E0104"], "misplaced "),
+        // So does one whose type or value has type arguments, which are no names of its own.
+        ("var a: Map<Int, Foo>", ["E0104"], "misplaced a"),
+        ("let a: Map<Int, Foo, Bar> = 1, b: Int", ["E0104"], "misplaced a, b"),
+        ("let a = Map<Int, Foo>()", ["E0104"], "misplaced a"),
     ])
     func `a declaration keeps what it declares after words it can't start with`(
         source: String,
