@@ -97,6 +97,29 @@ struct NewlineTests {
         #expect(tokens("if a\n{ b }") == ["if", "a", "{", "b", "}"])
     }
 
+    @Test(arguments: [
+        ["func", "f"], ["static", "func", "f"], ["extern", "(", "c", ")", "func", "f"], ["init", "("],
+        ["mutating", "init", "("], ["deinit", "{"], ["struct", "S"], ["enum", "E"], ["extension", "E"],
+        // A modifier that isn't built yet starts a declaration too, and so do an enum's 'case' and a 'static if'.
+        ["private", "func", "f"], ["public", "init", "("], ["static", "unsafe", "func", "f"],
+        ["public", "extern", "(", "c", ")", "func", "f"], ["case", "a"], ["static", "if", "a"],
+    ])
+    func `a line that ends in '->', '=' or an operator doesn't run on into a declaration`(declaration: [String]) {
+        let next = declaration.joined(separator: " ")
+        for end in ["->", "=", "+"] {
+            #expect(tokens("a \(end)\n\n\(next)") == ["a", end, "⏎"] + declaration)
+        }
+    }
+
+    @Test func `a line that ends in '->' or '=' runs on into a modifier that no declaration follows`() {
+        for end in ["->", "="] {
+            #expect(tokens("a \(end)\nconsuming b") == ["a", end, "consuming", "b"])
+            #expect(tokens("a \(end)\nextern(c) b") == ["a", end, "extern", "(", "c", ")", "b"])
+            #expect(tokens("a \(end)\nunsafe b") == ["a", end, "unsafe", "b"])
+            #expect(tokens("a \(end)\nif b") == ["a", end, "if", "b"])
+        }
+    }
+
     @Test func `inside '[', newlines are whitespace, and a line that ends in '[' runs on`() {
         #expect(tokens("let a = [\n    1,\n    2\n]\nx") == ["let", "a", "=", "[", "1", ",", "2", "]", "⏎", "x"])
         #expect(tokens("let a = [{ b\nc }]") == ["let", "a", "=", "[", "{", "b", "⏎", "c", "}", "]"])

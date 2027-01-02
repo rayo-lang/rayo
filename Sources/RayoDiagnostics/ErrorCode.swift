@@ -215,6 +215,9 @@ public enum ErrorCode: Sendable, Hashable {
     @Code(162, error: "an extension can't add a case; declare it in the enum's body")
     case extensionCase
 
+    @Code(163, error: "an 'init' that can fail isn't supported yet")
+    case unsupportedFailingInit
+
     // MARK: Checking
 
     // Checking errors hold 201 to 299, 320 to 328, and the numbers from 401, where a new one takes the next. Ownership

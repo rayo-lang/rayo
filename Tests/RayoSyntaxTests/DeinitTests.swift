@@ -79,6 +79,19 @@ struct `A 'deinit'` {
         #expect(members.map(statementCount) == [1, nil])
     }
 
+    @Test(arguments: [
+        ("deinit ->", "2:14: error[E0109]: expected a type, found a newline"),
+        ("deinit -> 5", "2:15: error[E0109]: expected a type, found '5'"),
+    ])
+    func `with a result that fails and no body gives one error, and leaves the next member its body`(
+        member: String,
+        error: String,
+    ) {
+        let (members, errors) = members(of: "struct Torch {\n    \(member)\n    func f() { print(1) }\n}")
+        #expect(errors == [error])
+        #expect(members.map(\.name) == [nil, "f"])
+    }
+
     @Test func `with parentheses that nothing closes gives one error`() {
         let (_, errors) = members(of: "struct Torch {\n    deinit( { print(1) }\n}")
         #expect(errors == ["2:11: error[E0154]: a 'deinit' takes no parameters; remove the parentheses"])

@@ -59,8 +59,14 @@ enum StatementEnds {
             return false
         }
 
-        // A line that ends in a binary or assignment operator, `->`, `(`, `[` or `{` runs on into the next.
-        if continuesLine(previous) {
+        // A line that ends in `(`, `[` or `{` runs on into the next.
+        if [.lparen, .lbracket, .lbrace].contains(where: { [previous] in previous.isPunct($0) }) {
+            return false
+        }
+
+        // So does one that ends in a binary or assignment operator or `->`, unless the next starts a declaration,
+        // which is never the rest of a line. The newline then stays, and the parser reports what is missing there.
+        if lacksRest(previous), !raw.startsDeclaration(at: index + 1) {
             return false
         }
 
@@ -111,15 +117,14 @@ enum StatementEnds {
         return index + 2 < raw.count ? raw[index + 2].isPunct(.colon) : false
     }
 
-    /// Whether a line that ends in `token` runs on into the next line.
-    private static func continuesLine(_ token: borrowing Token) -> Bool {
-        // No token but punctuation runs a line on.
+    /// Whether a line that ends in `token`, an operator or `->`, lacks the operand or the type that comes after it.
+    private static func lacksRest(_ token: borrowing Token) -> Bool {
+        // Operators and `->` are punctuation.
         guard case .punct(let punct) = token.kind else {
             return false
         }
-        let isArrowOrOpeningBracket = [.arrow, .lparen, .lbracket, .lbrace].contains(punct)
         let isOperator = punct.binaryOperator != nil || punct.rangeOperator != nil || punct.assignOperator != nil
-        return isOperator || isArrowOrOpeningBracket
+        return isOperator || punct == .arrow
     }
 
     /// Whether a line that starts with `token` joins the line above.
