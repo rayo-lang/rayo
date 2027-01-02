@@ -36,6 +36,9 @@ private func summary(of declaration: Declaration) -> String {
             "failed deinit" + name
         case .type:
             "failed type" + name
+        case .misplacedFields,
+            .misplacedCases:
+            "misplaced " + declaration.names.joined(separator: ", ")
         }
     case .failedExtension:
         "failed extension" + name
@@ -63,6 +66,60 @@ struct DeclarationTests {
             return
         }
         #expect(structure.members.map(summary(of:)) == ["func f", "struct T", "failed func g", "failed func h"])
+    }
+
+    @Test(arguments: [
+        // Each word before the declaration that begins none is an error, and the modifiers that a function takes stay.
+        ("public static func f() {}", ["E0104"], "func f"),
+        ("static public func f() {}", ["E0104"], "func f"),
+        ("static internal func f() {}", ["E0104"], "func f"),
+        ("public unsafe func f() {}", ["E0104", "E0104"], "func f"),
+        ("internal struct S", ["E0104"], "struct S"),
+        ("public init() {}", ["E0104"], "init"),
+        ("private deinit {}", ["E0104"], "deinit"),
+        // So is a modifier that the declaration doesn't take.
+        ("static enum E { case a }", ["E0142"], "enum E"),
+        ("public static struct S", ["E0104", "E0143"], "struct S"),
+        ("consuming struct S", ["E0143"], "struct S"),
+        ("extern(c) extension S {}", ["E0140"], "extension"),
+        ("extern c init() {}", ["E0139"], "init"),
+        // A keyword in place of an 'extern''s language begins no declaration.
+        ("extern(struct) func f()", ["E0139"], "failed extern func f"),
+        ("extern(init func f()", ["E0139"], "failed extern func f"),
+        ("extern(c struct S", ["E0139"], "struct S"),
+        // A field or a case where none can stand keeps its names, whatever comes before its keyword.
+        ("let a = f(1, b), c: Int", ["E0104"], "misplaced a, c"),
+        ("let a, b, c: Int", ["E0104"], "misplaced a, b, c"),
+        ("public let a = 1", ["E0104"], "misplaced a"),
+        ("static let a = 1", ["E0104"], "misplaced a"),
+        ("private static var a: Int", ["E0104"], "misplaced a"),
+        ("extern(c) var a: Int", ["E0104"], "misplaced a"),
+        ("extern(var) let a = 1", ["E0104"], "misplaced a"),
+        ("var", ["E0104"], "misplaced "),
+        // So does one whose type or value has type arguments, which are no names of its own.
+        ("var a: Map<Int, Foo>", ["E0104"], "misplaced a"),
+        ("let a: Map<Int, Foo, Bar> = 1, b: Int", ["E0104"], "misplaced a, b"),
+        ("let a = Map<Int, Foo>()", ["E0104"], "misplaced a"),
+        ("var in: Map<Int, Foo>", ["E0104"], "misplaced "),
+        // A tuple pattern names several.
+        ("let (a, (b, _)), c: Int", ["E0104"], "misplaced a, b, _, c"),
+        ("let (a, b): Map<Int, Foo> = f(), (c, d) = g()", ["E0104"], "misplaced a, b, c, d"),
+    ])
+    func `a declaration keeps what it declares after words it can't start with`(
+        source: String,
+        expected: [String],
+        kept: String,
+    ) {
+        let (file, diagnostics) = parseSource("\(source)\nfunc g() {}")
+        #expect(diagnostics.map(\.code.identifier) == expected)
+        #expect(file.declarations.map(summary(of:)) == [kept, "func g"])
+    }
+
+    @Test(arguments: ["public 1", "hidden f()", "public", "unsafe static 1"])
+    func `a word that no declaration follows leaves nothing`(source: String) {
+        let (file, diagnostics) = parseSource("\(source)\nfunc g() {}")
+        #expect(diagnostics.map(\.code.identifier) == ["E0104"])
+        #expect(file.declarations.map(summary(of:)) == ["func g"])
     }
 
     @Test func `a function written 'static func' carries the modifier, at a file's top level and in a struct's body`() {

@@ -126,8 +126,8 @@ struct StaticIfTests {
         // One with more after it on its line fails whole.
         ("static if a {\n    func f() {}\n} else static if b {\n    func g() {}\n} else {\n    struct S\n} func h() {}",
          ["failed static if {f; g; S}"]),
-        // Without its `if`, a `static` starts no `static if`.
-        ("static struct S\nfunc h() {}", ["h"]),
+        // Without its `if`, a `static` starts no `static if`, and the declaration after it still parses.
+        ("static struct S\nfunc h() {}", ["S", "h"]),
     ])
     func `a file's 'static if' that fails keeps the items read before the error`(source: String, expected: [String]) {
         let (file, diagnostics) = parseSource(source)

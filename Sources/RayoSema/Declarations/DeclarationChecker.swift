@@ -101,27 +101,36 @@ struct DeclarationChecker: ~Copyable {
     private mutating func declareFailedFunctions() {
         // A function named `_` is reported, and declares no name.
         for declaration in topLevel.kept {
-            guard case .failed(let failed) = declaration.kind, !declaration.declaresType,
-                  let identifier = failed.identifier,
-                  errors.isNaming(identifier.text, at: identifier.location) else {
+            guard case .failed(let failed) = declaration.kind, !declaration.declaresType else {
                 continue
             }
-            declarations.declareFailedFunction(named: identifier.text)
+            for name in namesDeclared(by: failed) {
+                declarations.declareFailedFunction(named: name)
+            }
         }
 
         // The error of a `static if` that failed was reported at its condition or where it failed to parse.
         for declaration in topLevel.unresolved where !declaration.declaresType {
-            if let name = declaration.name {
+            for name in declaration.names {
                 declarations.declareFailedFunction(named: name)
             }
         }
+    }
+
+    /// The names that `failed` declares. Reports the name `_` of a function, which declares nothing. A field may have
+    /// it, where its own error is the only one.
+    private func namesDeclared(by failed: borrowing FailedDecl) -> [String] {
+        let isPart = failed.kind == .misplacedFields || failed.kind == .misplacedCases
+        return failed.identifiers
+            .filter { isPart || errors.isNaming($0.text, at: $0.location) }
+            .map(\.text)
     }
 
     /// Declares the names of the members of each of `extensions`, each of which failed, or names no type that takes
     /// members, so that the uses of a member report nothing more.
     private mutating func declareFailedMembers(of extensions: borrowing [Extension]) {
         for added in copy extensions {
-            let names = added.members.compactMap(\.memberName)
+            let names = added.members.flatMap(\.memberNames)
             switch added.type {
             case .open(let type),
                 .closed(let type):
@@ -298,15 +307,35 @@ struct DeclarationChecker: ~Copyable {
 
             // A member that failed to parse was reported there, and only its name is declared.
             case .failed(let failed):
-                guard let type else {
-                    continue
-                }
-                if failed.kind == .initializer {
-                    declarations.declareFailedMember(named: TypeMember.initializerName, of: type)
-                } else if let identifier = failed.identifier {
-                    declareFailedMember(identifier, of: type)
+                if let type {
+                    declareFailedMember(failed, in: body, of: type)
                 }
             }
+        }
+    }
+
+    /// Declares the names of `failed`, a member that failed to parse in `body`, as members of `type`.
+    private mutating func declareFailedMember(
+        _ failed: borrowing FailedDecl,
+        in body: borrowing MemberBody,
+        of type: borrowing RayoType,
+    ) {
+        // Declare each name that the member has.
+        for name in namesDeclared(by: failed) {
+            declarations.declareFailedMember(named: name, of: copy type)
+        }
+
+        // An initializer has none of its own. A struct's primary one would take the value of a field in its own body.
+        let hidesInitializer = switch (failed.kind, copy body) {
+        case (.initializer, _):
+            true
+        case (.misplacedFields, .declaration):
+            declarations.primaryInitializer(of: type) != nil
+        default:
+            false
+        }
+        if hidesInitializer {
+            declarations.declareFailedMember(named: TypeMember.initializerName, of: copy type)
         }
     }
 
@@ -819,16 +848,16 @@ struct DeclarationChecker: ~Copyable {
 }
 
 private extension Declaration {
-    /// The name that a use reaches the member by, also one that failed to parse, or nil where it has none. An
+    /// The names that a use reaches the member by, also one that failed to parse, or none where it has no name. An
     /// initializer goes by its keyword.
-    var memberName: String? {
+    var memberNames: [String] {
         switch kind {
         case .initializer:
-            TypeMember.initializerName
+            [TypeMember.initializerName]
         case .failed(let failed) where failed.kind == .initializer:
-            TypeMember.initializerName
+            [TypeMember.initializerName]
         default:
-            name
+            names
         }
     }
 }

@@ -82,6 +82,12 @@ extension Parser {
 
     /// The cases that one `case` declares, or a member, which anything else declares as it does in a struct's body.
     private mutating func parseEnumItem() throws(DeclarationFailure) -> EnumItem {
+        // A `case` takes no modifiers. Each word before it is reported, and its cases still parse.
+        if tokenAfterWords.isKeyword(.case) {
+            _ = try parseFuncModifiers(beganBy: .inType)
+        }
+
+        // Read the cases or the member.
         guard consume(.case) else {
             return .member(try parseDeclaration(beganBy: .inType))
         }

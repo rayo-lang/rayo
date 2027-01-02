@@ -1,4 +1,4 @@
-/// A declaration that failed to parse, whose syntax error was reported.
+/// A declaration that failed to parse, or that can't stand where it does, which was reported.
 public struct FailedDecl: Sendable {
     /// What the declaration would have declared.
     public enum Kind: Sendable {
@@ -12,11 +12,27 @@ public struct FailedDecl: Sendable {
         case deinitializer
         /// A struct or an enum.
         case type
+        /// The fields or variables of one line, where none can be declared.
+        case misplacedFields
+        /// The cases of one line, where none can be declared.
+        case misplacedCases
     }
 
-    /// The name, if the parser could read it.
-    public let identifier: Identifier?
+    /// The names that the parser could read, in source order. Only misplaced fields and cases have several.
+    public let identifiers: [Identifier]
     public let kind: Kind
 
+    /// The first name, if the parser could read any.
+    public var identifier: Identifier? { identifiers.first }
+
     public var name: String? { identifier?.text }
+
+    init(identifiers: consuming [Identifier], kind: consuming Kind) {
+        self.identifiers = identifiers
+        self.kind = kind
+    }
+
+    init(identifier: consuming Identifier?, kind: consuming Kind) {
+        self.init(identifiers: [identifier].compactMap(\.self), kind: kind)
+    }
 }

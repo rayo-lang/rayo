@@ -58,7 +58,7 @@ struct FailedSyntaxTests {
     }
 
     @Test func `text that begins no declaration leaves nothing in the tree`() {
-        let file = parseSource("let x = 1\nfunc g() {}").file
+        let file = parseSource("1 + 2\nfunc g() {}").file
         #expect(file.declarations.map(\.name) == ["g"])
     }
 
