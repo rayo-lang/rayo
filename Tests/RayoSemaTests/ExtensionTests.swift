@@ -303,11 +303,42 @@ struct `An 'extension' that fails` {
         #expect(reported.first?.contains("E0275") == true, "\(reported)")
     }
 
-    @Test func `because it holds a type leaves a header that names the type with no error`() {
-        let source = "struct Box(let i: Inner)\nextension Box { struct Inner(let n: Int) }"
-        #expect(errorLines(source) == [
-            "2:24: error[E0275]: this declaration isn't supported in the body of a type or an extension",
-        ])
+    @Test(arguments: [
+        ("struct Box(let i: Inner)\nextension Box { struct Inner(let n: Int) }", "2:24: error[E0275]"),
+        // So does one in the type's own body, and one of a 'static if' that failed.
+        ("struct Box {\nextension Box { struct Inner(let n: Int) }\nfunc f(x: Inner) -> Int { 1 }\n}",
+         "2:1: error[E0275]"),
+        ("static if nope { extension Hue { struct Inner } }\nenum Hue { case a(Inner) }", "1:11: error[E0410]"),
+    ])
+    func `because it holds a type leaves the type's uses in the body with no error`(source: String, error: String) {
+        let reported = errorLines(source)
+        #expect(reported.count == 1)
+        #expect(reported.first?.hasPrefix(error) == true, "\(reported)")
+    }
+
+    @Test func `and whose type is declared twice leaves the uses of a type that it holds with no error`() {
+        let source = """
+            struct Twin(let a: Int) { func f(x: Inner) -> Int { 1 } }
+            struct Twin(let b: Int)
+            extension Twin { struct Inner(let n: Int) }
+            """
+        #expect(errorLines(source).map { $0.prefix(19) } == ["2:8: error[E0207]: ", "3:25: error[E0275]:"])
+    }
+
+    @Test(arguments: ["Mood.angry", ".angry"])
+    func `in one member tells a call that fits a case from one that fits none, with or without the type`(name: String) {
+        let source = "extension Mood { static func angry( {} }\nfunc use(_ m: Mood) -> Int { 1 }"
+        let fitting = "let a: Bool = use(\(name)(1))\nlet b: Mood = \(name)(2)"
+        let reported = errorLines(source, main: fitting)
+        #expect(reported.count == 2)
+        #expect(reported.last == "8:29: error[E0213]: expected Bool, found Int")
+        #expect(errorLines(source, main: "_ = use(\(name)(true))\nlet b: Mood = \(name)()").count == 1)
+    }
+
+    @Test func `and may add to any type leaves an implicit call that fits no case with no error`() {
+        let source = "extension Itn { static func angry() {}\nstatic func calm(_ n: Int) {} }"
+        let uses = "let a: Mood = .angry()\nlet b: Mood = .calm(1)\nlet c: Mood = .angry(1)"
+        #expect(errorLines(source, main: uses) == ["1:11: error[E0205]: 'Itn' isn't a type"])
     }
 
     @Test func `leaves a bare call that a failed function of the module may take with no error`() {

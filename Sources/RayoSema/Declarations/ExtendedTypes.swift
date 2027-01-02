@@ -62,16 +62,12 @@ struct ExtendedTypes {
         // One that failed to parse was reported there, and so is one in another declaration's body. Nothing says that
         // the target would keep one of a `static if` that failed. So the errors of their types go nowhere.
         let ignored = ErrorList()
-        let inBodies = (topLevel.kept + topLevel.unresolved).flatMap(\.extensionsInBody)
-        let outsideBodies = topLevel.kept.compactMap(\.failedExtension)
-            + topLevel.unresolved.compactMap(\.extensionParts)
-        failed = (outsideBodies + inBodies)
-            .map { [resolver = copy resolver] type, members in
-                Extension(
-                    type: type.map { Self.type(writtenAs: $0, among: resolver, reporting: ignored) } ?? .unknown,
-                    members: members,
-                )
-            }
+        failed = Self.partsOfFailed(in: topLevel).map { [resolver = copy resolver] type, members in
+            Extension(
+                type: type.map { Self.type(writtenAs: $0, among: resolver, reporting: ignored) } ?? .unknown,
+                members: members,
+            )
+        }
     }
 
     /// The names of a module's types, which `resolver` finds, with those that the bodies of the extensions among
@@ -83,19 +79,36 @@ struct ExtendedTypes {
         // What is wrong with an extension's type is reported where its members are declared.
         let ignored = ErrorList()
         var names = resolver.types
-        for declaration in topLevel.kept.compactMap(\.parsedExtension) {
-            if let type = resolver.resolve(declaration.type, insideBodyOf: nil, reporting: ignored) {
-                names.declareRefused(among: declaration.members, inBodyOf: type)
+        let parsed = topLevel.kept.compactMap(\.parsedExtension).map { ($0.type, $0.members) }
+        for case (let written?, let members) in parsed + partsOfFailed(in: topLevel) {
+            switch type(writtenAs: written, among: resolver, reporting: ignored) {
+            case .open(let type),
+                .closed(let type):
+                names.declareRefused(among: members, inBodyOf: type)
+            // No body of a known type holds them.
+            case .failed,
+                .unknown:
+                continue
             }
         }
         return names
     }
 
+    /// What each extension among `topLevel` whose members are never declared names and holds: those outside every body
+    /// first, and then those in one.
+    private static func partsOfFailed(
+        in topLevel: borrowing TopLevelDeclarations,
+    ) -> [(type: TypeExpr?, members: [Declaration])] {
+        topLevel.kept.compactMap(\.failedExtension)
+            + topLevel.unresolved.compactMap(\.extensionParts)
+            + (topLevel.kept + topLevel.unresolved).flatMap(\.extensionsInBody)
+    }
+
     /// The type that an extension's header writes as `written`. Reports one that names no type, and one that takes no
     /// members yet.
-    private static func type(
+    private static func type<Types: TypeLookup>(
         writtenAs written: borrowing TypeExpr,
-        among resolver: borrowing TypeResolver<NamedTypes>,
+        among resolver: borrowing TypeResolver<Types>,
         reporting errors: borrowing ErrorList,
     ) -> ExtendedType {
         // A name that two declarations have was reported at the second. The first is still a type whose bodies are

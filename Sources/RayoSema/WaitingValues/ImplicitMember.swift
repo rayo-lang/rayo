@@ -38,9 +38,16 @@ extension ImplicitMember: TypeWaitingForm {
 
     /// What the member's name finds among the members of `type`, or nil where `type` has none of the name, or where a
     /// member of it can't be written without the type's name. One that failed is found in any type, since its error was
-    /// reported.
+    /// reported. A call finds it only where it fits no other of the name.
     fileprivate func found(in type: borrowing RayoType, among declarations: borrowing Declarations) -> TypeMember? {
-        switch declarations.typeMember(named: name, of: copy type, for: .ordinary) {
+        // A call that fits none of the members declared may mean one that failed.
+        let member = declarations.typeMember(named: name, of: copy type, for: arguments == nil ? .ordinary : .call)
+        if mayCallFailedMember(of: type, among: declarations), !fits(anyOf: member?.functions ?? [], in: declarations) {
+            return .failed
+        }
+
+        // Tell whether the member can be written without the type's name.
+        return switch member {
         case .failed?:
             .failed
         // Of the initializers, only an array's are called without the type's name.
@@ -53,6 +60,21 @@ extension ImplicitMember: TypeWaitingForm {
         case let member:
             Self.isSupported(in: type, among: declarations) ? member : nil
         }
+    }
+
+    /// Whether the member is called, and a member of `type` that it may name failed.
+    private func mayCallFailedMember(
+        of type: borrowing RayoType,
+        among declarations: borrowing Declarations,
+    ) -> Bool {
+        arguments != nil && declarations.mayHaveFailedMember(named: name, of: type)
+    }
+
+    /// Whether the arguments fit one of `functions`.
+    private func fits(anyOf functions: borrowing [Signature], in declarations: borrowing Declarations) -> Bool {
+        let labels = arguments?.map(\.label) ?? []
+        let paired = functions.compactMap { PairedCandidate($0, passing: labels, argumentValues) }
+        return paired.contains { $0.fitsTypes(in: declarations) }
     }
 
     /// Whether the member, or one that an argument names, may be one that failed.
@@ -78,10 +100,14 @@ extension ImplicitMember: TypeWaitingForm {
 
     /// Whether the arguments fit an enum case or an initializer of the expected type.
     func fits(_ type: borrowing RayoType, in declarations: borrowing Declarations) -> Bool {
+        // Nothing says what a member whose declaration failed takes.
+        if mayCallFailedMember(of: type, among: declarations) {
+            return true
+        }
+
         // Find the functions that may take the arguments.
         let candidates: [Signature]
         switch found(in: type, among: declarations) {
-        // Nothing says what a member whose declaration failed takes.
         case .failed?:
             return true
 
@@ -102,9 +128,7 @@ extension ImplicitMember: TypeWaitingForm {
         }
 
         // Fit the arguments to one of the functions the member may call.
-        let labels = arguments?.map(\.label) ?? []
-        let paired = candidates.compactMap { PairedCandidate($0, passing: labels, argumentValues) }
-        return paired.contains { $0.fitsTypes(in: declarations) }
+        return fits(anyOf: candidates, in: declarations)
     }
 
     func settled(toward type: borrowing RayoType?, by expressions: borrowing ExpressionChecker) -> CheckedExpr? {
@@ -141,7 +165,7 @@ private struct ImplicitMemberChecker {
 
         // The type's initializers make a value of it.
         case .initializers(let initializers)?:
-            return initializerCall(member, of: type, among: initializers)
+            return initializerCall(member, of: initializers)
 
         // A case makes a value of its enum from its payload, unless it has none and the member calls a static function
         // of the name.
@@ -210,11 +234,10 @@ private struct ImplicitMemberChecker {
         return failed(member, reporting: code, at: member.nameRange)
     }
 
-    /// Checks `member`, which names `initializers`, those of `type`, as a call of one of them.
+    /// Checks `member`, which names `initializers`, as a call of one of them.
     private func initializerCall(
         _ member: borrowing ImplicitMember,
-        of type: borrowing RayoType,
-        among initializers: borrowing [Signature],
+        of initializers: borrowing [Signature],
     ) -> CheckedExpr? {
         // An initializer makes a value only when it is called.
         guard let arguments = member.arguments else {
@@ -228,11 +251,8 @@ private struct ImplicitMemberChecker {
         }
 
         // Call the initializer that the arguments fit.
-        let declarations = expressions.module.declarations
         return CallChecker(expressions: expressions).call(
-            among: declarations.memberCandidates(CallCandidates(copy initializers), named: member.name, of: type),
-            writtenAs: member.name,
-            at: member.nameRange,
+            among: initializers,
             named: ".\(member.name)",
             passing: arguments,
             in: member.range,

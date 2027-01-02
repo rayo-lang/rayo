@@ -13,6 +13,18 @@ enum TypeMember {
     /// A member whose declaration failed, which was reported there. It might have been the one the use means, so
     /// the use reports nothing more.
     case failed
+
+    /// The functions that a call of the member may reach. A case without a payload is none.
+    var functions: [Signature] {
+        switch self {
+        case .initializers(let initializers):
+            initializers
+        case .statics(let statics):
+            statics.candidates.functions
+        case .failed:
+            []
+        }
+    }
 }
 
 /// The static members of one name that a type is declared with.
