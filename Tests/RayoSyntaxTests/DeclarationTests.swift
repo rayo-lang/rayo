@@ -50,6 +50,12 @@ struct DeclarationTests {
         ])
     }
 
+    @Test func `a function whose result type is missing leaves the declaration after it whole`() {
+        let (file, diagnostics) = parseSource("func f() ->\n\nstatic func g() -> Int { 1 }")
+        #expect(diagnostics.map(\.description) == ["1:12: error[E0109]: expected a type, found a newline"])
+        #expect(file.declarations.map(summary(of:)) == ["failed func f", "func g"])
+    }
+
     @Test func `a struct's body holds its members in source order, the failed ones among them`() throws {
         let file = parseSource("struct S {\n    func f() {}\n    struct T\n    func g(x) {}\n    func h() {} 1\n}").file
         guard case .structure(let structure)? = file.declarations.first?.kind else {

@@ -67,8 +67,11 @@ struct `An 'init'` {
         ("extern(c) init() { print(1) }", "2:5: error[E0159]: an 'init' takes no modifier; remove 'extern'"),
         ("init() -> Self { print(1) }",
          "2:12: error[E0160]: an 'init' takes no result type; remove the '->' and its type"),
-        ("init() -> Self!Bad { print(1) }",
+        ("init() -> Int!Bad { print(1) }",
          "2:12: error[E0160]: an 'init' takes no result type; remove the '->' and its type"),
+        ("init() -> Self!Bad { print(1) }", "2:12: error[E0163]: an 'init' that can fail isn't supported yet"),
+        ("init() -> Self! { print(1) }", "2:12: error[E0163]: an 'init' that can fail isn't supported yet"),
+        ("init() -> 5 { print(1) }", "2:15: error[E0109]: expected a type, found '5'"),
     ])
     func `with a part that only a function has gives one error, and keeps its body`(member: String, error: String) {
         let (members, errors) = members(of: "struct S {\n    \(member)\n    func f() {}\n}")
@@ -82,6 +85,8 @@ struct `An 'init'` {
         ("init<T>(n: Int) { print(1) }", "2:9: error[E0158]: expected '(' after 'init', found '<'"),
         ("init(n) { print(1) }", "2:11: error[E0121]: expected ':' and the parameter's type, found ')'"),
         ("init(n: Int)", "2:17: error[E0110]: expected '{' to begin a block, found a newline"),
+        ("init() -> 5", "2:15: error[E0109]: expected a type, found '5'"),
+        ("init() ->", "2:14: error[E0109]: expected a type, found a newline"),
     ])
     func `that fails gives one error, and the member after it still parses`(member: String, error: String) {
         // Read the initializer that fails, and the function after it.

@@ -196,8 +196,11 @@ extension Parser {
         var parameters: [Param]?
         do throws(ParseFailure) {
             try expect(.lparen, else: ErrorCode.missingInitParameterList)
-            parameters = try parseParameters()
-            rejectResult(reporting: .initResult)
+            let written = try parseParameters()
+            try rejectResult { type, canFail in
+                canFail && type.spelling == "Self" ? .unsupportedFailingInit : .initResult
+            }
+            parameters = written
         } catch {
             skipHeader()
         }
@@ -224,7 +227,7 @@ extension Parser {
         // The body is all that is left.
         do throws(ParseFailure) {
             try rejectDeinitParameters()
-            rejectResult(reporting: .deinitResult)
+            try rejectResult { _, _ in .deinitResult }
             return DeinitDecl(keyword: keyword, body: try parseBlock())
         } catch {
             throw DeclarationFailure(declaration: .failed(FailedDecl(identifier: nil, kind: .deinitializer)))
@@ -249,9 +252,12 @@ extension Parser {
         reportError(.deinitParameters, at: location(from: start))
     }
 
-    /// Reports a result type, as `error`, after a declaration that takes none. One that doesn't parse has an error of
-    /// its own.
-    private mutating func rejectResult(reporting error: borrowing ErrorCode) {
+    /// Reports a result type after a declaration that takes none, and skips it up to the body. `error` gives the error
+    /// from the type, and from whether a `!` after it says that the declaration can fail. A type that doesn't parse has
+    /// an error of its own, and fails the declaration where no body follows it.
+    private mutating func rejectResult(
+        reporting error: borrowing (_ type: TypeExpr, _ canFail: Bool) -> ErrorCode,
+    ) throws(ParseFailure) {
         // A declaration without one is as it should be.
         guard current.isPunct(.arrow) else {
             return
@@ -259,12 +265,16 @@ extension Parser {
 
         // Read the type, and report it unless it has an error of its own.
         let start = advance().location
-        if (try? parseType()) != nil {
-            reportError(copy error, at: location(from: start))
+        let type = try? parseType()
+        if let type {
+            reportError(error(type, current.isPunct(.bang)), at: location(from: start))
         }
 
         // Go on to the body, past anything else that belongs to the result, such as the error type after a `!`.
         recover(upTo: [.lbrace])
+        guard type != nil || current.isPunct(.lbrace) else {
+            throw ParseFailure()
+        }
     }
 
     /// Parses a function signature and checks whether the declaration requires a body.

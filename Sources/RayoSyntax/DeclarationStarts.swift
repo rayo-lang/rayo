@@ -1,6 +1,19 @@
 /// Where declarations begin among a file's tokens. The answers are the same whether the tokens hold every newline or
 /// only those that end a statement.
 extension Span<Token> {
+    /// Whether a declaration starts with the token at `index`, which is one of its modifiers or its keyword.
+    func startsDeclaration(at index: borrowing Int) -> Bool {
+        // Go past the modifiers. An `extern` has its language in parentheses after it.
+        var keyword = copy index
+        while keyword < count, let modifier = self[keyword].functionModifier {
+            let hasLanguage = modifier == .extern && keyword + 1 < count && self[keyword + 1].isPunct(.lparen)
+            keyword += hasLanguage ? 4 : 1
+        }
+
+        // The keyword comes after them.
+        return keyword < count && beginsDeclaration(at: keyword)
+    }
+
     /// Whether the token at `index` is the keyword of a function, an initializer, a `deinit`, a type or an extension
     /// that begins there. Anywhere else, the keyword stands for a name: a label after a `(` or a `,`, a member after a
     /// `.`, or a mistaken name after a `[` or in the middle of a line.

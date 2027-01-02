@@ -97,6 +97,22 @@ struct NewlineTests {
         #expect(tokens("if a\n{ b }") == ["if", "a", "{", "b", "}"])
     }
 
+    @Test(arguments: [
+        ["func", "f"], ["static", "func", "f"], ["extern", "(", "c", ")", "func", "f"], ["init", "("],
+        ["mutating", "init", "("], ["deinit", "{"], ["struct", "S"], ["enum", "E"], ["extension", "E"],
+    ])
+    func `a line that ends in '->', '=' or an operator doesn't run on into a declaration`(declaration: [String]) {
+        let next = declaration.joined(separator: " ")
+        for end in ["->", "=", "+"] {
+            #expect(tokens("a \(end)\n\n\(next)") == ["a", end, "⏎"] + declaration)
+        }
+    }
+
+    @Test func `a line that ends in '->' or '=' runs on into a modifier that no declaration follows`() {
+        #expect(tokens("a =\nconsuming b") == ["a", "=", "consuming", "b"])
+        #expect(tokens("a =\nextern(c) b") == ["a", "=", "extern", "(", "c", ")", "b"])
+    }
+
     @Test func `inside '[', newlines are whitespace, and a line that ends in '[' runs on`() {
         #expect(tokens("let a = [\n    1,\n    2\n]\nx") == ["let", "a", "=", "[", "1", ",", "2", "]", "⏎", "x"])
         #expect(tokens("let a = [{ b\nc }]") == ["let", "a", "=", "[", "{", "b", "⏎", "c", "}", "]"])
