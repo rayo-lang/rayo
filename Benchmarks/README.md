@@ -1,6 +1,6 @@
 # Benchmarks
 
-`benchmark.py` measures what `rayoc` costs as programs grow: the instructions it retires, and its peak memory. CI doesn't run it, but does run the script's own tests, so run it from the root of the repository when a change may affect a cost:
+`benchmark.py` measures what `rayoc` costs as programs grow: the instructions it retires, and its peak memory. It is kept for Rayo 1.0, when optimization starts, and no change before then needs it. CI runs only the script's own tests. From 1.0 on, run it from the root of the repository when a change may affect a cost:
 
 ```sh
 python3 Benchmarks/benchmark.py
