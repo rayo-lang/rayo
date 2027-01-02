@@ -26,6 +26,15 @@ public struct Declaration: SyntaxNode {
     /// The name the parser found, if any.
     public var name: String? { identifier?.text }
 
+    /// The names the parser found. Only misplaced fields or cases have several.
+    public var names: [String] {
+        if case .failed(let failed) = kind {
+            failed.identifiers.map(\.text)
+        } else {
+            [name].compactMap(\.self)
+        }
+    }
+
     public var identifier: Identifier? {
         switch kind {
         case .function(let function):

@@ -24,21 +24,19 @@ struct TopLevelNames {
         var contested: Set<String> = []
         for declaration in copy kept {
             // An initializer, a `deinit`, an extension, and a declaration that failed before its name have none.
-            guard let name = declaration.name else {
-                continue
+            for name in declaration.names {
+                // The first of the declarations to declare a name gives it its kind, and functions alone share one.
+                let kind: Kind = declaration.declaresType ? .type : .functions
+                if let first = kinds[name], first == .type || kind == .type {
+                    contested.insert(name)
+                }
+                kinds[name] = kinds[name] ?? kind
             }
-
-            // The first of the declarations to declare a name gives it its kind, and functions alone share one.
-            let kind: Kind = declaration.declaresType ? .type : .functions
-            if let first = kinds[name], first == .type || kind == .type {
-                contested.insert(name)
-            }
-            kinds[name] = kinds[name] ?? kind
         }
 
         // A declaration that the target may not keep gives a name its kind where no other does.
         for declaration in copy unresolved {
-            if let name = declaration.name, kinds[name] == nil {
+            for name in declaration.names where kinds[name] == nil {
                 kinds[name] = declaration.declaresType ? .type : .functions
             }
         }

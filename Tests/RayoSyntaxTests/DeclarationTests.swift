@@ -36,6 +36,8 @@ private func summary(of declaration: Declaration) -> String {
             "failed deinit" + name
         case .type:
             "failed type" + name
+        case .misplacedParts:
+            "misplaced " + declaration.names.joined(separator: ", ")
         }
     case .failedExtension:
         "failed extension" + name
@@ -63,6 +65,40 @@ struct DeclarationTests {
             return
         }
         #expect(structure.members.map(summary(of:)) == ["func f", "struct T", "failed func g", "failed func h"])
+    }
+
+    @Test(arguments: [
+        // Each word before the declaration that begins none is an error, and the modifiers that a function takes stay.
+        ("public static func f() {}", ["E0104"], "func f"),
+        ("static public func f() {}", ["E0104"], "func f"),
+        ("public unsafe func f() {}", ["E0104", "E0104"], "func f"),
+        ("internal struct S", ["E0104"], "struct S"),
+        ("public init() {}", ["E0104"], "init"),
+        ("private deinit {}", ["E0104"], "deinit"),
+        // So is a modifier that the declaration doesn't take.
+        ("static enum E { case a }", ["E0142"], "enum E"),
+        ("consuming struct S", ["E0143"], "struct S"),
+        ("extern(c) extension S {}", ["E0140"], "extension"),
+        ("extern c init() {}", ["E0139"], "init"),
+        // A field or a case where none can stand keeps its names.
+        ("let a = f(1, b), c: Int", ["E0104"], "misplaced a, c"),
+        ("var", ["E0104"], "misplaced "),
+    ])
+    func `a declaration keeps what it declares after words it can't start with`(
+        source: String,
+        expected: [String],
+        kept: String,
+    ) {
+        let (file, diagnostics) = parseSource("\(source)\nfunc g() {}")
+        #expect(diagnostics.map(\.code.identifier) == expected)
+        #expect(file.declarations.map(summary(of:)) == [kept, "func g"])
+    }
+
+    @Test(arguments: ["public 1", "hidden f()", "public", "unsafe static 1"])
+    func `a word that no declaration follows leaves nothing`(source: String) {
+        let (file, diagnostics) = parseSource("\(source)\nfunc g() {}")
+        #expect(diagnostics.map(\.code.identifier) == ["E0104"])
+        #expect(file.declarations.map(summary(of:)) == ["func g"])
     }
 
     @Test func `a function written 'static func' carries the modifier, at a file's top level and in a struct's body`() {

@@ -56,18 +56,18 @@ extension Parser {
     /// `deinit`.
     private mutating func parseFileItem() throws(FileItemFailure) -> FileItem {
         // Where no `static if` can start, the item is a declaration.
-        guard current.isKeyword(.static), !peek().takesModifiers, peek().functionModifier == nil else {
-            do throws(DeclarationFailure) {
-                return .declaration(try parseDeclaration(beganBy: .inFile))
-            } catch {
-                throw .declaration(error)
-            }
+        guard current.isKeyword(.static), !peek().takesModifiers, !peek().isModifier else {
+            return try parseFileDeclaration()
         }
 
-        // Without an `if`, nothing says what the `static` starts.
+        // Without an `if`, the `static` starts nothing, but a declaration that it can't modify may follow it.
         advance()
         guard current.isKeyword(.if) else {
-            throw .declaration(failedDeclaration(reporting: ErrorCode.missingStaticIf))
+            let failure = failedDeclaration(reporting: ErrorCode.missingStaticIf)
+            guard current.isDeclarationKeyword else {
+                throw .declaration(failure)
+            }
+            return try parseFileDeclaration()
         }
 
         // Keep the items of each branch as they are read, for a `static if` that fails after them.
@@ -79,6 +79,15 @@ extension Parser {
         } catch {
             parseRemainingFileBranches(recordingIn: &itemsRead)
             throw .staticIf(itemsRead)
+        }
+    }
+
+    /// A declaration at a file's top level, as an item.
+    private mutating func parseFileDeclaration() throws(FileItemFailure) -> FileItem {
+        do throws(DeclarationFailure) {
+            return .declaration(try parseDeclaration(beganBy: .inFile))
+        } catch {
+            throw .declaration(error)
         }
     }
 
@@ -119,7 +128,7 @@ extension Parser {
     ) throws(DeclarationFailure) -> Declaration {
         // Include any modifiers in the declaration's location.
         let start = current.location
-        let (modifiers, language) = try parseFuncModifiers()
+        let (modifiers, language) = try parseFuncModifiers(beganBy: keywords)
 
         // The opening keyword determines which parts to parse.
         let kind: DeclarationKind = switch current.kind {
@@ -136,7 +145,12 @@ extension Parser {
         case .keyword(.extension):
             .extension(try parseExtension())
         case .keyword(.case) where keywords == .inExtension:
-            throw failedDeclaration { _ in ErrorCode.extensionCase }
+            throw misplacedParts { _ in ErrorCode.extensionCase }
+        case .keyword(.var),
+            .keyword(.let):
+            throw misplacedParts { [keywords = copy keywords] in
+                ErrorCode.missingDeclaration(keywords: keywords, found: $0)
+            }
         default:
             throw failedDeclaration { [keywords = copy keywords] in
                 ErrorCode.missingDeclaration(keywords: keywords, found: $0)
@@ -152,15 +166,52 @@ extension Parser {
         return DeclarationFailure()
     }
 
-    /// Reads modifiers in source order and keeps the first occurrence of each keyword.
-    private mutating func parseFuncModifiers() throws(DeclarationFailure) -> ([FuncModifier], Identifier?) {
+    /// Reports `error` at the current token, the `var`, `let` or `case` of a line that can't stand here, and gives the
+    /// failure that keeps the name of each field or case in the line.
+    private mutating func misplacedParts(reporting error: borrowing ErrorCase) -> DeclarationFailure {
+        _ = fail(error)
+        advance()
+
+        // A name comes first in the line, and after each comma outside brackets.
+        var names: [Identifier] = []
+        repeat {
+            if case .identifier(let text) = current.kind {
+                names.append(Identifier(text: text, location: current.location))
+            }
+            recover(upTo: [.comma])
+        } while consume(.comma)
+        return DeclarationFailure(declaration: .failed(FailedDecl(identifiers: names, kind: .misplacedParts)))
+    }
+
+    /// Reads the modifiers of a function in source order, and keeps the first occurrence of each. Reports any other
+    /// word before the declaration, which one of `keywords` should begin, and each modifier before a declaration that
+    /// takes none, and keeps none of them, so the declaration still parses.
+    private mutating func parseFuncModifiers(
+        beganBy keywords: borrowing DeclarationKeywords,
+    ) throws(DeclarationFailure) -> ([FuncModifier], Identifier?) {
+        // Read each word up to the declaration's keyword.
         var modifiers: [FuncModifier] = []
         var language: Identifier?
-        while let kind = current.functionModifier {
+        while true {
+            // A word that isn't a modifier the parser reads is skipped where a declaration follows it.
+            guard let kind = current.functionModifier else {
+                guard current.isUnreadWord, declarationFollowsModifiers else {
+                    break
+                }
+                _ = fail { [keywords = copy keywords] in ErrorCode.missingDeclaration(keywords: keywords, found: $0) }
+                advance()
+                continue
+            }
+
+            // An `extern` without its language was reported, and is no modifier.
             let start = advance().location
             let argument = kind == .extern ? try parseExternLanguage() : nil
-            let modifier = FuncModifier(kind: kind, location: location(from: start))
+            if kind == .extern, argument == nil {
+                continue
+            }
 
+            // Keep the modifier unless it repeats one.
+            let modifier = FuncModifier(kind: kind, location: location(from: start))
             if modifiers.contains(where: { $0.kind == kind }) {
                 reportError(.repeatedModifier(modifier: kind.rawValue), at: modifier.location)
                 continue
@@ -171,14 +222,33 @@ extension Parser {
             }
         }
 
-        if let last = modifiers.last, !current.takesModifiers {
-            if last.kind == .extern {
-                _ = fail(ErrorCode.missingExternFunc)
-                throw failedExternalDeclaration()
-            }
-            throw failedDeclaration { ErrorCode.missingFuncAfterModifier(modifier: last.kind.rawValue, found: $0) }
+        // Only a function takes them, and an `init` and a `deinit` refuse them in their own words.
+        guard let last = modifiers.last, !current.takesModifiers else {
+            return (consume modifiers, consume language)
         }
-        return (consume modifiers, consume language)
+        if last.kind == .extern {
+            _ = fail(ErrorCode.missingExternFunc)
+        } else {
+            _ = fail { ErrorCode.missingFuncAfterModifier(modifier: last.kind.rawValue, found: $0) }
+        }
+
+        // Any other declaration parses without them.
+        guard current.isDeclarationKeyword else {
+            throw last.kind == .extern ? failedExternalDeclaration() : DeclarationFailure()
+        }
+        return ([], nil)
+    }
+
+    /// Whether the run of words that starts at the current token, which may all stand for modifiers, ends at a
+    /// declaration's keyword.
+    private var declarationFollowsModifiers: Bool {
+        var ahead = 0
+        while peek(ahead).isUnreadWord || peek(ahead).functionModifier != nil {
+            // An `extern` has its language in parentheses after it.
+            let hasLanguage = peek(ahead).isKeyword(.extern) && peek(ahead + 1).isPunct(.lparen)
+            ahead += hasLanguage ? 4 : 1
+        }
+        return peek(ahead).isDeclarationKeyword
     }
 
     /// Parses an `init`, which has parameters and a body. Reports each other part that a function may have, and goes on
@@ -301,15 +371,21 @@ extension Parser {
         return try header.declaration(implementation: body.map(FunctionImplementation.body))
     }
 
-    /// Reads the parenthesized language after `extern`.
-    private mutating func parseExternLanguage() throws(DeclarationFailure) -> Identifier {
+    /// Reads the parenthesized language after `extern`. One that fails gives nil where a declaration that takes no
+    /// `extern` follows it, and fails the external function otherwise.
+    private mutating func parseExternLanguage() throws(DeclarationFailure) -> Identifier? {
         do throws(ParseFailure) {
             try expect(.lparen, else: ErrorCode.missingExternLanguage)
             let language = try expectIdentifier(else: ErrorCode.missingExternLanguage)
             try expect(.rparen, else: ErrorCode.missingExternLanguage)
             return consume language
         } catch {
-            throw failedExternalDeclaration()
+            // Go on to the declaration, which is a function or takes no `extern`.
+            recover(orBefore: [.func, .`init`, .deinit, .struct, .enum, .extension])
+            guard current.isDeclarationKeyword, !current.isKeyword(.func) else {
+                throw failedExternalDeclaration()
+            }
+            return nil
         }
     }
 
@@ -586,6 +662,15 @@ private extension Token {
     /// Whether a declaration's modifiers may come before the token, those that an `init` or a `deinit` refuses
     /// included.
     var takesModifiers: Bool { isKeyword(.func) || isKeyword(.`init`) || isKeyword(.deinit) }
+
+    /// Whether the token is a word that could stand for a modifier, and is none that the parser reads.
+    var isUnreadWord: Bool {
+        if case .identifier = kind {
+            true
+        } else {
+            isModifier && functionModifier == nil
+        }
+    }
 }
 
 /// What the parser read of a struct's header, each part nil where it failed or an error before it hid it.

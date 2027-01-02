@@ -102,9 +102,13 @@ struct `A bracket that is never closed` {
 struct `A declaration's keyword` {
     @Test(arguments: ["public", "private", "task", "alloc", "unsafe", "hidden"])
     func `begins a declaration after a word that is no modifier, where a name follows it`(word: String) {
-        for declaration in ["struct S(\n    var a: Int,\n    var b: Int", "func f(\n    a: Int,\n    in b: Int"] {
+        for (declaration, unclosed) in [
+            ("struct S(\n    var a: Int,\n    var b: Int", ErrorCode.unclosedFields(found: .newline)),
+            ("func f(\n    a: Int,\n    in b: Int", .unclosedParameters(found: .newline)),
+        ] {
             #expect(errors("\(word) \(declaration)\nfunc h() { copy }") == [
-                .missingDeclaration(keywords: .inFile, found: .token(word)), .missingCopiedName(found: .token("}")),
+                .missingDeclaration(keywords: .inFile, found: .token(word)), unclosed,
+                .missingCopiedName(found: .token("}")),
             ], "\(declaration)")
         }
     }

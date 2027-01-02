@@ -59,18 +59,23 @@ struct `An 'extension'` {
         #expect(names == [nil, "g"])
     }
 
-    @Test(arguments: ["case b", "case b, c(Int)", "case b(Int", "case"])
-    func `can't hold a case, which gives one error, and the member after it still parses`(line: String) {
+    @Test(arguments: [("case b", ["b"]), ("case b, c(Int)", ["b", "c"]), ("case b(Int", ["b"]), ("case", [])])
+    func `can't hold a case, which gives one error and keeps its names, and the member after it still parses`(
+        line: String,
+        names: [String],
+    ) {
         let (extensions, _, errors) = parsed("extension E {\n    \(line)\n    func f() {}\n}")
         #expect(errors == ["2:5: error[E0162]: an extension can't add a case; declare it in the enum's body"])
-        #expect(extensions.map { $0.members.map(\.name) } == [["f"]])
+        #expect(extensions.map { $0.members.map(\.names) } == [[names, ["f"]]])
     }
 
     @Test(arguments: ["var a: Int", "let a = 1"])
-    func `can't hold a stored field, which gives one error, and the member after it still parses`(line: String) {
+    func `can't hold a stored field, which gives one error and keeps its name, and the member after it still parses`(
+        line: String,
+    ) {
         let (extensions, _, errors) = parsed("extension S {\n    \(line)\n    func f() {}\n}")
         #expect(errors.count == 1)
-        #expect(extensions.map { $0.members.map(\.name) } == [["f"]])
+        #expect(extensions.map { $0.members.map(\.name) } == [["a", "f"]])
     }
 
     @Test(arguments: [
