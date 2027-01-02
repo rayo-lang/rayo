@@ -71,7 +71,7 @@ Only the directories that `scripts/check_imports.py` allows may import LLVM's C 
 python3 scripts/check_imports.py
 ```
 
-The [benchmarks](Benchmarks/README.md) measure how the compiler's costs grow.
+The [benchmarks](Benchmarks/README.md) measure how the compiler's costs grow, and wait for Rayo 1.0, when optimization starts.
 
 ## Release it
 

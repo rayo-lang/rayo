@@ -28,6 +28,6 @@ A path checks whole files or directories. The command reports a file, line, rule
 2. Apply `system-design`. Look for contradictory states, repeated traversals, forwarding layers and missing cleanup. Check branches, loops, early exits and lifetime boundaries. Test a suspected behavior defect before changing it.
 3. Apply `modern-swift`. Inspect copies, closure captures, shared identity, buffer lifetimes and typed errors. Check each assumption at the receiving end of a call.
 4. Apply `code-style` and `code-comments`. Read whole functions for cohesion and section boundaries. Read comments against the exact operations below them. Check public payloads, names, diagnostic wording and examples.
-5. Report confirmed defects separately from design concerns and formatting counts. Give a source location, observable consequence, proposed correction and test for each significant finding. Identify untested paths and distinguish measured costs from code inspection.
+5. Report confirmed defects separately from design concerns and formatting counts. Give a source location, observable consequence, proposed correction and test for each significant finding. Identify untested paths.
 
 Use the affected-test runner for changes.
