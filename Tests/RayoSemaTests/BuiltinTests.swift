@@ -66,7 +66,7 @@ private func initializers(
     of type: borrowing RayoType,
     in declarations: borrowing Declarations,
 ) -> [Signature] {
-    let member = declarations.typeMember(named: "init", of: copy type)
+    let member = declarations.typeMember(named: "init", of: copy type, for: .call)
     guard case .initializers(let initializers)? = member else {
         return []
     }

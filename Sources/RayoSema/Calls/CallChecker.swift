@@ -116,12 +116,12 @@ struct CallChecker {
         // A type without initializers makes no value by a call.
         let initializerName = TypeMember.initializerName
         let initializers: [Signature]
-        switch declarations.typeMember(named: initializerName, of: copy type) {
+        switch declarations.typeMember(named: initializerName, of: copy type, for: .call) {
         case .initializers(let found)?:
             initializers = found
-        // One that failed might have been the one the call means.
+        // The one the call means failed.
         case .failed?:
-            return reachingFailedMember(passing: checked(arguments))
+            return reachingFailed(passing: checked(arguments))
         case .statics?,
             nil:
             let code = ErrorCode.noSuchMember(type: expressions.typeName(of: type), name: initializerName)
@@ -135,7 +135,7 @@ struct CallChecker {
             return self.literal(literal, as: copy type, in: copy range)
         }
         return call(
-            among: declarations.memberCandidates(CallCandidates(initializers), named: initializerName),
+            among: declarations.memberCandidates(CallCandidates(initializers), named: initializerName, of: type),
             writtenAs: name,
             at: nameRange,
             named: name,
@@ -154,12 +154,12 @@ struct CallChecker {
         in range: borrowing SourceLocation,
     ) -> CheckedExpr? {
         // Look the name up among the type's own members.
-        switch declarations.typeMember(named: name, of: copy type) {
+        switch declarations.typeMember(named: name, of: copy type, for: .call) {
         // The call chooses among the cases and static functions of the name.
         case .statics(let statics)?:
             let calledName = FunctionOwner.staticFunction(of: copy type).qualifying(name)
             return call(
-                among: declarations.memberCandidates(statics.candidates, named: name),
+                among: declarations.memberCandidates(statics.candidates, named: name, of: type),
                 writtenAs: name,
                 at: nameRange,
                 named: calledName,
@@ -169,7 +169,7 @@ struct CallChecker {
 
         // A member of the name whose declaration failed might have been the one the call means.
         case .failed?:
-            return reachingFailedMember(passing: arguments)
+            return reachingFailed(passing: arguments)
 
         // The type's name calls its initializers.
         case .initializers?:
@@ -195,9 +195,9 @@ struct CallChecker {
         in range: borrowing SourceLocation,
         receiver: consuming TypedPlace? = nil,
     ) -> CheckedExpr? {
-        // A call that fits no candidate may mean a member that failed, which was reported there.
-        if candidates.mayLackFailedMember, !fits(arguments, anyOf: candidates.functions) {
-            return reachingFailedMember(passing: arguments)
+        // A call that fits no candidate may mean a declaration that failed, which was reported there.
+        if candidates.mayLackFailed, !fits(arguments, anyOf: candidates.functions) {
+            return reachingFailed(passing: arguments)
         }
 
         // A call that means a case without a payload is reported.
@@ -269,7 +269,7 @@ struct CallChecker {
             reachingNothing(reporting: .notAFunction(name: copy name), at: nameRange, passing: checked(arguments))
         // An extension that failed may have meant to add the method, and was reported there.
         case .failed?:
-            reachingFailedMember(passing: checked(arguments))
+            reachingFailed(passing: checked(arguments))
         // No code adds methods to such a type, so it has no member of the name.
         case .methods?,
             nil:
@@ -301,7 +301,7 @@ struct CallChecker {
         // The call chooses among the methods of the name.
         case .methods(let methods)?:
             return call(
-                among: declarations.memberCandidates(CallCandidates(methods), named: name),
+                among: declarations.memberCandidates(CallCandidates(methods), named: name, of: type),
                 writtenAs: name,
                 at: nameRange,
                 named: name,
@@ -312,7 +312,7 @@ struct CallChecker {
 
         // A member of the name whose declaration failed might have been the one the call means.
         case .failed?:
-            return reachingFailedMember(passing: arguments)
+            return reachingFailed(passing: arguments)
 
         // A property gives a value, which can't be called. A struct's are its fields.
         case .field?,
@@ -327,7 +327,7 @@ struct CallChecker {
 
         // A case or a static function is called through the type, which has no other member of the name.
         let typeName = expressions.typeName(of: type)
-        guard case .statics? = declarations.typeMember(named: name, of: type) else {
+        guard case .statics? = declarations.typeMember(named: name, of: type, for: .call) else {
             let code = ErrorCode.noSuchMember(type: typeName, name: copy name)
             let error = expressions.missingMember(named: name, of: type, at: receiver.place, otherwise: code)
             return reachingNothing(reporting: error, at: nameRange, passing: arguments)
@@ -634,9 +634,9 @@ struct CallChecker {
         return nil
     }
 
-    /// Checks a call that may mean a member whose declaration failed, which was reported there: reports only the errors
-    /// of each of `arguments`, and returns nil.
-    private func reachingFailedMember(passing arguments: borrowing [CallArgument]) -> CheckedExpr? {
+    /// Checks a call that may mean a declaration that failed, which was reported there: reports only the errors of each
+    /// of `arguments`, and returns nil.
+    private func reachingFailed(passing arguments: borrowing [CallArgument]) -> CheckedExpr? {
         // The call fails with no error of its own, so its body is marked as one that has failed.
         errors.taint()
         reportErrors(of: arguments)

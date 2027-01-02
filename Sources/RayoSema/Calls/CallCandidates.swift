@@ -3,9 +3,9 @@ struct CallCandidates {
     var functions: [Signature]
     /// Whether an enum's case without a payload has the name too. The case is a value, which no call reaches.
     var shareNameWithEmptyCase: Bool
-    /// Whether a member of the name that failed, of a type that isn't known, may be missing here. A call that fits none
-    /// of the functions may mean that one.
-    var mayLackFailedMember = false
+    /// Whether a declaration of the name that failed may be missing here. A call that fits none of the functions may
+    /// mean that one.
+    var mayLackFailed = false
 
     init(_ functions: consuming [Signature], sharingNameWithEmptyCase shareNameWithEmptyCase: Bool = false) {
         self.functions = functions

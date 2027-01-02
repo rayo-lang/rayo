@@ -230,6 +230,100 @@ struct `An 'extension' that fails` {
         #expect(errorLines(source) == ["1:11: error[E0205]: 'Piar' isn't a type"])
     }
 
+    @Test(arguments: [
+        ("init(b Bool) { self = 1 }", "let u: UInt8 = 3\nlet t: Bool = Int(u)", "8:15"),
+        ("func twice( {}\nfunc twice() -> Int { self * 2 }", "let x = 3\nlet t: Bool = x.twice()", "9:15"),
+        ("static func cap( {}\nstatic func cap() -> Int { 9 }", "\nlet t: Bool = Int.cap()", "9:15"),
+        // A method and a static function of one name are told apart by what the call is made through.
+        ("static func cap() {}\nstatic func cap() {}\nfunc cap(x: Int) -> Int { x }", "let t: Bool = 3.cap(x: 1)",
+         "9:29"),
+    ])
+    func `in one member alone leaves each call that fits another of its name with its value`(
+        members: String,
+        uses: String,
+        mismatch: String,
+    ) {
+        let reported = errorLines("extension Int { \(members) }", main: uses)
+        #expect(reported.count == 2)
+        #expect(reported.last?.hasPrefix("\(mismatch): error[E0213]: expected Bool") == true, "\(reported)")
+    }
+
+    @Test(arguments: [
+        ("init(b Bool) { self = 1 }", "_ = Int(b: true)"),
+        ("func twice( {}\nfunc twice() -> Int { self * 2 }", "let x = 3\n_ = x.twice(1)"),
+        ("static func cap( {}\nstatic func cap() -> Int { 9 }", "_ = Int.cap(1)"),
+    ])
+    func `in one member alone leaves a call that fits none of its name with no error`(members: String, uses: String) {
+        #expect(errorLines("extension Int { \(members) }", main: uses).count == 1)
+    }
+
+    @Test(arguments: [
+        ("func half() -> Int { 1 }\nfunc half() -> Bool { true }",
+         "let x = 3\nlet a: Int = x.half()\nlet b: Bool = x.half()"),
+        ("mutating func half() {}\nfunc half() {}", "let x = 3\nx.half()"),
+        ("static func half() -> Int { 1 }\nstatic func half() -> Bool { true }",
+         "let a: Int = Int.half()\nlet b: Bool = Int.half()"),
+    ])
+    func `to tell two members apart leaves the calls that fit both with no error`(members: String, uses: String) {
+        #expect(errorLines("extension Int { \(members) }", main: uses).count == 1)
+    }
+
+    @Test func `to tell a case and a function apart leaves the calls that fit both with no error`() {
+        let source = "extension Mood { static func angry(_ n: Int) -> Int { n } }"
+        #expect(errorLines(source, main: "let a: Int = Mood.angry(1)\nlet b: Mood = Mood.angry(1)").count == 1)
+    }
+
+    @Test(arguments: [
+        ("struct Twin(let b: Int)", "5:8"), ("func Twin() {}", "5:6"), ("enum Twin { case a }", "5:6"),
+    ])
+    func `to tell which of two declarations it names leaves the first one's body with no error`(
+        second: String,
+        place: String,
+    ) {
+        let source = """
+            struct Twin(let a: Int) {
+                func sum() -> Int { rank() + self.rank() + cap() + Self.cap() }
+                static func make() -> Twin { Self(flag: true) }
+            }
+            \(second)
+            extension Twin {
+                func rank() -> Int { a }
+                static func cap() -> Int { 1 }
+                init(flag: Bool) { self.init(a: 1) }
+            }
+            """
+        #expect(errorLines(source) == ["\(place): error[E0207]: 'Twin' is already declared"])
+    }
+
+    @Test(arguments: ["struct Box(let n: Int)", "enum Box", "extension Hero"])
+    func `because it is in another declaration's body leaves the uses of its members with no error`(outer: String) {
+        let body = (outer.hasPrefix("enum") ? "case a\n" : "") + "extension Int {\n\(Self.members)\n}"
+        let reported = errorLines("\(outer) {\n\(body)\n}", main: Self.uses)
+        #expect(reported.count == 1)
+        #expect(reported.first?.contains("E0275") == true, "\(reported)")
+    }
+
+    @Test func `because it holds a type leaves a header that names the type with no error`() {
+        let source = "struct Box(let i: Inner)\nextension Box { struct Inner(let n: Int) }"
+        #expect(errorLines(source) == [
+            "2:24: error[E0275]: this declaration isn't supported in the body of a type or an extension",
+        ])
+    }
+
+    @Test func `leaves a bare call that a failed function of the module may take with no error`() {
+        let source = """
+            func help( {}
+            struct Pair(let a: Int) {
+                func help(_ n: Int) -> Int { n }
+                func both() -> Int { help() }
+                func one() -> Bool { help(1) }
+            }
+            """
+        let reported = errorLines(source)
+        #expect(reported.count == 2)
+        #expect(reported.last == "5:26: error[E0213]: expected Bool, found Int")
+    }
+
     @Test func `leaves a use of any other name with its error, and a field with its value`() {
         let main = "let h = Hero(hp: 1, id: 2)\nprint(h.hp)\nh.lost()\nHero.lost()"
         #expect(errorLines("extension Itn { func hp() {} }", main: main) == [

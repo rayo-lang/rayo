@@ -40,7 +40,7 @@ extension ImplicitMember: TypeWaitingForm {
     /// member of it can't be written without the type's name. One that failed is found in any type, since its error was
     /// reported.
     fileprivate func found(in type: borrowing RayoType, among declarations: borrowing Declarations) -> TypeMember? {
-        switch declarations.typeMember(named: name, of: copy type) {
+        switch declarations.typeMember(named: name, of: copy type, for: .ordinary) {
         case .failed?:
             .failed
         // Of the initializers, only an array's are called without the type's name.
@@ -141,7 +141,7 @@ private struct ImplicitMemberChecker {
 
         // The type's initializers make a value of it.
         case .initializers(let initializers)?:
-            return initializerCall(member, of: initializers)
+            return initializerCall(member, of: type, among: initializers)
 
         // A case makes a value of its enum from its payload, unless it has none and the member calls a static function
         // of the name.
@@ -202,7 +202,7 @@ private struct ImplicitMemberChecker {
         let typeName = expressions.typeName(of: copy type)
         let code: ErrorCode = if !ImplicitMember.isSupported(in: type, among: declarations) {
             .unsupportedImplicitMember(type: typeName)
-        } else if case .initializers? = declarations.typeMember(named: member.name, of: copy type) {
+        } else if case .initializers? = declarations.typeMember(named: member.name, of: copy type, for: .ordinary) {
             .initializerThroughType(type: typeName)
         } else {
             expressions.missingTypeMember(named: member.name, of: type)
@@ -210,10 +210,11 @@ private struct ImplicitMemberChecker {
         return failed(member, reporting: code, at: member.nameRange)
     }
 
-    /// Checks `member`, which names `initializers`, as a call of one of them.
+    /// Checks `member`, which names `initializers`, those of `type`, as a call of one of them.
     private func initializerCall(
         _ member: borrowing ImplicitMember,
-        of initializers: borrowing [Signature],
+        of type: borrowing RayoType,
+        among initializers: borrowing [Signature],
     ) -> CheckedExpr? {
         // An initializer makes a value only when it is called.
         guard let arguments = member.arguments else {
@@ -229,7 +230,7 @@ private struct ImplicitMemberChecker {
         // Call the initializer that the arguments fit.
         let declarations = expressions.module.declarations
         return CallChecker(expressions: expressions).call(
-            among: declarations.memberCandidates(CallCandidates(copy initializers), named: member.name),
+            among: declarations.memberCandidates(CallCandidates(copy initializers), named: member.name, of: type),
             writtenAs: member.name,
             at: member.nameRange,
             named: ".\(member.name)",

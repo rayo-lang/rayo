@@ -14,7 +14,7 @@ extension ExpressionChecker {
         as role: borrowing PlaceRole,
     ) -> CheckedExpr? {
         let name = member.text
-        switch module.declarations.typeMember(named: name, of: copy type) {
+        switch module.declarations.typeMember(named: name, of: copy type, for: .ordinary) {
         // A case is a value, and a static function is only called.
         case .statics(let statics)?:
             guard statics.enumCase != nil else {

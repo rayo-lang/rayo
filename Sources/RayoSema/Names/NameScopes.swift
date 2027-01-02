@@ -139,7 +139,8 @@ final class NameScopes {
     /// methods of `self`, since a method is no value.
     private func ordinaryMatch(for name: String) -> NameMatch? {
         let inScope = entries[name].map { NameMatch.inScope($0) }
-        return inScope ?? instanceField(named: name) ?? staticMatch(for: name) ?? moduleMatch(for: name, use: .ordinary)
+        return inScope ?? instanceField(named: name) ?? staticMatch(for: name, use: .ordinary)
+            ?? moduleMatch(for: name, use: .ordinary)
     }
 
     /// Resolves a bare or parenthesized type name without reporting an error for a value expression.
@@ -175,7 +176,7 @@ final class NameScopes {
 
     /// Whether a use of `name` that calls nothing finds it in the body, or in the body's type, before the module.
     private func isDeclaredInBodyOrType(_ name: borrowing String) -> Bool {
-        entries[copy name] != nil || instanceField(named: name) != nil || staticMatch(for: name) != nil
+        entries[copy name] != nil || instanceField(named: name) != nil || staticMatch(for: name, use: .ordinary) != nil
     }
 
     /// The type that `Self`, written at `range`, names: the one whose body declares the function. Outside every
@@ -194,16 +195,16 @@ final class NameScopes {
         return .failed
     }
 
-    /// The case and the static functions called `name` of the body's type, `.failed` where a member of the name
-    /// failed in its body, or nil where it has none.
-    private func staticMatch(for name: borrowing String) -> NameMatch? {
+    /// What `use` finds of the cases and the static functions called `name` of the body's type, `.failed` where it
+    /// finds a member of the name that failed, or nil where the type has none.
+    private func staticMatch(for name: borrowing String, use: borrowing NameUse) -> NameMatch? {
         // A body outside every type has no static functions.
         guard let owner else {
             return nil
         }
 
         // Tell what the name stands for in the body's type.
-        return switch module.declarations.declaredTypeMember(named: name, of: owner) {
+        return switch module.declarations.declaredTypeMember(named: name, of: owner, for: use) {
         case .statics(let statics)?:
             .functions(statics.candidates)
         case .failed?:
@@ -216,61 +217,53 @@ final class NameScopes {
     }
 
     /// What a call of `name` finds among the functions. The methods of the body's `self`, its type's static
-    /// functions and the module's functions of the name are its candidates together, and the module's type of the name
-    /// is found where there are none. A member of the name that failed in the type's body fails the call.
+    /// functions and the module's functions of the name are its candidates together. Where there are none, the call
+    /// finds the member of the name that failed in its type, and then the module's type of the name.
     private func functionMatch(for name: String) -> NameMatch? {
-        // Find the methods of the body's `self`. A declaration that failed might have been the one the call means.
+        // Find the methods of the body's `self`. A property can't be called.
+        let declarations = module.declarations
         var functions: [Signature] = []
-        if let selfLocal {
-            switch module.declarations.declaredInstanceMember(named: name, of: self[selfLocal].type, for: .call) {
-            case .methods(let methods)?:
-                functions = methods
-            case .failed?:
-                return .failed
-            // A property can't be called.
-            case .field?,
-                .count?,
-                .pointee?,
-                .pointerMethod?,
-                nil:
-                break
-            }
+        if let selfLocal,
+           case .methods(let methods)? = declarations.declaredInstanceMember(
+               named: name,
+               of: self[selfLocal].type,
+               for: .call,
+           ) {
+            functions = methods
         }
 
         // Add the static functions of its type.
         var shareNameWithEmptyCase = false
-        switch staticMatch(for: name) {
-        case .functions(let statics)?:
+        if case .functions(let statics)? = staticMatch(for: name, use: .call) {
             functions += statics.functions
             shareNameWithEmptyCase = statics.shareNameWithEmptyCase
-        case .failed?:
-            return .failed
-        default:
-            break
         }
 
         // Add the module's functions, or find its type of the name where there are no functions.
         let moduleMatch = moduleMatch(for: name, use: .call)
+        let hasFailedMember = owner.map { declarations.hasFailedMember(named: name, of: $0) } ?? false
         if case .functions(let found)? = moduleMatch {
             functions += found.functions
-        } else if functions.isEmpty, let moduleMatch {
+        } else if functions.isEmpty, !hasFailedMember, let moduleMatch {
             return moduleMatch
         }
-        let mayLackFailedMember = mayBeFailedMember(name)
+
+        // Without any, the call may still mean a member that failed.
+        let mayLackFailed = mayBeFailedMember(name) || moduleMatch?.reachesFailedDeclaration == true
         guard !functions.isEmpty || shareNameWithEmptyCase else {
-            return mayLackFailedMember ? .failed : nil
+            return mayLackFailed ? .failed : nil
         }
 
-        // Give the functions, among which a method or a static function that failed may be missing.
+        // Give the functions, among which one that failed may be missing.
         var candidates = CallCandidates(functions, sharingNameWithEmptyCase: shareNameWithEmptyCase)
-        candidates.mayLackFailedMember = mayLackFailedMember
+        candidates.mayLackFailed = mayLackFailed
         return .functions(candidates)
     }
 
-    /// Whether a bare `name` may mean a member of the body's type that an extension of no known type adds, which was
-    /// reported there. A body outside every type names no member.
+    /// Whether a bare `name` may mean a member of the body's type that failed, which was reported there. A body outside
+    /// every type names no member.
     private func mayBeFailedMember(_ name: borrowing String) -> Bool {
-        owner != nil && module.declarations.mayHaveFailedInAnyType(name)
+        owner.map { module.declarations.mayHaveFailedMember(named: name, of: $0) } ?? false
     }
 
     /// What `name` finds where only an instance member of the body's type has it, and `use` can't have that member:
