@@ -12,11 +12,13 @@ public struct FailedDecl: Sendable {
         case deinitializer
         /// A struct or an enum.
         case type
-        /// The fields or cases of one line, where no field or case can be declared.
-        case misplacedParts
+        /// The fields or variables of one line, where none can be declared.
+        case misplacedFields
+        /// The cases of one line, where none can be declared.
+        case misplacedCases
     }
 
-    /// The names that the parser could read, in source order. Only misplaced parts have several.
+    /// The names that the parser could read, in source order. Only misplaced fields and cases have several.
     public let identifiers: [Identifier]
     public let kind: Kind
 

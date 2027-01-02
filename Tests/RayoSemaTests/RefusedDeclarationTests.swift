@@ -82,6 +82,7 @@ struct `The uses of what a refused declaration declares` {
     @Test(arguments: [
         ("public case b(Int), c", ErrorCode.missingDeclaration(keywords: .inType, found: .token("public"))),
         ("static case b(Int), c", .missingFuncAfterModifier(modifier: "static", found: .token("case"))),
+        ("extern case b(Int), c", .missingExternLanguage(found: .token("case"))),
     ])
     func `after a word before an enum's case report nothing more, and stay whole`(line: String, error: ErrorCode) {
         let source = """
@@ -98,7 +99,9 @@ struct `The uses of what a refused declaration declares` {
         #expect(errors(source) == [error, .typeMismatch(expected: "Bool", found: "E")])
     }
 
-    @Test(arguments: ["let limit = 10", "public let limit = 10", "static let limit = 10"])
+    @Test(arguments: [
+        "let limit = 10", "public let limit = 10", "static let limit = 10", "let (limit, other) = pair()",
+    ])
     func `that is a variable of the file report nothing more`(line: String) {
         #expect(errors("\(line)\nfunc main() { print(limit) }") == [
             .missingDeclaration(keywords: .inFile, found: .token("let")),
@@ -107,11 +110,20 @@ struct `The uses of what a refused declaration declares` {
 
     @Test(arguments: [
         "var cache: Map<Int, Foo>\nstruct Foo(let a: Int)", "struct Foo(let a: Int)\nlet m: Map<String, Foo> = 1",
+        "let (a, b): Map<Int, Foo> = f()\nstruct Foo(let a: Int)",
+        "struct Foo(let a: Int)\nlet (a, b) = Map<Int, Foo>()",
     ])
     func `that has type arguments leave the types of the arguments as they are`(source: String) {
         let reported = errors("\(source)\nfunc main() { let b: Bool = Foo(a: 1) }")
         #expect(reported.count == 2)
         #expect(reported.last == .typeMismatch(expected: "Bool", found: "Foo"))
+    }
+
+    @Test func `that is a case in a struct's body leave the errors of the struct's initializer's calls`() {
+        #expect(errors("struct S(let n: Int) {\ncase b\n}\nfunc main() { _ = S(n: true); _ = S.b }") == [
+            .missingDeclaration(keywords: .inType, found: .token("case")),
+            .fieldTypeMismatch(field: "n", expected: "Int", found: "Bool"),
+        ])
     }
 
     @Test func `that is a field in an enum's body leave the errors of its initializers' calls`() {

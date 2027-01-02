@@ -162,33 +162,53 @@ extension Parser {
     /// failure that keeps the name of each field or case in the line.
     private mutating func misplacedParts(reporting error: borrowing ErrorCase) -> DeclarationFailure {
         // Report the keyword.
-        while !current.beginsParts {
-            advance()
-        }
+        advance(past: indexAfterWords - 1)
         _ = fail(error)
 
         // Keep the names after it.
         let areCases = advance().isKeyword(.case)
         let names = parsePartNames(ofCases: areCases)
-        return DeclarationFailure(declaration: .failed(FailedDecl(identifiers: names, kind: .misplacedParts)))
+        let failed = FailedDecl(identifiers: names, kind: areCases ? .misplacedCases : .misplacedFields)
+        return DeclarationFailure(declaration: .failed(failed))
     }
 
     /// Reads the names in a line of fields, or of cases where `areCases` says so, up to the line's end.
     private mutating func parsePartNames(ofCases areCases: borrowing Bool) -> [Identifier] {
-        // The first name comes right after the keyword, and each other after a comma outside brackets. A comma in a
-        // field's type or value may also be between type arguments. There, only a `:` or a `=` after a name shows that
-        // it is a field's.
         var names: [Identifier] = []
-        var startsPart = true
+        var followsPattern = true
         repeat {
-            let next = peek()
-            if case .identifier(let text) = current.kind,
-               startsPart || next.isPunct(.colon) || next.isPunct(.assign) {
-                names.append(Identifier(text: text, location: current.location))
-                startsPart = areCases || next.isPunct(.comma)
+            // A field begins with its pattern, right after the keyword or after a comma outside brackets. Once a field
+            // has a type or a value, a comma may also be between the type arguments in it. There, only a `:` or a `=`
+            // shows that the names before it are a field's.
+            let found = parsePatternNames()
+            if followsPattern || current.isPunct(.colon) || current.isPunct(.assign) {
+                names += found
             }
+
+            // Go on to the next one. A case has no type arguments.
+            followsPattern = areCases || followsPattern && current.isPunct(.comma)
             recover(upTo: [.comma])
         } while consume(.comma)
+        return names
+    }
+
+    /// Reads the name, or those of the tuple pattern, at the current token, none where neither is there.
+    private mutating func parsePatternNames() -> [Identifier] {
+        // A name is a token, and a tuple pattern goes up to its `)`.
+        let start = position
+        if case .identifier = current.kind {
+            advance()
+        } else if current.isPunct(.lparen), let closer = closers[position] {
+            advance(past: closer)
+        }
+
+        // Each name in a pattern is one that it declares.
+        var names: [Identifier] = []
+        for index in start..<position {
+            if case .identifier(let text) = file.tokens[index].kind {
+                names.append(Identifier(text: text, location: file.tokens[index].location))
+            }
+        }
         return names
     }
 
@@ -199,7 +219,8 @@ extension Parser {
         beganBy keywords: borrowing DeclarationKeywords,
     ) throws(DeclarationFailure) -> ([FuncModifier], Identifier?) {
         // Read each word up to the declaration's keyword.
-        let declarationFollows = tokenAfterWords.isDeclarationKeyword || tokenAfterWords.isKeyword(.case)
+        let first = position
+        let declarationFollows = tokenAfterWords.isDeclarationOrCaseKeyword
         var modifiers: [FuncModifier] = []
         var language: Identifier?
         while true {
@@ -239,8 +260,8 @@ extension Parser {
         switch last.kind {
         case .extern:
             _ = fail(ErrorCode.missingExternFunc)
-        // In a file, a `static` alone may begin a `static if` too.
-        case .static where keywords == .inFile && modifiers.count == 1 && !current.isKeyword(.if):
+        // In a file, a `static` may begin a `static if` too, where no other word comes with it.
+        case .static where keywords == .inFile && position == first + 1:
             _ = fail(ErrorCode.missingStaticIf)
         case .static,
             .mutating,
@@ -249,7 +270,7 @@ extension Parser {
         }
 
         // Any other declaration parses without them.
-        guard current.isDeclarationKeyword || current.isKeyword(.case) else {
+        guard current.isDeclarationOrCaseKeyword else {
             throw last.kind == .extern ? failedExternalDeclaration() : DeclarationFailure()
         }
         return ([], nil)
@@ -257,9 +278,12 @@ extension Parser {
 
     /// The first token from the current one on that can't stand for a modifier, as any name and any modifier can. It is
     /// the keyword of a declaration where the source is right.
-    var tokenAfterWords: Token {
+    var tokenAfterWords: Token { file.tokens[indexAfterWords] }
+
+    /// The index of `tokenAfterWords`.
+    private var indexAfterWords: Int {
         let tokens = file.tokens.span
-        return tokens[min(tokens.indexAfterWords(from: position, where: \.isWord), tokens.count - 1)]
+        return min(tokens.indexAfterWords(from: position, where: \.isWord), tokens.count - 1)
     }
 
     /// Parses an `init`, which has parameters and a body. Reports each other part that a function may have, and goes on
@@ -382,8 +406,8 @@ extension Parser {
         return try header.declaration(implementation: body.map(FunctionImplementation.body))
     }
 
-    /// Reads the parenthesized language after `extern`. One that fails gives nil where a declaration that takes no
-    /// `extern` follows it, and fails the external function otherwise.
+    /// Reads the parenthesized language after `extern`. One that fails gives nil where a declaration or a case that
+    /// takes no `extern` follows it, and fails the external function otherwise.
     private mutating func parseExternLanguage() throws(DeclarationFailure) -> Identifier? {
         let start = position
         do throws(ParseFailure) {
@@ -394,8 +418,8 @@ extension Parser {
         } catch {
             // Go on to the declaration, which is a function or takes no `extern`.
             skipFailedLanguage(openedAt: start)
-            recover(orBefore: [.func, .`init`, .deinit, .struct, .enum, .extension])
-            guard current.isDeclarationKeyword, !current.isKeyword(.func) else {
+            recover(orBefore: [.func, .`init`, .deinit, .struct, .enum, .extension, .case])
+            guard current.isDeclarationOrCaseKeyword, !current.isKeyword(.func) else {
                 throw failedExternalDeclaration()
             }
             return nil
@@ -706,6 +730,9 @@ private extension Token {
 
     /// Whether the token could stand for a modifier, and is none that the parser reads.
     var isUnreadWord: Bool { isWord && functionModifier == nil }
+
+    /// Whether the token is the keyword of a declaration, or of an enum's cases.
+    var isDeclarationOrCaseKeyword: Bool { isDeclarationKeyword || isKeyword(.case) }
 
     /// Whether the token is the keyword of a line of fields or cases.
     var beginsParts: Bool { isKeyword(.var) || isKeyword(.let) || isKeyword(.case) }

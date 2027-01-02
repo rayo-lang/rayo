@@ -120,7 +120,7 @@ struct DeclarationChecker: ~Copyable {
     /// The names that `failed` declares. Reports the name `_` of a function, which declares nothing. A field may have
     /// it, where its own error is the only one.
     private func namesDeclared(by failed: borrowing FailedDecl) -> [String] {
-        let isPart = failed.kind == .misplacedParts
+        let isPart = failed.kind == .misplacedFields || failed.kind == .misplacedCases
         return failed.identifiers
             .filter { isPart || errors.isNaming($0.text, at: $0.location) }
             .map(\.text)
@@ -329,7 +329,7 @@ struct DeclarationChecker: ~Copyable {
         let hidesInitializer = switch (failed.kind, copy body) {
         case (.initializer, _):
             true
-        case (.misplacedParts, .declaration):
+        case (.misplacedFields, .declaration):
             declarations.primaryInitializer(of: type) != nil
         default:
             false

@@ -36,7 +36,8 @@ private func summary(of declaration: Declaration) -> String {
             "failed deinit" + name
         case .type:
             "failed type" + name
-        case .misplacedParts:
+        case .misplacedFields,
+            .misplacedCases:
             "misplaced " + declaration.names.joined(separator: ", ")
         }
     case .failedExtension:
@@ -78,6 +79,7 @@ struct DeclarationTests {
         ("private deinit {}", ["E0104"], "deinit"),
         // So is a modifier that the declaration doesn't take.
         ("static enum E { case a }", ["E0142"], "enum E"),
+        ("public static struct S", ["E0104", "E0143"], "struct S"),
         ("consuming struct S", ["E0143"], "struct S"),
         ("extern(c) extension S {}", ["E0140"], "extension"),
         ("extern c init() {}", ["E0139"], "init"),
@@ -92,11 +94,16 @@ struct DeclarationTests {
         ("static let a = 1", ["E0104"], "misplaced a"),
         ("private static var a: Int", ["E0104"], "misplaced a"),
         ("extern(c) var a: Int", ["E0104"], "misplaced a"),
+        ("extern(var) let a = 1", ["E0104"], "misplaced a"),
         ("var", ["E0104"], "misplaced "),
         // So does one whose type or value has type arguments, which are no names of its own.
         ("var a: Map<Int, Foo>", ["E0104"], "misplaced a"),
         ("let a: Map<Int, Foo, Bar> = 1, b: Int", ["E0104"], "misplaced a, b"),
         ("let a = Map<Int, Foo>()", ["E0104"], "misplaced a"),
+        ("var in: Map<Int, Foo>", ["E0104"], "misplaced "),
+        // A tuple pattern names several.
+        ("let (a, (b, _)), c: Int", ["E0104"], "misplaced a, b, _, c"),
+        ("let (a, b): Map<Int, Foo> = f(), (c, d) = g()", ["E0104"], "misplaced a, b, c, d"),
     ])
     func `a declaration keeps what it declares after words it can't start with`(
         source: String,
